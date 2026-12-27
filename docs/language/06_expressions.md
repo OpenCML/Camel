@@ -63,7 +63,7 @@ func report(template: string, loss: float) => string {
 |---|---|
 | `p.x` | 结构体字段。不存在的字段是编译期错误 `SemanticDiag::InvalidAccessIndex` |
 | `t.0` | 元组成员，下标是字面量，越界是编译期错误 |
-| `xs[i]` | 数组元素。越界（含负数）是故障 `RuntimeDiag::IndexOutOfRange` |
+| `xs[i]` | 数组元素。越界（含负数）是故障 `RuntimeDiag::IndexOutOfRange`；`xs` 的长度在编译期已知而 `i` 是常量时，越界是编译期错误 |
 | `xs[idx]` | `idx` 是整数数组：按 `idx` 的顺序取这些位置上的元素（`take`），见下 |
 | `xs[a..b]`、`xs[..b]`、`xs[a..]`、`xs[..]`、`xs[range(a, b, s)]` | 切片，见下 |
 | `m[k]` | 映射查找，类型是 `V?`（[3.6](03_data_model.md#36-映射与集合)） |
@@ -71,7 +71,7 @@ func report(template: string, loss: float) => string {
 
 - 对数组不能用 `.`（`xs.1` 是 `SemanticDiag::TypeNotIndexable`）。
 - 下标紧贴被访问的表达式，不能有空白。
-- **下标从 0 开始，负数不是从尾部数**：`xs[-1]` 是故障 `RuntimeDiag::IndexOutOfRange`。最后一个元素写 `last(xs)`。
+- **下标从 0 开始，负数不是从尾部数**：负数是越界，与超出长度同一条规则：长度在编译期已知而下标是常量时是编译期错误 `SemanticDiag::ArgumentsRejected`（`index -1 is outside axis 0 of extent 3`），其余是故障 `RuntimeDiag::IndexOutOfRange`。最后一个元素写 `last(xs)`。
 - **`xs[idx]` 是 `take`**：`idx` 的类型必须是 `int[]`，结果是 `idx` 各位置上的元素，按 `idx` 的顺序；同一个位置出现两次就取两次。越界与负数都是故障 `RuntimeDiag::IndexOutOfRange`。结果是一份新数组，不是视图（[5.4](../design-principles.cn.md)）。
 - **切片沿第一维，左闭右开**：`xs[a..b]` 是位置 `a` 到 `b-1`。`a` 省略表示从头，`b` 省略表示到末尾，`xs[..]` 是整个数组。切片是**共用数据块的视图**（[5.4](../design-principles.cn.md)），不复制元素。
   - 两端都是 0 到 `len(xs)` 之间的位置（`b` 可以等于长度，表示取到最后一个）；负数或越界是故障 `RuntimeDiag::SliceOutOfRange`，与下标越界一致（[3.9](../design-principles.cn.md)）。`b < a` 是空数组，不是故障。长度在编译期已知而边界是常量时，越界是编译期错误（[3.9](../design-principles.cn.md)）。

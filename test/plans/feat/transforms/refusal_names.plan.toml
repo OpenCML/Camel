@@ -1,15 +1,15 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# The constructs the transforms refuse by name (design principles 9.9; 0.3.0 skeleton section 7):
-# an `each arrived`, a `->first` read and an unfused stream. Each is a registered refusal -- the
-# sentence names the construct and the reason and carries `RuntimeDiag::RuntimeError` -- raised at
-# the construct, before the walk reaches an operator, a port or a loop it would otherwise fall
-# back to naming. The negative entries pin what is said and what is not: the old fallbacks are
-# `not_contains`, so a green run cannot come from a message that changed back or widened.
+# The constructs the transforms refuse by name (design principles 9.9): an `each arrived`, a
+# `->first` read and an unfused stream. Each is a registered refusal -- the sentence names the
+# construct and the reason and carries `RuntimeDiag::RuntimeError` -- raised at the construct
+# before the walk falls back to an operator, a port or a loop. The `not_contains` fields keep the
+# fallback sentences out, so a green run cannot come from a message that changed back or widened.
+
 [[tests]]
 name = "jvp_refuses_each_arrived"
-desc = "`jvp` of a function that answers an `each arrived` comprehension refuses it by name: `transforms: jvp cannot differentiate through an `each arrived` comprehension` with the arrival-order reason -- the value lists the rounds' answers in the order they finish, not by position in the iteration space, so a round's answer and its direction cannot be paired by position. The old refusal was the lift's operator fallback (`std:op/mul_d` reading a value the lift could not make), which is `not_contains`; the diagnostic carries `name=RuntimeDiag::RuntimeError, code=0x04000000`."
+desc = "`jvp` refuses an `each arrived` comprehension by name, with the arrival-order reason and `RuntimeDiag::RuntimeError`, instead of the lift's operator fallback on `std:op/mul_d`."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_each_arrived_jvp.cml"
 args = ["${case}"]
@@ -33,7 +33,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_refuses_each_arrived"
-desc = "`vmap` refuses `each arrived` by name: `transforms: vmap does not batch an `each arrived` comprehension yet`, with the arrival-order reason and `RuntimeDiag::RuntimeError`. The old refusal was the walk's `vmap has no batching for this function` at `a port`, which is `not_contains`; the batch would need to know which round's answer sits at a position of the value."
+desc = "`vmap` refuses an `each arrived` comprehension by name, with the arrival-order reason and `RuntimeDiag::RuntimeError`, instead of the walk's `vmap has no batching for this function` at `a port`."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_each_arrived_vmap.cml"
 args = ["${case}"]
@@ -45,7 +45,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "jvp_refuses_first_read"
-desc = "`jvp` refuses a `->first` read by name: `transforms: jvp cannot differentiate through a `->first` read`, at the reader, with the reason (the reader asks only for the first position of a sequence and stops there, while a transform reads the whole sequence a repetition delivers) and the rewrite (return the sequence from the transformed function and take its first position outside it). A failure inside `prelude::first<float>` on `std:op/enter` names no rule; `prelude::first` and `std:op/enter` are `not_contains`, so the reader is named at the call the program wrote."
+desc = "`jvp` refuses a `->first` read by name at the reader, with the reason (the reader stops at the first position while a transform reads the whole delivered sequence) and the rewrite (return the sequence and take its first position outside), not a rule lookup inside `prelude::first` on `std:op/enter`."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_first_read_jvp.cml"
 args = ["${case}"]
@@ -69,7 +69,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_refuses_first_read"
-desc = "`vmap` refuses `->first` by name ahead of its loop refusal: `transforms: vmap does not batch a `->first` read yet`, at the reader, with the same reason and rewrite as the forward derivative and `RuntimeDiag::RuntimeError`. The comprehension over `0..3` is a loop this tier cannot batch either; the old message named the loop (`does not batch a loop yet`), which is `not_contains`, because the function asks for `->first`."
+desc = "`vmap` refuses a `->first` read by name ahead of its loop refusal, with the same reason and rewrite as the forward derivative and `RuntimeDiag::RuntimeError`, not the loop refusal (`does not batch a loop yet`)."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_first_read_vmap.cml"
 args = ["${case}"]
@@ -81,7 +81,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_refuses_a_stream"
-desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: the while loop delivers the stream `p` and the `for` over it reads the stream, so the message is `transforms: vmap does not batch a stream-delivering loop yet`, with the stream not fused, the pass to run first (`opt::fuse` or `std::opt`) and the streams note (2.10/R7), with `RuntimeDiag::RuntimeError`. The old message named a loop whose round count is computed from the values it carries; `does not batch a loop whose round count` is `not_contains`."
+desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: `transforms: vmap does not batch a stream-delivering loop yet`, with the stream not fused, the pass to run first (`opt::fuse` or `std::opt`) and streams note 2.10/R7, not the loop refusal."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_stream_vmap.cml"
 args = ["${case}"]

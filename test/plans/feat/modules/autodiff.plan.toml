@@ -70,7 +70,6 @@ assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected 
 """
 timeout_ms = 10000
 
-
 [[tests]]
 name = "control_flow_grad.runtime.nvm"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time)"
@@ -138,10 +137,9 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 """
 timeout_ms = 10000
 
-
 [[tests]]
 name = "branch_arm.hands_the_parameter.runtime.nvm"
-desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and in three same-shape variants (scalar parameter, both arms a parameter, the else arm) -- carries that value's gradient: the derivative of handing a value out is the identity (9.9), not the zero the arm's pullback used to answer when none of the arm's own nodes read the value. (grad built at run time)"
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 9.9), not the zero the pullback answers when none of the arm's own nodes read it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "${run_nvm}"]
@@ -159,7 +157,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "branch_arm.hands_the_parameter.macro.nvm"
-desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and in three same-shape variants (scalar parameter, both arms a parameter, the else arm) -- carries that value's gradient: the derivative of handing a value out is the identity (9.9), not the zero the arm's pullback used to answer when none of the arm's own nodes read the value. (grad built by std::macro)"
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 9.9), not the zero the pullback answers when none of the arm's own nodes read it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
@@ -250,7 +248,6 @@ assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-
 [[tests]]
 name = "nn_grad_check.macro"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences."
@@ -288,7 +285,6 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 }
 """
 timeout_ms = 20000
-
 
 [[tests]]
 name = "custom_rule.macro.nvm"
@@ -430,18 +426,11 @@ assert(stats[0].direct_calls + stats[0].indirect_calls > 0, 'nothing to simplify
 assert(stats[1].direct_calls === 0 && stats[1].indirect_calls === 0, `calls left: ${JSON.stringify(stats[1])}`)
 }
 """
-# A hang guard: this entry compiles the program twice through the optimizer, and a loaded host
-# has run it past the 6 s that was here without the program being at fault.
 timeout_ms = 60000
 
-# Second order as a *nest* of the transform (`grad(grad(f))`, and the lambda form), plus the two
-# shapes that are refused because the inner transform is reached as a function value instead of
-# being written in the body: a captured value, and the forward half `split` answers at run time.
-# The refusals are pinned so that the wall cannot move silently; the numbers are hand-computed in
-# each desc, not read back from the code.
 [[tests]]
 name = "second_order_nest.nvm"
-desc = "Second order written as a nest of the transform rather than as a call to a named function: grad(grad(f)) and grad of a lambda whose body applies grad. f(x)=x^3, f'(x)=3x^2, f''(x)=6x, so at x=2 the second derivative is 6*2=12, from both writings. The inner gradient is an OPER of this module over a static function, so the outer transformation builds the function it computes while the rewrite runs (macroCallee) and has a graph to plan for."
+desc = "Second order written as a nest of the transform rather than a call to a named function: `grad(grad(f))` and `grad` of a lambda whose body applies `grad`. f(x)=x^3, f''(x)=6x, so at x=2 both writings answer 12."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_nest.cml"
 args = ["${case}", "${run_nvm}"]
@@ -459,12 +448,11 @@ args = ["${case}", "std::macro", "std::opt", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_exact = "second_order_nest nested=12.0 lambda=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
 timeout_ms = 7500
 
 [[tests]]
 name = "second_order_refused_captured"
-desc = "The second derivative through a captured function value is refused, and the answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2). The program binds a named gradient function to a value and calls it from a lambda; inside that lambda's graph the callee is a port, and a derivative is planned once per graph with the captures as trailing parameters (Engine::planForClosure), so a function-typed parameter leaves no body to differentiate. The refusal names that: 'the function is a parameter, or a captured value, of the function being differentiated'."
+desc = "The second derivative through a captured function value is refused, and the answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2): inside the lambda's graph the callee is a port, and the refusal names that -- 'the function is a parameter, or a captured value, of the function being differentiated'."
 kind = "negative"
 case = "../../../cases/modules/autodiff/second_order_refused_captured.cml"
 args = ["${case}", "${run_nvm}"]
@@ -475,7 +463,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "second_order_refused_vjp_func"
-desc = "The program `second_order_refused_vjp.cml` read as what it is on this tree: stdlib/vjp.cml#vjp carries `#macro` (the library's rule), so the call site of `vjp(cube)` is handed a graph a named call returned, and modules/autodiff/pullback.cpp#Backward::whyNotEvident answers from the GCNodeKind::Func arm -- 'the function is the result of a call of 'vjp', and what that returns is not a function that is named or built in it'. The verdict, the place and the first half of the sentence stand; only the tail names the kind, and this entry pins the Func reading. The callee the arm names is not pinned: the arm is the fact, the name is a detail of which transform built the value (`split`, `jvp`, or the call of `vjp` itself), and a pin on it would fail for a reason that says nothing about the refusal. The answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2)."
+desc = "`second_order_refused_vjp.cml` pins the Func reading of the refusal: the call site of `vjp(cube)` is handed a graph a named call returned, so the refusal says the function is the result of a call of `vjp` and what that returns is not a function named or built in it. The answer it would have given is 12 (f(x)=x^3, f''(x)=6x at 2)."
 kind = "negative"
 case = "../../../cases/modules/autodiff/second_order_refused_vjp.cml"
 args = ["${case}", "${run_nvm}"]
@@ -499,7 +487,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "fused_grad_check.fused"
-desc = "The functions checked by fused_grad_check are indeed the marked groups: tensor::fuse leaves matmul, add and relu in them and writes tensor.fusion on every node of each group. The property, not a total: the graphs that carry a mark are exactly the case's six checked functions (lin_* the matmul-plus-bias ones, mlp_* the ones whose chain ends in relu, which is why their mark is linear_relu), every mark sits on a private chain — the matmul's only normal reader is the add, and for linear_relu the add's only normal reader is the relu — and no matmul or relu of the program is left outside a group."
+desc = "The functions checked by fused_grad_check are the marked groups: `tensor::fuse` leaves matmul, add and relu in them and writes `tensor.fusion` on every node of each group. The graphs that carry a mark are exactly the case's six checked functions, every mark sits on a private chain, and no matmul or relu of the program is left outside a group."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/fused_grad_check.cml"
 args = ["${case}", "tensor::fuse", "std::jgir", "std::nop"]
@@ -547,8 +535,6 @@ assert(fused.length === 0, `no fused operator may appear: ${JSON.stringify(fused
 }
 """
 timeout_ms = 6000
-# Slow layer: over the 2 s the fast layer allows -- 2.09 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -630,7 +616,7 @@ timeout_ms = 20000
 [[tests]]
 name = "second_order.runtime"
 tier = "slow"
-desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (grad built at run time, compiled by FastVM when first called) / grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (grad built at run time, run by the JIT)"
+desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
 args = ["${case}", "${backend}"]
@@ -658,7 +644,6 @@ assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected 
 """
 timeout_ms = 10000
 
-
 [[tests]]
 name = "control_flow_grad.simplify"
 tier = "slow"
@@ -676,7 +661,6 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 }
 """
 timeout_ms = 10000
-
 
 [[tests]]
 name = "tensor_grad_check.simplify"
@@ -718,7 +702,6 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-
 [[tests]]
 name = "custom_rule.simplify"
 tier = "slow"
@@ -737,11 +720,10 @@ assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpe
 """
 timeout_ms = 10000
 
-
 [[tests]]
 name = "second_order.simplify"
 tier = "slow"
-desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (simplified, then run by FastVM) / grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it. (simplified, then run by the JIT)"
+desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
@@ -750,7 +732,6 @@ expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
-
 
 [[tests]]
 name = "collapse.simplify"
@@ -769,15 +750,6 @@ assert(out.includes('collapse dh=22'), `unexpected output: ${out}`)
 }
 """
 timeout_ms = 10000
-
-
-
-
-
-
-
-# Slow layer: over the 2 s the fast layer allows -- 2.19 s of
-# child wall clock.
 
 [[tests]]
 name = "tensor_grad_check.macro.jit"
@@ -817,10 +789,9 @@ assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
 """
 timeout_ms = 20000
 
-
 [[tests]]
 name = "pb_statics_gc.runtime"
-desc = "Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress. Locks the zero-pass transformer segfault fix. / Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress (FastVM). Locks the zero-pass transformer segfault fix."
+desc = "Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress, and the loss and gradients stay those of the plain run."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
@@ -828,17 +799,12 @@ backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
 timeout_ms = 20000
-# Slow layer: over the 2 s the fast layer allows -- 2.10 s of
-# child wall clock.
 tier = "slow"
-
-# Slow layer: over the 2 s the fast layer allows -- 2.04 s of
-# child wall clock.
 
 [[tests]]
 name = "control_flow_grad.inline"
 tier = "slow"
-desc = "grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline (failed at run time: branch arms must be subgraph calls). / grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline on FastVM."
+desc = "grad that `std::macro` has not expanded differentiates at run time the graph the passes left, under `std::cxx::inline`: the expected line is `control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
@@ -871,7 +837,6 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
-
 
 [[tests]]
 name = "grad_unexpanded_inline.reference"
@@ -992,7 +957,7 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_specialized_callee.specialize_fold"
 tier = "slow"
-desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize then std::cxx::fold (unrolled was 0: the arm left by the folded branch has type () => float). / grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize then std::cxx::fold on FastVM."
+desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call, under `std::cxx::specialize` then `std::cxx::fold`. The expected output is `before grad` then `grad_specialized_callee scaled=30.0 unrolled=510.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::cxx::specialize", "std::cxx::fold", "${backend}"]
@@ -1001,7 +966,6 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
-
 
 [[tests]]
 name = "grad_unexpanded_specialize.reference"
@@ -1043,7 +1007,7 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_specialize.opt"
 tier = "slow"
-desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt (failed at run time after printing: branch arms must be subgraph calls; the arms of the copy specialization made in the same session were inlined). / with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt on FastVM."
+desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index, under `std::opt`: prints `before grad` and `grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1053,7 +1017,6 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
-
 
 [[tests]]
 name = "grad_unexpanded_specialize.simplify.jit"
@@ -1082,7 +1045,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "grad_closure.default"
-desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter (the CD-05 reproducer), nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice, a lambda without captures. The library differentiates the closure's graph with the captured values as arguments, so no pass has to devirtualise first; values checked against finite differences. Under: the default run (grad runs with the program)."
+desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}"]
@@ -1093,7 +1056,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_closure.macro"
-desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter (the CD-05 reproducer), nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice, a lambda without captures. The library differentiates the closure's graph with the captured values as arguments, so no pass has to devirtualise first; values checked against finite differences. Under: std::macro alone (was a compile-time error)."
+desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro"]
@@ -1105,7 +1068,7 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_closure.macro.fvm"
 tier = "slow"
-desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter (the CD-05 reproducer), nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice, a lambda without captures. The library differentiates the closure's graph with the captured values as arguments, so no pass has to devirtualise first; values checked against finite differences. Under: std::macro std::fvm."
+desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro", "std::fvm"]
@@ -1117,7 +1080,7 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_closure.simplify.macro"
 tier = "slow"
-desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter (the CD-05 reproducer), nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice, a lambda without captures. The library differentiates the closure's graph with the captured values as arguments, so no pass has to devirtualise first; values checked against finite differences. Under: std::opt std::macro (the order that worked before)."
+desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::opt", "std::macro"]
@@ -1185,7 +1148,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_struct_state"
-desc = "A struct loop state is differentiable: the state is one struct, its tangent is the same struct, and the reverse pass reads the fields it needs. Before this, the forward rewrite took the programme's field read (`q.a`) for the loop's state projection, and the graph crashed while being scheduled (SIGSEGV: a struct access on a tuple). The shapes: a struct state the body also uses as a whole (`sumP(q)`, so the split into fields does not apply), a nested struct state, a struct state with an int field (its tangent is `{a}`), a one-field struct state, and a state whose struct part stays whole beside a counter. Every gradient is 24 (a·(1 + d) over d = 1, 2, 3), the same as the tuple-state reference; `mixedPart` adds b·d with b = 1, so its gradient is 1; a struct state whose array field is appended gives 2 in place and 6 when the round must be taped; a struct parameter tree differentiates to `{p: {a: 4, b: 4}, c: 4}`."
+desc = "A struct loop state is differentiable: the state is one struct and its tangent is the same struct. The shapes are a struct state used whole, a nested struct, one with an int field, a one-field struct and a struct part beside a counter; the gradients are the tuple-state reference's (24, 1, 2, 6), and a struct parameter tree gives `{p: {a: 4.0, b: 4.0}, c: 4.0}`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_struct_state.cml"
 args = ["${case}", "${backend}"]
@@ -1198,7 +1161,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_state_seed"
-desc = "The seed of a loop's state is the sum of the two places its cotangent can hold -- the state's own place of the loop's value and the run's last place -- so a place no reader filled carries zero and neither source stands for the other. Seven shapes, the gradient worked out by hand: a struct state `{a, b}` whose body changes a (a = x * 1 * 2 * 3, 6.0); the body handing the state back (1.0); a struct state with an int member that has no tangent (`{a, n}`, a still 6.0); the same state as two scalars (a, b), the reference (6.0); an array state grown in place for c = 1, 2 and read at its last round's last element (x * 2, 2.0); a comprehension `[v * w for v in [1.0, 2.0, 3.0]]` read by position (the sum is 6w, 6.0); and the round count read beside the last round (the count is constant, 6.0). Before, the old seed took one source or the other: the struct-state and identity shapes came back 0.0."
+desc = "The seed of a loop's state is the sum of the two places its cotangent can hold -- the state's own place and the run's last -- so a place no reader filled carries zero. Seven shapes answer `changesA=6.0 identity=1.0 withInt=6.0 tupleState=6.0 inPlaceArray=2.0 comprehension=6.0 countAndLast=6.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_state_seed.cml"
 args = ["${case}", "${backend}"]
@@ -1211,7 +1174,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_seed_state_and_last"
-desc = "A loop's state read both ways at once: the state the loop hands out (a `var` the body wrote, read after the loop) and the run's last round (`rs->last`). The state's own place in the loop value's tangent and the run's last place are two outputs of one value, so the state's seed is their sum; a seed that took either alone would drop the other's gradient without a diagnostic. With k = 1, 2, 3, q = x * 1 * 2 * 3 = 6x and the loss reads the state twice (6x + 6x), so the gradient is 12.0 for the single state and for the struct state's member a. Before, the type-equal branch seeded from the run's last place alone and answered 6.0."
+desc = "A loop's state read both ways at once -- the state the loop hands out and the run's last round -- so its seed is the sum of two outputs of one value: the gradient is 12.0 for the single state and for the struct state's member a (6.0 if seeded from either alone). `stateAndLast=12.0 structStateAndLast=12.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_seed_state_and_last.cml"
 args = ["${case}", "${backend}"]
@@ -1224,7 +1187,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_seed_two_states"
-desc = "Two float states of a loop whose run holds a pair of values: the seed follows the builder's record of which state each part of the round's row is, not the types. pairOnly: two declared states a = x * 1 * 2 * 3 = 6x and b = 1.0 + 1 + 1, the run is the pair of the states read at its last; the loss reads the first part (6x), gradient 6.0. pairWithVar: the head declares a, b and the body writes the vars a, b, whose values are the round's row; the loss reads the run's last first part and the var a (6x + 6x), gradient 12.0. A seed that matched the run's (float, float) pair against the first two states by their types would put it on the declared states instead of the vars, and answer 6.0."
+desc = "Two float states of a loop whose run holds a pair of values: the seed follows the builder's record of which state each part of the round's row is, not the types. `pairOnly=6.0 pairWithVar=12.0` (the second reads the run's last first part and the var a, 6x + 6x)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_seed_two_states.cml"
 args = ["${case}", "${backend}"]
@@ -1237,7 +1200,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_seed_zero_rounds"
-desc = "A loop that runs no round: the state's gradient is the state's own place in the loop value's tangent alone, and no last round is taken for a reader the loop does not have. The run of no rounds is an empty array, and a `last_arr` of it would fault on a gradient nobody asked for. zeroState: the state alone, no reader of the run, q stays x and the loss reads it once (1.0). zeroCount: the state and the round count (0), which reads no round, so the run's last round contributes nothing and the state's place answers 1.0."
+desc = "A loop that runs no round: the state's gradient is the state's own place in the loop value's tangent alone, and no last round is taken for a reader the loop does not have. `zeroState=1.0 zeroCount=1.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_seed_zero_rounds.cml"
 args = ["${case}", "${backend}"]
@@ -1250,7 +1213,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_run_round_refused"
-desc = "A reader of a loop's run at a round other than the last: `rs[1]` of rs = [x, 2x, 6x], whose gradient is 2.0. The reverse pass seeds each state from the run's last round alone, so the reader's cotangent lands at a place the seed does not read; before, the gradient came back 0.0 with no diagnostic. The loop is refused by name where it is written, and a gradient injected at each round is not implemented yet."
+desc = "A reader of a loop's run at a round other than the last (`rs[1]` of rs = [x, 2x, 6x], whose gradient is 2.0) is refused by name where the loop is written: the reverse pass seeds each state from the run's last round alone, and a gradient injected at each round is not implemented yet."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_run_round_refused.cml"
 args = ["${case}", "${backend}"]
@@ -1263,7 +1226,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_run_whole_refused"
-desc = "A reader of the whole run (`sum(rs)`): the run is the sequence of the states, and a reader that takes the rounds whole sends its cotangent to a place the seed does not read. The array rule refuses a gradient through `array:elements` as well when one reaches it, but this loop never gets that far: the loop is refused by name where it is written, and a gradient injected at each round is not implemented yet. `len(rs)` (the round count) and `rs->last` are not this reader."
+desc = "A reader of the whole run (`sum(rs)`) is refused by name where the loop is written: a reader that takes the rounds whole sends its cotangent to a place the seed does not read, and a gradient injected at each round is not implemented yet. `len(rs)` and `rs->last` are not this reader."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_run_whole_refused.cml"
 args = ["${case}", "${backend}"]
@@ -1276,7 +1239,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_run_first_refused"
-desc = "A reader of the first round: `head(rs)` where `head(s) = s[0]`, of rs = [x, 2x, 6x] whose first round is x (the true gradient is 1.0). A first-element reader is a terminal reader -- the facts record `first` for a function that indexes element zero of its sequence parameter -- but its cotangent belongs at the first round, and the reverse pass seeds each state from the run's last round alone, which would read the last element's zero cotangent and answer 0.0. The loop is refused by name where it is written, and a gradient injected at each round is not implemented yet."
+desc = "A reader of the first round (`head(rs)` where `head(s) = s[0]`, of rs = [x, 2x, 6x] whose true gradient is 1.0) is refused by name where the loop is written: its cotangent belongs at the first round, and a gradient injected at each round is not implemented yet."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_run_first_refused.cml"
 args = ["${case}", "${backend}"]
@@ -1357,7 +1320,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_iterable_tensors"
-desc = "A loop over an array of records that own tensors differentiates, and its gradient is bit for bit the gradient of the same model written as a tuple and walked by `static loop`: the element type has no structural tangent, so its zero and its sums go through the derivative registry to `tensor:zeros_like` and `tensor:add`. Both the loss difference and the sum of the absolute gradient differences must print exactly 0."
+desc = "A loop over an array of records that own tensors differentiates, and its gradient is bit for bit the gradient of the same model written as a tuple and walked by `static loop`: the element type has no structural tangent, so its zero and its sums go through the derivative registry to `tensor:zeros_like` and `tensor:add`. The loss gap and the gradient gap both print exactly 0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable_tensors.cml"
 args = ["${case}", "${run_nvm}"]
@@ -1376,14 +1339,6 @@ expect_exit = 0
 expect_output_contains = ["loss_gap=0.000000000", "grad_gap=0.000000000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
-
-# `loop_grad_iterable_tensors` compares a record array's loop gradient with the one of the same
-# model written as a tuple, so it pins the two against each other but not against the value: a
-# gradient dropped at the loop would have to be dropped in the tuple form too to slip through. This
-# case pins the record array's loop gradient against a finite difference of the loss itself. The
-# two agree to 1.1e-2, which is f32 rounding at the finite difference's step (the analytic value
-# printed is 94.84, the two-sided difference 94.828963). Read with `std::nvm` and `std::fvm`, the
-# two schedulers that build the gradient differently.
 
 [[tests]]
 name = "loop_grad_record_tensor_fd"
@@ -1420,21 +1375,9 @@ expect_stdout_exact = "loop_grad_iterable_length n2=3.0 n4=10.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# The two cases below are twins: one loop body, iterating a literal array or an array built from
-# the parameter. `std::macro` builds the gradient's reverse loop, `std::jgir` prints the graphs as
-# JSON, and what is asserted is the array gradient's own machinery rather than a graph size:
-# `:tangent/zeros_arr` (the zero array a round's element gradient is scattered into) and
-# `:tangent/scatter_add_arr` (the scatter itself) must be absent for the literal and present for
-# the parameter-built array. The parameter's scatter takes its gradient base from a `float[]` port
-# and its zero array from the captured forward array; those ports are what a literal cannot have.
-# No count is pinned, so a CSE or an inlining decision that moves node numbers leaves these
-# assertions alone; dropping the reach test from the loop rule adds those two operators to the
-# literal twin and fails its assertion, which prints the labels it found. The first entry of each
-# pair asserts the shape, the second the printed value.
-
 [[tests]]
 name = "loop_grad_literal_array.shape"
-desc = "A differentiated loop over an array literal: no port reaches the array, so its reverse loop carries no array gradient and neither array-gradient operator appears in it (`:tangent/zeros_arr`, `:tangent/scatter_add_arr`). The loop still iterates a `float[3]` data node and the reverse loop is there, so the absence is the rule's, not a missing transformation or a folded-away literal. The parameter-built twin has both operators, the scatter reading its gradient base from a `float[]` port."
+desc = "A differentiated loop over an array literal: no port reaches the array, so its reverse loop carries no array gradient and neither `:tangent/zeros_arr` nor `:tangent/scatter_add_arr` appears in it; the parameter-built twin has both."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_literal_array.cml"
 args = ["${case}", "std::macro", "std::jgir", "std::nop"]
@@ -1519,7 +1462,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "stream_param_call_grad"
-desc = "A call passed a stream whose elements carry a gradient is differentiated through the callee's computing `each`: `doubledLast` reads its stream with an `each` whose body multiplies each element by two and keeps the last, and the loop builds the stream from the differentiated `w`. At w = 2 and a = 0 the loop's rounds leave states 4, 8 and 16, the callee's last value is 32 and the gradient with respect to w is 16. A call taken for a constant answers 0, and a reverse pass reading the rounds in the wrong order answers a different number. Every back end runs the same derivative."
+desc = "A call passed a stream whose elements carry a gradient is differentiated through the callee's computing `each`: at w = 2 and a = 0 the loop's rounds leave states 4, 8 and 16, the callee's last value is 32 and the gradient with respect to w is 16."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/stream_param_call_grad.cml"
 args = ["${case}", "${backend}"]
@@ -1532,7 +1475,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "each_computed_grad"
-desc = "A computing `each` is differentiated in five shapes: an array's own element gradient (`doubled`, sum 12 with gradient [2, 2, 2]); a captured weight summed over rounds while the iterated array is an active argument (`scaled`, sum 15 with gradient 6); a filter keeping two of three rounds (`kept`, 6 and gradient 3); a tuple-returning EACH mapped through (`pairSum`, gradient [6, 10, 14]); and an empty filtered EACH whose captured weight sums no round (`empty`, 0 and gradient 0). The per-round residuals and the reverse EACH are exercised by every back end."
+desc = "A computing `each` is differentiated in five shapes: an array's own element gradient (sum 12, gradient [2, 2, 2]), a captured weight summed over rounds (sum 15, gradient 6), a filter keeping two of three rounds (6, gradient 3), a tuple-returning EACH mapped through (gradient [6, 10, 14]) and an empty filtered EACH (0 and gradient 0)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/each_computed_grad.cml"
 args = ["${case}", "${backend}"]
@@ -1545,7 +1488,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "each_computed_jvp"
-desc = "A computing `each` is differentiated in forward mode: `jvp` of the sum of `each for x in xs do x * 2.0` at xs = [1, 2, 3] with dxs = [1, 1, 1] answers value 12.0 and tangent 6.0. The lift zips the iterated array with its tangent array, gives each round the element's pair, and projects the value and the direction back out of the pairs the rounds answer; every back end runs the same forward result."
+desc = "A computing `each` is differentiated in forward mode: `jvp` of the sum of `each for x in xs do x * 2.0` at xs = [1, 2, 3] with dxs = [1, 1, 1] answers value 12.0 and tangent 6.0, on every back end."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/each_computed_jvp.cml"
 args = ["${case}", "${backend}"]
@@ -1558,7 +1501,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_tensor_iterable.runtime.nvm"
-desc = "The adjoint of a loop over a tensor's first axis, where the refusal stood: `for row in w` takes the row an index names (`w` is `f32[2, 3]`, so the rows are rank-1 slices), and the reverse pass scatters each round's row gradient back with the tensor's own scatter, `tensor:row_add_at` (`TangentSpace::scatterUri`) -- a row of the tensor's dtype at its own width, not the core's slot-array `:tangent/scatter_add_arr`. `d` is the six ones in `w`'s own shape, and the same derivative is read again as a finite difference along `v` = [1..6] with `eps` = 2^-10 = 9.765625e-4 (the case writes `e = 1.0 / 1024.0`): `fd` (the two-sided difference of the forward) and `dot` (`sum(d * v)`) agree, `ok` is the case's own `gap < 0.001`, and the plan asserts the whole line, so `ok=true` is required. Before the scatter was there the program printed two uninitialized floats and `shape(d)` was `[2]`. (grad built at run time)"
+desc = "The adjoint of a loop over a tensor's first axis: `for row in w` (`w` is `f32[2, 3]`, rows are rank-1 slices) scatters each round's row gradient back with `tensor:row_add_at`, so `d` is the six ones in `w`'s shape and the finite difference along v = [1..6] agrees (`ok=true`)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_tensor_iterable.cml"
 args = ["${case}", "${run_nvm}"]
@@ -1592,7 +1535,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_refuse_slice_iterable.runtime.nvm"
-desc = "A loop whose rounds are arrays *as values* is still refused at the loop: `rows` is an array of rank-1 tensors, so `for row in rows` takes a tensor each round and that round's gradient is a tensor, which the reverse pass has no scatter for (an array's tangent is the array of its elements' tangents, and the element's place in it is not a slot of the value's own dtype). The diagnostic is located at the loop (line 24) and names the `for`'s sequence by type and by where it is written. The shape that used to be refused here -- a rank-2 tensor, whose rounds are rows of its own dtype -- now differentiates (`loop_grad_tensor_iterable`). (grad built at run time)"
+desc = "A loop whose rounds are arrays as values (`rows`: an array of rank-1 tensors) is refused at the loop: a round's gradient is a tensor, which the reverse pass has no scatter for. The diagnostic names the `for`'s sequence by type and by where it is written."
 kind = "negative"
 case = "../../../cases/modules/autodiff/loop_grad_refuse_slice_iterable.cml"
 args = ["${case}", "${run_nvm}"]
@@ -1627,7 +1570,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_structures"
-desc = "Gradient check over 48 generated loss functions (fixed seed), each a random chain of the structures a derivative is routed through: a called function, a let-bound lambda with captures, a nested function with a capture, a branch whose arms are calls returning one value or a tuple. Reverse mode (under std::macro and on the default run) must agree with central finite differences of a NumPy float64 twin. Before the fix of stale call-site inputs 24 of the first 32 gradients were wrong; no hand-written test had combined the structures."
+desc = "Gradient check over 48 generated loss functions (fixed seed), each a random chain of a called function, a let-bound lambda with captures, a nested function with a capture and a branch whose arms are calls: reverse mode (under `std::macro` and on the default run) must agree with central finite differences of a NumPy float64 twin."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/autodiff/grad_structures.py"
@@ -1638,8 +1581,6 @@ expect_stdout_contains = ["96 gradients checked, 0 wrong", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 240000
-# Slow layer: over the 2 s the fast layer allows -- 2.95 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -1690,7 +1631,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_captured_var_written.default"
-desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass, and the versions the call hands on are resource state, not gradient. The value and the gradient are the ones the plain call gives, the counters show the write ran once per forward pass, and a read of a counter after the call reads the version it handed on. Building the derivative used to break the graph's edge invariants: the call of the forward graph was typed with a module variable's version as an extra tuple component, so `with_grad` failed with an internal error. Under: the default run (grad runs with the program)."
+desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}"]
@@ -1701,7 +1642,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_captured_var_written.macro"
-desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass, and the versions the call hands on are resource state, not gradient. The value and the gradient are the ones the plain call gives, the counters show the write ran once per forward pass, and a read of a counter after the call reads the version it handed on. Building the derivative used to break the graph's edge invariants: the call of the forward graph was typed with a module variable's version as an extra tuple component, so `with_grad` failed with an internal error. Under: std::macro (grad built at compile time)."
+desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro"]
@@ -1713,7 +1654,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_captured_var_written.macro.opt"
 tier = "slow"
-desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass, and the versions the call hands on are resource state, not gradient. The value and the gradient are the ones the plain call gives, the counters show the write ran once per forward pass, and a read of a counter after the call reads the version it handed on. Building the derivative used to break the graph's edge invariants: the call of the forward graph was typed with a module variable's version as an extra tuple component, so `with_grad` failed with an internal error. Under: std::macro std::opt (the derivative inlined and folded)."
+desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro", "std::opt"]
@@ -1725,7 +1666,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_captured_var_written.macro.fvm"
 tier = "slow"
-desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass, and the versions the call hands on are resource state, not gradient. The value and the gradient are the ones the plain call gives, the counters show the write ran once per forward pass, and a read of a counter after the call reads the version it handed on. Building the derivative used to break the graph's edge invariants: the call of the forward graph was typed with a module variable's version as an extra tuple component, so `with_grad` failed with an internal error. Under: std::macro std::fvm."
+desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro", "std::fvm"]
@@ -1736,7 +1677,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_module_var_sync"
-desc = "A sync function that writes a module-level `var` is differentiated: the write is an effect, so it runs in the forward pass and the counter reads 1 after the call, while the value and the gradient are the plain ones (9.0 and 6.0 at w = 3, x = 1). All four elements together -- `sync`, the module-level `var`, the derivative and `std::opt` -- used to end in a segmentation fault right after the forward pass printed its line, on every scheduler. Under: the four back ends with no optimizer."
+desc = "A sync function that writes a module-level `var` is differentiated: the write runs in the forward pass and the counter reads 1 after the call, while the value and the gradient are the plain ones (9.0 and 6.0 at w = 3, x = 1)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_module_var_sync.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1779,7 +1720,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_function_values.default"
-desc = "Gradients through calls of function values that are named or built elsewhere than at the call: (1) a closure called twice inside a second closure that captured it, (2) three closures deep, (3) a closure returned by a factory and called twice, (4) a factory closure capturing a tensor, (5) a closure passed to a function that calls it twice, (6) a named function passed, (7) a closure passed on through two functions, (8) a factory closure passed to a function, (9) a function taking a closure and returning one that captures it, (10) a lambda returning a lambda. In all but (6) a captured value depends on the differentiated parameter, so the gradient must also arrive through the capture. The expected gradients agree with central finite differences of an independent NumPy float64 version of each loss (grad_function_values_reference.py). Under: the default run (grad runs with the program)."
+desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}"]
@@ -1790,7 +1731,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_values.reference"
-desc = "The gradients the four tests above pin are not the compiler agreeing with itself: grad_function_values_reference.py writes every loss again as a NumPy float64 function, differentiates it by central finite differences, runs grad_function_values.cml with the compiler under test, and compares what it printed. Its tolerance is 2e-3 relative to the largest element of the reference gradient, which is what float32 against float64 finite differences costs."
+desc = "The gradients the four tests above pin are not the compiler agreeing with itself: `grad_function_values_reference.py` writes every loss again as a NumPy float64 function, differentiates it by central finite differences, runs the Camel program and compares, within 2e-3 relative to the largest reference gradient."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/autodiff/grad_function_values_reference.py"
@@ -1804,7 +1745,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "grad_function_values.macro"
-desc = "Gradients through calls of function values that are named or built elsewhere than at the call: (1) a closure called twice inside a second closure that captured it, (2) three closures deep, (3) a closure returned by a factory and called twice, (4) a factory closure capturing a tensor, (5) a closure passed to a function that calls it twice, (6) a named function passed, (7) a closure passed on through two functions, (8) a factory closure passed to a function, (9) a function taking a closure and returning one that captures it, (10) a lambda returning a lambda. In all but (6) a captured value depends on the differentiated parameter, so the gradient must also arrive through the capture. The expected gradients agree with central finite differences of an independent NumPy float64 version of each loss (grad_function_values_reference.py). Under: std::macro (grad built at compile time)."
+desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro"]
@@ -1816,7 +1757,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values.macro.simplify"
 tier = "slow"
-desc = "Gradients through calls of function values that are named or built elsewhere than at the call: (1) a closure called twice inside a second closure that captured it, (2) three closures deep, (3) a closure returned by a factory and called twice, (4) a factory closure capturing a tensor, (5) a closure passed to a function that calls it twice, (6) a named function passed, (7) a closure passed on through two functions, (8) a factory closure passed to a function, (9) a function taking a closure and returning one that captures it, (10) a lambda returning a lambda. In all but (6) a captured value depends on the differentiated parameter, so the gradient must also arrive through the capture. The expected gradients agree with central finite differences of an independent NumPy float64 version of each loss (grad_function_values_reference.py). Under: std::macro std::opt (the derivative inlined and folded)."
+desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::opt"]
@@ -1828,7 +1769,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values.macro.fvm"
 tier = "slow"
-desc = "Gradients through calls of function values that are named or built elsewhere than at the call: (1) a closure called twice inside a second closure that captured it, (2) three closures deep, (3) a closure returned by a factory and called twice, (4) a factory closure capturing a tensor, (5) a closure passed to a function that calls it twice, (6) a named function passed, (7) a closure passed on through two functions, (8) a factory closure passed to a function, (9) a function taking a closure and returning one that captures it, (10) a lambda returning a lambda. In all but (6) a captured value depends on the differentiated parameter, so the gradient must also arrive through the capture. The expected gradients agree with central finite differences of an independent NumPy float64 version of each loss (grad_function_values_reference.py). Under: std::macro std::fvm."
+desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::fvm"]
@@ -1839,7 +1780,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_values_effects.default"
-desc = "The function values of grad_function_values in code with effects: the function that is passed a closure, the factory and the differentiated functions print. The gradients are those without the prints (finite differences, suite effects of the reference script), and every print happens once, in source order: the bodies brought into the differentiated graph keep the order their calls had. Under: the default run (grad runs with the program)."
+desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}"]
@@ -1850,7 +1791,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_values_effects.macro"
-desc = "The function values of grad_function_values in code with effects: the function that is passed a closure, the factory and the differentiated functions print. The gradients are those without the prints (finite differences, suite effects of the reference script), and every print happens once, in source order: the bodies brought into the differentiated graph keep the order their calls had. Under: std::macro (grad built at compile time)."
+desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro"]
@@ -1862,7 +1803,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_effects.macro.simplify"
 tier = "slow"
-desc = "The function values of grad_function_values in code with effects: the function that is passed a closure, the factory and the differentiated functions print. The gradients are those without the prints (finite differences, suite effects of the reference script), and every print happens once, in source order: the bodies brought into the differentiated graph keep the order their calls had. Under: std::macro std::opt (the derivative inlined and folded)."
+desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro", "std::opt"]
@@ -1874,7 +1815,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_effects.macro.fvm"
 tier = "slow"
-desc = "The function values of grad_function_values in code with effects: the function that is passed a closure, the factory and the differentiated functions print. The gradients are those without the prints (finite differences, suite effects of the reference script), and every print happens once, in source order: the bodies brought into the differentiated graph keep the order their calls had. Under: std::macro std::fvm."
+desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro", "std::fvm"]
@@ -1885,7 +1826,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_branch.default"
-desc = "Refused: the function called is chosen by a branch at run time. The value is called twice (11:13 and 12:13); a run-time refusal is a fault, and a run stops at the first fault, so one diagnostic, at the first call in source order. The position is the diagnostic's own field and is not written into the message; the branch that chooses the function is the related position. Under: the default run (grad runs with the program)."
+desc = "Refused: the function called is chosen by a branch at run time, and the value is called twice (11:13 and 12:13): one diagnostic, at the first call in source order, with the branch as the related position."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_branch.cml"
 args = ["${case}"]
@@ -1907,7 +1848,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_branch.macro"
-desc = "Refused: the function called is chosen by a branch at run time. The value is called twice (11:13 and 12:13): the expansion collects every refused call, and the run reports one fault, at the first of them in source order, with each further refused call as related information carrying its own position and its own reason. The branch that chooses the function is the related position of the refusal it belongs to. Under: std::macro (grad built at compile time)."
+desc = "Refused: the function called is chosen by a branch at run time, and the value is called twice (11:13 and 12:13): one fault at the first call in source order, with each further refused call as related information."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_branch.cml"
 args = ["${case}", "std::macro"]
@@ -1977,7 +1918,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_parameter.default"
-desc = "The differentiated function calls a function value that came in as its own parameter, and the value is a lambda at the call site, so the library's `grad` lifts that call and answers the gradient of `p -> sum(f(f(p)) * p)` with `f = tanh`. The expectation is 0 and not the refusal the pullback engine answers -- `the function is a parameter, or a captured value, of the function being differentiated` is that engine's own precondition and not a rule of the language (design principles 9.9), and a derivative that runs has to print the right numbers. The three numbers are read against the closed form `f(f(p)) + f'(f(p)) * f'(p) * p`, not against a recording of this run. Under: the default run (grad runs with the program)."
+desc = "The differentiated function calls a function value that came in as its own parameter, and the value is a lambda at the call site, so the library's `grad` lifts the call: the three numbers are the gradient of `p -> sum(f(f(p)) * p)` with `f = tanh`, read against the closed form `f(f(p)) + f'(f(p)) * f'(p) * p`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_parameter.cml"
 args = ["${case}"]
@@ -1999,7 +1940,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_parameter.macro"
-desc = "The same program under `std::macro`: `grad` is expanded at compile time and the run prints the three numbers the default entry reads, so the compile-time route and the run-time route agree. The expectation is 0 for the reason the default entry states -- the pullback engine's refusal is its own precondition, not a rule of the language -- and the numbers are read against the closed form `f(f(p)) + f'(f(p)) * f'(p) * p`."
+desc = "The same program under `std::macro`: `grad` is expanded at compile time and prints the three numbers the default entry reads, so the compile-time and run-time routes agree."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_parameter.cml"
 args = ["${case}", "std::macro"]
@@ -2065,7 +2006,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_values_arms.default"
-desc = "Gradients through calls of a closure made inside the arms of a branch, the closure being built before the branch and capturing a value that depends on the parameter. loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version (suite arms of grad_function_values_reference.py). Under: the default run (grad runs with the program)."
+desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}"]
@@ -2076,7 +2017,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_values_arms.macro"
-desc = "Gradients through calls of a closure made inside the arms of a branch, the closure being built before the branch and capturing a value that depends on the parameter. loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version (suite arms of grad_function_values_reference.py). Under: std::macro (grad built at compile time)."
+desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro"]
@@ -2088,7 +2029,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_arms.macro.simplify"
 tier = "slow"
-desc = "Gradients through calls of a closure made inside the arms of a branch, the closure being built before the branch and capturing a value that depends on the parameter. loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version (suite arms of grad_function_values_reference.py). Under: std::macro std::opt (the derivative inlined and folded)."
+desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::opt"]
@@ -2100,7 +2041,7 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_arms.macro.fvm"
 tier = "slow"
-desc = "Gradients through calls of a closure made inside the arms of a branch, the closure being built before the branch and capturing a value that depends on the parameter. loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version (suite arms of grad_function_values_reference.py). Under: std::macro std::fvm."
+desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::fvm"]
@@ -2111,7 +2052,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_recursion.default"
-desc = "Refused: a recursive function passes a function value on to itself. The value is followed into the function once; the call reached through the recursive call is refused, located at that call (7:52), and the reason names the recursive function. The related position names the parameter the function value came in through: the port of the parameter carries the position the parameter is written at (6:14). Under: the default run (grad runs with the program)."
+desc = "Refused: a recursive function passes a function value on to itself: the value is followed into the function once and the call reached through the recursive call is refused, located at that call (7:52), with the related position naming the parameter it came in through (6:14)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_recursion.cml"
 args = ["${case}"]
@@ -2134,7 +2075,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_recursion.macro"
-desc = "Refused: a recursive function passes a function value on to itself. The value is followed into the function once; the call reached through the recursive call is refused, located at that call (7:52), and the reason names the recursive function. The related position names the parameter the function value came in through, whose port carries the position the parameter is written at (6:14). Under: std::macro (grad built at compile time)."
+desc = "Refused: a recursive function passes a function value on to itself: the value is followed into the function once and the call reached through the recursive call is refused, located at that call (7:52), with the related position naming the parameter it came in through (6:14)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_recursion.cml"
 args = ["${case}", "std::macro"]
@@ -2159,7 +2100,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_passed.default"
-desc = "Refused: a function value that depends on the differentiated parameter (chosen by a branch between two closures capturing x) is passed to a function without a differentiable parameter. The call used to count as a constant: the gradient came out as 1 instead of 7 without any error. One diagnostic at the call that passes the value (15:12); the position is the diagnostic's own field and is not written into the message; the branch that chose the value is the related position. Under: the default run (grad runs with the program)."
+desc = "Refused: a function value that depends on the differentiated parameter (chosen by a branch between two closures capturing x) is passed to a function without a differentiable parameter: one diagnostic at the call that passes the value (15:12), with the branch that chose the value as the related position."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_passed.cml"
 args = ["${case}"]
@@ -2183,7 +2124,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "grad_function_value_passed.macro"
-desc = "Refused: a function value that depends on the differentiated parameter (chosen by a branch between two closures capturing x) is passed to a function without a differentiable parameter. The call used to count as a constant: the gradient came out as 1 instead of 7 without any error. One call, so compile-time expansion reports one diagnostic at it (15:12), with the branch that chose the value as the related position and no position in the message. Under: std::macro (grad built at compile time)."
+desc = "Refused: a function value that depends on the differentiated parameter (chosen by a branch between two closures capturing x) is passed to a function without a differentiable parameter: one diagnostic at the call that passes the value (15:12), with the branch that chose the value as the related position."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_passed.cml"
 args = ["${case}", "std::macro"]
@@ -2261,9 +2202,8 @@ timeout_ms = 20000
 
 [[tests]]
 name = "benchmark_gradients_vs_torch"
-# Slow layer: measured 8.3 s in the full serial run.
 tier = "slow"
-desc = "The training gradient of nine benchmark models (mlp, mlp_big, lenet, lenet_big, gru, gru_big, transformer, transformer4, transformer_big) against PyTorch float32 autograd on the benchmark weights and input (benchmarks/train.py --check): the gradient of mean(y * y) with respect to every weight, under std::macro std::nvm and under std::macro std::opt std::nvm, each weight within 1e-4 of the reference (max|diff| over the weight's largest gradient entry, floored at 1e-3 of the model's). 1e-4 is the benchmark's agreement tolerance; the worst of the nine measures 6.7e-06. This is the second of the two numerical comparisons (native execution against PyTorch), not the exported artifact against native execution. resnet and resnetbn are checked by the next four entries: a float32-against-float32 comparison is not a test of their rules."
+desc = "The training gradient of nine benchmark models against PyTorch float32 autograd on the benchmark weights and input (`benchmarks/train.py --check`), under `std::macro std::nvm` and `std::macro std::opt std::nvm`: every weight within 1e-4 of the reference."
 kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/train.py"
@@ -2272,25 +2212,16 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["== transformer_big (camel_opt_nvm)", "gradient check: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 6400000
 
 [[tests]]
 name = "resnet_gradient_smooth_vs_torch64"
-# Slow layer: measured 6.3 s in the full serial run.
 tier = "slow"
 desc = "resnet with relu replaced by tanh on both sides (benchmarks/tools/grad_referee.py --activation tanh): Camel's gradient against PyTorch float64 autograd, every weight within 1e-4 (measured 2.46e-06). The rules of conv2d with stride and padding, the residual sum, the two axis means and the linear layer, with no kink for float32 rounding to cross."
-# The four ResNet entries below pass `--block-limit 8192` because one full-batch forward of this
-# network, folded by `std::macro`, holds more than the CLI default of 2048 MB of data blocks at
-# once: with the default the Camel run inside the referee dies on `zeros_like`/`add`
-# (`The block space (data blocks) is exhausted: ... 2041.9 MB of the limit of 2048.0 MB are in
-# use`) before a gradient is compared. The default is a guard against a runaway allocation, not a
-# budget for a benchmark (docs/cli.cn.md, "the default only guards a runaway allocation"), so the
-# budget is stated here rather than the guard raised for every program. ResNet-18 needs under
-# 4096 MB and resnetbn over 4096 MB; 8192 covers both with room for the machine's other work.
-# This changes no tolerance and no reference: --rtol stays 1e-4 and the reference is still
-# PyTorch float64 autograd on the benchmark's artifacts.
+# The four ResNet entries below pass `--block-limit 8192`: one full-batch forward folded by
+# `std::macro` needs more than the CLI default of 2048 MB of data blocks, while ResNet-18 needs
+# under 4096 MB and resnetbn over 4096 MB. The default only guards a runaway allocation, so the
+# budget is stated here; the tolerance and the reference are the same as the others.
 kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
@@ -2299,15 +2230,12 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnet seed=benchmark activation=tanh: PASS (", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 320000
 
 [[tests]]
 name = "resnetbn_gradient_smooth_vs_torch64"
-# Slow layer: measured 14.5 s in the full serial run.
 tier = "slow"
-desc = "resnetbn (20 training-mode batch_norms) with relu replaced by tanh on both sides: Camel's gradient against PyTorch float64 autograd, each of the 62 weights that have a gradient within 1e-4 (measured 7.8e-06), the loss and the 40 running statistics the forward leaves agreeing to 2e-7. The 20 conv biases in front of a batch_norm have a gradient of exactly zero (float64: 1e-17); what float32 computes there is the rounding of a sum that cancels, and it is accepted within 1e-4 of the floor or when no farther from float64 than PyTorch float32 on the same weight (measured: Camel 2.7e-04 of the floor, that is 2.7e-07 of the model's largest gradient entry; PyTorch float32 1.0e-03). Whether exactly-zero gradients need a bound of their own is open (benchmarks/README.md, Gradient agreement)."
+desc = "resnetbn (20 training-mode batch_norms) with relu replaced by tanh: Camel's gradient against PyTorch float64 autograd, each of the 62 weights with a gradient within 1e-4, the loss and the 40 running statistics within 2e-7."
 kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
@@ -2316,15 +2244,12 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnetbn seed=benchmark activation=tanh: PASS (", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 360000
 
 [[tests]]
 name = "resnet_gradient_relu_kinks_vs_torch64"
-# Slow layer: measured 21.1 s in the full serial run.
 tier = "slow"
-desc = "resnet as benchmarked, against PyTorch float64 autograd. The direct comparison is outside 1e-4 (3.1e-03 on stem_w; PyTorch float32 is 1.6e-03 from float64 on another weight) because the gradient is discontinuous where a relu input crosses zero and, of 8.9 million relu inputs, a few lie within float32 rounding of zero. The test requires that the gap is exactly that: Camel's gradient must be within 1e-4 of the float64 gradient recomputed with a few named relu decisions reversed, each of them a unit whose float64 input is within half the layer's float32/float64 forward drift of zero (measured: 2 units, inputs -3.9e-09 and +4.0e-08 in layers whose largest input is 3.4 and 5.3; residual 3.9e-07). A wrong rule is not explained by reversing such units and fails."
+desc = "resnet as benchmarked against PyTorch float64 autograd: the direct comparison is outside 1e-4 because the gradient is discontinuous where a relu input crosses zero. The test requires Camel's gradient within 1e-4 of the float64 gradient recomputed with a few named relu decisions reversed (units whose float64 input is within half the layer's float32/float64 drift of zero)."
 kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
@@ -2333,16 +2258,13 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnet seed=benchmark activation=relu: PASS", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 3840000
 cores = 3
 
 [[tests]]
 name = "resnetbn_gradient_relu_kinks_vs_torch64"
-# Slow layer: measured 42.6 s in the full serial run.
 tier = "slow"
-desc = "resnetbn as benchmarked, against PyTorch float64 autograd, by the criterion of resnet_gradient_relu_kinks_vs_torch64. The direct comparison is 7.6e-02 for Camel and 9.5e-02 for PyTorch float32 (one reversed relu decision in a 4x4 plane behind a batch_norm moves single kernel-gradient entries by several percent, and everything upstream by a few thousandths); with 3 named relu decisions reversed (float64 inputs -3.8e-08, -1.8e-07, -2.4e-07) the float64 gradient is within 5.4e-06 of Camel's on the weights that have a gradient."
+desc = "resnetbn as benchmarked against PyTorch float64 autograd, by the criterion of `resnet_gradient_relu_kinks_vs_torch64`: with 3 named relu decisions reversed the float64 gradient is within 5.4e-06 of Camel's on the weights that have a gradient."
 kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
@@ -2351,8 +2273,6 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnetbn seed=benchmark activation=relu: PASS", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 8800000
 cores = 2
 
@@ -2426,7 +2346,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_int_zero"
-desc = "An `int` parameter is differentiable and its gradient is the zero of its own type: `let g: int = grad(twice)<3>(2.0)` gives the int `0`, and the printed line is the only value in it. The gradient type of a parameter is a question of its own, asked for the user -- a number is its own gradient type, at zero -- and `string`/function parameters are still refused (`grad_refuse_string`, `grad_refuse_function`), because they have no gradient type at all. The machinery's own question about the same int is still answered `no` (it carries no gradient through the tape)."
+desc = "An `int` parameter is differentiable and its gradient is the zero of its own type: `let g: int = grad(twice)<3>(2.0)` gives the int `0`. A number is its own gradient type, at zero, while `string` and function parameters still have no gradient type."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_int_zero.cml"
 args = ["${case}", "std::macro", "${backend}"]
@@ -2500,7 +2420,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_tuple_discrete_member"
-desc = "A tuple model keeps its discrete member in the gradient: `with <m: (f32[...], int)>` gets `(f32[...], int)` back, with the `int` at zero, and `let g: (f32[...], int) = gradient` pins that the gradient is the model's own type. What decides is who reads the answer -- the user's `grad`/`with_grad` gradient against the machinery's own aggregates -- not whether the parameter is a struct or a tuple ."
+desc = "A tuple model keeps its discrete member in the gradient: `with <m: (f32[...], int)>` gets `(f32[...], int)` back, with the `int` at zero, and `let g: (f32[...], int) = gradient` pins that the gradient is the model's own type."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_tuple_discrete_member.cml"
 args = ["${case}", "std::macro", "${backend}"]
@@ -2564,7 +2484,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_composite_read"
-desc = "A composite loop state whose gradient comes from a value computed outside the loop and read only inside its body: the two-value state adds `s = w * 2` each round (value 12, gradient 6), and an array state grown by `append<a>` with `a = w + 1` outside the loop gives the gradient of `xs[1] + xs[2]` (2). The loop's final state is read after the loop with `->last`/`->last_or` and a projection, which must pass the gradient on to the loop's site."
+desc = "A composite loop state whose gradient comes from a value computed outside the loop and read only inside its body: a two-value state adding `s = w * 2` each round (value 12, gradient 6) and an array state grown by `append<a>` with `a = w + 1` (gradient of `xs[1] + xs[2]` is 2). The loop's final state is read with `->last`/`->last_or` and a projection."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_composite_read.cml"
 args = ["${case}", "${backend}"]
@@ -2590,7 +2510,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_data_input_is_data"
-desc = "An ordinary argument is data even when its type has a tangent: a float `scale` converted to int and an integer array of labels cast to int64 and back to float are inputs of the differentiated computation with nothing differentiable upstream, so they are not refused; the gradient is taken through the first `with` parameter and is 3.0 and [0, 1, 0] (sum 1.0) respectively (design principles 9.9). This is the C2 `with_grad(loss)` shape."
+desc = "An ordinary argument is data even when its type has a tangent: a float `scale` converted to int and an integer array of labels cast to int64 and back to float are inputs with nothing differentiable upstream, so they are not refused; the gradient through the first `with` parameter is 3.0 and [0, 1, 0] (sum 1.0)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_data_input.cml"
 args = ["${case}", "std::macro"]
@@ -2601,7 +2521,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp.cross_module.macro.nvm"
-desc = "A function declared with `#vjp(rule)` in one module is differentiated from another module: the declaration tag's graph reference is read from the frozen graph, so the rule (10 * dy) is used instead of the derivative of the body (20 and 10, not 16 and 4). The library is imported by two modules, so the second import is served by the module cache: a tag that did not survive it would lose its rule."
+desc = "A function declared with `#vjp(rule)` in one module is differentiated from another: the declaration tag's graph reference is read from the frozen graph, so the rule (10 * dy) is used instead of the derivative of the body (20 and 10, not 16 and 4). The library is imported by two modules, so the second import is served by the module cache."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/vjp_cross_module.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
@@ -2645,13 +2565,9 @@ expect_output_contains = ["#vjp(rule)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# ---- Discrete values have zero derivative (design principles 9.9) ----
-#
-# A label, an argmax result and a comparison mask are discrete: their derivative is zero by
-# definition, so a backward pass that reaches one must materialize an exact zero and must not
-# refuse. These cases put each of them inside the differentiated region, assert the exact
-# zeros beside real gradients, and pin that a value with no gradient channel at all (a Map)
-# is still refused where it is built.
+# Discrete values have zero derivative (design principles 9.9): a label, an argmax result and a
+# comparison mask must materialize an exact zero in the backward pass and must not refuse, while a
+# value with no gradient channel at all (a Map) is still refused where it is built.
 
 [[tests]]
 name = "discrete_zero"
@@ -2693,7 +2609,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "slice_grad.runtime.nvm"
-desc = "The adjoint of `t[a:b]` is the zero-padded scatter of the upstream gradient back into the parent at the same indices. Checked against adjoints written out by hand from the forward expression: a slice ([0,2,3,5,0,0]), a slice of a slice ([0,0,7,11,0,0]), a slice with step 2 ([2,0,3,0,5,0]), a reshape/transpose round trip whose gradient must equal the unreshaped sum's, and shape queries (dim, numel) that contribute exactly zero. The last number is the total distance to the zero tensor, so a rule that returned zeros for everything would print 0.0 and fail. (grad built at run time)"
+desc = "The adjoint of `t[a:b]` is the zero-padded scatter of the upstream gradient back into the parent at the same indices, checked against hand adjoints for a slice, a slice of a slice, a step-2 slice, a reshape/transpose round trip and shape queries that contribute zero."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_grad.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2715,7 +2631,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "slice_grad_negative_step"
-desc = "A slice that takes its elements backwards (`x[5:0:-2]`) differentiates: the core's slice adjoint scatters the gradient back through the same step, so the three elements the slice took (`x[5]`, `x[3]`, `x[1]`) receive the values they were multiplied by and no other element does -- the sum of the gradient is 3.0 for a loss that multiplies them by ones. The first extent is open, so the step is not statically known and the slice runs rather than being refused at the call."
+desc = "A slice that takes its elements backwards (`x[5:0:-2]`) differentiates: the three elements it took (`x[5]`, `x[3]`, `x[1]`) receive the values they were multiplied by and no other element does -- the gradient sum is 3.0 for a loss that multiplies them by ones."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_grad_negative_step.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2737,7 +2653,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_take_grad.runtime.nvm"
-desc = "A row take of an array gathers whole rows, so its adjoint is the upstream gradient of those rows added back into the rows the indices named: the row scatter tangent/scatter_take_arr. Checked against adjoints written out by hand for a repeated index (xs[[0,2,0]] with weights 2,3,5 gives [7,0,3,0,0]), a plain pair ([0,3,0,0,2]) and a take of a take ([7,0,4,0,0]); the printed raw gradients are pinned too. `nonzero` is the summed squared distance to the zero array — 136.0 from the tree — so a rule that returned zeros prints 0.0 and fails. (grad built at run time)"
+desc = "A row take of an array gathers whole rows, so its adjoint is the upstream gradient of those rows added back into the rows the indices named (`tangent/scatter_take_arr`), checked against hand adjoints for a repeated index ([7, 0, 3, 0, 0]), a plain pair ([0, 3, 0, 0, 2]) and a take of a take; `nonzero` is 136.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/array_take_grad.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2748,7 +2664,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "adjoint_reshape_array.runtime.nvm"
-desc = "A float array is continuous (design principles 9.9) and a reshape moves no element, so the adjoint of `reshape(a, shape)` is the upstream gradient read back in the element order of `a` -- the tensor rule, since a numeric array is a tensor. The case asserts the gradient itself: `g.w` is 5.0 against the hand adjoint of the trap, `gw` is printed element by element against [2.0, 3.0, 5.0, 7.0], the weights that reach each element of w (a different number for each, so a misplaced or reordered gradient fails), `gw_d` is the squared distance to it (0.0), and `trap` is 12.0 * g.w = 60.0, which is 0.0 for a gradient that left the array out of the reshape. This case replaced `slice_grad_refuse_reshape_array`, which expected the refusal. (grad built at run time)"
+desc = "A float array is continuous (design principles 9.9) and a reshape moves no element, so the adjoint of `reshape(a, shape)` is the upstream gradient in the element order of `a`: `g.w` is 5.0, `gw` is [2.0, 3.0, 5.0, 7.0] with distance 0.0, and `trap` is 60.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_reshape_array.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2770,7 +2686,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "adjoint_concat_array.runtime.nvm"
-desc = "concat's array part is continuous too (design principles 9.9): the adjoint of an array part is the slice of the upstream gradient that covers it, which is what the tensor rule builds. The case asserts the gradient itself: `g.w` is 2.0 against the hand adjoint of the trap, `gw` is printed element by element against [3.0, 4.0] for an array part that sits after a constant part, `gw_d` is the squared distance to it (0.0), and `trap` is 12.0 * g.w = 24.0, which is 0.0 for a gradient that left the array out of the concat. This case replaced `slice_grad_refuse_concat_array`, which expected the refusal. (grad built at run time)"
+desc = "concat's array part is continuous (design principles 9.9), and the adjoint of an array part is the slice of the upstream gradient that covers it: `g.w` is 2.0, `gw` is [3.0, 4.0] with distance 0.0, and `trap` is 24.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_concat_array.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2792,7 +2708,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_slice_grad.runtime.nvm"
-desc = "A slice of an array takes a range of positions, so its adjoint is the upstream gradient placed back in that range of the parent's zeros: the range scatter tangent/scatter_slice_arr, the array's own adjoint of a slice. Checked against adjoints written out by hand for a subscript slice ([0,2,3,0,0]), the same slice through the function form, a slice of a slice (the direct adjoint again), a sliced-backwards `xs[4:1:-1]` ([0,0,5,3,2]) and a stepped `xs[0:5:2]` ([2,0,3,0,5]); the printed raw gradients are pinned too. `nonzero` is the summed squared distance to the zero array — 115.0 from the tree — so a rule that returned zeros prints 0.0 and fails. (grad built at run time)"
+desc = "A slice of an array takes a range of positions, so its adjoint is the upstream gradient placed back in that range of the parent's zeros (`tangent/scatter_slice_arr`), checked against hand adjoints for a subscript slice, a slice of a slice, a backwards slice and a stepped slice; `nonzero` is 115.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/array_slice_grad.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2814,7 +2730,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "adjoint_cast_array.runtime.nvm"
-desc = "`cast` accepts a numeric array as well as a tensor, and an array's tangent is the array of its elements' tangents (design principles 9.9), so the adjoint of `f32(xs)` is the tensor's gradient cast back to the array's element type. The case asserts the gradient itself: `g` is printed element by element against [1.0, 1.0, 1.0] -- the array the rule used to drop and materialize as zeros -- and `gw` against [2.0, 3.0, 4.0]. This case replaced `refuse_cast_array`, which expected the refusal. (grad built at run time)"
+desc = "`cast` accepts a numeric array as well as a tensor, and an array's tangent is the array of its elements' tangents (design principles 9.9), so the adjoint of `f32(xs)` is the tensor's gradient cast back: `g` is [1.0, 1.0, 1.0] and `gw` is [2.0, 3.0, 4.0]."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_cast_array.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2836,7 +2752,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "slice_open_end.runtime.nvm"
-desc = "The open-ended slice `x[3:]`: the end was not written, so the adjoint recovers it as dim(x, 0), the length of the parent along the sliced dimension, instead of reading it from the call. Checked against the adjoint written out by hand for sum(x[3:] * [2, 3]), which is [0, 0, 0, 2, 3]: `dot` with c = [0, 0, 0, 1, 2] is 8.0 (0.0 if the rule returned the zero tensor, and 0.0 again if the gradient landed a place to the left), `sq` is 13.0 and `sum` 5.0. (grad built at run time)"
+desc = "The open-ended slice `x[3:]`: the adjoint recovers the end as `dim(x, 0)`, the length of the parent along the sliced dimension, checked against the hand adjoint of `sum(x[3:] * [2, 3])` ([0, 0, 0, 2, 3]): `dot` is 8.0, `sq` 13.0 and `sum` 5.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_open_end.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2858,7 +2774,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "refuse_container_reshape"
-desc = "A container that is not a numeric array has no adjoint. `reshape(xs, [4])` with `xs: float[][]` is flattened by the forward rule, which is why the call itself runs; the backward rule is not: `tensor:reshape` of the upstream gradient answers with a tensor, which is a flat numeric array, while the value the gradient has to return to holds its elements in another shape (`f32[][]` holds arrays). Nothing here carries a tensor's gradient back into such a container, so a container that depends on a differentiated parameter is refused by name, with its type, at the reshape call (line 26) instead of being dropped. A numeric array is a tensor and is not refused: `adjoint_reshape_array` asserts the adjoint this same rule builds for one. The refusal is also what keeps the container out of the kernels, which read it as a tensor: without it this program was killed by a signal (no output, no diagnostic) rather than faulting. (grad built at run time)"
+desc = "A container that is not a numeric array has no adjoint: `reshape(xs, [4])` with `xs: float[][]` runs its forward rule, while the backward rule refuses by name, with the container's type, at the reshape call (line 26); a numeric array is not refused."
 kind = "negative"
 case = "../../../cases/modules/autodiff/refuse_container_reshape.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2871,7 +2787,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "refuse_container_concat"
-desc = "`concat` accepts a container that is not a numeric array where it accepts a tensor, and the part has no adjoint: its gradient is a slice of the output gradient, a tensor, while the value the gradient has to return to holds its elements in another shape. Both parts here have rank 2 (`xs: float[][]` and the tensor `[1, 2]`, which is what concat requires of them), so the forward call runs and only the backward rule has no operator for the container: it is refused by name, with the container's type, at the concat call (line 27). A numeric array part is not refused (`adjoint_concat_array` and `concat_array_part` assert its adjoint), and a constant container part is skipped while its length still places the other part's slice. Without the refusal this program was killed by a signal -- no output, no diagnostic -- because the rule asked `tensor:dim` for an extent of a value that holds arrays. (grad built at run time)"
+desc = "`concat` accepts a container that is not a numeric array where it accepts a tensor, and the part has no adjoint: the backward rule refuses by name, with the container's type, at the concat call (line 27). A numeric array part and a constant part are not refused."
 kind = "negative"
 case = "../../../cases/modules/autodiff/refuse_container_concat.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2884,7 +2800,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "concat_array_part.skipped_and_active"
-desc = "`concat`'s array part, both halves in one program so the pair is visible. A constant array part is skipped: for concat([2.0, 3.0], w, 0) weighted by [1, 0, 2, 3] the gradient of w is [2, 3], printed as sum=5.0 sq=13.0 -- the hand adjoint's own numbers, which the zero tensor would print as 0.0 twice and a shifted gradient would change. An array part that depends on the differentiated parameter takes the gradient of the slice of the output it covers: for concat(xs, [10.0, 20.0], 0) summed, xs's adjoint is [1.0, 1.0], printed element by element, with grad_d its squared distance to that adjoint (0.0) and value the forward sum (33.0). The second half used to be refused at the concat call; it is asserted here since the refusal went."
+desc = "`concat`'s array part, both halves in one program: a constant array part is skipped (for concat([2.0, 3.0], w, 0) weighted by [1, 0, 2, 3] the gradient of w is [2, 3], printed as sum=5.0 sq=13.0), and an array part that depends on the parameter takes the gradient of the slice of the output it covers ([1.0, 1.0], distance 0.0, value 33.0)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/concat_array_part.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2895,7 +2811,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "grad_scalar_width.runtime.nvm"
-desc = "A gradient handed to the accumulator is of the parameter's own element type, on the scalar path too. `w * x` on an f32 parameter runs tensor:multiply, whose rule reduces the scalar operand's gradient with tensor:sum -- a float64 operator. A float64 node stored in the f32 parameter's tangent and read at f32's width prints 0.0 with nothing faulting: 6.0 is 0x4018000000000000, whose low half is 0x00000000. The rules convert the gradient to the value's width (op/dtof) and the accumulator refuses any gradient still of another element type, so the multiply prints 6.0 and a `where` branch prints 1.0 -- their real derivatives. Red if a gradient of another element type is accepted (both numbers are integral, so read at f32's width they are 0.0) and red if a rule stops converting and the accumulator refuses instead (the line is missing and the process exits 1). (grad built at run time)"
+desc = "A gradient handed to the accumulator is of the parameter's own element type, on the scalar path too: `w * x` on an f32 parameter runs `tensor:multiply` and its scalar operand's gradient is reduced with `tensor:sum`, a float64 operator, so the rules convert the gradient to the value's width and the accumulator refuses any other element type. The multiply prints 6.0 and a `where` branch 1.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_scalar_width.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2917,7 +2833,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "refuse_gradient_element_type_rule"
-desc = "The report's own shape: a hand-written rule for a gather that answers with a gradient of the other float width. pick_rule declares f32 and returns f32(0.0) for a float[] parameter; an f32 zero read as f64 is exactly 0.0, so the derivative of xs[1] (which is [0, 1, 0]) used to come back as the zero a discrete input may legitimately have. The build refuses it at the pick call (line 31), naming the value's element type (float[]), the gradient's (f32) and that the derivative rule produced it. Red if the accumulator accepts the mismatch again: the program then runs and prints grad=0.0."
+desc = "A hand-written rule for a gather that answers with a gradient of the other float width: `pick_rule` declares f32 and returns f32(0.0) for a float[] parameter, and the build refuses it at the pick call (line 31), naming the value's element type, the gradient's and that the derivative rule produced it."
 kind = "negative"
 case = "../../../cases/modules/autodiff/refuse_gradient_element_type_rule.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2930,7 +2846,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "gather_discrete_index_zero.runtime.nvm"
-desc = "The zero the refusal must leave alone (design principles 9.9): a gather whose index array is discrete. take never accumulates into its indices, so what the accumulator materializes for them is the zero of their own type, and the rows the indices name get their real gradient. Printed together: the weights' gradient sums to 6.0 and the labels' to exactly 0.0, so neither a pass that produced nothing nor a rule that leaked the weights' gradient into the indices passes. Red if the new check starts refusing a discrete input's zero or if it is replaced by a converted gradient."
+desc = "The zero the refusal must leave alone (design principles 9.9): a gather whose index array is discrete -- take never accumulates into its indices, so the zero of their own type is materialized for them while the rows they name get their real gradient. The weights' gradient sums to 6.0 and the labels' to exactly 0.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/gather_discrete_index_zero.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2950,19 +2866,15 @@ expect_stdout_exact = "gather_discrete_index_zero value=1.0 weights_grad=6.0 ind
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# ---- Second order through the array kind ----
-#
-# The tangent of an array is the array of its elements' tangents (design principles 9.9), so a
-# first-order gradient of an array expression is built from the `:tangent/*` operators. Taking a
-# gradient of that graph needs a rule per tangent operator; four have one now, and two
-# (`tangent/init_arr`, `tangent/last_arr`) stay blocked because their adjoints need an append or
-# a pad that takes a computed element as an ordinary input. Each case below fails when its own
-# rule is removed: the outer pass then refuses with "no derivative rule for operator 'std:tangent/...'".
-# The numbers are hand-computed in the desc, not read back from the code.
+# Second order through the array kind: the tangent of an array is the array of its elements'
+# tangents (design principles 9.9), so a first-order gradient of an array expression is built from
+# the `:tangent/*` operators and taking its gradient needs a rule per operator. `tangent/init_arr`
+# and `tangent/last_arr` stay blocked, their adjoints needing an append or a pad that takes a
+# computed element as an ordinary input; each case below fails when its own rule is removed.
 
 [[tests]]
 name = "second_order_array_add.runtime.nvm"
-desc = "Second order through an array whose gradient accumulates from two paths: the two reads of xs[0] each scatter a range back into the parameter's gradient, so the gradient graph adds two tangent arrays with `:tangent/add_arr`. f(xs)=xs0^3+xs1^2+xs0^2 at [2,3,0]: f'=[3*xs0^2+2*xs0, 2*xs1, 0]=[16,6,0]; d/dxs0(3*xs0^2+2*xs0)=6*xs0+2=14 and d/dxs1(2*xs1)=2. The case prints 14 and 0.0; without the rule the outer pass refuses with no derivative rule for 'std:tangent/add_arr' and prints no number."
+desc = "Second order through an array whose gradient accumulates from two paths: the two reads of xs[0] each scatter a range back, so the gradient graph adds two tangent arrays with `:tangent/add_arr`. f(xs)=xs0^3+xs1^2+xs0^2 at [2,3,0] gives d=[16,6,0] and dd=[14,0,0]."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_add.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2973,7 +2885,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "second_order_array_zeros.runtime.nvm"
-desc = "Second order through a gather of an array parameter, the case that pins the zero array's rule: the gather's gradient is a zero array of the parameter's length (`:tangent/zeros_arr`) with the element's gradient scattered into it. f(xs)=xs0^3 at [2,3,0]: f'=[3*xs0^2, 0, 0]=[12,0,0]; d/dxs0(3*xs0^2)=6*xs0=12, and the other components are exactly 0. The zero array's values are the zero tangents of the elements of an array it takes only a length from, so its rule passes on no gradient (9.9) and must not add anything to the 12. Without the rule the outer pass refuses with no derivative rule for 'std:tangent/zeros_arr'."
+desc = "Second order through a gather of an array parameter, pinning the zero array's rule: the gather's gradient is a zero array of the parameter's length (`:tangent/zeros_arr`) with the element's gradient scattered into it. f(xs)=xs0^3 at [2,3,0] gives d=[12,0,0] and dd=[12,0,0]."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_zeros.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2984,7 +2896,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "second_order_array_scatter.runtime.nvm"
-desc = "Second order through a gather at a runtime index: the gather's gradient is a zero array with the element's gradient scattered into it (`:tangent/scatter_add_arr`). xs=[w,2w,3w], i=int(w), f(w)=xs[i]^3; at w=2 the index is 2, the element is 3w, so f=(3w)^3=27w^3, f'(w)=81w^2=324 and f''(w)=162w=324. The scatter's rule must send the upstream gradient back to the scattered element (a gather of it, not of the base); the wrong base read would make the second derivative 0.0. The index is discrete (9.9), so it contributes exactly zero while the real 324 survives both orders. Without the rule the outer pass refuses with no derivative rule for 'std:tangent/scatter_add_arr'."
+desc = "Second order through a gather at a runtime index: xs=[w,2w,3w], i=int(w), f(w)=xs[i]^3; at w=2 the element is 3w, so f=27w^3 with f'=324 and f''=324. The scatter's rule sends the upstream gradient back to the scattered element, and the discrete index contributes exactly zero."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_scatter.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2995,7 +2907,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "second_order_array_slice.runtime.nvm"
-desc = "Second order through a slice whose bound is computed from the parameter: the slice's gradient is a range scatter (`:tangent/scatter_slice_arr`), and its rule hands the sliced part the same slice of the upstream gradient. xs=[w,2w,3w,4w], k=int(w)=2, s=xs[0:k], f(w)=s0^2+s1^2=w^2+4w^2=5w^2, so f'(w)=10w=20 and f''(w)=10. The bound is discrete (9.9): bound_only(w)=float(len(xs[0:int(w)])) has derivative exactly 0.0 and second derivative 0.0, printed beside the real 20 and 10, so a pass that returned zeros for everything fails on the real numbers. Without the rule the outer pass refuses with no derivative rule for 'std:tangent/scatter_slice_arr'."
+desc = "Second order through a slice whose bound is computed from the parameter: xs=[w,2w,3w,4w], k=int(w)=2, f(w)=w^2+4w^2=5w^2, so f'=20 and f''=10. The discretely bound `len(xs[0:int(w)])` contributes exactly 0.0, printed beside the real numbers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_slice.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3006,7 +2918,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "second_order_array_append_init_blocked"
-desc = "The block, pinned: the second derivative of `append` on the side of its array. append's adjoint splits the appended array's gradient into `:tangent/init_arr` (the parent's gradient) and `:tangent/last_arr` (the appended value's). The adjoint of init_arr would pad the upstream gradient with the zero tangent at the end, which needs an operator that grows a tangent array with a computed element as an ordinary input; the array library's append and extend take their value as a `with` input and a rule can emit only ordinary inputs. The first derivative is the real [6, 2] (f(xs)=ys0^2+ys1*ys2 at [3,4] gives ys=[3,4,2] and f'=[2*ys0, 2]); the second refuses by name at 'std:tangent/init_arr' with no derivative rule, rather than printing a zero for a derivative nobody computed. The value half (`:tangent/last_arr`) is in the same gradient graph and is blocked for the same reason; the backward order meets init_arr first here. No rule is written for either half."
+desc = "The second derivative of `append` on the side of its array is refused by name at `:tangent/init_arr` with no derivative rule, rather than printing a zero for a derivative nobody computed; the first derivative is the real [6, 2] (f(xs)=ys0^2+ys1*ys2 at [3,4]). The `:tangent/last_arr` half is blocked for the same reason."
 kind = "negative"
 case = "../../../cases/modules/autodiff/second_order_array_append_init_blocked.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3018,7 +2930,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "f64_broadcast_grad"
-desc = "An f64 gradient through a broadcast: sum(x * p0) with x a f64[2, 3] and p0 a f64[3] multiplies by broadcasting p0 over the rows, and tensor:sum_to is the reduction of that broadcast, so this is where an f64 gradient was refused with \"'the gradient kernels' does not support a value of type 'f64[...]'\". Both gradients are printed in the array form and both distances are 0.0 against the values written out by hand from the forward expression (d/dx is the row broadcast of p0, d/dp0 the column sum [5, 7, 9]). The wide pair sums 2^24 + 1 in the third column: 16777217.0 in f64 and 16777216.0 if the value is accumulated in f32, so its printed third coordinate and its distance (0.0 against 1.0) say which accumulator the arm uses."
+desc = "An f64 gradient through a broadcast: `sum(x * p0)` with x an f64[2, 3] and p0 an f64[3] reduces with `tensor:sum_to`. Both gradients are in array form and their distances are 0.0 against the hand values (d/dx is the row broadcast of p0, d/dp0 is the column sum [5, 7, 9]); the wide pair sums 2^24 + 1, so 16777217.0 says the accumulator is f64."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/f64_broadcast_grad.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3037,7 +2949,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "f64_matmul_grad_width"
-desc = "The width the matmul gradient accumulates in: loss = sum(x @ w) with x an f64[2, 3] and w an f64[3, 1] gives d/dw = x^T @ dy (tensor:matmul_grad_rhs) and d/dx = dy @ w^T (tensor:matmul_grad_lhs), the only two gradient operators that add several products together. The narrow pair prints the hand-written column sums [5, 7, 9] and the row of w. The wide pair's x is [[2^24, 1, 0], [1, 0, 0]], so d/dw is [2^24 + 1, 1, 0] = [16777217.0, 1.0, 0.0]: 1 is below half an ulp of 2^24, so an f32 accumulation of the two rows answers 16777216.0 and its distance is 1.0 where the f64 one is 0.0. The declaration of each operator follows the width of the value it is the gradient of, and this pair pins that the declaration is not a claim the arithmetic cannot keep: the printed wide gradient is [[16777217.0], [1.0], [0.0]] and its distance 0.0, so tensor:matmul_grad_rhs adds the two rows of an f64 d/dw at f64's width and the f64 declaration is the one the kernel actually keeps."
+desc = "The width the matmul gradient accumulates in: loss = sum(x @ w) with x an f64[2, 3] and w an f64[3, 1] gives d/dw = x^T @ dy and d/dx = dy @ w^T. The wide pair prints d/dw = [[16777217.0], [1.0], [0.0]] with distance 0.0: 1 is below half an ulp of 2^24, so an f32 accumulation would answer 16777216.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/f64_matmul_grad_width.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3055,7 +2967,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_grad_closure_in_body"
-desc = "A closure built and called in a loop body whose value is the call: the region's result was the call the rewrite erased, and the tape builder read a node the graph no longer had (a segmentation fault in a build without assertions). A struct-to-struct closure, one reading the state with no parameter, a scalar-to-scalar one, and a scalar-to-struct one: three rounds of multiplication by 1, 2, 3 give 6 and a gradient of 6 each."
+desc = "A closure built and called in a loop body whose value is the call: a struct-to-struct closure, one reading the state with no parameter, a scalar-to-scalar one and a scalar-to-struct one. Three rounds of multiplication by 1, 2, 3 give 6 and a gradient of 6 each."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_closure_in_body.cml"
 args = ["${case}", "${backend}"]
@@ -3067,7 +2979,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "transform_rules"
-desc = "A transform's local rules are read back by structure and hold: #jvp, #transpose and #vjp name functions of the program, graph.rule_of answers the graph written for one transformation (by the name a program writes and by its qualified name), graph.declaration_tags answers all of them with the tag each belongs to, and a declaration that writes one rule reads back as one. The scalar family's rules are the derivatives of the primitives they name: add, sub, mul (in each argument) and neg agree with the central difference exactly, div in its first argument exactly and in its second within 0.001, and the transpose of mul is the adjoint of its tangent (<J v, ct> = <v, T ct> exactly)."
+desc = "A transform's local rules are read back by structure and hold: `#jvp`, `#transpose` and `#vjp` name functions of the program, `graph.rule_of` answers the graph written for one transformation, and `graph.declaration_tags` answers all of them. The scalar family's rules agree with the central difference and the transpose of mul is the adjoint of its tangent."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/transform_rules.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3086,9 +2998,9 @@ assert(out.includes('transform_rules adjoint=true'), `the transpose is not the a
 timeout_ms = 10000
 
 # The pullback of a whole-tensor extremum: max/min broadcast the cotangent over the tensor and give
-# it to the elements equal to the extremum -- the axis forms' rule, with a broadcast instead of an
-# expand. `high(w) = max([[w, 4.0], [3.0, 2.0]])` is 4.0 while w is below it, so the derivative is 0
-# there and 1 at w = 5; `low` is the other way round, 0 at w = 3 and 1 at w = 1.
+# it to the elements equal to the extremum. `high(w) = max([[w, 4.0], [3.0, 2.0]])` is 4.0 while w
+# is below it, so the derivative is 0 there and 1 at w = 5; `low` is the other way round, 0 at
+# w = 3 and 1 at w = 1.
 [[tests]]
 name = "whole_extrema_pullback"
 desc = "grad of max and min over every element: the cotangent reaches the element that is the extremum and nothing else, and a whole-tensor reduction is differentiable through its broadcast rather than an axis expansion -- 1 at w = 5 and 0 at w = 3 for max, 1 at w = 1 and 0 at w = 3 for min."
@@ -3101,12 +3013,12 @@ expect_exit = 0
 expect_stdout_exact = "1.0\n0.0\n1.0\n0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# The tie: which of the equal elements the cotangent reaches. At w = 0 the two extremal elements have
-# slopes 5 and 1 in w, so 5.0 would be the first only, 1.0 the second only, 6.0 both, 0.0 neither --
-# and the axis form on the same tie is printed beside them, because the two forms are one rule.
+# The tie: at w = 0 the two extremal elements have slopes 5 and 1 in w, so 5.0 would be the first
+# only, 1.0 the second only, 6.0 both, 0.0 neither -- and the axis form on the same tie is printed
+# beside them, because the two forms are one rule.
 [[tests]]
 name = "whole_extrema_pullback_on_a_tie"
-desc = "grad of max and min over every element on a two-way tie: both answer 6.0 = 5 + 1, so every element equal to the extremum receives the cotangent in full and none is halved, and max_axis on the same tie answers the same 6.0 -- the whole-tensor rule and the axis rule are one rule. design-principles.cn.md §7.7 pins the *position* of argmax/argmin on a tie, not which elements a max/min pullback feeds; this entry makes the present answer a reading."
+desc = "grad of max and min over every element on a two-way tie: both answer 6.0 = 5 + 1, so every element equal to the extremum receives the cotangent in full and none is halved, and max_axis on the same tie answers the same 6.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/whole_extrema_tie_grad.cml"
 args = ["${case}", "${backend}"]
@@ -3138,12 +3050,11 @@ for (const [index, name] of ['max', 'min', 'max_axis'].entries()) {
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 # The pullback of an array literal whose elements are computed: each active element reads the
-# cotangent at its own flat position. The shapes past the first dimension were a fault before --
-# position 2 of a `float[2, 2]` literal was refused as past the first dimension's end -- so the
-# readings 1.0, 3.0, 6.0, 6.0, 10.0 and 6.0 are the sum of the slopes each literal's elements carry.
+# cotangent at its own flat position, so the readings 1.0, 3.0, 6.0, 6.0, 10.0 and 6.0 are the sum
+# of the slopes each literal's elements carry.
 [[tests]]
 name = "literal_pullback_reads_every_computed_element"
-desc = "The pullback of a summed array literal whose elements are computed: the fill's slots are flat positions in the value the literal is, so every active element reads the cotangent at its own position -- 1.0 for one element of slope 1, 3.0 for slopes 1 and 2, 6.0 for 1, 2 and 3, 6.0 for the `float[2, 2]` literal whose third flat position is computed, 10.0 when all four are, and 6.0 one rank deeper. The last four were `Index ... is out of range for the first dimension ... length 2` before the bound counted the elements the read actually takes."
+desc = "The pullback of a summed array literal whose elements are computed: the fill's slots are flat positions in the value the literal is, so every active element reads the cotangent at its own position -- 1.0 for one element of slope 1, 3.0 for slopes 1 and 2, 6.0 for 1, 2 and 3, 10.0 when all four are, and 6.0 one rank deeper."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/literal_pullback.cml"
 args = ["${case}", "${backend}"]
@@ -3153,13 +3064,11 @@ expect_exit = 0
 expect_stdout_exact = "1.0\n3.0\n6.0\n6.0\n10.0\n6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# The pullback of a read from an open-rank value: the gradient goes back to the flat element the read
-# took, so its bound is the element count. With the first dimension's length as the bound the third
-# and fourth elements were refused from the pullback body (`(flat.pb)`), and a position inside the
-# first dimension crashed the run instead of answering.
+# The pullback of a read from an open-rank value: the gradient goes back to the flat element the
+# read took, so its bound is the element count and not the first dimension's length.
 [[tests]]
 name = "flat_element_pullback_reaches_every_element"
-desc = "The gradient of `flat(xs: float[...], i)` -- a read of the element an open-rank value holds -- goes back to the position the read took: `flat([[w, 2.0], [3.0, 4.0]], 0)` pulls back 1.0 and `flat([[1.0, 2.0], [3.0, w]], 3)` pulls back 1.0 although the position is the fourth element, past the first dimension's two; a position the value does not depend on pulls back 0.0. The second reading was `Index 3 is out of range for the first dimension of the input array of length 2` from `(flat.pb)` when the scatter's bound counted `dim(0)` while the read took the flat slot, which is the pair `__index_arr__` had already been fixed for."
+desc = "The gradient of `flat(xs: float[...], i)` goes back to the position the read took: `flat([[w, 2.0], [3.0, 4.0]], 0)` pulls back 1.0, `flat([[1.0, 2.0], [3.0, w]], 3)` pulls back 1.0 although the position is the fourth element, and a position the value does not depend on pulls back 0.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/flat_element_pullback.cml"
 args = ["${case}", "${backend}"]
@@ -3170,23 +3079,14 @@ expect_stdout_exact = "1.0\n1.0\n0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# ---- `has_aux`: the four forms of a transform whose subject is the pair `(value, aux)` ----
-#
-# The four forms are the engine and the library, each with and without an auxiliary value, and
-# the point of every number below is that the three quantities a `has_aux` call answers -- the
-# value, the auxiliary value and the gradient -- are three *different* numbers. JAX's own
-# example, `f(x) = (x*x, 3x)` at 2, which `derivatives.has_aux` in
-# test/plans/feat/modules/jax_alignment.plan.toml pins, has value 4.0 and gradient 4.0 at the same
-# point: an implementation that handed the value back where the gradient belongs answers the same
-# line there. The readings here use `(w*w, w+10.0)` at 3 -- 9.0, 13.0, 6.0 -- so the value read as
-# the gradient (9.0), the gradient read as the auxiliary value (6.0) and a gradient that took the
-# auxiliary value's own slope (6.0 + 1.0) are each a different line, and `frozen(w) = (1.0, w*w)`
-# at 3 goes further: its value carries no dependence at all, so the gradient is 0.0 while the
-# auxiliary value is 9.0, and a backward pass seeded at the pair rather than at the pair's first
-# element answers 6.0 where the gradient is 0.0.
+# `has_aux`: the four forms of a transform whose subject is the pair `(value, aux)` -- engine and
+# library, each with and without an auxiliary value. `(w*w, w+10.0)` at 3 gives value 9.0, aux 13.0
+# and gradient 6.0 (three different numbers), and `frozen(w) = (1.0, w*w)` at 3 gives gradient 0.0
+# with aux 9.0, so a backward pass seeded at the pair rather than at the pair's first element
+# answers 6.0 where the gradient is 0.0.
 [[tests]]
 name = "has_aux.engine"
-desc = "The engine's `has_aux`, built at run time: `grad(f, has_aux: true)` answers `(gradient, aux)` = `(6.0, 13.0)` and `with_grad(f, has_aux: true)` answers `((value, aux), gradient)` = `((9.0, 13.0), 6.0)` for `f(w) = (w*w, w+10.0)` at 3 -- JAX's two orders. The value, the auxiliary value and the gradient are three different numbers, so the three ways this transform can be wrong are three different lines: the value handed back as the gradient (9.0), the gradient handed back as the auxiliary value (6.0), and the auxiliary value's own slope added to the gradient (7.0). `frozen(w) = (1.0, w*w)` is the sharpest form of the same statement: the gradient is 0.0 and the auxiliary value 9.0, so the zero is what says the auxiliary value is carried and not differentiated, and a backward pass seeded at the pair instead of at its first element answers 6.0."
+desc = "The engine's `has_aux`, built at run time: `grad(f, has_aux: true)` answers `(gradient, aux)` = `(6.0, 13.0)` and `with_grad(f, has_aux: true)` answers `((value, aux), gradient)` = `((9.0, 13.0), 6.0)` for `f(w) = (w*w, w+10.0)` at 3. `frozen(w) = (1.0, w*w)` gives gradient 0.0 and aux 9.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_engine.cml"
 args = ["${case}", "${backend}"]
@@ -3197,10 +3097,10 @@ expect_stdout_exact = "has_aux_engine\ngrad=6.0 aux=13.0\nvalue=9.0 aux=13.0 gra
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 # The `has_aux` form is reached from the compiler's rewriting too: `std::macro` expands the call
-# before anything runs, so the pair has to be split there as well, on the same numbers.
+# before anything runs, so the pair is split there as well, on the same numbers.
 [[tests]]
 name = "has_aux.engine.macro"
-desc = "The same program with the transform built by `std::macro` instead of at run time: the compiler's rewriting reads `has_aux` from the call's argument list as the run-time kernel does, and answers the same three numbers (9.0, 13.0, 6.0) and the same `frozen` zero. The two builds of one transform are read separately because a spelling that only the kernel knows is a spelling the rewritten program would lose."
+desc = "The same program with the transform built by `std::macro` instead of at run time: the compiler's rewriting reads `has_aux` from the call's argument list as the kernel does, and answers the same three numbers (9.0, 13.0, 6.0) and the same `frozen` zero."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_engine.cml"
 args = ["${case}", "std::macro", "${backend}"]
@@ -3210,12 +3110,12 @@ expect_exit = 0
 expect_stdout_exact = "has_aux_engine\ngrad=6.0 aux=13.0\nvalue=9.0 aux=13.0 grad=6.0\nvalue_is_not_the_gradient=true\naux_is_not_the_gradient=true\nheld grad=0.0 aux=9.0\nheld value=1.0 aux=9.0 grad=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# Form two: the control group. `f(w) = w*w` at 3 is 9.0 with a gradient of 6.0, and nothing about
-# the pair form may move it. The program also reads the same arithmetic through the library's leg
-# (`vjp` and the seed 1) and compares the two legs as floats, member for member.
+# Form two, the control group: `f(w) = w*w` at 3 is 9.0 with gradient 6.0, and the program also
+# reads the same arithmetic through the library's leg (`vjp` and the seed 1), comparing member for
+# member.
 [[tests]]
 name = "has_aux.engine.plain"
-desc = "The engine's transform with no `has_aux`, the control group for the pair form: `grad(f)` is 6.0 and `with_grad(f)` is `(9.0, 6.0)` for `f(w) = w*w` at 3, so a transform that decided its result's shape from anything other than the call's own argument list fails here by answering a pair. The same program then reads the same arithmetic through the library's leg -- `vjp(f)(3.0)` is `(9.0, pullback)` and `pullback(1.0)` is `(6.0)` -- and compares the two legs as floats: `same_value=true same_grad=true`. The library differentiates the ordinary parameters and the engine the first `with` parameter, so the arithmetic is written twice (`square` with `with`, `square_plain` with a parameter) and that is the two legs' only difference."
+desc = "The engine's transform with no `has_aux`: `grad(f)` is 6.0 and `with_grad(f)` is `(9.0, 6.0)` for `f(w) = w*w` at 3. The same program reads the same arithmetic through the library (`vjp(f)(3.0)` is `(9.0, pullback)`, `pullback(1.0)` is `(6.0)`) and compares the two legs as floats: `same_value=true same_grad=true`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_engine_plain.cml"
 args = ["${case}", "${backend}"]
@@ -3225,12 +3125,12 @@ expect_exit = 0
 expect_stdout_exact = "has_aux_off_engine\ngrad=6.0 value=9.0 with_grad_grad=6.0\nlibrary value=9.0 grad=6.0\nsame_value=true same_grad=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# Form three: the library's leg with an auxiliary value. `vjp` has no `has_aux` parameter -- a call
-# that names one is refused, `has_aux.vjp_named` below -- so the pair is split where the pair is
-# written, and the three numbers are compared with the engine's in the program itself.
+# Form three, the library's leg with an auxiliary value: `vjp` has no `has_aux` parameter
+# (`has_aux.vjp_named` below), so the pair is split where the pair is written, and the three
+# numbers are compared with the engine's in the program itself.
 [[tests]]
 name = "has_aux.library"
-desc = "The library's leg with an auxiliary value, on the same `(w*w, w+10.0)` at 3: `vjp(value_of)(3.0)` is `(9.0, pullback)` with `pullback(1.0) == (6.0)`, and `aux_of(3.0)` is 13.0 -- the value, the gradient and the auxiliary value, reached by composition because `vjp` differentiates a `float` result and has no `has_aux` parameter to split a pair with. Each of the three is compared with the engine's `with_grad(f, has_aux: true)` in the program: `same_value=true same_aux=true same_grad=true`. A library leg that put the auxiliary value where the gradient belongs, or that also differentiated the auxiliary value (`x + 10.0` has slope 1.0), fails on a `false` line rather than on a reader's memory of the numbers."
+desc = "The library's leg with an auxiliary value, on the same `(w*w, w+10.0)` at 3: `vjp(value_of)(3.0)` is `(9.0, pullback)` with `pullback(1.0) == (6.0)`, and `aux_of(3.0)` is 13.0, reached by composition because `vjp` differentiates a `float` result and has no `has_aux` parameter. Each is compared with the engine's `with_grad`: `same_value=true same_aux=true same_grad=true`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_library.cml"
 args = ["${case}", "${backend}"]
@@ -3240,12 +3140,12 @@ expect_exit = 0
 expect_stdout_exact = "has_aux_library\nengine value=9.0 aux=13.0 grad=6.0\nlibrary value=9.0 aux=13.0 grad=6.0\nsame_value=true same_aux=true same_grad=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# Form four: the library's leg with no auxiliary value, the control group. `f(x) = x*x*x` at 2 --
-# 8.0 with a gradient of 12.0, and the point is 2 and not 3, where all three numbers are 27.
+# Form four, the library's leg with no auxiliary value, the control group: `f(x) = x*x*x` at 2 is
+# 8.0 with gradient 12.0 (the point is 2 and not 3, where all three numbers are 27).
 [[tests]]
 name = "has_aux.library.plain"
 tier = "slow"
-desc = "The library's own two names with no auxiliary value: `vjp(f)(2.0)` is `(8.0, pullback)` with `pullback(1.0) == (12.0)`, and `grad(f_at)<2.0>` -- `vjp` read at the seed 1, the weight written where the differentiated function reads it -- is 12.0, for `f(x) = x*x*x`. The value and the gradient are different numbers, so a `grad` that answered the value it differentiates is caught; the point is 2 and not 3 for that reason, since at 3 the value and the derivative `3x^2` are both 27 (`vjp_gradient` in test/plans/feat/compile/transforms.plan.toml makes the same choice and records the reading as P2-22 of the review)."
+desc = "The library's own two names with no auxiliary value: `vjp(f)(2.0)` is `(8.0, pullback)` with `pullback(1.0) == (12.0)`, and `grad(f_at)<2.0>` is 12.0, for `f(x) = x*x*x`. The point is 2 and not 3 so that the value 8.0 and the gradient 12.0 are different numbers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_library_plain.cml"
 args = ["${case}", "${backend}"]
@@ -3255,12 +3155,12 @@ expect_exit = 0
 expect_stdout_exact = "has_aux_off_library\nvalue=8.0\n(12.0)\ngrad=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# Form three reached from one name: `has_aux` in the library is the composition, so the library's leg
-# no longer needs the writer to spell the two projections out (`has_aux.library` above keeps that
-# reading reachable, and its numbers are the ones this entry has to match).
+# Form three reached from one name: `has_aux` in the library is the composition, so the library's
+# leg no longer spells the two projections out; `has_aux.library` keeps that reading reachable
+# and its numbers are the ones this entry has to match.
 [[tests]]
 name = "has_aux.library.composition"
-desc = "The library's `has_aux` against the engine's `with_grad(f, has_aux: true)`, called the same way (`has_aux(loss)<3.0>()`: the weight is the first `with` value, the function's own parameters follow). It answers `((9.0, 13.0), 6.0)` -- the value, the auxiliary value and the gradient, in the engine's order -- and the program compares the three as floats, so `same_value=true same_aux=true same_grad=true` is the reading. The body is `with_grad`'s (`stdlib/vjp.cml#has_aux`) read at the pair seed `(1.0, 0.0)`: a pair's cotangent is the pair of its members' cotangents, so the value is seeded with 1 and the auxiliary value with 0. A composition that handed the pair's first element back where the gradient belongs answers 9.0, one that added the auxiliary value's own slope answers 7.0, and `frozen(w) = (1.0, w*w)` separates the halves by the numbers (`held value=1.0 aux=9.0 grad=0.0`). One declaration serves every parameter list: `scaled` has an ordinary parameter and a second `with` value, `dot3` a tensor weight at a non-uniform point (gradient `[8.0, 20.0, 36.0]`), each against the engine's leg. The auxiliary value is a `float` today (the seed's zero is a `float` zero)."
+desc = "The library's `has_aux` against the engine's `with_grad(f, has_aux: true)`, called the same way (`has_aux(loss)<3.0>()`): it answers `((9.0, 13.0), 6.0)` and the program compares the three as floats (`same_value=true same_aux=true same_grad=true`). The body is `with_grad`'s read at the pair seed `(1.0, 0.0)`; a pair's cotangent is the pair of its members' cotangents."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_library_composition.cml"
 args = ["${case}", "${backend}"]
@@ -3275,7 +3175,7 @@ timeout_ms = 20000
 # cotangent of a pair would have to go into `transpose`.
 [[tests]]
 name = "has_aux.vjp_named"
-desc = "`vjp(loss, has_aux: true)` is refused by name: `has_aux` is a parameter of the engine's `grad` and `with_grad`, not of the library's `vjp`, and the reason says exactly that (`'has_aux' is not a parameter of ...`, with the instantiated signature printed where the callee's name would stand). Neither is it silently accepted by differentiating the pair's first element, which would answer a gradient for a function nobody asked to differentiate."
+desc = "`vjp(loss, has_aux: true)` is refused by name: `has_aux` is a parameter of the engine's `grad` and `with_grad`, not of the library's `vjp`, and the reason says exactly that."
 kind = "negative"
 case = "../../../cases/modules/autodiff/has_aux_vjp_named.cml"
 args = ["${case}"]
@@ -3288,7 +3188,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 [[tests]]
 name = "has_aux.vjp_pair"
-desc = "A pair-returning function handed to `vjp`: the pullback takes the pair's cotangent, and two seeds pin the numbers. Seeding `(1.0, 0.0)` asks only the value half and answers 6.0 (`d(x*x)` at 3); seeding `(0.0, 1.0)` asks only the auxiliary half and answers 1.0 (`d(x + 10)`). Two seeds rather than one because `grad=0.0` is a legal gradient: a walk that never distributed the cotangent and a function whose derivative is zero answer the same number, and a single seed could not tell them apart. The pair's own value and auxiliary value are pinned as well (`value=9.0 aux=13.0`), so a pullback that answered the gradient where the pair belongs fails on the first line. This case used to pin the refusal `transpose takes a function whose result has a cotangent`, and that sentence was wrong -- a pair's cotangent is the pair of its members' (design principles 9.9), and the law now asks the result's tangent space instead of listing two type codes."
+desc = "A pair-returning function handed to `vjp`: seeding `(1.0, 0.0)` asks only the value half and answers 6.0 (`d(x*x)` at 3), seeding `(0.0, 1.0)` asks only the auxiliary half and answers 1.0 (`d(x + 10)`); the pair's own value and auxiliary value are pinned as `value=9.0 aux=13.0`."
 kind = "positive"
 case = "../../../cases/modules/autodiff/has_aux_vjp_pair.cml"
 args = ["${case}"]
@@ -3300,13 +3200,13 @@ seed_aux grad=1.0
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
-# The pair contract itself: the three results that break "the pair is `(value, aux)`, the first
-# element is what is differentiated", each refused with its own sentence. `triple` is the one
-# worth keeping: a transform that accepted it and differentiated its first element would answer a
-# number a reader could not tell from the right one.
+# The pair contract: the three results that break "the pair is `(value, aux)`, the first element is
+# what is differentiated", each refused with its own sentence; `triple` is the one worth keeping,
+# since a transform that accepted it and differentiated its first element would answer a number a
+# reader could not tell from the right one.
 [[tests]]
 name = "has_aux.refused_shapes"
-desc = "The three shapes `has_aux` refuses, each with its own reason: a pair whose first element is not a float (`counted` returns `(int, float)` -- the pair is right and the element a gradient could be taken of is not), a tuple that is not a pair of two (`triple` returns three floats -- there is no second element for the auxiliary value to be), and a result that is not a pair at all (`plain` returns a float -- the writer means the plain transform and the call says `has_aux`). All three are refusals rather than answers, which is the property: a transform that accepted `triple` and differentiated its first element would answer a number indistinguishable from the right one, since the first element of a three-tuple is still the loss."
+desc = "The three shapes `has_aux` refuses, each with its own reason: a pair whose first element is not a float (`counted` returns `(int, float)`), a tuple that is not a pair of two (`triple` returns three floats), and a result that is not a pair at all (`plain` returns a float)."
 kind = "negative"
 case = "../../../cases/modules/autodiff/has_aux_refused_shapes.cml"
 args = ["${case}"]
@@ -3318,12 +3218,11 @@ expect_output_not_contains = ["UnknownInternalError", "never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-# ---------------------------------------------------------------------------------------------------
 # The gradient of a loop that collects one value per round, against finite differences: the CC main
 # case's backward half (design principles 9.9).
 [[tests]]
 name = "loop_residual_grad.runtime.nvm"
-desc = "The gradient of a loop that collects one value per round -- the loss of every round into the residual array the reverse loop reads -- matches central differences: 4 coordinates, h = 1e-4, f64 throughout, a loss exactly quadratic in w so the difference has no truncation term and only roundoff of about eps*|loss|/h = 2e-12 is left; the program fails unless the largest relative difference stays under 1e-9. (grad built at run time)"
+desc = "The gradient of a loop that collects one value per round matches central differences: 4 coordinates, h = 1e-4, f64 throughout, a loss exactly quadratic in w, and the program fails unless the largest relative difference stays under 1e-9."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_residual_grad.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3377,7 +3276,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "loop_stream_readers.runtime.nvm"
-desc = "The same loop's state run read by `->last`, `fold` and the terminal read (`ending`, as a carried name after the loop), for zero, one and three rounds: last 1 -> 2, last 3 -> 4; fold 0 -> 0, fold 1 -> 2, fold 3 -> 9; ending 0 -> initial 1, ending 1 -> 2, ending 3 -> 4; the gradient of w is 1 for last and ending, 0/1/3 for fold. The sequence readers read the states after each round and the terminal reader reads the terminal state (zero rounds leave the initial state), so all answers are the hand-computed ones."
+desc = "The same loop's state run read by `->last`, `fold` and the terminal read (`ending`), for zero, one and three rounds: last 1 -> 2, last 3 -> 4; fold 0 -> 0, fold 1 -> 2, fold 3 -> 9; ending 0 -> initial 1, ending 1 -> 2, ending 3 -> 4; the gradient of w is 1 for last and ending, 0/1/3 for fold."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_stream_readers.cml"
 args = ["${case}", "${run_nvm}"]
@@ -3460,7 +3359,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "grad_discrete_zero"
-desc = "`grad` of a function whose result is discrete answers the zero of the weight's gradient: `side` compares its `with` weight against its parameter and answers a `bool`, so the reverse pass takes the differential of a discrete result -- the zero, so no seed -- and every contribution it can make is that zero, which is what the weight's `float` gradient is (design principles 9.9). Red when `grad` refuses the function or answers another type or a non-zero value."
+desc = "`grad` of a function whose result is discrete answers the zero of the weight's gradient: `side` compares its `with` weight against its parameter and answers a `bool`, so the reverse pass takes the zero differential and the weight's `float` gradient is 0.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_discrete_zero.cml"
 args = ["${case}", "std::macro"]
@@ -3489,13 +3388,9 @@ case = "../../../cases/modules/autodiff/jvp_discrete/int.cml"
 expect_exit = 0
 expect_stdout_exact = "2\n0\n"
 
-# The reverse half is pinned, but not here: `vjp` and `grad` of a discrete result are behaviour the
-# derivative plans own, and their cases are
-# `test/cases/compile/transforms/vjp_discrete_cotangent.cml`
-# (`feat/compile/transforms.plan.toml#vjp.cotangent_of_a_discrete_result`) and
-# `test/cases/modules/autodiff/grad_discrete_zero.cml`
-# (`feat/modules/autodiff.plan.toml#grad_discrete_zero`). This file keeps the forward readings: the
-# lift's pair, and the refusal a string result still gets.
+# The reverse half is pinned in `feat/compile/transforms.plan.toml#vjp.cotangent_of_a_discrete_result`
+# and `feat/modules/autodiff.plan.toml#grad_discrete_zero`; this file keeps the forward readings:
+# the lift's pair, and the refusal a string result still gets.
 
 [[tests]]
 name = "jvp_discrete_zero.string_result_has_no_tangent"
@@ -3508,16 +3403,15 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["`jvp` takes a function whose result has a tangent space", "which has none"]
 
-# C4: `grad` (and `with_grad`, which shares `gradFunction`) does not run the library fusion stage
-# itself. The value-reading hop is now fused by `opt::fuse` into one loop and an EACH projection;
-# the derivative still reads only fused streams, and the stream read the derivative needs for this
-# hop waits for the shape that supports it. A program therefore runs `opt::fuse` (or `std::opt`)
-# over the function first, and the derivative entry, which does not run the pass for the caller,
-# refuses the stream construct still in the graph by name with that pass named (streams note
-# 2.10/R7). Without the fuse the same refusal meets the two unfused loops.
+# `grad` (and `with_grad`, which shares `gradFunction`) does not run the library fusion stage
+# itself: the value-reading hop is fused by `opt::fuse` into one loop and an EACH projection, and
+# the derivative reads only fused streams. A program therefore runs `opt::fuse` (or `std::opt`)
+# over the function first; the derivative entry refuses the stream construct still in the graph by
+# name, naming `opt::fuse` (streams note 2.10/R7). Without the fuse the same refusal meets the two
+# unfused loops.
 [[tests]]
 name = "grad_through_stream.refused_by_name"
-desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop, after the program itself runs `opt::fuse` over the function: that hop is now fused into one loop and an EACH projection, but the derivative entry does not run the library pass itself and still refuses the stream construct it finds (`a stream-delivering loop`) by name, naming `opt::fuse`; the derivative's stream read for this hop waits for the shape that supports it. The program does not print a gradient."
+desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop, after the program itself runs `opt::fuse` over it: that hop is fused into one loop and an EACH projection, but the derivative entry does not run the library pass itself and still refuses the stream construct by name, naming `opt::fuse`; the program prints no gradient."
 kind = "negative"
 case = "../../../cases/modules/autodiff/grad_through_stream.cml"
 args = ["${case}"]

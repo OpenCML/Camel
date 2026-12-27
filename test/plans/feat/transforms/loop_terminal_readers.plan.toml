@@ -1,16 +1,8 @@
-# The readers a loop's collected states are allowed to have when its derivative is cut.
-#
-# A range loop delivers its states as an array. A reader that asks the count, the emptiness or the
-# last element of that array does not need the whole sequence on the tape; the derivative carries
-# the state's pair through the loop and the reader's own tangent selects what it reads. The numbers
-# below are derived by hand from the rounds before the program runs: the loop's initial state is
-# x, each round multiplies by 0.5, and the gradient must follow the same rounds. The entries cover
-# a non-empty last, a count alone, emptiness choosing the last, and the default of a loop that
-# makes no round. A reader of the first position has its own lift and is not part of this suite.
-#
-# The gradient is the engine's with_grad result. A lift that refused the loop's value, paired the
-# value instead of the flat state, or carried the collection's tangent into the count would miss
-# one of these lines.
+# The readers a loop's collected states are allowed to have when its derivative is cut: a range loop
+# delivers its states as an array, and a reader asking the count, the emptiness or the last element
+# does not need the whole sequence on the tape -- the derivative carries the state's pair through the
+# loop and the reader's tangent selects what it reads. The numbers are derived by hand from the
+# rounds: the initial state is x and each round multiplies by 0.5.
 
 [[tests]]
 name = "loop_terminal_readers.array_last"

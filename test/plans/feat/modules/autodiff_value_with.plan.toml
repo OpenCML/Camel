@@ -3,7 +3,7 @@ order = 372
 tier = "fast"
 tags = ["feat", "modules", "autodiff", "value-with"]
 
-# A value that reaches an operator through a `with` parameter. The backward pass must visit the
+# A value that reaches an operator through a `with` parameter: the backward pass must visit the
 # operator when that value is differentiated, even though the operator's ordinary input is a
 # constant; otherwise the contribution is absent with no error and no zero.
 
@@ -67,13 +67,9 @@ expect_stdout_exact = "2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# The class, not the instance. `inspect --ops` lists every registered operator with its declared
-# signature; this test picks out the ones whose `with` parameters can carry a value (a type
-# variable T/U/V/W, a float, an array of those, a tensor or a record) and requires each to be
-# classified below. A new operator with a value `with` input is listed the moment it is
-# registered, so the test fails until its author says what the backward pass does with it: a
-# rule that sends the gradient back, a rule that refuses by name, or a value whose result has no
-# gradient at all. Nothing is silently unclassified.
+# The class, not the instance: `inspect --ops` lists every registered operator whose `with`
+# parameter can carry a value, and each must be classified below -- a rule that sends the gradient
+# back, a refusal by name, or a result with no gradient. Nothing is silently unclassified.
 [[tests]]
 name = "value_with.registry"
 desc = "Every operator whose with parameter can carry a value is classified: visited by a rule, refused by name, or no gradient channel. A new operator with a value with input makes this fail even before a program uses it, so the gate cannot regress to a silent omission."
@@ -161,7 +157,7 @@ timeout_ms = 12000
 [[tests]]
 name = "value_with.same_as_grad"
 kind = "behavior"
-desc = "`with_grad(f)` gives the value of `f` and the gradient `grad(f)` gives, and the case prints both for `loss(x) = w*x + w*x` at `w = 2, x = 3`: the first component of `with_grad`'s pair must be the value of `f` (12) and the second must be the number `grad` returns (6). The assertion is the cross-check between the two transforms, not a copy of the two numbers: if either side changes its meaning, this goes red."
+desc = "`with_grad(f)` gives the value of `f` and the gradient `grad(f)` gives, read for `loss(x) = w*x + w*x` at `w = 2, x = 3`: `with_grad`'s pair must be (12, 6), and the program asserts that its value is `f`'s and its gradient is the number `grad` returns."
 case = "../../../cases/modules/autodiff/with_grad_matches_grad.cml"
 args = ["${case}"]
 expect_exit = 0
