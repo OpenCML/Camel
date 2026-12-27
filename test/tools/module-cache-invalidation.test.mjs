@@ -1306,19 +1306,17 @@ const NESTED_REFUSAL =
     )
 }
 
-// ---- The units that declare rules: the record carries their rules by identity and a hit registers them again ----
+// ---- The units that declare rules are out of the cache for now (standby): the rule heads are not
+// ---- registered on a hit, so neither the writer nor the reader takes one of these units.
 //
 // A rule is written down by the module that declares it and the name declared in that module, its
 // operand count and the operator head URIs its declaration resolved to -- never by the entry of the
 // rule table of the program that registered it, since another program numbers its rules otherwise.
-// The cold run compiles the rule-declaring units from source and writes a record that lists their
-// rules; the warm run reads those records back, and the hit registers each unit's rules again from
-// the same declarations under this run's numbers. Not every rule-declaring unit has a body the
-// cache carries: one whose declared function graph holds a nested graph is refused for that graph
-// (module-cache-nested-graphs.test.mjs), and one whose static area holds a function-typed constant
-// is refused by the block format for that constant; such a unit is compiled from source each run.
-// `rulesets.probe_batch` is the fixture that writes a wrong rule on purpose: its unit is in error,
-// is never cached, and is not a defect.
+// A hit does not register the rule heads, so a rule-declaring unit is refused on both sides for now
+// with the reason "the rule heads are not registered on a hit" and is compiled from source each
+// run; the rule rows below are kept for the change that files the heads on the hit, which removes
+// the two refusals and writes these units' records again. `rulesets.probe_batch` is the fixture
+// that writes a wrong rule on purpose: its unit is in error, is never cached, and is not a defect.
 
 const RULES_MAIN = `import opt
 import rules
@@ -1341,12 +1339,13 @@ const RULE_UNITS = [
     'rulesets.transpose',
     'rulesets.vmap',
 ]
-// The rule-declaring units whose record the cache writes and reads back: the unit `rules` and the
-// ruleset unit `rulesets.int8`. `opt` and `rulesets.probe_missing` hold a function-typed constant
-// in their static area, and `rulesets.jvp`, `rulesets.transpose` and `rulesets.vmap` hold a nested
-// graph; each is refused by that boundary and compiled from source every run.
-const HIT_RULE_UNITS = ['rules', 'rulesets.int8']
+// All of them are refused for the rule heads for now: none is written, none is read back. The two
+// that were written and read back before the standby -- the unit `rules` and the ruleset unit
+// `rulesets.int8` -- are named here so the change that removes the refusals restores them with the
+// rule rows.
+const HIT_RULE_UNITS = []
 const REFUSED_RULE_UNITS = RULE_UNITS.filter((unit) => !HIT_RULE_UNITS.includes(unit))
+const RULE_HEADS_REFUSAL = 'the rule heads are not registered on a hit'
 
 const rulesDir = path.join(work, 'rules-units')
 const rulesCache = path.join(work, 'rules-units-cache')
@@ -1418,19 +1417,19 @@ check(
     `exit ${coldRules.status}, stdout ${JSON.stringify(coldRules.stdout)}, stderr ${JSON.stringify(coldRules.stderr).slice(-1500)}`
 )
 check(
-    'a cold run records a miss for every unit declaring rules and no rule reason for any of them',
+    'a cold run records the rule-heads miss for every unit declaring rules',
     RULE_UNITS.every((unit) => {
         const cold = rowOfUnit(coldRules.stderr, unit)
         return (
             cold !== undefined &&
             cold.name === 'cache.miss' &&
-            cold.detail.includes('no cache file')
+            cold.detail.includes(RULE_HEADS_REFUSAL)
         )
     }),
     fateLine(coldRules.stderr)
 )
 check(
-    'a cold run writes the containers of the rule-declaring units whose bodies it can carry and none of the units a boundary refuses',
+    'a cold run writes no container of any unit declaring rules (they are out of the cache for now)',
     HIT_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 1) &&
         REFUSED_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 0),
     [
@@ -1445,54 +1444,35 @@ const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry,
     timeout: 180000,
 })
 check(
-    'the warm run takes the rule-declaring units whose bodies it wrote back as hits and builds no body of theirs',
+    'the warm run refuses the units declaring rules for the rule heads again and builds each body from source',
     warmRules.status === 0 &&
         warmRules.stdout.trim() === '1' &&
-        HIT_RULE_UNITS.every((unit) => {
+        RULE_UNITS.every((unit) => {
             const warm = rowOfUnit(warmRules.stderr, unit)
             const built = phaseRows(warmRules.stderr).some(
                 (row) => row.name === 'gir' && row.detail === unit
             )
-            return warm !== undefined && warm.name === 'cache.hit' && !built
+            return (
+                warm !== undefined &&
+                warm.name === 'cache.miss' &&
+                warm.detail.includes(RULE_HEADS_REFUSAL) &&
+                built
+            )
         }),
     `exit ${warmRules.status}, stdout ${JSON.stringify(warmRules.stdout)}, warm ${fateLine(warmRules.stderr)}`
-)
-check(
-    'no unit declaring rules misses for a rule reason in the warm run',
-    RULE_UNITS.every((unit) => {
-        const warm = rowOfUnit(warmRules.stderr, unit)
-        return (
-            warm !== undefined &&
-            !/declares the rule|registers the rule|rule identifier|rule set/.test(warm.detail)
-        )
-    }),
-    `warm ${fateLine(warmRules.stderr)}`
 )
 const int8RuleRows = ruleRowsOfRecord(rulesCache, 'rulesets.int8')
 const rulesUnitRows = ruleRowsOfRecord(rulesCache, 'rules')
 check(
-    'the records of rules and rulesets.int8 list their rules by the module and the name each module declares, with the operand count and the operator head URIs',
-    int8RuleRows.length === 1 &&
-        int8RuleRows[0].name === 'matmul_int8' &&
-        rulesUnitRows.length > 1 &&
-        rulesUnitRows.some((row) => row.name === 'mul_one') &&
-        [...int8RuleRows, ...rulesUnitRows].every(
-            (row) =>
-                row.module.length > 0 &&
-                row.name.length > 0 &&
-                /^[01]$/.test(row.operatorHead) &&
-                Number.isInteger(row.arity) &&
-                row.uriCount >= 1 &&
-                row.uris.length === row.uriCount &&
-                row.uris.every((uri) => uri.length > 0)
-        ),
+    'the rule rows of rules and rulesets.int8 are not written while these units are out of the cache',
+    int8RuleRows.length === 0 && rulesUnitRows.length === 0,
     `int8 rows ${JSON.stringify(int8RuleRows)}, rules rows ${JSON.stringify(rulesUnitRows)}`
 )
 
 // What the index holds is asked through the pass a reader lists it with: a cold run and the run
-// after it answer the same listing, item for item -- the rule-declaring units are built on the cold
-// run, read back as hits on the warm run with their rules registered again from the same
-// declarations, and the other units come from the cache.
+// after it answer the same listing, item for item -- the rule-declaring units are built from source
+// on both runs (the rule heads are not registered on a hit, so they are refused on read and write
+// for now), and the other units come from the cache.
 function listingRun() {
     return spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::rulesets', 'std::nvm'], {
         cwd: rulesDir,
@@ -1520,11 +1500,12 @@ check(
 )
 const listingRules = rowOfUnit(listingWarm.stderr, 'rules')
 check(
-    'the warm run that answers the rulesets listing takes the unit rules back as a hit and builds no body of it',
+    'the warm run that answers the rulesets listing refuses the unit rules for the rule heads and builds its body from source',
     listingWarm.status === 0 &&
         listingRules !== undefined &&
-        listingRules.name === 'cache.hit' &&
-        !phaseRows(listingWarm.stderr).some((row) => row.name === 'gir' && row.detail === 'rules'),
+        listingRules.name === 'cache.miss' &&
+        listingRules.detail.includes(RULE_HEADS_REFUSAL) &&
+        phaseRows(listingWarm.stderr).some((row) => row.name === 'gir' && row.detail === 'rules'),
     fateLine(listingWarm.stderr)
 )
 

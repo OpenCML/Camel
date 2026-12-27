@@ -2538,10 +2538,19 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         record();
         return false;
     }
-    // A unit that declares rules is read like any other: the record carries its rules by identity
-    // (module key, name, operand count, operator head URIs), the hit checks that identity against
-    // the rules the declarations state and then re-registers them from those same declarations
-    // under this program's numbers. No rule table number is read from, or written to, the record.
+    // A unit that declares or registers rules is not read back from the cache for now: a hit does
+    // not register the rule heads, so its rules would be matched with no head to say where they
+    // match. The write side refuses the same units; both refusals go when the rule heads are
+    // filed on the hit. A unit that declares rules is read like any other once that is done: the
+    // record carries its rules by identity (module key, name, operand count, operator head URIs),
+    // the hit checks that identity against the rules the declarations state and then re-registers
+    // them from those same declarations under this program's numbers.
+    if (unitRegistersRules(unit)) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "the rule heads are not registered on a hit";
+        record();
+        return false;
+    }
     if (unit.module->path().empty()) {
         reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
         reading.detail  = "the unit has no source path to cache beside";
@@ -4019,6 +4028,20 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // A unit that declares tags is handled after its declarations are known: see the tag
         // guard below, which refuses the record exactly when the record would carry no declaration
         // for those tags.
+        // A unit that declares or registers rules is not written for now: the rule heads are not
+        // registered on a hit, so a body taken back from the cache would lose the head its rules
+        // are matched by. The read side refuses the same units; both refusals go when the rule
+        // heads are filed on the hit.
+        if (unitRegistersRules(*unit)) {
+            const std::string reason = "the rule heads are not registered on a hit";
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+            continue;
+        }
         // A type's nominal key is its module's name. Two units of one program sharing a name leave
         // a description of that module's type with no one declaration to name, so no unit of such
         // a program is written: the next run compiles from source instead of guessing which unit a
