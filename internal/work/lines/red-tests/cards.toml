@@ -20,11 +20,6 @@ do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range�
 done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
 
 [[card]]
-id = "C-1216-909"
-do = "G7：std::defunctionalize 提交的图触及类型声明之外的效果（apply<pure> 调 announce；four_backends 失败）——候选 resources/commit 机制 f5b05894b9、93fc8dfe31 或 defun 系列；点名复现并二分，判效果检查与 defun 谁错、同一判处。"
-done = "二分到引入提交；修法一处判与规则29；四后端点名前后读数。"
-
-[[card]]
 id = "C-1216-910"
 do = "G13/G14 jgir：jgir_loop_state_port 环体区域期望 1 实得 2；sync_block 图次期望 main,inner,lambda 实得 main,lambda,inner（候选 94cd2facb3、gir.cpp、循环降级 e096d15e5d）；点名复现、二分到引入提交。"
 done = "两组二分到引入提交或同一因；修法或期望依据；点名前后读数。"
