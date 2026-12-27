@@ -123,7 +123,7 @@ check(
         !/internal error/.test(warm.stderr) &&
         hits.length > 0 &&
         // A hit's detail is its unit's name, then the count of its declaration rows rebuilt from
-        // the record (`decls=K/M`), so the unit's row is matched by that prefix.
+        // the record in parentheses (`decls=K/M`), so the unit's row is matched by that prefix.
         hits.some((detail) => detail === 'tensor_definitions' || detail.startsWith('tensor_definitions ')),
     `exit ${warm.status} stdout ${JSON.stringify(warm.stdout)} hits [${hits.join(', ')}] rows ${warmRows
         .map((row) => `${row.name}(${row.detail})`)

@@ -1723,7 +1723,7 @@ check(
         onlyWarm.stdout === '42\n1\n' &&
         fateOf(onlyWarm.stderr, 'tagsonly') === 'cache.hit' &&
         onlyWarmRows(onlyWarm.stderr).some(
-            (row) => row.name === 'cache.hit' && row.detail === 'tagsonly decls=2/2'
+            (row) => row.name === 'cache.hit' && row.detail === 'tagsonly (decls=2/2)'
         ) &&
         !onlyWarm.stderr.includes('TagUndeclared'),
     `exit ${onlyWarm.status}, stdout ${JSON.stringify(onlyWarm.stdout)}, rows ${describe(onlyWarmRows(onlyWarm.stderr))}, stderr ${JSON.stringify(onlyWarm.stderr).slice(-600)}`
@@ -1795,7 +1795,7 @@ check(
     factRows !== null &&
         factEmptyWarm.status === 0 &&
         factEmptyWarm.stdout === '' &&
-        factEmptyWarm.stderr.includes(`prelude decls=${factRows.total - factRows.facts}/${factRows.total}`) &&
+        factEmptyWarm.stderr.includes(`prelude (decls=${factRows.total - factRows.facts}/${factRows.total})`) &&
         decodedCount(factEmptyWarm.stderr) === 0,
     `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
 )
@@ -1809,7 +1809,7 @@ check(
     factAddRows !== null &&
         factAddWarm.status === 0 &&
         factAddWarm.stdout === factAddCold.stdout &&
-        factAddWarm.stderr.includes(`prelude decls=${factAddRows.total - factAddRows.facts}/${factAddRows.total}`) &&
+        factAddWarm.stderr.includes(`prelude (decls=${factAddRows.total - factAddRows.facts}/${factAddRows.total})`) &&
         factAddRows.add > 0 &&
         decodedCount(factAddWarm.stderr) === factAddRows.add,
     `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
