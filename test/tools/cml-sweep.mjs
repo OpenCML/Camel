@@ -9,7 +9,7 @@
 // §0): "printed" is not "round trips", and "the printed source compiles" is not "the graph is the
 // same". Every program falls in exactly one bucket:
 //
-//   printed   -- `std::cml` exited 0 and wrote source;
+//   printed   -- the printer wrote source (and, in the same run, the canonical document);
 //   refused   -- it exited non-zero with `CmlUnsupportedConstruct` / `CmlBigConstant`, grouped by
 //                the reason the diagnostic gives (names and numbers masked, so 40 programs that
 //                name 40 different operators are one family);
@@ -20,6 +20,11 @@
 // canonical v2 documents (`std::jgir canonical=true`) and compared by `test/tools/cml_roundtrip.py`,
 // which is the authority: `equivalent`, `not_equivalent`, or `unfaithful` when the printed source
 // cannot be dumped at all (so nothing was compared).
+//
+// The printer is a translation pass and hands the graph on, so the source and the canonical document
+// of the original graph come from one run -- `std::cml std::jgir canonical=true std::nop` -- and only
+// the printed source needs a run of its own. The document is the one line-starting object in that
+// output that parses and names the format; the source is everything before it.
 //
 // Nothing here is pinned: this tool reports a reading. A plan entry that pins a number would have
 // to be edited every time the printer moves, and the page above is where the numbers are argued.
@@ -158,20 +163,56 @@ const tally = { printed: 0, refused: 0, frontend: 0, timeout: 0 }
 const reasons = new Map()
 const printed = []
 
+/// The printer writes the source, then `std::jgir` writes the canonical document of the graph it
+/// handed on. The document starts on a line of its own and is the rest of the output; it is found by
+/// being the one object that parses and names the format, not by where the two writes meet.
+///
+/// A program the printer did not print still has the document in the output but no source in front
+/// of it. That is not a printed program: the split needs a source, so the document alone is left to
+/// the buckets below, which read the printer's diagnostics exactly as they did before the two writes
+/// shared a run.
+function splitPrinted(out) {
+    for (let at = out.indexOf('{'); at !== -1; at = out.indexOf('{', at + 1)) {
+        if (at > 0 && out[at - 1] !== '\n') continue
+        const rest = out.slice(at)
+        if (!rest.trimEnd().endsWith('}')) continue
+        try {
+            const document = JSON.parse(rest)
+            const source = out.slice(0, at)
+            if (document && document.format === 'camel.gir' && source.trim() !== '') {
+                return { source, before: rest }
+            }
+        } catch {
+            /* not the document: keep looking */
+        }
+    }
+    return null
+}
+
 await pool(selected, JOBS, async (file) => {
-    const result = await run(camel, [file, 'std::cml', 'std::nop'])
+    const result = await run(camel, [file, 'std::cml', 'std::jgir', 'canonical=true', 'std::nop'])
     const text = `${result.out}${result.err}`
-    const printedSource = result.out.trim()
     if (result.timedOut) {
         tally.timeout += 1
         return
     }
-    if (result.status === 0 && printedSource !== '') {
+    const split = splitPrinted(result.out)
+    if (split) {
         tally.printed += 1
-        printed.push({ file, source: result.out })
+        printed.push({ file, source: split.source, before: split.before })
         return
     }
-    if (/CmlUnsupportedConstruct|CmlBigConstant/.test(text)) {
+    // The document with no source in front of it: the printer wrote nothing, so this is not a
+    // printed program and the document is not a diagnostic to read a refusal out of.
+    const documentOnly = result.out.trimStart().startsWith('{')
+    if (result.out.trim() !== '' && !documentOnly) {
+        // The source came out and no document did: the round trip below counts it unfaithful,
+        // as it does when the original graph cannot be dumped.
+        tally.printed += 1
+        printed.push({ file, source: result.out, before: null })
+        return
+    }
+    if (/CmlUnsupportedConstruct|CmlBigConstant/.test(documentOnly ? result.err : text)) {
         tally.refused += 1
         const reason = reasonOf(text)
         reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
@@ -190,15 +231,14 @@ await pool(printed, JOBS, async (entry, index) => {
     const right = path.join(SCRATCH, `right-${index}.json`)
     const copy = path.join(printedDir, `printed-${index}.cml`)
     fs.writeFileSync(copy, entry.source)
-    const before = await run(camel, [entry.file, 'std::jgir', 'canonical=true', 'std::nop'])
     const after = await run(camel, [copy, 'std::jgir', 'canonical=true', 'std::nop'])
     // A canonical document is one JSON object and nothing else; anything else is not a document.
-    if (before.status !== 0 || after.status !== 0) {
+    if (entry.before === null || after.status !== 0) {
         roundtrip.unfaithful += 1
         bad.push({ file: entry.file, why: 'the printed source does not produce a canonical document' })
         return
     }
-    fs.writeFileSync(left, before.out)
+    fs.writeFileSync(left, entry.before)
     fs.writeFileSync(right, after.out)
     const verdict = await run(PYTHON, [CHECKER, left, right], 120000)
     roundtrip.checked += 1
