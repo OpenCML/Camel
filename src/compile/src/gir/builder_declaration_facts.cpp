@@ -23,6 +23,7 @@
 #include "camel/core/source/manager.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/stable.h"
+#include "camel/parse/syntax/lexer.h"
 #include "camel/utils/sha256.h"
 
 #include <algorithm>
@@ -42,6 +43,24 @@ namespace {
 
 constexpr std::size_t kMaxOriginHops = 128;
 
+/// The declaration text as the interface counts it: its tokens in order, comments and the white
+/// space between them left out (units.cn.md 4.2: positions and comments are not part of the
+/// fingerprint, so a comment or spacing added to a declaration does not move its hash). Each
+/// token keeps its own spelling and is followed by a newline, so two token sequences cannot run
+/// into one.
+std::string canonicalTextHash(const std::string &text) {
+    const camel::parse::syntax::TokenBuffer buffer = camel::parse::syntax::Lexer::tokenize(text);
+    std::string canonical;
+    for (const camel::parse::syntax::Token &token : buffer.tokens()) {
+        if (token.kind == camel::parse::syntax::TokenKind::Eof ||
+            camel::parse::syntax::isTrivia(token.kind)) {
+            continue;
+        }
+        canonical.append(buffer.source(), token.begin, token.length());
+        canonical.push_back('\n');
+    }
+    return camel::utils::sha256Hex(canonical);
+}
 std::string hexOfBytes(std::string_view bytes) {
     static constexpr char digits[] = "0123456789abcdef";
     std::string out;
@@ -395,7 +414,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         if (text.empty()) {
             continue;
         }
-        const std::string textHash = camel::utils::sha256Hex(text);
+        const std::string textHash = canonicalTextHash(text);
 
         std::string kind = nameKindWord(first->kind);
         bool ruleRow     = false;
@@ -541,7 +560,7 @@ void Builder::functionInterfaceFacts(
         }
         const std::string names =
             !declaration->names.empty() ? declaration->names.front() : functionNode->name();
-        const std::string key = rowKey(names, "function", camel::utils::sha256Hex(text));
+        const std::string key = rowKey(names, "function", canonicalTextHash(text));
         if (!keys.contains(key)) {
             continue;
         }

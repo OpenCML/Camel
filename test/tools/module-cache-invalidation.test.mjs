@@ -26,12 +26,15 @@
  *
  * The value rows are programs whose library and middle unit each hold a top-level value. A cached
  * unit's body holds its function graphs and not its values: a hit builds the values from their
- * declarations and hands the captures the body recorded to the cached graphs. Changing the
- * library's value therefore keeps the middle unit's entry -- its source, its interface and the
- * library's interface did not move -- while the answer it prints moves, because the value the hit
- * passes to the cached function is the one this run built. One value row has the middle unit read
- * the library's value itself; the other has it call a library function that reads the value, so
- * the cached caller hands the value to that callee as a With argument.
+ * declarations and hands the captures the body recorded to the cached graphs. An exported value
+ * names its type in the library's interface; when its initializer is a compile-time constant a
+ * caller folds in, the interface also counts the whole declaration text, so changing that constant
+ * moves the library's interface and the middle unit recompiles. The first value row is that case:
+ * the middle unit reads the constant itself, and the change both invalidates it and moves the
+ * answer it prints. The other value row has the library keep its constant unexported and the
+ * middle unit call a library function that reads it: the value has no row in the interface, the
+ * middle unit's entry stays, and the cached caller hands the new value to the callee as a With
+ * argument.
  *
  * The template rows are the same rule for a declaration that is not a graph. A generic function of
  * the library is a template: its body is what an importer builds its instances from, so a change
@@ -252,9 +255,9 @@ func main() sync {
 }
 `
 
-// A library that exports a top-level value, and a unit in between that holds a value of its own
-// and reads the library's: the middle unit's function captures both values, and the change
-// rewrites the library's value while its interface and its graphs stay as they were.
+// A library that exports a top-level constant, and a unit in between that holds a value of its
+// own and reads the library's: the constant's whole text is part of the library's interface
+// (a caller may fold it in), so the change moves the interface and the middle unit recompiles.
 const VALUE_LIB = `export let factor: int = 5
 
 export func addf(x: int) => int {
@@ -642,15 +645,15 @@ const ROWS = [
     },
     {
         key: 'value',
-        name: '改库里的顶层值（接口与排布事实不变）：不失效，命中的缓存体读到新值',
+        name: '改库里的顶层值（编译期常量的整段文本进指纹）：失效',
         files: { lib: VALUE_LIB, mid: VALUE_MID, main: VALUE_MAIN },
         change: { lib: VALUE_LIB_FACTOR_CHANGED },
         target: 'mid',
         units: ['lib', 'mid'],
-        invalidates: false,
+        invalidates: true,
         before: '16\n',
         after: '17\n',
-        interface: 'unchanged',
+        interface: 'changed',
     },
     {
         key: 'value_callee',
