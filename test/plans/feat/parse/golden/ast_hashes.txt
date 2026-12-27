@@ -2787,7 +2787,8 @@ c5bf67ae3955092d ok test/cases/compile/transforms/jvp_closure_capture_moves.cml
 380b772b76bb0356 ok test/cases/compile/transforms/jvp_idx_take.cml
 7dade7c5bb61521b ok test/cases/compile/transforms/jvp_laws_a_gradient_reaches.cml
 30d214ac66a801e2 ok test/cases/compile/transforms/jvp_lifted.cml
-fd3f5df0b49ba502 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
+491f145a2fa83186 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
+d254f717e29b7715 ok test/cases/compile/transforms/jvp_lifts_a_higher_order_parameter.cml
 8b264b25c6cb5542 ok test/cases/compile/transforms/jvp_loop.cml
 d9a3095a1901ea8e ok test/cases/compile/transforms/jvp_loop_array_state.cml
 7e02705c01e97c4c ok test/cases/compile/transforms/jvp_loop_init_from_input.cml

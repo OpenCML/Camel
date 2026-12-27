@@ -884,6 +884,71 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
     return nullptr;
 }
 
+/// The lifted graph a boundary layer calls, or null when `graph` is not a boundary layer.
+///
+/// `jvp(f)` answers at the boundary with `Jvp<F>`, whose value places are the source's own; when
+/// `f` has a function parameter the answer is a layer that lifts each function argument once and
+/// calls the lifted graph (`jvp.cpp#buildBoundaryLayer`). The cut cuts the lifted graph: its
+/// halves are the halves of the code the layer calls.
+///
+/// The layer is read by its structure, not by its name or its type's label: an open signature
+/// (an impure `f`) carries no `Jvp` label at all, and the layer's answer is still the boundary
+/// one. The shape that tells the layer apart is the call: the graph's exit is a call of a graph
+/// `target` with as many parameters, whose value places are the layer's own value places lifted
+/// (`liftedValueTypeOf`) and whose tangent places, `with` list and answer are the layer's own. A
+/// source graph that calls a known function has the source's own places on both sides, not lifted
+/// ones, so it is not read as a layer.
+const rt::GCGraph *boundarySourceOf(const rt::GCGraph &graph, const rt::Program *program) {
+    const gc_node_ref_t exit = ungated(&graph, graph.exitNodeRef());
+    if (exit >= graph.nodeCount() || graph.node(exit) == nullptr ||
+        graph.node(exit)->kind != camel::runtime::GCNodeKind::Func) {
+        return nullptr;
+    }
+    const rt::GCGraph *const target = calleeGraphOf(graph, program, exit);
+    const FunctionType *const layer = graph.funcType();
+    const FunctionType *const code  = target != nullptr ? target->funcType() : nullptr;
+    if (layer == nullptr || code == nullptr || layer->normTypesCount() == 0 ||
+        layer->normTypesCount() % 2 != 0 || code->normTypesCount() != layer->normTypesCount() ||
+        code->withTypesCount() != layer->withTypesCount() ||
+        !liftValuesAreFunctions(const_cast<FunctionType *>(layer))) {
+        return nullptr;
+    }
+    // A labelled signature that names a moved prefix or the capture bit is the lifted form's, not
+    // the boundary's: a lifted graph calling another lifted graph is not a layer.
+    if (!layer->nominalValueArguments().empty() &&
+        (!layer->nominalValueArguments().front().isInt() ||
+         layer->nominalValueArguments().front().number != 0)) {
+        return nullptr;
+    }
+    for (size_t i = 0; i < layer->withTypesCount(); ++i) {
+        if (layer->withTypeAt(i) == nullptr || code->withTypeAt(i) == nullptr ||
+            !layer->withTypeAt(i)->equals(code->withTypeAt(i))) {
+            return nullptr;
+        }
+    }
+    const size_t values = layer->normTypesCount() / 2;
+    for (size_t i = 0; i < values; ++i) {
+        Type *const place     = layer->normTypeAt(i);
+        Type *const codePlace = code->normTypeAt(i);
+        Type *const lifted    = liftedValueTypeOf(place);
+        if (place == nullptr || codePlace == nullptr || lifted == nullptr ||
+            !codePlace->equals(lifted)) {
+            return nullptr;
+        }
+    }
+    for (size_t i = values; i < layer->normTypesCount(); ++i) {
+        if (layer->normTypeAt(i) == nullptr || code->normTypeAt(i) == nullptr ||
+            !layer->normTypeAt(i)->equals(code->normTypeAt(i))) {
+            return nullptr;
+        }
+    }
+    if (layer->exitType() == nullptr || code->exitType() == nullptr ||
+        !layer->exitType()->equals(code->exitType())) {
+        return nullptr;
+    }
+    return target;
+}
+
 LiftedMemberCall
 liftedMemberCallAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t callee) {
     const std::optional<MemberRead> read = memberReadOf(graph, callee);
@@ -2689,9 +2754,13 @@ static std::vector<Residual> residualsOfWithContext(
         if (index != Residual::kNotAParameter) {
             // A parameter's value: its type is the parameter's, and its number is half its index.
             residual.parameter = parameterOfPort(lifted.funcType(), index).first;
-            residual.type      = index < lifted.funcType()->normTypesCount()
-                                     ? lifted.funcType()->normTypeAt(index)
-                                     : lifted.node(ref)->dataType();
+            if (index < lifted.funcType()->normTypesCount()) {
+                const size_t valuePlace = lifted.funcType()->normTypesCount() / 2;
+                residual.type = index < valuePlace ? sourceValueTypeAt(lifted.funcType(), index)
+                                                   : lifted.funcType()->normTypeAt(index);
+            } else {
+                residual.type = lifted.node(ref)->dataType();
+            }
         } else {
             residual.parameter = Residual::kNotAParameter;
             residual.type = lifted.node(ref) != nullptr ? lifted.node(ref)->dataType() : nullptr;
@@ -2965,6 +3034,36 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
             halves.why = "the pair a lifted function answers with has a component without a type";
             return halves;
         }
+    } else if (function->exitType()->code() == TypeCode::Function) {
+        // The answer is a lifted function itself: `Lift<F>` is `liftSignature(F)`, the lifted
+        // closure -- one function component, no tangent (a function is not a vector space). The
+        // forward half answers the un-lifted function `F`, which is the source exit the `Jvp`
+        // application on the function names; a lifted closure read without that application is
+        // named by its own label. The exit is a **function**, not a tuple of member lifts, so it
+        // is not read member by member.
+        Type *unlifted = sourceExit != nullptr && sourceExit->code() == TypeCode::Function
+                             ? const_cast<Type *>(sourceExit)
+                             : nullptr;
+        if (unlifted == nullptr) {
+            const auto *liftedFunction = tt::as_ptr<FunctionType>(function->exitType());
+            if (liftedFunction != nullptr && isLiftedCalleeType(liftedFunction)) {
+                if (const auto exitLayout =
+                        liftedCallLayoutOf(liftedFunction, liftedFunction->normTypesCount());
+                    exitLayout.has_value() && exitLayout->valuesFunction != nullptr &&
+                    exitLayout->valuesFunction->code() == TypeCode::Function) {
+                    unlifted = const_cast<FunctionType *>(exitLayout->valuesFunction);
+                }
+            }
+        }
+        if (unlifted == nullptr) {
+            halves.why =
+                "`split` takes a lifted function whose result is itself a lifted function, and "
+                "the un-lifted function it was lifted from is not stated by the `Jvp` "
+                "application the result carries";
+            return halves;
+        }
+        result  = unlifted;
+        tangent = TupleType::create(std::vector<Type *>{});
     } else if (liftedExit.type != nullptr) {
         const auto *lifted = tt::as_ptr<TupleType>(function->exitType());
         // The answer's **source** members: `Lift<R>` is the tuple of the lifts of `R`'s members,
@@ -3082,7 +3181,13 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // swallow its neighbour's tangent.
     const size_t half = count / 2;
     for (size_t i = 0; i < half; ++i) {
-        forwardParams.emplace_back(function->normTypeAt(i), false);
+        // The value the forward half takes is the one the source holds: a lifted signature types
+        // a function value place by its lifted self, while the half runs in the source world.
+        Type *valueType = sourceValueTypeAt(function, i);
+        if (valueType == nullptr) {
+            valueType = function->normTypeAt(i);
+        }
+        forwardParams.emplace_back(valueType, false);
         // A parameter with no user gradient stands in the lifted list as `()`, and `()` is an
         // **answer** the backward half gives, not a parameter it takes: `Vjp<F>` is
         // `(values...) => (result, (ct) => (tangents...))`, so only a tangent that is something can
@@ -3095,7 +3200,7 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
         // place in the tangent half is that parameter's own type, and the half declares what the
         // declaration declares. A space that exists is not the same statement as a space with a
         // place to accumulate in; asking the second here wrote `()` in an `int`'s place.
-        Type *const userTangent = liftTangentOf(const_cast<Type *>(function->normTypeAt(i)));
+        Type *const userTangent = liftTangentOf(valueType);
         // Only a tuple can be the `()` slot; a number's tangent is the number, which is a typed
         // slot (the `typedSlot` branch), not an empty one.
         const auto *userTuple =
@@ -3888,7 +3993,7 @@ SplitGraph cutBranchGraph(
         Residual one;
         one.node      = sourcePorts[i];
         one.parameter = i;
-        one.type      = function->funcType()->normTypeAt(i);
+        one.type      = sourceValueTypeAt(function->funcType(), i);
         cuts.push_back(one);
     }
     // An arm that makes a call whose linear half its backward needs (a call of a pair-answering
@@ -4223,7 +4328,7 @@ SplitGraph cutBranchGraph(
         }
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
-            Type *type               = function->funcType()->normTypeAt(i);
+            Type *type               = sourceValueTypeAt(function->funcType(), i);
             const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(port);
             forward.portOf[i] = port;
@@ -5623,7 +5728,7 @@ SplitGraph buildSplitGraph(
         // takes the value ports, one port per parameter value (`valuePortsOf`, read from the
         // types).
         for (size_t i : valuePortsOf(function->funcType())) {
-            Type *type = function->funcType()->normTypeAt(i);
+            Type *type = sourceValueTypeAt(function->funcType(), i);
             if (type == nullptr) {
                 continue;
             }
@@ -6168,7 +6273,15 @@ SplitGraph buildSplitGraph(
         context,
         function,
         context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
-    return buildSplitGraph(context, function, closure.program(), function->graph(), os);
+    // A boundary layer's cut is the cut of the lifted graph it calls; the layer only lifted the
+    // function arguments on their way in (`boundarySourceOf`).
+    const rt::GCGraph *const source = boundarySourceOf(*function->graph(), closure.program());
+    return buildSplitGraph(
+        context,
+        function,
+        closure.program(),
+        const_cast<rt::GCGraph *>(source != nullptr ? source : function->graph()),
+        os);
 }
 
 } // namespace camel::transforms
