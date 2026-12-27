@@ -23,7 +23,7 @@ expect_stderr_contains = ["no warning is named 'bogus'"]
 
 [[tests]]
 name = "option.unknown"
-desc = "An option the parser does not know is reported as an unknown option, not taken for the input file (it used to say 'Cannot open file --bogus')."
+desc = "An option the parser does not know is reported as an unknown option, not taken for the input file."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
 args = ["--bogus", "${case}"]
@@ -455,12 +455,6 @@ expect_stdout_contains = ["PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-
-#  ---- A command line that cannot be honoured is an error, not a run with a default ----
-
-# These three refusals printed their reason and returned 0. They are not program diagnostics, but
-# the same question applies: a branch that reports a failure and exits 0 tells a script that the
-# command succeeded.
 
 [[tests]]
 name = "usage.invalid_timeit_spec"

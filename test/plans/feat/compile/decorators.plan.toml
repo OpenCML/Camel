@@ -2,7 +2,7 @@ id = "compile.decorators"
 order = 215
 tier = "fast"
 tags = ["feat", "compile", "decorators", "semantics"]
-desc = "A decorator before a function, block or type declaration is a transformation: a function decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use; a type decorator is a type function applied to the declared type, which is its last type argument and is applied per instance on a generic declaration and to the named type on a struct or enum declaration (design principles 6.1, language reference 7.6)."
+desc = "A decorator before a function, block or type declaration is a transformation: a function decorator is called with the function, or with the block as a function of no parameters, and what it answers is what the name and the call use; a type decorator is a type function applied to the declared type, its last type argument."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -10,7 +10,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "blocks"
-desc = "Each block is written without and with a decorator and prints the same on the four back ends: the value of the block and its `return`, a `return` in the middle of a function, its scope, a decorator of the program, and a block's prints run with the region around it, `sync` or not (design principles 3.1: a write to a resource outside the program is used by the region it is written in), while a `sync` block also orders them."
+desc = "Each block is written without and with a decorator and prints the same on the four back ends: the value of the block and its `return`, a `return` in the middle of a function, its scope, a decorator of the program, and a block's prints run with the region around it, `sync` or not, while a `sync` block orders them."
 kind = "behavior"
 case = "../../../cases/compile/decorators/blocks.cml"
 args = ["${case}", "${backend}"]
@@ -51,7 +51,7 @@ expect_output_contains = ["retired_attribute_function.cml:4:1", "grants nothing"
 
 [[tests]]
 name = "retired_attribute_block"
-desc = "The retired `@kernel` on a block is refused at the annotation and names the tag to write."
+desc = "An `@kernel` on a block is refused at the annotation and names the tag to write."
 kind = "negative"
 case = "../../../cases/compile/decorators/retired_attribute_block.cml"
 args = ["${case}"]

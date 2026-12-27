@@ -2,12 +2,7 @@ id = "compile.capture_forms"
 order = 1020
 tier = "fast"
 tags = ["feat", "compile", "capture"]
-desc = "Capture diagnostics through the generic forms: a function value, an explicit type application, a pipe call, a callback parameter, an expected result, a plain `with`, resource arguments, overloaded generic values, a guarded value, rest and with-rest bodies, a stage-two instance body, a nested template, a false guard, a static expansion, a `constas` body, an open-rank body, a condition trial, a rule trial, an unused rule binding with a `with` parameter, the same rule applied by a pass and an operator trial. A captured value reports at the declaration or closure write point; when the checker leaves an instance to the builder, the builder's instance request carries the checker's capture walk and reports at the same point. A rule side whose types the normal walk leaves open is walked for captures where the rule is declared, whether or not the rule is applied. A false guard reports only the unmet condition."
-
-# The capture rules live in the checker. The checker's own pass leaves some instance bodies to
-# the builder's request; that request carries the checker's capture walk, so the same rule reports
-# there. A covered shape reports once, at the checker's point. The multi-capture programs pin every
-# reported line because a missing second report and a duplicate first report both matter.
+desc = "Capture diagnostics through the generic forms (function value, type application, pipe call, callback, expected result, `with`, guarded value, rest body, template, `constas` body, open-rank body, rule and operator trials). A captured value reports at its declaration or closure write point, a false guard only the unmet condition, and an instance the checker leaves to the builder at the same point."
 
 [[tests]]
 name = "capture_forms.generic_value"

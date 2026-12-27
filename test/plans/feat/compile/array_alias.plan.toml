@@ -1,22 +1,12 @@
-# The array types of a tensor, after the transitional name went (docs/design/arrays-memory/README.cn.md
-# section 5): a tensor's type is the array spelling that states its element type, the shape a `var`
-# widens to keeps its rank, a bare numeric array enters a shaped position through the checked
-# conversion, and the printed text of a type is the array's.
-#
-# `alias.bare_tensor` (below) and the signature in test/cases/linear/loops/iterate_tensor.cml were the two
-# places that locked the *transitional* spelling. The deletion step removed the name and the
-# diagnostic that asked for an element type, so a signature that writes the old name now writes an
-# unknown name, and the spellings that state an element type are the array types (`f32[...]`,
-# `f32[2, 3]`) or a type variable declared in the head (`func f::<T>(x: T[...])`).
 id = "compile.array_alias"
 order = 343
 tier = "fast"
 tags = ["feat", "compile", "types", "array", "tensor", "alias"]
-desc = "A tensor's type is the native array type (docs/design/arrays-memory/README.cn.md section 5): the array spelling states the element type and the shape, the shape a `var` widens to keeps its rank, a bare numeric array enters a shaped position through the checked conversion, the printed text of a type is the array's, and the removed `Tensor` name is an unknown name where it is written."
+desc = "A tensor's type is the array type that states its element type, the shape a `var` widens to keeps its rank, a bare numeric array enters a shaped position through the checked conversion, the printed text of a type is the array's, and the removed `Tensor` name is an unknown name where it is written."
 
 [[tests]]
 name = "alias.bare_tensor"
-desc = "A tensor type states its element type and the name that did not is gone: a signature that writes `Tensor` writes an unknown name, and the report says so where it is written. The spellings that state an element type are the array types (`f32[...]`, `f32[2, 3]`), and a signature taking any element type declares a type variable in its head (`func f::<T>(x: T[...])`). The positive spelling of that rewrite is test/cases/linear/loops/iterate_tensor.cml."
+desc = "A tensor type states its element type: `Tensor` alone is an unknown name where it is written. The spellings that state an element type are the array types (`f32[...]`, `f32[2, 3]`), or a type variable declared in the head (`func f::<T>(x: T[...])`)."
 kind = "negative"
 case = "../../../cases/compile/array_alias/bare_tensor.cml"
 args = ["${case}", "${backend}"]
@@ -66,7 +56,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "alias.var_widening"
-desc = "`var` widening keeps the rank (plan Q5): a rank-2 tensor binding widens to `f32[?, ?]`, so it still fills a rank-2 parameter after a second assignment. A binding that widened to an any-rank type would fill no rank-2 parameter."
+desc = "`var` widening keeps the rank: a rank-2 tensor binding widens to `f32[?, ?]`, so it still fills a rank-2 parameter after a second assignment."
 kind = "behavior"
 case = "../../../cases/compile/array_alias/var_widening.cml"
 args = ["${case}", "${backend}"]

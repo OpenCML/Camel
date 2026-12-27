@@ -3,11 +3,7 @@ order = 306
 tier = "fast"
 tags = ["feat", "compile"]
 
-# A member read names its position, or its key, at compile time: those are the parameters of the
-# call that decide which member the read is, so a value only a run knows cannot be one. The
-# declarations say so with `constas`, the parameter form whose value the compiler resolves before
-# the program runs; the refusals below are the reading of that, and the last entry is the
-# control that says a literal is still a call that runs.
+# A member read names its position or key at compile time: only a `constas` value, not a run-time value, can supply it.
 
 [defaults]
 kind = "negative"
