@@ -3,11 +3,6 @@ order = 323
 tier = "fast"
 tags = ["feat", "opt", "validation"]
 
-# A commit enforces the edge invariants of a graph (docs/design/graph-store 5.4): no cycle of
-# inputs, the types agree along the edges, and no order edge on a pure node (docs/design/effects/
-# edges.cn.md 4.6). The test passes edit the root graph through the draft API in ways a pass could
-# and commit; the commit refuses the broken ones.
-
 [defaults]
 kind = "behavior"
 case = "../../../cases/opt/generic/generic_passes.cml"
@@ -46,7 +41,7 @@ expect_stdout_contains = ["ORDER wrote=1 twice=0", "ORDER preds=1 users=1", "ORD
 [[tests]]
 name = "order_edge_on_a_pure_node_is_refused"
 tier = "slow"
-desc = "Nothing orders a pure node: a constant computes a value from nothing a resource owns, so an order edge on it is a graph the builder must not have produced, and the seal check names it (docs/design/effects/edges.cn.md 4.6). The negative case is built on the finished graph, where the check owns the rule: a draft no longer produces such a graph at all (the encoder drops the edge and the committed graph has none), so the bad graph is written straight into the frozen records the check reads."
+desc = "Nothing orders a pure node: an order edge on it is a graph the builder must not have produced, and the seal check names it. The negative case is written straight into the frozen records the check reads."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_order_pure"]
 expect_stdout_contains = ["ORDER wrote=1", "ORDER frozen_edges=0", "EDGES refused", "is on a pure node"]
@@ -101,7 +96,7 @@ verify_script = '''
 
 [[tests]]
 name = "gate_waits_on_the_sync_chain"
-desc = "docs/design/effects/edges.cn.md 5.3: a GATE is one data port reading a value and one sync predecessor, which is the chain's tail, and it has no control input at all. The commit accepts that shape and keeps the GATE instead of dissolving it into its input, because 5.3 lets a GATE be replaced by its input only once its sync predecessor is gone. A three-statement chain A -> B -> C replaces B by a shared pure value. The replacement has real sync and order edges to inherit, so the draft must produce A -> GATE(value) -> C and put the order edge on that GATE, never on the pure value. Exactly one GATE is added; the value's ordinary COPY reader stays direct. A second replacement with no old sync edges must not invent a chain place or another GATE, which separates a legal handover from manufacturing a position."
+desc = "A GATE is one data port reading a value and one sync predecessor. A chain statement replaced by a shared pure value produces A -> GATE(value) -> C with the order edge on the GATE (exactly one added, the value's COPY reader stays direct); a second replacement with no old sync edges invents no chain place or GATE."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_gate"]
 expect_stdout_contains = ["SYNCGATE wrote=1", "EDGES accepted", "SYNCGATE frozen_sync_edges=1 gates=1 gates_waiting_on_the_chain=1", "SYNCPLACE middle_gate=1 predecessor=1 successor=1 gate_delta=1 shared_value_direct=1 order_on_gate=1 order_on_value=0"]
@@ -110,7 +105,7 @@ expect_output_not_contains = ["refused"]
 [[tests]]
 name = "sync_chain_fork_is_refused"
 tier = "slow"
-desc = "The other half of the same rule: one statement follows one other at most *and* one statement follows it. A statement two statements of its block follow is a chain that forks, which is no chain, so a rewrite that leaves the graph in that state -- an inline splice that cannot put a statement in its place without making the graph wait on itself -- is refused by the seal, which names the statement the two follow, rather than freezing a chain the layout may walk one way and silently drop the other."
+desc = "A statement two statements of its block follow is a chain that forks, which is no chain: the seal refuses the graph naming the statement the two follow, rather than freezing a chain the layout may walk one way and drop the other."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_fork"]
 expect_stdout_contains = ["SYNCFORK fork=", "EDGES refused", "sync chain forks at node", "block's statements are one chain"]
@@ -142,7 +137,7 @@ expect_stdout_contains = ["INDEPENDENT distinct=1 one_nodes=1 two_nodes=2 start_
 [[tests]]
 name = "a_sync_cycle_is_refused"
 tier = "slow"
-desc = "A cycle on sync edges: two statements that each follow the other. The draft's check and the freeze's walk are one function over one list of edge kinds (camel/runtime/cycle.h), so the pass prints what the draft's side reports -- the cycle found, with both nodes on the chain it returns -- and then commits the same graph, which the freeze refuses with the cycle named. A freeze that walked four kinds again would accept this graph and hand it to a back end; nothing else in the layer would notice, since no program composes the shape."
+desc = "A cycle on sync edges: two statements that each follow the other. The draft's check and the freeze's walk are one function, so the pass prints the cycle the draft reports and the freeze then refuses the same graph naming it."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_cycle"]
 expect_stdout_contains = ["SYNCCYCLE a=", "found=1 on_cycle_a=1 on_cycle_b=1", "EDGES refused", "lies on a cycle of inputs"]
@@ -150,7 +145,7 @@ expect_stdout_contains = ["SYNCCYCLE a=", "found=1 on_cycle_a=1 on_cycle_b=1", "
 [[tests]]
 name = "the_four_user_sets_read_the_same_on_both_sides_of_the_freeze"
 tier = "slow"
-desc = "The users of a node in the four kinds a pass asks about -- a value port, a context port, a place on a `sync` block's chain, and an order edge leaving it. A draft keeps one list per kind as a pass writes each edge; the graph a commit makes keeps one table built from the input runs, with the two side arrays beside them, and it had no accessor for those lists at all. The pass builds one node read in all four kinds, compares the two readings node for node in the runtime refs the commit gives the draft's nodes, and prints the four sets of that node and the number of nodes the two sides disagree about: disagree=0 is the assertion, and the four counts are what a reading that named another set would have to get right as well."
+desc = "The users of a node in the four kinds a pass asks about -- a value port, a context port, a place on a `sync` chain, and an order edge leaving it -- compared between the draft and the graph a commit makes, node for node: `disagree=0` is the assertion, and the four sets and counts are printed."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edge_users"]
 expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=2 order=2", "disagree=0"]
@@ -158,7 +153,7 @@ expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=2 ord
 [[tests]]
 name = "an_edit_that_writes_only_an_edge_reaches_the_graph"
 tier = "slow"
-desc = "The commit keeps the copy it encoded only while that copy differs from the graph it would replace, and `sameContent` decides. The order and sync edges are the graph's own arrays beside the node columns -- not ports, not entries of a node -- so a comparison that reads the columns, the ports and the regions but not those two arrays answers `the same graph` for an edit that wrote an edge, and the commit releases the copy it encoded and hands back the graph the edit never reached. The pass writes one sync edge between two statements the graph already has, so no node is added, removed or changed and the edge is the whole difference, and prints what the graph the commit made holds: `after` one more than `before`, the user's sync input present, and `reused=0` (the graph object is not the one it was). A second session changes nothing at all and must keep the graph where it is (`reused=1`, the copy released): that is the reason the comparison exists, and a fix that always made a new version would take it away."
+desc = "An edit that writes only one sync edge between two existing statements reaches the committed graph: no node changes and `sameContent` compares the order and sync arrays too, so `after` is one more than `before` with `reused=0`; a second session changing nothing keeps the graph (`reused=1`)."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_edit_only"]
 verify_script = '''
@@ -182,7 +177,7 @@ verify_script = '''
 [[tests]]
 name = "the_same_edit_commits_the_same_with_and_without_an_unrelated_write"
 tier = "slow"
-desc = "Difference test for the page `2026-11-15-can-a-commit-depend-on-unrelated-writes`: one edit, committed twice from one program, once alone and once beside a write nothing reads (a node nothing reads and nothing runs, which adds no edge). The two graphs the commits make must hold the same edges -- the four kinds, compared edge for edge -- because a commit whose answer depends on another write in the same transaction is a commit that cannot be reproduced. The 'DIFF a' and 'DIFF b' lines are the full edge list of each committed graph, so a red reading names the edge that differs instead of a digest."
+desc = "One edit committed twice from one program, alone and beside a write nothing reads: both committed graphs hold the same edges, the four kinds compared edge for edge; the `DIFF a`/`DIFF b` lines are the full edge lists."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_commit_differential"]
 verify_script = '''
@@ -209,7 +204,7 @@ verify_script = '''
 [[tests]]
 name = "the_commit_reads_its_graph_back_and_names_a_lost_edge"
 tier = "slow"
-desc = "The commit's delivery check (src/runtime/graph_build.h, verifyDraftDelivery): the graph a commit made, read back against the draft it encoded, edge by edge and both ways. The first half commits the one-edge edit with the check on (a Release build runs it only when a test asks, and it throws rather than asserting, so a shipped build that runs it can still say what is wrong); the second half hands the check a draft that holds one sync edge the graph does not -- the state an encoding that lost an edge leaves behind -- and the refusal has to name the graph, the kind of edge and the two nodes."
+desc = "The commit's delivery check (`verifyDraftDelivery`): the graph a commit made is read back against the draft edge by edge both ways, and a draft holding one sync edge the graph does not makes the refusal name the graph, the edge kind and the two nodes."
 case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_delivery_check"]
 verify_script = '''
@@ -232,7 +227,7 @@ verify_script = '''
 
 [[tests]]
 name = "a_direct_call_carries_the_order_its_callee_holds"
-desc = "A direct call is a statement of its block by what its callee holds (node_kind.h, `CarriesOrder::Callee`): a callee that declares no effect and holds no chain statement in its body is a value a pass may arrange freely, so a call of it is no statement -- the frozen graph and the draft that decodes it say so, and the kind alone keeps the conservative yes. A sync edge may start a chain at such a call (nothing waits for it yet) and may not end one on it; a call of a callee that may fail (a division may fault) or calls itself reads as a statement on either side. Each attempt is its own commit, so the two sides are read apart, and a reader that stopped following the callee or a seal that kept a call a chain statement by its kind is red here."
+desc = "A direct call is a statement of its block by what its callee holds: a callee declaring no effect and holding no chain statement is a value a pass may arrange freely, so a sync edge may start a chain at such a call but not end one on it; a callee that may fail or calls itself reads as a statement on either side."
 case = "../../../cases/opt/edges/chain_calls.cml"
 args = ["${case}", "test::edges_chain_calls"]
 expect_stdout_contains = ["CHAIN free frozen=0 kind=1 draft=0 order=0", "CHAIN may_fail frozen=1 kind=1 draft=1 order=1", "CHAIN recursive frozen=1 kind=1 draft=1 order=1", "CALLSYNC free waits accepted", "CALLSYNC free starts accepted", "CALLSYNC may_fail waits accepted", "CALLSYNC may_fail starts accepted", "CALLSYNC recursive waits accepted", "CALLSYNC recursive starts accepted"]

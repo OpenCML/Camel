@@ -9,28 +9,6 @@ expect_exit = 0
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 
-# A pass written in Camel (`stdlib/opt.cml`) against the C++ pass that does the
-# same (`std::cxx::cse`, `std::cxx::dce values_only=true`). The evidence is graph equality: the
-# C++ run records the graph it produced in a golden, and the Camel run's graph is put to the
-# isomorphic comparison the snapshot tests use (`gir_dot_isomorphic`, `test/tools/gir-dot.mjs`),
-# which compares each node's kind, type, shape and in/out degree and each edge's endpoint kinds,
-# link type and label — the same values, of the same types, in the same region structure, wired
-# the same way round. The two dumps are never compared as text: compiling the pass's own library
-# renumbers every node's source origin, and a node's id is the compiler's, not the graph's.
-#
-#   `by_cpp`      the reference: the C++ pass, checked by the sweep's properties.
-#   `by_camel`    the Camel pass, compared with the reference golden by `graph_equal.mjs`.
-#   `same_text`   the same two runs compared as text after the origin ids are normalized: the
-#                 stronger form for a pass the C++ one agrees with node for node.
-#   `is_a_fixpoint` the Camel pass run on its own output: a sweep that stopped early shows here.
-#   `property`    what the Camel pass leaves, read from the JSON `std::jgir` prints: a node count
-#                 cannot say that the right pair was merged and the right node kept.
-#   `subject`     the same case one pass earlier, asserting the corpus holds what the sweep is
-#                 about: a guard that examined nothing would pass on a graph with nothing to do.
-#   `program_still_runs` the program after the Camel pass, on four back ends, computes what it did.
-
-# ---- common subexpressions ----
-
 [[tests]]
 name = "camel_passes.cse.subject"
 desc = "The corpus before any pass: `shared` writes `x * 7` twice over two separate 7s, `literals` has two constants of 7 that its one product reads, and `written` has two 3s beside two products over two different values -- the parameter, and the sum the rebinding between them made."
@@ -165,13 +143,6 @@ for (const g of graphs) {
 }
 """
 
-# ---- dead values ----
-
-# The dead values are not in the compiled graph by themselves: a `let` of the source that no
-# expression reads is never built. `std::cxx::inline` is what leaves values nobody reads — it takes
-# the only user of `chain`'s product away — and the sweep is what removes them, the product first
-# and the constant it reads after.
-
 [[tests]]
 name = "camel_passes.dce.subject"
 desc = "The corpus one pass before the sweep: after std::cxx::inline, `chain` holds a product no node reads, over a constant 2 that the product is the only user of — the node a sweep that stopped after one round would leave behind."
@@ -207,8 +178,6 @@ compare_to = "camel_passes.dce.by_camel"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
-# Fast: it reads one short dump (under a second) and is the property half of the Camel dce
-# comparison; leaving it in the slow layer is how a dead-value regression missed promotions.
 name = "camel_passes.dce.property"
 desc = "What opt::dce leaves: no graph keeps a value nobody reads, and the value the program uses is still there — `kept`'s product is read by its sum and keeps both its operands."
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
@@ -278,15 +247,6 @@ if (ticks !== 3) throw new Error('dce.loop_reader: the loop body printed ' + tic
 if (lines[lines.length - 1] !== '5') throw new Error('dce.loop_reader: the program printed ' + lines[lines.length - 1] + ' , not 5')
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-
-# ---- constant folding ----
-
-# A pure operation whose operands are constants is the value they compute. The corpus holds
-# operations the compiler leaves in the graph — `chain` reaches one through a `let` chain, so the
-# pass needs two rounds, and `compare` folds a comparison — beside an operation over a parameter
-# that must not fold. Two literals of one expression are folded by the front end before any pass
-# runs (`2 * 3` is one constant here), and a branch over constants (`&&`) is reduced by the C++
-# pass as well and left by this one; both are recorded in `docs/technical/45_graph_module.md`.
 
 [[tests]]
 name = "camel_passes.fold.subject"
@@ -374,15 +334,6 @@ args = ["${case}", "opt::fold", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "20\n0\ntrue\n0\n13\n0\n"
-
-# ---- a constant expression that can only fault ----
-
-# `1 / 0` over two constants, in the value the function returns: the pass evaluates it — that is
-# what warns where it is written — and may not replace it, because the returned value anchors its
-# graph. Beside it sits an operation over two constants the same round does replace, so one round
-# both evaluates a node it leaves and replaces one it keeps, and a pass that gave up on the round
-# when it met the expression it could not replace is refused here. The expression is left as
-# written, so the program faults where it is written exactly as it does without the pass.
 
 [[tests]]
 name = "camel_passes.fold_fault.subject"
@@ -558,7 +509,7 @@ expect_output_not_contains = ["nested_unused"]
 [[tests]]
 name = "camel_passes.float_signed_zero"
 tier = "slow"
-desc = "The two zeros are two values and the two ones are two numbers: `opt::cse` must leave the four constants of `float_signed_zero.cml` apart (`+0.0` = 0x0000000000000000, `-0.0` = 0x8000000000000000, `+1.0` = 0x3ff0000000000000, `-1.0` = 0xbff0000000000000). This is the safety pin for merging only constants whose spelling is identical: a merge that compares the numbers would fold these four into two. It pins the conservative design of `opt.cml`'s `same_constant` (`case _ => false`), not a smaller merge."
+desc = "`opt::cse` must leave the four constants of `float_signed_zero.cml` apart (`+0.0`, `-0.0`, `+1.0`, `-1.0` by their bit patterns): only constants whose spelling is identical merge."
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/float_signed_zero.cml"
 args = ["${case}", "opt::cse", "std::jgir canonical=true", "std::nop"]

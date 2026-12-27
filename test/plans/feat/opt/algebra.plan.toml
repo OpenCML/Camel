@@ -9,22 +9,16 @@ expect_exit = 0
 timeout_ms = 10000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-# The two graph entries assert the property, not the totals: each function's graph must hold exactly
-# the operators of its rewritten expression, each rendered as its own subexpression, so a folded
-# coefficient, a product that should not have combined and a stray operator are all visible. An
-# `:op/add_*` / `:op/mul_*` total cannot tell `x*3.0 + x*5.0` from `x*2.0 + x*6.0`. The expected
-# shapes are stated, with the mode that produces them, in `algebra_shapes.mjs`.
-
 [[tests]]
 name = "graph.default"
-desc = "Without safe_fp the laws rewrite every function of algebra.cml to its expected expression shape: `t + t` doubles the coefficient (`x*6.0`, `x*0.2`), the coefficient law combines `x*3.0 + x*5.0` into `x*8.0`, `((x + 0) * 3) * 2` becomes `x*6`, `mixed_permissions` keeps its two products because the annotations differ, and `shared_product` keeps the product its print reads beside the folded one it returns. The shapes of the operators are the assertion; no addition or multiplication total is pinned."
+desc = "Without `safe_fp` the laws rewrite every function of algebra.cml to its expected expression shape. The operator shapes are the assertion; no numeric total is pinned."
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}","std::cxx::fold","std::cxx::algebra","std::jgir", "std::nop"]
 verify_script_path = "../../../cases/opt/generic/algebra_shapes.mjs"
 
 [[tests]]
 name = "graph.safe"
-desc = "With safe_fp=true the same functions keep the shapes strict floating point allows: the doubling of `x*0.1` stays a product of that product by 2.0, and the coefficient law declines to combine the two products of `x*3.0 + x*5.0`, while the exact cases (`x*6.0`, `x*8`, `x*6`) are rewritten as in the default mode. The shapes of the operators are the assertion; no addition or multiplication total is pinned."
+desc = "With `safe_fp=true` the same functions keep only the shapes strict floating point allows. The operator shapes are the assertion; no numeric total is pinned."
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}","std::cxx::fold","std::cxx::algebra safe_fp=true","std::jgir", "std::nop"]
 verify_script_path = "../../../cases/opt/generic/algebra_shapes.mjs"
@@ -146,8 +140,6 @@ backends_agree = ["stdout_normalized"]
 verify_script = '''
 ({input,assert})=>assert(input.normalized.stdout.trim()==="12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0",input.normalized.stdout)
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.46 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -159,8 +151,6 @@ backends_agree = ["stdout_normalized"]
 verify_script = '''
 ({input,assert})=>assert(input.normalized.stdout.trim()==="12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0",input.normalized.stdout)
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.29 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -172,8 +162,6 @@ backends_agree = ["stdout_normalized"]
 verify_script = '''
 ({input,assert})=>assert(input.normalized.stdout.trim()==="12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0",input.normalized.stdout)
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.08 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -185,8 +173,6 @@ backends_agree = ["stdout_normalized"]
 verify_script = '''
 ({input,assert})=>assert(input.normalized.stdout.trim()==="12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0",input.normalized.stdout)
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.63 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -213,8 +199,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.43 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -318,8 +302,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.12 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -335,8 +317,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.47 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -367,8 +347,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.59 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -399,8 +377,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.40 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -431,8 +407,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.32 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -463,8 +437,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.42 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -480,8 +452,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.64 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -512,8 +482,6 @@ verify_script = '''
  assert(actual.length===3&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.33 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -560,8 +528,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.21 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -578,8 +544,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.22 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -596,8 +560,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.13 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -614,8 +576,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.09 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -632,8 +592,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.10 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -650,8 +608,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.20 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -668,8 +624,6 @@ verify_script = '''
  assert(actual.length===2&&actual.every((v,i)=>same(v,expected[i])),input.normalized.stdout);
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.29 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -724,8 +678,6 @@ verify_script = '''
  for(const label of ['2.0','6.0','rand:next_key','rand:seed'])assert(g.nodes.filter(n=>n.label===label).length===1,label+' missing or duplicated');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.72 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -740,8 +692,6 @@ verify_script = '''
  for(const label of ['2.0','6.0','rand:next_key','rand:seed'])assert(g.nodes.filter(n=>n.label===label).length===1,label+' missing or duplicated');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.48 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -813,8 +763,6 @@ verify_script = '''
  if(f)assert(f.nodes.filter(n=>/^:op\/(add|mul)_/.test(n.label)).length===1,'the default policy did not combine the coefficients');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.10 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -832,13 +780,11 @@ verify_script = '''
  if(f)assert(f.nodes.filter(n=>/^:op\/(add|mul)_/.test(n.label)).length===3,'the strict policy regrouped the coefficients');
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.15 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "order.graph"
-desc = "A law over data inputs fires on a product that carries a wait, and the writing that replaces it keeps what it waited for: each product's value is read only after the effect it is ordered after has happened -- the wait is an invariant of the value, not a shape, and a wait carried by the forwarding GATE the value passes through is that same wait (docs/design/effects/edges.cn.md 4.6 and 5.3), so no computation crosses the effect's ordering (design principles 3.3, 3.4). The wait exists because `scaled`'s body is a `sync` body that prints its argument, so a call of it is a statement of the caller's chain (3.4); a call of a function that declares nothing and whose body only computes is arranged freely and stands on no chain (3.1), which would leave this program with no wait for the law to keep -- that side is what `test/plans/feat/compile/chain.plan.toml` reads. The two calls are ordered against each other as their prints are: the second product waits on a print the first does not, and the products do not wait on one another, because a chain carries statements and a product is a pure value (3.1)."
+desc = "A law over a product that carries a wait keeps the wait: every product's value is read after the effect it is ordered after, so no computation crosses the effect's ordering."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra_order.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::algebra", "std::jgir", "std::nop"]
@@ -899,10 +845,9 @@ expect_stdout_exact = "first\n2.0\n2.0\nscaled 0.4 0.4\nlast\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-
 [[tests]]
 name = "tensor.graph.default"
-desc = "The elementwise tensor operators declare the laws the algebra pass uses (OperatorSemantics::binary), so x * 3 + x * 5 becomes x * 8 under the default policy as the scalar case does (the coefficient law); a chain of float products is not regrouped without the finite_math grant, as for scalars; a tensor coefficient is always an f32 value, because a literal beside an f32 tensor takes its element type (5.1) and one the element type cannot hold is refused at the call, so the law reads 0.1 and 0.2 as the f32 coefficients they are and regroups them too; t + t becomes t * 2 by the add-self law; and a product both uses read keeps its two operators."
+desc = "The elementwise tensor laws under the default policy: `x * 3 + x * 5` becomes `x * 8`, `t + t` becomes `t * 2`, float product chains are not regrouped without `finite_math`, and a product both uses read keeps its two operators."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","std::cxx::fold","std::cxx::algebra","std::jgir", "std::nop"]
@@ -946,12 +891,10 @@ expect_stdout_contains = ["[8.0, 16.0, 24.0]", "[6.0, 12.0, 18.0]", "[0.3, 0.6, 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The tensor laws of stdlib/rules.cml, against the pass they are to replace. `rules::simplify` is the
-# rule engine under the default policy (7.3), so it is the one to compare with `std::cxx::algebra`.
 [[tests]]
 name = "tensor.rules_simplify_matches_algebra"
 tier = "slow"
-desc = "rules::simplify, after the same std::cxx::fold the algebra entries run, reproduces on algebra_tensor.cml the operator multiset of std::cxx::algebra: merged and merged_explicit 0 adds and 1 product (the element coefficient law x * 3 + x * 5 => x * 8), shared_product 0 adds and 2 products (the add-self law t + t => t * 2), while chain keeps its 2 products (the fold needs no_infs and no node grants it, as the algebra pass leaves it) and rounded_coefficients is regrouped to 0 adds and 1 product as the algebra pass regroups it: 0.1 and 0.2 are f32 values beside an f32 tensor (5.1), so the guard's exactness question is answered by the literal rule and the coefficient law reads them."
+desc = "`rules::simplify` after `std::cxx::fold` reproduces on algebra_tensor.cml the operator multiset `std::cxx::algebra` leaves: 0 adds and 1 product for merged/merged_explicit, 0 adds and 2 products for shared_product, 2 products for chain, 0 adds and 1 product for rounded_coefficients."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","std::cxx::fold","rules::simplify","std::jgir", "std::nop"]
@@ -982,7 +925,7 @@ timeout_ms = 20000
 [[tests]]
 name = "tensor.rules_simplify_strict"
 tier = "slow"
-desc = "rules::simplify_strict is the rule library under NumericPolicy::strict(), the policy safe_fp=true gives: merged and merged_explicit are not regrouped (1 add and 2 products), chain keeps its 2 products and rounded_coefficients keeps its add and its 2 products (the coefficient law needs reassociate, which strict withholds, as it withholds it for the scalar case), and shared_product still becomes t * 2 because doubling a coefficient is exact and 7.4 lets a strict pass keep it. That last count is the one place where the library differs from algebra(safe_fp=true), which leaves t + t alone (tensor.graph.safe counts 1 add and 1 product there); the library follows 7.4, so the difference is the pass's and not the laws'."
+desc = "`rules::simplify_strict` under `NumericPolicy::strict()` (what `safe_fp=true` gives): merged/merged_explicit keep 1 add and 2 products, chain and rounded_coefficients keep their products, and shared_product still becomes `t * 2`."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","rules::simplify", "strict=true","std::jgir", "std::nop"]
@@ -995,11 +938,6 @@ verify_script = '''
  counts('shared_product',0,2);counts('chain',0,2);counts('rounded_coefficients',1,2);
 }
 '''
-
-# The laws the rules library has and the old C++ pass did not: x * 0, x - x, x / 1, -(-x) for
-# the integer element types, and the same division/negation laws on an element-wise tensor. Each
-# function's graph keeps no operator where the law fired, so `std::cxx::algebra` alone (without
-# fold) is enough to see the library is the pass. The values are the source's.
 
 [[tests]]
 name = "library.laws.graph"

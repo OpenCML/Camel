@@ -3,19 +3,6 @@ order = 484
 tier = "slow"
 tags = ["feat", "opt", "effects", "commit-checks"]
 
-# The thirteen fault shapes of the commit checks, injected again and again with another parameter
-# each time by `test/tools/faultshapes/inject.py`. The shapes are the rows of the fault reading's
-# table -- ten illegal graphs a commit must refuse
-# and three changed-meaning rewrites no commit has anything to say about -- and the driver reads
-# every one of them from the check that names it, in `test/passes/test/commit_checks.cpp`, plus the
-# three Camel fixtures under `test/tools/faultshapes/fixtures/` for the shapes no draft can inject.
-#
-# What this plan locks is that the driver runs and reads all thirteen: one row per shape, and the
-# two totals (40 and 60 injections). It does not lock the counts themselves. A count is what the
-# driver measures -- a shape that a commit publishes is a reading, not a defect of this plan, and
-# baking the first reading into a red/green gate would make the next reading of the same shape
-# fail the suite instead of being reported. The counts live in the page the driver writes them to.
-
 [defaults]
 kind = "behavior"
 expect_exit = 0
@@ -114,4 +101,3 @@ args = ["${case}", "std::nvm"]
 timeout_ms = 30000
 expect_exit = 0
 expect_stdout_contains = ["IndexOutOfRange"]
-
