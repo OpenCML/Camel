@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Every standard-library unit is compiled cold from source into a cache root of its own and then
- * read back warm from the containers that run wrote, and the runtime graphs the two runs built
- * are compared: a graph read back has to carry the descriptor its source build gave it -- the
- * same bytes, references, static slots, nodes, payload words and edges, and the same emitted
- * entry / exit / output / return node.
+ * Every standard-library unit is compiled cold from source into a cache root of its own, read
+ * back warm from the containers that run wrote, and built a third time with `--no-cache`, which
+ * reads and writes no cache file, and the runtime graphs the runs built are compared: a graph
+ * read back has to carry the descriptor its source build gave it -- the same bytes, references,
+ * static slots, nodes, payload words and edges, and the same emitted entry / exit / output /
+ * return node -- and the build with no cache has to build what the cold build built, graph for
+ * graph.
  *
  * The comparison is of descriptors, not of build order or counts. A hit constructs placeholder
  * graphs at the unit's declaration numbers before it installs the body, and it builds the unit
@@ -21,13 +23,16 @@
  * instance is referenced by name through the environment table, not held by value; 71: a generic
  * function is a subgraph template, one subgraph per concrete call), so the warm shell's reference
  * table names fewer of them. The shell is therefore compared on its nodes, payload words, edges
- * and static slots and on its emitted nodes, with the cold shell allowed the extra references.
- * The shell's static area holds the program's top-level values -- the `Rule[]` lists the rule
- * modules declare -- which a hit rebuilds from the declarations: hot, opt and rules read 40 bytes
- * smaller warm with the same slot types and the same printed items, so the shell's byte count is
- * not compared; the unit graphs carry the content comparison. A generated graph's name carries
- * the run's counter (`__g_371__`), which counts graphs built before it and so differs between the
- * two runs; such names are compared as the shape `__g_#__`, and the descriptor beside the name is
+ * and static slots and on its emitted nodes, with the cold shell allowed the extra references,
+ * and on its bytes whenever the two name the same number of references: a cold compile makes a
+ * placeholder port for each value it captures from a unit's top graph -- for the rule module the
+ * two `Rule[]` lists `algebra` and `accuracy_laws` -- and the splice replaces the port by the
+ * value's root node and drops the port's frame slot with it, so the shell's frame holds its
+ * values' slots only and the rule-declaring units' shells (hot, opt, rules) read equal, frame and
+ * bytes, cold and warm. A run with no cache builds every unit from source, so its shell is
+ * compared with the cold one's on the whole descriptor. A generated graph's name carries the
+ * run's counter (`__g_371__`), which counts graphs built before it and so differs between the
+ * runs; such names are compared as the shape `__g_#__`, and the descriptor beside the name is
  * what the comparison reads.
  *
  * A run the harness killed (`rc=null`, a signal ended it before it answered) is not a reading:
@@ -152,10 +157,9 @@ function descriptorsByName(graphs) {
 
 /**
  * The entry program's root shell as the comparison reads it: the descriptor without its reference
- * count and bytes, and the reference count kept apart, because the shell rule compares that count
- * only as "a cold compile names the top-level generic instances it built, a hit names fewer" and
- * leaves the shell's static bytes (the top-level values rebuilt on a hit) out of the comparison
- * (see the header).
+ * count and bytes, and the reference count and bytes kept apart, because the shell rule compares
+ * the reference count as "a cold compile names the top-level generic instances it built, a hit
+ * names fewer" and compares the bytes once those counts agree (see the header).
  */
 function rootShells(graphs) {
     return graphs
@@ -163,10 +167,14 @@ function rootShells(graphs) {
         .map((graph) => ({
             form: descriptorOf(graph).replace(/bytes=\d+ refs=\d+ /, ''),
             refs: graph.refs,
+            bytes: graph.bytes,
         }))
 }
 
-/** The shell's form is equal and the cold shell names at least as many references as the warm one. */
+/**
+ * The shell's form is equal and the cold shell names at least as many references as the warm
+ * one; a shell whose reference counts agree also carries the same bytes.
+ */
 function rootShellsAgree(cold, warm) {
     if (cold.length === 0 || cold.length !== warm.length) {
         return false
@@ -175,19 +183,40 @@ function rootShellsAgree(cold, warm) {
         if (cold[i].form !== warm[i].form || warm[i].refs > cold[i].refs) {
             return false
         }
+        if (warm[i].refs === cold[i].refs && warm[i].bytes !== cold[i].bytes) {
+            return false
+        }
     }
     return true
 }
 
-function runUnit(unit, dir) {
+/** The shell is the same on both sides: form, reference count and bytes, the whole descriptor. */
+function rootShellsEqual(cold, other) {
+    if (cold.length === 0 || cold.length !== other.length) {
+        return false
+    }
+    for (let i = 0; i < cold.length; i += 1) {
+        if (
+            cold[i].form !== other[i].form ||
+            cold[i].refs !== other[i].refs ||
+            cold[i].bytes !== other[i].bytes
+        ) {
+            return false
+        }
+    }
+    return true
+}
+
+function runUnit(unit, dir, noCache = false) {
     // The entry names the unit and the program does nothing: what the run builds is the unit's
     // own graphs and the program shell that stands around them.
     const stem = `u_${unit.replace(/\./g, '_')}`
     const file = path.join(dir, `${stem}.cml`)
     fs.writeFileSync(file, `import ${unit}\n\nfunc main() sync {\n}\n`)
+    const cache = noCache ? ['--no-cache'] : ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc')]
     return spawnSync(
         camel,
-        ['-vv', '--cache-root-only', '--cache-dir', path.join(dir, 'cmc'), file, 'std::nvm'],
+        ['-vv', ...cache, file, 'std::nvm'],
         {
             cwd: dir,
             encoding: 'utf-8',
@@ -200,57 +229,80 @@ function runUnit(unit, dir) {
     )
 }
 
+/**
+ * What a comparison run built against the cold run: for every other graph name the descriptor
+ * sets are equal; for the entry program's shell the shell rule, or the whole descriptor when
+ * `equalShell` is set (the build with no cache).
+ */
+function differencesAgainst(coldGraphs, otherGraphs, equalShell) {
+    const coldByName = descriptorsByName(coldGraphs)
+    const otherByName = descriptorsByName(otherGraphs)
+    const names = [...new Set([...coldByName.keys(), ...otherByName.keys()])].sort()
+    const bad = []
+    for (const name of names) {
+        if (name === '__root__') {
+            const shellCold = rootShells(coldGraphs)
+            const shellOther = rootShells(otherGraphs)
+            const agree = equalShell
+                ? rootShellsEqual(shellCold, shellOther)
+                : rootShellsAgree(shellCold, shellOther)
+            if (!agree) {
+                const show = (shell) =>
+                    shell.map((one) => `${one.form} refs=${one.refs} bytes=${one.bytes}`).sort()
+                bad.push({ name, cold: show(shellCold), other: show(shellOther) })
+            }
+            continue
+        }
+        const c = [...(coldByName.get(name) ?? [])].sort()
+        const o = [...(otherByName.get(name) ?? [])].sort()
+        if (JSON.stringify(c) !== JSON.stringify(o)) {
+            bad.push({ name, cold: c, other: o })
+        }
+    }
+    return bad
+}
+
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'module-cache-graph-compare-'))
 const checks = []
 let skipped = 0
 for (const unit of UNITS) {
-    // One directory and one cache root: the cold run writes the containers and the warm run
-    // reads them back; the entry is given by its absolute path so its directory is the module
-    // search root.
+    // One directory and one cache root: the cold run writes the containers, the warm run reads
+    // them back, and the third run uses no cache file at all; the entry is given by its absolute
+    // path so its directory is the module search root.
     const dir = path.join(work, unit.replace(/\./g, '_'))
     fs.mkdirSync(dir, { recursive: true })
     const cold = runUnit(unit, dir)
     const warm = runUnit(unit, dir)
-    const judged = cold.status === 0 && warm.status === 0
+    const uncached = runUnit(unit, dir, true)
+    const judged = cold.status === 0 && warm.status === 0 && uncached.status === 0
     if (!judged) {
         skipped += 1
         process.stdout.write(
-            `skip  ${unit}: rc cold=${cold.status} warm=${warm.status} (a run was killed or failed; ` +
-                'no reading)\n'
+            `skip  ${unit}: rc cold=${cold.status} warm=${warm.status} uncached=${uncached.status} ` +
+                '(a run was killed or failed; no reading)\n'
         )
         continue
     }
     const coldGraphs = graphsOf(cold.stderr ?? '')
     const warmGraphs = graphsOf(warm.stderr ?? '')
-    const coldByName = descriptorsByName(coldGraphs)
-    const warmByName = descriptorsByName(warmGraphs)
-    const names = [...new Set([...coldByName.keys(), ...warmByName.keys()])].sort()
-    const bad = []
-    for (const name of names) {
-        if (name === '__root__') {
-            const shellCold = rootShells(coldGraphs)
-            const shellWarm = rootShells(warmGraphs)
-            if (!rootShellsAgree(shellCold, shellWarm)) {
-                const show = (shell) => shell.map((one) => `${one.form} refs=${one.refs}`).sort()
-                bad.push({ name, c: show(shellCold), w: show(shellWarm) })
-            }
-            continue
-        }
-        const c = [...(coldByName.get(name) ?? [])].sort()
-        const w = [...(warmByName.get(name) ?? [])].sort()
-        if (JSON.stringify(c) !== JSON.stringify(w)) {
-            bad.push({ name, c, w })
-        }
-    }
+    const uncachedGraphs = graphsOf(uncached.stderr ?? '')
+    const bad = [
+        ...differencesAgainst(coldGraphs, warmGraphs, false).map((one) => ({ ...one, label: 'warm' })),
+        ...differencesAgainst(coldGraphs, uncachedGraphs, true).map((one) => ({
+            ...one,
+            label: 'no-cache',
+        })),
+    ]
     process.stdout.write(
-        `${unit}: rc cold=${cold.status} warm=${warm.status} graphs cold=${coldGraphs.length} ` +
-            `warm=${warmGraphs.length} names with a read-back descriptor difference=${bad.length}\n`
+        `${unit}: rc cold=${cold.status} warm=${warm.status} uncached=${uncached.status} graphs ` +
+            `cold=${coldGraphs.length} warm=${warmGraphs.length} uncached=${uncachedGraphs.length} ` +
+            `names with a read-back descriptor difference=${bad.length}\n`
     )
     for (const one of bad) {
         process.stdout.write(
-            `  DIFFERENCE ${unit} :: ${one.name}\n` +
-                `    cold: ${one.c.join(' ;; ').slice(0, 360) || '(none)'}\n` +
-                `    warm: ${one.w.join(' ;; ').slice(0, 360) || '(none)'}\n`
+            `  DIFFERENCE ${unit} :: ${one.name} (${one.label})\n` +
+                `    cold: ${one.cold.join(' ;; ').slice(0, 360) || '(none)'}\n` +
+                `    ${one.label}: ${one.other.join(' ;; ').slice(0, 360) || '(none)'}\n`
         )
     }
     checks.push({
