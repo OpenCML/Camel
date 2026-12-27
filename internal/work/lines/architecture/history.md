@@ -137,3 +137,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
   5. **新旧结果逐图对照**：`unorderedOrderPairs` 若只有测试在用，就让它留在测试侧当参照，src 里不留两套。
 - **判据**：同一资源 **200、400、800 次访问**三张图，报**比较对数与指令数**，须随次数**线性**；already、derived 照原定（原两条读数并进来：1200 句柄图上检查执行次数/比了几对/占多少指令；already/derived 各自最小例或删豁免）；**src 净行数为负**；-Changed NEW 0。
 - 卡 863 do/done 已改（do 199 字 / done 153 字）；仍派 lane-loop-delivery。
+## 2026-12-27T14:00+08:00 863 中途（lane-loop-delivery）
+- 838 的"两视图一次走"后，测过的前端图冲突无序对全为 0：a3_queens `place` 足迹 none（var 参变 SSA，Dec-1 的 specialize/var-param 形状不再带访问）；两 var 参/两引用参臂形状有序（控制）或无访问；many.cml（300 console 写并一图）提交后全有序。a3_queens 在 std::opt 下 20 次 order 检查、0 候选对；std::cxx::specialize 下 place$spec0 无访问、不问 order 检查 → **already、derived 似不可达**；若在飞读数无命中：**删两条豁免与派生记录**（noteDerivation/derivationSourceOf/derivationNodesOf/derivations_、draft_inline.cpp 与 tiles/placement.cpp 拷贝调用点），`before` 只留效用半边，改 `docs/design/release/internals/graph-store.cn.md#72` 一句并进规则 29 清单（已同意；交回单列）。
+- perf 计划：many.cml（1 提交、~44,850 对）新（93fc8dfe31）/旧（a5108288）/新关 order 检查 各 5 次 instructions:u。**已提醒**：D-1227-106 要的 200/400/800 访问三张图（对数与指令数线性）另报；1200 句柄图执行次数/对数/占比照报；src 净行负；`unorderedOrderPairs` 只测试用留测试侧。
