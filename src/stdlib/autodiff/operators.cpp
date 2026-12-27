@@ -223,11 +223,13 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "autodiff: grad needs a function value");
     }
-    // Every derivative reads only fused streams (streams note 2.10/R7). Running the library pass
-    // is the caller's step (`opt::fuse` or `std::opt`): the entry does not run it, and a stream
-    // construct still in the graph is refused with the pass to run first. A loop that delivers
-    // only to terminal readers is carried as its final state, so the shared reader question is
-    // asked here and in the JVP entry.
+    // Every derivative reads only streams fusion has removed (streams note 2.10/R7). Running the
+    // library pass is the caller's step: the entry does not run it, and a stream construct still
+    // in the graph is refused with what a caller can write instead -- the pass removes a
+    // stream-delivering loop only when fusion removes the construct whole (a loop consumed for
+    // its effects), so a loop's stream is read through its terminal reader or collected into an
+    // array first. A loop that delivers only to terminal readers is carried as its final state,
+    // so the shared reader question is asked here and in the JVP entry.
     // The value decides what its graphs are: its own graph, the graphs its calls read, and the
     // tables those calls resolve in -- not every graph the program happens to hold.
     const camel::runtime::GCGraph *graph = function->graph();
@@ -247,8 +249,13 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
             std::string("autodiff: grad cannot differentiate ") + stream.construct +
-                ": the stream is not fused -- run the function through `opt::fuse` (or "
-                "`std::opt`) first; a derivative reads only fused streams (streams note 2.10/R7)");
+                ": the stream is not fused -- a derivative reads only streams that fusion removes "
+                "(streams note 2.10/R7), and the derivative entry does not run `opt::fuse` for the "
+                "caller: `opt::fuse` (or `std::opt`) removes a stream-delivering loop only when "
+                "fusion removes the construct whole (a loop consumed for its effects), and leaves "
+                "the stream a generator, `->stream` or a value-reading loop hands out; read a "
+                "loop's stream through `->last` or collect it with `->collect` before "
+                "differentiating");
     }
     const auto gradient = buildGradientGraph(ctx.shared_from_this(), function, withValue, hasAux);
     // The gradient graph keeps f's closure: it reads the same captured values. It also keeps f's

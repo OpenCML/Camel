@@ -1565,7 +1565,9 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
                     mm::safepoint("macro loop round");
                 },
                 nullptr,
-                false);
+                false,
+                false); // This evaluator runs the state tuple's FILL: a round's row gives the tuple
+                        // back.
             if (resume != camel::execute::kNoLoopJump) {
                 at = resume - 1;
                 continue;

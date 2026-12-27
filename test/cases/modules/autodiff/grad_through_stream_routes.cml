@@ -1,0 +1,24 @@
+// Two routes that hand a derivative a loop's rounds as a value instead of a stream: `->last`
+// reads the delivered sequence through its terminal reader and takes the finished state, and
+// `->collect` turns the stream into an array a for loop reads. At w = 2.0 and x = 3.0 the total
+// of (1, 2, 3) is 6, so w * x + 6 = 12 and the gradient is 3.0 on both routes.
+import { grad } from autodiff
+
+with <w: float>
+func through_last(x: float) => float {
+    let total = (loop i = 0 while i < 3 do i + 1)->last
+    return w * x + float(total)
+}
+
+with <w: float>
+func through_collected(x: float) => float {
+    let xs = (loop i = 0 while i < 3 do i + 1)->collect
+    let total = loop acc = 0 for y in xs do acc + y
+    return w * x + float(total->last)
+}
+
+func main() sync {
+    let a = grad(through_last)<2.0>(3.0)
+    let b = grad(through_collected)<2.0>(3.0)
+    println(`[grad] ${a} ${b}`)
+}

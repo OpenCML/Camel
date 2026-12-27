@@ -2408,7 +2408,8 @@ loop_start: {
                 resumedLoop,
                 camel::execute::loopRoundSafepoint([&] { gcSafepoint("nodevm loop round"); }),
                 &pendingLoop,
-                false);
+                false,
+                true);
             if (pendingLoop) {
                 if (walk.producing != nullptr && walk.producing->keyed) {
                     // A keyed EACH's router saw one of its groups' bodies wait for a substream:

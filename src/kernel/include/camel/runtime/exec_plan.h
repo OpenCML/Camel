@@ -471,6 +471,11 @@ struct ExecLoop {
     /// The plan build found it where the rows were laid, so a round applies the rows there
     /// instead of walking the range for the gate again.
     uint32_t bodyGatePosition = UINT32_MAX;
+    /// The node of the state tuple FILL this loop's plan elides (`stateComponents`, and the FILL
+    /// the plan names in `ExecPlan::elidedAt`): the loop's value tuple is made once and brought up
+    /// to date when the loop leaves. kInvalidNodeRef when the loop has no elided FILL. The round
+    /// rows that give that tuple back carry `RefAction::elidedStateFill`.
+    gc_node_ref_t elidedFillNode = kInvalidNodeRef;
     /// The slots of the loop's `slots` table whose declared type holds no counted value: bit i
     /// answers for `slots[i]`. A round writes such a slot as a plain word -- the slot it replaces
     /// holds no counted value, so there is nothing to settle -- and any other slot takes the
@@ -1179,6 +1184,12 @@ class ExecPlan {
         /// The node the value belongs to, for a static action's type (the frame has no slot for
         /// it).
         gc_node_ref_t value = kInvalidNodeRef;
+        /// This give-back returns the state tuple FILL of a loop that keeps its state as its
+        /// components (`ExecLoop::elidedFillNode`): the plan elides that FILL, so a back end that
+        /// skips it has no tuple in the slot and the round's row would only read an empty slot.
+        /// A run whose back end elides the fill skips these rows a round; one that runs the fill
+        /// (the macro evaluator) finds the tuple there and runs them.
+        bool elidedStateFill = false;
     };
     std::vector<uint32_t> refEntryOffsets;
     std::vector<RefEntry> refEntries;
@@ -1683,9 +1694,14 @@ void applyRefEntriesForLoopExit(
 /// loop leaves; values made outside the round keep their exit row
 /// (`applyRefEntriesForLoopExit`). A loop that does not collect reads its state once, when it
 /// leaves, so its rows stay there.
+///
+/// `stateFillElided` is the back end's answer: it skips the state tuple's FILL
+/// (`ExecPlan::elidedAt`), so the rows that give that tuple back (`RefAction::elidedStateFill`)
+/// are skipped here. A back end that runs the fill passes false and runs them.
 void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
-    bool parallelChains, const camel::core::rtdata::Object *handedOverBase = nullptr) noexcept;
+    bool parallelChains, bool stateFillElided,
+    const camel::core::rtdata::Object *handedOverBase = nullptr) noexcept;
 
 /// The same rows, run for a construct that delivers its sequence as a stream, at the moment its
 /// recipe is written into the construct's value slot (`writeRegionRecipe`, stream_recipe.cpp).

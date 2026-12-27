@@ -25,6 +25,8 @@
 
 #pragma once
 
+#include "camel/core/type/base.h"
+
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -142,6 +144,49 @@ inline constexpr std::string_view kBuiltinPrefix = "$builtin::";
 /// word.
 inline std::string compilerNamedOperator(std::string_view plain) {
     return std::string(kBuiltinPrefix) + std::string(plain);
+}
+
+/// The conversion function of a scalar type: the prelude declares the conversion of each scalar
+/// type under the type's own name (`float(x)`, `f32(x)`, `int(x)`, ...), and a type variable
+/// bound to such a type converts through the same function (`T(x)` in `sum::<T>` is `f32(x)`
+/// where `T = f32`; design principles 5.1). null for a type that has no conversion named after
+/// it. The one table both the type checker and the graph builder read, so a conversion the
+/// checker selected and the one the builder builds are named alike.
+inline const char *conversionNameOf(const camel::core::type::Type &type) {
+    switch (type.code()) {
+    case camel::core::type::TypeCode::Int8:
+        return "i8";
+    case camel::core::type::TypeCode::Int16:
+        return "i16";
+    case camel::core::type::TypeCode::Int32:
+        return "i32";
+    case camel::core::type::TypeCode::Int64:
+        return "int";
+    case camel::core::type::TypeCode::UInt8:
+        return "u8";
+    case camel::core::type::TypeCode::UInt16:
+        return "u16";
+    case camel::core::type::TypeCode::UInt32:
+        return "u32";
+    case camel::core::type::TypeCode::UInt64:
+        return "u64";
+    case camel::core::type::TypeCode::Float32:
+        return "f32";
+    case camel::core::type::TypeCode::Float64:
+        return "float";
+    case camel::core::type::TypeCode::BFloat16:
+        return "bf16";
+    case camel::core::type::TypeCode::Float16:
+        return "f16";
+    case camel::core::type::TypeCode::Complex64:
+        return "c64";
+    case camel::core::type::TypeCode::Complex128:
+        return "c128";
+    case camel::core::type::TypeCode::String:
+        return "string";
+    default:
+        return nullptr;
+    }
 }
 
 /// The one conversion the library writes from a range to the array of its integers (`to_array` in
