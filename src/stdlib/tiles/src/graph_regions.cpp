@@ -25,6 +25,7 @@
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/dtype_map.h"
+#include "tiles/internal/host_side.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
@@ -102,8 +103,22 @@ struct ShapeMetadata {
     std::vector<rt::gc_node_ref_t> nodes;
 };
 
-ShapeMetadata
-shapeMetadata(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const GpuScopes *scopes) {
+/// Whether the host has the plan list `value` before the segment runs through operations of its
+/// own (constants, shape facts, host-effect results) and not through a device program.
+bool planValueFromHost(const rt::GCGraph &graph, rt::gc_node_ref_t value, const HostValues *host) {
+    if (host == nullptr || host->source(graph, value) == ValueSource::Unknown)
+        return false;
+    if (graph.node(value)->kind != rt::GCNodeKind::Oper)
+        return true;
+    const auto oper    = graph.nodeBodyAs<rt::GCOperBody>(value)->oper;
+    const auto *recipe = operatorLowering(oper);
+    return !recipe || !recipe->supported() || recipe->kind == LoweringKind::StaticQuery ||
+           recipe->kind == LoweringKind::StaticShapeIndex || structuralOperator(oper);
+}
+
+ShapeMetadata shapeMetadata(
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const GpuScopes *scopes,
+    const HostValues *host) {
     ShapeMetadata result;
     if (!scopes)
         return result;
@@ -163,14 +178,22 @@ shapeMetadata(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const G
                 continue;
             }
         }
-        if (!input || !scopes->covers(graph, consumer) || graph.nodeRegion(consumer) != 0 ||
-            !rt::fillPayloadOf(graph, *input) || *input == graph.outputNodeRef() ||
-            *input == graph.exitNodeRef() || *input == graph.returnNodeRef())
+        if (!input || !scopes->covers(graph, consumer))
+            continue;
+        if (planValueFromHost(graph, *input, host)) {
+            // The host computes the plan list itself: a list of constants and shape facts, or of
+            // values a host effect answered, through operations the device does not have to run.
+            result.inputs.push_back(*input);
+            continue;
+        }
+        if (graph.nodeRegion(consumer) != 0 || !rt::fillPayloadOf(graph, *input) ||
+            *input == graph.outputNodeRef() || *input == graph.exitNodeRef() ||
+            *input == graph.returnNodeRef())
             continue;
         const auto users = graph.view().successors(*input, camel::graph::EdgeKind::Data);
         if (users.size() != 1 || users.front() != consumer)
             continue;
-        const auto proof = shapeMetadataNodes(graphs, graph, *input);
+        const auto proof = shapeMetadataNodes(graphs, graph, *input, host);
         if (!proof || !std::ranges::all_of(*proof, [&](auto member) {
                 if (graph.nodeRegion(member) != graph.nodeRegion(consumer) ||
                     member == graph.outputNodeRef() || member == graph.exitNodeRef() ||
@@ -186,7 +209,7 @@ shapeMetadata(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const G
         result.inputs.push_back(*input);
         result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
     }
-    appendShapeGuards(graphs, graph, result.nodes);
+    appendShapeGuards(graphs, graph, result.nodes, host);
     return result;
 }
 
@@ -395,11 +418,11 @@ ResidencyPlan planResidency(
 SegmentAnalysis analyzeRegions(
     const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
     const rt::GCGraph &graph, camel::facts::Store &facts, const GpuScopes *scopes,
-    RegionSelection selection) {
+    RegionSelection selection, const HostValues *host) {
     const bool placedDevice = selection == RegionSelection::PlacedDevice;
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
-    const auto metadata = shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr);
+    const auto metadata = shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr, host);
     // A value-dependent index or domain has no static device plan for this
     // graph. Splitting around it would run only part of the graph on the device.
     for (const auto id : rt::liveNodesOf(graph)) {
@@ -685,7 +708,9 @@ void writeAnalysis(
     const std::shared_ptr<camel::core::context::Context> &context, const rt::GCGraph &graph,
     camel::facts::Store &facts, const GpuScopes *scopes,
     std::span<const rt::gc_node_ref_t> skip = {}) {
-    const auto analysis = analyzeRegions(graphs, context, graph, facts, scopes);
+    HostValues host(graphs, *rt::ownerRoot(graphs));
+    const auto analysis =
+        analyzeRegions(graphs, context, graph, facts, scopes, RegionSelection::Capabilities, &host);
     const auto &regions = analysis.regions;
     const auto &reasons = analysis.exclusions;
     // `residency` is keyed by the partition's region index, so the per-segment answer can sit with

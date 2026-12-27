@@ -101,11 +101,13 @@ struct SegmentAnalysis {
 /// selected by the program's placement and specializes their shapes at invocation.
 enum class RegionSelection { Capabilities, PlacedDevice };
 
+class HostValues;
+
 SegmentAnalysis analyzeRegions(
     const runtime::ResourceOwner &graphs,
     const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,
     camel::facts::Store &facts, const GpuScopes *scopes = nullptr,
-    RegionSelection selection = RegionSelection::Capabilities);
+    RegionSelection selection = RegionSelection::Capabilities, const HostValues *host = nullptr);
 std::string loopEligibility(
     const runtime::ResourceOwner &graphs,
     const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,
