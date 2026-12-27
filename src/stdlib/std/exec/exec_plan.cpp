@@ -1474,6 +1474,7 @@ void buildLoopTables(
                 plan.elidedAt.assign(plan.topo.size(), 0);
             }
             plan.elidedAt[elidedTopo] = 1;
+            loop.elidedFillNode       = plan.topo[elidedTopo];
         }
         // Who returns the own reference of the round's result: the table's one answer
         // (`ExecLoop::RoundReturn`, read by the handover, the round rows and the loop-owned state
@@ -2491,6 +2492,35 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
                 }
             }
             break;
+        }
+    }
+    // A loop whose state is its components makes its value tuple once, when it starts: the FILL
+    // that would make it every round is elided (`ExecPlan::elidedAt`, `ExecLoop::elidedFillNode`),
+    // so the slot the FILL would write stays empty in a back end that skips it. The rows that give
+    // that tuple back (at the loop position or at the body result's gate) say so, and
+    // `applyRefEntriesForLoopRound` skips them for such a back end: the slot holds no tuple there
+    // and the row would read it a round. A back end that runs the FILL (the macro evaluator) has
+    // the tuple in the slot and runs them. The exit rows are the same rows and stay as they are:
+    // a back end that runs the fill gives the tuple back there, one that elides it finds nothing.
+    for (camel::runtime::ExecLoop &loop : plan.loops) {
+        if (loop.elidedFillNode == kInvalidNodeRef) {
+            continue;
+        }
+        const auto markFillRow = [&](uint32_t position) {
+            if (position >= plan.topo.size()) {
+                return;
+            }
+            const auto rows = plan.refActionsAt(position);
+            for (size_t i = 0; i < rows.size(); ++i) {
+                if (rows[i].kind == ExecPlan::RefEntryKind::GiveBack &&
+                    rows[i].value == loop.elidedFillNode) {
+                    plan.refActions[plan.refActionOffsets[position] + i].elidedStateFill = true;
+                }
+            }
+        };
+        markFillRow(loop.position);
+        if (loop.bodyGatePosition != UINT32_MAX) {
+            markFillRow(loop.bodyGatePosition);
         }
     }
     // A formal or a capture is read at a call tail by the reference rows, which name no node use;
@@ -4330,7 +4360,8 @@ void applyRefActionsImpl(
     const ExecPlan *plan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
     bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef, bool outsideOnly = false,
     bool copiesOnly = false, const camel::core::rtdata::Object *handedOverBase = nullptr,
-    const camel::core::rtdata::Object *transferredProduced = nullptr) noexcept {
+    const camel::core::rtdata::Object *transferredProduced = nullptr,
+    bool stateFillElided                                   = false) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -4339,6 +4370,9 @@ void applyRefActionsImpl(
     // the slot question above are one for both, so only the call changes.
     const bool holdsCounts = frame->holdsCounts();
     for (const ExecPlan::RefAction &action : actions) {
+        if (stateFillElided && action.elidedStateFill) {
+            continue;
+        }
         if (preCallOnly && !action.preCall) {
             continue;
         }
@@ -4633,7 +4667,8 @@ void applyRefActions(
     const camel::runtime::ExecLoop *valueLoop, bool insideLoop, gc_node_ref_t useNode,
     bool outsideOnly, bool parallelChains, bool copiesOnly = false,
     const camel::core::rtdata::Object *handedOverBase      = nullptr,
-    const camel::core::rtdata::Object *transferredProduced = nullptr) noexcept {
+    const camel::core::rtdata::Object *transferredProduced = nullptr,
+    bool stateFillElided                                   = false) noexcept {
     if (parallelChains) {
         applyRefActionsImpl<true>(
             frame,
@@ -4649,7 +4684,8 @@ void applyRefActions(
             outsideOnly,
             copiesOnly,
             handedOverBase,
-            transferredProduced);
+            transferredProduced,
+            stateFillElided);
     } else {
         applyRefActionsImpl<false>(
             frame,
@@ -4665,7 +4701,8 @@ void applyRefActions(
             outsideOnly,
             copiesOnly,
             handedOverBase,
-            transferredProduced);
+            transferredProduced,
+            stateFillElided);
     }
 }
 
@@ -4886,7 +4923,8 @@ void applyRefEntriesForLoopExit(
 
 void applyRefEntriesForLoopRound(
     const ExecPlan &plan, camel::core::context::Frame *frame, const camel::runtime::ExecLoop &loop,
-    bool parallelChains, const camel::core::rtdata::Object *handedOverBase) noexcept {
+    bool parallelChains, bool stateFillElided,
+    const camel::core::rtdata::Object *handedOverBase) noexcept {
     if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size()) {
         return;
     }
@@ -4939,7 +4977,9 @@ void applyRefEntriesForLoopRound(
             false,
             parallelChains,
             true,
-            handedOverBase);
+            handedOverBase,
+            nullptr,
+            stateFillElided);
     }
     const gc_node_ref_t node = plan.topo[loop.position];
     const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;
@@ -4958,7 +4998,9 @@ void applyRefEntriesForLoopRound(
         false,
         parallelChains,
         false,
-        handedOverBase);
+        handedOverBase,
+        nullptr,
+        stateFillElided);
 }
 
 void applyRefEntriesForDeliveredValue(

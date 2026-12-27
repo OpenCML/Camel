@@ -1492,18 +1492,15 @@ inline void loopBegin(
     detail::registerLoopInitialState(frame, loop);
 }
 
-/// True when the condition has no value. The plan's condition result answers in the common case;
-/// when a node of the condition's region faulted without that result having been marked (a
-/// short-circuit arm or an inlined call can leave its merge behind), any recorded fault whose node
-/// lies in the condition's topo range is still a fault of the condition, and the repetition must
-/// stop there rather than take another round from a condition that has no value. This costs
-/// nothing on a frame that never faulted: the fault state is null until the first fault.
-inline bool loopConditionFaulted(
-    const camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+/// True when the condition has no value, asking the fault state the caller already holds. The
+/// plan's condition result answers in the common case; when a node of the condition's region
+/// faulted without that result having been marked (a short-circuit arm or an inlined call can
+/// leave its merge behind), any recorded fault whose node lies in the condition's topo range is
+/// still a fault of the condition, and the repetition must stop there rather than take another
+/// round from a condition that has no value.
+inline bool loopConditionFaultedFrom(
+    const camel::core::error::FaultState *state, const camel::runtime::ExecLoop &loop,
     const camel::runtime::ExecPlan *plan) {
-    // The fault state is null until the frame's first fault: a round of a frame that never faulted
-    // is answered here, before any position of the condition's range is looked at.
-    const auto *state = frame.faultState();
     if (state == nullptr || state->empty()) {
         return false;
     }
@@ -1521,6 +1518,20 @@ inline bool loopConditionFaulted(
         }
     }
     return false;
+}
+
+/// `loopConditionFaultedFrom` with the frame's fault state read here. This costs nothing on a
+/// frame that never faulted: the fault state is null until the first fault. A loop with no
+/// condition and an empty condition range (a `for` over a range, no filter) has no node the
+/// condition could fault at: it answers before the state is read, so a round of such a loop
+/// reads the state once, in `loopEnd`, and not here.
+inline bool loopConditionFaulted(
+    const camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    const camel::runtime::ExecPlan *plan) {
+    if (loop.condResultNode == camel::runtime::kInvalidNodeRef && loop.condEnd <= loop.begin) {
+        return false;
+    }
+    return loopConditionFaultedFrom(frame.faultState(), loop, plan);
 }
 
 /// The condition (if any) has run: true when the loop stops (the round count becomes -1),
@@ -1959,11 +1970,14 @@ inline bool endedWithRepetition(
 /// the frame's graph version, the one the caller runs the loop under: it borrows the plan from the
 /// version's own record (operator_call.h, `planOf`), so a concurrent worker that replaces the
 /// graph's plan fact cannot leave this call holding a freed plan, and a round never asks the fact
-/// store for the plan.
+/// store for the plan. `stateFillElided` is the back end's answer to the state tuple FILL
+/// (`ExecPlan::elidedAt`): a back end that skips the FILL passes true and a round skips the row
+/// that would give that tuple back (`applyRefEntriesForLoopRound`); one that runs the FILL passes
+/// false.
 template <typename RoundDone>
 inline bool loopEnd(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, RoundDone &&roundDone,
-    const camel::runtime::ExecPlan &plan, bool parallelChains) {
+    const camel::runtime::ExecPlan &plan, bool parallelChains, bool stateFillElided = false) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     // A round whose condition, filter or body has no value leaves the activation with the fault:
@@ -1978,14 +1992,17 @@ inline bool loopEnd(
     // left open -- the round count stays what it was -- so the give-back that unwinds the frame
     // (`applyRefEntriesOfOpenLoops`) runs the loop's exit rows once, before the frame goes back
     // to the pool or before the store that keeps it lets it go.
+    // The state is read once a round and asked the four questions below: a frame that never
+    // faulted has a null state and answers all of them from the one load.
     const auto *graph          = frame.graph();
-    const bool loopNodeBlocked = graph != nullptr && loop.position < plan.topo.size() &&
-                                 nodeBlockedByFault(frame, *graph, plan.topo[loop.position]);
-    if (loopNodeBlocked || loopConditionFaulted(frame, loop, &plan) ||
-        (loop.filterResultNode != camel::runtime::kInvalidNodeRef &&
-         nodeIsFaulted(frame, loop.filterResultNode)) ||
-        (loop.bodyResultNode != camel::runtime::kInvalidNodeRef &&
-         nodeIsFaulted(frame, loop.bodyResultNode))) {
+    const auto *faults         = frame.faultState();
+    const bool hasFaults       = faults != nullptr && !faults->empty();
+    const bool loopNodeBlocked = hasFaults && graph != nullptr &&
+                                 loop.position < plan.topo.size() &&
+                                 nodeBlockedByFaultFrom(*graph, plan.topo[loop.position], faults);
+    if (loopNodeBlocked || loopConditionFaultedFrom(faults, loop, &plan) ||
+        nodeIsFaultedFrom(faults, loop.filterResultNode) ||
+        nodeIsFaultedFrom(faults, loop.bodyResultNode)) {
         if (loop.position < plan.topo.size()) {
             markNodeFaulted(frame, plan.topo[loop.position]);
         }
@@ -2071,7 +2088,7 @@ inline bool loopEnd(
         }
         if (loop.hasCond && !detail::eachRoundExists(frame, loop, static_cast<size_t>(round + 1))) {
             detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(int64_t{-1}));
-            return loopEnd(frame, loop, roundDone, plan, parallelChains);
+            return loopEnd(frame, loop, roundDone, plan, parallelChains, stateFillElided);
         }
         // The condition's ports name the next round: this is where a round after the first gets
         // them, because it resumes at the condition without running `loopBegin` again.
@@ -2143,6 +2160,7 @@ inline bool loopEnd(
         &frame,
         loop,
         parallelChains,
+        stateFillElided,
         streamStateHandover ? nullptr : oldState);
     detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));
@@ -2185,12 +2203,14 @@ inline constexpr uint32_t kNoLoop = UINT32_MAX;
  * and the interpreter goes back to the start of it, `resumed` is that loop and the interpreter
  * passes it back for the first position it runs: the loop is not started again.
  * `roundDone(loop, rounds)` is called when a round ended and the next starts (the interpreter's
- * safepoint and limits).
+ * safepoint and limits). `stateFillElided` is the interpreter's answer to the state tuple FILL
+ * (`loopEnd`): an interpreter that skips the FILL passes true.
  */
 template <typename RoundDone>
 inline size_t stepLoops(
     const camel::runtime::ExecPlan &plan, size_t at, camel::core::context::Frame &frame,
-    uint32_t &resumed, RoundDone &&roundDone, bool *pending, bool parallelChains) {
+    uint32_t &resumed, RoundDone &&roundDone, bool *pending, bool parallelChains,
+    bool stateFillElided = false) {
     using camel::runtime::ExecLoopEvent;
     const uint32_t resumedHere = resumed;
     resumed                    = kNoLoop;
@@ -2262,7 +2282,7 @@ inline size_t stepLoops(
             }
             break;
         case ExecLoopEvent::End:
-            if (loopEnd(frame, loop, roundDone, plan, parallelChains)) {
+            if (loopEnd(frame, loop, roundDone, plan, parallelChains, stateFillElided)) {
                 resumed = index;
                 return loop.begin;
             }
