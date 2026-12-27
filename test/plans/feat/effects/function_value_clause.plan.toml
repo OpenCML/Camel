@@ -2,7 +2,7 @@ id = "effects.function_value_clause"
 order = 991
 tier = "fast"
 tags = ["feat", "effects", "compile", "resources"]
-desc = "A function value whose type writes no resource clause enters a position that writes one: the position fixes the variable (design principles 3.3). `pure` is the position that writes nothing, and it does not fix the variable -- a value that writes a resource is refused there. A name annotated with a function type is such a position as well: the name carries the clause the annotation writes, and a call through it reads its callback arguments at the callback slot. In a body that is not `sync`, two calls through a name with conflicting callback accesses are ordered by the existing rules: `uses f` takes the callback's console writes and orders the two calls with an order edge, while `uses var console` writes the clause and orders their read-modify-write console accesses with a sync edge; the callback lines print in the order the calls are written."
+desc = "A function value whose type writes no resource clause enters a position that writes one: the position fixes the variable. `pure` writes nothing and does not fix the variable. A name annotated with a function type carries that clause; calls through it outside `sync` are ordered by their callback accesses (`uses f`: order edge; `uses var console`: sync edge)."
 
 [defaults]
 kind = "behavior"
@@ -253,7 +253,7 @@ expect_stdout_exact = "5\n5\n"
 
 [[tests]]
 name = "function_value_clause.open_expected_stays_open.edges"
-desc = "The graph reading of the open position: the stored `keep` instance keeps the callback port open (no `pure` and no `uses`), its call through the callback reaches an unknown handle write, and the position did not fill a callback resource. The stored value is also passed to `hold`, whose body calls through its open parameter, so the open instance is in the graph; the call through the name is its own instance, fixed by the callback it is given."
+desc = "The graph reading of the open position: the stored `keep` instance keeps the callback port open (no `pure`, no `uses`), its call through the callback reaches an unknown handle write, and the position did not fill a callback resource. The stored value is also passed to `hold`, whose body calls through its open parameter, so the open instance is in the graph."
 case = "../../../cases/effects/function_value_clause/open_expected_stays_open.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 expect_exit = 0

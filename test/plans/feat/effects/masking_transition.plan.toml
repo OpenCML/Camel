@@ -3,37 +3,14 @@ order = 975
 tier = "fast"
 tags = ["feat", "effects", "resources", "runtime", "compile"]
 
-# Effect masking (design principles 3.3) is one walk: the runtime's
-# `runtime::footprintOf` (src/kernel/runtime/resources.cpp#FootprintWalk, which drops an access
-# whose origin is Fresh, and #call). `test::resource_views` asks that one walk the same question
-# through both views of every body and prints whether they are one answer:
-#
-#   VIEW <graph> frozen=<...> draft=<...> same=yes|no
-#
-# The frozen reading is `runtime::footprintOf(runtime::frozenResourceOwner(*program), graph)`; the
-# draft reading is the same call on the graph decoded as a draft (`runtime::GraphDraft::decode`).
-# Both readings are written in the runtime footprint's text (src/kernel/runtime/resources.cpp
-# #toString); the comparison also includes the result alias, what the body allocates, the external
-# flag and the declared flag. A body that reaches nothing prints `none` on both sides; a body that
-# reaches something prints the same sorted sets on both sides.
-#
-# The programs, and which half of the rule each asks:
-#
-#   capture_local_var           a closure writes a `var` of the body that made it: the body reaches
-#                               nothing, and the closure's own body reaches nothing either, because
-#                               a captured value is not a cell
-#   capture_local_var_as_value  the same body read from its type, fitted to a `pure` parameter
-#   resources_effects           the resource plan's own program, as the control: cells, a `var`
-#                               parameter, an in-place array, the generator, the file system, the
-#                               console, and a closure that writes a handle it captured
-#   capture_escapes             a closure that leaves the call: the builder refuses the write of a
-#                               captured name, so this program never reaches a frozen graph and the
-#                               pass prints nothing
-#
-# Every pinned reading is one the same walk answers on both views: the runtime's reading is the
-# only one, so `resources_effects` names the captured handle as
-# `rmw handle state::Ref capture 0 whole` on both. The negative case asserts `VIEW ` is absent,
-# because a refused program is never walked.
+# Effect masking (design principles 3.3) is one walk: `runtime::footprintOf` drops an access whose origin is
+# Fresh. `test::resource_views` asks that one walk the same question through both views of a body -- the
+# frozen reading (`runtime::frozenResourceOwner`) and the graph decoded as a draft
+# (`runtime::GraphDraft::decode`) -- and prints `VIEW <graph> frozen=<...> draft=<...> same=yes|no`. Both
+# readings are written in the runtime footprint's text and include the result alias, the body's allocation, the
+# external flag and the declared flag; a body that reaches nothing prints `none` on both sides, one that reaches
+# something prints the same sorted sets on both. The negative case asserts `VIEW ` is absent, because a refused
+# program is never walked.
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -41,7 +18,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "capture_local_var"
-desc = "A closure reads a `var` the body that made it owns, and both views of that body answer with the same reading: `total` is `none`, and the closure's own body is `none` as well -- a closure captures the value the name had when it was made, not the name, so a captured value is not a cell and neither view carries an access through it (design principles 3.5, 197; the rule). `main` prints, and both views read it as `external; write ambient console`."
+desc = "A closure reads a `var` the body that made it owns, and both views of that body answer with the same reading: `total` is `none`, and the closure's own body is `none` as well; a closure captures the value the name had when it was made, not the name, so a captured value is not a cell (design principles 3.5, 197). `main` prints, and both views read it as `external; write ambient console`."
 kind = "behavior"
 case = "../../../cases/effects/ok_capture_local_var.cml"
 args = ["${case}", "test::resource_views"]
@@ -92,7 +69,7 @@ assert(capture.length === 0, "a captured value is not a cell: " + JSON.stringify
 
 [[tests]]
 name = "resources_effects"
-desc = "The resource plan's program, asked through both views of the one walk: a `var` parameter, a recursion through one, a closure writing a handle it captured and an ambient set all come out the same on both views. The closure's captured handle is read as `rmw handle state::Ref capture 0 whole` on both; `main` reads the file system, the ambient rng and the console on both; no view adds an `rmw object (any)`."
+desc = "The resource plan's program, asked through both views of the one walk: a `var` parameter, a recursion through one, a closure writing a handle it captured and an ambient set all come out the same. The closure's captured handle is read as `rmw handle state::Ref capture 0 whole` on both; `main` reads the file system, the ambient rng and the console on both; no view adds an `rmw object (any)`."
 kind = "behavior"
 case = "../../../cases/modules/resources/effects.cml"
 args = ["${case}", "test::resource_views"]
@@ -123,7 +100,7 @@ assert(capture.length === 0, "a captured value is not a cell: " + JSON.stringify
 
 [[tests]]
 name = "capture_escapes"
-desc = "The counter-example of the write rule: `make` returns the closure, so the closure leaves the call; leaving with a value is legal (design principles 3.5, items 197 and 198), and the closure assigns `acc`, a name of the body around it, which is what refuses the program: `ClosureAssignsCapturedName` (`0x03000213`), at the write. The program and its name stay -- it is still the smallest shape that reads \"a closure is made here and leaves here\" -- and nothing is printed by the pass, because a refused program is never walked."
+desc = "The counter-example of the write rule: `make` returns the closure, so the closure leaves the call; leaving with a value is legal (design principles 3.5), and the closure assigns `acc`, a name of the body around it, which refuses the program: `ClosureAssignsCapturedName` (`0x03000213`), at the write. Nothing is printed by the pass, because a refused program is never walked."
 kind = "negative"
 case = "../../../cases/effects/err_capture_escapes.cml"
 args = ["${case}", "test::resource_views"]
