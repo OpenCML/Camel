@@ -7,8 +7,3 @@ done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假�
 id = "C-1216-867"
 do = "test/tools/parsecheck/check.py 重记快照（窄重记与整批重记）时，对新增和变动的行所指的文件跑一次 format 检查：changed、unstable、dropped、duplicated、unplaced 任一非 0 就拒绝写入，逐个点名文件。自测：会被格式器改掉语法树的小文件被拒、正常文件照写；820a3f09a3 两例在旧格式器安装上必须被拒；不改快慢层条目。"
 done = "重记时查 format 往返：任一非 0 拒写并逐个点名；自测（坏文件拒、好文件照写、旧格式器安装上 820a3f09a3 两例被拒）；快慢层条目未改；guards/AST/traces；规则 29/30；树净；交回。"
-
-[[card]]
-id = "C-1216-871"
-do = "构建机空闲盘一小时少 20GB（174→164→154）：经 camel-remote 只读查一次 camel-work 各顶层目录大小与 df 对照，说明增长在哪（新检出/build/ccache/别的用户），附 hostname；是我们的且按清理四条可删就删，其余列出。"
-done = "读数与 hostname；增长来源说清；可删的删、其余列出。"
