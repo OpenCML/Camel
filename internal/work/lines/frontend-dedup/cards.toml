@@ -13,3 +13,8 @@ done = "建图器里不再有按位置类型补 lambda 参数的代码（只读�
 id = "C-1216-837"
 do = "C-1216-796 合入后两处收尾：① overload_resolver.cpp 的 fitCall、rangeEntersArray 注释只写现在三条规则和理由；② builder_generics.cpp 新加 multipleCandidates：同一错（带 var 参数的函数传给泛型函数的函数形参）在一个同名声明与多个时报的诊断不同，统一成在实参处报。"
 done = "两种情形同一条诊断；src 里 old binder 字样清零；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-855"
+do = "794 后：编译器自造调用写选中算子——造节点处写算子身份，建图器只读不重选；靠类型的（__add__、to_range）由检查器按普通调用选一次写进同一记录；不另设表。余 60 分四笔交：LINK 45→DATA4+PICK1→FUNC2→TMTCH6+SCOMP2（细目见 history）。全零后删重选与 callTypeBindings，未命中改内部错误。"
+done = "未命中 0；src 里重选代码与 callTypeBindings 为 0；-Changed NEW 0；净行数为负并报出；guards/AST/traces；规则 29/30；树净；交回。"

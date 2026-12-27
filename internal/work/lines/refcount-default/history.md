@@ -598,3 +598,9 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-27T06:40+08:00 D-1227-57：560 只到第一段大部分（history 两行更正）；开 C-1216-849（第一段收尾）与 C-1216-850（第二段换表）
 - **D-1227-57（taken）**：C-1216-560 关早了：done 写两段，合入的 ec48509b29 只是第一段大部分（src 四后端没有一处读 slotRows；applyRefActionsImpl、handedOverBase、transferredProduced 还在；提交说明自写 beside the old reference rows）。history 里“四执行器换新表、删旧例外”两行已更正。旧号不重开。**C-1216-849** 第一段收尾（新表仍不启用）：扫描 failed 293→0（284 arms of the branch disagree、9 drop of empty slot；先判行错/核对器误报，按种各一例）；uncovered 5448→0 按族（loop-collect-state、each-position、loop-deliver-cond、each-keep、packed、loop-filter、loop-plain-bodyouter），每族一笔，规格 slot-ownership.cn.md 4/5 节，规格答不了的报那一张图；换表前只在调试构建与扫描测试里算，发布构建不付。判据：failed 0、uncovered 0；-Changed NEW 0；报净行数与 exec_plan.cpp 总行数。**C-1216-850** 第二段：四后端一次换新表、同一枝删旧机制（无开关无并存）；逐条对 560 原 done 贴 grep/读数（applyRefActionsImpl 不比对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase、releasesSlot、handedOverBase、transferredProduced 在 src 为 0；递归追加 32 轮 in-place 33/copied 0 四后端；-Changed NEW 0；计数红与崩溃只减不增；净行数为负）；670 两参数一并收，换表落地后关 670。**757/760/761/317 的 after 改为 C-1216-850；670 加 after C-1216-850**；317 消毒读数（旧机制）没起就不起、已在跑的跑完记一笔。
+## 2026-12-27T08:37+08:00 D-1227-70：849 按 slot-ownership.cn.md 第 5 节写；运行时的三处改动归 850（已写进 850 卡面）
+- **D-1227-70（taken）**：**按 slot-ownership.cn.md 第 5 节写，不加"持有元组的成员"这种持有者**。理由：新表这一段不启用，它描述的是换表后的执行，不是今天的运行时；"元组还满着、成员又被复制出去"正是这次重做要去掉的那种例外；补进行语言，第二段还得再删一遍。
+  - ① **loop-collect-state**：轮头 Unpack，状态分量进端口槽；收集数组用帧尾留的 collectionSlots，元素照"装"，离开时移给循环结果；结果是元组时在出口由端口槽和收集槽重新装成。**现在就做，不挂起**（占未覆盖的最大头）。
+  - ② **运行时的三处改动归 C-1216-850（换表那张）**：indLoopState 改成执行 Unpack 行；	akeLoopRound 写端口槽和收集槽、不再改元组；initCollectionTapes 把收集数组建在帧尾槽里。**把这三处写进 850 的卡面**（已写入 do）；x64_backend.cpp:1163 与 indLoopState 是同一件事，一起换。
+  - ③ **静态核对照 Unpack 的规则核，不放宽**；prelude::collect<int> 与 rray::flatten<Node> 各当一例。
+- 849 侧：原来挂起的 loop-collect-state 立即恢复，按 §5 做；其余族按 560 次序接着做（each-position → loop-deliver-cond → each-keep → loop-filter …）。

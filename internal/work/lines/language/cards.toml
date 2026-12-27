@@ -5,11 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-575"
-do = "C++ 模块导出包装（D-1224-86；D-1227-18 排入本轮）：`std/cpp/program_emitter.cpp#ProgramEmitter::emit` 的 Module 只取 roots/具名图，无 `export func` 包装与 `std::function` 对外签名，`test/` 无 `module_file` 用例。加包装并加用例。"
-done = "C++ module 导出生成可调用的对外包装；宿主传回调调用成功；有 `module_file` 用例（原为 0）；changed 对当时红表 new=0；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-835"
 do = "数组字面量的长度进类型，常量下标越界在编译期报错（现在只有元组报）。正反例各一，负下标按参考页。"
 done = "常量下标越界编译错误（正例过、反例报）；负下标按参考页；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
