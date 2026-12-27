@@ -2244,3 +2244,51 @@ assert(JSON.stringify(accesses) === JSON.stringify(['float', 'int', 'string']), 
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "type_position_value_chain"
+desc = "A type function application that waits for a call's `constas` values and fails once the call binds them names the application with those values (`Leaf<bool, const true, const 4>`), the way the chain of the instance names it."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_value_chain.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool, const true, const 4>", "in leaf_of::<bool, true, 4>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "type_position_value_message"
+desc = "An application written directly in a program is named with its values the way the type layer writes one (`Leaf<bool, const true, const 4>`), the spelling the chain of a call's instance gives too."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_value_message.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool, const true, const 4>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "type_position_value_named"
+desc = "A value the application still waits for is written by the name the declaration gave the parameter (`Leaf<bool, const true, const n>`), not by a value a call has yet to bind."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_value_named.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool, const true, const n>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "type_position_match_argument"
+desc = "A static rule set reaches a type application only as `Match<[rules]>`, whose type it computes: an application that takes that type and fails names the computed type (`Match<add_const, plus_zero>`), not the rule set."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/type_position_match_argument.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticError"
+expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<Match<add_const, plus_zero>>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

@@ -1,0 +1,15 @@
+/**
+ * An application written directly in a program is named with its values the way the type layer
+ * writes one (`Leaf<bool, const true, const 4>`). The build's report of the application and the
+ * chain a call's instance reaches (`type_position_value_chain.cml`) give one spelling.
+ */
+
+type Leaf<T, constas flag: bool, constas n: int> = match type T {
+    case bool when flag => static error "leaves are numbers and arrays of numbers"
+    case _ => int[n]
+}
+
+func main() {
+    let a: Leaf<bool, const true, const 4> = 1
+    println(a)
+}

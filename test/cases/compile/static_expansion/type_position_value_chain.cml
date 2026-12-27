@@ -1,0 +1,21 @@
+/**
+ * A type function's value parameters take the values a call binds, and the application the
+ * call's instance reaches is written with them (`Leaf<bool, const true, const 4>`): the values
+ * are the call's, so the chain states them as values, not as the parameter names the declaration
+ * wrote. The same application written directly (`type_position_value_message.cml`) is named the
+ * same way.
+ */
+
+type Leaf<T, constas flag: bool, constas n: int> = match type T {
+    case bool when flag => static error "leaves are numbers and arrays of numbers"
+    case _ => int[n]
+}
+
+func leaf_of::<T>(x: T, constas flag: bool, constas n: int) => int {
+    let y: Leaf<T, const flag, const n> = x
+    return 1
+}
+
+func main() {
+    println(leaf_of(true, true, 4))
+}

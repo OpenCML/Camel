@@ -2073,36 +2073,31 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
             // The body gave a `static error`: the failure is the type, named with the application
             // the program wrote (`Leaf<bool>`). The chain names the applications whose evaluation
             // reached the failure, innermost first. Whether it is reported here or kept for the
-            // application that selects this body is the caller's question (`visitType`).
-            std::string display = typeFunc->name() + "<";
-            bool firstArg       = true;
-            for (Type *type : types) {
-                display += (firstArg ? "" : ", ") +
-                           (type != nullptr ? type->toString() : std::string("?"));
-                firstArg = false;
-            }
+            // application that selects this body is the caller's question (`visitType`). A value
+            // the use gives, or a parameter it is still waiting for, is written by the one spelling
+            // of an application the type layer has (`writtenApplicationText`).
+            std::vector<TypeValue> written;
             for (size_t i = 0; i < paramCount; ++i) {
                 if (!typeFunc->isValueParam(i)) {
                     continue;
                 }
-                display += firstArg ? "" : ", ";
-                firstArg = false;
                 const std::optional<ValueArgument> &given =
                     i < values.size() ? values[i] : std::nullopt;
                 if (given && given->value) {
-                    display += "const " + given->value->toString();
+                    written.push_back(*given->value);
                 } else if (given && given->form) {
-                    display += "const " + given->form->toString();
+                    written.push_back(TypeValue::ofParam(given->form->toString()));
                 } else if (
                     const auto held = guardValues.find(typeFunc->params()[i]);
                     held != guardValues.end()) {
-                    display += "const " + held->second.toString();
+                    written.push_back(held->second);
                 } else {
-                    display += typeFunc->params()[i];
+                    written.push_back(TypeValue::ofParam(typeFunc->params()[i]));
                 }
             }
-            display += ">";
-            applied = annotateStaticErrorApplication(applied, display);
+            applied = annotateStaticErrorApplication(
+                applied,
+                writtenApplicationText(typeFunc->name(), types, written));
         }
         // A pack is what `ParamsOf<F>` computes, and the `..` around it is read by the type that
         // holds it: it is reported where it is used bare, not here.
