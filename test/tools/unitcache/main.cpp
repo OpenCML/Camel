@@ -205,8 +205,11 @@ std::vector<std::string> warningDocumentsOfTheUnit() {
 }
 
 /// The record a compile of that source would hand the writer: two top-level segments, three
-/// function graphs, two generic instances named the way the page names their key, and the two
-/// warnings above. The bodies it stands for are written with it.
+/// function graphs, two generic instances named the way the page names their key, the two
+/// warnings above, and two tag declarations -- one exported tag of a function with a type
+/// parameter its condition selects as a function, one alias group the module does not export --
+/// so every field a tag row carries has a value, one of each export state. The bodies it stands
+/// for are written with it.
 UnitRecord recordOfTheUnit() {
     UnitRecord record;
     record.unit                 = "unit_check";
@@ -216,6 +219,18 @@ UnitRecord recordOfTheUnit() {
     record.hasBody              = true;
     record.genericInstances     = {"sum<float>", "sum<int>"};
     record.warnings             = warningDocumentsOfTheUnit();
+    UnitRecord::TagDecl marked;
+    marked.ident              = "marked";
+    marked.on                 = 1; // Func
+    marked.exported           = true;
+    marked.typeParams         = {"F"};
+    marked.functionTypeParams = {"F"};
+    marked.when               = "is_function::<F>()";
+    marked.params.push_back({"rule", "F", 1, ""}); // kind 1: a function parameter
+    UnitRecord::TagDecl group;
+    group.ident   = "finite_math";
+    group.aliases = {"no_nans", "no_infs"}; // qualified names as the page writes them
+    record.tags   = {marked, group};
     return record;
 }
 
