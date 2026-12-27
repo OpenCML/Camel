@@ -3405,13 +3405,14 @@ expect_output_contains = ["`jvp` takes a function whose result has a tangent spa
 
 # `grad` (and `with_grad`, which shares `gradFunction`) does not run the library fusion stage
 # itself: the value-reading hop is fused by `opt::fuse` into one loop and an EACH projection, and
-# the derivative reads only fused streams. A program therefore runs `opt::fuse` (or `std::opt`)
-# over the function first; the derivative entry refuses the stream construct still in the graph by
-# name, naming `opt::fuse` (streams note 2.10/R7). Without the fuse the same refusal meets the two
-# unfused loops.
+# the derivative reads only streams that fusion has removed. The pass removes a stream-delivering
+# loop whole only when nothing reads its sequence per round; the derivative entry refuses the stream
+# construct still in the graph by name and names what a caller can write instead -- a terminal
+# reader's finished state, or a stream collected into an array (streams note 2.10/R7). Without the
+# fuse the same refusal meets the two unfused loops.
 [[tests]]
 name = "grad_through_stream.refused_by_name"
-desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop, after the program itself runs `opt::fuse` over it: that hop is fused into one loop and an EACH projection, but the derivative entry does not run the library pass itself and still refuses the stream construct by name, naming `opt::fuse`; the program prints no gradient."
+desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop, after the program itself runs `opt::fuse` over it: that hop is fused into one loop and an EACH projection, but the derivative entry does not run the library pass itself and still refuses the stream construct by name, naming what the pass removes and the terminal reader or collection a caller can write instead; the program prints no gradient."
 kind = "negative"
 case = "../../../cases/modules/autodiff/grad_through_stream.cml"
 args = ["${case}"]
@@ -3423,12 +3424,27 @@ timeout_ms = 30000
 
 [[tests]]
 name = "grad_through_stream.without_fuse_refused_by_name"
-desc = "`grad` of the same stream-delivering function with no `opt::fuse` step in the program: the derivative entry does not run the library pass for the caller, so it refuses the unfused stream by name (`a stream-delivering loop`) and names `opt::fuse` (or `std::opt`) as the step to run first. The program does not print a gradient."
+desc = "`grad` of the same stream-delivering function with no `opt::fuse` step in the program: the derivative entry does not run the library pass for the caller, so it refuses the unfused stream by name (`a stream-delivering loop`) and names what `opt::fuse` (or `std::opt`) removes and the terminal reader or collection a caller can write instead. The program does not print a gradient."
 kind = "negative"
 case = "../../../cases/modules/autodiff/grad_through_stream_without_fuse.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_stderr_contains = ["autodiff: grad cannot differentiate a stream-delivering loop", "the stream is not fused", "opt::fuse", "streams note 2.10/R7"]
 expect_stdout_not_contains = ["[grad]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+# The routes the refusal names for a loop's stream, both giving the array form's gradient: `->last`
+# reads the loop's delivered sequence through its terminal reader, and `->collect` turns the stream
+# into an array a for loop reads. The derivative reads the rounds as the loop's own values, no
+# stream construct left in the graph.
+[[tests]]
+name = "grad_through_stream.terminal_reader_and_collect"
+desc = "`grad` through a while-form loop's delivered stream read by `->last`, and through the same stream collected with `->collect` into an array a for loop reads: the two routes the refusal names both give the array form's gradient, 3.0 at w = 2.0 and x = 3.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/grad_through_stream_routes.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_contains = ["[grad] 3.0 3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000

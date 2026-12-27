@@ -1,8 +1,9 @@
 // `grad` through a stream after an explicit `opt::fuse`: the stateful producer and its valued for
 // consumer are fused into one loop with an EACH projection, while the derivative entry does not run
-// the library pass itself and refuses the stream construct that remains, naming `opt::fuse` as the
-// step to run first. The positive `xs->stream->map<f>->fold` comparison is the same refusal shape,
-// not a gradient computed over a stream.
+// the library pass itself and refuses the stream construct that remains, naming what the pass
+// removes and the terminal reader or collection a caller can write instead. The positive
+// `xs->stream->map<f>->fold` comparison is the same refusal shape, not a gradient computed over a
+// stream.
 
 import { grad } from autodiff
 import opt

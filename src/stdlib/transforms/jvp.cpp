@@ -817,10 +817,10 @@ JvpGraph buildJvpGraphInGroup(
     // The shapes the forward transform refuses by name before the walk reaches a primitive it has
     // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
     // still delivered by its own construct, or a loop/EACH whose iteration space is a stream, is
-    // refused at its producer with the pass that removes it named (`opt::fuse` or `std::opt`,
-    // streams note 2.10/R7): the entry does not run the pass, and a loop whose delivered sequence
-    // is read only by terminal readers is not such a construct -- its rounds reach the cut as the
-    // final state, which the lift's loop-value rule reads.
+    // refused at its producer with the limit of what `opt::fuse` removes and the route a
+    // derivative can read named (`named_refusals.cpp`): the entry does not run the pass, and a
+    // loop whose delivered sequence is read only by terminal readers is not such a construct --
+    // its rounds reach the cut as the final state, which the lift's loop-value rule reads.
     if (const auto named = firstNamedRefusal(
             function,
             program,

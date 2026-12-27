@@ -1,6 +1,7 @@
 // `grad` of a function that was never put through `opt::fuse`: the derivative entry does not run
 // the library pass for the caller, so the stream construct is still in the graph and the refusal
-// names `opt::fuse` as the step to run first. The program does not print a gradient.
+// names what the pass removes and the terminal reader or collection a caller can write instead.
+// The program does not print a gradient.
 
 import { grad } from autodiff
 

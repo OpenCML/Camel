@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: MIT
 
 # The derivative entries do not run the library fusion stage: an unfused stream is refused by name,
-# with `opt::fuse` named as the pass to run first (streams note 2.10/R7). The positive comparison
-# waits for the stream chain's fusion.
+# with the limit of what `opt::fuse` removes and the route a derivative can read named (a terminal
+# reader's finished state; streams note 2.10/R7). The positive comparison is the same refusal
+# shape: fusion does not remove that stream chain either.
 
 [[tests]]
 name = "jvp_through_while_stream.refused_by_name"
-desc = "`jvp` through an unfused stream-delivering loop refuses the stream by name at the producer's place, naming `opt::fuse` as the pass to run first."
+desc = "`jvp` through an unfused stream-delivering loop refuses the stream by name at the producer's place, naming the streams `opt::fuse` removes and the terminal reader a derivative reads through."
 kind = "negative"
 case = "../../../cases/compile/transforms/jvp_through_while_stream.cml"
 args = ["${case}"]

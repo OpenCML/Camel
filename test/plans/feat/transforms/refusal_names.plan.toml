@@ -81,7 +81,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_refuses_a_stream"
-desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: `transforms: vmap does not batch a stream-delivering loop yet`, with the stream not fused, the pass to run first (`opt::fuse` or `std::opt`) and streams note 2.10/R7, not the loop refusal."
+desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: `transforms: vmap does not batch a stream-delivering loop yet`, with the stream not fused, what `opt::fuse` or `std::opt` removes and the array the program writes instead, and streams note 2.10/R7, not the loop refusal."
 kind = "negative"
 case = "../../../cases/compile/transforms/refuse_stream_vmap.cml"
 args = ["${case}"]

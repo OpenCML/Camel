@@ -51,8 +51,11 @@ WalkStop firstRead(const GCGraph &function, gc_node_ref_t ref) {
     return stop;
 }
 
-/// The stream construct's own words, with the pass that removes it named: the same sentence `jvp`
-/// has always printed, so a reader matching on it finds a stream refusal whatever transform asked.
+/// The stream construct's own words: the same reason and routes `jvp` has always printed, so a
+/// reader matching on it finds a stream refusal whatever transform asked. The pass is named with
+/// the limit of what it removes, and the route is the one the asking transform can read: a terminal
+/// reader's finished state for a derivative, an array for the batching transform, which reads only
+/// streams fusion removed whole.
 WalkStop stream(
     const GCGraph &function, const camel::runtime::StreamConstruct &found,
     StreamQuestion question) {
@@ -60,12 +63,20 @@ WalkStop stream(
     stop.origin    = function.nodeOrigin(found.node);
     stop.construct = found.construct;
     stop.why       = question == StreamQuestion::Derivative
-                         ? "the stream is not fused: run the function through `opt::fuse` (or "
-                           "`std::opt`) first; a derivative reads only fused streams (streams note "
-                           "2.10/R7)"
-                         : "the stream is not fused: run the function through `opt::fuse` (or "
-                           "`std::opt`) first; a transform reads only fused streams (streams note "
-                           "2.10/R7)";
+                         ? "the stream is not fused -- a derivative reads only streams that fusion "
+                           "removes (streams note 2.10/R7), and the derivative entry does not run "
+                           "`opt::fuse` for the caller: `opt::fuse` (or `std::opt`) removes a "
+                           "stream-delivering loop only when fusion removes the construct whole (a "
+                           "loop consumed for its effects), and leaves the stream a generator, "
+                           "`->stream` or a value-reading loop hands out; read a loop's stream "
+                           "through `->last` before differentiating"
+                         : "the stream is not fused -- a transform reads only streams that fusion "
+                           "removes (streams note 2.10/R7), and the batching entry does not run "
+                           "`opt::fuse` for the caller: `opt::fuse` (or `std::opt`) removes a "
+                           "stream-delivering loop only when fusion removes the construct whole (a "
+                           "loop consumed for its effects), and leaves the stream a generator, "
+                           "`->stream` or a value-reading loop hands out; write the sequence "
+                           "without a stream (an array) instead";
     return stop;
 }
 
