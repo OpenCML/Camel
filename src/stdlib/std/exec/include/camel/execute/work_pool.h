@@ -250,7 +250,19 @@ class WorkPool {
 
     /// The numbers.
     WorkPoolStats stats() const;
-    /// One line for a profile build, on stderr so a program's own output stays clean.
+    /// One line on stderr, so a program's own output stays clean:
+    /// `WORK_POOL_STATS pool=<label> threads=<n> forks=<n> selfPops=<n> stolen=<n>
+    /// takeToStartNs=<n> joinWaitNs=<n> ownNs=<n> helpNs=<n> idleNs=<n>`.
+    ///
+    /// The fields are one reading of `stats()`, in its own words: `threads` is the number of
+    /// participants the rows of `stats()` are for; `forks` is the tokens pushed, `selfPops` the
+    /// tokens popped at the bottom by their own worker, `stolen` the tokens taken at the top by
+    /// another worker, `takeToStartNs` the sum over taken tokens of "taken" to "started", and
+    /// `joinWaitNs` the sum over joins of the nanoseconds they waited. `ownNs`, `helpNs` and
+    /// `idleNs` are the nanosecond sums over the participants of the three time columns of
+    /// `stats()`, so each divides by 1e6 into the sum of that column's milliseconds in a run's
+    /// thread rows. The whole line covers the pool's window (`windowNs`), not the program: time a
+    /// thread spent before it entered the pool is in no column.
     void printStats(const char *label = nullptr) const;
 
   private:
