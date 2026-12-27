@@ -70,6 +70,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/extent.h"
 #include "camel/core/type/members.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typecall.h"
@@ -765,6 +766,7 @@ struct TypeChecker::Impl {
         bool dropped        = false;   // nothing takes the value (unusedStatement_ == the node)
         bool withCallee     = false;   // a WITH child of a LINK: the call's binding, not a value
         bool callArgument   = false;   // an argument of a call, whose position the call decides
+        bool withArgument   = false;   // a bound `with` argument after a WITH's callee
     };
 
     /// A binding a local scope holds: its type and what declaration bound it.
@@ -5371,6 +5373,110 @@ struct TypeChecker::Impl {
         return count == 1 ? value : nullptr;
     }
 
+    /// The value type of a generic function written as a value (`let f = id`, an element of
+    /// `[id, keep]`, the partial application `f<w>`): the template's signature under its type
+    /// parameters, with its `when` text, the type the graph builder states for the same name
+    /// (`Builder::genericFunctionTypeOf`). `boundWith` drops the `with` parameters the value's
+    /// partial application has bound.
+    Type *
+    genericFunctionValueTypeOf(const camel::compile::Template *tmpl, size_t boundWith = 0) const {
+        if (tmpl == nullptr || tmpl->funcType == nullptr) {
+            return nullptr;
+        }
+        std::vector<std::string> names = tmpl->headParams;
+        std::vector<std::string> fromSignature;
+        gct::collectTypeVarsWithoutPlaceholders(tmpl->funcType, fromSignature);
+        for (const std::string &name : fromSignature) {
+            if (std::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(name);
+            }
+        }
+        const std::string when = tmpl->when != nullptr ? tmpl->when->text : std::string();
+        return TypeFunctionType::create(
+            "",
+            names,
+            camel::compile::functionTypeAfterBoundWith(tmpl->funcType, boundWith),
+            {},
+            false,
+            true,
+            when);
+    }
+
+    /// The value type a bare name states where it is read as a value: a local or top-level
+    /// function's written signature, a rule binding's value type, and a generic function's
+    /// template type (`let f = id`, `[id, keep]`). The value binding table holds parameters and
+    /// `let`s; a name of the rows is read here. A name with several candidates, or a declaration
+    /// this stage cannot state, answers null. `genericTemplateValue` is false where the name is a
+    /// compile-time callable `with` argument: such a name has no value type of its own in the
+    /// caller (the call's resolution names the declaration it stands for instead).
+    Type *bareNameValueType(const std::string &name, bool genericTemplateValue = true) {
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(name, local);
+        if (local.size() == 1) {
+            const gct::Node *func = local.front();
+            if (func != nullptr && func->type() == gct::NodeKind::FUNC && func->size() > 0 &&
+                func->at(0) != nullptr) {
+                Type *signature = func->at(0)->dataType();
+                if (isConcrete(signature)) {
+                    if (Type *ruleValue = ruleBindingValueType(
+                            func,
+                            camel::core::type::asFunctionType(signature));
+                        ruleValue != nullptr) {
+                        return ruleValue;
+                    }
+                    return signature;
+                }
+            }
+            return nullptr;
+        }
+        if (local.empty() && row.declarations.size() == 1) {
+            const name::Declaration *declaration = row.declarations.front();
+            if (declaration != nullptr) {
+                if (Type *declared = typeOfDeclaration(*declaration); declared != nullptr) {
+                    return declared;
+                }
+                if (const camel::compile::Template *tmpl = declaration->templateDecl;
+                    tmpl != nullptr) {
+                    return genericTemplateValue ? genericFunctionValueTypeOf(tmpl) : nullptr;
+                }
+            }
+            return nullptr;
+        }
+        if (local.empty() && row.declarations.empty() && lookupValueBinding(name) == nullptr) {
+            // A top-level rule binding is a function node the rows do not hold as a value
+            // declaration; the rule its defaulted `with` parameters leave is its value
+            // (`ruleBindingValueType`), the type the resolver records for the name.
+            const gct::node_ptr_t root       = tree.root();
+            const std::string qualified      = moduleLevelName(name);
+            size_t count                     = 0;
+            const gct::Node *bindingFunction = nullptr;
+            Type *signature                  = nullptr;
+            for (size_t i = 0; root != nullptr && i < root->size(); ++i) {
+                const gct::node_ptr_t &child = root->at(i);
+                if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
+                    !child->ruleBinding() || child->name() != qualified) {
+                    continue;
+                }
+                ++count;
+                bindingFunction = child;
+                signature = child->size() > 0 && child->at(0) != nullptr ? child->at(0)->dataType()
+                                                                         : nullptr;
+            }
+            if (count == 1) {
+                if (Type *ruleValue = ruleBindingValueType(
+                        bindingFunction,
+                        camel::core::type::asFunctionType(signature));
+                    ruleValue != nullptr) {
+                    return ruleValue;
+                }
+                if (signature != nullptr && isConcrete(signature)) {
+                    return signature;
+                }
+            }
+        }
+        return nullptr;
+    }
+
     /// The recorded type a computed element's name stands for: the graph builder's temporary
     /// element name or the program's own value binding.
     Type *referenceValueType(const std::string &name) {
@@ -5396,32 +5502,7 @@ struct TypeChecker::Impl {
         // value binding table holds parameters and `let`s; a top-level or imported function is a
         // declaration the name rows hold, so read its signature there. More than one candidate
         // is an overload choice this stage cannot make without a position; leave it untyped.
-        std::vector<const gct::Node *> local;
-        const RowView row = rowForName(name, local);
-        if (local.size() == 1) {
-            const gct::Node *func = local.front();
-            if (func != nullptr && func->type() == gct::NodeKind::FUNC && func->size() > 0 &&
-                func->at(0) != nullptr) {
-                Type *signature = func->at(0)->dataType();
-                if (isConcrete(signature)) {
-                    if (Type *ruleValue = ruleBindingValueType(
-                            func,
-                            camel::core::type::asFunctionType(signature));
-                        ruleValue != nullptr) {
-                        return concreteValue(ruleValue);
-                    }
-                    return concreteValue(signature);
-                }
-            }
-            return nullptr;
-        }
-        if (local.empty() && row.declarations.size() == 1) {
-            const name::Declaration *declaration = row.declarations.front();
-            if (declaration != nullptr) {
-                return concreteValue(typeOfDeclaration(*declaration));
-            }
-        }
-        return nullptr;
+        return concreteValue(bareNameValueType(name));
     }
 
     Type *nodeValueType(const gct::node_ptr_t &node) {
@@ -5761,7 +5842,35 @@ struct TypeChecker::Impl {
                 refTypes.push_back(type);
             }
             auto *own = dynamic_cast<camel::core::type::CompositeType *>(data->type());
-            if (own != nullptr && own->resolved()) {
+            const auto *arrayOwn =
+                data->type()->code() == TypeCode::Array
+                    ? static_cast<const camel::core::type::ArrayType *>(data->type())
+                    : nullptr;
+            // An array literal whose elements are all generic function values holds a compile-time
+            // list of templates: the graph builder makes no array value of it, and states the
+            // list's type as the array of the elements' value types joined in order, keeping the
+            // type reached so far where two element types have no common one
+            // (`Builder::genericFunctionListTypeOf`; a template value keeps an unbound `with`
+            // parameter that has a default, a partial application has bound its `with` arguments
+            // away). The record states that same type.
+            if (arrayOwn != nullptr && arrayOwn->elemType() != nullptr &&
+                arrayOwn->elemType()->code() == TypeCode::Ref && !refTypes.empty() &&
+                std::all_of(refTypes.begin(), refTypes.end(), [](Type *type) {
+                    return type != nullptr && type->code() == TypeCode::TypeFunc &&
+                           static_cast<const TypeFunctionType *>(type)->functionValue();
+                })) {
+                Type *elementType = refTypes.front();
+                for (size_t i = 1; i < refTypes.size(); ++i) {
+                    if (Type *joined = camel::core::type::joinTypes(elementType, refTypes[i]);
+                        joined != nullptr) {
+                        elementType = joined;
+                    }
+                }
+                const std::int64_t extent = static_cast<std::int64_t>(refTypes.size());
+                valueType                 = camel::core::type::ArrayType::create(
+                    elementType,
+                    std::span<const std::int64_t>(&extent, 1));
+            } else if (own != nullptr && own->resolved()) {
                 // The builder keeps a literal whose own type is already resolved (`{ count: x }`
                 // has a `{ count: int? }` type although `x` is not a constant): only a type with
                 // variables to bind is resolved by filling its holes.
@@ -5802,7 +5911,8 @@ struct TypeChecker::Impl {
             const auto *spreads = gct::Tree::of(node)->spreadItemsOf(data);
             if ((composed != nullptr && !composed->resolved()) ||
                 (spreads != nullptr && !spreads->empty())) {
-                if (Type *type = computedCompositeType(node, expected); type != nullptr) {
+                Type *computed = computedCompositeType(node, expected);
+                if (Type *type = computed; type != nullptr) {
                     recordType(node, type);
                 }
                 return;
@@ -6599,6 +6709,17 @@ struct TypeChecker::Impl {
                 valueType = resolvedCastTypeOf(node->at(0));
             }
             if (valueType == nullptr) {
+                // A lambda is a unit of its own: its walk keeps the type it states in the
+                // lambda's unit record, so the name's value is read there before the general
+                // expression read walks the lambda again.
+                valueType = lambdaUnitTypeOf(node->at(0));
+            }
+            if (valueType == nullptr) {
+                // A rule binding's name read as a value (`let rules = [int_add_zero]`): the
+                // rule the binding's defaulted `with` parameters leave, or its own signature.
+                valueType = ruleBindingNodeValueType(node->at(0));
+            }
+            if (valueType == nullptr) {
                 // The initializer's own record can be empty where the call it stands for was
                 // read in an overlay (a computation through a function value, an operator result
                 // on the way to a name): the checker's own read of the expression has it.
@@ -6863,6 +6984,88 @@ struct TypeChecker::Impl {
             value = value->back();
         }
         return recordedTypeOf(value);
+    }
+
+    /// The type of a lambda written where a value is read (`let g = func () => int { ... }`):
+    /// the lambda's walk states its type on the lambda node in the lambda's own unit record
+    /// (`walkFunction` enters that unit, as the graph builder does when it builds the lambda's
+    /// body), so a body reading the lambda's value asks that record. The node of the enclosing
+    /// body's unit record has no answer for a lambda its walk opened a unit of its own for.
+    Type *lambdaUnitTypeOf(const gct::node_ptr_t &expression) const {
+        if (generics == nullptr || expression == nullptr) {
+            return nullptr;
+        }
+        gct::node_ptr_t value = expression;
+        while (value != nullptr && value->type() == gct::NodeKind::CAST && castIsIdentity(value)) {
+            value = value->size() > 0 ? value->at(0) : nullptr;
+        }
+        if (value == nullptr || value->type() != gct::NodeKind::FUNC || !value->name().empty() ||
+            gct::Tree::of(value) != &tree) {
+            return nullptr;
+        }
+        const gct::Tree::NodeId id = tree.idOf(value);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return nullptr;
+        }
+        const InstanceRecord *unit = generics->table.findUnit(&tree, id);
+        if (unit == nullptr) {
+            return nullptr;
+        }
+        const auto round = unit->records.find(typeOfRounds_);
+        if (round == unit->records.end()) {
+            return nullptr;
+        }
+        const auto found = round->second.find(id);
+        return found == round->second.end() ? nullptr : found->second.type;
+    }
+
+    /// The value type of a rule binding written as a value (`let rules = [int_add_zero]`): the
+    /// rule its defaulted `with` parameters leave when the binding has no ordinary parameter
+    /// (`ruleBindingValueType`), else the binding function's own concrete signature. Null for a
+    /// node that is not a rule binding's function or a name of one.
+    Type *ruleBindingNodeValueType(const gct::node_ptr_t &expression) const {
+        gct::node_ptr_t value = expression;
+        while (value != nullptr) {
+            if (value->type() == gct::NodeKind::CAST && castIsIdentity(value)) {
+                value = value->size() > 0 ? value->at(0) : nullptr;
+                continue;
+            }
+            if (value->type() == gct::NodeKind::EXEC && value->operands() && value->size() > 0) {
+                value = value->back();
+                continue;
+            }
+            break;
+        }
+        if (value == nullptr) {
+            return nullptr;
+        }
+        const gct::node_ptr_t root = tree.root();
+        if (value->type() == gct::NodeKind::DREF) {
+            const std::string qualified = moduleLevelName(value->name());
+            size_t count                = 0;
+            for (size_t i = 0; root != nullptr && i < root->size(); ++i) {
+                const gct::node_ptr_t &child = root->at(i);
+                if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
+                    !child->ruleBinding() || child->name() != qualified) {
+                    continue;
+                }
+                ++count;
+                value = child;
+            }
+            if (count != 1) {
+                return nullptr;
+            }
+        }
+        if (value == nullptr || value->type() != gct::NodeKind::FUNC || !value->ruleBinding()) {
+            return nullptr;
+        }
+        Type *signature =
+            value->size() > 0 && value->at(0) != nullptr ? value->at(0)->dataType() : nullptr;
+        if (Type *rule = ruleBindingValueType(value, camel::core::type::asFunctionType(signature));
+            rule != nullptr) {
+            return rule;
+        }
+        return signature != nullptr && isConcrete(signature) ? signature : nullptr;
     }
 
     /// The type of a value where the walker reads one: the type its expression records, or, for
@@ -8107,6 +8310,185 @@ struct TypeChecker::Impl {
         return result != nullptr && isConcrete(result) ? result : nullptr;
     }
 
+    /// The initializer a `let`/`var` binding gives its name: the declaration node's value child.
+    gct::node_ptr_t boundInitializer(const Binding &binding) const {
+        if (binding.record.kind != BindingRef::Kind::Local &&
+            binding.record.kind != BindingRef::Kind::Variable) {
+            return nullptr;
+        }
+        const auto *declared = static_cast<const gct::Node *>(binding.record.declaration);
+        if (declared == nullptr) {
+            return nullptr;
+        }
+        gct::node_ptr_t declaration = const_cast<gct::Node *>(declared);
+        gct::node_ptr_t value       = nullptr;
+        for (size_t i = 0; i < declaration->size(); ++i) {
+            const gct::node_ptr_t &child = declaration->at(i);
+            if (child == nullptr || child->type() == gct::NodeKind::TYPE) {
+                continue;
+            }
+            value = child;
+        }
+        return value;
+    }
+
+    /// Whether a name stands for one generic function (a template) the build knows: a local
+    /// template of the block or a template of a declaration row.
+    bool namesOneGenericTemplate(const std::string &name) {
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(name, local);
+        if (local.size() == 1) {
+            return local.front() != nullptr && local.front()->type() == gct::NodeKind::FUNC &&
+                   tree.headTypeParamsOf(local.front()) != nullptr;
+        }
+        return local.empty() && row.declarations.size() == 1 &&
+               row.declarations.front() != nullptr &&
+               row.declarations.front()->templateDecl != nullptr;
+    }
+
+    /// The template names a list of generic function values holds, in order: the elements an
+    /// array literal of template names computes (`[id, keep]`, `let named: Id[] = [id, keep,
+    /// id]`, `[plus, minus]`, `[int_add_zero]`), or a name bound to one of them. False when the
+    /// container is not a literal of template names (a run-time value, a computed element).
+    bool genericFunctionContainerTemplates(
+        const gct::node_ptr_t &base, std::vector<std::string> &templates) {
+        gct::node_ptr_t list = base;
+        if (const Binding *binding = list != nullptr && list->type() == gct::NodeKind::DREF
+                                         ? lookupValueBinding(list->name())
+                                         : nullptr;
+            binding != nullptr) {
+            list = boundInitializer(*binding);
+        }
+        while (list != nullptr) {
+            if (list->type() == gct::NodeKind::CAST && castIsIdentity(list)) {
+                list = list->size() > 0 ? list->at(0) : nullptr;
+                continue;
+            }
+            if (list->type() == gct::NodeKind::EXEC && list->operands() && list->size() > 0) {
+                list = list->back();
+                continue;
+            }
+            break;
+        }
+        if (list == nullptr || list->type() != gct::NodeKind::DATA || list->data() == nullptr) {
+            return false;
+        }
+        const auto composed =
+            std::dynamic_pointer_cast<camel::core::data::CompositeData>(list->data());
+        if (composed == nullptr) {
+            return false;
+        }
+        for (const std::string &ref : composed->refs()) {
+            if (!namesOneGenericTemplate(ref)) {
+                return false;
+            }
+        }
+        templates = composed->refs();
+        return !templates.empty();
+    }
+
+    /// The constant position a container read writes (`passes[0]`, `passes[i]` in a static
+    /// round): an integer literal, or a name whose binding the walk knows a compile-time value
+    /// for (an `indices` round's position, a constant `let`). Null for any other index.
+    std::optional<int64_t> constantIndexValue(const gct::node_ptr_t &index) const {
+        gct::node_ptr_t value = index;
+        while (value != nullptr && value->type() == gct::NodeKind::CAST && castIsIdentity(value)) {
+            value = value->size() > 0 ? value->at(0) : nullptr;
+        }
+        if (value == nullptr) {
+            return std::nullopt;
+        }
+        camel::core::data::data_ptr_t data;
+        if (value->type() == gct::NodeKind::DATA && value->data() != nullptr) {
+            data = value->data();
+        } else if (value->type() == gct::NodeKind::DREF) {
+            const Binding *binding = lookupValueBinding(value->name());
+            if (binding != nullptr && binding->constant.has_value() && binding->constant->known) {
+                data = binding->constant->value;
+            }
+        }
+        if (data == nullptr) {
+            return std::nullopt;
+        }
+        if (const auto longValue = std::dynamic_pointer_cast<camel::core::data::LongData>(data)) {
+            return longValue->data();
+        }
+        if (const auto intValue = std::dynamic_pointer_cast<camel::core::data::IntData>(data)) {
+            return static_cast<int64_t>(intValue->data());
+        }
+        return std::nullopt;
+    }
+
+    /// The type a rule's maker call gives its value (`__rule`, `__rule_when`, `__rule_generic`):
+    /// the library's `Rule` type, which the rewrite module registers under its own name
+    /// (`stdlib/rewrite/module.cpp`, `registerNativeType("rewrite", "Rule", ...)`). Null for any
+    /// other builtin name and when the rule library is not loaded.
+    Type *ruleMakerValueType(const std::string &name) const {
+        const std::string tail = lastSegmentOf(name);
+        if (tail != "__rule" && tail != "__rule_when" && tail != "__rule_generic") {
+            return nullptr;
+        }
+        return camel::core::type::findNativeType("rewrite", "Rule");
+    }
+
+    /// A call of a template taken from a container of generic function values at a constant
+    /// index (`passes[0](7)`, `passes[i](i)` in a static round, `ops[1](10)`, `named[2](9)`):
+    /// the index selects the template, and the call states the same selection and instance a
+    /// call of that template's own name would state. The graph builder reads the choice from the
+    /// record (`Builder::genericFunctionFromContainer` names the element, the call record names
+    /// the template and the instance its arguments bind).
+    ///
+    /// Returns whether the call is a container call of a template; the record is written then,
+    /// with the resolution the call states (a rejected one too, as an ordinary call writes it).
+    bool recordGenericContainerCall(
+        const gct::node_ptr_t &node, const gct::node_ptr_t &target, const Place &place) {
+        if (target == nullptr || target->type() != gct::NodeKind::LINK || target->size() != 3) {
+            return false;
+        }
+        const gct::node_ptr_t &operatorNode = target->at(0);
+        if (operatorNode == nullptr || operatorNode->type() != gct::NodeKind::DREF ||
+            !camel::core::isSubscriptOperatorGroup(operatorNode->name())) {
+            return false;
+        }
+        std::vector<std::string> templates;
+        if (!genericFunctionContainerTemplates(target->at(1), templates)) {
+            return false;
+        }
+        const std::optional<int64_t> position = constantIndexValue(target->at(2));
+        if (!position.has_value() || *position < 0 ||
+            static_cast<size_t>(*position) >= templates.size()) {
+            return false;
+        }
+        const std::string &templateName = templates[static_cast<size_t>(*position)];
+        UseSite site;
+        site.kind       = UseSiteKind::Call;
+        site.node       = node;
+        site.callee     = target;
+        site.name       = templateName;
+        site.tree       = &tree;
+        site.row        = rowForName(templateName, site.localCandidates);
+        site.expected   = place.expected;
+        site.expectedAt = node;
+        site.whenOwner  = conditionOwner_;
+        const std::vector<std::optional<std::string>> *names = tree.argumentNamesOf(node);
+        for (size_t i = 1; i < node->size(); ++i) {
+            std::optional<std::string> written;
+            if (names != nullptr && i - 1 < names->size()) {
+                written = (*names)[i - 1];
+            }
+            appendArgumentViews(site.normArgs, node->at(i), written);
+        }
+        Resolution resolution = resolveSite(site);
+        if (resolution.resultType == nullptr && resolution.status == Resolution::Status::Selected) {
+            if (completeDeferredLambdaArguments(node, nullptr, site, resolution)) {
+                resolution = resolveSite(site);
+            }
+        }
+        recordResolution(node, site, resolution);
+        requestInstanceAtUse(site, resolution);
+        return true;
+    }
+
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -8183,6 +8565,9 @@ struct TypeChecker::Impl {
             // A call through a computed function value (`vjp(step)(b)`): no declaration is named,
             // so the signature the callee was typed under is what states the result.
             if (target != nullptr && node->size() > 0) {
+                if (recordGenericContainerCall(node, target, place)) {
+                    return;
+                }
                 Type *result =
                     functionValueCallResult(target, node->size() - 1, nullptr, withNode != nullptr);
                 if (result != nullptr) {
@@ -8392,6 +8777,16 @@ struct TypeChecker::Impl {
             }
         }
         recordResolution(node, site, resolution);
+        // A rule's maker call (`__rule`, `__rule_when`, `__rule_generic`) makes the library's
+        // `Rule` value the rule's name is bound to (`let int_add_zero = __rule(...)`,
+        // stdlib/rewrite/module.cpp): the native declaration's open argument list gives the fit no
+        // result type, so the maker's own record states the `Rule` type -- the name bound to it
+        // (`let rules = [int_add_zero]`) reads the type from its initializer's record.
+        if (resolution.resultType == nullptr) {
+            if (Type *rule = ruleMakerValueType(name); rule != nullptr) {
+                recordType(node, rule);
+            }
+        }
         if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator) {
             completeDeferredLambdaArguments(node, withNode, site, resolution);
         }
@@ -8416,7 +8811,7 @@ struct TypeChecker::Impl {
         for (size_t i = 0; i < node->size(); ++i) {
             const gct::node_ptr_t &child = node->at(i);
             const bool childBody = child->type() != gct::NodeKind::EXEC && place.atFunctionBody;
-            walk(child, Place{nullptr, childBody, place.declaredExit, false, false, i > 0});
+            walk(child, Place{nullptr, childBody, place.declaredExit, false, false, i > 0, i > 0});
         }
         if (place.withCallee) {
             return;
@@ -8463,6 +8858,28 @@ struct TypeChecker::Impl {
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site, resolution);
         requestInstanceAtUse(site, resolution);
+        // A `with` application read as a value (`let g = f<w>`, an element of a container of
+        // generic function values) is the template's value: the resolution leaves the partial
+        // application's result unstated (a template's own type is a later stage's, so one
+        // candidate stays undecided), so the record states the type the graph builder gives the
+        // same value (`Builder::genericFunctionTypeOf`), the bound `with` parameters dropped.
+        if (resolution.resultType == nullptr && recordedTypeOf(node) == nullptr) {
+            const Candidate *templateCandidate = resolution.selectedCandidate();
+            if (templateCandidate == nullptr &&
+                resolution.status == Resolution::Status::Undecided &&
+                resolution.candidates.size() == 1 &&
+                resolution.candidates.front().genericTemplate) {
+                templateCandidate = &resolution.candidates.front();
+            }
+            if (templateCandidate != nullptr && templateCandidate->templateDecl != nullptr) {
+                if (Type *valueType = genericFunctionValueTypeOf(
+                        templateCandidate->templateDecl,
+                        site.withArgs.size());
+                    valueType != nullptr) {
+                    recordType(node, valueType);
+                }
+            }
+        }
     }
 
     /// An explicit type application (`Builder::visitTypeApplication`): its callee and type
@@ -8714,6 +9131,13 @@ struct TypeChecker::Impl {
         if (valueType == nullptr || !typeStageStated(valueType)) {
             if (Type *own = ownFunctionValueType(written); own != nullptr) {
                 valueType = own;
+            } else if (
+                Type *named = bareNameValueType(written, !place.withArgument); named != nullptr) {
+                // A generic function's template (`let f = id`, an element of `[id, keep]`) or a
+                // rule binding's value (`[int_add_zero]`): the type the same name states in a
+                // composite literal (`referenceValueType`), so the name read and the literal
+                // element read give one type for one name.
+                valueType = named;
             }
         }
         if (valueType != nullptr && typeStageStated(valueType)) {
@@ -10968,6 +11392,16 @@ struct TypeChecker::Impl {
         }
         for (size_t i = 0; i < node->size(); ++i) {
             walk(node->at(i), Place{});
+        }
+        // The exit stands in no position this walk knows, yet it hands on the value its child
+        // gives: the record states that value's type, so the graph builder reads the exit where
+        // the position type is decided (`Builder::visitInPosition`) from a record rather than
+        // from one the walk left empty. The expected stays the position's; a position that gave
+        // none reads none.
+        if (node->size() > 0) {
+            if (Type *valueType = recordedValueTypeOf(node->at(0)); valueType != nullptr) {
+                recordType(node, valueType);
+            }
         }
     }
 

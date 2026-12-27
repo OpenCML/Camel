@@ -2481,6 +2481,10 @@ class Builder {
     // reference; it is checked before the operator overload set is looked at.
     std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_set<node_handle_t> referenceWriteTargets_;
+    // The calls the compiler makes on operator groups of more than one rule (a tag test's
+    // `__eq__`): no record is written for them, so a read of its record is skipped before the
+    // instance copy's record is asked. `recordMadeCallOperator` files each one here.
+    std::unordered_set<GCT::node_ptr_t> madeCallsWithoutRecord_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
     // The declaration identity of a compile-time callable `with` argument, by the argument's
     // lowered node: the text the call's hidden `$template:` binding and its instance key carry.

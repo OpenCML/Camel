@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
 
@@ -18,6 +19,55 @@
 #include <vector>
 
 namespace camel::compile {
+
+/// The signature a generic function value still has once its first `boundWith` `with` arguments
+/// are bound to it: those parameters are not part of the type a position sees. They are bound in
+/// declaration order; the flags and the names of the rest are kept. A signature whose shape this
+/// cannot rebuild is returned unchanged, so the position still says no (`Pass` does not match an
+/// unbound `with`). The type checker states a generic function value's type with it and the graph
+/// builder states the graph value's type with it, so a value the checker records and the value
+/// the graph builds are one type.
+inline camel::core::type::FunctionType *
+functionTypeAfterBoundWith(const camel::core::type::FunctionType *signature, size_t boundWith) {
+    if (signature == nullptr || boundWith == 0) {
+        return const_cast<camel::core::type::FunctionType *>(signature);
+    }
+    const size_t withCount = signature->withTypesCount();
+    if (boundWith > withCount || signature->hasWithRest()) {
+        return const_cast<camel::core::type::FunctionType *>(signature);
+    }
+    camel::core::type::FunctionTypeFactory factory;
+    if (signature->hasExitType()) {
+        factory.setExitType(signature->exitType());
+    }
+    for (size_t i = boundWith; i < withCount; ++i) {
+        const std::string name(signature->argNameAt(i));
+        if (signature->withIsConstasAt(i)) {
+            factory.addWithConstasArg(name, signature->withTypeAt(i));
+        } else {
+            factory.addWithArg(
+                name,
+                signature->withTypeAt(i),
+                signature->withIsVarAt(i),
+                signature->withNeedsCompileTimeAt(i));
+        }
+    }
+    const size_t normCount = signature->normTypesCount();
+    for (size_t i = 0; i < normCount; ++i) {
+        const bool rest = signature->hasRest() && i + 1 == normCount;
+        if (rest) {
+            factory.addRestArg(std::string(signature->argNameAt(withCount + i)));
+        } else {
+            const std::string name(signature->argNameAt(withCount + i));
+            if (signature->normIsConstasAt(i)) {
+                factory.addConstasArg(name, signature->normTypeAt(i));
+            } else {
+                factory.addNormArg(name, signature->normTypeAt(i), signature->normIsVarAt(i));
+            }
+        }
+    }
+    return factory.build();
+}
 
 /// The name of the binding a generic receiver carries for one of its generic-function parameters.
 /// The value is the identity of the template the caller passed (its qualified name, the `with`
