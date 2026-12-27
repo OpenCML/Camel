@@ -974,13 +974,8 @@ bool parseCachedFunction(
     if (rest.compare(0, typeKey.size(), typeKey) != 0) {
         return false;
     }
-    rest                    = rest.substr(typeKey.size());
-    const std::size_t sigAt = rest.find(" sig=");
-    if (sigAt == std::string::npos || sigAt == 0) {
-        return false;
-    }
-    typeHex = rest.substr(0, sigAt);
-    return true;
+    typeHex = rest.substr(typeKey.size());
+    return !typeHex.empty();
 }
 
 /// A name fact this read declares: `function <name> exported=1 when=0 defaults=0`.

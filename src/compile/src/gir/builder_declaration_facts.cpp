@@ -157,7 +157,6 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit) const {
         std::string function = "function " + declaration->name;
         function += exported ? " exported=1" : " exported=0";
         function += " type=" + hexOfBytes(typeBytes);
-        function += " sig=" + declaration->signature->toString();
         facts.functions.push_back(std::move(function));
     }
     for (const camel::compile::name::ExportEntry &entry : names->exports) {

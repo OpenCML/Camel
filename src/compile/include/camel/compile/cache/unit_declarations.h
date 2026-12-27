@@ -51,9 +51,8 @@ struct UnitDeclarations {
     /// The export list's entries: the form of each exported name.
     std::vector<std::string> exports;
     /// The closed signatures of the unit's exported plain function declarations: the line
-    /// `function <name> exported=<0|1> type=<hex of the stable FunctionType> sig=<written
-    /// signature>`. The stable type is the one the declared graph is built with; the written
-    /// signature is the same type as the report shows it.
+    /// `function <name> exported=<0|1> type=<hex of the stable FunctionType>`. The stable type is
+    /// the one the declared graph is built with, named types by their module and qualified name.
     std::vector<std::string> functions;
     /// The type declarations.
     std::vector<std::string> types;
