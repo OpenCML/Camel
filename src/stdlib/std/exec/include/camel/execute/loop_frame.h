@@ -337,6 +337,32 @@ inline LoopShape loopShapeOf(const camel::runtime::ExecLoop &loop) {
     };
 }
 
+/// The scalar slots a loop reads and writes itself -- the round count, an interval's bounds: a
+/// dynamic slot holds its integer where it is, without the routing a general accessor does for a
+/// slot that could hold a value of any shape (the bytecode back ends read their scalar slots the
+/// same way, `fastFrameGetSlot`), and a static slot keeps the general accessor. A store still
+/// settles a value it replaces when the frame holds counts.
+CAMEL_ALWAYS_INLINE slot_t
+loopScalarSlotGet(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t slot) {
+    if (LIKELY(slot > 0)) {
+        return frame.slotBase()[static_cast<size_t>(slot)];
+    }
+    return frame.get<slot_t>(slot);
+}
+
+CAMEL_ALWAYS_INLINE void loopScalarSlotSet(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t slot, slot_t value) {
+    if (LIKELY(slot > 0)) {
+        const size_t at = static_cast<size_t>(slot);
+        if (UNLIKELY(frame.holdsCounts()) && frame.slotBase()[at] != value) {
+            frame.settleReplacedCountedValue(at, frame.slotBase()[at], value);
+        }
+        frame.slotBase()[at] = value;
+        return;
+    }
+    frame.set(slot, value);
+}
+
 /// The integer one bound of an interval iterable has: the constant the plan holds, or the value
 /// the graph computed, read from its slot (ExecLoop::IntervalBound).
 CAMEL_ALWAYS_INLINE int64_t intervalBoundValue(
@@ -344,7 +370,7 @@ CAMEL_ALWAYS_INLINE int64_t intervalBoundValue(
     if (bound.isConstant) {
         return bound.value;
     }
-    return camel::core::rtdata::fromSlot<int64_t>(frame.get<slot_t>(bound.slot));
+    return camel::core::rtdata::fromSlot<int64_t>(loopScalarSlotGet(frame, bound.slot));
 }
 
 /// The j-th value of the running state: the loop's tuple, or — when the plan keeps the state as
@@ -1484,7 +1510,7 @@ inline bool loopTest(
     const camel::runtime::ExecPlan &plan, bool *pending = nullptr) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
-    const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
+    const int64_t round = fromSlot<int64_t>(detail::loopScalarSlotGet(frame, loop.roundSlot));
     if (round < 0) {
         // A round the space ended before it began: the pull at its start found nothing and wrote
         // the stop, so there is no element to test and nothing to bind. The guard an EACH with a
@@ -1701,7 +1727,7 @@ inline bool loopTest(
         }
     }
     if (stop) {
-        frame.set(loop.roundSlot, toSlot(int64_t{-1}));
+        detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(int64_t{-1}));
         return true;
     }
     if (each && loop.hasCond && !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
@@ -1937,7 +1963,7 @@ inline bool loopEnd(
         // filled.
         return false;
     }
-    const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
+    const int64_t round = fromSlot<int64_t>(detail::loopScalarSlotGet(frame, loop.roundSlot));
     if (round < 0) {
         // An EACH's space terminal is the terminal of the stream the space consumed, and the
         // consumer of the EACH asks for it after this point (`endedWithRepetition`): the
@@ -1993,7 +2019,7 @@ inline bool loopEnd(
         if (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
             detail::joinEachRound(frame, loop, round);
         }
-        frame.set(loop.roundSlot, toSlot(round + 1));
+        detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));
         roundDone(loop, static_cast<size_t>(round + 1));
         if (camel::profile::enabledInline()) [[unlikely]] {
             camel::profile::loopRound(loop.origin);
@@ -2011,7 +2037,7 @@ inline bool loopEnd(
             return true;
         }
         if (loop.hasCond && !detail::eachRoundExists(frame, loop, static_cast<size_t>(round + 1))) {
-            frame.set(loop.roundSlot, toSlot(int64_t{-1}));
+            detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(int64_t{-1}));
             return loopEnd(frame, loop, roundDone, plan, parallelChains);
         }
         // The condition's ports name the next round: this is where a round after the first gets
@@ -2025,7 +2051,7 @@ inline bool loopEnd(
         // The filter refused this round: no body, no state hand-over, no collected or delivered
         // value, and no position is left for it. The round still advances, and the next one starts
         // at `begin` (the while condition reads the state the round before left).
-        frame.set(loop.roundSlot, toSlot(round + 1));
+        detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));
         roundDone(loop, static_cast<size_t>(round + 1));
         if (camel::profile::enabledInline()) [[unlikely]] {
             camel::profile::loopRound(loop.origin);
@@ -2085,7 +2111,7 @@ inline bool loopEnd(
         loop,
         parallelChains,
         streamStateHandover ? nullptr : oldState);
-    frame.set(loop.roundSlot, toSlot(round + 1));
+    detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));
     // One round of this loop ended: the step boundary and the per-step numbers of `std::profile`
     // (camel/profile/profile.h). A flag read and an unlikely branch when profiling is off, once

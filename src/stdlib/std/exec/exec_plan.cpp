@@ -2480,6 +2480,41 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
     planRefRows(graph, plan, valueUses, forkReturnAt, calleeOf);
+    // Whether a round of a loop applies any reference row: the rows a round applies are those at
+    // the loop node's own position and those at the body result's gate, and nothing else
+    // (`applyRefEntriesForLoopRound`). A loop with neither answers that question from its record,
+    // so a round does not walk its range for an answer this pass already has.
+    for (camel::runtime::ExecLoop &loop : plan.loops) {
+        loop.roundRefRows = false;
+        if (loop.position >= plan.topo.size()) {
+            continue;
+        }
+        if (!plan.refActionsAt(loop.position).empty()) {
+            loop.roundRefRows = true;
+            continue;
+        }
+        if (loop.bodyResultSlot == 0) {
+            continue;
+        }
+        for (uint32_t position = loop.position; position-- > loop.begin;) {
+            const gc_node_ref_t at = plan.topo[position];
+            if (at >= graph.nodeCount()) {
+                continue;
+            }
+            const camel::runtime::GCNode *atNode = graph.node(at);
+            if (atNode == nullptr || (atNode->kind != camel::runtime::GCNodeKind::Gate &&
+                                      atNode->kind != camel::runtime::GCNodeKind::Port)) {
+                continue;
+            }
+            for (const ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+                if (action.slot == loop.bodyResultSlot) {
+                    loop.roundRefRows = true;
+                    break;
+                }
+            }
+            break;
+        }
+    }
     // A formal or a capture is read at a call tail by the reference rows, which name no node use;
     // mark it after `planRefRows` has named the references. The graph reads it, so a chain that
     // reads it and the continuation share it before the fork.
@@ -7675,6 +7710,11 @@ void applyRefEntriesForLoopRound(
     // back at the handover, and the rows answer the values the round made. A frame that does not
     // hold counts (prl's ordinary frames) keeps the old exit-only rows.
     if ((loop.collectionCount == 0 || loop.delivers) && !frame->holdsCounts()) {
+        return;
+    }
+    // The rows a round applies are the loop position's and the body result's gate's; a loop with
+    // neither has its answer in the plan's record, so the round is over here.
+    if (!loop.roundRefRows) {
         return;
     }
     // The body result leaves its region through a GATE/PORT node, and no back end runs a row at

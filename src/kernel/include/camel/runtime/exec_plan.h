@@ -453,6 +453,12 @@ struct ExecLoop {
     /// The slot the rounds are counted in: the number of rounds done while the loop runs, -1 once
     /// its test has stopped it.
     gc_data_idx_t roundSlot = 0;
+    /// Whether a round of this loop has any reference row to apply: the rows at the loop node's
+    /// own position, or those at the body result's gate (`applyRefEntriesForLoopRound` applies
+    /// those two and nothing else). The plan build answers it where the rows are laid, so a round
+    /// of a loop with neither does not walk its range to find that out. A record no build filled
+    /// answers true: its rows are applied as they would be without the flag.
+    bool roundRefRows = true;
     /// How many ports the body declares: they begin at `bodyPortsOffset` and a round binds every
     /// one of them -- an EACH's element port, its index port when the body declares one, and one
     /// port per stream component of a space written as several sequences (`pullEveryComponent`).

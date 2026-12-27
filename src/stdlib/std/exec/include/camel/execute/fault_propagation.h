@@ -65,18 +65,13 @@ markNodeFaulted(camel::core::context::Frame &frame, camel::runtime::gc_node_ref_
     }
 }
 
-/// Whether `node` has no value because a node it depends on has no value. The edges that carry a
-/// fault are the data edges and the sync edges (principle 3.9); an order edge only orders nodes
-/// that both run, and a control input is a chain wait a GATE carries. A GATE emits no instruction
-/// in a bytecode engine, so its own bit is not set; its value is blocked when the value it forwards
-/// or a wait it carries is. A statement that reads such a GATE then sees the block through it.
-inline bool nodeBlockedByFault(
-    const camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
-    camel::runtime::gc_node_ref_t node) {
-    const auto *state = frame.faultState();
-    if (state == nullptr || state->empty()) {
-        return false;
-    }
+/// The walk `nodeBlockedByFault` makes once the frame has fault marks. A function of its own so
+/// that a caller's question, asked on every round or every instruction, is the inline test of the
+/// fault state and not this walk: a frame that never faulted has no marks and pays the load, not
+/// the call.
+inline bool nodeBlockedByFaultFrom(
+    const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t node,
+    const camel::core::error::FaultState *state) {
     if (state->marked(node)) {
         return true;
     }
@@ -93,11 +88,29 @@ inline bool nodeBlockedByFault(
         if (!gate && pred.kind == ExecutionPredecessor::Kind::Control) {
             continue;
         }
-        if (nodeBlockedByFault(frame, graph, pred.node)) {
+        if (nodeBlockedByFaultFrom(graph, pred.node, state)) {
             return true;
         }
     }
     return false;
+}
+
+/// Whether `node` has no value because a node it depends on has no value. The edges that carry a
+/// fault are the data edges and the sync edges (principle 3.9); an order edge only orders nodes
+/// that both run, and a control input is a chain wait a GATE carries. A GATE emits no instruction
+/// in a bytecode engine, so its own bit is not set; its value is blocked when the value it forwards
+/// or a wait it carries is. A statement that reads such a GATE then sees the block through it.
+///
+/// The fault state is null until the frame's first fault, so the question is answered here, at the
+/// caller, for every frame that never faulted; the walk is `nodeBlockedByFaultFrom`.
+inline bool nodeBlockedByFault(
+    const camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    camel::runtime::gc_node_ref_t node) {
+    const auto *state = frame.faultState();
+    if (state == nullptr || state->empty()) {
+        return false;
+    }
+    return nodeBlockedByFaultFrom(graph, node, state);
 }
 
 /// Marks `node` and answers true when the node must not run; false otherwise.
