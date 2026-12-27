@@ -1870,9 +1870,22 @@ size_t RuntimeGraphDraftSession::typeSpecializationCount(GraphId root) {
     if (!typeSpecializationCountsReady_) {
         // Earlier sessions (and earlier passes) leave their specializations in the program; the
         // bound is on what the program holds, so it is read from the program, not remembered.
+        //
+        // What the program holds is not the closure a commit walks: a closure is the graphs a
+        // rewrite reaches from the session's root and the ones the program carries beside it, and
+        // a type specialization the program keeps is held by being one (`Program::holders`: the
+        // graph of each type specialization) whether or not a call of this session reaches it.
+        // So the count is read from the program's kept graphs and from the graphs this session
+        // made, and from here on each one this session makes is added (`noteTypeSpecialization`).
         typeSpecializationCountsReady_ = true;
-        for (const auto *graph : collectCommitClosure()) {
-            if (isValid(graph->typeSpecializationRoot())) {
+        std::unordered_set<const GCGraph *> counted;
+        for (const GCGraph *graph : program_->keptGraphs()) {
+            if (counted.insert(graph).second && isValid(graph->typeSpecializationRoot())) {
+                ++typeSpecializationCounts_[graph->typeSpecializationRoot()];
+            }
+        }
+        for (const GCGraph *graph : madeGraphs_) {
+            if (counted.insert(graph).second && isValid(graph->typeSpecializationRoot())) {
                 ++typeSpecializationCounts_[graph->typeSpecializationRoot()];
             }
         }
