@@ -61,3 +61,9 @@ after = ["C-1216-959"]
 id = "C-1216-988"
 do = "816 遗留：hot/opt/rules 根壳静态区 warm 比冷少 40 字节（Rule[] 顶层列表：algebra 31/distribution 2/accuracy_laws 3/fusion_laws 1；槽类型/逐项打印一致，只差块内字节总数），未归因到字段；966 撤销拒绝后重现。归因并修或按名拒绝。"
 done = "归因到字段并修（或按名拒绝并写明）；冷热/--no-cache 逐字同；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-991"
+do = "标签与资源行（tag/resource）行内事实：标签目标/参数类型表索引/别名/类型参数/when、资源修饰/成员/导出/命名空间；读侧按事实登记模块 tag/resource 不解析；双向逐项比对检查，命中单位 tag/resource 不走 source/gct。"
+done = "37 单位冷建全部 tag/resource 行比对过（compared+unstated=行数，缺口有清单）；prelude/random 记 unstated；五程序热/关毫秒；guards/AST/traces；树净/枝尖/merge-tree；版本抬一。"
+after = ["C-1216-970"]
