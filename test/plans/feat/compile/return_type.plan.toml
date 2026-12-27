@@ -52,7 +52,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "nested_literals"
-desc = "A tuple, array or struct literal made of names inside another literal (`((h, k), (e, k >= 6))`, `[[a, b], [b, a]]`, a struct holding a tuple) is built from what the names stand for and has the type of its elements. The inner literal used to be embedded as a constant whose names were never filled: typed `(ref, ref)` and rejected against the declared return type, or, for arrays, refused with an unlocated element type mismatch."
+desc = "A tuple, array or struct literal made of names inside another literal (`((h, k), (e, k >= 6))`, `[[a, b], [b, a]]`, a struct holding a tuple) is built from what the names stand for and has the type of its elements. An inner literal embedded as a constant whose names were never filled is typed `(ref, ref)` and rejected against the declared return type, or with an unlocated mismatch."
 kind = "behavior"
 case = "../../../cases/compile/return_type/nested_literals.cml"
 args = ["${case}"]
@@ -84,12 +84,7 @@ args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "19 0\n"
-# 40 s: a compile-time case (a return nested 20 deep, which used to be lowered 2^20 times).
-# Measured 3.5 s in a gate run at -Jobs 8 and 5.4 s in a slower one; four times the slower
-# measurement is 21.6 s, so the old 20 s was at the margin, and 40 s is 7.4x the slow one.
 timeout_ms = 40000
-# Slow layer: over the 2 s the fast layer allows -- 3.68 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -103,16 +98,6 @@ expect_diagnostic_name = "SemanticDiag::CallingIncompleteFunction"
 expect_output_contains = ["Cannot call function 'f' with type '(n: int) => <null>' as its type is not fully constructed yet."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
-# A function that declares a value and whose body gives none. The body's value is what the graph
-# hands on: an empty body and a body that ends in a statement giving nothing both leave the graph
-# with an exit and no value return node, which is a graph a caller cannot take a value out of. It is
-# reported where it is written, once, for every back end -- std::fvm used to be the only reader that
-# said so (an internal error naming its own compile), and std::nvm and std::prl read the missing
-# value as 0. Neither is a program's repair, so the requirement moved to the front end
-# (SemanticDiag::BodyGivesNoValue, docs/diagnostics.md) and the body that breaks it names its line.
-# A println that gives nothing back makes a function declared => string the same error: the
-# declaration has to return, or change its type.
 
 [[tests]]
 name = "body_gives_no_value"
@@ -139,12 +124,6 @@ expect_output_contains = ["gives no value, and the function declares 'int'"]
 expect_output_not_contains = ["internal error", "Camel Invariant Violation", "requires a value return node"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
-# A `try` block's body is the graph whose exit turns a fault into the error value of what the body
-# hands on, so a body that gives nothing leaves that exit with no value to box: the block declares
-# `T!` and the graph has no node to read a `T` from. That is the same requirement a function that
-# declares a value and gives none breaks, refused where the block is built rather than left to a
-# back end to answer for.
 
 [[tests]]
 name = "try_body_gives_no_value"

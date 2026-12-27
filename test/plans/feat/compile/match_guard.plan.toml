@@ -2,13 +2,7 @@ id = "compile.match_guard"
 order = 345
 tier = "fast"
 tags = ["feat", "compile", "match", "when"]
-desc = "The guard of a `match` case (`case p when c => body`): the case is taken only when its pattern matches and its guard holds, the guard is read in the arm's scope and so sees the names the pattern binds, a guard that does not hold leaves the value to the cases written after it, and a guarded case counts for no exhaustiveness. Before this change the parser read `when` as the second word of the pattern and every case here was a syntax error."
-
-# Each case states what it pins. The guard is lowered into the cases written after it (the value
-# is dispatched again there), so the answers below are what the rule says for
-# the value the guard refuses, and `std::fvm` must agree with `std::nvm` on all of them: the
-# guard reaches the runtime as ordinary control flow, not as a new branch the backends would
-# each have to implement.
+desc = "The guard of a `match` case (`case p when c => body`): the case is taken only when its pattern matches and its guard holds, the guard is read in the arm's scope so it sees the names the pattern binds, a guard that does not hold leaves the value to the cases written after it, and a guarded case counts for no exhaustiveness."
 
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal"]
@@ -17,7 +11,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "match_guard.first_match_wins"
-desc = "A guard that holds takes its case; a guard that does not leaves the value to the next case, whose pattern may then match (`case 20 when n > 10` on 7, `case true when false` on true, `case null when false` on null, `case _ when n > 100` on 7). The guard reads the names its pattern binds (`case Shape::Rect { w, h } when h == 0.0`, `case Shape::Circle(r) when r > 100.0`, `case v when v > 10`). A case with `|` shares its guard across the alternatives, and `case 0 | 1 when n < 2` is entered on 1. Both backends run it."
+desc = "A guard that holds takes its case; a guard that does not leaves the value to the next case, whose pattern may then match. The guard reads the names its pattern binds (a struct's fields, a constructor's payload, a bound value); a case with `|` shares its guard across the alternatives, and `case 0 | 1 when n < 2` is entered on 1. Both back ends run it."
 kind = "behavior"
 case = "../../../cases/compile/match_guard/first_match_wins.cml"
 args = ["${case}", "${backend}"]
@@ -28,7 +22,7 @@ expect_stdout_exact = "12.0\n-1.0\n2.0\n-2.0\n0.0\nbig\nfive\ntiny\nsmall\n2\n3\
 
 [[tests]]
 name = "match_guard.matched_value_evaluated_once"
-desc = "The value a `match` dispatches is evaluated once, however many cases test it: `match speak(n)` is a call that prints, four cases look at the value, and `speak` is printed once per `match`, not once per case. The lowering binds the value to a name and every case compares against that name; a lowering that copied the value into each case would call it once per case, and a guard that fails would have run the effects again."
+desc = "The value a `match` dispatches is evaluated once, however many cases test it: `match speak(n)` is a call that prints, four cases look at the value, and `speak` is printed once per `match`, not once per case. The lowering binds the value to a name and every case compares against that name, so a failing guard does not run the effects again."
 kind = "behavior"
 case = "../../../cases/compile/match_guard/matched_value_evaluated_once.cml"
 args = ["${case}", "${backend}"]

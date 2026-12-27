@@ -1,6 +1,3 @@
-# A filtered loop over an array is compiled by the JIT: no loop of the graph pulls a stream, so the
-# graph is not left to the interpreter; the filter test itself must keep a refused round out of the
-# body.
 id = "compile.loop_filter_jit"
 order = 340
 tier = "fast"

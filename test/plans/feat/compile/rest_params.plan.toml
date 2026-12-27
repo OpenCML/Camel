@@ -113,7 +113,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "lambda_rest_parameter"
-desc = "A lambda's parameter list takes a rest parameter and the shape parses: `(...xs) => body`. What it stands for comes from the function type the lambda is in, and this position has none -- the value is bound by `let` with no declared type -- so the report is the one a lambda's unwritten parameter gets: the type is not written and nothing here expects a function type. That is 'this place cannot', not 'not done yet'."
+desc = "A lambda's parameter list takes a rest parameter and the shape parses: `(...xs) => body`. What it stands for comes from the function type the lambda is in, and this position has none -- the value is bound by `let` with no declared type -- so the report is the one a lambda's unwritten parameter gets: the type is not written and nothing here expects a function type."
 kind = "negative"
 case = "../../../cases/compile/rest_params/lambda_rest_untyped.cml"
 args = ["${case}"]
@@ -149,7 +149,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "lambda_rest_as_a_value"
-desc = "A lambda's rest parameter is a value in its body, not only a name for the parameters it stands for: the body's `xs` is the tuple of the parameters the position's function type gave the lambda, so a read of it resolves (it was `UnresolvedReference` before the binding). What comes next is the spread's own rule: `...xs` at a call spreads a compile-time tuple, and the tuple a lambda's rest parameter stands for is a runtime value, so the spread is refused and names what it wants. Pinned as it stands so the wall is not lost; the rule that spreads it is the author's."
+desc = "A lambda's rest parameter is a value in its body: the body's `xs` is the tuple of the parameters the position's function type gave the lambda, so a read of it resolves. The spread's own rule is separate: `...xs` at a call spreads a compile-time tuple, and the tuple a lambda's rest parameter stands for is a runtime value, so the spread is refused and names what it wants."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/lambda_rest_forward.cml"
 args = ["${case}", "std::fvm"]
@@ -160,7 +160,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "lambda_rest_empty_pack_forwarded"
-desc = "A lambda's rest pack with no member is a value in its body too: `let none: () => float = (...ys) => add3(1.0, 2.0, ...ys)` names a pack the position gave no member, spreads it after two fixed arguments, and reads 3.0 (the third parameter takes its default). It was `UnresolvedReference: 'ys'` while the same forwarding in a declaration (`func pad(...ys) = add3(1.0, ...ys)`, called as `pad(1.0)`) answered -- the lambda's tuple was built only when it had a member (`src/compile/gir/builder.cpp`), so one construct had two answers and only the lambda's was a refusal. The one-member pack is the same entry's second line and reads 6.0 (`add3(1.0, 5.0)`), because the empty one is the same tuple with nothing in it and not a case of its own; 3.0 and 6.0 are different numbers, so a spread that dropped a fixed argument shows as a wrong line."
+desc = "A lambda's rest pack with no member is a value in its body too: `let none: () => float = (...ys) => add3(1.0, 2.0, ...ys)` names a pack the position gave no member, spreads it after two fixed arguments, and reads 3.0. A one-member pack is the second line and reads 6.0 (`add3(1.0, 5.0)`); 3.0 and 6.0 differ, so a spread that dropped a fixed argument shows as a wrong line."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/lambda_rest_empty_pack_forwarded.cml"
 args = ["${case}", "${backend}"]
@@ -294,7 +294,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nested_function_reads_the_pack"
-desc = "A lambda written in an expanded body cannot name that body's rest parameter: the pack is bound to nodes of the caller's graph (`builder_rest.cpp`), and the lambda is a graph of its own. The program aborted the compiler -- `Camel Invariant Violation: header != nullptr`, `Live compile draft node cannot have a null header` at `src/compile/gir/graph_encode.cpp` -- because the name resolved to the expansion's tuple and the lambda's graph then held nodes of another graph. It is refused at the line and column of the use now, with the answer a lambda gets for any pack no scope holds; teaching it to receive the pack is the lambda's own `...xs` work. The guarantee stays: a link between two graphs is still an invariant violation, and this program no longer asks for one."
+desc = "A lambda written in an expanded body cannot name that body's rest parameter: the pack is bound to nodes of the caller's graph, and the lambda is a graph of its own. The program is refused at the line and column of the use, with the answer a lambda gets for any pack no scope holds, where resolving the name would link two graphs. A link between two graphs is still an invariant violation."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/nested_function_reads_the_pack.cml"
 args = ["${case}"]
@@ -305,7 +305,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "lambda_rest_read_as_a_value"
-desc = "A lambda's rest parameter read as a value, not spread: `(...xs) => xs.[0] + xs.[1]`. The read killed the process at run time -- `Camel Invariant Violation: !normInputs.empty`, `FILL node must have one source input` at `src/passes/sched/nodevm/nodevm.cpp` -- because the tuple the rest parameter stands for was built by linking its members as `With` inputs alone, and a FILL reads the shape it fills through its `Norm` input. Spreading never reached the scheduler (it is answered at build time), which is why the case written for spreading was green while reading the same pack was not. Two different callers, so the answer has to come from the arguments: 3.0 and 30.0."
+desc = "A lambda's rest parameter read as a value, not spread: `(...xs) => xs.[0] + xs.[1]`. The tuple the rest parameter stands for is built by linking its members as `With` inputs alone, and a FILL reads the shape it fills through its `Norm` input, so the read must find the members' inputs; spreading never reached the scheduler. Two different callers: 3.0 and 30.0."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/lambda_rest_read_as_a_value.cml"
 args = ["${case}", "std::nvm"]
@@ -316,7 +316,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "lambda_rest_at_a_typed_position"
-desc = "A lambda's rest parameter written where the position's function type is known: `let f: (a: float, b: float) => float = func (...xs) { xs.[1] - xs.[0] }`. The lambda stands in a written position rather than as a call argument, so the position's parameters are what the pack is the tuple of, one member per parameter. The answer is the arguments' difference (3.0), so it has to come from the arguments and not from the shape of the program."
+desc = "A lambda's rest parameter written where the position's function type is known: `let f: (a: float, b: float) => float = func (...xs) { xs.[1] - xs.[0] }`. The lambda stands in a written position rather than as a call argument, so the position's parameters are what the pack is the tuple of, one member per parameter. The answer is the arguments' difference (3.0)."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/lambda_rest_at_a_typed_position.cml"
 args = ["${case}", "std::nvm"]
@@ -327,7 +327,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "with_pack_read_in_a_lambda"
-desc = "A lambda's `with` pack read as a value inside its own body: `<w, ...rest> () => rest.[0]` in a position typed `<...WithOf<F>> (...ParamsOf<F>) => (float, float)`. The pack takes the `with` members the position's first-named member leaves over, and reading it is what `stdlib/vjp.cml#has_aux` asks of the pack -- `w` is the weight and `rest` is what it has to hand on. The reading is the second `with` argument and not the first, so a pack wired to the wrong member answers 2.0: `rest.[0]` is 3.0 for `twice<2.0, 3.0>()`."
+desc = "A lambda's `with` pack read as a value inside its own body: `<w, ...rest> () => rest.[0]` in a position typed `<...WithOf<F>> (...ParamsOf<F>) => (float, float)`. The pack takes the `with` members the position's first-named member leaves over; `rest.[0]` is 3.0 for `twice<2.0, 3.0>()`, so a pack wired to the wrong `with` argument answers 2.0."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/with_pack_read_in_a_lambda.cml"
 args = ["${case}", "std::nvm"]
@@ -338,7 +338,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nested_function_reads_the_with_pack"
-desc = "A function written inside a lambda's body cannot name that body's `with` pack: the pack is a tuple of the lambda's own graph and the nested function is a graph of its own, so the name is refused where it is used, with the answer a lambda gets for any pack no scope holds -- the same answer `nested_function_reads_the_pack` records for an expanded body's rest parameter. `has_aux`'s composition would separate the weight from the remaining `with` values, and this is the writing that separation cannot use."
+desc = "A function written inside a lambda's body cannot name that body's `with` pack: the pack is a tuple of the lambda's own graph and the nested function is a graph of its own, so the name is refused where it is used, with the answer a lambda gets for any pack no scope holds. `has_aux`'s composition cannot use this writing to separate the weight from the remaining `with` values."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/nested_function_reads_the_with_pack.cml"
 args = ["${case}"]
@@ -348,7 +348,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "with_pack_lambda_is_a_value"
-desc = "Positive: a `with` pack that the substitution settles is the members it settled to -- one member is one `with` parameter and a call passes one angle-bracket value, no member is no `with` parameter at all. Written against the refusal of 2026-11-20, `'<__pack_0_0: float>  => float' cannot be called with argument types: <> (float)`, which came from the rest slot being put back beside the member the instantiation had already written."
+desc = "A `with` pack that the substitution settles is the members it settled to -- one member is one `with` parameter and a call passes one angle-bracket value, no member is no `with` parameter at all; a rest slot put back beside the member the instantiation wrote would ask for an empty angle list the member's type refuses."
 kind = "behavior"
 case = "../../../cases/compile/rest_params/with_pack_lambda_is_a_value.cml"
 args = ["${case}"]
