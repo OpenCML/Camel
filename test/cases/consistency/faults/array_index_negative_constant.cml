@@ -1,0 +1,12 @@
+/**
+ * A negative index of an array whose length is in its type: a negative position is a fault, not a
+ * count from the end, so the program compiles and faults at the bracket on every back end. The
+ * compile-time error is for a position past the extent, not for a negative one.
+ */
+
+func main() sync {
+    println('before')
+    let xs = [1, 2, 3]
+    println(xs[-1])
+    println('not reached')
+}

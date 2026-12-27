@@ -362,8 +362,11 @@ std::optional<Type *> takeInfer(const InferContext &ctx) {
     const std::optional<int64_t> extent = input.shape ? (*input.shape)[0] : std::nullopt;
     if (const auto constant = ctx.constInts(1)) {
         if (extent.has_value()) {
+            // A negative index is the kernel's fault (`IndexOutOfRange`), not an error here: the
+            // reference gives the compile-time error to a position past the extent and keeps a
+            // negative index a fault whether or not the extent is known (expressions 7.1).
             for (const int64_t index : *constant) {
-                if (index < 0 || index >= *extent) {
+                if (index >= *extent) {
                     throw ShapeError(
                         std::format(
                             "index {} is out of range for the first dimension of extent {}",
