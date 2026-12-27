@@ -4090,7 +4090,7 @@ dc9fadad2f8e1f74 ok test/cases/mm/gc/function_value_calls.cml
 a1228876dfa12f84 ok test/cases/mm/gc/gc_block_adopted.cml
 606d1c12cb021244 ok test/cases/mm/gc/gc_block_churn.cml
 afe65c3b10b5b4da ok test/cases/mm/gc/gc_block_pacing.cml
-b5318a05eea5833d ok test/cases/mm/gc/gc_block_views.cml
+9f93c590fb832674 ok test/cases/mm/gc/gc_block_views.cml
 2d35901d1c3ad5cb ok test/cases/mm/gc/gc_born_old.cml
 7290ffaff33c12b8 ok test/cases/mm/gc/gc_collection_trees.cml
 1e4a9fb9f45ce2c1 ok test/cases/mm/gc/gc_collections.cml
@@ -4108,7 +4108,7 @@ bcfefebdcfccd374 ok test/cases/mm/gc/gc_macro_constants.cml
 2c337a38ba32f51b ok test/cases/mm/gc/gc_prl_blocked_worker.cml
 1601864c74f2c1ed ok test/cases/mm/gc/gc_prl_scheduler.cml
 64e94fe20e2cde52 ok test/cases/mm/gc/gc_soak.cml
-f7f683020befff93 ok test/cases/mm/gc/gc_training_peak.cml
+4a2a69bfc475c8cf ok test/cases/mm/gc/gc_training_peak.cml
 4888857fb4b5577d ok test/cases/mm/gc/gc_view_frame_store.cml
 8eff9c827e1e2077 ok test/cases/mm/gc/graph_space_grad.cml
 6cffe13fc7ae177c ok test/cases/mm/gc/graph_space_vjp.cml

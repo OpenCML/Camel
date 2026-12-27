@@ -29,8 +29,8 @@ takes its block over after allocation registers it then (`noteBlockHeld`; the ad
 that growing that block past the floor asks for a major, and that without the registration the
 sweep never sees the block). The training case is the shape of the memory-pacing measurement
 (integer labels cast inside the differentiated function, softmax cross entropy, grad, sgd): the
-batch and the model stay alive and the peak stays at the live set and one step's churn, at twice
-the steps too.
+batch and the model stay alive, each step's logits, gradient and updated model are garbage, and
+the peak stays at the live set plus the block-budget window, at twice the steps too.
 
 Every number below is read from the program (`std::mem::blocks()`) or the allocator's statistics
 line (std::profile gc_stats=1). Nothing depends on time; the collections are counted, and the
@@ -46,7 +46,7 @@ and those bounds are gone with it.
 
 [[tests]]
 name = "gc_pacing.live_fvm"
-desc = "40 MB live, 200 temporaries of 0.8 MB: the high-water mark stays within a small fraction of the live set however many temporaries the loop allocates, a collection brings the live block bytes back down, and the block of the live array never enters the large-object space (no collection is asked for by the large-object budget). Pipeline: std::fvm."
+desc = "64 MiB live (5,000,000 integers in a block whose capacity is 8,388,608), 200 temporaries of 100,000 integers (each in a 1 MiB block): the high-water mark stays within a small fraction of the live set however many temporaries the loop allocates, a collection brings the live block bytes back down, and the block of the live array never enters the large-object space (no collection is asked for by the large-object budget). Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_fvm}"]
@@ -61,7 +61,10 @@ assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [base, peak, low, released, total] = m.slice(1).map(Number)
 assert(base > 0, `base ${base}: the live array allocates a block`)
 assert(total === 20000000, `total ${total}, expected 20000000 (200 temporaries of 100000)`)
-assert(peak - base <= base / 8, `peak ${peak} is ${peak - base} above base: the high-water mark grew with the live set`)
+// The window is eight 1 MiB temporary blocks (8,388,768 bytes with the 160 bytes of small blocks
+// counted beside them), the live block is 64 MiB: the window is an eighth of the live block bytes,
+// and the 160 bytes are not part of it.
+assert(peak - base <= base / 8 + 1024, `peak ${peak} is ${peak - base} above base: the high-water mark grew with the live set`)
 assert(low <= peak, `low ${low} above peak ${peak}: a collection did not bring the live block bytes down`)
 assert(released >= 190, `${released} blocks released, expected all but the window (at least 190)`)
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -77,11 +80,12 @@ assert(field('by_large_budget') === 0, `the large-object budget asked for a coll
 // collection, so a count that fills a young generation's windows cannot be read any more.
 }
 """
-timeout_ms = 120000
+# 300,000 ms: 66.8 s of CPU at 8 jobs (the 200 temporaries are 20,000,000 elements).
+timeout_ms = 300000
 
 [[tests]]
 name = "gc_pacing.live_steps"
-desc = "The same live set with 600 temporaries instead of 200: the peak does not move (4.8 MB above the live set), the collections and released blocks triple. Pipeline: std::fvm."
+desc = "The same live set with 600 temporaries instead of 200: the peak does not move (the same window of eight 1 MiB temporary blocks above the live set), the collections and released blocks triple. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=100000", "${run_fvm}"]
@@ -96,7 +100,9 @@ assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [base, peak, low, released, total] = m.slice(1).map(Number)
 assert(base > 0, `base ${base}: the live array allocates a block`)
 assert(total === 60000000, `total ${total}, expected 60000000 (600 temporaries of 100000)`)
-assert(peak - base <= base / 8, `peak ${peak} is ${peak - base} above base: the peak must not grow with the work done`)
+// The same window as gc_pacing.live_fvm: eight 1 MiB temporary blocks, 8,388,768 bytes with the
+// small blocks counted beside them, against a 64 MiB live block.
+assert(peak - base <= base / 8 + 1024, `peak ${peak} is ${peak - base} above base: the peak must not grow with the work done`)
 assert(low <= peak, `low ${low} above peak ${peak}: a collection did not bring the live block bytes down`)
 assert(released >= 590, `${released} blocks released, expected all but the window (at least 590)`)
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -110,7 +116,8 @@ const field = (name) => {
 // the window: one space has one collection kind, so no count falls "per window" any more.
 }
 """
-timeout_ms = 120000
+# 600,000 ms: 171.1 s of CPU at 8 jobs (600 temporaries, 60,000,000 elements).
+timeout_ms = 600000
 
 [[tests]]
 name = "gc_pacing.live_nvm"
@@ -128,12 +135,13 @@ const m = /gc_block_pacing base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0
 assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [base, peak, low, released, total] = m.slice(1).map(Number)
 assert(base > 0 && total === 20000000, `base ${base}, total ${total}: the live array allocates a block, and the temporaries count 20000000`)
-assert(peak - base <= base / 8, `peak ${peak} is ${peak - base} above base: the peak must not grow with the work done`)
+assert(peak - base <= base / 8 + 1024, `peak ${peak} is ${peak - base} above base: the peak must not grow with the work done`)
 assert(low <= peak, `low ${low} above peak ${peak}: a collection did not bring the live block bytes down`)
 assert(released >= 190, `${released} blocks released, expected all but the window (at least 190)`)
 }
 """
-timeout_ms = 120000
+# 300,000 ms: 102.8 s of CPU at 8 jobs.
+timeout_ms = 300000
 
 # ---------------------------------------------------------------------------------------------
 # Churn with nothing kept: the peak does not grow with the number of steps.
@@ -177,7 +185,8 @@ const field = (name) => {
 // with the window: one space has one collection kind, so no count falls "per window" any more.
 }
 """
-timeout_ms = 120000
+# 1,200,000 ms: 457.0 s of CPU at 8 jobs (180,000,000 elements built through the interpreter).
+timeout_ms = 1200000
 
 [[tests]]
 name = "gc_pacing.churn_nvm"
@@ -195,12 +204,13 @@ const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9
 assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [base, peak, low, dropped, released, total] = m.slice(1).map(Number)
 assert(base === 0 && total === 180000000, `base ${base}, total ${total}, expected 0 and 180000000`)
-assert(peak >= 7000000 && peak <= 8000000, `peak ${peak}, expected the 7.2 MB the case documents: the 3.6 MB window and one 2.4 MB block`)
+assert(peak >= 8000000 && peak <= 9000000, `peak ${peak}, expected two 4 MiB temporary blocks (8,388,608) and the small block the collected states grow (57,344): 8,445,952`)
 assert(dropped >= 250, `${dropped} samples saw the live bytes fall, expected most of them`)
 assert(released >= 590, `${released} blocks released, expected all but the window`)
 }
 """
-timeout_ms = 120000
+# 1,200,000 ms: 700.3 s of CPU at 8 jobs.
+timeout_ms = 1200000
 
 [[tests]]
 name = "gc_pacing.churn_prl"
@@ -212,26 +222,10 @@ name = "gc_pacing.churn_prl"
 #
 # Paced, the byte high-water mark this arm used to bound is a schedule and not the pacing: how much
 # is allocated between asking for a collection at a safepoint and a thread reaching the next one is
-# what the machine decided. Measured on the Linux host (32 threads, 1-minute load
-#  110-127) with eight copies of this case at once, which is the condition named:
-#
-#   paced:        peak 7200000 B, minor 300   (six of the eight copies)
-#                 peak 9600000 B, minor 299   (one: one asked-for collection had not run yet)
-#                 peak 12000000 B, minor 298  (one: two had not)
-#   unpaced:      peak 7200000 B, minor 300 = requested, released 597, moved 624, low 2400000
-#                 -- the same line in all eleven readings (three alone and the eight above), and
-#                 the same numbers std::fvm reads for the same case
-#
-# Every other figure was the same paced too (base 0, low 2400000, total 180000000, major 0,
-# promoted 6). So the arm runs unpaced and asserts the program's own allocation pattern, plus the
-# counts the rule asks for ("assert the collection count and the released amount"):
-# every collection the program asked for was served (minor = requested), no major collection ran,
-# 597 blocks were released and the peak is one window plus one block -- the serial arm's numbers,
-# which is what this arm's description claims. `parallel = false` stays for the layer's throughput,
-# not because the numbers need the host to itself: the readings above are from seven copies of it
-# running beside it.
+# what the machine decided. Unpaced, the arm reads the program's own allocation pattern: the same
+# numbers std::fvm reads for this case. `parallel = false` stays for the layer's throughput.
 parallel = false
-desc = "The churn case under the parallel scheduler, with the gate's pacing off (`std::prl gc_stress=true`) so that what is measured is the program's allocation pattern and not how soon a thread reached a safepoint: the same high-water mark, released blocks and collection count as std::fvm (7.2 MB, 597 blocks, 300 collections, every asked-for collection served), without the exact-count flakiness the old plan had (bounds for the program's numbers, equality only between the two counters)."
+desc = "The churn case under the parallel scheduler, with the gate's pacing off (`std::prl gc_stress=true`) so that what is measured is the program's allocation pattern and not how soon a thread reached a safepoint: the same high-water mark, released blocks and collection count as std::fvm (two 4 MiB temporary blocks plus the small block the collected states grow, 598 blocks released, every asked-for collection served), without the exact-count flakiness the old plan had (bounds for the program's numbers, equality only between the two counters)."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "std::prl", "gc_stress=true"]
@@ -245,8 +239,8 @@ const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9
 assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [base, peak, low, dropped, released, total] = m.slice(1).map(Number)
 assert(base === 0 && total === 180000000, `base ${base}, total ${total}, expected 0 and 180000000`)
-assert(peak >= 4800000 && peak <= 8000000, `peak ${peak}, expected a window plus one block (4.8 to 8.0 MB): unpaced, this is the program's own pattern, and std::fvm reads 7200000 for it`)
-assert(low >= 2400000 && low <= 4800000, `low ${low}, expected one block (2.4 MB) and at most a block more`)
+assert(peak >= 8000000 && peak <= 9000000, `peak ${peak}, expected two 4 MiB temporary blocks (8,388,608) and the small block the collected states grow (57,344): unpaced, this is the program's own pattern, and std::fvm reads 8445952 for it`)
+assert(low >= 2400000 && low <= 4800000, `low ${low}, expected one temporary block's capacity (4,194,304) and at most a block more`)
 assert(dropped >= 250, `${dropped} samples saw the live bytes fall, expected most of them`)
 assert(released >= 590, `${released} blocks released, expected all but the window`)
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -256,19 +250,17 @@ const field = (name) => {
   assert(f !== null, `no ${name} in: ${line[0]}`)
   return Number(f[1])
 }
-// "No major collection ran" was the young generation's claim: this program keeps nothing, so the
-// promoted-block budget that asks for a major was never reached while minors did the work. One
-// space has one collection kind, so there is no separate budget whose absence a major could show.
 const major = field('major')
 const requested = field('requested')
-assert(major === requested, `${major} of the ${requested} collections this run asked for ran: unpaced, every one is served (a paced run of this case ran 300 of 300 too, but two copies of eight read 299 and 298)`)
+assert(major === requested, `${major} of the ${requested} collections this run asked for ran: unpaced, every one is served`)
 }
 """
-timeout_ms = 120000
+# 1,200,000 ms: 923.2 s of CPU, serial (takes every slot and runs alone).
+timeout_ms = 1200000
 
 [[tests]]
 name = "gc_pacing.churn_mark_sweep"
-desc = "The block budget arm: a churning program keeps nothing, so what holds the peak is one 2.4 MB temporary block plus the 4 MB block-budget floor; the block-budget floor asks for the major collections instead of the free list, and the peak is 7.2 MB for the same 180 MB of garbage (`--gc growth_percent=100,large_budget_mb=4`). Pipeline: std::fvm."
+desc = "The block budget arm: a churning program keeps nothing, so what holds the peak is the 4 MB block-budget floor: two 4 MiB temporary blocks and the small block the collected states grow are live at the peak (8,445,952 bytes) over the same 180 MB of garbage; at growth 100% the block budget asks for most of the major collections (256 of 342 -- the elder space's own exhaustion asks for the other 86, the interpreter's small allocations filling a 32 MB segment every two and a third steps) (`--gc growth_percent=100,large_budget_mb=4`). Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["--gc", "growth_percent=100,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
@@ -293,15 +285,20 @@ const field = (name) => {
 }
 const major = field('major')
 assert(major > 0, `no major collection under mark-sweep: ${line[0]}`)
-assert(major === field('by_elder_block_budget'), `every collection is asked for by the promoted-block budget: ${line[0]}`)
-assert(field('by_elder_exhausted') === 0, `the elder-space budget asked for a collection: ${line[0]}`)
+const byBlock = field('by_elder_block_budget')
+const byElder = field('by_elder_exhausted')
+assert(byBlock > 0, `the promoted-block budget never asked for a collection: ${line[0]}`)
+assert(byBlock > byElder, `${byBlock} of ${major} collections came from the promoted-block budget against ${byElder} from the elder space: at growth 100% the block budget is the floor and asks for most of them: ${line[0]}`)
+assert(field('by_large_budget') === 0 && field('by_other') === 0, `a collection came from outside the two budgets: ${line[0]}`)
+assert(byBlock + byElder === major, `the two budgets' counts (${byBlock} + ${byElder}) are ${byBlock + byElder} of ${major} collections: ${line[0]}`)
 }
 """
-timeout_ms = 120000
+# 1,200,000 ms: 453.2 s of CPU at 8 jobs.
+timeout_ms = 1200000
 
 [[tests]]
 name = "gc_pacing.views_once"
-desc = "One 3 MB block reached through an array and its reshape view, both promoted: the block counts once, so the base the sweep measures holds one 3 MB block and the temporaries that happen to be live, and every collection the run asks for comes from the promoted-block budget. Counting the block per view would double it. Pipeline: std::fvm."
+desc = "One 3 MB block reached through an array and its reshape view, both promoted, with a loop that allocates no block: the block counts once, stays below the 4 MB block-budget floor, and no collection is asked for. Counting the block per view would double it to 6 MB and ask for one. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_views.cml"
 args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=40", "--arg", "temp=100000", "${run_fvm}"]
@@ -315,6 +312,7 @@ assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [peak, total, keepA, keepB] = m.slice(1).map(Number)
 assert(total === 4000000, `total ${total}, expected 4000000 (40 x 100000)`)
 assert(keepA === 750000 && keepB === 750000, `kept ${keepA} and ${keepB}, expected both views of the same 750000-element array`)
+assert(peak >= 3000000 && peak < 4194304, `peak ${peak}: the one 3 MB block the run holds must sit between its own 3000000 bytes and the 4 MB floor`)
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
 assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
 const field = (name) => {
@@ -322,28 +320,27 @@ const field = (name) => {
   assert(f !== null, `no ${name} in: ${line[0]}`)
   return Number(f[1])
 }
-assert(field('major') >= 1, `no collection ran over the loop: ${line[0]}`)
-assert(field('by_elder_block_budget') === field('major'), `the collections were not all asked for by the promoted-block budget: ${line[0]}`)
-assert(field('elder_block_live_mb') >= 3.0, `the sweep measured less than the kept block alone: ${line[0]}`)
+assert(field('major') === 0, `a collection ran: the block counted once is below the 4 MB floor, and only a per-view count would pass it: ${line[0]}`)
+assert(field('by_elder_block_budget') === 0, `the block budget asked for a collection: ${line[0]}`)
 }
 """
 timeout_ms = 120000
 
 [[tests]]
 name = "gc_pacing.adopted_block"
-desc = "An array that takes its block over after allocation (`noteBlockHeld`) then grows it to 8 MB: the takeover registers the block, the sweep counts 4.7 MB of elder block bytes, and one major collection is asked for. Without the takeover registration the block is never counted and the collection count is zero. Pipeline: std::fvm."
+desc = "An array that takes its block over after allocation (`noteBlockHeld`) then grows it to 8 MB: the takeover registers the block, its payload passes the 4 MB block-budget floor (600000 integers is 4.8 MB of payload), and one major collection is asked for. Without the takeover registration the block is never counted and the collection count is zero. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_adopted.cml"
-args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "pause=20", "--arg", "rounds=3000", "--arg", "grow=450000", "${run_fvm}"]
+args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "pause=20", "--arg", "rounds=3000", "--arg", "grow=600000", "${run_fvm}"]
 expect_exit = 0
-expect_stdout_contains = ["gc_block_adopted len=450000"]
+expect_stdout_contains = ["gc_block_adopted len=600000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_adopted len=([0-9]+) total=([0-9]+) bytes=([0-9]+)/.exec(input.normalized.stdout)
 assert(m !== null, `no result line: ${input.normalized.stdout}`)
 const [len, total, bytes] = m.slice(1).map(Number)
-assert(len === 450000, `length ${len}, expected 450000`)
+assert(len === 600000, `length ${len}, expected 600000`)
 assert(total === 120000, `total ${total}, expected 120000 (20 x 3000 x 2 elements over 3000 rounds)`)
 assert(bytes >= 4194304, `the array's block is only ${bytes} bytes, expected it to grow past the 4 MB floor`)
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -365,13 +362,13 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc_pacing.training_400"
-desc = "400 training steps (batch 1024, model 512 x 4): the peak stays within a small multiple of the 2.1 MB live set, 2685 blocks are released, and the loss falls to 0.0035. Pipeline: std::fvm."
+desc = "400 training steps (batch 1024, model 512 x 4): the peak stays within a small multiple of the 2.1 MB live set, the blocks each step allocates are released as the loop goes, and the loss falls to 0.0035. Pipeline: std::fvm."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_training_peak.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=400", "--arg", "batch=1024", "--arg", "width=512", "${run_fvm}"]
 
 expect_exit = 0
-expect_stdout_contains = ["gc_training_peak base=2117768"]
+expect_stdout_contains = ["gc_training_peak base=2117632"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -404,7 +401,7 @@ case = "../../../cases/mm/gc/gc_training_peak.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=800", "--arg", "batch=1024", "--arg", "width=512", "${run_nvm}"]
 
 expect_exit = 0
-expect_stdout_contains = ["gc_training_peak base=2117768"]
+expect_stdout_contains = ["gc_training_peak base=2117632"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -434,7 +431,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc_pacing.versions_bounded_1e3"
-desc = "A thousand rounds that each build and drop a program: the largest live set any collection found is the pipeline's own (a few programs, tens of versions), and nothing is live at exit."
+desc = "A thousand rounds that each build and drop a program: the largest live set any collection found is the pipeline's own (eleven programs -- the pipeline's and the closure programs its versions hold -- and at most 44 versions), and the exit collection leaves only those."
 kind = "behavior"
 case = "../../../cases/mm/gc/versions_do_not_pile_up.cml"
 args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "--arg", "rounds=1000", "${run_fvm}"]
@@ -456,16 +453,16 @@ const field = (name) => {
   return Number(f[1])
 }
 assert(field('graph_collections') >= 1, `the graph space never collected: ${line[0]}`)
-assert(field('graph_programs_max') <= 8, `${field('graph_programs_max')} programs were live after a collection, expected the pipeline's own few: ${line[0]}`)
+assert(field('graph_programs_max') <= 16, `${field('graph_programs_max')} programs were live after a collection, expected the pipeline's own (eleven: its programs and the closure programs the graph versions it holds carry): ${line[0]}`)
 assert(field('graph_versions_max') <= 80, `${field('graph_versions_max')} versions were live after a collection, expected the pipeline's own: ${line[0]}`)
-assert(field('graph_programs_final') <= 8 && field('graph_versions_final') <= 80, `the exit collection left ${field('graph_programs_final')} programs and ${field('graph_versions_final')} versions: a round's programs are unreachable, so what stays is the pipeline's own few: ${line[0]}`)
+assert(field('graph_programs_final') <= 16 && field('graph_versions_final') <= 80, `the exit collection left ${field('graph_programs_final')} programs and ${field('graph_versions_final')} versions: a round's programs are unreachable, so what stays is the pipeline's own few: ${line[0]}`)
 }
 """
 timeout_ms = 120000
 
 [[tests]]
 name = "gc_pacing.versions_bounded_1e4"
-desc = "Ten times the rounds, the same bound: the live set is the pipeline's own whatever the number of rounds, which is the claim the paper's version-liveness row makes."
+desc = "Ten times the rounds, the same bound: the live set is the pipeline's own whatever the number of rounds (eleven programs, at most 44 versions), which is the claim the paper's version-liveness row makes."
 kind = "behavior"
 case = "../../../cases/mm/gc/versions_do_not_pile_up.cml"
 args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "--arg", "rounds=10000", "${run_fvm}"]
@@ -487,9 +484,9 @@ const field = (name) => {
   return Number(f[1])
 }
 assert(field('graph_collections') >= 10, `only ${field('graph_collections')} collections in ten times the rounds: the space was not collected as it grew: ${line[0]}`)
-assert(field('graph_programs_max') <= 8, `${field('graph_programs_max')} programs were live after a collection, expected the pipeline's own few (ten times the rounds must not raise it): ${line[0]}`)
+assert(field('graph_programs_max') <= 16, `${field('graph_programs_max')} programs were live after a collection, expected the pipeline's own (eleven: its programs and the closure programs the graph versions it holds carry; ten times the rounds must not raise it): ${line[0]}`)
 assert(field('graph_versions_max') <= 80, `${field('graph_versions_max')} versions were live after a collection, expected the pipeline's own (ten times the rounds must not raise it): ${line[0]}`)
-assert(field('graph_programs_final') <= 8 && field('graph_versions_final') <= 80, `the exit collection left ${field('graph_programs_final')} programs and ${field('graph_versions_final')} versions: a round's programs are unreachable, so what stays is the pipeline's own few: ${line[0]}`)
+assert(field('graph_programs_final') <= 16 && field('graph_versions_final') <= 80, `the exit collection left ${field('graph_programs_final')} programs and ${field('graph_versions_final')} versions: a round's programs are unreachable, so what stays is the pipeline's own few: ${line[0]}`)
 }
 """
 timeout_ms = 180000
@@ -528,7 +525,8 @@ assert(peak < total / 4, `peak ${peak} of ${total} bytes allocated: the high-wat
 assert(base === 0, `base ${base}: a churning program keeps nothing`)
 }
 """
-timeout_ms = 180000
+# 1,200,000 ms: 449.7 s of CPU at 8 jobs.
+timeout_ms = 1200000
 
 # ---------------------------------------------------------------------------------------------
 # The heap limit under the count collector: a large object is handed back one block at a time when
