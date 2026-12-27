@@ -38,8 +38,8 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nested_cube x=2.0 d1=12.0 d2=12.0"]
 known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_square`: the nest of the library's `grad` over a one-argument float function builds, both layers lift and both cuts are made; transposing the outer backward half meets the member read of the call's answer `(value, lin)` of type `((float, float), (float, float) => ((float,), (float)))`, whose second member is the pullback function `lin`, and `memberJoinOf`/`aggregateCotangentTypeOf` answer `no-tangent-space-for-the-parameter` for the whole aggregate (`TRANSPOSE function=split_of_jvp_of___g_816____first_with_as_param_backward skip=component node=10 type=((float, float), (float, float) => ((float,), (float))) why=no-tangent-space-for-the-parameter`). The aggregate is the call's answer read by its members, not a branch, and what is missing is the closure rule (skeleton 6.1; library section 5 items 2 and 4): the capture tangents of the closure member have not crossed the cut yet (闂寘鎴愬憳鐨勬崟鑾峰垏鍚戣繕娌¤法杩囧垏鍙? -- the answer that crosses carries for `lin` the tuple of its captures' tangents, not a function. The mark is on the numbers"
+known_fail_owner = "the split cut's reading of a member call's captures (`src/stdlib/transforms/split.cpp#memberCallCaptureValues`)"
+known_fail_reason = "the outer `grad`'s cut refuses to build the lifted `jvp` half -- `transforms: split does not build this function`, construct `a call through a function member of a lifted answer` -- because a capture the member's code closes over is one the lifted body computed, so the answer call does not carry it (`the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it`; the reading names `jvp_of___g_813____first_with_as_param`, cause `forward`). The capture has to cross the cut as the lift built it, the closure rule of nested-transforms 2.5."
 known_fail_ends_when = { passes = "nested.nest_cube" }
 timeout_ms = 30000
 
@@ -53,12 +53,9 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nest_named x=2.0 d1=12.0 d2=12.0"]
-# A wall, not a wish: this case wants the number. The inner `grad(cube)` runs to the end (under
-# `--trace transforms` its `first_with_as_param`, `jvp`, `split` and `transpose` all leave a reading)
-# and the OUTER `jvp` refuses with no cause and no place -- not one `REINTERP` line for it. Written up
 known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "the outer `jvp`'s lift refuses a call whose callee's code is not readable, and the callee here is what `split` handed out: `transforms: jvp has no forward transform for this function`, raised by the one refusal text (`modules/transforms/refusal_text.cpp`) with `stop.origin == kInvalidOriginId` (no cause, no place). The nest stops here, one wall before `compositions.jvp_vjp_f`, whose composition does get past the lift"
+known_fail_owner = "the jvp lift's rule for a call that hands a tangent to a `with` parameter (`src/stdlib/transforms/jvp.cpp#JvpLift::refuseMovingWith`)"
+known_fail_reason = "the outer `jvp` refuses the call of `dcube` -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter` (the reading names `dcube`, cause `callee`). `dcube`'s code is known at the call, so nested-transforms 2.2 has the transform recurse into it, and the call hands the moved value to its `with` parameter."
 known_fail_ends_when = { passes = "nested.nest_named" }
 timeout_ms = 30000
 
@@ -73,8 +70,8 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nest_lambda x=2.0 d2=12.0"]
 known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "the outer `jvp` refuses the call that hands the weight to the inner `grad`: `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter (a function value takes the value as its `with` parameter #0, and a `with` value takes no direction, so the derivative through it would be lost; make the value an ordinary argument of a function value)`, at `test/cases/trans/nested/nest_lambda.cml` line 14, `READING_REFUSAL {\"transform\":\"jvp\",\"function\":\"__g_812____first_with_as_param\",\"cause\":\"callee\"}`"
+known_fail_owner = "the jvp lift's rule for a call that hands a tangent to a `with` parameter (`src/stdlib/transforms/jvp.cpp#JvpLift::refuseMovingWith`)"
+known_fail_reason = "the outer `jvp` refuses the call that hands the weight to the inner `grad` -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter` (the reading names `__g_809____first_with_as_param`, cause `callee`, at `nest_lambda.cml` line 14). The inner transform is a call through a function value whose code is known, so nested-transforms 2.2 has the transform recurse into it, and the weight reaches it as a `with` value."
 known_fail_msg = "cannot differentiate through a call that hands a value with a tangent to a `with` parameter"
 known_fail_ends_when = { passes = "nested.nest_lambda" }
 timeout_ms = 30000
@@ -90,8 +87,8 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["hessian g=[21.0,12.0] row0=[12.0,6.0] row1=[6.0,4.0]"]
 known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_named`: every row of the matrix is a nest, so every row needs the outer `jvp`'s lift to reach a callee `split` handed out, and it refuses (`transforms: jvp has no forward transform for this function`, `modules/transforms/jvp_operator.cpp:188`)"
+known_fail_owner = "the jvp lift's rule for a call that hands a tangent to a `with` parameter (`src/stdlib/transforms/jvp.cpp#JvpLift::refuseMovingWith`)"
+known_fail_reason = "the outer `jvp` refuses the call of `df0__first_with_as_param` -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter` (a function value takes the value as its `with` parameter #0; the reading names `df0__first_with_as_param`, cause `callee`). Each row's inner gradient is a call through a function value whose code is known, so nested-transforms 2.2 has the transform recurse into it, and the weight reaches it as a `with` value."
 known_fail_ends_when = { passes = "nested.hessian" }
 known_fail_note = "criterion ③ of the author's four readings. Not one of the four elements is produced today, so the matrix is not partly right: the first row dies before any number is printed. The expectation stays at the values worked out by hand (g = [21, 12], H = [[12, 6], [6, 4]] at (2, 3)) rather than moving to a reading: a number moved to match a refused composition would let the case pass on nothing."
 timeout_ms = 30000
@@ -107,8 +104,8 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["confusion x=1.0 d=1.0"]
 known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_named`: the inner transform sits in the body of the function the outer one differentiates, so the outer `jvp`'s lift has to reach a callee `split` handed out, and it refuses (`transforms: jvp has no forward transform for this function`, `modules/transforms/jvp_operator.cpp:188`)"
+known_fail_owner = "the jvp lift's signature for a function whose result has no tangent space (`src/stdlib/transforms/jvp.cpp#JvpLift::liftGraph`)"
+known_fail_reason = "the outer `jvp` refuses to lift `__g_809__` -- `transforms: jvp cannot differentiate through a function whose result has no tangent space` (`__g_809__` answers a value with no tangent space, so it has no forward transform of its own; the reading names `__g_809__`, cause `signature`): `liftSignature` builds no lift for that result type. nested-transforms 2.2 has the transform recurse into the code a function value carries, and the forward lift can carry that only for an answer that has a tangent space."
 known_fail_ends_when = { passes = "nested.confusion" }
 known_fail_note = "criterion ④. The expected answer is 1 and a confused implementation answers 2 (it reads the outer tangent as the inner one), which is what makes this reading worth keeping: the day the wall lifts, this is the entry that tells a correct nest from a plausible one. Today it prints nothing -- the refusal comes before the first number."
 timeout_ms = 30000
@@ -135,8 +132,8 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nested_quartic d2=48.0"]
 known_fail = ["nvm"]
-known_fail_owner = "(nested-b)"
-known_fail_reason = "same wall as `nested.nest_square`: the nest of the library's `grad` over a one-argument float function builds, both layers lift and both cuts are made; transposing the outer backward half meets the member read of the call's answer `(value, lin)` of type `((float, float), (float, float) => ((float,), (float)))`, whose second member is the pullback function `lin`, and `memberJoinOf`/`aggregateCotangentTypeOf` answer `no-tangent-space-for-the-parameter` for the whole aggregate (`TRANSPOSE function=split_of_jvp_of___g_816____first_with_as_param_backward skip=component node=10 type=((float, float), (float, float) => ((float,), (float))) why=no-tangent-space-for-the-parameter`). The aggregate is the call's answer read by its members, not a branch, and what is missing is the closure rule (skeleton 6.1; library section 5 items 2 and 4): the capture tangents of the closure member have not crossed the cut yet (闂寘鎴愬憳鐨勬崟鑾峰垏鍚戣繕娌¤法杩囧垏鍙? -- the answer that crosses carries for `lin` the tuple of its captures' tangents, not a function. The mark is on `d2=48.0` and not on that sentence"
+known_fail_owner = "the split cut's reading of a member call's captures (`src/stdlib/transforms/split.cpp#memberCallCaptureValues`)"
+known_fail_reason = "the outer `grad`'s cut refuses to build the lifted `jvp` half -- `transforms: split does not build this function`, construct `a call through a function member of a lifted answer` -- because a capture the member's code closes over is one the lifted body computed, so the answer call does not carry it (`the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it`; the reading names `jvp_of___g_813____first_with_as_param`, cause `forward`). The capture has to cross the cut as the lift built it, the closure rule of nested-transforms 2.5."
 known_fail_ends_when = { passes = "nested.nest_quartic" }
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

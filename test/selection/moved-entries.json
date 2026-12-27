@@ -5063,6 +5063,13 @@
           "plan": "test/plans/feat/consistency/generic_values.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "compositions/compositions.grad_vjp_g_zero",
+          "new": "compositions/compositions.grad_vjp_g_linear",
+          "plan": "test/plans/feat/transforms/compositions.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

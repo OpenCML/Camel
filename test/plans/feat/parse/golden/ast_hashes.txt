@@ -4355,7 +4355,7 @@ d628b46935262c3e ok test/cases/modules/autodiff/second_order_array_append_init_b
 49f6c8e683fe8de0 ok test/cases/modules/autodiff/second_order_array_zeros.cml
 866f52109236139e ok test/cases/modules/autodiff/second_order_nest.cml
 0906d457a08094cd ok test/cases/modules/autodiff/second_order_refused_captured.cml
-dd0719dc8b2ecaa0 ok test/cases/modules/autodiff/second_order_refused_vjp.cml
+d641db56c18fc36c ok test/cases/modules/autodiff/second_order_refused_vjp.cml
 bb227055a8a2e03c ok test/cases/modules/autodiff/slice_grad.cml
 16b1027f3bda1e90 ok test/cases/modules/autodiff/slice_grad_negative_step.cml
 b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml
@@ -6185,8 +6185,8 @@ e3d42d41ad0c7026 ok test/cases/trans/cml/refuse/inline_region.cml
 5b9e8a98c824bcf5 ok test/cases/trans/cml/refuse/partial_value.cml
 c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 c7afd3d018aaf0bd ok test/cases/trans/compositions/grad_of_grad_quartic.cml
-374f44fb568e9bd9 ok test/cases/trans/compositions/grad_vjp_g_zero.cml
-4daf0e9a7068e8c3 ok test/cases/trans/compositions/grad_vmap_f.cml
+22d9f8edb4490697 ok test/cases/trans/compositions/grad_vjp_g_linear.cml
+f933c7b6aa297d1d ok test/cases/trans/compositions/grad_vmap_f.cml
 ea37224a490652b0 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
 51d4447323055b19 ok test/cases/trans/compositions/jvp_vjp_f.cml
 40418e5bb453573d ok test/cases/trans/compositions/nested_grad_min.cml
