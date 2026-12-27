@@ -47,6 +47,17 @@
 #include <optional>
 #include <vector>
 
+class Function;
+
+namespace camel::core::context {
+class Context;
+}
+
+namespace camel::runtime {
+class GCGraph;
+class EnvTable;
+} // namespace camel::runtime
+
 namespace camel::transforms {
 
 struct LiftedShape {
@@ -282,5 +293,34 @@ struct LiftedParameters {
 /// that fact passes false, and the ordinary reading is the answer.
 LiftedParameters liftedParametersOf(
     const camel::core::type::FunctionType *type, bool asLift);
+
+/// The code of the function a lifted value was lifted from: the graph its lineage names.
+///
+/// The one reader of "this function value is a lift" where its graph is in hand (nested-transforms
+/// 2.5): a forward transform wrote the record where it made the graph (`GCGraph::lineage`), so a
+/// reader asks here and not the shape of the value's type -- an ordinary function has the same
+/// signature as its lifted self, and a reading by shape batches the wrong one. The `Jvp` label a
+/// lifted *type* carries (`isLiftedCalleeType`) says the same of a type a value holds; a lifted
+/// graph's own signature carries it only when the lift was made from a closed signature. A lift of
+/// a declaration is made from the declaration's open signature (`Builder::openSignature_`), and an
+/// open signature cannot carry a type function application (`FunctionType::withNominalApplication`
+/// guards `!open_`), so that graph has no label to read and the record is what a kernel handed the
+/// graph reads. The run-time `::Function` value holds no signature type of its own
+/// (`rtdata/func.h`), so the graph's type and this record are the two facts such a kernel has.
+/// `LiftedSource::code` is null when the value is no lift.
+///
+/// A source a table of the value names is reached by the closure walk (`reachableGraphTables`):
+/// the lift of a module function, or of a graph the library built before the lift. A lift the run
+/// time made of a graph the run time made -- `jvp` of a lifted answer, `split_transpose` of one --
+/// has a source no table names: the group that made the lift was opened over the primal value's
+/// program and holds the primal's closure, so the program the lifted value was made in holds the
+/// source under the lineage's id. The walk is asked first; the program that holds the value is
+/// asked second, and only for the graph it keeps under that id.
+struct LiftedSource {
+    camel::runtime::GCGraph *code              = nullptr;
+    const camel::runtime::EnvTable *namedTable = nullptr;
+};
+
+LiftedSource liftedSourceOf(const Function &lifted, camel::core::context::Context &ctx);
 
 } // namespace camel::transforms

@@ -13,9 +13,14 @@
 #include "jvp.h"
 #include "lift.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 #include "camel/utils/type.h"
 
 #include <cstdint>
@@ -667,6 +672,30 @@ FunctionType *liftedOperatorType(FunctionType *function) {
     factory.addNormArg("f", function, false);
     factory.setExitType(lifted);
     return factory.build();
+}
+
+LiftedSource liftedSourceOf(const Function &lifted, camel::core::context::Context &ctx) {
+    LiftedSource answer;
+    if (lifted.graph() == nullptr || !camel::runtime::isValid(lifted.graph()->lineage())) {
+        return answer;
+    }
+    const camel::runtime::GraphId from = lifted.graph()->lineage();
+    const camel::runtime::Program *owner =
+        ctx.programOfRuntimeGraphForFacts(*lifted.graph(), lifted.envTable());
+    for (const auto &[graph, home] : camel::runtime::reachableGraphTables(lifted, owner)) {
+        if (graph != nullptr && graph->id() == from) {
+            answer.code       = graph;
+            answer.namedTable = home;
+            return answer;
+        }
+    }
+    if (owner != nullptr) {
+        camel::runtime::GCGraph *held = owner->graph(from);
+        if (held != nullptr && held->id() == from) {
+            answer.code = held;
+        }
+    }
+    return answer;
 }
 
 } // namespace camel::transforms
