@@ -42,17 +42,27 @@ namespace camel::compile::typecheck {
 /// `enclosingInstance`, the key of the instance whose body the template is written in (empty when
 /// that body is not an instance). A module's top-level template has neither, and its key is the
 /// same bytes it always was.
+///
+/// One rest/with-rest call expansion is one instance too: the same body under one set of concrete
+/// argument types. Its key adds the expanded argument type table -- the type of every argument the
+/// pack takes, one text per argument, in declaration order -- after the `constas` arguments and
+/// before the identity fields. An ordinary instance has no such field and its key is the same
+/// bytes it always was.
 std::string encodeInstanceKey(
     std::string_view moduleIdentity, std::string_view qualifiedName,
     std::string_view declaredSignature, std::string_view overload,
     const std::vector<std::string> &typeArgs, const std::vector<std::string> &constArgs,
-    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {});
+    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {},
+    const std::vector<std::string> &expandedArgs = {});
 
 /// One instance's identity and its argument texts in their canonical order.
 struct InstanceKey {
     std::string text;
     std::vector<std::string> typeArgs;
     std::vector<std::string> constArgs;
+    /// The expanded argument type table of a rest/with-rest call: the concrete types its pack
+    /// arguments take, one per argument, in declaration order. Empty for every other instance.
+    std::vector<std::string> expandedArgs;
 };
 
 /// The private records of one unit (one instance copy's body, or one function body walked at its

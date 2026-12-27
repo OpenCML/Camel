@@ -2979,10 +2979,11 @@ class Builder {
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const ConstasValues *constas) const;
     /// The canonical key one instance's body is checked and kept under: the same text the
-    /// program's instance manifest row carries for it.
+    /// program's instance manifest row carries for it. `expandedArgs` is the expanded argument
+    /// type table of a rest/with-rest call expansion (null for an ordinary instance).
     std::string instanceKeyOf(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
-        const ConstasValues *constas) const;
+        const ConstasValues *constas, const std::vector<std::string> *expandedArgs = nullptr) const;
     /// The checked copy of a generic function's body for one instance, when the declaring tree's
     /// type checker supplies one; otherwise the template's own function node. `constas` are the
     /// values the instance's compile-time parameters take, null when the caller has none.
@@ -2990,6 +2991,15 @@ class Builder {
         const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key,
         const ConstasValues *constas) const;
+    /// The checked copy of a rest/with-rest declaration's body for one call expansion, from the
+    /// declaring tree's type checker, or null when no source holds one. `instanceType` is the
+    /// expanded concrete signature (see `typecheck::restCallSignature`), `key` the instance key
+    /// with its expanded argument type table, `constas` the call's compile-time values; `call`
+    /// is the call node the expansion stands for, whose round the body's records are keyed by.
+    GCT::node_ptr_t typedRestFunction(
+        const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const ConstasValues *constas, const GCT::node_ptr_t &call) const;
     /// While the graph builder consumes an instance's checked body (builds it as a graph, runs it
     /// as a predicate or folds it), the reads of the body copy go through the instance table's
     /// record for `key`: the entry sets the record it holds. One scope per instance entry point.
