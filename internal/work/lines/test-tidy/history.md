@@ -434,3 +434,5 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-28T07:51+08:00 关卡 C-1216-992（fe8edd11e8）：992 落地 fe8edd11e8（check-cuda-visibility EXPECTED_EXAMINED 53→54）
 ## 2026-12-28T10:20+08:00 992 补关（落 fe8edd11e8）；test-tidy 队列清
 - **C-1216-992** 落 `fe8edd11e81f199f4e9833e3c08070185d551b90`（check-cuda-visibility EXPECTED_EXAMINED 53→54），カード一直开着，按落点补关。test-tidy 名下 992/993/994 全落全关、在做 0、合过待关 0。
+## 2026-12-28T10:40+08:00 D-1228-64（test-tidy）：conformance_matrix 4 红=期望错，开小卡 1006（只改 test/conformance 侧）；970/959 安排同意
+- **D-1228-64**（07:56）：**慢层 gate.conformance_matrix 4 条红：代码对、期望错**——规格写明 `debug::print` 写标准错误（`docs/design/release/tutorial/10_effects_and_order.cn.md:124`；"它写到标准错误、带上位置、交回 x 本身"），这几例要核的是"观察没有被删、只出现一次"。**开小卡 C-1216-1006（test-tidy）给空车道**：只改 test/conformance 一侧，期望 stdout→stderr、仍逐条核内容与次数（不能只看退出码）；README 若写标准输出一并改；说明写依据规格行；改完只跑这一份计划，走快车道。**已给 lane-fact-layer（等 959 落点期间）先做**。985 ASan 若现尖结果与先前一样就交回合并、别再加跑。1001 三问（从哪版起错/四后端/jvp 与差分各多少）已催。
