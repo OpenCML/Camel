@@ -3822,7 +3822,6 @@ dc877e5190a02acb ok test/cases/effects/open_resource_members/tuple_callback.cml
 8fde424ec522e67d ok test/cases/effects/per_unit_settle/main.cml
 ab8f0622363f1af8 ok test/cases/effects/unreachable_pair/with/reading.cml
 958d3a1d4a53093a ok test/cases/effects/unreachable_pair/without/reading.cml
-1c767d0e0cb79ef7 ok test/cases/feat/exec/work_pool.cml
 d0181e041c829cb5 ok test/cases/format/comments_after_brace.cml
 e355c39de5450d65 ok test/cases/format/comments_after_tokens.cml
 0acdc598fe943edd ok test/cases/format/comments_block.cml
@@ -6106,6 +6105,7 @@ cc1e2565d3da0cc2 ok test/cases/para/wait/wait_loop_direct.cml
 b9da7edc8f9155bc ok test/cases/para/wait/wait_producer_fallback.cml
 946889d64322248b ok test/cases/para/wait/wait_single_resume.cml
 00779b6a3a1cf0f5 ok test/cases/para/wait/wait_sleep_in_callee.cml
+1c767d0e0cb79ef7 ok test/cases/para/work_pool/work_pool.cml
 f233dab17ba5f189 ok test/cases/runtime/attempt_in_loop.cml
 7adee91fe5732141 ok test/cases/runtime/empty_program.cml
 97e6ecd7c1e51ffe ok test/cases/runtime/imports_nothing.cml
