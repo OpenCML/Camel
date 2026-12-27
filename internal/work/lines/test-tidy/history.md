@@ -398,3 +398,5 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **954 开**（D-1228-10 前开）：同层子集并 4 组、跨计划重复 11 对待定、stream 28 对与改名 39 组不做。
 - **954 交回（lane-loop-delivery）→ 落 `e122cb1df5da`**（快车道 01:39:25；p1 350551e7f42b + p2 3a2627d36f5；builds 0；3 文件 +16/−81 净 −65）：`tagged` pipeline.fallible slow [opt_nvm,inline_nvm]、`faults` recursion_depth_hot fast [fvm,inline_fvm]、`para/core` each_smoke 与 pairwise_fold_sum fast [nvm,fvm]；expanded 名 700 逐字不变、moved 0（3 added/8 removed、9108→9104）；规则 29：8 旧 desc→4 新（依据 test-plans.md:1524-1534；保留两后端行为要点）；fast 363/361/0/2 NEW 0、all 437/435/0/2 NEW 0；ast 6477/0；doc-links 1204/1204；guards/plan-fields/traces 0；merge-tree 对当尖 350551e7f4=20256ccc8d62；**954 卡关**（commit e122cb1df5da）。
 - **957 派**（D-1228-10）：lanes 次序排，lane-loop-delivery 954 交回后接；先 4 例 nvm 确认；成立报改法清单再动大改（先报后改）；不成立写明哪步分开。
+
+## 2026-12-28T02:57+08:00 关卡 C-1216-961（f6224db2a3）：随快车道落 f6224db2a3；moved 9104→9100 added 3 removed 7 moved 0；stress 一对以名与命令逐字不变对账未跑

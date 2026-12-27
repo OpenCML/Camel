@@ -1,5 +1,0 @@
-[[card]]
-id = "C-1216-961"
-do = "test-tidy 续（945/954 余量）：跨计划重复 11 对、stream 28 对、改名 39 组与手写各引擎展开余组。先盘点每对（同 case/args/期望/tier）报批，再按批合并或删重（只 test/plans，快车道）；tier 不同不合、不改期望。"
-done = "盘点报批后各批改完；expanded/moved 名逐条核；-Changed 对 367 NEW 0、合并的 slow 条目 after 全副本绿（stress 一对需负责人批准号不跑，以 expanded 名与命令逐字不变对账）；规则 29；guards/ast/doc-links；树净/枝尖/merge-tree。"
-after = ["C-1216-954"]

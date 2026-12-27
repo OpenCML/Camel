@@ -42,8 +42,3 @@ done = "点名前后读数；归因提交与依据行；规则 29 单列（或�
 id = "C-1216-922"
 do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
 done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
-
-[[card]]
-id = "C-1216-947"
-do = "899 重做（D-1227-232；899 已关不可重开）：提交闭包与计数闭包分开。collectCommitClosure（536d5ba2cd）把 ruleGraphs 与模块根声明 subGraphs 收进闭包→drafts_.at、specialize 数 2；修\"声明还在、调用已去\"时旧被调图留闭包外：编码器写引用处解析到交付版本，不把全部声明图算可达。"
-done = "提交闭包不再含全部声明图：编码器写引用处解析到交付版本；camel_optimize/analysis/generic 13 条 + limits 四后端绿（pass_word、specialize 转绿）；规则 29/30；guards/AST/traces；树净。"
