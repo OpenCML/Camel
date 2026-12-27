@@ -412,3 +412,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - 处置：测试-only 快车道（0 build input）→ 交 seat-2 立刻单独成批；规则 29：无期望/说明改动（feat.para.work_pool/checks 除 case 路径外逐字节同）。
 
 ## 2026-12-28T06:50+08:00 关卡 C-1216-984（c2684b7e69）：快车道落 c2684b7e695e（3 文件 +2/−2，0 构建输入；work_pool plan 2/2 过；coverage explain 8→10、rules-only 命中；AST/guards/traces/plan-inventory 过）；遗留已开 992-994
+## 2026-12-28T07:50+08:00 992 交回（lane-loop-delivery）：cuda pin 53→54；快车道落
+- 枝 `lane/C-1216-992-cuda-pin-54` @ `88b76d8de4`（1 笔，1 文件 +8/−1，test-only；基 0c0018652c；树净；merge-tree 对现尖 15e3572f43 rc=0 树 c030f89ebb34）。归因：第 54 条 = `ort_loop_state_unknown_extent`（`feat/modules/onnx.plan.toml`，onnx 41→42，其余五计划不变），CPU-only、与邻居 41 条同形、无需 cuda_devices，计划不动。
+- 修：`test/tools/check-cuda-visibility.mjs` `EXPECTED_EXAMINED` 53→54 + `53 -> 54:` 注释（joiner、41→42、CPU-only、runner 默认隐藏）。before run 20261228_065235_69480_6145 guard exit 1（examined 54 not pinned 53）、runner selftest FAIL；after run 20261228_070004_32516_ux34 `[PASS] runner.backend_matrix 343.03 s`、`total 1, pass 1, fail 0`，guard exit 0 `pinned population: 54 CUDA-aware, 34 in the gpu layer`。guards 0（internal 300 文件/81217 行，到 cap）、doc-links 0（1205/1205）、traces 0、plan-inventory 0（640 plans/6095 cases）、plan-fields 0、moved 9109→9109。规则 29：期望表改的是 `EXPECTED_EXAMINED`，旧 53 新 54，依据 docs/test-plans.md「CUDA visibility」+ 先例 807f5787a29，非放宽；无计划/用例改动、无 .cml。→ **test-only 快车道，交 merge-seat-1 立即合**。
+- 卡 **993** 的 do 截在 `tier="`（字符串未闭合）已修：补"把 8 个旧 tier=\"feat\" 标签改成 tier=\"fast\"。"；lane-loop-delivery 已换绑 993（枝 lane/C-1216-993-knownfail-tiers @ 15e3572f43），随后 994。
