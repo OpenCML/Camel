@@ -1068,35 +1068,25 @@ node_handle_t Builder::overloadValueFor(
     const auto &target = nodeGraphOf(node)->drefTarget(node);
     if (std::holds_alternative<graph_vec_ptr_t>(target)) {
         auto graphs = asCompileGraphVec(target);
-        compile_graph_ptr_t chosen;
         if (!graphs) {
             return nullptr;
         }
-        for (const auto &g : *graphs) {
-            FunctionType *type = g->funcType();
-            if (decoratedOf_.contains(g.get()) || !type->hasExitType() ||
-                type->withTypesCount() != withTypes.size() ||
-                type->normTypesCount() != normTypes.size() ||
-                !type->exitType()->equals(expected->exitType())) {
-                continue;
-            }
-            bool same = true;
-            for (size_t i = 0; same && i < withTypes.size(); ++i) {
-                same = type->withTypeAt(i)->equals(withTypes[i]) && !type->withIsVarAt(i);
-            }
-            for (size_t i = 0; same && i < normTypes.size(); ++i) {
-                same = type->normTypeAt(i)->equals(normTypes[i]) &&
-                       type->normIsVarAt(i) == expected->normIsVarAt(i);
-            }
-            if (!same) {
-                continue;
-            }
-            if (chosen) {
-                return nullptr;
-            }
-            chosen = g;
+        // The checker chose the function this name stands for in the position it is written
+        // (`let f: (x: int) => int = inc`, `on_int(twice, 21)`, `map<trim>`) and the record
+        // names the declaration: its written signature is the graph's signature. A decorated
+        // function's value is its decorator's and stays `functionValueOf`'s.
+        const GCT::TypedTree::TypedNode *typed = typedRecordOf(origin);
+        if (typed == nullptr || typed->resolution == nullptr ||
+            typed->resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected) {
+            return nullptr;
         }
-        return chosen ? createFuncDataNode(chosen, true, false) : nullptr;
+        for (const auto &g : *graphs) {
+            if (!decoratedOf_.contains(g.get()) &&
+                g->funcType() == typed->resolution->selectedSourceSignature) {
+                return createFuncDataNode(g, true, false);
+            }
+        }
+        return nullptr;
     }
     if (std::holds_alternative<oper_group_ptr_t>(target)) {
         const auto &ops = std::get<oper_group_ptr_t>(target);

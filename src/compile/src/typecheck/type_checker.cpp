@@ -6837,6 +6837,117 @@ struct TypeChecker::Impl {
         return completed;
     }
 
+    /// The function a written name stands for in a position of `expected` type: a Value use
+    /// site. The checker names it there once and writes the choice (the declaration and its
+    /// signature) to the record, as the walk does for a name the position writes a type for
+    /// (`let f: (x: int) => int = inc`). A name already resolved, an operator group's name (its
+    /// value is the rule group's, which the graph builder's operator path builds), a name read
+    /// by id, and a position that still names a type variable are left as they are.
+    bool resolveValueNameAt(const gct::node_ptr_t &argument, Type *expected) {
+        if (argument == nullptr || expected == nullptr || conditionOwner_ != nullptr ||
+            expected->code() != TypeCode::Function || !isConcrete(expected) ||
+            argument->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        const std::string &name = argument->name();
+        if (name.empty() || tree.operRefOf(argument).has_value() ||
+            name.starts_with(camel::core::kBuiltinPrefix) || tree.typeArgsOf(argument) != nullptr ||
+            isOperatorUse(argument)) {
+            return false;
+        }
+        if (const gct::TypedTree::TypedNode *record = findRecord(argument);
+            record != nullptr &&
+            (record->resolution != nullptr ||
+             record->selected.kind != gct::TypedTree::SelectedDecl::Kind::None)) {
+            return false;
+        }
+        UseSite site;
+        site.kind                   = UseSiteKind::Value;
+        site.node                   = argument;
+        site.callee                 = argument;
+        site.name                   = name;
+        site.tree                   = &tree;
+        site.row                    = rowForName(name, site.localCandidates);
+        site.expected               = expected;
+        site.expectedAt             = argument;
+        const Resolution resolution = resolveSite(site);
+        recordResolution(argument, site, resolution);
+        if (resolution.status == Resolution::Status::Selected) {
+            requestInstanceAtUse(site, resolution);
+            return true;
+        }
+        return false;
+    }
+
+    /// A call the walk left undecided because an argument that is a written name had no type
+    /// yet (`on_string(twice, 'a')`): where the call has one callee the graph builder reads by
+    /// its one signature -- one ordinary function, one resource-generic template, or a callee
+    /// value of a function type (the builder's `knownCalleeType`) -- that signature states the
+    /// argument's position. The name is resolved there once and the call is resolved again with
+    /// it named. A call with named, defaulted or spread arguments keeps the old reading: only
+    /// positional arguments of the callee's exact arity are named here.
+    bool completeDeferredValueArguments(
+        const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, const UseSite &site,
+        const Resolution &resolution) {
+        if (call == nullptr || site.kind != UseSiteKind::Call || conditionOwner_ != nullptr) {
+            return false;
+        }
+        const FunctionType *signature = nullptr;
+        if (resolution.candidates.size() == 1) {
+            const Candidate &candidate = resolution.candidates.front();
+            const bool ordinary        = candidate.form == Candidate::Form::CamelFunction &&
+                                         !candidate.native && !candidate.decorated &&
+                                         !candidate.restParams && !candidate.withRest;
+            const bool resourceGeneric = candidate.form == Candidate::Form::CamelGeneric &&
+                                         !candidate.native && !candidate.decorated &&
+                                         candidate.templateDecl != nullptr &&
+                                         isResourceGenericTemplate(*candidate.templateDecl);
+            if ((ordinary || resourceGeneric) && candidate.signature != nullptr) {
+                signature = candidate.signature;
+            }
+        } else if (resolution.candidates.empty()) {
+            gct::node_ptr_t target = call->size() > 0 ? call->at(0) : nullptr;
+            if (target != nullptr && target->type() == gct::NodeKind::WITH) {
+                target = target->size() > 0 ? target->at(0) : nullptr;
+            }
+            while (target != nullptr && target->type() == gct::NodeKind::TAPP &&
+                   target->size() > 0) {
+                target = target->at(0);
+            }
+            Type *callee = target != nullptr ? recordedTypeOf(target) : nullptr;
+            if (callee != nullptr && callee->code() == TypeCode::Function) {
+                signature = tt::as_ptr<FunctionType>(callee);
+            }
+        }
+        if (signature == nullptr) {
+            return false;
+        }
+        bool named      = false;
+        const auto side = [&](const gct::node_ptr_t &owner, bool with) {
+            if (owner == nullptr) {
+                return;
+            }
+            const size_t count = with ? signature->withTypesCount() : signature->normTypesCount();
+            if (owner->size() != count + 1 || tree.argumentNamesOf(owner) != nullptr) {
+                return;
+            }
+            for (size_t i = 0; i < count; ++i) {
+                const bool constas =
+                    with ? signature->withIsConstasAt(i) : signature->normIsConstasAt(i);
+                if (constas) {
+                    continue;
+                }
+                Type *position = with ? signature->withTypeAt(i) : signature->normTypeAt(i);
+                named          = resolveValueNameAt(owner->at(i + 1), position) || named;
+            }
+        };
+        if (withNode != nullptr && *withNode != nullptr) {
+            side(*withNode, true);
+        }
+        side(call, false);
+        return named;
+    }
+
     /// The position a selected call's arguments stand in: the parameter type of the signature
     /// the resolution bound, written on an argument the walk could not conclude about. The walk
     /// of a call visits its arguments before the call is chosen (the fit needs their types), so
@@ -6866,10 +6977,16 @@ struct TypeChecker::Impl {
         }
         const auto record = [&](const gct::node_ptr_t &argument, Type *position) {
             if (argument == nullptr || position == nullptr || containsTypeVar(position) ||
-                argument->type() == gct::NodeKind::FUNC || findRecord(argument) != nullptr) {
+                argument->type() == gct::NodeKind::FUNC) {
                 return;
             }
-            recordExpected(argument, position);
+            if (findRecord(argument) == nullptr) {
+                recordExpected(argument, position);
+            }
+            // A name argument the walk had no type for (`map<trim>`, `map<is_even>`): the selected
+            // signature states the position, so the function the name stands for there is named
+            // once, as a name of a written function type is.
+            resolveValueNameAt(argument, position);
         };
         const auto writtenBy = [&](const std::vector<std::optional<std::string>> *names,
                                    size_t written,
@@ -7788,6 +7905,12 @@ struct TypeChecker::Impl {
             appendArgumentViews(site.normArgs, node->at(i), written);
         }
         Resolution resolution = resolveSite(site);
+        if (site.kind == UseSiteKind::Call && resolution.status != Resolution::Status::Selected &&
+            completeDeferredValueArguments(node, withNode, site, resolution)) {
+            // A name argument the callee's one signature states a function type for is named
+            // now; the call is resolved again with it named.
+            resolution = resolveSite(site);
+        }
         if (site.kind == UseSiteKind::Call && resolution.status == Resolution::Status::Selected &&
             (resolution.pending || resolution.resultType == nullptr)) {
             // A selected call whose result still names a type variable may be waiting on a

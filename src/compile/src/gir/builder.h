@@ -3866,9 +3866,12 @@ class Builder {
     std::optional<SettledAnswer> settledAnswerOf(
         const oper_group_ptr_t &ops, const std::string &ruleUri,
         const camel::core::type::type_vec_t &types, Type *knownType = nullptr);
-    // The one function of the name `node` (a DREF to several overloads or to an operator
-    // group) that has exactly the parameters and the result of `expected`, as a value; null
-    // when none or several do.
+    // The function value of the name `node` (a DREF to several overloads or to an operator
+    // group) in a position of `expected` type. A name of several ordinary functions is the
+    // function the checker selected there and recorded (a Value use site; the record names
+    // the declaration, whose written signature is the graph's); an operator group's rule is
+    // the one rule whose condition holds and whose parameters and result fit `expected`;
+    // null when none or several do.
     node_handle_t
     overloadValueFor(node_handle_t node, FunctionType *expected, const GCT::node_ptr_t &origin);
     // A function with the declared parameters of `target` that captures the names `target`
