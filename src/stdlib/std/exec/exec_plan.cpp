@@ -5230,7 +5230,7 @@ void planSlotRows(
                     makesAt[entryPos].push_back(
                         Row{.kind = Kind::Make, .to = slotRef(loop.collectionSlotList[c])});
                 }
-                if (stateSlot != statePortSlot) {
+                if (stateCounted && stateSlot != statePortSlot) {
                     movesAt[testPos].push_back(
                         Row{.kind  = Kind::Move,
                             .from  = slotRef(stateSlot),
@@ -5380,33 +5380,33 @@ void planSlotRows(
                     Row{.kind  = Kind::Make,
                         .to    = slotRef(loop.bodyResultSlot),
                         .scope = roundScope});
-                if (stateCounted) {
+                {
                     const uint32_t portsAt = static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
-                    plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot));
+                    uint32_t portCount     = 0;
+                    if (stateCounted) {
+                        plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot));
+                        ++portCount;
+                    }
                     for (size_t c = 0; c < loop.collectionCount; ++c) {
                         plan.slotRowUnpackPorts.push_back(holderRef(
                             Holder::Element,
                             static_cast<uint32_t>(loop.collectionSlotList[c])));
+                        ++portCount;
                     }
                     unpacksAt[loop.position].push_back(
                         Row{.kind         = Kind::Unpack,
                             .from         = slotRef(loop.bodyResultSlot),
                             .portsOffset  = portsAt,
-                            .portCount    = static_cast<uint32_t>(1 + loop.collectionCount),
+                            .portCount    = portCount,
                             .unpackCopies = false,
                             .scope        = roundScope});
-                    if (stateSlot != statePortSlot) {
+                    if (stateCounted && stateSlot != statePortSlot) {
                         movesAt[loop.position].push_back(
                             Row{.kind  = Kind::Move,
                                 .from  = slotRef(statePortSlot),
                                 .to    = slotRef(stateSlot),
                                 .scope = roundScope});
                     }
-                } else {
-                    dropsAt[loop.position].push_back(
-                        Row{.kind  = Kind::Drop,
-                            .from  = slotRef(loop.bodyResultSlot),
-                            .scope = roundScope});
                 }
                 // The path that leaves: the state leaves its slot for a port, the state slot
                 // makes the repetition's value out of the state and the arrays, and the state and
