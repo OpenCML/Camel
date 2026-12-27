@@ -1,0 +1,15 @@
+/**
+ * A `loop` hands out what its position expects (design/release reference `repetition` 5): an
+ * `int[]` position collects the rounds of every space, the stream ones as well as the finite
+ * ones, and of a `while`-only head as well. `loop for n in stream([1, 2, 3]) do n + 1` under
+ * `int[]` is the array `[2, 3, 4]` -- a stream space under an array position collects instead of
+ * handing its rounds out one at a time -- and a head with no `for` space, `loop i = 0 while i < 3
+ * do i + 1`, is the array `[1, 2, 3]` of the states its rounds end on. Without a position the
+ * space decides the delivery; the graph test beside this pins both LOOP nodes array valued.
+ */
+func main() sync {
+    let fromStream: int[] = loop for n in stream([1, 2, 3]) do n + 1
+    let fromWhile: int[] = loop i = 0 while i < 3 do i + 1
+    println(fromStream)
+    println(fromWhile)
+}

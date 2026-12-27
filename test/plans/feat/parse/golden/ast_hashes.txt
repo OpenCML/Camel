@@ -1016,6 +1016,7 @@ c2f1e095f7b037bb ok test/cases/compile/comprehension_context/annotated.cml
 a38ce44044e42ad5 ok test/cases/compile/comprehension_context/each_regions.cml
 e9d8f7050b4d2e9e ok test/cases/compile/comprehension_context/expected_delivery.cml
 f45e5a363c4e6e05 ok test/cases/compile/comprehension_context/expected_delivery_loop.cml
+8b3deadd5459d94c ok test/cases/compile/comprehension_context/expected_delivery_mirror.cml
 37db8d1c1b8b9680 ok test/cases/compile/comprehension_context/iter_stream.cml
 e23db24d8b57355f ok test/cases/compile/comprehension_context/loop_state_tuple.cml
 dcd5d488828931cd ok test/cases/compile/comprehension_context/stream_collect.cml
