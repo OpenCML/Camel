@@ -4,19 +4,9 @@ tier = "fast"
 tags = ["feat", "benchmarks"]
 desc = "Every benchmark program the paper's numbers come from (benchmarks/rq1, rq2, rq3 and the programs they run) computes the result it computed, at the check size each entry states, on std::fvm. Correctness only: nothing here reads a clock."
 
-# One entry per program, at the check size the program's page or driver names (benchmarks/rq1/matrix/programs.tsv
-# for the matrix, the size benchmarks/rq1/tools/rq1_readings.mjs uses for the five rq1 programs, the reading mode
-# of benchmarks/rq3/autodiff/check.py for the differentiation programs). The result lines are pinned whole, anchored
-# at both ends, so a line that grows or shrinks fails. The expected values are the ones in
-# benchmarks/rq1/matrix/expected/ and on the pages; this plan holds the same text for the lines it pins and the
-# matrix files stay the owner of the full outputs. The two matrix mandelbrot rows run at size 64 so a fast-layer
-# reading stays under a second; their matrix check size 500 and its expected 191 stay in benchmarks/rq1/matrix/.
-#
-# benchmarks/rq2 holds no program the interpreter runs (ablation.py and matrix.csv), so it has no entry here; a
-# .cml added there is read by this plan's rule and by the AST record. Timing is the manual perf layer: the
-# benchmark drivers (run.py, train.py, the baselines) are not read.
-#
-# A lane that adds or changes a benchmark program adds or updates its entry here in the same change.
+# One entry per program at the check size its page or driver names (benchmarks/rq1/matrix/programs.tsv,
+# benchmarks/rq1/tools/rq1_readings.mjs, benchmarks/rq3/autodiff/check.py). Output lines are pinned whole;
+# a lane that adds or changes a benchmark program adds or updates its entry here in the same change.
 
 [defaults]
 kind = "behavior"
@@ -118,7 +108,7 @@ expect_stdout_matches = ["^228$", "^Pfannkuchen\\(7\\) = 16$"]
 
 [[tests]]
 name = "benchmarks.rq3.rnn_varlen"
-desc = "rq3 rnn_varlen in reading mode: the forward value, and the same value from the engine's differentiated graph, and the effect the body writes is written once by the library's gradient and once by the engine's. The value is the sum of three squared residuals; the longest sequence takes five recurrence `tanh` steps and one output `tanh`, each bounded at 4 ulp (six times 4 = 24), the square doubles the relative error (48), and the subtractions and the three-term sum add their roundings: declared 64 ulp. The values are checked within that bound rather than bit for bit; the write effect stays exact."
+desc = "rq3 rnn_varlen in reading mode: the forward value and the same value from the engine's differentiated graph, and the effect the body writes is written once by each side (library and engine). The value is the sum of three squared residuals; the longest sequence takes six `tanh` steps bounded at 4 ulp each, and the arithmetic brings the declared bound to 64 ulp; the write effect stays exact."
 case = "../../../../benchmarks/rq3/autodiff/rnn_varlen.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
 expect_exit = 0
@@ -151,28 +141,23 @@ case = "../../../../benchmarks/rq3/autodiff/early_stop_train.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
 expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.060266254548775364$", "^EFFECT library_writes=1 engine_writes=1$"]
 
-# Snapshot: the exact n=10 `live_blocks` and `bytes` counts are a reading of this program on a
-# Release installation after `std::mem::collect()`, not a semantic requirement; the printed
-# `RESIDUAL` wording and the numeric residual are a snapshot of that reading. The semantic claims
-# are that the pullback run holds a residual after the collection and that the forward-only run
-# holds none (`live_blocks=0 bytes=0`).
+# Snapshot: the exact n=10 `live_blocks` and `bytes` counts are a reading of this program on a Release
+# installation after `std::mem::collect()`; the semantic claims are that the pullback run holds a residual
+# after the collection and the forward-only run holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual"
-desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run. Each reading is taken after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back. `churn(1)` leaves one round of a 40,000-element array as garbage for that collection to take back; the residual the pullback keeps does not depend on how much garbage the churn makes, and the reading is the residual after an explicit collection, not one number of collections. The forward-only control keeps the forward call's inputs (`m`, `h0`, `seq`) in use past its two readings, so its delta reads what the call's own result keeps, not the inputs being released at their last use; it also keeps the pullback closure in use past those readings, so the delta is not the release of the earlier cut's tape; a forward call that kept a tape would still read positive."
+desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run, each read after a full collection (`std::mem::collect()`). The pullback residual does not depend on the garbage `churn(1)` leaves for that collection. The forward-only control keeps its inputs and the pullback closure in use past its readings."
 case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
 args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "${backend}", "--arg", "n=10"]
 backends = ["fvm", "nvm", "jit", "prl"]
 timeout_ms = 300000
 expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
 
-# Snapshot: the exact n=1 `live_blocks` and `bytes` counts are a reading of this program on a
-# Release installation after `std::mem::collect()`, not a semantic requirement; the printed
-# `RESIDUAL` wording and the numeric residual are a snapshot of that reading. The semantic claims
-# are that the pullback run holds a residual at one round, that the printed value is the value the
-# program computes, and that the forward-only run holds none (`live_blocks=0 bytes=0`).
+# Snapshot: the exact n=1 counts are a reading after `std::mem::collect()`; the semantic claims are that the
+# pullback run holds a residual at one round and the forward-only run holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual_one_round"
-desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals read as at n=10, each after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back -- and `churn(1)` leaves one round of a 40,000-element array as garbage for that collection to take back. One round is the size at which the path that keeps the tape's prefix for the pullback either advances or does not -- a path that stops advancing writes no line at all, so the reading here is the three lines below within the bound, not how long the program takes. The forward-only control holds nothing at every size, so it reads 0 blocks and 0 bytes, and it keeps the forward call's inputs (`m`, `h0`, `seq`) in use past its two readings, so its delta is what the call's own result keeps, not the inputs leaving at their last use; it also keeps the pullback closure in use past those readings, so the delta is not the release of the earlier cut's tape. The n=1 numbers are a reading of this program on a Release installation of this tree. Both printed numbers pass through the one recurrence `tanh` and the output `tanh`, each bounded at 4 ulp; the cotangent passes back through both, with the products and their cancellation, so both are checked within 16 ulp of their declared values -- twice 4 for the two `tanh` steps and the arithmetic's own roundings. The block counts and the forward-only line stay exact."
+desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals as at n=10, each after a full collection (`std::mem::collect()`). The pullback reading pins three lines and exact block counts; the forward-only control reads 0 blocks and 0 bytes. The two printed numbers pass through two `tanh` steps, so both are checked within 16 ulp of their declared values."
 case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
 args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "std::profile", "gc_stats=1", "report=false", "hints=false", "${backend}", "--arg", "n=1"]
 backends = ["fvm", "nvm", "jit", "prl"]
@@ -199,7 +184,7 @@ for (const [name, token, declared] of [
 
 [[tests]]
 name = "benchmarks.rq3.helper_call_in_recursion"
-desc = "rq3 helper_call_in_recursion: a call to a function of the program inside the body of a recursion that is cut as a loop -- differentiated as written. The library prints the value 1.743625 and the gradient 1.25375, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
+desc = "rq3 helper_call_in_recursion: a call to a function of the program inside the body of a recursion that is cut as a loop -- differentiated as written. The library prints the value 1.743625 and the gradient 1.25375; a central difference over the same recurrence at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance rather than pinned bit for bit."
 case = "../../../../benchmarks/rq3/autodiff/helper_call_in_recursion.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
@@ -224,7 +209,7 @@ expect_output_contains = ["(1.7530000000000003, [2.43, 3.8400000000000007])"]
 
 [[tests]]
 name = "benchmarks.rq3.loop_output_times_weight"
-desc = "rq3 loop_output_times_weight: the output of a loop over a tensor state multiplied by a weight read outside the loop -- differentiated as written. The library prints the value -0.018853277854908063, the four gradients of w in row order and the two of wo, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
+desc = "rq3 loop_output_times_weight: the output of a loop over a tensor state multiplied by a weight read outside the loop -- differentiated as written. The library prints the value -0.018853277854908063, the four gradients of w in row order and the two of wo; a central difference at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance."
 case = "../../../../benchmarks/rq3/autodiff/loop_output_times_weight.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
@@ -249,7 +234,7 @@ expect_output_contains = ["(3.439, 5.23)"]
 
 [[tests]]
 name = "benchmarks.rq3.or_in_stop_condition"
-desc = "rq3 or_in_stop_condition: the disjunction in the stop condition of a recursion -- differentiated as written. The library prints the value 3.439 and the gradient 5.23, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
+desc = "rq3 or_in_stop_condition: the disjunction in the stop condition of a recursion -- differentiated as written. The library prints the value 3.439 and the gradient 5.23; a central difference at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance."
 case = "../../../../benchmarks/rq3/autodiff/or_in_stop_condition.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
@@ -265,7 +250,7 @@ verify_script = """
 
 [[tests]]
 name = "benchmarks.rq3.tuple_state_while_loop"
-desc = "rq3 tuple_state_while_loop: a loop whose state is a tuple read under an effect -- differentiated as written. The library prints the value 0.8332879857347203 and the two gradients, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
+desc = "rq3 tuple_state_while_loop: a loop whose state is a tuple read under an effect -- differentiated as written. The library prints the value 0.8332879857347203 and the two gradients; a central difference at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance."
 case = "../../../../benchmarks/rq3/autodiff/tuple_state_while_loop.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
