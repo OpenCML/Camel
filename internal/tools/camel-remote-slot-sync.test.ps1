@@ -139,6 +139,13 @@ echo "RECORD=$(cat 'PWD/to/build/.camel-slot-tree')"
 printf 'cache2\n' > to/build/CMakeCache.txt
 slot_tree_sync 'PWD/from' 'PWD/to' 'thistree'
 echo "SECOND_EXIT=$?"
+# What an ended run can leave: a directory without the write permission, in the copy's own place.
+mkdir -p to.come-in/deep/readonly
+printf 'left\n' > to.come-in/deep/readonly/file
+chmod a-w to.come-in/deep/readonly
+slot_tree_sync 'PWD/from' 'PWD/to' 'thistree'
+echo "READONLY_EXIT=$?"
+if [ -e to.come-in ] || [ -e to/deep ]; then echo 'READONLY=left'; else echo 'READONLY=gone'; fi
 if [ -e 'PWD/to/build/CMakeCache.txt' ]; then echo 'SAME_CACHE=kept'; else echo 'SAME_CACHE=removed'; fi
 # The control: the same two trees copied with plain tar, which keeps the source's times. The object
 # stays newer than the source whose bytes changed, which is the reading the content comparison removes.
@@ -176,6 +183,8 @@ Check 'an unchanged source keeps its time, so an unchanged tree stays incrementa
 Check 'a slot configured for another tree has its cache and generator removed' (($text -match 'CACHE=removed') -and ($text -match 'configured for another tree')) $text
 Check 'the slot records the tree it holds' ($text -match 'RECORD=thistree') $text
 Check 'the same tree synced again keeps the configuration' ($text -match 'SECOND_EXIT=0' -and $text -match 'SAME_CACHE=kept') $text
+Check 'a directory left without its write permission does not stop the next run' ($text -match 'READONLY_EXIT=0' -and $text -match 'READONLY=gone') $text
+Check 'the lock probe leaves the standard error of the run open' (-not ($toolText -match 'exec 8<"`\$slot_lock_file" 2>')) 'a redirection on exec lasts for the whole run'
 Check 'the control: a copy that keeps the source time leaves the object newer, the defect this removes' ($text -match 'OLD_CHANGED_NEWER=no') $text
 Check 'a run that does not own the slot is refused before the tree is touched' (($text -match 'GUARD_EXIT=2') -and ($text -match 'GUARD_TREE_UNTOUCHED=yes')) $text
 
