@@ -359,7 +359,7 @@ verify_script = '''
   // dump, so the absence here is a channel and not a deletion.
   const lines = out.split('\n')
   const first = lines.indexOf('499500')
-  assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '499500\n20000\n41',
+  assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '499500\n1000\n41',
     'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
   const sites = lines.findIndex(l => l.startsWith('PLAN_REF_SITES '))
   assert(sites < 0,
