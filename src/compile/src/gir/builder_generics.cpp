@@ -2848,10 +2848,55 @@ FunctionType *adoptCallbackClauses(
 
 } // namespace
 
+// A function with a `var` parameter given where the candidates call their function argument with
+// values: the writeback a call of it makes has no variable in the position the declaration calls
+// it with, so the refusal belongs to that argument and is written at it -- the same report for a
+// name that carries one declaration and one that carries several. The candidates are the generic
+// declarations of the name the arguments were put to.
+bool Builder::rejectVarFunctionArgument(
+    const std::vector<generic_template_ptr_t> &candidates, const std::vector<Argument> &withInputs,
+    const type_vec_t &withTypes) {
+    for (size_t i = 0; i < withInputs.size() && i < withTypes.size(); ++i) {
+        Type *type = valueTypeOf(withTypes[i]);
+        if (type == nullptr || type->code() != TypeCode::Function ||
+            withInputs[i].expr == nullptr) {
+            continue;
+        }
+        const auto *func   = tt::as_ptr<FunctionType>(type);
+        bool takesVariable = false;
+        for (size_t p = 0; p < func->normTypesCount(); ++p) {
+            takesVariable = takesVariable || func->normIsVarAt(p);
+        }
+        if (!takesVariable) {
+            continue;
+        }
+        const bool called =
+            std::ranges::any_of(candidates, [&](const generic_template_ptr_t &candidate) {
+                return candidate != nullptr && candidate->funcType != nullptr &&
+                       i < candidate->funcType->withTypesCount() &&
+                       candidate->funcType->withTypeAt(i) != nullptr &&
+                       candidate->funcType->withTypeAt(i)->code() == TypeCode::Function;
+            });
+        if (!called) {
+            continue;
+        }
+        diags_->of(SemanticDiag::ArgumentsRejected)
+            .atOrigin(withInputs[i].expr->origin())
+            .commit(
+                candidates.empty() || candidates.front() == nullptr ? std::string("?")
+                                                                    : candidates.front()->name,
+                type->toString(),
+                "a generic function calls a function argument with values, and a function with a "
+                "var parameter must be given a variable");
+        return true;
+    }
+    return false;
+}
+
 compile_graph_ptr_t Builder::resolveGenericCall(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
-    const GCT::node_ptr_t &call, Type *expectedResult, bool multipleCandidates) {
+    const GCT::node_ptr_t &call, Type *expectedResult) {
     try {
         return instantiateForCallBinding(
             tmpl,
@@ -2896,38 +2941,13 @@ compile_graph_ptr_t Builder::resolveGenericCall(
                     strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
             throw BuildAbortException();
         }
-        // A function with a `var` parameter given where the name carries several generic
-        // declarations and the one the arguments asked for calls its function argument with
-        // values: the report is made at the argument, as it is for an operator that calls a
-        // function argument (`foreach<bump>`). A name that carries one declaration reports the
-        // declaration's refusal as it did.
-        if (multipleCandidates) {
-            for (size_t i = 0; i < withInputs.size() && i < withTypes.size(); ++i) {
-                Type *type = valueTypeOf(withTypes[i]);
-                if (type == nullptr || type->code() != TypeCode::Function ||
-                    withInputs[i].expr == nullptr) {
-                    continue;
-                }
-                const auto *func   = tt::as_ptr<FunctionType>(type);
-                bool takesVariable = false;
-                for (size_t p = 0; p < func->normTypesCount(); ++p) {
-                    takesVariable = takesVariable || func->normIsVarAt(p);
-                }
-                const FunctionType *declared = tmpl->funcType;
-                const bool called = declared != nullptr && i < declared->withTypesCount() &&
-                                    declared->withTypeAt(i) != nullptr &&
-                                    declared->withTypeAt(i)->code() == TypeCode::Function;
-                if (takesVariable && called) {
-                    diags_->of(SemanticDiag::ArgumentsRejected)
-                        .atOrigin(withInputs[i].expr->origin())
-                        .commit(
-                            tmpl->name,
-                            type->toString(),
-                            "a generic function calls a function argument with values, and a "
-                            "function with a var parameter must be given a variable");
-                    throw BuildAbortException();
-                }
-            }
+        // A function with a `var` parameter given where the declaration calls its function
+        // argument with values: the report is made at the argument, as it is for an operator
+        // that calls a function argument (`foreach<bump>`), and it is the same report whether the
+        // name carries one declaration or several. The declaration's refusal is that one
+        // argument's, not the call's written shape.
+        if (rejectVarFunctionArgument({tmpl}, withInputs, withTypes)) {
+            throw BuildAbortException();
         }
         diags_->of(SemanticDiag::GenericArgumentsMismatch)
             .atOrigin(rejected.call->origin())

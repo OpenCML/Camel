@@ -2564,7 +2564,14 @@ class Builder {
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        Type *expectedResult = nullptr, bool multipleCandidates = false);
+        Type *expectedResult = nullptr);
+    /// A function with a `var` parameter given where the candidates call their function
+    /// argument with values: the report is written at the argument, the same report for a name
+    /// that carries one declaration and one that carries several. True when it wrote one, and
+    /// the caller abandons the call.
+    bool rejectVarFunctionArgument(
+        const std::vector<generic_template_ptr_t> &candidates,
+        const std::vector<Argument> &withInputs, const camel::core::type::type_vec_t &withTypes);
     /// A generic call the chosen declaration does not take: the call, the name, the arguments as
     /// a report writes them, why the declaration refused them, and the signature it refused them
     /// by. The chosen declaration is the checker's record or the one declaration a name carries;

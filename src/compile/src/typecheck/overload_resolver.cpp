@@ -843,12 +843,11 @@ bool argumentFitsParameter(
     return evidence.compositeEnters && evidence.compositeEnters(parameter, arg.type);
 }
 
-/// Rule ③ of the selection step (`Builder::genericCandidateBinds`, the old binder's
-/// `rangeEntersArray`): an array parameter whose element the declaration leaves to a type
-/// variable takes a range written in its position. The range's array stands in for the argument
-/// while the type variables are bound and while the parameter is checked (an array of unknown
-/// size, the array the range answers with, design principles 5.4); a fixed length, a fixed rank
-/// or another element type is a different entrance and not this one.
+/// An array parameter whose element the declaration leaves to a type variable takes a range
+/// written in its position. The range's array stands in for the argument while the type
+/// variables are bound and while the parameter is checked (an array of unknown size, the array
+/// the range answers with, design principles 5.4); a fixed length, a fixed rank or another
+/// element type is a different entrance and not this one.
 bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
     if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
         param->code() != TypeCode::Array || !value->equals(rangeValue)) {
@@ -1044,8 +1043,8 @@ Fit fitCall(
     bool rangesEnter = true) {
     Fit fit;
     fit.generic = candidate.isGeneric();
-    // The three rules the old binder (`Builder::genericCandidateBinds`) applied, stated here once
-    // by rule and not by declaration; each is spelled out where it is about a position:
+    // The three fitting rules besides plain type compatibility, stated here once by rule and
+    // not by declaration; each is spelled out where it is about a position:
     //   ① 先绑有名类型 (named types first): a type variable written at an unnamed-struct position
     //     and at a named one takes the named position's type (the binding loop's four passes).
     //   ② 缺省的 `with` 参数 (a defaulted `with` parameter): a `with` parameter the call leaves
@@ -1126,14 +1125,13 @@ Fit fitCall(
     // type variable to the cell instead (`T` = `int[3]&` for `commit(r: T&, v: T)`) makes the
     // ordinary position of the same call fail to match the same `T`.
     const auto valueOfArg    = [](const ArgView &arg) { return valueTypeOf(arg.type); };
-    // Rule ③ of the selection step: a range in an array position (`sort(0..200000)` with `xs: T[]`)
-    // stands in as the array of its element type while the variables are bound and the parameter
-    // is checked, the same conversion the old binder's `rangeEntersArray` made. The range's value
-    // type and array type are the candidate source's, as the builder's are. `rangesEnter` is the
-    // retry the old binder did only after every candidate refused the call as written: a Range
-    // in an array position enters the array only where no candidate takes the Range itself
-    // (`map(r: Range)` is the direct reading beside the array form), or every Range call with
-    // both forms would be ambiguous.
+    // Rule ③ at an array position (`sort(0..200000)` with `xs: T[]`): a range stands in as the
+    // array of its element type while the variables are bound and the parameter is checked. The
+    // range's value type and array type are the candidate source's, as the builder's are.
+    // `rangesEnter` is the retry the selection step makes only after every candidate refused the
+    // call as written: a Range in an array position enters the array only where no candidate
+    // takes the Range itself (`map(r: Range)` is the direct reading beside the array form), or
+    // every Range call with both forms would be ambiguous.
     Type *rangeValue       = env.candidates != nullptr ? env.candidates->rangeValueType() : nullptr;
     Type *rangeArray       = env.candidates != nullptr ? env.candidates->rangeArrayType() : nullptr;
     const auto rangeActual = [&](Type *parameter, Type *actual) -> Type * {
@@ -1190,18 +1188,16 @@ Fit fitCall(
     if (!mapWithArguments(signature, site, orderedWith, withMissing)) {
         return fit;
     }
-    // Rule ② of the selection step (`Builder::genericCandidateBinds`, the old binder's `with`
-    // binding): a `with` parameter the call leaves out is completed by the default its
-    // declaration writes, the declaration's own value taking its parameter's type; the position
-    // is skipped in binding and is checked as the argument the default gives. The old binder
-    // skipped the missing position the same way, standing the default in for it. A position the
-    // declaration gives no default refuses the candidate: the argument list does not take this
-    // overload. Only a native form the compiler itself fills (`place` at `debug::print`, and the
-    // form a native declaration selects) stays open for a missing slot it fills itself; an open
-    // candidate would make every call with one such sibling undecided and hide the conditions
-    // the other candidates failed (`array::sum` on a `string[]`). Such a candidate reads its own
-    // `when` again only after the arguments bind its variables, which is what the fit below
-    // does.
+    // Rule ② at a `with` parameter: a `with` parameter the call leaves out is completed by the
+    // default its declaration writes, the declaration's own value taking its parameter's type;
+    // the position is skipped in binding and is checked as the argument the default gives. A
+    // position the declaration gives no default refuses the candidate: the argument list does
+    // not take this overload. Only a native form the compiler itself fills (`place` at
+    // `debug::print`, and the form a native declaration selects) stays open for a missing slot it
+    // fills itself; an open candidate would make every call with one such sibling undecided and
+    // hide the conditions the other candidates failed (`array::sum` on a `string[]`). Such a
+    // candidate reads its own `when` again only after the arguments bind its variables, which is
+    // what the fit below does.
     std::vector<ArgView> completedWith;
     if (withMissing) {
         bool allDefaulted =
@@ -1278,14 +1274,12 @@ Fit fitCall(
                    (arg.node != nullptr && (arg.node->type() == gct::NodeKind::DATA ||
                                             gct::computedCompositeLiteral(arg.node)));
         };
-        // Rule ① of the selection step (`Builder::genericCandidateBinds`): a variable that occurs
-        // at an unnamed-struct position and at a named one takes the named type. An argument whose
-        // value is an unnamed struct (`{ w: Tensor, b: Tensor }`, the shape a `tree_map` result
-        // has) binds after the arguments whose type is a named one: `update(opt, qd, g, t)` with
-        // `params: P` and `state: AdamState<P>` binds `P = Tensors` from `t` and not from the
-        // written-out form. The old binder bound in the same two groups (named first, unnamed
-        // after). The written forms (literals) bind after both, as before: `append<4.0>(xs)`
-        // keeps `T = f32` from `xs`.
+        // Rule ① at a variable that occurs at an unnamed-struct position and at a named one: it
+        // takes the named type. An argument whose value is an unnamed struct (`{ w: Tensor,
+        // b: Tensor }`, the shape a `tree_map` result has) binds after the arguments whose type
+        // is a named one: `update(opt, qd, g, t)` with `params: P` and `state: AdamState<P>`
+        // binds `P = Tensors` from `t` and not from the written-out form. The written forms
+        // (literals) bind after both: `append<4.0>(xs)` keeps `T = f32` from `xs`.
         const auto unnamedStructArgument = [](const ArgView &arg) {
             Type *actual = valueTypeOf(arg.type);
             return actual != nullptr && actual->code() == TypeCode::Struct &&
@@ -3592,13 +3586,12 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             camel::utils::phase::count("typecheck.overload.binding_rest", 1);
         }
     }
-    // Rule ③ of the selection step (`Builder::genericCandidateBinds`, the old binder's
-    // `chooseGenericOverload`): a Range enters an array position only where no candidate takes
-    // the Range itself. The first reading is the call as written (`rangesEnter` false); a call
-    // no candidate takes at all is read again with a Range in an array position entering the
-    // array the range answers with (`sort(0..n)` with `xs: T[]`), while a call a Range
-    // overload takes (`map(r: Range)` beside `map(xs: T[])`) is already answered and is not
-    // tried both ways, which would make every such call ambiguous.
+    // Rule ③'s retry: a Range enters an array position only where no candidate takes the Range
+    // itself. The first reading is the call as written (`rangesEnter` false); a call no candidate
+    // takes at all is read again with a Range in an array position entering the array the range
+    // answers with (`sort(0..n)` with `xs: T[]`), while a call a Range overload takes
+    // (`map(r: Range)` beside `map(xs: T[])`) is already answered and is not tried both ways,
+    // which would make every such call ambiguous.
     Resolution resolution = resolveStage(site, env, 0, &candidates, &plan, false, false);
     if (site.kind == UseSiteKind::Call &&
         (resolution.status == Resolution::Status::NoMatch ||

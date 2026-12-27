@@ -52,3 +52,29 @@ case = "../../../../benchmarks/cc/hot/a4_permute_hotstages_timed.cml"
 args = ["${case}", "std::fvm", "--arg", "n=5"]
 expect_exit = 0
 expect_stdout_contains = ["BENCH chain_s=", "BENCH load_s="]
+
+[[tests]]
+name = "var_param.generic_single_declaration_reports_at_argument"
+desc = "A function with a `var` parameter handed to a generic function that calls its function argument with values, where the name carries one generic declaration (`apply<bump>(3)`): the refusal is reported at the argument `bump`, the same report a name with several declarations gives. Before, the one declaration was reported at the call as `GenericArgumentsMismatch`, the declaration's binding refusal."
+kind = "negative"
+case = "../../../cases/compile/var_param_function/generic_single_declaration.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_code = "0x0300001C"
+expect_diagnostic_line = 15
+expect_diagnostic_column = 19
+expect_output_contains = ["generic_single_declaration.cml:15:19: [Error]: Invalid call to 'apply' with argument types (var x: int) => int pure: a generic function calls a function argument with values, and a function with a var parameter must be given a variable."]
+
+[[tests]]
+name = "var_param.generic_several_declarations_reports_at_argument"
+desc = "The same program where the name carries two generic declarations (`apply::<T>(v: T)` and `apply::<T>(v: T, twice: bool)`): the arguments ask for the first, and the refusal is reported at the argument `bump`, the same report the one declaration in the case above gives."
+kind = "negative"
+case = "../../../cases/compile/var_param_function/generic_several_declarations.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_diagnostic_code = "0x0300001C"
+expect_diagnostic_line = 20
+expect_diagnostic_column = 19
+expect_output_contains = ["generic_several_declarations.cml:20:19: [Error]: Invalid call to 'apply' with argument types (var x: int) => int pure: a generic function calls a function argument with values, and a function with a var parameter must be given a variable."]
