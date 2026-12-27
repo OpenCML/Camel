@@ -1,0 +1,13 @@
+/**
+ * A constant negative index of a tensor whose extent is in its type is a fault at the bracket, not
+ * a count from the end: the negative position is not rejected where it is written, only one past
+ * the extent is.
+ */
+
+import { reshape } from tensor
+
+func main() sync {
+    println('ran')
+    let b = reshape<[3]>([1.0, 2.0, 3.0])
+    println(b[-1])
+}

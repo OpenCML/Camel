@@ -11,6 +11,13 @@
  * key and value, a Set's element, a Ref's content, a module type's arguments). One walk lists
  * them in `members.cpp`; every reader that asks about positions asks this walk, so a kind is
  * not repeated in each reader.
+ *
+ * The positions a resource clause can fill are a subset of the members: a reference's content
+ * and a cell's content are members, and are not positions. The box they name can be rewritten
+ * after the first write, so what its content says is not trusted.
+ * `isOpenResource` and both fills read the same positions and stop at those two, so they
+ * cannot disagree about what is open; the membership walk keeps listing both for the readers
+ * that only need the members.
  */
 
 #pragma once
@@ -30,10 +37,11 @@ namespace camel::core::type {
 /// its own visited set.
 void forEachTypeMember(const Type *type, const std::function<void(const Type *)> &visit);
 
-/// Whether a function or stream value in `type`, at any position reachable through its
-/// members, still has a resource clause that is open (Generic). The function's own clause and
-/// the clauses inside its parameters and exit are all positions: a type's kind does not enter
-/// the answer, only whether an open clause is one of its members.
+/// Whether `type` has a position whose resource clause is open (Generic): the same walk the
+/// two fills take, answered by filling with a concrete signature and seeing whether the type
+/// changes. A function's or stream's own clause and the clauses inside its parameters, exit,
+/// element and terminal are positions; a reference's content and a cell's content are not
+/// (see `fillOpenResourcesWith`), and a type's kind does not enter the answer.
 bool isOpenResource(const Type *type);
 
 /// Whether a function type has an open resource position in one of its parameters (a `with`
@@ -46,7 +54,9 @@ bool hasOpenResourceParameter(const FunctionType *function);
 /// its clause belongs to the stream's own resources, not to a callback the callee calls.
 bool hasOpenFunctionParameter(const FunctionType *function);
 
-/// `pattern` with the open clauses a position of `actual` fixes filled in. A function or
+/// `pattern` with the open clauses a position of `actual` fixes filled in, at the same positions
+/// `isOpenResource` reads (a reference's content and a cell's content are not among them, and a
+/// position whose actual carries no member there is left as it stands). A function or
 /// stream position that writes no clause takes the actual value's clause; a position that
 /// writes `uses S` takes the union of S and the actual clause; a `pure` position keeps its
 /// promise and takes nothing. A position whose actual clause is itself open stays open (what
@@ -59,9 +69,12 @@ Type *fillOpenResources(Type *pattern, const Type *actual);
 /// position the value stands in.
 FunctionType *fillOpenResourceParameters(FunctionType *pattern, const FunctionType *expected);
 
-/// `pattern` with every open clause replaced by `global`. This is how the host's instance of
-/// a resource-generic template is made: the host cannot inspect the callback it receives, so
-/// each open position reaches what the host can hand over.
+/// `pattern` with every open clause its position walk reaches replaced by `global`. This is how
+/// the host's instance of a resource-generic template is made: the host cannot inspect the
+/// callback it receives, so each open position reaches what the host can hand over. The walk
+/// descends every position even where there is no actual value: a tuple's callbacks and the
+/// callback a callback returns are positions, and a reference's content and a cell's content
+/// are not.
 Type *fillOpenResourcesWith(Type *pattern, const sem::ResourceSignature &global);
 
 /// A type's spelling for an instance's key and name when the type is the binding of a resource

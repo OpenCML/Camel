@@ -1,0 +1,4 @@
+// The program test::open_resource_host runs on (test/passes/test/open_resource_fill.cpp): what it
+// reads is in the pass, and the library it takes the two exports from is next to this file.
+
+func main() {}
