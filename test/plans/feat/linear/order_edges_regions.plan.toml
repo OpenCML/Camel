@@ -74,27 +74,11 @@ assert(value === '56', `the value main returns, read from -o: ${value}`)
 """
 
 [[tests]]
-name = "order_edges_regions.fvm"
+name = "order_edges_regions"
 tier = "slow"
-desc = "The three shapes print `9`, then the two lines of the arm the branch takes, then the loop's rounds, and return 56 (stdio pipeline: std::fvm)."
-args = ["-o", "${test_tmp}/entry.txt", "${case}", "${run_fvm}"]
-expect_exit = "script"
-verify_script = """
-async ({ input, assert }) => {
-const fs = await import('node:fs')
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '9 | 1 | 2 | 0 | 1 | 0 | 1', `unexpected output: ${out}`)
-assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
-const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
-assert(value === '56', `the value main returns, read from -o: ${value}`)
-}
-"""
-
-[[tests]]
-name = "order_edges_regions.jit"
-tier = "slow"
-desc = "The three shapes print `9`, then the two lines of the arm the branch takes, then the loop's rounds, and return 56 (stdio pipeline: std::jit)."
-args = ["-o", "${test_tmp}/entry.txt", "${case}", "${run_jit}"]
+desc = "The three shapes print `9`, then the two lines of the arm the branch takes, then the loop's rounds, and return 56 (stdio pipeline: std::fvm and std::jit)."
+args = ["-o", "${test_tmp}/entry.txt", "${case}", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = "script"
 verify_script = """
 async ({ input, assert }) => {
