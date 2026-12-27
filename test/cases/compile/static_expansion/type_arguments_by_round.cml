@@ -1,0 +1,30 @@
+/**
+ * A `static loop` over the fields of a struct folds one call per round, and the round's field
+ * type is the call's type argument: `tier::<F>(1)` is a different checked copy for an `int`
+ * field, a `float` field and a `string` field, and each round runs the copy its type argument
+ * selected. The loop state adds the round's answer, so a round that ran another round's copy
+ * gives the wrong total.
+ */
+
+func tier::<T>(x: int) => int {
+    let base = match type T {
+        case int => 10
+        case float => 20
+        case _ => 30
+    }
+    return x + base
+}
+
+type Mix = {
+    a: int,
+    b: float,
+    c: string
+}
+
+func total() => int {
+    return static loop acc = 0 for n, F in fields Mix do acc + static tier::<F>(1)
+}
+
+func main() sync {
+    println(total())
+}

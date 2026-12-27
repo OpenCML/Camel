@@ -2401,11 +2401,38 @@ struct TypeChecker::Impl {
                 }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                gct::Tree *recordTree = gct::Tree::of(node);
                 // The same node is walked once per round of a static loop, and each round's
                 // answer replaces the site's record: the checked copies the earlier rounds
-                // selected stay on the record for the evaluation of those rounds.
+                // selected stay on the record for the evaluation of those rounds. A reader
+                // outside the round path (a build-time evaluation that answers a call there)
+                // finds the tree record; the round's own record is read by the walk in the
+                // round, so it carries the copies the tree record already holds beside the
+                // ones this round's walks made, and a read for any round finds the body its
+                // type arguments checked.
                 if (record->resolution != nullptr) {
                     facts->instanceCopies = record->resolution->instanceCopies;
+                }
+                if (recordTree != nullptr) {
+                    const gct::TypedTree &target =
+                        recordTree == &tree ? *typed : recordTree->typed();
+                    const gct::TypedTree::TypedNode *published =
+                        target.find(recordTree->idOf(node));
+                    if (published != nullptr && published->resolution != nullptr &&
+                        published->resolution != facts) {
+                        for (const auto &kept : published->resolution->instanceCopies) {
+                            bool known = false;
+                            for (const auto &copy : facts->instanceCopies) {
+                                if (copy.body == kept.body) {
+                                    known = true;
+                                    break;
+                                }
+                            }
+                            if (!known) {
+                                facts->instanceCopies.push_back(kept);
+                            }
+                        }
+                    }
                 }
                 record->resolution = facts;
                 // A call inside an instance copy, or inside a static form the normal pass leaves
@@ -2421,32 +2448,11 @@ struct TypeChecker::Impl {
                                          kind == UseSiteKind::Operator;
                 const bool conditionAnswer =
                     publishConditionRecords_ && kind == UseSiteKind::Predicate;
-                gct::Tree *recordTree = gct::Tree::of(node);
                 if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
                     (builderCall || conditionAnswer) && recordTree != nullptr &&
                     (recordTree == &tree || publishConditionRecords_)) {
                     gct::TypedTree &target = recordTree == &tree ? *typed : recordTree->typed();
                     gct::TypedTree::TypedNode &published = target.entry(recordTree->idOf(node));
-                    // The published record is the one a reader outside the round path finds
-                    // (an evaluation that answers a build-time call runs there, and the unit's
-                    // own records are let go once its graph is built). The site is walked once
-                    // per round of a static loop and each round replaces the record, so keep
-                    // the checked copies the earlier rounds selected beside this round's: the
-                    // round's own type arguments still find the body they checked.
-                    if (published.resolution != nullptr && published.resolution != facts) {
-                        for (const auto &kept : published.resolution->instanceCopies) {
-                            bool known = false;
-                            for (const auto &copy : facts->instanceCopies) {
-                                if (copy.body == kept.body) {
-                                    known = true;
-                                    break;
-                                }
-                            }
-                            if (!known) {
-                                facts->instanceCopies.push_back(kept);
-                            }
-                        }
-                    }
                     published.resolution                 = facts;
                     published.selected                   = record->selected;
                 }
