@@ -7371,6 +7371,27 @@ clear_own_install() {   # clear_own_install <out/<tag>>: leave nothing there, or
     echo "[camel-remote] removed `$own: an install left by an earlier build in this checkout, not the one this run reads"
 }
 # <<< clear_own_install
+# A build leaves products in its build tree that entries read beside the install (the compile database,
+# the test-only modules, the static-link map and module-link list). The test-only modules carry the
+# instrument, the configuration and the component shape of the build that made them, so a copy another
+# build left in this checkout is not the install's: the products the install's build kept
+# (``<install>.buildtree``, written where the install was retained) replace this tree's copies, so a
+# -NoBuild reading reads the products of the build it reads the install of. A product the build did
+# not keep is left as the tree has it (missing when it had none), and its entry fails.
+# >>> restore_build_products
+restore_build_products() {   # restore_build_products <install>: put this build's products in build/
+    local install="`$1" kept_path kept
+    [ -d "`$install.buildtree" ] || return 0
+    mkdir -p build || return 1
+    for kept_path in "`$install.buildtree"/*; do
+        [ -e "`$kept_path" ] || continue
+        kept=`$(basename -- "`$kept_path")
+        rm -rf -- "build/`$kept" &&
+            cp -a -- "`$install.buildtree/`$kept" "build/`$kept" &&
+            echo "[camel-remote] restored build/`$kept from the build that made this install"
+    done
+}
+# <<< restore_build_products
 if [ '$NoBuild' = 'True' ]; then
     # --- which install this run reads ---------------------------------------
     # A ``-NoBuild`` run reads a build of *these sources*, and this tree's own out/<tag> is the first
@@ -7484,22 +7505,7 @@ if [ '$NoBuild' = 'True' ]; then
         echo '__CAMEL_REMOTE_STALE_BINARY__'
         exit 4
     fi
-    # A build leaves products in its build tree that entries read beside the install (the compile
-    # database, the test-only modules, the static-link map and module-link list). The install found for this tree may carry
-    # the ones its build kept (``<install>.buildtree``, written where the install was retained): each one
-    # this tree's build/ lacks is put back, so a -NoBuild reading reads the same build's products. One
-    # the tree already has is left; one the build did not keep stays missing, and its entry fails.
-    if [ -d "`$install_found.buildtree" ]; then
-        mkdir -p build
-        for kept_path in "`$install_found.buildtree"/*; do
-            [ -e "`$kept_path" ] || continue
-            kept=`$(basename -- "`$kept_path")
-            if [ ! -e "build/`$kept" ]; then
-                cp -a -- "`$install_found.buildtree/`$kept" "build/`$kept" &&
-                    echo "[camel-remote] restored build/`$kept from the build that made this install"
-            fi
-        done
-    fi
+    restore_build_products "`$install_found"
     # The allowance -AllowStale grants is this tree's own staleness and nothing else. An install the
     # search found in another checkout, or in a slot's tree, is that tree's build: the flag can make its
     # stamp pass, and a number read from its binary is then not this tree's number. The path decides,
