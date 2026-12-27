@@ -9,11 +9,6 @@ do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与
 done = "nested.nest_named、nested.hessian 转绿摘 known_fail（946 split 落点后）；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
 
 [[card]]
-id = "C-1216-896"
-do = "count 模式 --gc-check counts 报 1 个 leak=1 的 2 槽空 tuple（type_ 空、0 轮也有、foreign 不见）：创建点 builder_control.cpp:6670 collectLoopAppends 模板占位（编译期 Tuple::create(2,autoSpace())）。定位该不该有，修或改记法。"
-done = "counts 模式不再漏报该 tuple（或说明非泄漏并改记法）；--gc-check counts,foreign 干净；guards/AST；规则29/30；树净、sha。"
-
-[[card]]
 id = "C-1216-917"
 do = "917 重定：先量三例（标量状态、元组状态、gc_training_peak 原 last_or 写法）各 N 与 2N 步峰值；峰值随步数长的那例指出哪个读者被判 Whole、哪一行、哪一笔引入（查 12-16 d66afda46a）；在判丢那处修让原写法重新只留末态，两种写法用例都留；last 单遍（不许 first 再走）；列认不出形状而全留的情形。"
 done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修法；两种写法用例都留且绿；last 单遍（效应流驱动一遍）；认不出的形状清单；四后端；benches 不慢；规则 29/30；guards/AST/traces；树净 sha。"
@@ -22,11 +17,6 @@ done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修�
 id = "C-1216-946"
 do = "870 余墙 + split 侧家族（D-1227-109(a)）：nest_lambda 的闭包捕获切线越切口（Lift<F> 闭包自拆；删拒句；Port 支 + fvm ACCS handler）；摘 known_fail；grad_vmap_f 的 transpose 墙归 964、grad_vjp_g_linear 的 pick_at 墙归 958、quartic 归 951。"
 done = "nest_lambda 四后端转绿摘 known_fail（backends 扩四后端列规则 29）；fvm 那处核清图合法性（造的一方 or 后端没认）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
-id = "C-1216-950"
-do = "consistency.entry/entry.error_json 四后端红：stderr 是 diag JSON 数组后又多一个「[]」（729 B），verify 的 JSON.parse 报 Unexpected non-whitespace after JSON position 726；367 表旧红无卡。定位多出的 [] 谁写，修或按规则改期望。"
-done = "四后端转绿；规则 29 逐条列（无放宽）；guards/AST/traces；树净、枝尖 sha、merge-tree。"
 
 [[card]]
 id = "C-1216-951"

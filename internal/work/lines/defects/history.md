@@ -1383,3 +1383,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **957（lane-loop-delivery）第一段成立**：键按短名相撞，但只在第二进程/缓存加载显形（冷跑 4 例全对；暖 4 例 `CacheBodyLoadFailed`：right 缓存体实例键 "P" 配到 left 实例）；相撞 `instantiation.cpp:257` typeArgs toString（命名 struct/enum 只打短名；mangle 用进程内 decl id 不能跨进程）+ `builder_cache.cpp:2666-2677` 按重编码键文本配实例。**改法准**：kernel 类型身份文本（模块身份+限定名+类型实参递归；无 decl id/指针/地址）换 typeArgs/resourceBindingText/expandedArgs/guard key/缓存往返；诊断短名保持（label 改显示文本）；其他签名文本当键的逐条判定身份/显示并写依据；**不落 known_fail**（修与用例同枝）；4 形状暖例修后绿 + changed 对 367 NEW 0 + module_cache 系列；11 条路径清单随交回。
 - **958 开**（defects，after 946）：grad_vjp_g_linear 收尾——split 越切口（946）后的新墙 jvp 前向规则缺 `tensor:pick_at`（rulesets.jvp::linear_read<f32>，jvp.cml:1243，cause=rule）。
 - 批四=896+950+890+924；896 修复读数与 950 待交回；晋级趟 02:04 于 `509b9b288ef5` 起（job 20261227-180419-509b9b28）。
+
+## 2026-12-28T04:20+08:00 关卡 C-1216-896（4f95618e84）：批五落点；空 tuple 泄漏修好并合入
+
+## 2026-12-28T04:20+08:00 关卡 C-1216-950（4f95618e84）：批五落点；entry.error_json 多余 [] 修好并合入
