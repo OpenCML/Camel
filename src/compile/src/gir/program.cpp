@@ -1334,6 +1334,50 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         }
     }
 
+    // The root's capture ports were placeholders for values of unit top graphs: their nodes are
+    // erased above, and the frame slots they held go with them. A slot that no live node names
+    // is not a value of the root, so the root's frame is its values' slots, in their order: a
+    // build from source and a build whose bodies came back from the cache give the root the
+    // same frame, the same bytes.
+    {
+        auto &rootDraft     = program_->rootGraph_->transaction().edit();
+        const auto oldTypes = rootDraft.runtimeSlotTypes();
+        if (oldTypes.size() > 1) {
+            std::vector<bool> held(oldTypes.size(), false);
+            for (draft_node_ref_t id = 0; id < rootDraft.nodeSlotCount(); ++id) {
+                const camel::runtime::DraftNodeHeader *header = rootDraft.header(id);
+                if (header != nullptr && header->dataIndex > 0 &&
+                    static_cast<size_t>(header->dataIndex) < held.size()) {
+                    held[static_cast<size_t>(header->dataIndex)] = true;
+                }
+            }
+            std::vector<camel::runtime::gc_slot_idx_t> remap(oldTypes.size(), 0);
+            std::vector<camel::core::type::Type *> kept;
+            kept.reserve(oldTypes.size());
+            kept.push_back(oldTypes[0]);
+            bool dropped = false;
+            for (size_t slot = 1; slot < oldTypes.size(); ++slot) {
+                if (!held[slot]) {
+                    dropped = true;
+                    continue;
+                }
+                remap[slot] = static_cast<camel::runtime::gc_slot_idx_t>(kept.size());
+                kept.push_back(oldTypes[slot]);
+            }
+            if (dropped) {
+                for (draft_node_ref_t id = 0; id < rootDraft.nodeSlotCount(); ++id) {
+                    const camel::runtime::DraftNodeHeader *header = rootDraft.header(id);
+                    if (header != nullptr && header->dataIndex > 0) {
+                        rootDraft.setNodeDataIndex(
+                            id,
+                            remap[static_cast<size_t>(header->dataIndex)]);
+                    }
+                }
+                rootDraft.setRuntimeSlotTypes(kept);
+            }
+        }
+    }
+
     std::unordered_map<node_handle_t, node_handle_t> remap;
     for (const auto &[top, rootId] : topTarget) {
         const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
