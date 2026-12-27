@@ -67,14 +67,14 @@ timeout_ms = 20000
 # or not it is inside the window.
 [[tests]]
 name = "facts.arrangeable_every_operator_answers"
-desc = "`scripts/check-arrangeable.mjs` runs `test::facts_compare std::gir` on every `.cml` the revision tracks -- the `fixtures/` directories of `test/cases` are left out by one directory rule and counted -- and sums the census it prints: the totals, one line per node kind, one per family the tree answered in, the (node kind, operator) rows, and one line per case it could not read with the reason (`refused`: the pass never ran, the case does not compile on its own; `declined`: the pass ran and the store answered nothing). It then reads three things -- the sweep read at least 70% of the cases it walked, no node of any graph went unanswered (`no_fact=0`, because an absent answer is not a placement decision but a fact-layer defect), and nothing was dropped in the reading (`silent=0`) -- and prints the tables either way."
+desc = "`scripts/check-arrangeable.mjs` runs `test::facts_compare std::nop` on every `.cml` the revision tracks -- the `fixtures/` directories of `test/cases` are left out by one directory rule and counted -- and sums the census it prints: the totals, one line per node kind, one per family the tree answered in, the (node kind, operator) rows, and one line per case it could not read with the reason (`refused`: the pass never ran, the case does not compile on its own; `declined`: the pass ran and the store answered nothing). It then reads three things -- the sweep read at least 70% of the cases it walked, no node of any graph went unanswered (`no_fact=0`, because an absent answer is not a placement decision but a fact-layer defect), and nothing was dropped in the reading (`silent=0`) -- and prints the tables either way."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-arrangeable.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["ARRANGEABLE_SWEEP files=", "ARRANGEABLE_KIND node_kind=oper", "ARRANGEABLE_ROW node_kind=oper oper=std:op/cast", "every node the sweep read was answered by the fact"]
-# One `camel` per case, plus `std::gir` for each (the stopper that keeps a case from being executed:
+# One `camel` per case, plus `std::nop` for each (the stopper that keeps a case from being executed:
 # the comparison pass hands the program on, and the next fallback would run it). What the sweep reads
 # is a fraction of the corpus (the script's `READ_FRACTION`), so no count belongs here: the bound is
 # a bound and not the work's own time, and a host that runs it slower spends wall clock and no CPU,
