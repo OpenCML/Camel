@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -79,7 +80,7 @@ bool readable(const ty::Type *type) {
 } // namespace
 
 struct HostValues::Data {
-    enum Use : uint8_t { Transparent = 0, Gated, Effect, Escape };
+    enum Use : uint8_t { Transparent = 0, Gated, Effect, Escape, Argument };
     struct Edge {
         uint32_t from;
         uint32_t to;
@@ -329,6 +330,12 @@ struct Builder {
                 return ValueSource::Unknown;
             return allInputs();
         }
+        if (shape == ops::OperShape::LengthOnly) {
+            // A length is the extent of the array it names; it computes no element of it.
+            if (args.norm.empty())
+                return ValueSource::Unknown;
+            return at(gi, args.norm.front());
+        }
         if (shape != ops::OperShape::None)
             return ValueSource::Unknown;
         // An ordinary operation on host values, with no plan or control position of its own.
@@ -434,8 +441,9 @@ struct Builder {
             for (size_t i = 0; i < args.norm.size(); ++i)
                 if (args.norm[i] == value && planAttribute(oper, i))
                     return HostValues::Data::Gated;
-            if (device[slotOf(gi, user)])
+            if (device[slotOf(gi, user)]) {
                 return HostValues::Data::Escape;
+            }
             return HostValues::Data::Transparent;
         }
         if (kind == Kind::Pick) {
@@ -443,6 +451,17 @@ struct Builder {
             if (!inputs.empty() && inputs.front() == value)
                 return HostValues::Data::Gated;
             return HostValues::Data::Transparent;
+        }
+        if (kind == Kind::Func || kind == Kind::Call || kind == Kind::Bind) {
+            // An argument of a call answers to the callee's own use of its port: the link edge to
+            // the port carries that answer, and the result the call escapes does not by itself
+            // put its arguments on the device.
+            const auto norm  = g.normInputsOf(user);
+            const auto with  = g.withInputsOf(user);
+            const bool found = std::find(norm.begin(), norm.end(), value) != norm.end() ||
+                               std::find(with.begin(), with.end(), value) != with.end();
+            if (found)
+                return HostValues::Data::Argument;
         }
         if (device[slotOf(gi, user)])
             return HostValues::Data::Escape;
@@ -613,10 +632,12 @@ void HostValues::classify(
     // the host may compute for the scope.
     queue.clear();
     for (const auto &e : data_->edges) {
-        if (e.use == Data::Escape)
+        if (e.use == Data::Escape) {
             mark(escaped, e.from);
-        else if (e.use == Data::Effect && (!scalarAggregate(fromType(e.from)) || !inScopeOf(e.to)))
+        } else if (
+            e.use == Data::Effect && (!scalarAggregate(fromType(e.from)) || !inScopeOf(e.to))) {
             mark(escaped, e.from);
+        }
     }
     for (size_t head = 0; head < queue.size(); ++head) {
         const auto slot = queue[head];

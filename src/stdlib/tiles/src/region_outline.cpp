@@ -21,6 +21,7 @@
 #include "camel/runtime/graph_edit.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator_view.h"
+#include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
@@ -1332,14 +1333,26 @@ static const runtime::Program *outlineRegionsAttempt(
             // Named after the graph the region was taken out of, so it answers about its name the
             // way that graph does.
             extracted.graph->edit().setNameComesFromSource(graph->nameComesFromSource());
-            auto *callee                = extracted.graph->edit().encode(name, name);
-            const rt::Program *outlined = rt::makeProgram(context, program, std::span(&callee, 1));
-            auto *fn                    = ::Function::createAt(
+            auto *callee = extracted.graph->edit().encode(name, name);
+            // The outlined program is published for the region graph (568: a function value holds
+            // its graph and table, not a Program). The table the value carries is 649's rule: the
+            // outlined program's `valueTable(callee)` answers for a region graph only through the
+            // graphs it declares, and the table the region's names resolve in is the one that
+            // reaches the graph the region was taken out of (861 unifies the two).
+            (void)rt::makeProgram(context, program, std::span(&callee, 1));
+            const rt::EnvTable *homeTable = rt::tableReachedByGraph(*program, graph);
+            if (homeTable == nullptr) {
+                // The region graph is made beside the graph it was taken out of, and a graph a
+                // transform made has no table of its own: the program's root table is the table
+                // the kernel gives a generated graph whose holder no module table names.
+                homeTable = program->rootTable();
+            }
+            auto *fn = ::Function::createAt(
                 std::source_location::current(),
                 callee,
                 core::type::TupleType::create(std::vector<core::type::Type *>{}),
                 core::mm::autoSpace(),
-                outlined->valueTable(callee));
+                homeTable);
             if (!region.metadataInputs.empty()) {
                 std::vector<size_t> shapePositions;
                 for (size_t i = 0; i < extracted.parameters.size(); ++i)
