@@ -25,8 +25,8 @@ done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/�
 
 [[card]]
 id = "C-1216-882"
-do = "826 续（切 B，D-1227-105，见 D:\\Temp\\c827\\handoff-826-cutB.md）：剩余 6 个非模板命中跳过 parse/gct/declare、prelude×3 真命中（切 A 照实命中 17）、rule 步（rules/opt 可缓存 + 4.3 字段）、-Changed -Build release NEW 0、最终规则 29/30。"
-done = "切 B 清单 1–5 做完；命中=跳过 parse 的口径覆盖；-Changed NEW 0；规则 29/30；树净；枝尖 sha；merge-tree。"
+do = "826 续（切 B）：剩余 6 个非模板命中跳过 parse/gct/declare、prelude×3 真命中、rule 步；目录只载名字、声明按首次引用再解析；热五程序都不慢于关缓存才合（空程序 546 行逐条解析要逐项毫秒答清）；-Changed NEW 0；最终规则 29/30。"
+done = "切 B 清单 1–5 做完；命中=跳过 parse 的口径覆盖；空程序与热五程序 15 中位 hot/off 不更慢（逐项毫秒答清）；-Changed NEW 0；规则 29/30；树净；枝尖 sha；merge-tree。"
 
 [[card]]
 id = "C-1216-883"
@@ -43,7 +43,3 @@ id = "C-1216-891"
 do = "同名单位按模块路径认（不按短名）：两个同名 lib 不该让整组和 prelude 都落空；缓存键/查重改用模块路径。"
 done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲突者写明）；五程序量一次报墙钟 ms 与命中数（15 次中位）；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
 
-[[card]]
-id = "C-1216-928"
-do = "882 后热路径比关缓存慢：15 中位 p_empty 135.7/64.4 ms、p_autodiff 140.8/71.7、p_opt 450.8/365.3；encode 仅 1–10.5 ms，慢在目录逐条 slice 解析（p_empty parse 34.0 vs 5.1、gct 22.0 vs 14.2）；D-166 已记后续卡再改。"
-done = "定并落：热路径 parse 不比关缓存贵（或给出接受的理由）；点名计划 15 中位 hot/off 前后；规则 29/30；guards/AST/traces；树净 sha。"
