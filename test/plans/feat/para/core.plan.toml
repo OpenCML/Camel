@@ -121,22 +121,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "map_ordered_effects.nvm"
-desc = "map and filter are ordered: an element function with an effect runs for element 0, then 1, ... and filter keeps exactly the accepted elements. Under NodeVM."
+name = "map_ordered_effects"
+desc = "map and filter are ordered: an element function with an effect runs for element 0, then 1, ... and filter keeps exactly the accepted elements."
 kind = "behavior"
 case = "../../../cases/para/core/map_ordered_effects.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n36\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "map_ordered_effects.fvm"
-desc = "map and filter are ordered: an element function with an effect runs for element 0, then 1, ... and filter keeps exactly the accepted elements. Under FastVM."
-kind = "behavior"
-case = "../../../cases/para/core/map_ordered_effects.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n36\n"
