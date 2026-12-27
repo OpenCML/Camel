@@ -177,3 +177,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 869（loop 可安排空间）随 869+863 批落 `4be24dde26bd`（13:28:00；869@489bb0e9f90d rc=0；27 文件 +699/−580；builds 1 552.6 s；host 生成物重生成；moved +1：tools.arrangeable/facts.arrangeable_loop_space）；-Changed 7483: 7424/34/25、NEW 0 vs 364、ast 6434/0、traces 0、doc-links 0；规则 29 无放宽、30 一处 loopFormEffect；**869 关**。**869 自查未收**：facts/loop_effect.h:50 `loopFormEffect` 追 Gate 链与 exec_plan `valueBehindGates` 重复（879 清单点出）→ 记后续（868 收尾/另卡）。
 ## 2026-12-27T23:40+08:00 863 落 4be24dde26bd（关）
 - 863（资源访问顺序判定）随 869+863 批落 `4be24dde26bd`（13:28:00；863@37445141a154 rc=0；换底到 f5b05894b9、基 f8f219c47b；11 文件 +359/−464、src 净 −112；-Changed 7246: 7186/33/27、NEW 0 vs 364；定向 38/38；merge-tree 对 bda5f17c2f rc=0；规则 29 六条〔两收紧无放宽〕、30 src/编译未动）；**863 关**。
+## 2026-12-27T24:50+08:00 D-1227-161：算子签名只写一处 → 开 C-1216-887（architecture）；按线的次序排、不停在做的活、有车道空出来时再接
+- 决策者：151 组算子的签名在 prelude.cml 与 builtin/modules/globals.cpp 各写一遍、加载时不互校、只靠一条测试守。**做**：以 prelude.cml 的声明为准，C++ 注册只给实现，签名从声明得来；C++ 侧确实要在声明之前用到签名的，列出来并说明；不做加载互校这种过渡。**判据**：改一处签名，检查器、静态解析、inspect 三处同时变。
+- 派工：**按各线次序排、不停下在做的活；有车道空出来时再接**。现无空车道（12/14 跑、2 空其中 kernel-tidy 已停按 13 计 → 实空 1；defects 2 席满、module-cache 1 车道满、refcount 席满）→ 887 排队，等 836（loop-delivery）/668（exec-unify）/861（moved-witness）之一交回空出即绑（不打断）。
