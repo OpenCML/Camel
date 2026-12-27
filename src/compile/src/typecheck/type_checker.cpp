@@ -8751,12 +8751,14 @@ struct TypeChecker::Impl {
         }
 
         // The result: an array or stream of the declared states (one state, or the tuple of them),
-        // and with no state an array or stream of the body's value. A stream is delivered when the
-        // space is a stream -- written so, a tuple with a stream component, or a type whose own
-        // `operator for` answers a stream -- there is no finite space (`while`), or a round's
-        // spread run is itself a stream (design/release reference `repetition` 5: what the rounds
-        // put in stands one after another; a run that is a stream is handed out as one); the
-        // head's carried states are not positions the value hands out.
+        // and with no state an array or stream of the body's value. The delivery is the position's
+        // (design/release reference `repetition` 5): an expected stream is delivered as a stream
+        // whatever the space is, as an expected array is for `each`. A stream is also delivered
+        // when the space is a stream -- written so, a tuple with a stream component, or a type
+        // whose own `operator for` answers a stream -- there is no finite space (`while`), or a
+        // round's spread run is itself a stream (what the rounds put in stands one after another;
+        // a run that is a stream is handed out as one); the head's carried states are not
+        // positions the value hands out.
         const bool streamSpace =
             sequenceType != nullptr &&
             (sequenceType->code() == TypeCode::Stream || iterableStream || (tupleSpace && [&]() {
@@ -8777,15 +8779,13 @@ struct TypeChecker::Impl {
         }
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
-        // A repetition delivers what its position expects (design/release reference `repetition`
-        // 5): an expected stream makes a finite or array space deliver a stream, as an expected
-        // array does for `each`. The space decides whether the loop itself hands a stream on; a
-        // finite space under an expected stream is an array the loop's position reads as a
-        // stream, the same conversion an array written there takes.
+        // The builder reads the delivery from this one answer (`LoopFacts.stream`): a loop whose
+        // delivery is a stream hands its rounds out one at a time, so a round runs when the
+        // consumer asks for its position and a round's fault ends the stream at that position.
         const bool expectedStream =
             place.expected != nullptr && place.expected->code() == TypeCode::Stream;
-        const bool stream       = hasBodyValue && (streamSpace || !iterable || roundRun.streams);
-        const bool resultStream = hasBodyValue && (expectedStream || stream);
+        const bool deliversStream =
+            hasBodyValue && (expectedStream || streamSpace || !iterable || roundRun.streams);
         Type *positionType = nullptr;
         if (stateCount == 1) {
             positionType = stateTypes[0];
@@ -8796,7 +8796,7 @@ struct TypeChecker::Impl {
         Type *resultType = nullptr;
         if (stateCount > 0) {
             if (positionType != nullptr) {
-                if (resultStream) {
+                if (deliversStream) {
                     Type *terminal = loops::singleOrTuple(stateTypes);
                     resultType     = loops::streamOf(positionType, terminal);
                 } else {
@@ -8806,7 +8806,7 @@ struct TypeChecker::Impl {
         } else if (bodyType != nullptr) {
             if (bodyType->code() == TypeCode::Void) {
                 resultType = Type::Void();
-            } else if (resultStream) {
+            } else if (deliversStream) {
                 resultType = loops::streamOf(bodyType);
             } else {
                 resultType = loops::arrayOf(bodyType);
@@ -8817,7 +8817,7 @@ struct TypeChecker::Impl {
         }
 
         gct::TypedTree::LoopFacts facts;
-        facts.stream   = stream;
+        facts.stream   = deliversStream;
         facts.elements = elements;
         facts.states.reserve(stateCount + carried.size());
         for (size_t j = 0; j < stateCount; ++j) {
