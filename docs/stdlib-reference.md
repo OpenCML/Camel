@@ -138,7 +138,8 @@ Not in this reference: the profiler (`perf`).
 ## Built-in functions
 
 The operators behind the language's own operators (`+`, `==`, `[]`, `??`, assignment, ...) are
-registered under reserved names (`__add__`, ...) and are not listed here.
+registered under reserved names (`__add__`, ...); each is declared below once per type it
+accepts, and the reference lists the declaration under the operator's own token.
 
 These declarations are compiled with every program: a name they write that does not exist fails
 every program, with its location here. They give a call's arguments their expected types (so a
@@ -206,6 +207,1925 @@ process state.
 
 - With effects: uses var heap.
 - Example: `std::mem::collect()` gives `blocks() then reads the count after a collection`
+
+### Operators
+
+The scalar arithmetic operators of the core, declared here so that the library can name them:
+`a + b` is a call of the declaration below, and the two are one operator, not two.
+
+#### `operator +`
+
+```camel
+operator +: (x: f32, y: f32) => f32 pure
+```
+
+The sum of two 32-bit floats.
+
+- Pure.
+- Example: `f32(1.5) + f32(2.5)` gives `4.0`
+
+#### `operator +`
+
+```camel
+operator +: (x: float, y: float) => float pure
+```
+
+The sum of two 64-bit floats.
+
+- Pure.
+- Example: `1.5 + 2.5` gives `4.0`
+
+#### `operator -`
+
+```camel
+operator -: (x: f32, y: f32) => f32 pure
+```
+
+The difference of two 32-bit floats.
+
+- Pure.
+- Example: `f32(3.5) - f32(1.25)` gives `2.25`
+
+#### `operator -`
+
+```camel
+operator -: (x: float, y: float) => float pure
+```
+
+The difference of two 64-bit floats.
+
+- Pure.
+- Example: `3.5 - 1.25` gives `2.25`
+
+#### `operator +`
+
+```camel
+operator +: (x: i32, y: i32) => i32 pure
+```
+
+The sum of two 32-bit integers.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: int, y: int) => int pure
+```
+
+The sum of two 64-bit integers.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: i8, y: i8) => i8 pure
+```
+
+The sum of two 8-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: i16, y: i16) => i16 pure
+```
+
+The sum of two 16-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: u8, y: u8) => u8 pure
+```
+
+The sum of two unsigned 8-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: u16, y: u16) => u16 pure
+```
+
+The sum of two unsigned 16-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: u32, y: u32) => u32 pure
+```
+
+The sum of two unsigned 32-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: u64, y: u64) => u64 pure
+```
+
+The sum of two unsigned 64-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: f16, y: f16) => f16 pure
+```
+
+The sum of two 16-bit floats.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: bf16, y: bf16) => bf16 pure
+```
+
+The sum of two `bf16` values.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: c64, y: c64) => c64 pure
+```
+
+The sum of two single-precision complex numbers.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: c128, y: c128) => c128 pure
+```
+
+The sum of two double-precision complex numbers.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: string, y: string) => string pure
+```
+
+Two strings joined into one, the left one first.
+
+- Pure.
+
+#### `operator +`
+
+```camel
+operator +: (x: Bytes, y: Bytes) => Bytes pure
+```
+
+Two byte strings joined into one, the left one first.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: i32, y: i32) => i32 pure
+```
+
+The difference of two 32-bit integers.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: int, y: int) => int pure
+```
+
+The difference of two 64-bit integers.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: i8, y: i8) => i8 pure
+```
+
+The difference of two 8-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: i16, y: i16) => i16 pure
+```
+
+The difference of two 16-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u8, y: u8) => u8 pure
+```
+
+The difference of two unsigned 8-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u16, y: u16) => u16 pure
+```
+
+The difference of two unsigned 16-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u32, y: u32) => u32 pure
+```
+
+The difference of two unsigned 32-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u64, y: u64) => u64 pure
+```
+
+The difference of two unsigned 64-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: f16, y: f16) => f16 pure
+```
+
+The difference of two 16-bit floats.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: bf16, y: bf16) => bf16 pure
+```
+
+The difference of two `bf16` values.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: c64, y: c64) => c64 pure
+```
+
+The difference of two single-precision complex numbers.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: c128, y: c128) => c128 pure
+```
+
+The difference of two double-precision complex numbers.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: f32, y: f32) => f32 pure
+```
+
+The product of two 32-bit floats.
+
+- Pure.
+- Example: `f32(1.5) * f32(2.5)` gives `3.75`
+
+#### `operator *`
+
+```camel
+operator *: (x: float, y: float) => float pure
+```
+
+The product of two 64-bit floats.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: i32, y: i32) => i32 pure
+```
+
+The product of two 32-bit integers.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: int, y: int) => int pure
+```
+
+The product of two 64-bit integers.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: i8, y: i8) => i8 pure
+```
+
+The product of two 8-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: i16, y: i16) => i16 pure
+```
+
+The product of two 16-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: u8, y: u8) => u8 pure
+```
+
+The product of two unsigned 8-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: u16, y: u16) => u16 pure
+```
+
+The product of two unsigned 16-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: u32, y: u32) => u32 pure
+```
+
+The product of two unsigned 32-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: u64, y: u64) => u64 pure
+```
+
+The product of two unsigned 64-bit integers, wrapping at the width.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: f16, y: f16) => f16 pure
+```
+
+The product of two 16-bit floats.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: bf16, y: bf16) => bf16 pure
+```
+
+The product of two `bf16` values.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: c64, y: c64) => c64 pure
+```
+
+The product of two single-precision complex numbers.
+
+- Pure.
+
+#### `operator *`
+
+```camel
+operator *: (x: c128, y: c128) => c128 pure
+```
+
+The product of two double-precision complex numbers.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: f32, y: f32) => f32 pure
+```
+
+The quotient of two 32-bit floats.
+
+- Pure.
+- Example: `f32(7.5) / f32(2.5)` gives `3.0`
+
+#### `operator /`
+
+```camel
+operator /: (x: float, y: float) => float pure
+```
+
+The quotient of two 64-bit floats.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: i32, y: i32) => i32 pure panic
+```
+
+The truncated quotient of two 32-bit integers.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: int, y: int) => int pure panic
+```
+
+The truncated quotient of two 64-bit integers.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: i8, y: i8) => i8 pure panic
+```
+
+The truncated quotient of two 8-bit integers; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: i16, y: i16) => i16 pure panic
+```
+
+The truncated quotient of two 16-bit integers; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: u8, y: u8) => u8 pure panic
+```
+
+The truncated quotient of two unsigned 8-bit integers; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: u16, y: u16) => u16 pure panic
+```
+
+The truncated quotient of two unsigned 16-bit integers; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: u32, y: u32) => u32 pure panic
+```
+
+The truncated quotient of two unsigned 32-bit integers; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: u64, y: u64) => u64 pure panic
+```
+
+The truncated quotient of two unsigned 64-bit integers; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: f16, y: f16) => f16 pure
+```
+
+The quotient of two 16-bit floats.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: bf16, y: bf16) => bf16 pure
+```
+
+The quotient of two `bf16` values.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: c64, y: c64) => c64 pure
+```
+
+The quotient of two single-precision complex numbers.
+
+- Pure.
+
+#### `operator /`
+
+```camel
+operator /: (x: c128, y: c128) => c128 pure
+```
+
+The quotient of two double-precision complex numbers.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: f32) => f32 pure
+```
+
+The negation of a 32-bit float.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: float) => float pure
+```
+
+The negation of a 64-bit float.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: i32) => i32 pure
+```
+
+The negation of a 32-bit integer.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: int) => int pure
+```
+
+The negation of a 64-bit integer.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: i8) => i8 pure
+```
+
+The negation of an 8-bit integer, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: i16) => i16 pure
+```
+
+The negation of a 16-bit integer, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u8) => u8 pure
+```
+
+The negation of an unsigned 8-bit integer, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u16) => u16 pure
+```
+
+The negation of an unsigned 16-bit integer, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u32) => u32 pure
+```
+
+The negation of an unsigned 32-bit integer, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: u64) => u64 pure
+```
+
+The negation of an unsigned 64-bit integer, wrapping at the width.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: f16) => f16 pure
+```
+
+The negation of a 16-bit float.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: bf16) => bf16 pure
+```
+
+The negation of a `bf16` value.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: c64) => c64 pure
+```
+
+The negation of a single-precision complex number.
+
+- Pure.
+
+#### `operator -`
+
+```camel
+operator -: (x: c128) => c128 pure
+```
+
+The negation of a double-precision complex number.
+
+- Pure.
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[], i: int) => T pure panic
+```
+
+The element at position `i` on the first dimension of `xs`.
+
+- Pure.
+- Example: `[7, 8, 9][0]` gives `7`
+
+#### `operator []`
+
+```camel
+operator []: (s: string, i: int) => string pure panic
+```
+
+The character at position i of a string.
+
+- Pure.
+- Example: `'abc'[1]` gives `'b'`
+
+#### `operator []`
+
+```camel
+operator []: (m: Map<K, V>, key: K) => V? pure
+```
+
+The value stored under key, or null when the map has no such key.
+
+- Pure.
+- Example: `([('a', 1)] as Map<string, int>)['a']` gives `1`
+
+#### `operator []`
+
+```camel
+operator []: (arr: T[], indices: int[], axis: int) => T[] pure panic
+```
+
+A copy of the array holding the elements at the given indices along the axis.
+
+- Pure.
+
+### The unary operators
+
+#### `operator ~`
+
+```camel
+operator ~: (x: i32) => i32 pure
+```
+
+The bitwise complement of a 32-bit integer.
+
+- Pure.
+- Example: `~i32(0)` gives `-1`
+
+#### `operator ~`
+
+```camel
+operator ~: (x: int) => int pure
+```
+
+The bitwise complement of a 64-bit integer.
+
+- Pure.
+- Example: `~0` gives `-1`
+
+#### `operator ~`
+
+```camel
+operator ~: (x: i8) => i8 pure
+```
+
+The bitwise complement of an 8-bit integer.
+
+- Pure.
+
+#### `operator ~`
+
+```camel
+operator ~: (x: i16) => i16 pure
+```
+
+The bitwise complement of a 16-bit integer.
+
+- Pure.
+
+#### `operator ~`
+
+```camel
+operator ~: (x: u8) => u8 pure
+```
+
+The bitwise complement of an unsigned 8-bit integer.
+
+- Pure.
+
+#### `operator ~`
+
+```camel
+operator ~: (x: u16) => u16 pure
+```
+
+The bitwise complement of an unsigned 16-bit integer.
+
+- Pure.
+
+#### `operator ~`
+
+```camel
+operator ~: (x: u32) => u32 pure
+```
+
+The bitwise complement of an unsigned 32-bit integer.
+
+- Pure.
+
+#### `operator ~`
+
+```camel
+operator ~: (x: u64) => u64 pure
+```
+
+The bitwise complement of an unsigned 64-bit integer.
+
+- Pure.
+
+#### `operator !`
+
+```camel
+operator !: (x: bool) => bool pure
+```
+
+The negation of a boolean.
+
+- Pure.
+- Example: `!true` gives `false`
+
+### The remaining binary operators: `%`, `&`, `|`, and the generic `==`
+
+#### `operator %`
+
+```camel
+operator %: (x: i32, y: i32) => i32 pure panic
+```
+
+The remainder of dividing the first 32-bit integer by the second.
+
+- Pure.
+- Example: `i32(7) % i32(2)` gives `1`
+
+#### `operator %`
+
+```camel
+operator %: (x: int, y: int) => int pure panic
+```
+
+The remainder of dividing the first 64-bit integer by the second.
+
+- Pure.
+- Example: `7 % 2` gives `1`
+
+#### `operator %`
+
+```camel
+operator %: (x: i8, y: i8) => i8 pure panic
+```
+
+The remainder of dividing the first 8-bit integer by the second; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator %`
+
+```camel
+operator %: (x: i16, y: i16) => i16 pure panic
+```
+
+The remainder of dividing the first 16-bit integer by the second; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator %`
+
+```camel
+operator %: (x: u8, y: u8) => u8 pure panic
+```
+
+The remainder of dividing the first unsigned 8-bit integer by the second; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator %`
+
+```camel
+operator %: (x: u16, y: u16) => u16 pure panic
+```
+
+The remainder of dividing the first unsigned 16-bit integer by the second; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator %`
+
+```camel
+operator %: (x: u32, y: u32) => u32 pure panic
+```
+
+The remainder of dividing the first unsigned 32-bit integer by the second; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator %`
+
+```camel
+operator %: (x: u64, y: u64) => u64 pure panic
+```
+
+The remainder of dividing the first unsigned 64-bit integer by the second; a zero divisor is a fault.
+
+- Pure.
+
+#### `operator &`
+
+```camel
+operator &: (x: bool, y: bool) => bool pure
+```
+
+The conjunction of two booleans.
+
+- Pure.
+- Example: `true & false` gives `false`
+
+#### `operator |`
+
+```camel
+operator |: (x: bool, y: bool) => bool pure
+```
+
+The disjunction of two booleans.
+
+- Pure.
+- Example: `true | false` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (a: T, b: T) => bool pure
+```
+
+Whether two arrays, tuples or structs of comparable parts are equal, part by part.
+
+- Pure.
+- Example: `[1, 2] == [1, 2]` gives `true`
+
+### Comparison
+
+`==` and `!=` are operators of their own group (`__eq__`, `__ne__`; operator_names.h), and the
+rule each one names is the kernel for the operand type: `:op/eq_d` is the one for `float`.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: float, y: float) => bool pure
+```
+
+Whether two 64-bit floats are equal.
+
+- Pure.
+- Example: `1.5 == 1.5` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: f32, y: f32) => bool pure
+```
+
+Whether two 32-bit floats are equal.
+
+- Pure.
+- Example: `f32(1.5) == f32(1.5)` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: i32, y: i32) => bool pure
+```
+
+Whether two 32-bit integers are equal.
+
+- Pure.
+- Example: `i32(3) == i32(3)` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: int, y: int) => bool pure
+```
+
+Whether two 64-bit integers are equal.
+
+- Pure.
+- Example: `3 == 3` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: i8, y: i8) => bool pure
+```
+
+Whether two 8-bit integers are equal.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: i16, y: i16) => bool pure
+```
+
+Whether two 16-bit integers are equal.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: u8, y: u8) => bool pure
+```
+
+Whether two unsigned 8-bit integers are equal.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: u16, y: u16) => bool pure
+```
+
+Whether two unsigned 16-bit integers are equal.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: u32, y: u32) => bool pure
+```
+
+Whether two unsigned 32-bit integers are equal.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: u64, y: u64) => bool pure
+```
+
+Whether two unsigned 64-bit integers are equal.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: f16, y: f16) => bool pure
+```
+
+Whether two half floats are equal.
+
+- Pure.
+- Example: `f16(0.5) == f16(0.5)` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: bf16, y: bf16) => bool pure
+```
+
+Whether two bfloat16 values are equal.
+
+- Pure.
+- Example: `bf16(0.5) == bf16(0.5)` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: c64, y: c64) => bool pure
+```
+
+Whether two single-precision complex values are equal.
+
+- Pure.
+- Example: `c64(1.0) == c64(1.0)` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: c128, y: c128) => bool pure
+```
+
+Whether two double-precision complex values are equal.
+
+- Pure.
+- Example: `c128(1.0) == c128(1.0)` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: string, y: string) => bool pure
+```
+
+Whether two strings are equal, character by character.
+
+- Pure.
+- Example: `'ab' == 'ab'` gives `true`
+
+#### `operator ==`
+
+```camel
+operator ==: (x: Bytes, y: Bytes) => bool pure
+```
+
+Whether two byte blocks are equal, byte by byte.
+
+- Pure.
+
+#### `operator ==`
+
+```camel
+operator ==: (x: bool, y: bool) => bool pure
+```
+
+Whether two booleans are equal.
+
+- Pure.
+- Example: `true == true` gives `true`
+
+#### `operator ===`
+
+```camel
+operator ===: (x: float, y: float) => bool pure
+operator ===: (x: f32, y: f32) => bool pure
+operator ===: (x: i32, y: i32) => bool pure
+operator ===: (x: int, y: int) => bool pure
+operator ===: (x: i8, y: i8) => bool pure
+operator ===: (x: i16, y: i16) => bool pure
+operator ===: (x: u8, y: u8) => bool pure
+operator ===: (x: u16, y: u16) => bool pure
+operator ===: (x: u32, y: u32) => bool pure
+operator ===: (x: u64, y: u64) => bool pure
+operator ===: (x: f16, y: f16) => bool pure
+operator ===: (x: bf16, y: bf16) => bool pure
+operator ===: (x: c64, y: c64) => bool pure
+operator ===: (x: c128, y: c128) => bool pure
+operator ===: (x: string, y: string) => bool pure
+operator ===: (x: Bytes, y: Bytes) => bool pure
+operator ===: (x: bool, y: bool) => bool pure
+```
+
+Whether two scalars are strictly equal: on a scalar `===` is the comparison `==` uses. A type
+a program writes overloads `===` for itself, and `!==` follows that overload.
+
+- Pure.
+- Example: `1 === 1` gives `true`
+
+### Ordering
+
+#### `operator <`
+
+```camel
+operator <: (x: float, y: float) => bool pure
+```
+
+Whether the first 64-bit float is less than the second.
+
+- Pure.
+- Example: `1.5 < 2.5` gives `true`
+
+#### `operator <`
+
+```camel
+operator <: (x: f32, y: f32) => bool pure
+```
+
+Whether the first of two 32-bit floats is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: i32, y: i32) => bool pure
+```
+
+Whether the first of two 32-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: int, y: int) => bool pure
+```
+
+Whether the first of two 64-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: i8, y: i8) => bool pure
+```
+
+Whether the first of two 8-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: i16, y: i16) => bool pure
+```
+
+Whether the first of two 16-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: u8, y: u8) => bool pure
+```
+
+Whether the first of two unsigned 8-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: u16, y: u16) => bool pure
+```
+
+Whether the first of two unsigned 16-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: u32, y: u32) => bool pure
+```
+
+Whether the first of two unsigned 32-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: u64, y: u64) => bool pure
+```
+
+Whether the first of two unsigned 64-bit integers is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: f16, y: f16) => bool pure
+```
+
+Whether the first of two half floats is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: bf16, y: bf16) => bool pure
+```
+
+Whether the first of two bfloat16 values is less than the second.
+
+- Pure.
+
+#### `operator <`
+
+```camel
+operator <: (x: string, y: string) => bool pure
+```
+
+Whether the first of two strings is less than the second.
+
+- Pure.
+
+### Ordering: `<=`
+
+#### `operator <=`
+
+```camel
+operator <=: (x: float, y: float) => bool pure
+```
+
+Whether the first 64-bit float is less than or equal to the second.
+
+- Pure.
+- Example: `1.5 <= 1.5` gives `true`
+
+#### `operator <=`
+
+```camel
+operator <=: (x: f32, y: f32) => bool pure
+```
+
+Whether the first 32-bit float is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: i32, y: i32) => bool pure
+```
+
+Whether the first 32-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: int, y: int) => bool pure
+```
+
+Whether the first 64-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: i8, y: i8) => bool pure
+```
+
+Whether the first 8-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: i16, y: i16) => bool pure
+```
+
+Whether the first 16-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: u8, y: u8) => bool pure
+```
+
+Whether the first unsigned 8-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: u16, y: u16) => bool pure
+```
+
+Whether the first unsigned 16-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: u32, y: u32) => bool pure
+```
+
+Whether the first unsigned 32-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: u64, y: u64) => bool pure
+```
+
+Whether the first unsigned 64-bit integer is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: f16, y: f16) => bool pure
+```
+
+Whether the first half float is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: bf16, y: bf16) => bool pure
+```
+
+Whether the first bfloat16 value is less than or equal to the second.
+
+- Pure.
+
+#### `operator <=`
+
+```camel
+operator <=: (x: string, y: string) => bool pure
+```
+
+Whether the first string is less than or equal to the second, character by character.
+
+- Pure.
+
+### Ordering: `>`
+
+#### `operator >`
+
+```camel
+operator >: (x: float, y: float) => bool pure
+```
+
+Whether the first of two 64-bit floats is greater than the second.
+
+- Pure.
+- Example: `2.5 > 1.5` gives `true`
+
+#### `operator >`
+
+```camel
+operator >: (x: f32, y: f32) => bool pure
+```
+
+Whether the first of two 32-bit floats is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: i32, y: i32) => bool pure
+```
+
+Whether the first of two 32-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: int, y: int) => bool pure
+```
+
+Whether the first of two 64-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: i8, y: i8) => bool pure
+```
+
+Whether the first of two 8-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: i16, y: i16) => bool pure
+```
+
+Whether the first of two 16-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: u8, y: u8) => bool pure
+```
+
+Whether the first of two unsigned 8-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: u16, y: u16) => bool pure
+```
+
+Whether the first of two unsigned 16-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: u32, y: u32) => bool pure
+```
+
+Whether the first of two unsigned 32-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: u64, y: u64) => bool pure
+```
+
+Whether the first of two unsigned 64-bit integers is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: f16, y: f16) => bool pure
+```
+
+Whether the first of two half floats is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: bf16, y: bf16) => bool pure
+```
+
+Whether the first of two bfloat16 values is greater than the second.
+
+- Pure.
+
+#### `operator >`
+
+```camel
+operator >: (x: string, y: string) => bool pure
+```
+
+Whether the first of two strings is greater than the second.
+
+- Pure.
+
+### Ordering: `>=`
+
+#### `operator >=`
+
+```camel
+operator >=: (x: float, y: float) => bool pure
+```
+
+Whether the first of two 64-bit floats is greater than or equal to the second.
+
+- Pure.
+- Example: `2.5 >= 2.5` gives `true`
+
+#### `operator >=`
+
+```camel
+operator >=: (x: f32, y: f32) => bool pure
+```
+
+Whether the first of two 32-bit floats is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: i32, y: i32) => bool pure
+```
+
+Whether the first of two 32-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: int, y: int) => bool pure
+```
+
+Whether the first of two 64-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: i8, y: i8) => bool pure
+```
+
+Whether the first of two 8-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: i16, y: i16) => bool pure
+```
+
+Whether the first of two 16-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: u8, y: u8) => bool pure
+```
+
+Whether the first of two unsigned 8-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: u16, y: u16) => bool pure
+```
+
+Whether the first of two unsigned 16-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: u32, y: u32) => bool pure
+```
+
+Whether the first of two unsigned 32-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: u64, y: u64) => bool pure
+```
+
+Whether the first of two unsigned 64-bit integers is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: f16, y: f16) => bool pure
+```
+
+Whether the first of two half floats is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: bf16, y: bf16) => bool pure
+```
+
+Whether the first of two bfloat16 values is greater than or equal to the second.
+
+- Pure.
+
+#### `operator >=`
+
+```camel
+operator >=: (x: string, y: string) => bool pure
+```
+
+Whether the first of two strings is greater than or equal to the second.
+
+- Pure.
+
+### Power and the remaining binary operators
+
+#### `operator ^`
+
+```camel
+operator ^: (x: float, y: float) => float pure
+```
+
+The 64-bit float raised to the power of the second.
+
+- Pure.
+- Example: `2.0 ^ 3.0` gives `8.0`
+
+#### `operator ^`
+
+```camel
+operator ^: (x: f32, y: f32) => f32 pure
+```
+
+The 32-bit float raised to the power of the second.
+
+- Pure.
+- Example: `f32(2.0) ^ f32(3.0)` gives `8.0`
+
+#### `operator ^`
+
+```camel
+operator ^: (x: i32, y: i32) => i32 pure panic
+```
+
+The 32-bit integer raised to the power of the second, wrapping at the width; a negative
+exponent is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: int, y: int) => int pure panic
+```
+
+The 64-bit integer raised to the power of the second, wrapping at the width; a negative
+exponent is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: i8, y: i8) => i8 pure panic
+```
+
+The 8-bit integer raised to the power of the second, wrapping at the width; a negative exponent
+is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: i16, y: i16) => i16 pure panic
+```
+
+The 16-bit integer raised to the power of the second, wrapping at the width; a negative exponent
+is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: u8, y: u8) => u8 pure panic
+```
+
+The unsigned 8-bit integer raised to the power of the second, wrapping at the width.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: u16, y: u16) => u16 pure panic
+```
+
+The unsigned 16-bit integer raised to the power of the second, wrapping at the width.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: u32, y: u32) => u32 pure panic
+```
+
+The unsigned 32-bit integer raised to the power of the second, wrapping at the width.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: u64, y: u64) => u64 pure panic
+```
+
+The unsigned 64-bit integer raised to the power of the second, wrapping at the width.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: f16, y: f16) => f16 pure
+```
+
+The half float raised to the power of the second.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: bf16, y: bf16) => bf16 pure
+```
+
+The bfloat16 value raised to the power of the second.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: c64, y: c64) => c64 pure
+```
+
+The single-precision complex value raised to the power of the second.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: c64, y: i32) => c64 pure
+```
+
+The single-precision complex value raised to a 32-bit integer power.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: c64, y: int) => c64 pure
+```
+
+The single-precision complex value raised to a 64-bit integer power.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: c128, y: c128) => c128 pure
+```
+
+The double-precision complex value raised to the power of the second.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: c128, y: i32) => c128 pure
+```
+
+The double-precision complex value raised to a 32-bit integer power.
+
+- Pure.
+
+#### `operator ^`
+
+```camel
+operator ^: (x: c128, y: int) => c128 pure
+```
+
+The double-precision complex value raised to a 64-bit integer power.
+
+- Pure.
 
 ### Conversions
 
@@ -1666,6 +3586,80 @@ The same slice of a `Bytes`, by byte: it has the one axis 0, and the result is a
 - Pure.
 - Example (a fragment, not compiled): `encode('hello')->slice<0, 1, 4>` gives `the bytes of 'ell'`
 - Why it is not compiled: the example names `encode`, which is `bytes`'s, and a doc example is compiled with this module's names only
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[], r: Range) => T[]
+```
+
+The positions of the Range r along the first dimension of xs; the same slice as `xs[r.start..r.stop]`.
+
+- Example: `[10, 20, 30, 40][range(1, 3, 1)]` gives `[20, 30]`
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[?, ?], r: Range) => T[?, ?]
+```
+
+The positions of the Range r along the first dimension of a rank-2 xs.
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[?, ?, ?], r: Range) => T[?, ?, ?]
+```
+
+The positions of the Range r along the first dimension of a rank-3 xs.
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[?, ?, ?, ?], r: Range) => T[?, ?, ?, ?]
+```
+
+The positions of the Range r along the first dimension of a rank-4 xs.
+
+#### `operator []`
+
+```camel
+operator []: (xs: A, r: Range) => A when has_open_rank::<A>()
+```
+
+The positions of the Range r along the first dimension of an xs whose rank is open.
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[?, ?], r: Range, axis: int) => T[?, ?]
+```
+
+The positions of the Range r along the named axis of a rank-2 xs.
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[?, ?, ?], r: Range, axis: int) => T[?, ?, ?]
+```
+
+The positions of the Range r along the named axis of a rank-3 xs.
+
+#### `operator []`
+
+```camel
+operator []: (xs: T[?, ?, ?, ?], r: Range, axis: int) => T[?, ?, ?, ?]
+```
+
+The positions of the Range r along the named axis of a rank-4 xs.
+
+#### `operator []`
+
+```camel
+operator []: (xs: A, r: Range, axis: int) => A when has_open_rank::<A>()
+```
+
+The positions of the Range r along the named axis of an xs whose rank is open.
 
 #### `concat`
 
@@ -7086,6 +9080,44 @@ let r = ref(3)
 ```
 - Gives: `7`
 
+#### `operator edit`
+
+```camel
+operator edit: (r: T&) => T
+```
+
+Thaws a draft of the reference `r` for an `edit` block or a `:=` write. The draft is the
+content the box holds now; the block's writes make its newer versions, and the commit writes
+the last one back. A reference is one value, so its draft is a state value, not a graph draft.
+
+- Example:
+
+```camel
+let r = ref(3)
+    let _ = edit d from r { d = 4 }
+    get(r)
+```
+- Gives: `4`
+
+#### `operator commit`
+
+```camel
+operator commit: (r: T&, v: T) => void
+```
+
+Freezes the latest version of a reference draft back into its box. The block's value is this
+call's answer with failure as the error form: `void!`. A body that fails does not reach this
+write, and the box keeps the content it had.
+
+- Example:
+
+```camel
+let r = ref(3)
+    let _ = edit d from r { d = 7 }
+    get(r)
+```
+- Gives: `7`
+
 #### `fetch_add`
 
 ```camel
@@ -8794,10 +10826,50 @@ creates may be live at a safepoint where its draft is not traced.
 - With effects: uses var g.
 - Example: `edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
 
+#### `operator edit`
+
+```camel
+operator edit: (f: F) => Draft<F> when is_function::<F>()
+```
+
+Thaws a draft for an `edit` block over a function value: the draft starts as a copy of the
+function's graphs, and the block's edits go to that copy. This is the function type's
+`operator edit`; a reference's draft is state's (state.cml).
+
+- Example: `edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
+
+#### `operator commit`
+
+```camel
+operator commit: (f: F, d: Draft<F>) => G when is_function::<F>()
+```
+
+Freezes the draft `d` into the function it becomes. This is the function type's
+`operator commit`: the block's value is this call's answer with failure as the error form, a
+body that fails never reaches it, and the source function is unchanged.
+
+- Example: `let g = edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }`
+
 ### Comparison
 
 `==` of the handle types (design principles 4.3): a library defines the operators of its own
 types. Two handles are equal when they name the same thing of the same function.
+
+#### `operator ==`
+
+```camel
+operator ==: (a: Graph, b: Graph) => bool
+operator ==: (a: Node, b: Node) => bool
+operator ==: (a: Region, b: Region) => bool
+operator ==: (a: TypeRef, b: TypeRef) => bool
+operator ==: (a: Op, b: Op) => bool
+operator ==: (a: Tag, b: Tag) => bool
+```
+
+Whether two handles name the same thing of the same function: a `Graph`, a `Node`, a `Region`,
+a `TypeRef`, an `Op` and a `Tag` is equal only to a handle of its own type.
+
+- Example: `edit d from (func (x: int) => int { x + 1 }) { let same = d == d }`
 
 #### `check_pass_boundary`
 

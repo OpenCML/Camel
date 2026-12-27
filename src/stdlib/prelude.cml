@@ -5,7 +5,8 @@
  * Signatures of the built-in functions: they need no import.
  *
  * The operators behind the language's own operators (`+`, `==`, `[]`, `??`, assignment, ...) are
- * registered under reserved names (`__add__`, ...) and are not listed here.
+ * registered under reserved names (`__add__`, ...); each is declared below once per type it
+ * accepts, and the reference lists the declaration under the operator's own token.
  *
  * These declarations are compiled with every program: a name they write that does not exist fails
  * every program, with its location here. They give a call's arguments their expected types (so a
@@ -235,6 +236,7 @@ export native func operator -(x: c128, y: c128) => c128 pure from 'std:op/sub_z'
 // operator), so the two spellings are told apart by how many operands they take.
 
 /// The product of two 32-bit floats.
+/// @example f32(1.5) * f32(2.5)    // 3.75
 export native func operator *(x: f32, y: f32) => f32 pure from 'std:op/mul_f'
 
 /// The product of two 64-bit floats.
@@ -277,6 +279,7 @@ export native func operator *(x: c64, y: c64) => c64 pure from 'std:op/mul_c'
 export native func operator *(x: c128, y: c128) => c128 pure from 'std:op/mul_z'
 
 /// The quotient of two 32-bit floats.
+/// @example f32(7.5) / f32(2.5)    // 3.0
 export native func operator /(x: f32, y: f32) => f32 pure from 'std:op/div_f'
 
 /// The quotient of two 64-bit floats.
@@ -458,6 +461,7 @@ export native func operator &(x: bool, y: bool) => bool pure from 'std:op/and'
 export native func operator |(x: bool, y: bool) => bool pure from 'std:op/or'
 
 /// Whether two arrays, tuples or structs of comparable parts are equal, part by part.
+/// @example [1, 2] == [1, 2]    // true
 export native func operator ==::<T>(a: T, b: T) => bool pure from 'std:op/eq'
 
 // ---- comparison ----
@@ -530,6 +534,10 @@ export native func operator ==(x: bool, y: bool) => bool pure from 'std:op/eq_b'
 // names, by the same native URI, declared here because `__strict_eq__` reads its scalar rules
 // from its own declarations. `!==` has none of its own: an overload of `===` gives it, and
 // `a !== b` is built as `!(a === b)` (`operator_names.cpp#whyNotOverloadable`).
+
+/// Whether two scalars are strictly equal: on a scalar `===` is the comparison `==` uses. A type
+/// a program writes overloads `===` for itself, and `!==` follows that overload.
+/// @example 1 === 1    // true
 export native func operator ===(x: float, y: float) => bool pure from 'std:op/eq_d'
 export native func operator ===(x: f32, y: f32) => bool pure from 'std:op/eq_f'
 export native func operator ===(x: i32, y: i32) => bool pure from 'std:op/eq_i'
