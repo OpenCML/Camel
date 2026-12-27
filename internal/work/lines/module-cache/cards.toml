@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-801"
-do = "规则实例 pinned program 里命中单位的占位图被编成 0 节点空壳：主程序实例指向命中图编号不克隆；pinned program 编码前由同一装载器从容器装它用到的图连同被调图（按单位键+序号）；占位谓词记账；编码处断言仍是占位且不属后装组→报编译器错（单位+图）；when 调命中函数再调同单位函数的用例，冷写/热读。"
-done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/AST/traces、规则 29/30、树净、新尖 sha。"
-
-[[card]]
 id = "C-1216-808"
 do = "静态区函数值常量真命中（需 742 落点 + 741③）：graph_block 加 Function 常量 tag、supportedStaticConstantType 收 Function、appendStaticConstant 写图引用与捕获元组、loadGraphBlock 重建；引用的图不在单位体内则按名拒绝；52 单位探针：挡 hot、random 两单位。"
 done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命中、换图编号仍对；体外图按名 miss 且不写坏体；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
