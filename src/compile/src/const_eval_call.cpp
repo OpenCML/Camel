@@ -263,6 +263,31 @@ type_bindings_t callTypeBindings(
     return bindings;
 }
 
+/// The checked copy of a call's body for the type bindings the call runs with. A `static loop`
+/// walks its body once per round on the same node, so the record keeps every round's copy by
+/// the bindings it was made for; the record's `checkedBody` is the last round's copy. A call
+/// whose record has one copy only (every site outside a loop) answers from `checkedBody`.
+const GCT::Node *checkedBodyFor(
+    const GCT::TypedTree::ResolutionRecord &resolution, const type_bindings_t &bindings) {
+    if (resolution.instanceCopies.empty() || bindings.empty()) {
+        return resolution.checkedBody;
+    }
+    for (const auto &copy : resolution.instanceCopies) {
+        if (copy.body == nullptr || copy.bindings.size() != bindings.size()) {
+            continue;
+        }
+        bool same = true;
+        for (size_t i = 0; i < bindings.size() && same; ++i) {
+            same = copy.bindings[i].first == bindings[i].first &&
+                   typeEquals(copy.bindings[i].second, bindings[i].second);
+        }
+        if (same) {
+            return copy.body;
+        }
+    }
+    return resolution.checkedBody;
+}
+
 } // namespace
 
 data_ptr_t evaluateCall(
@@ -333,7 +358,9 @@ data_ptr_t evaluateCall(
         }
         refuse(name, "the call's selected declaration has no checked body here");
     }
-    const GCT::node_ptr_t body = const_cast<GCT::Node *>(resolution.checkedBody);
+    const type_bindings_t boundVars =
+        resolution.bindings.empty() ? vars : callTypeBindings(callee, resolution, vars);
+    const GCT::node_ptr_t body = const_cast<GCT::Node *>(checkedBodyFor(resolution, boundVars));
     if (body == nullptr || body->type() != GCT::NodeKind::FUNC || body->size() < 2) {
         refuse(name, "the call's checked body is not a function");
     }
@@ -358,7 +385,7 @@ data_ptr_t evaluateCall(
         // A checked body can still state the type variables of its declaration (a generic
         // instance's copy keeps the header the call's bindings are read against): read its
         // result in the bindings the selection recorded, as the body itself runs.
-        declaredResult = substituteTypeVars(type->exitType(), resolution.bindings);
+        declaredResult = substituteTypeVars(type->exitType(), boundVars);
     }
     if (declaredResult == nullptr && record->selected.signature != nullptr &&
         record->selected.signature->hasExitType()) {
@@ -376,8 +403,6 @@ data_ptr_t evaluateCall(
                 "', not a number, a bool or a string, or an array of them"};
     }
     data_ptr_t value = nullptr;
-    const type_bindings_t boundVars =
-        resolution.bindings.empty() ? vars : callTypeBindings(callee, resolution, vars);
     try {
         value = ConstantEvaluator::runFunction(
             body,

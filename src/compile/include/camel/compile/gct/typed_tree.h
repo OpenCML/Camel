@@ -152,6 +152,15 @@ class TypedTree {
         std::map<std::string, camel::core::data::data_ptr_t> constas;
         std::map<std::string, camel::core::data::data_ptr_t> enclosingConstas;
         const Node *checkedBody = nullptr;
+        /// The checked copies the site's selection made, by the bindings each was made for: a
+        /// `static loop` body is walked once per round on the same nodes, so one record stands
+        /// for every round. `checkedBody` above is the last round's copy; a round whose type
+        /// arguments select different bindings finds its own copy here.
+        struct InstanceCopy {
+            camel::core::type::type_bindings_t bindings;
+            const Node *body = nullptr;
+        };
+        std::vector<InstanceCopy> instanceCopies;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether

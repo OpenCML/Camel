@@ -1224,7 +1224,7 @@ bool holdsCallCandidate(const GCT::node_ptr_t &node, size_t depth = 0) {
 
 Builder::FoldedCall Builder::foldConstantCall(
     const GCT::node_ptr_t &call, bool allowComposite, EvalNameSource dataNames, bool lexicalScope,
-    EvalNameSource argumentNames) {
+    EvalNameSource argumentNames, bool staticStep) {
     FoldedCall result;
     if (call == nullptr || call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return result;
@@ -1255,7 +1255,10 @@ Builder::FoldedCall Builder::foldConstantCall(
         if (!operatorIdentity->native) {
             return result;
         }
-        bool foldable = false;
+        // An ordinary expression of an operator leaves the operands the build does not know
+        // alone; a marked `static` step is computed when every argument is a constant, and its
+        // operator is then computed by the kernel the selection names.
+        bool foldable = staticStep;
         for (size_t i = 1; i < call->size() && !foldable; ++i) {
             foldable = holdsCallCandidate(call->at(i));
         }
@@ -1367,7 +1370,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         }
     }
     const FoldedCall folded =
-        foldConstantCall(call, true, EvalNameSource::Declaring, true, EvalNameSource::Caller);
+        foldConstantCall(call, true, EvalNameSource::Declaring, true, EvalNameSource::Caller, true);
     if (folded.data != nullptr) {
         // The folded value is the value the call gives at run time: its declared result type,
         // its exact data. One DATA node holds it, as a literal folded in place does.

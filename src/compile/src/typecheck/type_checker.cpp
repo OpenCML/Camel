@@ -2257,6 +2257,12 @@ struct TypeChecker::Impl {
                 }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                // The same node is walked once per round of a static loop, and each round's
+                // answer replaces the site's record: the checked copies the earlier rounds
+                // selected stay on the record for the evaluation of those rounds.
+                if (record->resolution != nullptr) {
+                    facts->instanceCopies = record->resolution->instanceCopies;
+                }
                 record->resolution = facts;
                 // A call inside an instance copy, or inside a static form the normal pass leaves
                 // to the builder, is checked in the private overlay. The graph builder reads the
@@ -3076,6 +3082,23 @@ struct TypeChecker::Impl {
                 record->resolution->instanceType = instanceType;
                 record->resolution->constas      = constas;
                 record->resolution->checkedBody  = checked;
+                // One node walked once per round of a static loop selects its own instance in
+                // each round: the copy made for the round's bindings is kept beside the last
+                // one, so an evaluation of that round runs the copy its types made.
+                auto &copies = record->resolution->instanceCopies;
+                bool known   = false;
+                for (const auto &copy : copies) {
+                    if (copy.body == checked) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    copies.push_back(
+                        gct::TypedTree::ResolutionRecord::InstanceCopy{
+                            resolution.instanceBindings,
+                            checked});
+                }
                 for (const ConstasFrame &frame : constasFrames_) {
                     for (const auto &[name, value] : frame.values) {
                         if (value != nullptr) {

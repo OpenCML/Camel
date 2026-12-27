@@ -305,6 +305,14 @@ void OverloadCandidates::appendRuleGroup(
                 builder_.program_->nativeRuleConditions_.find(rules[i].second.get());
             if (condition != builder_.program_->nativeRuleConditions_.end()) {
                 candidate.when = &condition->second.clause;
+                // The condition is written in the module that declares the rule; the type layer
+                // re-walks its predicate names there, not in the module whose call selected the
+                // rule. The rule candidate is the written declaration reached through its rule,
+                // so it carries that module too.
+                if (condition->second.unit != nullptr &&
+                    condition->second.unit->module != nullptr) {
+                    candidate.module = condition->second.unit->module.get();
+                }
             }
         }
         out.push_back(std::move(candidate));
