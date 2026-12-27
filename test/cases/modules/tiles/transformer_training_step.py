@@ -62,7 +62,12 @@ def train(camel, work, model, device):
     if device != "cpu":
         passes.extend(["tiles::census", "tiles::compile"])
         env.update(CUBLAS_LOGINFO_DBG="1", CUBLAS_LOGDEST_DBG=str(work / "vendor.log"))
-    cmd = [camel, "--devices", device, model, *passes, "std::fvm"]
+    # The model imports the benchmark driver from benchmarks/common, so a run with no cache root
+    # writes its module cache beside that source in the checkout. The plan runner names the case's
+    # scratch directory in CAMEL_TEST_TMPDIR; it is the cache root here when it is set.
+    cache_root = os.environ.get("CAMEL_TEST_TMPDIR")
+    cache = ["--cache-dir", cache_root] if cache_root else []
+    cmd = [camel, "--devices", device, *cache, model, *passes, "std::fvm"]
     run = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, encoding="utf8", timeout=90)
     (work / (saved.name + ".log")).write_text(run.stdout + run.stderr, encoding="utf8")
     if run.returncode:

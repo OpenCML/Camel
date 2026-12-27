@@ -331,3 +331,7 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 ## 2026-12-27T13:10+08:00 838 落 `aabd82b30b59`、568 关
 - 838 批「Merge the batch built at b54afc17f494: lane/C-1216-838-resource-forward-dataflow」：10:20:13、EXIT=0；p1 67f7ea548f26、p2 b54afc17f494；is-ancestor 838 93fc8dfe31 rc=0；6 文件 +682/−179；builds 1 502.8 s；moved 9060→9060；尖被推走一次（e652fdb3e2→67f7ea548f26、21 笔含 fsh-dev 合并 587982497b 与 docs、工具判无 build 输入）重并后推成。**838 关**；**863**（检查执行次数/对数/指令占比、会走到的图重测、already/derived 最小例或删豁免）派 lane-loop-delivery。
 - **568 关**（提醒"枝已合、卡还开着"）：568 随 108c 落 234c8937a247（09:18:29；p1 5d131246a754、p2 3e66e1d2ac35；64 文件 +796/−533、5 笔「函数值随其持有图/程序走」；builds 1 293.5 s；moved 9055→9055；对 364 前 343 表 new=0）。after 卡 565/566/567 不在本次范围。
+## 2026-12-27T10:31+08:00 关卡 C-1216-198（234c8937a2）：198 全段落进集成分支：S1–S6（565/566/567 已关，568 随 108c 落 234c8937a247；func.h 无 Program 指针与图编号；after 卡已完）。
+
+## 2026-12-27T13:20+08:00 198 关（提醒"枝已合、卡还开着"）
+- 198（function-value）：「按 S1–S6 把函数值换成图、捕获加环境表；func.h 里没有 Program 指针与图编号」——after 卡 565/566/567 已关、**568 随 108c 落 234c8937a247（09:18:29；64 文件 +796/−533、5 笔；builds 1 293.5 s；moved 9055→9055）**；全段落进集成分支、func.h 无 Program 指针与图编号 → **关 198**（commit 234c8937a247）。

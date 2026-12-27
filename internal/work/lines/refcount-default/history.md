@@ -604,3 +604,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
   - ② **运行时的三处改动归 C-1216-850（换表那张）**：indLoopState 改成执行 Unpack 行；	akeLoopRound 写端口槽和收集槽、不再改元组；initCollectionTapes 把收集数组建在帧尾槽里。**把这三处写进 850 的卡面**（已写入 do）；x64_backend.cpp:1163 与 indLoopState 是同一件事，一起换。
   - ③ **静态核对照 Unpack 的规则核，不放宽**；prelude::collect<int> 与 rray::flatten<Node> 各当一例。
 - 849 侧：原来挂起的 loop-collect-state 立即恢复，按 §5 做；其余族按 560 次序接着做（each-position → loop-deliver-cond → each-keep → loop-filter …）。
+## 2026-12-27T13:15+08:00 849 p14 绿（当尖 a94ef516df 工具，run 20261227_101016_55076_parx）
+- `PLAN_SLOTS main rows 26 copy 3 move 7 drop 4 make 7 read 4 unpack 1 checked yes passed yes reason none`：collecting 循环（`loop flat = none for xs in xss do concat(flat, xs)`，main 里）**checked+passed、failed 0**。
+- `prelude::collect<int>` 流上收集仍是 loop-collect-cursor（p7 已证）；`array::flatten<Node>`（flat_of_map_over_nodes.cml，callee 图）p8 是同一处 `at 6: drop of empty slot 2`，本次两处修复同一路径、正用全量 sweep 复核（sweep2 10:22:43 起，日志 D:\Temp\d1227\c849-sweep2.log）。
+- 行语言只加 `SlotHolderKind::Element`（仅目标；数组元素）+ `SlotRow` 的 `unpacksAt`（row 装配 reads→copies→unpacks→moves→makes→drops）；`ExecPlan::checkSlotOwnership` 一行未动；p6 修的是 test 侧 holderName 的 Element 分支。枝提交 6565a74295（rows）/ 352650ba28（internal/tools@d0e41cc560）/ 7698cc671b（revert test/tools）；树净。

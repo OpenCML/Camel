@@ -11,6 +11,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/tags.h"
@@ -186,6 +187,9 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
     case AST::TypeType::Match:
         res = visitMatchTypeType(ast);
         break;
+    case AST::TypeType::StaticError:
+        res = visitStaticErrorType(ast);
+        break;
     case AST::TypeType::Ref:
         res = visitRefType(ast);
         break;
@@ -225,6 +229,22 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
                     std::format(
                         "it takes {} type argument(s) and is used without any",
                         typeFunc->params().size()));
+            throw BuildAbortException();
+        }
+    }
+
+    if (staticErrorDeferral_ == 0) {
+        if (const StaticErrorType *failure = findStaticErrorType(res); failure != nullptr) {
+            // A type expression that evaluated to a `static error` is reported where the program
+            // asked for it, with the type functions whose evaluation reached it
+            // (reference/types.cn.md 8.3). In a type function's body or a `match type` case it is
+            // the type it is, and the application that reaches it reports it (`visitSpecType`).
+            auto builder = diags_->of(SemanticDiag::StaticError);
+            builder.at(ast->load()->tokenRange());
+            for (const std::string &function : failure->functions()) {
+                builder.note("in " + function);
+            }
+            builder.commit(failure->message());
             throw BuildAbortException();
         }
     }
@@ -1196,6 +1216,31 @@ bool Builder::patternNameIsNew(
 }
 
 /*
+StaticErrorType : 'static' 'error' (STRING | MULTI_STR)
+The failure a type function's body gives the application that selects it (reference/types.cn.md
+8.3): the type carries the library's own text, and the applications that reach it are added to
+its chain where the body is applied (`visitSpecType`, `TypeCallType::evaluate`).
+*/
+Type *Builder::visitStaticErrorType(const AST::node_ptr_t &ast) {
+    ENTER("StaticErrorType");
+    GUARD(ast->type() == AST::LoadType::Type, "Expected TypeLoad type for StaticErrorType");
+    std::string message;
+    if (ast->size() > 0) {
+        // The literal goes through the same reading a value's literal does, so escapes are decoded
+        // and a malformed one is reported the same way.
+        const node_ptr_t literal = visitLiteral(ast->at(0));
+        if (literal != nullptr && literal->type() == NodeKind::DATA) {
+            if (const auto text = std::dynamic_pointer_cast<StringData>(literal->data())) {
+                message = text->data();
+            }
+        }
+    }
+    Type *result = StaticErrorType::create(message);
+    LEAVE("StaticErrorType");
+    return result;
+}
+
+/*
 MatchTypeType : Type subject, RepeatedLoad TypeCase ;
 A `match type` in a type position (design principles 5.6): a type of its own while the subject
 still has a type variable, the type of the case that selects the subject once it has not.
@@ -1306,7 +1351,13 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
                 catchAll = true;
             }
         }
-        arm.result = visitType(armAst->atAs<AST::TypeLoad>(0));
+        {
+            // The result is the type the case gives once it is selected: a `static error` in it
+            // waits for the subject that selects the case, as a type function's body waits for
+            // the application that reaches it.
+            const StaticErrorDeferralScope deferring(*this);
+            arm.result = visitType(armAst->atAs<AST::TypeLoad>(0));
+        }
         if (const AST::node_ptr_t guardAst = AST::typeCaseGuardOf(armAst)) {
             // The guard stays in Camel: it is built as the data expression it is, with the type
             // arguments of the enclosing declaration in scope, and nothing of it is decided here.
@@ -2007,6 +2058,52 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         const bool concrete = std::none_of(types.begin(), types.end(), [](Type *argument) {
             return containsTypeVar(argument);
         });
+        if (!concrete && valueArguments.empty() && applied != nullptr &&
+            mayYieldStaticError(applied)) {
+            // The application may reach a `static error` under type variables (`Leaf<T>` in a
+            // generic function's body, whose `match type` has a failing case): keep the application
+            // as written until the instance binds them, so the failure is named with the
+            // application the instance gives (`Leaf<bool>`) and the chain keeps the applications
+            // the program wrote. A concrete application is named and reported here, where its
+            // arguments are known (`visitType`).
+            applied =
+                TypeCallType::makeTypeFunctionCall(const_cast<TypeFunctionType *>(typeFunc), types);
+        }
+        if (applied != nullptr && applied->code() == StaticErrorType::typeCode()) {
+            // The body gave a `static error`: the failure is the type, named with the application
+            // the program wrote (`Leaf<bool>`). The chain names the applications whose evaluation
+            // reached the failure, innermost first. Whether it is reported here or kept for the
+            // application that selects this body is the caller's question (`visitType`).
+            std::string display = typeFunc->name() + "<";
+            bool firstArg       = true;
+            for (Type *type : types) {
+                display += (firstArg ? "" : ", ") +
+                           (type != nullptr ? type->toString() : std::string("?"));
+                firstArg = false;
+            }
+            for (size_t i = 0; i < paramCount; ++i) {
+                if (!typeFunc->isValueParam(i)) {
+                    continue;
+                }
+                display += firstArg ? "" : ", ";
+                firstArg = false;
+                const std::optional<ValueArgument> &given =
+                    i < values.size() ? values[i] : std::nullopt;
+                if (given && given->value) {
+                    display += "const " + given->value->toString();
+                } else if (given && given->form) {
+                    display += "const " + given->form->toString();
+                } else if (
+                    const auto held = guardValues.find(typeFunc->params()[i]);
+                    held != guardValues.end()) {
+                    display += "const " + held->second.toString();
+                } else {
+                    display += typeFunc->params()[i];
+                }
+            }
+            display += ">";
+            applied = annotateStaticErrorApplication(applied, display);
+        }
         // A pack is what `ParamsOf<F>` computes, and the `..` around it is read by the type that
         // holds it: it is reported where it is used bare, not here.
         // A `match type` whose case a guard decides is not a refusal either: the predicate is a
@@ -2014,7 +2111,8 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         // and the graph builder settles it once the instance's type arguments are bound
         // (typevar.h `typeCaseGuardEvaluator`).
         if (!waitsForParameter && concrete && containsTypeCall(applied) &&
-            !TypeCallType::isPack(applied) && !containsGuardedTypeMatch(applied)) {
+            !TypeCallType::isPack(applied) && !containsGuardedTypeMatch(applied) &&
+            findStaticErrorType(applied) == nullptr) {
             // The arguments are concrete and the type function does not accept them.
             std::string what = applied->toString();
             std::string why  = "it is not defined for the type it is given";

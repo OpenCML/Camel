@@ -2317,10 +2317,16 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         dimUses_   = std::make_shared<std::map<std::string, size_t>>();
         std::vector<TypeValueParam> values =
             bindTypeValueParameters(ast, typeLoad.get(), valueParams);
+        // The body is a type expression that is evaluated where the declaration is applied: a
+        // `static error` reached in it is the body's result and is reported at the application
+        // that reached it (visitSpecType, TypeCallType::evaluate).
         TypeFunctionType *function = TypeFunctionType::create(
             typeName,
             typeLoad->params(),
-            applyTypeDecorators(visitType(typeNode), decorators),
+            [&] {
+                const StaticErrorDeferralScope deferring(*this);
+                return applyTypeDecorators(visitType(typeNode), decorators);
+            }(),
             valueParams);
         if (!values.empty()) {
             // What a use is checked and completed against: the type of each value and the default

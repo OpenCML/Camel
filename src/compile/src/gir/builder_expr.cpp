@@ -41,6 +41,7 @@
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
 #include "camel/core/type/text.h"
+#include "camel/core/type/typecall.h"
 
 #include <atomic>
 #include <cctype>
@@ -1638,6 +1639,13 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     // stage also states what the value written in the cast stands in.
     if (Type *recorded = typedTypeOf(gct); recorded != nullptr) {
         written = recorded;
+    }
+    if (const StaticErrorType *failure = findStaticErrorType(boundType(written));
+        failure != nullptr) {
+        // The cast's target is a type expression whose body failed for the types and values this
+        // instance gives it (reference/types.cn.md 8.3), whether the stage recorded the type or
+        // the tree resolves it here: the failure is reported before the value takes the type.
+        reportStaticError(failure, gct->origin());
     }
     Type *operandExpected = gct->size() > 0 ? typedExpectedOf(gct->at(0)) : nullptr;
     ExpectedValueScope expectedScope(

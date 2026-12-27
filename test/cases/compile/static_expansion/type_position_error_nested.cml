@@ -1,0 +1,16 @@
+/**
+ * A type function whose body applies another type function reports the failure a type position
+ * reaches with both applications, innermost first: `Leaf<bool>` then `Leaves<bool>`.
+ */
+
+type Leaf<T> = match type T {
+    case bool => static error "leaves are numbers and arrays of numbers"
+    case _ => int
+}
+
+type Leaves<T> = Leaf<T>
+
+func main() {
+    let a: Leaves<bool> = 1
+    println(a)
+}

@@ -127,3 +127,22 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-27T12:05+08:00 D-1227-101：838 照点名合；开 C-1216-863 补两点
 - 决策者：**838 照点名合**；两点跟着补、**不挡这一批**：① 1200 句柄图上新旧指令数只差百万分之六，逐对比较换成一次前向流不该这样——多半那张图没走到这个检查、或检查只占极小一块；**要报一个数：这张图上检查自己执行了几次、比了几对、占多少指令**；没走到就换一张会走到的图（提交后同一资源几百次访问）重测。② already、derived 在一万次检查里一次没用到：**各写一个该命中的最小例子**；写不出来就**删掉这一条豁免**，写得出来就留着并收下那个例子。→ 开 **C-1216-863**（architecture 线，do 122 字 / done 87 字）；派 idle 的 lane-loop-delivery（838 已由 seat-1 照点名合）。另：**自测时间上限已全改成等到输出为止，fsh-dev 38833feef3，八份同时跑过** → fsh-dev 快车道重试。
 ## 2026-12-27T10:22+08:00 关卡 C-1216-838（aabd82b30b）：838 随批落 aabd82b30b59（10:20:13；p1=67f7ea548f26、p2=b54afc17f494；838@93fc8dfe31 rc=0；6 文件 +682/−179；builds 1 502.8 s；moved 9060→9060；③ 0/0 覆 10,336/1,449；④ 0.999994）；863 续补。
+
+## 2026-12-27T13:45+08:00 D-1227-106：863 范围改做前沿法（原两条读数并进来）
+- 决策者读了 838 合入代码：新旧耗时一样大半因为**只有"有没有路径"改成前向流，要判的对仍是同一资源访问两两配（resources.cpp ~3396 的 x、y 两层循环），还多了一张"节点数×站点数"位图**——同资源 n 次访问仍是 n 平方对。**本卡改做这件，原来两条读数并进来**：
+  1. 每个判定区域内、每组资源按程序次序走一遍，**只留前沿**：互不冲突、且还没有被后面的访问盖过的那几个访问（一次写，或自上次写以来的读；**可交换的写同读一样攒着**）。新访问只与前沿里和它冲突的比有没有路径；全部有路径就取代它们。次序可传递，相邻都有路径，全部就有路径，结论与两两比相同。读写交替的长链从 n 平方降到 n。
+  2. 某一对本来就无序而**两边都不归这次提交管**时，**不报错，也不把旧的从前沿移走**，免得后面漏判。
+  3. 不确定是哪个资源的访问（**通配**）进它所属各组的前沿，不另写三重循环；**报错要点名的两个节点与现在一致**。
+  4. **位图只为前沿里真会被问到的站点建**；一次提交没有可判的对就不建。
+  5. **新旧结果逐图对照**：`unorderedOrderPairs` 若只有测试在用，就让它留在测试侧当参照，src 里不留两套。
+- **判据**：同一资源 **200、400、800 次访问**三张图，报**比较对数与指令数**，须随次数**线性**；already、derived 照原定（原两条读数并进来：1200 句柄图上检查执行次数/比了几对/占多少指令；already/derived 各自最小例或删豁免）；**src 净行数为负**；-Changed NEW 0。
+- 卡 863 do/done 已改（do 199 字 / done 153 字）；仍派 lane-loop-delivery。
+## 2026-12-27T14:00+08:00 863 中途（lane-loop-delivery）
+- 838 的"两视图一次走"后，测过的前端图冲突无序对全为 0：a3_queens `place` 足迹 none（var 参变 SSA，Dec-1 的 specialize/var-param 形状不再带访问）；两 var 参/两引用参臂形状有序（控制）或无访问；many.cml（300 console 写并一图）提交后全有序。a3_queens 在 std::opt 下 20 次 order 检查、0 候选对；std::cxx::specialize 下 place$spec0 无访问、不问 order 检查 → **already、derived 似不可达**；若在飞读数无命中：**删两条豁免与派生记录**（noteDerivation/derivationSourceOf/derivationNodesOf/derivations_、draft_inline.cpp 与 tiles/placement.cpp 拷贝调用点），`before` 只留效用半边，改 `docs/design/release/internals/graph-store.cn.md#72` 一句并进规则 29 清单（已同意；交回单列）。
+- perf 计划：many.cml（1 提交、~44,850 对）新（93fc8dfe31）/旧（a5108288）/新关 order 检查 各 5 次 instructions:u。**已提醒**：D-1227-106 要的 200/400/800 访问三张图（对数与指令数线性）另报；1200 句柄图执行次数/对数/占比照报；src 净行负；`unorderedOrderPairs` 只测试用留测试侧。
+## 2026-12-27T15:15+08:00 854 交回（`e6e860bad35f`）、点名
+- 枝 `lane/C-1216-854-loop-stream` @ `e6e860bad35f`（基 `1ce3d5e464ee`，behind 0，树净）；读数在基 90f51056f95d 上取（尖后动 14 笔、未碰其文件；已换底 1ce3d5e464 做本地检查 guards/traces/merge-tree 0）；merge-tree rc=0；numstat 11 文件 +303/−49（净 +254）只含本卡文件。
+- 改：循环效果判断集中到一处 `detail::loopFormEffect`（`src/kernel/runtime/effect_walk_detail.h:200-259`，读 form+space）：`while` 只 mayNotTerminate；space 是 Stream、或 untagged 元组含流且无计数分量 → 两位 true；流+计数混走 → 只 mayFault；数组/区间/tagged/无类型 → 原样；space 取 Norm[0] 跟 Gate 链、view.typeOf，镜像 `exec_plan.cpp:892-927` 的 valueBehindGates/streamFields。ofNodes 的 Loop 经 reader.loopEffectOf（:401）、ofNode 的 Loop = regions+own（:482-485）；两 reader 的 loopEffectOf（effect_walk_detail.h:314、core_facts.cpp:243）都指它；旧 reader 的 loopKindOf 删（图自身 accessor 还在）；EACH 未动；4 个头注释 + effect_walk_detail 注释改准；3 新例 + plan 3 条 + 注 + 3 行 AST。
+- 读数：run `20261227_104358_64028_7zqu`（-Changed -ChangedBase 90f51056f95d -Build release -Check ast-hashes）：**6629/6578/27/24**（skipped by build 20）；**NEW 0 对 364**；ast-hashes exit 0、doc-links exit 0；真 exit=1 全是 364 表 27 红（逐名比过）。前趟 `20261227_102737_46060_3wl3`（基 34490cdb76c2）同结果。正对照三例绿（loop_over_infinite_stream、loop_over_stream_and_array、loop_over_faulting_stream），负对照是按旧码推（旧 walk 只给 While 加 mayNotTerminate、不读 space → endless 旧 false true、faulty_finite 旧 true false）。
+- 规则 29：全是注释/desc 旧→新（loop_kind.h:16-17、node_kind.h:78,410、core_facts.h:17,126、effects.h:35、effect_walk_detail.h:181-199,317,398），无既有期望被改；依据 principles.cn.md:214、reference/streams.cn.md:35,56、repetition.cn.md:43-52、loop.cpp:733、exec_plan.cpp:898-927。规则 30：① 一处 loopFormEffect；② 两 reader 的 loopKindOf 与两处 While-only 判断已删（grep 只剩图自身 accessor）；③ 首跑两例因"命名流参数函数传给 effects"编译失败（既有通用函数值限制），改写后混走 true false、counted true true；AST 3 行重录读回 0 stale（现 6430 行）。树净；guards 0；traces 0。
+- 遗留（已开 **C-1216-869**，architecture）：`src/kernel/facts/facts.cpp:2047-2062` core.arrangeable 的 Loop 仍写 "a for and a for...while take a finite sequence"——另一 fact、卡外；② 命名函数流形参仍不能直接传 effects（既有 GenericFunction 值限制）；③ 改前读数按旧码推。**854 点名**（seat-1 排 113+859 后）。

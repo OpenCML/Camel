@@ -24,7 +24,8 @@ enum class TypeType {
     Infer,
     Ref,
     Enum,
-    Match
+    Match,
+    StaticError
 };
 
 /// One type parameter of a declaration's head (`::<T, ..A>`): its name and whether it was
@@ -112,6 +113,15 @@ class MatchTypeTypeLoad : public TypeLoad {
     MatchTypeTypeLoad() : TypeLoad(TypeType::Match) {}
     const std::string toString() const override { return "MatchTypeType"; }
     const std::string geneCode() const override { return "match type"; }
+};
+
+/// `static error "…"` in a type position (reference/types.cn.md 8.3): child [0] is the string
+/// literal, kept as written so the report carries the library's own message.
+class StaticErrorTypeLoad : public TypeLoad {
+  public:
+    StaticErrorTypeLoad() : TypeLoad(TypeType::StaticError) {}
+    const std::string toString() const override { return "StaticErrorType"; }
+    const std::string geneCode() const override { return "static error"; }
 };
 
 /// How a dimension group ends (design principles 5.4): no pack, `..`, or `..name`.

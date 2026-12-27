@@ -1640,6 +1640,15 @@ any Formatter::visitTypeArm(cst::TypeArm context) {
 }
 
 /*
+staticErrorType
+    : 'static' 'error' (STRING | MULTI_STR)
+    ;
+*/
+any Formatter::visitStaticErrorType(cst::StaticErrorType context) {
+    return string("static error ") + any_cast<string>(visitExpr(context->expr()));
+}
+
+/*
 typeCasePattern
     : 'struct' | 'tuple' | '#' identRef | '_'
     ;
@@ -2724,6 +2733,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(ArrayDim)
         CAMEL_FORMAT(SpecType)
         CAMEL_FORMAT(MatchTypeType)
+        CAMEL_FORMAT(StaticErrorType)
         CAMEL_FORMAT(TypeArm)
         CAMEL_FORMAT(ConstData)
         CAMEL_FORMAT(StructType)
