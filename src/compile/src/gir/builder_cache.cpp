@@ -79,10 +79,6 @@ std::uint32_t graphNumber(const camel::runtime::GraphId id) {
     return static_cast<std::uint32_t>(camel::runtime::toValue(id));
 }
 
-std::string interfaceFingerprintOf(const std::string &bytes) {
-    return "sha256:" + camel::utils::sha256Hex(bytes);
-}
-
 /// The body-derived fact an importer's key carries for a unit it calls: whether each declared
 /// function graph can be arranged freely. The effects record carries that fact after a hit has
 /// restored the body's signatures; the imports fingerprint includes it so a caller whose graph
@@ -884,449 +880,8 @@ std::string hexTextOf(std::string_view bytes) {
     return out;
 }
 
-int hexValueOf(char character) {
-    if (character >= '0' && character <= '9') {
-        return character - '0';
-    }
-    if (character >= 'a' && character <= 'f') {
-        return character - 'a' + 10;
-    }
-    if (character >= 'A' && character <= 'F') {
-        return character - 'A' + 10;
-    }
-    return -1;
-}
-
-bool bytesOfHexText(const std::string &hex, std::string &bytes) {
-    bytes.clear();
-    if (hex.size() % 2 != 0) {
-        return false;
-    }
-    bytes.resize(hex.size() / 2);
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-        const int high = hexValueOf(hex[2 * i]);
-        const int low  = hexValueOf(hex[2 * i + 1]);
-        if (high < 0 || low < 0) {
-            return false;
-        }
-        bytes[i] = static_cast<char>((high << 4) | low);
-    }
-    return true;
-}
-
-/// One import statement as the record carries it: its full path, its `as` name (empty when there
-/// is none) and the named refs, each with the local name it binds and the name it takes from the
-/// module. The record line is tab-separated with an `import` keyword first.
-struct CachedImport {
-    std::string fullPath;
-    std::string asName;
-    std::vector<std::pair<std::string, std::string>> refs;
-};
-
-bool parseCachedImport(const std::string &line, CachedImport &import) {
-    std::vector<std::string> fields;
-    std::string field;
-    for (const char character : line) {
-        if (character == '\t') {
-            fields.push_back(std::move(field));
-            field.clear();
-            continue;
-        }
-        field += character;
-    }
-    fields.push_back(std::move(field));
-    if (fields.size() < 3 || fields[0] != "import" || (fields.size() - 3) % 2 != 0) {
-        return false;
-    }
-    import.fullPath = fields[1];
-    import.asName   = fields[2];
-    for (std::size_t i = 3; i < fields.size(); i += 2) {
-        import.refs.emplace_back(fields[i], fields[i + 1]);
-    }
-    return true;
-}
-
-/// A function fact: `function <name> exported=<0|1> type=<hex> sig=<written signature>`.
-bool parseCachedFunction(
-    const std::string &line, std::string &name, bool &exported, std::string &typeHex) {
-    static constexpr std::string_view keyword = "function ";
-    if (line.compare(0, keyword.size(), keyword) != 0) {
-        return false;
-    }
-    const std::size_t space = line.find(' ', keyword.size());
-    if (space == std::string::npos || space == keyword.size()) {
-        return false;
-    }
-    name             = line.substr(keyword.size(), space - keyword.size());
-    std::string rest = line.substr(space + 1);
-    static constexpr std::string_view exportedKey = "exported=";
-    if (rest.compare(0, exportedKey.size(), exportedKey) != 0 ||
-        rest.size() <= exportedKey.size() + 1) {
-        return false;
-    }
-    const char flag = rest[exportedKey.size()];
-    if (flag != '0' && flag != '1') {
-        return false;
-    }
-    exported                                  = flag == '1';
-    rest                                      = rest.substr(exportedKey.size() + 1);
-    static constexpr std::string_view typeKey = " type=";
-    if (rest.compare(0, typeKey.size(), typeKey) != 0) {
-        return false;
-    }
-    typeHex = rest.substr(typeKey.size());
-    return !typeHex.empty();
-}
-
-/// A name fact this read declares: `function <name> exported=1 when=0 defaults=0`.
-bool parseCachedFunctionName(const std::string &line, std::string &name) {
-    static constexpr std::string_view keyword = "function ";
-    if (line.compare(0, keyword.size(), keyword) != 0) {
-        return false;
-    }
-    const std::size_t space = line.find(' ', keyword.size());
-    if (space == std::string::npos) {
-        return false;
-    }
-    name = line.substr(keyword.size(), space - keyword.size());
-    return line.substr(space) == " exported=1 when=0 defaults=0";
-}
-
-/// An export fact this read declares: `functions <name> pass=0 decorated=0`.
-bool parseCachedFunctionExport(const std::string &line, std::string &name) {
-    static constexpr std::string_view keyword = "functions ";
-    if (line.compare(0, keyword.size(), keyword) != 0) {
-        return false;
-    }
-    const std::size_t space = line.find(' ', keyword.size());
-    if (space == std::string::npos) {
-        return false;
-    }
-    name = line.substr(keyword.size(), space - keyword.size());
-    return line.substr(space) == " pass=0 decorated=0";
-}
-
-/// A closure row: the unit's module name, its path, its interface fingerprint and its
-/// arrangement fingerprint, tab-separated.
-bool parseCachedClosureRow(
-    const std::string &line, std::string &name, std::string &path, std::string &interfaceKey,
-    std::string &arrangementKey) {
-    std::vector<std::string> fields;
-    std::string field;
-    for (const char character : line) {
-        if (character == '\t') {
-            fields.push_back(std::move(field));
-            field.clear();
-            continue;
-        }
-        field += character;
-    }
-    fields.push_back(std::move(field));
-    if (fields.size() != 4) {
-        return false;
-    }
-    name           = fields[0];
-    path           = fields[1];
-    interfaceKey   = fields[2];
-    arrangementKey = fields[3];
-    return true;
-}
-
 } // namespace
 
-bool Builder::declareUnitBeforeParse(
-    const std::shared_ptr<camel::core::module::Module> &module,
-    std::unique_ptr<camel::compile::gct::Tree> &tree) {
-    if (module == nullptr || program_ == nullptr || !cacheAppliesToThisBuilder()) {
-        return false;
-    }
-    const auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
-    if (user == nullptr) {
-        return false;
-    }
-    const std::string &sourcePath = module->path();
-    if (sourcePath.empty()) {
-        return false;
-    }
-    // The record, read before the imports are known: every key but the imports one is checked
-    // here, and the imports key is checked from the closure the record itself names.
-    camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(sourcePath);
-    keys.importsFingerprint.clear();
-    const camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCacheBeforeImports(keys);
-    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
-        return false;
-    }
-    const camel::compile::cache::UnitRecord &record = reading.record;
-    if (record.declaredInterface.empty() || !record.genericInstances.empty()) {
-        return false;
-    }
-    camel::compile::cache::UnitInterface iface;
-    std::string detail;
-    if (!camel::compile::cache::decodeUnitInterface(record.declaredInterface, iface, detail) ||
-        interfaceFingerprintOf(record.declaredInterface) != record.declaredInterfaceFingerprint) {
-        return false;
-    }
-    if (!iface.templates.empty()) {
-        return false;
-    }
-    camel::compile::cache::UnitDeclarations facts = iface.declarations;
-    if (!facts.declarable || !facts.types.empty() || !facts.values.empty() || !facts.tags.empty() ||
-        !facts.natives.empty() || !facts.slices.empty()) {
-        return false;
-    }
-    // This read declares what the facts carry completely: exported plain functions, of which at
-    // most one, because the facts are ordered by name and the declaration order of several is not
-    // a fact of the interface. Every name and every export entry is one of those functions, and
-    // the declared graphs the record lists are exactly them: a unit with a declaration outside the
-    // facts -- a private function, whose graph is in the body but not in the interface -- or a
-    // template or a rule is declared from its source.
-    if (facts.functions.size() > 1 || record.effects.size() != facts.functions.size()) {
-        return false;
-    }
-    const camel::core::type::StableTypeContext typeContext = stableTypeContext();
-    std::vector<std::string> functionNames;
-    std::vector<camel::core::type::FunctionType *> functionTypes;
-    for (const std::string &line : facts.functions) {
-        std::string name;
-        std::string typeHex;
-        bool exported = false;
-        if (!parseCachedFunction(line, name, exported, typeHex) || !exported) {
-            return false;
-        }
-        std::string typeBytes;
-        if (!bytesOfHexText(typeHex, typeBytes)) {
-            return false;
-        }
-        Type *type = nullptr;
-        if (!camel::core::type::decodeStableType(typeBytes, type, detail, &typeContext) ||
-            type == nullptr) {
-            return false;
-        }
-        camel::core::type::FunctionType *function = camel::core::type::asFunctionType(type);
-        if (function == nullptr || function->isOpen()) {
-            return false;
-        }
-        functionNames.push_back(std::move(name));
-        functionTypes.push_back(function);
-    }
-    {
-        std::vector<std::string> nameNames;
-        for (const std::string &line : facts.names) {
-            std::string name;
-            if (!parseCachedFunctionName(line, name)) {
-                return false;
-            }
-            nameNames.push_back(std::move(name));
-        }
-        std::sort(nameNames.begin(), nameNames.end());
-        std::vector<std::string> expected = functionNames;
-        std::sort(expected.begin(), expected.end());
-        if (nameNames != expected) {
-            return false;
-        }
-        std::vector<std::string> exportNames;
-        for (const std::string &line : facts.exports) {
-            std::string name;
-            if (!parseCachedFunctionExport(line, name)) {
-                return false;
-            }
-            exportNames.push_back(std::move(name));
-        }
-        std::sort(exportNames.begin(), exportNames.end());
-        if (exportNames != expected) {
-            return false;
-        }
-    }
-    // Resolve the record's import statements and compile each imported module to its
-    // declarations, as the construction tree would. A module that does not resolve or declare
-    // leaves the read to the source, which reports the import as it always did.
-    std::vector<CachedImport> imports;
-    std::vector<std::shared_ptr<camel::core::module::Module>> importedModules;
-    for (const std::string &line : record.imports) {
-        CachedImport import;
-        if (!parseCachedImport(line, import)) {
-            return false;
-        }
-        const std::size_t nsAt = import.fullPath.find("::");
-        const std::string importPath =
-            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-        std::shared_ptr<camel::core::module::Module> imported;
-        try {
-            imported = context_->importModule(importPath, module.get());
-        } catch (...) {
-            return false;
-        }
-        if (imported == nullptr) {
-            return false;
-        }
-        if (auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
-            user != nullptr && !user->compiling()) {
-            bool declared = false;
-            try {
-                declared = user->compile(camel::core::module::CompileStage::Declared);
-            } catch (...) {
-                return false;
-            }
-            if (!declared) {
-                return false;
-            }
-        }
-        imports.push_back(std::move(import));
-        importedModules.push_back(std::move(imported));
-    }
-    // The current closure, read from the records of the units it names: every unit reached
-    // through the imports must have a record whose keys (but the imports one) agree, and the
-    // interface and arrangement fingerprints the closure is keyed by are that record's. The rows
-    // must be the rows the record stored, which are the rows the imports key was written from.
-    std::vector<ImportClosureRow> current;
-    {
-        std::vector<const camel::core::module::Module *> pending;
-        std::unordered_set<const camel::core::module::Module *> visited;
-        const auto enqueue = [&](const camel::core::module::Module *member) {
-            if (member != nullptr && member != module.get() && visited.insert(member).second) {
-                pending.push_back(member);
-            }
-        };
-        for (const auto &imported : importedModules) {
-            enqueue(imported.get());
-        }
-        while (!pending.empty()) {
-            const camel::core::module::Module *member = pending.back();
-            pending.pop_back();
-            if (program_->units_.find(member) != program_->units_.end()) {
-                camel::compile::cache::UnitCacheKeys memberKeys =
-                    camel::compile::cache::keysForUnit(member->path());
-                memberKeys.importsFingerprint.clear();
-                const camel::compile::cache::UnitCacheReading memberReading =
-                    camel::compile::cache::readUnitCacheBeforeImports(memberKeys);
-                if (memberReading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
-                    return false;
-                }
-                current.push_back(
-                    {member->name(),
-                     member->path(),
-                     memberReading.record.interfaceFingerprint,
-                     arrangementFingerprintOf(memberReading.record.effects)});
-                for (const auto &site : member->importSites()) {
-                    enqueue(site.mod.get());
-                }
-            } else {
-                current.push_back(
-                    {member->name(),
-                     member->path(),
-                     "module:" + member->name() + ":" + member->path(),
-                     {}});
-            }
-        }
-        const auto sameRow = [](const ImportClosureRow &left, const ImportClosureRow &right) {
-            if (left.name != right.name) {
-                return left.name < right.name;
-            }
-            if (left.interfaceKey != right.interfaceKey) {
-                return left.interfaceKey < right.interfaceKey;
-            }
-            return left.arrangementKey < right.arrangementKey;
-        };
-        std::sort(current.begin(), current.end(), sameRow);
-        std::vector<ImportClosureRow> stored;
-        for (const std::string &line : record.importUnits) {
-            std::string name;
-            std::string path;
-            std::string interfaceKey;
-            std::string arrangementKey;
-            if (!parseCachedClosureRow(line, name, path, interfaceKey, arrangementKey)) {
-                return false;
-            }
-            stored.push_back({name, path, interfaceKey, arrangementKey});
-        }
-        std::sort(stored.begin(), stored.end(), sameRow);
-        bool same = current.size() == stored.size();
-        for (std::size_t i = 0; same && i < current.size(); ++i) {
-            same = current[i].name == stored[i].name && current[i].path == stored[i].path &&
-                   current[i].interfaceKey == stored[i].interfaceKey &&
-                   current[i].arrangementKey == stored[i].arrangementKey;
-        }
-        if (!same) {
-            return false;
-        }
-    }
-    // The imports are replayed from the statements before the module is declared, in the order
-    // they were written: the bindings the construction tree would have noted, and the facts the
-    // unit's own record is written from.
-    const auto origin = camel::source::kInvalidOriginId;
-    for (std::size_t i = 0; i < imports.size(); ++i) {
-        const CachedImport &import                                   = imports[i];
-        const std::shared_ptr<camel::core::module::Module> &imported = importedModules[i];
-        if (imported == nullptr || imported.get() == module.get()) {
-            continue;
-        }
-        const std::size_t nsAt = import.fullPath.find("::");
-        const std::string importPath =
-            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-        std::vector<std::string> nsPath;
-        if (nsAt != std::string::npos) {
-            const Reference ns(import.fullPath.substr(nsAt + 2));
-            nsPath = ns.paths();
-            nsPath.push_back(ns.ident());
-        }
-        module->noteImport(imported, origin, 0, 0);
-        module->noteImportFact(import.fullPath, import.asName, import.refs);
-        module->importDefaultRefsFromMod(imported);
-        if (import.refs.empty()) {
-            if (nsPath.empty()) {
-                const Reference localNamespace =
-                    import.asName.empty() ? camel::compile::gct::defaultImportNamespace(importPath)
-                                          : Reference(import.asName);
-                module->markImportedNamespaceFromMod(localNamespace, imported, origin, 0, 0);
-            } else {
-                const Reference localNamespace =
-                    import.asName.empty() ? Reference(nsPath.back()) : Reference(import.asName);
-                module->markImportedNamespaceFromMod(
-                    localNamespace,
-                    Reference(nsPath),
-                    imported,
-                    origin,
-                    0,
-                    0);
-            }
-        } else {
-            for (const auto &[localName, remoteName] : import.refs) {
-                const Reference local(localName);
-                const Reference remote(remoteName);
-                module->markImportedRefFromMod(local, remote, imported);
-                module->noteNamedImport(local, remote, imported, origin, 0, 0);
-                module->markImportedNamespaceFromMod(local, remote, imported);
-            }
-        }
-    }
-    // The declaration tree: the name phase, the declarations, the export list and the declared
-    // interface are made by the same declaration the source-built module goes through.
-    auto built      = std::make_unique<camel::compile::gct::Tree>();
-    const auto root = built->makeVari();
-    for (std::size_t i = 0; i < functionNames.size(); ++i) {
-        const auto declaration = built->makeDecl(functionNames[i], true);
-        const auto typeNode    = built->makeType(functionTypes[i]);
-        *declaration << typeNode;
-        *root << declaration;
-    }
-    if (!facts.exports.empty()) {
-        std::vector<Reference> exported;
-        exported.reserve(facts.exports.size());
-        for (const std::string &line : facts.exports) {
-            std::string name;
-            if (!parseCachedFunctionExport(line, name)) {
-                return false;
-            }
-            exported.emplace_back(name);
-        }
-        *root << built->makeExpt(exported);
-    }
-    built->setRoot(root);
-    tree = std::move(built);
-    declareModule(module, *tree, user->diagnostics());
-    return true;
-}
 void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr) {
         return;
@@ -1377,7 +932,8 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(declaredIface);
         if (encoded.encoded) {
-            info.declaredInterfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.declaredInterfaceFingerprint =
+                camel::compile::cache::interfaceFingerprintOf(declaredIface);
             info.declaredInterfaceBytes       = encoded.bytes;
             info.declaredReady                = true;
         } else {
@@ -1545,10 +1101,6 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         } else if (bodyDeclared != declared.size()) {
             why = "the body holds " + std::to_string(bodyDeclared) +
                   " declared graph(s) and the unit declares " + std::to_string(declared.size());
-        } else if (
-            reading.record.interfaceFingerprint !=
-            interfaceFingerprintOf(reading.body.interfaceBytes)) {
-            why = "the record's interface fingerprint is not its interface's";
         } else if (!info.declaredReady) {
             why = info.declaredDetail;
         } else if (!same || !contiguous) {
@@ -1569,6 +1121,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     cachedIface,
                     ifaceDetail)) {
                 why = "the body's interface cannot be read: " + ifaceDetail;
+            } else if (
+                reading.record.interfaceFingerprint !=
+                camel::compile::cache::interfaceFingerprintOf(cachedIface)) {
+                why = "the record's interface fingerprint is not its interface's";
             } else {
                 // The body is tried into the context's reserved program with the same loader
                 // the hit will later use, at the numbers the unit's declarations already
@@ -1824,11 +1380,12 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             detail)) {
         iface.templates    = templateInterfaceFacts(unit);
         iface.declarations = declarationInterfaceFacts(unit);
+        iface.declarations.inferred = inferredInterfaceFacts(unit);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(iface);
         if (encoded.encoded) {
             info.interfaceBytes       = encoded.bytes;
-            info.interfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.interfaceFingerprint = camel::compile::cache::interfaceFingerprintOf(iface);
             info.interfaceReady       = true;
         } else {
             info.interfaceDetail = "the interface cannot be encoded: " + encoded.detail;

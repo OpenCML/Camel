@@ -519,17 +519,6 @@ class Builder {
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
-    /// Declares a module from the unit its cache holds before its source is parsed. The record is
-    /// read with every key except the imports one; the import statements it carries are resolved
-    /// and their modules compiled to their declarations; the closure the record names is checked
-    /// against the records of the units it reaches; the declaration facts become the declaration
-    /// tree the name phase reads; and the imports are replayed from the statements before the
-    /// module is declared. False when any of that is not there or does not agree: the caller then
-    /// reads the source as before, and nothing of the module was changed. True means the module's
-    /// names, exports and declarations exist and `tree` is the tree they were made from.
-    bool declareUnitBeforeParse(
-        const std::shared_ptr<camel::core::module::Module> &module,
-        std::unique_ptr<camel::compile::gct::Tree> &tree);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
@@ -614,13 +603,15 @@ class Builder {
     /// declared ones before the bodies are built, the settled ones after, and
     /// `readUnitFromTheCache` and `finishUnitCache` each take it at their point.
     std::vector<camel::compile::cache::UnitInterfaceTemplate>
-    templateInterfaceFacts(const ModuleUnit &unit) const;
-    /// The unit's non-template declaration facts, and whether they cover its whole declaration
-    /// surface: the names and export entries an importer reads from its name table and the closed
-    /// signatures of its exported plain function declarations. Taken where
-    /// `templateInterfaceFacts` is; a declaration the facts do not carry leaves the flag clear,
-    /// so the unit is declared from its source.
-    camel::compile::cache::UnitDeclarations declarationInterfaceFacts(const ModuleUnit &unit) const;
+    templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *reached = nullptr) const;
+    /// The unit's declaration catalogue: one row for each top-level declaration the interface
+    /// carries (an exported one, one a generic reaches, or one a load has to register), with its
+    /// text's span and hash, its namespace and `using` bindings. The inferred facts are filled
+    /// after the bodies are built (`inferredInterfaceFacts`).
+    camel::compile::cache::UnitDeclarations declarationInterfaceFacts(const ModuleUnit &unit);
+    /// The facts a consumer reads that the declarations do not write: inferred result types,
+    /// effect summaries, arrangement facts, reached top-level values and value types.
+    std::vector<std::string> inferredInterfaceFacts(const ModuleUnit &unit);
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
