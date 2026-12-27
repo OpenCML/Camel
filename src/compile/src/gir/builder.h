@@ -4871,10 +4871,13 @@ class Builder {
     node_handle_t applyInternalOperator(
         const char *op, camel::core::type::Type *typeArgument,
         const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin);
-    /// The call with the given callee DREF: what both applyInternalOperator forms make.
+    /// The call with the given callee DREF: what both applyInternalOperator forms make. `group`
+    /// is the operator group the callee names, written into the call's record
+    /// (`recordMadeCallOperator`).
     node_handle_t applyInternalOperatorCall(
-        const GCT::node_ptr_t &callee, camel::core::type::Type *typeArgument,
-        const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin);
+        const GCT::node_ptr_t &callee, const oper_group_ptr_t &group,
+        camel::core::type::Type *typeArgument, const std::vector<GCT::node_ptr_t> &operands,
+        const GCT::node_ptr_t &origin);
     /// The type of a node whose value is of enum type: its result slot is of that type too
     /// (the operator's placeholder type is not what the value is kept as; a slot of a type
     /// the collector does not trace would hide the value's references from it).
@@ -5355,9 +5358,18 @@ class Builder {
     /// The call `<op>(<name>)` of a group the program may overload (`__not__`).
     node_handle_t
     applyTagOperator(const char *op, const std::string &name, const GCT::node_ptr_t &origin);
-    /// The call with the given callee DREF: what both applyTagOperator forms make.
+    /// The call with the given callee DREF: what both applyTagOperator forms make. `group` is the
+    /// operator group the callee names, written into the call's record (`recordMadeCallOperator`).
     node_handle_t applyTagOperatorCall(
-        const GCT::node_ptr_t &callee, const std::string &name, const GCT::node_ptr_t &origin);
+        const GCT::node_ptr_t &callee, const oper_group_ptr_t &group, const std::string &name,
+        const GCT::node_ptr_t &origin);
+    /// Writes the operator a compiler-made call resolves to into the record of the call node.
+    /// The node is made by the compiler, not written by the program, so the type-checking walk
+    /// never reaches it and it has no record; the grouped call path would answer its selection a
+    /// second time. The groups these calls name (a tag check, `to_range`, `fail`, a write's
+    /// index) hold one rule each, so the rule is the answer and is written where the node is
+    /// made. A group with any other shape states no answer here.
+    void recordMadeCallOperator(const GCT::node_ptr_t &call, const oper_group_ptr_t &ops);
     /// A CAST of `value` to `target`, made by the compiler (no conversion rule is consulted).
     node_handle_t
     castNodeTo(node_handle_t value, camel::core::type::Type *target, const GCT::node_ptr_t &origin);

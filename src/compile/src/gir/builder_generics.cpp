@@ -2190,6 +2190,23 @@ node_handle_t Builder::genericValueFor(
     }
     if (expected == nullptr) {
         if (allowBareBinding) {
+            if (tmpl->decl != nullptr && camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                // A declaration generic only over the resources its parameter positions leave open
+                // has no type parameter for a bare binding to keep open: its instance is the one
+                // with no resource clause to name, the function itself, and the value is that open
+                // instance. A position a later use stands in still fills its resources.
+                std::string why;
+                compile_graph_ptr_t graph = instantiateGenericAs(tmpl, tmpl->funcType, origin, why);
+                if (graph == nullptr) {
+                    rejectGenericValue(tmpl, origin, why);
+                }
+                node_handle_t value = createFuncDataNode(graph, true, false);
+                if (graph->funcType() != nullptr &&
+                    camel::core::type::hasOpenResourceParameter(graph->funcType())) {
+                    genericTemplateValueOrigins_[value] = node;
+                }
+                return value;
+            }
             return acceptFunctionValue(tmpl, nullptr);
         }
         std::vector<std::string> names = typeParameterNames(tmpl);
@@ -5101,15 +5118,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);
         leaveScope();
-        // The instance's graph is built: the private records the checker wrote for its copy are
-        // let go here, not kept until the program ends.
-        if (!checkRoot && program_ != nullptr && program_->generics_ != nullptr) {
-            if (camel::compile::typecheck::InstanceRecord *built =
-                    program_->generics_->table.find(bodyKey);
-                built != nullptr) {
-                camel::compile::typecheck::releaseRecords(*built);
-            }
-        }
+        // The instance's graph is built; its private records stay with the record: the same
+        // instance is built again for another request of the same key (a library build after the
+        // program's own), and that build reads the checker's records of the copy the way this one
+        // did. The table lets them go when the program does.
     } catch (const BuildAbortException &) {
         markFailed();
         // A body that does not compile for the types it was tried with is not a function this

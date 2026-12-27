@@ -1,0 +1,19 @@
+/**
+ * A predicate that recurses over a field's own type is folded across every round of the fields
+ * walk: `Outer` holds a tuple, so `is_plain::<Outer>()` asks `is_plain::<(int, float)>()` about
+ * that field and the tuple's own fields are asked about in turn. The round's field type is the
+ * recursive call's type argument, so each round answers from the copy that type argument chose.
+ */
+
+import { is_plain } from types
+
+type Inner = (int, float)
+type Outer = { inner: Inner, tag: int }
+
+func take::<T>(v: T) => string when is_plain::<T>() {
+    return 'plain'
+}
+
+func main() sync {
+    println(take({ inner: (1, 2.0), tag: 3 }))
+}

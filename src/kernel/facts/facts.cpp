@@ -1408,10 +1408,6 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     entry.anchors  = std::vector<Anchor>(anchors.begin(), anchors.end());
     entry.value    = value;
     entry.reads    = std::move(reads);
-    entry.versions = versionsOf(
-        anchors,
-        graphs_,
-        info.dependence == Dependence::Anchors || !entry.reads.graphs.empty());
     entry.epoch    = epoch;
     entry.target   = target;
     // The precise rule's stamp: the version of everything it said it read, when the owner states
@@ -1434,6 +1430,12 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
         }
     }
     std::lock_guard lock(mutex_);
+    // The stamp is the one `find` compares against: the same closure, taken from the store's memo.
+    // A per-node fact is stored once per node, and a conservative read's closure is the whole
+    // reachable graph, so a fresh walk here is one walk of the graph for every node of it.
+    entry.versions = versionsOfLocked(
+        anchors,
+        info.dependence == Dependence::Anchors || !entry.reads.graphs.empty());
     auto &list = entries_[Key{kind, identity, anchors[0].node}];
     auto it    = std::find_if(list.begin(), list.end(), [&](const Entry &known) {
         return sameAnchors(known.anchors, anchors);

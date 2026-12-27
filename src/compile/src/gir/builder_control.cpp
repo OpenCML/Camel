@@ -1140,6 +1140,7 @@ node_handle_t Builder::faultNodeOf(
         // where the error was made beside the `!` it stands at (design principles 3.9).
         *call << make(tree_->makeDRef(bindTemporary(location)));
     }
+    recordMadeCallOperator(call, internalOperatorGroup(camel::core::constructedOperators().fail));
     return visitLinkNode(call);
 }
 
@@ -5808,10 +5809,14 @@ node_handle_t Builder::visitAnnoNode(const GCT::node_ptr_t &gct) {
 node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     ENTER("EXIT");
     // A `return` whose value the type-checking stage recorded stands in the declared exit
-    // type's position; every other exit stands in the position of the construct it is in.
-    Type *exitExpected = typedExpectedOf(gct->at(0));
-    if (exitExpected == nullptr) {
-        exitExpected = expectedExitTypeHere();
+    // type's position; every other exit stands in the position of the construct it is in. The
+    // stage records that position on the value only where the exit has one (`walkExit`), so an
+    // exit with no position asks nothing of the record.
+    Type *exitExpected = expectedExitTypeHere();
+    if (exitExpected != nullptr) {
+        if (Type *recorded = typedExpectedOf(gct->at(0)); recorded != nullptr) {
+            exitExpected = recorded;
+        }
     }
     ExpectedValueScope expectedScope(expectedValueType_, exitExpected);
     // `return f`: the function value of a function named here. The name itself is not a

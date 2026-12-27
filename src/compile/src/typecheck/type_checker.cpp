@@ -2401,11 +2401,38 @@ struct TypeChecker::Impl {
                 }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                gct::Tree *recordTree = gct::Tree::of(node);
                 // The same node is walked once per round of a static loop, and each round's
                 // answer replaces the site's record: the checked copies the earlier rounds
-                // selected stay on the record for the evaluation of those rounds.
+                // selected stay on the record for the evaluation of those rounds. A reader
+                // outside the round path (a build-time evaluation that answers a call there)
+                // finds the tree record; the round's own record is read by the walk in the
+                // round, so it carries the copies the tree record already holds beside the
+                // ones this round's walks made, and a read for any round finds the body its
+                // type arguments checked.
                 if (record->resolution != nullptr) {
                     facts->instanceCopies = record->resolution->instanceCopies;
+                }
+                if (recordTree != nullptr) {
+                    const gct::TypedTree &target =
+                        recordTree == &tree ? *typed : recordTree->typed();
+                    const gct::TypedTree::TypedNode *published =
+                        target.find(recordTree->idOf(node));
+                    if (published != nullptr && published->resolution != nullptr &&
+                        published->resolution != facts) {
+                        for (const auto &kept : published->resolution->instanceCopies) {
+                            bool known = false;
+                            for (const auto &copy : facts->instanceCopies) {
+                                if (copy.body == kept.body) {
+                                    known = true;
+                                    break;
+                                }
+                            }
+                            if (!known) {
+                                facts->instanceCopies.push_back(kept);
+                            }
+                        }
+                    }
                 }
                 record->resolution = facts;
                 // A call inside an instance copy, or inside a static form the normal pass leaves
@@ -2421,32 +2448,11 @@ struct TypeChecker::Impl {
                                          kind == UseSiteKind::Operator;
                 const bool conditionAnswer =
                     publishConditionRecords_ && kind == UseSiteKind::Predicate;
-                gct::Tree *recordTree = gct::Tree::of(node);
                 if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
                     (builderCall || conditionAnswer) && recordTree != nullptr &&
                     (recordTree == &tree || publishConditionRecords_)) {
                     gct::TypedTree &target = recordTree == &tree ? *typed : recordTree->typed();
                     gct::TypedTree::TypedNode &published = target.entry(recordTree->idOf(node));
-                    // The published record is the one a reader outside the round path finds
-                    // (an evaluation that answers a build-time call runs there, and the unit's
-                    // own records are let go once its graph is built). The site is walked once
-                    // per round of a static loop and each round replaces the record, so keep
-                    // the checked copies the earlier rounds selected beside this round's: the
-                    // round's own type arguments still find the body they checked.
-                    if (published.resolution != nullptr && published.resolution != facts) {
-                        for (const auto &kept : published.resolution->instanceCopies) {
-                            bool known = false;
-                            for (const auto &copy : facts->instanceCopies) {
-                                if (copy.body == kept.body) {
-                                    known = true;
-                                    break;
-                                }
-                            }
-                            if (!known) {
-                                facts->instanceCopies.push_back(kept);
-                            }
-                        }
-                    }
                     published.resolution                 = facts;
                     published.selected                   = record->selected;
                 }
@@ -6948,41 +6954,111 @@ struct TypeChecker::Impl {
         return named;
     }
 
-    /// The position a selected call's arguments stand in: the parameter type of the signature
-    /// the resolution bound, written on an argument the walk could not conclude about. The walk
-    /// of a call visits its arguments before the call is chosen (the fit needs their types), so
-    /// an argument whose type the walk cannot state of itself has no record at all; its position
     /// still states a type (an array of rule names standing in a `Rule[]` parameter), and the
     /// graph builder reads it. An argument the walk concluded about keeps its record, and a
-    /// parameter type that still names a type variable states no position.
+    /// parameter type that still names a type variable states no position. A call whose choice
+    /// waits on a later stage (a `when` condition) states a position where every candidate it
+    /// waits on writes the same parameter type; a choice that is ambiguous or whose conditions
+    /// are all unmet states none. A written declaration is such a candidate whatever its form, a
+    /// native declaration included (the `with` clause of `rewrite`'s operator rule names
+    /// `rules: Rule[]`): its parameters state a position before that later stage answers. The
+    /// `with` arguments of an operator use (`p->rewrite<rules>`) are read as the call's binding,
+    /// since the link is an operator site.
     void recordArgumentPositions(
         const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, const UseSite &site,
         const Resolution &resolution) {
-        if (call == nullptr || site.kind != UseSiteKind::Call ||
-            resolution.status != Resolution::Status::Selected) {
+        if (call == nullptr) {
             return;
         }
-        const Candidate *candidate = resolution.selectedCandidate();
-        if (candidate == nullptr || candidate->signature == nullptr || candidate->native ||
-            candidate->decorated || candidate->restParams || candidate->withRest ||
-            (candidate->form != Candidate::Form::CamelFunction &&
-             candidate->form != Candidate::Form::CamelGeneric)) {
-            return;
-        }
-        const camel::core::type::FunctionType *signature = resolution.selectedSignature != nullptr
-                                                               ? resolution.selectedSignature
-                                                               : candidate->signature;
-        if (signature == nullptr || signature->hasRest() || signature->hasWithRest()) {
-            return;
-        }
-        const auto record = [&](const gct::node_ptr_t &argument, Type *position) {
-            if (argument == nullptr || position == nullptr || containsTypeVar(position) ||
-                argument->type() == gct::NodeKind::FUNC) {
+        // The candidates the position must hold for: the one chosen, or every candidate the
+        // choice still waits on (a `when` condition the checker leaves to the builder).
+        const bool chosen = resolution.status == Resolution::Status::Selected;
+        std::vector<const Candidate *> standing;
+        if (chosen) {
+            if (site.kind != UseSiteKind::Call) {
                 return;
             }
-            if (findRecord(argument) == nullptr) {
-                recordExpected(argument, position);
+            if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
+                standing.push_back(candidate);
             }
+        } else if (
+            resolution.status == Resolution::Status::Undecided &&
+            (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator)) {
+            if (!resolution.undecided.empty()) {
+                for (const size_t index : resolution.undecided) {
+                    if (index < resolution.candidates.size()) {
+                        standing.push_back(&resolution.candidates[index]);
+                    }
+                }
+            } else {
+                // A choice the resolver left to a later stage as a whole (`undecidedResolution`):
+                // every candidate it gathered is one the choice waits on.
+                for (const Candidate &candidate : resolution.candidates) {
+                    standing.push_back(&candidate);
+                }
+            }
+        } else {
+            return;
+        }
+        if (standing.empty()) {
+            return;
+        }
+        const auto signatureOf =
+            [&](const Candidate *candidate) -> const camel::core::type::FunctionType * {
+            return chosen && resolution.selectedSignature != nullptr ? resolution.selectedSignature
+                                                                     : candidate->signature;
+        };
+        const auto usable = [&](const Candidate *candidate) {
+            if (candidate->signature == nullptr || candidate->restParams || candidate->withRest) {
+                return false;
+            }
+            // The chosen candidate's signature is the one the builder reads; a candidate the
+            // choice still waits on must be a written declaration (any form, a native operator
+            // rule included: the `with` clause of `rewrite` names `rules: Rule[]`), the only kind
+            // whose parameters state a position before the later stage answers. A declaration
+            // with clauses beside its parameters (a `when` condition) is still written:
+            // `decorated` only keeps it out of the chosen path.
+            if (chosen) {
+                return !candidate->native && !candidate->decorated &&
+                       (candidate->form == Candidate::Form::CamelFunction ||
+                        candidate->form == Candidate::Form::CamelGeneric);
+            }
+            return true;
+        };
+        const camel::core::type::FunctionType *head = signatureOf(standing.front());
+        if (head == nullptr || head->hasRest() || head->hasWithRest()) {
+            return;
+        }
+        for (const Candidate *candidate : standing) {
+            const camel::core::type::FunctionType *signature = signatureOf(candidate);
+            if (!usable(candidate) || signature == nullptr || signature->hasRest() ||
+                signature->hasWithRest()) {
+                return;
+            }
+            if (!chosen && (signature->withTypesCount() != head->withTypesCount() ||
+                            signature->normTypesCount() != head->normTypesCount())) {
+                return;
+            }
+        }
+        const auto record = [&](const gct::node_ptr_t &argument, size_t slot, bool with) {
+            if (argument == nullptr || argument->type() == gct::NodeKind::FUNC) {
+                return;
+            }
+            Type *position = with ? head->withTypeAt(slot) : head->normTypeAt(slot);
+            if (position == nullptr || containsTypeVar(position)) {
+                return;
+            }
+            for (size_t i = 1; i < standing.size(); ++i) {
+                const camel::core::type::FunctionType *signature = signatureOf(standing[i]);
+                Type *other = with ? signature->withTypeAt(slot) : signature->normTypeAt(slot);
+                if (other == nullptr || !other->equals(position)) {
+                    return;
+                }
+            }
+            if (findRecord(argument) != nullptr) {
+                return;
+            }
+            recordExpected(argument, position);
             // A name argument the walk had no type for (`map<trim>`, `map<is_even>`): the selected
             // signature states the position, so the function the name stands for there is named
             // once, as a name of a written function type is.
@@ -6997,9 +7073,14 @@ struct TypeChecker::Impl {
                 (*names)[written]->empty()) {
                 return true;
             }
+            if (!chosen) {
+                // A named argument names a slot by a signature's parameter names; a choice that
+                // still waits on a later stage has no one signature to read them from.
+                return false;
+            }
             const std::string &name = *(*names)[written];
             for (size_t i = 0; i < count; ++i) {
-                if (name == signature->argNameAt(base + i)) {
+                if (name == head->argNameAt(base + i)) {
                     slot = i;
                     return true;
                 }
@@ -7010,8 +7091,8 @@ struct TypeChecker::Impl {
             if (owner == nullptr) {
                 return;
             }
-            const size_t count = with ? signature->withTypesCount() : signature->normTypesCount();
-            const size_t base  = with ? 0 : signature->withTypesCount();
+            const size_t count = with ? head->withTypesCount() : head->normTypesCount();
+            const size_t base  = with ? 0 : head->withTypesCount();
             const auto *names  = tree.argumentNamesOf(owner);
             for (size_t i = 1; i < owner->size(); ++i) {
                 const size_t written = i - 1;
@@ -7019,9 +7100,7 @@ struct TypeChecker::Impl {
                 if (!writtenBy(names, written, base, count, slot) || slot >= count) {
                     continue;
                 }
-                record(
-                    owner->at(i),
-                    with ? signature->withTypeAt(slot) : signature->normTypeAt(slot));
+                record(owner->at(i), slot, with);
             }
         };
         if (withNode != nullptr && *withNode != nullptr) {
@@ -11739,6 +11818,82 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// A plain comprehension's value type: the pack its rounds' values make. A struct
+    /// comprehension names its fields from the walked type, a tuple comprehension keeps the
+    /// rounds' order; each round's value is the type the walk recorded for the round's body.
+    /// A `match type` arm whose result is such a value states the type it gives from this record
+    /// (`case struct => {static for ...}`), and the graph builder fills the pack from the round
+    /// values and reads its type here instead of making the struct or tuple again. A round whose
+    /// value the walk did not state, and an open walked type, leave the type unrecorded; a
+    /// same-shape comprehension records its written shape instead (`walkStaticComprehension`).
+    void
+    recordStaticComprehensionPack(const gct::node_ptr_t &node, const gct::node_ptr_t &generator) {
+        if (node == nullptr || generator == nullptr || node->comprehensionSameShape() ||
+            generator->staticForBody() == nullptr) {
+            return;
+        }
+        const bool isStruct           = node->comprehensionIsStruct();
+        const bool byIndices          = generator->staticForIndices();
+        const gct::node_ptr_t operand = generator->staticForOperand();
+        // A struct comprehension names its fields from the walked type; positions have no
+        // names to give (the builder refuses that form), so it states no pack here.
+        if (isStruct && byIndices) {
+            return;
+        }
+        Type *subject     = nullptr;
+        size_t roundCount = 0;
+        if (byIndices) {
+            Type *operandType = operand != nullptr && operand->type() != gct::NodeKind::TYPE
+                                    ? typeOfExpression(operand)
+                                    : nullptr;
+            const std::optional<size_t> count = indexRoundsOf(operand, operandType);
+            if (!count.has_value()) {
+                return;
+            }
+            roundCount = *count;
+        } else {
+            subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
+                          ? resolveTypeOf(operand->dataType(), operand)
+                          : nullptr;
+            if (subject == nullptr || containsTypeVar(subject)) {
+                return;
+            }
+            const std::optional<size_t> count = loops::staticMemberCount(subject);
+            if (!count.has_value()) {
+                return;
+            }
+            roundCount = *count;
+        }
+        std::vector<Type *> types;
+        types.reserve(roundCount);
+        for (size_t i = 0; i < roundCount; ++i) {
+            Type *valueType = nullptr;
+            {
+                TypeOfRoundScope round(*this, generator, static_cast<uint32_t>(i));
+                valueType = recordedTypeOf(generator->staticForBody());
+            }
+            if (!isConcrete(valueType) || containsTypeVar(valueType)) {
+                return;
+            }
+            types.push_back(valueType);
+        }
+        Type *pack = nullptr;
+        if (isStruct) {
+            camel::core::type::StructTypeFactory fields;
+            for (size_t i = 0; i < roundCount; ++i) {
+                if (!fields.add(camel::core::type::tree::childName(subject, i), types[i])) {
+                    return;
+                }
+            }
+            pack = fields.build();
+        } else {
+            pack = TupleType::create(std::move(types));
+        }
+        if (pack != nullptr) {
+            recordType(node, pack);
+        }
+    }
+
     /// A comprehension wraps its `static for`; the generator is the value-producing part.
     void walkStaticComprehension(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
@@ -11764,6 +11919,7 @@ struct TypeChecker::Impl {
         if (const gct::node_ptr_t generator = node->comprehensionGenerator();
             generator != nullptr) {
             walk(generator, place);
+            recordStaticComprehensionPack(node, generator);
         }
     }
 

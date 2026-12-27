@@ -2702,11 +2702,9 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         reportUnitLink();
         reportUnitOwnership();
     }
-    // The graphs the program keeps are built and linked: whatever private records the units still
-    // hold (a graph never built, an attempt that failed) are let go here, not kept to the end.
-    if (program_ != nullptr && program_->generics_ != nullptr) {
-        program_->generics_->table.releaseAll();
-    }
+    // The private records stay in the table: a build of a library after this one (a ruleset the
+    // optimizer asks for) is another build of the same program and reads the same instances and
+    // units; the table lets its records go when the program goes.
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and
         // the declaration is held to the promise (design effects plan, step 5). Each unit settled

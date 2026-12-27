@@ -363,12 +363,14 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
             GCT::node_ptr_t applied = make(tree_->makeDRef(step.base), step.node->at(1));
             *call << make(internalOperatorDref(camel::core::oper::SetIndex), step.node->at(0))
                   << applied << make(tree_->makeDRef(step.selector), step.node->at(2)) << value;
+            recordMadeCallOperator(call, internalOperatorGroup(camel::core::oper::SetIndex));
         } else {
             GCT::node_ptr_t field = make(
                 tree_->makeData(std::make_shared<LongData>(static_cast<int64_t>(step.field))),
                 step.node);
             *call << make(internalOperatorDref(camel::core::oper::SetField), step.node->at(0))
                   << make(tree_->makeDRef(step.base), step.node->at(0)) << field << value;
+            recordMadeCallOperator(call, internalOperatorGroup(camel::core::oper::SetField));
         }
         value = call;
     }

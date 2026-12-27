@@ -1347,8 +1347,11 @@ inline void joinEachRound(
 
 /// The loop starts: the round count is 0, the state is the first one, the ports of the condition
 /// have it. An EACH starts with its value array instead: no state to hand over, and the array its
-/// rounds fill.
-inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+/// rounds fill. `plan` is the plan of the graph version the frame runs under, the one the caller
+/// of the loop holds: the loop events never ask the fact store for it.
+inline void loopBegin(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    const camel::runtime::ExecPlan &plan) {
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
         frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
         if (loop.cursorSlot != UINT32_MAX) {
@@ -1391,9 +1394,8 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
         // value; the rounds then work on the components in the body's own slots. The tuple stays
         // in the state slot — it is the loop's value, and what the collector traces — and is
         // brought up to date when the loop ends (loopEnd).
-        const slot_t state = frame.get<slot_t>(loop.stateSlot);
-        const auto heldPlan =
-            frame.holdsCounts() && frame.graph() != nullptr ? frame.graph()->execPlan() : nullptr;
+        const slot_t state                       = frame.get<slot_t>(loop.stateSlot);
+        const camel::runtime::ExecPlan *heldPlan = frame.holdsCounts() ? &plan : nullptr;
         for (size_t j = 0; j < loop.stateCount; ++j) {
             const camel::runtime::gc_data_idx_t slot = loop.stateSlots[j];
             const slot_t component                   = camel::core::rtdata::materializeCallResult(
@@ -1446,12 +1448,17 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
 inline bool loopConditionFaulted(
     const camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
     const camel::runtime::ExecPlan *plan) {
+    // The fault state is null until the frame's first fault: a round of a frame that never faulted
+    // is answered here, before any position of the condition's range is looked at.
+    const auto *state = frame.faultState();
+    if (state == nullptr || state->empty()) {
+        return false;
+    }
     if (loop.condResultNode != camel::runtime::kInvalidNodeRef &&
-        nodeIsFaulted(frame, loop.condResultNode)) {
+        state->marked(loop.condResultNode)) {
         return true;
     }
-    const auto *state = frame.faultState();
-    if (state == nullptr || plan == nullptr) {
+    if (plan == nullptr) {
         return false;
     }
     const uint32_t end = std::min<uint32_t>(loop.condEnd, static_cast<uint32_t>(plan->topo.size()));
@@ -1474,7 +1481,7 @@ inline bool loopConditionFaulted(
 /// ([e for x in xs if c] evaluates `e` only where `c` holds).
 inline bool loopTest(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
-    bool *pending = nullptr) {
+    const camel::runtime::ExecPlan &plan, bool *pending = nullptr) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
@@ -1489,14 +1496,9 @@ inline bool loopTest(
     // count is left as it is -- the loop stays open -- so the give-back that unwinds the frame
     // (`applyRefEntriesOfOpenLoops`, reached before the frame goes back to the pool) runs the
     // loop's exit rows once; writing the stop here would hide them.
-    const auto *graph = frame.graph();
-    std::shared_ptr<const camel::runtime::ExecPlan> plan;
-    if (graph != nullptr) {
-        plan = graph->execPlan();
-    }
-    if (loopConditionFaulted(frame, loop, plan.get())) {
-        if (plan != nullptr && loop.position < plan->topo.size()) {
-            markNodeFaulted(frame, plan->topo[loop.position]);
+    if (loopConditionFaulted(frame, loop, &plan)) {
+        if (loop.position < plan.topo.size()) {
+            markNodeFaulted(frame, plan.topo[loop.position]);
         }
         return true;
     }
@@ -1894,23 +1896,15 @@ inline bool endedWithRepetition(
 /// `parallelChains` is the executor's answer to the fork-shared question
 /// (`applyRefEntriesAtPosition`): the rows this runs at the loop's leave and at a round's end hold
 /// a fork-shared value only when this run's chains are on other threads. The back ends whose chains
-/// stay on one thread pass false; the prl chain schedulers pass their answer.
+/// stay on one thread pass false; the prl chain schedulers pass their answer. `plan` is the plan of
+/// the frame's graph version, the one the caller runs the loop under: it borrows the plan from the
+/// version's own record (operator_call.h, `planOf`), so a concurrent worker that replaces the
+/// graph's plan fact cannot leave this call holding a freed plan, and a round never asks the fact
+/// store for the plan.
 template <typename RoundDone>
 inline bool loopEnd(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, RoundDone &&roundDone,
-    const camel::runtime::ExecPlan *plan, bool parallelChains) {
-    // The plan the loop runs under when the caller holds one: a concurrent worker may replace
-    // and release the graph's plan fact while this round ends, so reading the fact here would
-    // leave this call holding a freed plan. The single-threaded back ends pass nothing and keep
-    // the fact read as before.
-    const camel::runtime::ExecPlan *heldPlan = plan;
-    std::shared_ptr<const camel::runtime::ExecPlan> fallbackPlan;
-    if (heldPlan == nullptr) {
-        if (const auto *graph = frame.graph()) {
-            fallbackPlan = graph->execPlan();
-            heldPlan     = fallbackPlan.get();
-        }
-    }
+    const camel::runtime::ExecPlan &plan, bool parallelChains) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     // A round whose condition, filter or body has no value leaves the activation with the fault:
@@ -1926,16 +1920,15 @@ inline bool loopEnd(
     // (`applyRefEntriesOfOpenLoops`) runs the loop's exit rows once, before the frame goes back
     // to the pool or before the store that keeps it lets it go.
     const auto *graph          = frame.graph();
-    const bool loopNodeBlocked = graph != nullptr && heldPlan != nullptr &&
-                                 loop.position < heldPlan->topo.size() &&
-                                 nodeBlockedByFault(frame, *graph, heldPlan->topo[loop.position]);
-    if (loopNodeBlocked || loopConditionFaulted(frame, loop, heldPlan) ||
+    const bool loopNodeBlocked = graph != nullptr && loop.position < plan.topo.size() &&
+                                 nodeBlockedByFault(frame, *graph, plan.topo[loop.position]);
+    if (loopNodeBlocked || loopConditionFaulted(frame, loop, &plan) ||
         (loop.filterResultNode != camel::runtime::kInvalidNodeRef &&
          nodeIsFaulted(frame, loop.filterResultNode)) ||
         (loop.bodyResultNode != camel::runtime::kInvalidNodeRef &&
          nodeIsFaulted(frame, loop.bodyResultNode))) {
-        if (heldPlan != nullptr && loop.position < heldPlan->topo.size()) {
-            markNodeFaulted(frame, heldPlan->topo[loop.position]);
+        if (loop.position < plan.topo.size()) {
+            markNodeFaulted(frame, plan.topo[loop.position]);
         }
         // The round count is not written: the loop stays open for the give-back above to run
         // the exit rows of. The normal stop trims the state array and closes stream consumptions;
@@ -1989,13 +1982,7 @@ inline bool loopEnd(
         // back (camel/runtime/exec_plan.h, `applyRefEntriesForLoopExit`, the give-back at the loop's exit). The loop's value is final here, which is why
         // this runs after the tuple above was brought up to date.
         detail::releaseLoopStateAtExit(frame, loop);
-        if (heldPlan != nullptr) {
-            camel::runtime::applyRefEntriesForLoopExit(
-                *heldPlan,
-                &frame,
-                loop.position,
-                parallelChains);
-        }
+        camel::runtime::applyRefEntriesForLoopExit(plan, &frame, loop.position, parallelChains);
         return false;
     }
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
@@ -2025,7 +2012,7 @@ inline bool loopEnd(
         }
         if (loop.hasCond && !detail::eachRoundExists(frame, loop, static_cast<size_t>(round + 1))) {
             frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-            return loopEnd(frame, loop, roundDone, heldPlan, parallelChains);
+            return loopEnd(frame, loop, roundDone, plan, parallelChains);
         }
         // The condition's ports name the next round: this is where a round after the first gets
         // them, because it resumes at the condition without running `loopBegin` again.
@@ -2092,14 +2079,12 @@ inline bool loopEnd(
     // a round's producer puts into a state slot settles the one that slot held where it replaces
     // it (Frame::set, `settleReplacedCountedValue`), so the next round's Retain row finds the tail
     // empty and adds only its own copy.
-    if (heldPlan != nullptr) {
-        camel::runtime::applyRefEntriesForLoopRound(
-            *heldPlan,
-            &frame,
-            loop,
-            parallelChains,
-            streamStateHandover ? nullptr : oldState);
-    }
+    camel::runtime::applyRefEntriesForLoopRound(
+        plan,
+        &frame,
+        loop,
+        parallelChains,
+        streamStateHandover ? nullptr : oldState);
     frame.set(loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));
     // One round of this loop ended: the step boundary and the per-step numbers of `std::profile`
@@ -2192,13 +2177,13 @@ inline size_t stepLoops(
                     }
                 }
                 if (!guardRetry) {
-                    loopBegin(frame, loop);
+                    loopBegin(frame, loop, plan);
                 }
             }
             break;
         case ExecLoopEvent::Test: {
             bool testPending = false;
-            if (loopTest(frame, loop, &testPending) && loop.position != at) {
+            if (loopTest(frame, loop, plan, &testPending) && loop.position != at) {
                 if (testPending) {
                     // The test is still at the same node and the loop is already started: the
                     // interpreter answers Blocked and asks this same test again.
@@ -2218,7 +2203,7 @@ inline size_t stepLoops(
             }
             break;
         case ExecLoopEvent::End:
-            if (loopEnd(frame, loop, roundDone, &plan, parallelChains)) {
+            if (loopEnd(frame, loop, roundDone, plan, parallelChains)) {
                 resumed = index;
                 return loop.begin;
             }

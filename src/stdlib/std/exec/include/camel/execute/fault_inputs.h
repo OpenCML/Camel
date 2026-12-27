@@ -75,7 +75,8 @@ bool inputMayHoldFailure(const camel::runtime::ExecPlan &plan, camel::runtime::g
 /// An operator whose declaration says it was written to see a failed input and decide for it
 /// (`OperatorTable::declareHandlesFaults`) is not answered: reading which arm a value is belongs
 /// to it. The declaration is read only once a failure was found, so the path where nothing failed
-/// holds no lookup and no lock.
+/// holds no lookup and no lock. A frame with no recorded fault is answered at once, before any
+/// input of the node is looked at.
 std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs(
     const camel::runtime::ExecPlan &plan, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node);

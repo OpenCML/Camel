@@ -184,12 +184,13 @@ class ForeignResourceObject final : public Object {
 //
 // Two pairs answer the count. `retainCountNow`/`giveBackCountNow` are the frame that does not hold
 // counts yet: they count a `Ref` box and a counted `Foreign` handle, and answer false for every
-// other value, whose rows are inert there. `retainTracedCount`/`giveBackTracedCount` are the frame
-// that holds counts: they count every traced value the plan names, with the holder count in its
-// header. Each pair takes one reference for a new holder or gives one back and answers true when
-// the count reached zero (or the foreign control block released its holder), so the caller knows
-// the value was released at that moment. In the marking modes the collector still owns the
-// lifetime and no release happens at zero; Count mode is the mode that frees there.
+// other value, which the plan gives no rows to.
+// `retainTracedCount`/`giveBackTracedCount` are the frame that holds counts: they count every
+// traced value the plan names, with the holder count in its header. Each pair takes one reference
+// for a new holder or gives one back and answers true when the count reached zero (or the foreign
+// control block released its holder), so the caller knows the value was released at that moment. In
+// the marking modes the collector still owns the lifetime and no release happens at zero; Count
+// mode is the mode that frees there.
 //
 // The plan asks by the type (`valueIsCounted` in `exec_plan.cpp`) and the run repeats the question
 // on the frame's slot type (`applyRefEntriesAtPosition`): one question, two moments, so a row the

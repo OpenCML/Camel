@@ -300,18 +300,23 @@ node_handle_t
 Builder::applyTagOperator(const char *op, const std::string &name, const GCT::node_ptr_t &origin) {
     GCT::node_ptr_t callee = tree_->makeDRef(op);
     callee->setOrigin(origin->origin());
-    return applyTagOperatorCall(callee, name, origin);
+    oper_group_ptr_t group = builtinOperatorGroupNamed(op);
+    if (group == nullptr) {
+        group = importedOperatorGroupNamed(op);
+    }
+    return applyTagOperatorCall(callee, group, name, origin);
 }
 
 node_handle_t Builder::applyTagOperator(
     camel::core::OperId op, const std::string &name, const GCT::node_ptr_t &origin) {
     GCT::node_ptr_t callee = internalOperatorDref(op);
     callee->setOrigin(origin->origin());
-    return applyTagOperatorCall(callee, name, origin);
+    return applyTagOperatorCall(callee, internalOperatorGroup(op), name, origin);
 }
 
 node_handle_t Builder::applyTagOperatorCall(
-    const GCT::node_ptr_t &callee, const std::string &name, const GCT::node_ptr_t &origin) {
+    const GCT::node_ptr_t &callee, const oper_group_ptr_t &group, const std::string &name,
+    const GCT::node_ptr_t &origin) {
     // An ordinary call, built from a synthesized GCT so that capturing the operand from an
     // enclosing graph, overload resolution and origins are what they are for any call.
     const auto make = [&](GCT::node_ptr_t node) {
@@ -320,6 +325,7 @@ node_handle_t Builder::applyTagOperatorCall(
     };
     GCT::node_ptr_t call = make(tree_->makeLink(1));
     *call << callee << make(tree_->makeDRef(name));
+    recordMadeCallOperator(call, group);
     return visitLinkNode(call);
 }
 

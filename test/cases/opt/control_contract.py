@@ -39,8 +39,11 @@ for pipeline in ([], ["std::cxx::inline"], ["std::opt"], ["std::cxx::order"]):
         assert run(chain, *pipeline, backend).split() == ["1", "2"]
 
 sample = CASES / "opt/inline/consecutive_sync_calls.cml"
-graph = next(g for g in export(sample, "std::opt")["graphs"] if g["name"] == "main")
-assert all(e["kind"] != "control" for e in graph["edges"]), "integrated optimizer wrote a control edge"
+# The optimizer inlines the entry into the root, so the rewritten body is the root graph; a dump
+# reads the graphs the entry runs, and the inlined `main` is a declaration no node uses.
+optimized = export(sample, "std::opt")["graphs"]
+assert all(e["kind"] != "control" for g in optimized for e in g["edges"]), (
+    "integrated optimizer wrote a control edge")
 
 branch = CASES / "opt/progen/findings/inline_untaken_arm_fault.cml"
 before = export(branch, "std::cxx::inline")

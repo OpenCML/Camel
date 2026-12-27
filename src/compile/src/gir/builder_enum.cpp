@@ -155,17 +155,26 @@ bool Builder::enumVariantOfName(
 node_handle_t Builder::applyInternalOperator(
     const char *op, Type *typeArgument, const std::vector<GCT::node_ptr_t> &operands,
     const GCT::node_ptr_t &origin) {
-    return applyInternalOperatorCall(tree_->makeDRef(op), typeArgument, operands, origin);
+    oper_group_ptr_t group = builtinOperatorGroupNamed(op);
+    if (group == nullptr) {
+        group = importedOperatorGroupNamed(op);
+    }
+    return applyInternalOperatorCall(tree_->makeDRef(op), group, typeArgument, operands, origin);
 }
 
 node_handle_t Builder::applyInternalOperator(
     camel::core::OperId op, Type *typeArgument, const std::vector<GCT::node_ptr_t> &operands,
     const GCT::node_ptr_t &origin) {
-    return applyInternalOperatorCall(internalOperatorDref(op), typeArgument, operands, origin);
+    return applyInternalOperatorCall(
+        internalOperatorDref(op),
+        internalOperatorGroup(op),
+        typeArgument,
+        operands,
+        origin);
 }
 
 node_handle_t Builder::applyInternalOperatorCall(
-    const GCT::node_ptr_t &calleeNode, Type *typeArgument,
+    const GCT::node_ptr_t &calleeNode, const oper_group_ptr_t &group, Type *typeArgument,
     const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin) {
     GCT::node_ptr_t callee = calleeNode;
     if (typeArgument != nullptr) {
@@ -181,6 +190,7 @@ node_handle_t Builder::applyInternalOperatorCall(
         *call << operand;
     }
     call->setOrigin(origin->origin());
+    recordMadeCallOperator(call, group);
     return visitLinkNode(call);
 }
 

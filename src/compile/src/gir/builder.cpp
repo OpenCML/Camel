@@ -1399,24 +1399,17 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     FunctionType *funcType   = asFunctionType(type);
     // The body's private records are its unit's: the checker walked the body under the unit
     // record of this function node, and the builder reads them with the same round path while
-    // building it. The records are let go when this visit ends.
-    struct UnitReadScope {
-        camel::compile::typecheck::InstanceScope scope;
-        camel::compile::typecheck::InstanceRecord *unit = nullptr;
-        ~UnitReadScope() {
-            if (unit != nullptr) {
-                camel::compile::typecheck::releaseRecords(*unit);
-            }
-        }
-    } unitScope;
+    // building it. The records stay with the unit: a later build of the same body (a library
+    // build after the program's own) reads the same records, and the table lets them go when the
+    // program does.
+    camel::compile::typecheck::InstanceScope unitScope;
     if (program_ != nullptr && program_->generics_ != nullptr && gct::Tree::of(gct) != nullptr) {
         const gct::Tree *tree          = gct::Tree::of(gct);
         const gct::Tree::NodeId bodyId = tree->idOf(gct);
         if (bodyId != gct::Tree::kInvalidNodeId) {
             if (auto *unit = program_->generics_->table.findUnit(tree, bodyId);
                 unit != nullptr && !unit->records.empty()) {
-                unitScope.unit = unit;
-                unitScope.scope.enter(&program_->generics_->table, unit);
+                unitScope.enter(&program_->generics_->table, unit);
             }
         }
     }
