@@ -10,8 +10,8 @@ done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Chang
 
 [[card]]
 id = "C-1216-825"
-do = "825（D-1227-20④）：callee 代码已知时，移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；代码未知的照旧拒绝；nested.{nest_lambda,nest_named,hessian}、compositions.grad_of_grad_quartic 转绿摘 known_fail。"
-done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
+do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；前导检查只留 !codeIsTheClosure 与 code 未知；代码未知照旧拒绝；nested.{nest_named,hessian}、compositions.hessian_of_a_quadratic 转绿摘 known_fail。"
+done = "nested.nest_named、nested.hessian、compositions.hessian_of_a_quadratic 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
 
 [[card]]
 id = "C-1216-865"
@@ -45,5 +45,5 @@ done = "902 的 4 例恢复绿、9 条嵌套求导仍 366 行为；-Changed NEW 
 
 [[card]]
 id = "C-1216-946"
-do = "870 余墙：compositions.grad_vmap_f 停在 vmap has no batching（vmap.cpp#vmapSignature）；grad_vjp_g_linear 停在 closure captures 切线未过切口（split.cpp#liftedMemberCallAt）；两条转绿摘 known_fail。"
-done = "两条正例四后端转绿摘 known_fail；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
+do = "870 余墙 + split 侧同族（D-1227-109(a)）：grad_vjp_g_linear、nest_lambda、grad_of_grad_quartic 的 closure-captures 切线越切口（函数型捕获端口 Lift<F> 由闭包自己拆；删"还没越过切口"拒绝）；grad_vmap_f 的 vmap has no batching（vmapSignature 放行 lifted）；四条转绿摘 known_fail。"
+done = "四条正例四后端转绿摘 known_fail（backends 扩四后端列规则 29）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
