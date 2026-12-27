@@ -1106,10 +1106,17 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
                          .c_str());
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
-    // Only a record whose body carries no graph is answered here. A unit whose function graphs
-    // are in the record is read at its build, when the units it imports have been built.
-    if (!reading.body.graphs.empty() || record.topLevelSegments != 0 ||
-        !record.genericInstances.empty() || !record.warnings.empty()) {
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
+    // A unit of declarations only is answered here when its record's body carries no graph and
+    // its top-level values and generic instances are none. The ambient prelude declares function
+    // graphs the program never builds in its import order -- its functions stay on demand -- so
+    // its declaration is answered here as well, though nothing is taken from its body: a unit
+    // whose declared graphs the build would build is read at its build instead.
+    const bool ambientPrelude = !declared.empty() && context_->preludeModule() != nullptr &&
+                                context_->preludeModule().get() == unit.module.get();
+    if (!ambientPrelude && (!reading.body.graphs.empty() || record.topLevelSegments != 0 ||
+                            !record.genericInstances.empty() || !record.warnings.empty())) {
         return trace("a body of graphs or values");
     }
     if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint) {
@@ -1118,8 +1125,6 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (record.declaredInterface != info.declaredInterfaceBytes) {
         return trace("declared bytes differ");
     }
-    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
-    const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
     if (owned.size() != declared.size() || record.effects.size() != declared.size()) {
         return trace("graph counts differ");
     }
