@@ -480,6 +480,118 @@ __attribute__((noinline)) camel::core::mm::MemoryExhausted memoryExhaustedAt(
     return exhausted.during(std::string(), origin);
 }
 
+/// The origin a fault that names none gets from the walk it reached: the node the walk stopped
+/// at. Callers ask for it only where the fault's hint names no place, so a fault a construct
+/// placed itself keeps the place it was given.
+inline uint64_t
+walkFaultOrigin(const camel::runtime::GCGraph *runtimeGraph, gc_node_ref_t faultNodeRef) {
+    if (runtimeGraph == nullptr || faultNodeRef == camel::runtime::kInvalidNodeRef) {
+        return 0;
+    }
+    return runtimeGraph->nodeOrigin(faultNodeRef);
+}
+
+/// What a walk does with a fault that reached its boundary, in one place for the three walks
+/// that catch one at a pull (`WalkActivity`, `RegionWalkActivity`, `JoinWalkActivity`): give the
+/// fault the place the walk arrived at when it names none, then inside a fault boundary answer
+/// it there as that boundary's fault (the diagnostic the activity hands on), or outside one hand
+/// it on with that place. The fault object the answer is built from and the site it is reported
+/// at live in this function's frame, not the activity's: a walk's frame is the one every open
+/// call of the interpreter holds, and a fault object carries its report's strings.
+__attribute__((noinline)) camel::core::error::Diagnostic answerWalkFault(
+    camel::core::context::Context &context, const RuntimeFault &fault,
+    camel::runtime::GCGraph *runtimeGraph, uint64_t faultOrigin) {
+    ExecutionSiteHint hint = fault.hint();
+    if (hint.cachedOrigin == camel::source::kInvalidOriginId && faultOrigin != 0) {
+        hint.cachedOrigin = static_cast<camel::source::origin_id_t>(faultOrigin);
+    }
+    RuntimeFault hinted(
+        fault.diag(),
+        fault.formatArgs(),
+        fault.detail(),
+        fault.cause(),
+        hint,
+        fault.policy(),
+        fault.carried(),
+        fault.kind(),
+        fault.notes(),
+        fault.errorLocation());
+    if (faultIsolationDepth() == 0 || !isIsolatableFault(fault.diag())) {
+        throw hinted;
+    }
+    auto site = makeGraphExecutionSite(context.sourceContext(), runtimeGraph, 0);
+    if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
+        site.cachedOrigin = hint.cachedOrigin;
+    }
+    return reportRuntimeFault(context, hinted, site);
+}
+
+/// The fault a callee ended with, kept in the caller's frame at the caller's call node. The copy
+/// `recordFrameFault` takes is made here, out of `run`'s frame, for the reason `answerWalkFault`
+/// is out of a walk's.
+__attribute__((noinline)) void
+keepCalleeFault(Frame &frame, const camel::execute::PropagatedFault &fault, gc_node_ref_t nodeRef) {
+    camel::execute::recordFrameFault(frame, fault.fault, fault.site, nodeRef);
+}
+
+/// A fault of the program's own computation kept in the frame whose node raised it, so the walk
+/// goes on with the nodes that do not depend on it: the observer sees it, the site names the
+/// node, and the frame takes the fault. The site and the fault copy are made here, out of `run`'s
+/// frame, for the reason above.
+__attribute__((noinline)) void keepRaisedFault(
+    camel::core::context::Context *context, Frame &frame, camel::runtime::GCGraph *runtimeGraph,
+    gc_node_ref_t nodeRef, size_t depth, const RuntimeFault &fault) {
+    if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+        observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
+    }
+    auto site = camel::execute::makeNodeFaultSite(context, runtimeGraph, nodeRef, depth);
+    camel::execute::recordFrameFault(frame, fault, site, nodeRef);
+}
+
+/// A plan that names an operator no implementation table holds: a defect of the pass, not a
+/// fault of the program. The fault it raises is built here so `run`'s frame keeps nothing for a
+/// path taken only when the plan and the tables disagree.
+[[noreturn]] __attribute__((noinline)) void
+throwOperatorWithoutImplementation(const std::string &uri) {
+    throwRuntimeFault(
+        RuntimeDiag::PassInternalError,
+        "std::nvm",
+        "the operator '" + uri + "' has no implementation");
+}
+
+/// A JOIN segment handed its spread something that is neither an array nor a stream: the fault is
+/// built here so the join walk's frame -- the one a join holds while its children run -- keeps
+/// nothing for a path that ends the join.
+[[noreturn]] __attribute__((noinline)) void throwJoinSpreadResultNotArrayOrStream() {
+    throw camel::core::error::RuntimeFault(
+        camel::core::error::RuntimeDiag::RuntimeError,
+        {"a JOIN segment's spread result is neither an array nor a stream"});
+}
+
+/// `call`'s invariant readings, built here so the text of a reading the code never takes is not
+/// storage in every activation's frame. The condition and its expression stay at the call site;
+/// only the reading is formed out of line.
+[[noreturn]] __attribute__((noinline)) void failRootGraphMissing() {
+    ::cml::fail_invariant(
+        "rootRuntimeGraph != nullptr",
+        std::format(
+            "running this program: its root graph was never materialized, so node 0 has no "
+            "frame to run in"));
+}
+
+[[noreturn]] __attribute__((noinline)) void failFrameSizeReading(const Frame &frame) {
+    const auto *layout = frame.frameLayout();
+    ::cml::fail_invariant(
+        "walk.frame->frameLayout()->frameSize == "
+        "ActiveFrameStore::frameBytesOf(walk.frame->frameLayout())",
+        std::format(
+            "A frame of runtime graph '{}' is not the size its layout names: {} bytes for "
+            "{} slots, which is the count a suspended walk's frame is copied by.",
+            layout->name,
+            layout->frameSize,
+            frame.runtimeDataLayout()->size()));
+}
+
 } // namespace
 slot_t NodeVMSchedPass::call(
     camel::runtime::GCGraph *rootRuntimeGraph, Frame *rootFrame,
@@ -488,11 +600,9 @@ slot_t NodeVMSchedPass::call(
     // (camel/execute/observer.h). One load of a pointer otherwise.
     camel::execute::ActivationScope observedActivation;
     currRecursionDepth_++;
-    GUARD(
-        rootRuntimeGraph != nullptr,
-        std::format(
-            "running this program: its root graph was never materialized, so node 0 has no "
-            "frame to run in"));
+    if (rootRuntimeGraph == nullptr) [[unlikely]] {
+        failRootGraphMissing();
+    }
 
     // The walk this activation runs. What a walk is made of is its own struct (nodevm.h): it holds
     // the graph it enters, the frame it reads and writes, and the program its call ids are read in,
@@ -510,16 +620,10 @@ slot_t NodeVMSchedPass::call(
     // names the slots, and the frame's bytes are that count plus the header. Every activation a
     // graph runs answers this -- one comparison, kept out of the debug-only blocks because it is
     // the only reading there is of that width while no producer exists to run the copy itself.
-    if (walk.frame != nullptr) {
-        GUARD(
-            walk.frame->frameLayout()->frameSize ==
-                ActiveFrameStore::frameBytesOf(walk.frame->frameLayout()),
-            std::format(
-                "A frame of runtime graph '{}' is not the size its layout names: {} bytes for "
-                "{} slots, which is the count a suspended walk's frame is copied by.",
-                walk.frame->frameLayout()->name,
-                walk.frame->frameLayout()->frameSize,
-                walk.frame->runtimeDataLayout()->size()));
+    if (walk.frame != nullptr && walk.frame->frameLayout()->frameSize !=
+                                     ActiveFrameStore::frameBytesOf(walk.frame->frameLayout()))
+        [[unlikely]] {
+        failFrameSizeReading(*walk.frame);
     }
 
     // The frames this activation opens start at its root frame: every call this pass opens is
@@ -600,40 +704,14 @@ slot_t NodeVMSchedPass::call(
                         // raises is the producer's. Inside a fault boundary it is answered here as
                         // that boundary's fault, at the place the producer stopped; outside one it
                         // leaves as the fault the current report path handles.
-                        ExecutionSiteHint hint = fault.hint();
-                        if (hint.cachedOrigin == camel::source::kInvalidOriginId &&
-                            walk_.runtimeGraph != nullptr &&
-                            walk_.faultNodeRef != kInvalidNodeRef) {
-                            if (const uint64_t origin =
-                                    walk_.runtimeGraph->nodeOrigin(walk_.faultNodeRef)) {
-                                hint.cachedOrigin = static_cast<camel::source::origin_id_t>(origin);
-                            }
-                        }
-                        RuntimeFault hinted(
-                            fault.diag(),
-                            fault.formatArgs(),
-                            fault.detail(),
-                            fault.cause(),
-                            hint,
-                            fault.policy(),
-                            fault.carried(),
-                            fault.kind(),
-                            fault.notes(),
-                            fault.errorLocation());
-                        if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
-                            auto site = makeGraphExecutionSite(
-                                context_->sourceContext(),
-                                walk_.runtimeGraph,
-                                0);
-                            if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
-                                site.cachedOrigin = hint.cachedOrigin;
-                            }
-                            fault_   = reportRuntimeFault(*context_, hinted, site);
-                            faulted_ = true;
-                            outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
-                            return camel::core::exec::StreamAnswer::Fault;
-                        }
-                        throw hinted;
+                        fault_ = answerWalkFault(
+                            *context_,
+                            fault,
+                            walk_.runtimeGraph,
+                            walkFaultOrigin(walk_.runtimeGraph, walk_.faultNodeRef));
+                        faulted_ = true;
+                        outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                        return camel::core::exec::StreamAnswer::Fault;
                     } catch (const Diagnostic &fault) {
                         if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
                             fault_   = fault;
@@ -1296,10 +1374,7 @@ struct NodeVMSchedPass::NodePolicy {
                         false);
                     return NodeOutcome::Continue;
                 }
-                throwRuntimeFault(
-                    RuntimeDiag::PassInternalError,
-                    "std::nvm",
-                    "the operator '" + uri + "' has no implementation");
+                throwOperatorWithoutImplementation(uri);
             }
         }
 
@@ -2533,7 +2608,7 @@ loop_start: {
                 // The callee's activation has ended with a fault; its frame is already given back.
                 // The fault takes the place of this call node's value, and the walk goes on with
                 // the nodes that do not depend on it.
-                camel::execute::recordFrameFault(*currFrame, fault.fault, fault.site, nodeRef);
+                keepCalleeFault(*currFrame, fault, nodeRef);
                 continue;
             } catch (const camel::core::error::RuntimeFault &fault) {
                 // A limit of the running program is not a value and is not passed on: it leaves
@@ -2542,15 +2617,13 @@ loop_start: {
                 if (!camel::core::error::isIsolatableFault(fault.diag())) {
                     throw;
                 }
-                if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
-                    observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
-                }
-                auto site = camel::execute::makeNodeFaultSite(
+                keepRaisedFault(
                     context_.get(),
+                    *currFrame,
                     currRuntimeGraph,
                     nodeRef,
-                    static_cast<size_t>(currRecursionDepth_));
-                camel::execute::recordFrameFault(*currFrame, fault, site, nodeRef);
+                    static_cast<size_t>(currRecursionDepth_),
+                    fault);
                 continue;
             }
             if (outcome == NodeOutcome::TailCall) {
@@ -2915,40 +2988,15 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                 // the consumer's node that asked for the element. Keep a place the fault already
                 // names (a fault a construct placed itself), and otherwise put the producer's
                 // cached origin on it so the report does not name the consumer's graph.
-                ExecutionSiteHint hint = fault.hint();
-                if (hint.cachedOrigin == camel::source::kInvalidOriginId &&
-                    walk_.runtimeGraph != nullptr && walk_.faultNodeRef != kInvalidNodeRef) {
-                    if (const uint64_t origin =
-                            walk_.runtimeGraph->nodeOrigin(walk_.faultNodeRef)) {
-                        hint.cachedOrigin = static_cast<camel::source::origin_id_t>(origin);
-                    }
-                }
-                RuntimeFault hinted(
-                    fault.diag(),
-                    fault.formatArgs(),
-                    fault.detail(),
-                    fault.cause(),
-                    hint,
-                    fault.policy(),
-                    fault.carried(),
-                    fault.kind(),
-                    fault.notes(),
-                    fault.errorLocation());
-                if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
-                    // The consumer asked for the element inside a fault boundary: this is that
-                    // boundary's fault, described at the producer's place without being recorded.
-                    auto site =
-                        makeGraphExecutionSite(context_->sourceContext(), walk_.runtimeGraph, 0);
-                    if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
-                        site.cachedOrigin = hint.cachedOrigin;
-                    }
-                    fault_   = reportRuntimeFault(*context_, hinted, site);
-                    faulted_ = true;
-                    outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
-                    started_ = true;
-                    return camel::core::exec::StreamAnswer::Fault;
-                }
-                throw hinted;
+                fault_ = answerWalkFault(
+                    *context_,
+                    fault,
+                    walk_.runtimeGraph,
+                    walkFaultOrigin(walk_.runtimeGraph, walk_.faultNodeRef));
+                faulted_ = true;
+                outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                started_ = true;
+                return camel::core::exec::StreamAnswer::Fault;
             } catch (const Diagnostic &fault) {
                 if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
                     fault_   = fault;
@@ -3263,9 +3311,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     const bool isArray =
                         resultType != nullptr && resultType->code() == TypeCode::Array;
                     if (!isArray) {
-                        throw camel::core::error::RuntimeFault(
-                            camel::core::error::RuntimeDiag::RuntimeError,
-                            {"a JOIN segment's spread result is neither an array nor a stream"});
+                        throwJoinSpreadResultNotArrayOrStream();
                     }
                     array_ = camel::core::rtdata::fromSlot<::Array *>(result);
                     camel::execute::requireFirstDimension(
@@ -3274,30 +3320,8 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     arrayIndex_ = 0;
                 }
             } catch (const RuntimeFault &fault) {
-                ExecutionSiteHint hint = fault.hint();
-                if (hint.cachedOrigin == camel::source::kInvalidOriginId && join_->origin != 0) {
-                    hint.cachedOrigin = static_cast<camel::source::origin_id_t>(join_->origin);
-                }
-                RuntimeFault hinted(
-                    fault.diag(),
-                    fault.formatArgs(),
-                    fault.detail(),
-                    fault.cause(),
-                    hint,
-                    fault.policy(),
-                    fault.carried(),
-                    fault.kind(),
-                    fault.notes(),
-                    fault.errorLocation());
-                if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
-                    auto site = makeGraphExecutionSite(context_->sourceContext(), graph_, 0);
-                    if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
-                        site.cachedOrigin = hint.cachedOrigin;
-                    }
-                    fault_ = reportRuntimeFault(*context_, hinted, site);
-                    return fail(fault_);
-                }
-                throw hinted;
+                fault_ = answerWalkFault(*context_, fault, graph_, join_->origin);
+                return fail(fault_);
             } catch (const Diagnostic &fault) {
                 if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
                     return fail(fault);
