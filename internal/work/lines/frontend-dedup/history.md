@@ -329,3 +329,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - 502 例编译聚合（tip）：read.hit 83566（type 83540、operator 26）、read.tree 54221、**miss 25**（LINK 10、TMTCH 6、DATA 4、PICK 1、SCOMP 2、FUNC 2；LINK 45→10）→ **855 卡 do 的"余 60"改"余 25"**（聚合数；-Changed 覆盖更多）。794 机制对本聚合已完整（命中路在用、未命中计数并分类）；删 `resolveUnrecordedGroupedCall`/`callTypeBindings` 仍留 855（先零未命中后删旧）。
 - 门：guards 0 above；traces 14 笔 0 命中；AST 2 moved / 0 stale；plan-debt red 0 / unmeasured 5；plan-refs 5688 balanced；anchor bads 既有。规则 29：无既有期望改（4 新增 entry、2 新例、2 ast 行）。规则 30：未加第二处判定；旧路未删照卡序；逐例图/诊断快照未跑、列开。
 - **109 点名**：794@`ef06f2b9db`（对 5302ff1045 merge-tree 无冲突；起前 seat 对当尖重核、编译批）。**855 由哪条车道接**：794 车道已交回空闲——855 是其后继（frontend-dedup 线，零未命中→删旧路），待 109 落点后接。
+## 2026-12-27T14:15+08:00 109 被挡（794 换底）；860 准先开；859 快车道在跑
+- 座位对当尖 `f9d7f26d90b9` 核：113（649@e7b3ea0937）rc=0、859（5ea26d96dc）rc=0，已起 859 快车道（10:51:1x，--no-build --atomic --push）；**109=794@ef06f2b9db rc=1，冲突只在 `test/plans/feat/compile/static_expansion.plan.toml`**（847 刚落 4 条 type_position_error_*，794 也改同一 plan；其余 15 文件不冲突）。794 车道（a297dd6d）已结束 → **lane-reds-448 交回 864 后接 794 换底**（两边条目都留、不动 794 代码 hunk、新底重读、交新 sha + 冲突解原文），到了再点名 109。
+- 859 落 → **113 单枝编译批**；**114=842 引擎修一到即单独先落**。**860 已准 lane-p6-audit 从 f9d7f26d90b9 先开**（`lane/C-1216-860`，两正例/10 条 A/头注释/moved-entries/AST 预备完；859 落批则终跑前换底、交回写明底）。
