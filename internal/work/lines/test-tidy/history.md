@@ -256,3 +256,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-27T09:32+08:00 D-1227-86（test-tidy）：853 照现状合、12 条 known_fail 留着；859+860 一起放行同一车道；842 若已发布码也崩则修完单独先合；838 大图指令数由第一条空车道补
 - 853 照现状合（112 快车道在 seat-1 起批），12 条 known_fail 留着；它们去处另列 860，与 859（缓存写进检出）**一起放行、同一条车道接**（859 先 860 后）。
 - 838 的大图指令数由第一条空出的车道补（现 lane-prl-each 已在 93fc8dfe31 上量，同时复核豁免次数 0/0/0）。
+## 2026-12-27T09:14+08:00 关卡 C-1216-853（45ac5294a0）：853 随 112 快车道落 45ac5294a0（09:12:40；p1=84734f1e、p2=a7d46f1363；纯 test/plans 31 文件 +357/−2111 净 −1754；no compile）；两数归零（去 145 条手写项 9198→9053）、-Changed fast/slow NEW 0、moved-entries 9200→9055。
+
+## 2026-12-27T09:46+08:00 C-1216-853 关：随 112 快车道落 45ac5294a0（09:12:40）
+- 112 = 853@a7d46f1363：p1 84734f1ea16e + p2 7d46f1363；--no-build 自判 no compile；diff = 31 文件 +357/−2111 纯 test/plans；moved-entries 9200→9055（47 added、226 removed、0 moved；附注 2 条 declared 2 times 是该枝折叠副本的预期：opt.generic/pruned_branch_keeps_condition_effect.simplify、opt.generic/arms_laid_out_whole.simplify）；guards/plan-fields/diagnostics/registrations/grammar 全 0；traces 0；builds 0 total 281.1 s；日志 D:\Temp\merge-seat-1\b112.log。落点 45ac5294a00df0a67dc031e65edec13814606052，is-ancestor a7d46f1363 rc=0。853 关。12 条 known_fail 留（去处由 860 单列）。
