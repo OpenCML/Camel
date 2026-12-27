@@ -325,3 +325,8 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - 903 开枝 `lane/C-1216-903-slow-layer-trim`；**不得跑整趟 slow（铁律 27）**：用条目 CPU 秒表/`test_timings` 定位+逐条点名前后读数，整趟 CPU 以条目之和计并写明口径。
 ## 2026-12-27T28:20+08:00 881-10b 落 794cbf1e07（17:06:54，快车道）
 - 落点 `794cbf1e07c8bf2587ddc78711eaccbd4828fed7`（17:06:54；base a290d654e7；lane 合并 bfb2622e3c8b；24 plan 文件 +6 到站 docs/cards；builds 0；moved 9105→9105 0/0/0；push 被 docs 到站挡 1 次自动并回；total 235.5 s）。
+## 2026-12-27T18:11+08:00 关卡 C-1216-881（794cbf1e07）：两批落：881-10（d7fd83ce745f）与 881-10b（794cbf1e07，24 计划文件 +91/−264=−173；-Plan 524/524、-Changed 385/429 全过；moved 0；traces 0；规则29 依据已列）。
+
+## 2026-12-27T30:20+08:00 881 关（两批落）；开 919 接余下目录
+- **881 关**（commit 794cbf1e07c8bf2587ddc78711eaccbd4828fed7，remote origin）：881-10（d7fd83ce745f）+ 881-10b（794cbf1e07，24 计划文件 +91/−264 = −173；-Plan 524/524；-Changed 385/429 全过；moved 9105→9105；traces 0；规则 29：plan desc 8、test desc 68、verify_script→expect_stdout_exact 1，清单 `D:\Temp\c881\rule29-10b.md`；7 inline 脚本保留）。
+- **919 开**（test-tidy）：881 续——余下 test/plans 目录按同口径继续（逐目录一批）。lane-p6-audit 在 903 之后接。
