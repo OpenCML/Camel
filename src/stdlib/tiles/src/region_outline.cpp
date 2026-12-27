@@ -1286,13 +1286,14 @@ static const runtime::Program *outlineRegionsAttempt(
             // Named after the graph the region was taken out of, so it answers about its name the
             // way that graph does.
             extracted.graph->edit().setNameComesFromSource(graph->nameComesFromSource());
-            auto *callee    = extracted.graph->edit().encode(name, name);
-            auto *fn        = ::Function::createAt(
+            auto *callee                = extracted.graph->edit().encode(name, name);
+            const rt::Program *outlined = rt::makeProgram(context, program, std::span(&callee, 1));
+            auto *fn                    = ::Function::createAt(
                 std::source_location::current(),
-                rt::makeProgram(context, program, std::span(&callee, 1)),
                 callee,
                 core::type::TupleType::create(std::vector<core::type::Type *>{}),
-                core::mm::autoSpace());
+                core::mm::autoSpace(),
+                outlined->valueTable(callee));
             if (!region.metadataInputs.empty()) {
                 std::vector<size_t> shapePositions;
                 for (size_t i = 0; i < extracted.parameters.size(); ++i)
@@ -1310,7 +1311,7 @@ static const runtime::Program *outlineRegionsAttempt(
                 // Publish the owned compiled template as a graph fact. Draft commit
                 // preserves this unedited callee's id and revision, including copies.
                 try {
-                    (void)compileTypes(fn, context.factsStore());
+                    (void)compileTypes(fn, context.factsStore(), context);
                 } catch (const UnsupportedComputation &e) {
                     // Once the boundary types suffice, a template refusal is a real refusal
                     // of this use. Untagged regions still use the ordinary host graph.

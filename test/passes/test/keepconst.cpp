@@ -18,11 +18,11 @@
  * does not have, in a program `middle` of its own; a commit replaces `middle` (so the old `made`
  * is bound in no commit's program); a program `target` of its own over `middle` (`makeProgram`: it
  * holds `middle`'s graphs and owns none of them); and a commit of the case's program puts a
- * constant naming `target` and `made` into the case's static slot for `add`. A commit adopts the
- * graph and table closure a static function value names, so the delivered copy names the committing
- * program `holder` and a fresh graph of `made`, and carries the table of the module the value was
- * bound to. `target` and the old `made` are no longer required to stay alive; what the value names
- * and carries is.
+ * constant of `made` carrying `target`'s table for the case's graph into the case's static slot for
+ * `add`. A commit adopts the graph and table closure a static function value names, so the delivered
+ * copy names a fresh graph of `made` and carries the table of the module the value was bound to.
+ * `target` and the old `made` are no longer required to stay alive; what the value names and
+ * carries is.
  *
  * `test:keepconst` hands `holder` on: the case reads the constant into a formal (a holder of its
  * own, count above the pool's one), asks for a collection and calls through it.
@@ -158,35 +158,34 @@ bool makeEscapedConstant(
         second.commit();
     }
 
-    // The program the value was made in. A commit adopts the graph and table closure of a static
-    // function value from the value itself (`adoptProgram`, `cloneStaticSlot`), so a program of
-    // its own made over `middle` (`makeProgram`, a program for graphs created while the program
-    // runs) that holds `middle`'s graphs and owns none of them is enough for the value to be
-    // adopted: the delivered copy names the committing program and a fresh graph of `made`.
+    // A program of its own made over `middle` (`makeProgram`, a program for graphs created while
+    // the program runs) that holds `middle`'s graphs and owns none of them; the value's table for
+    // the case's graph comes from it or from the case's program. A commit adopts the graph and
+    // table closure of a static function value from the value itself (`adoptProgram`,
+    // `cloneStaticSlot`), so the delivered copy names a fresh graph of `made`.
     const Program *target = makeProgram(*context, middle, std::span<GCGraph *const>{});
     if (target == nullptr || target->graph(madeId) != made) {
         os << "KEEPCONST graph=lost\n";
         return false;
     }
 
-    // The constant of the case's pool naming (target, made): the value names `target` and the old
-    // `made`, and takes no hold of either. It carries `target`'s table for the case's graph: the
-    // table edge of the value (the D7 rule) is read by the check after the frame's count is
-    // given back.
+    // The constant of the case's pool naming the old `made`: the value names only the graph and
+    // takes no hold of it. It carries `target`'s table for the case's graph: the table edge of the
+    // value (the D7 rule) is read by the check after the frame's count is given back.
     auto &heap         = camel::core::mm::autoSpace();
     auto *emptyClosure = TupleType::create(std::vector<Type *>{});
     const EnvTable *constantTable = target->tableForGraph(slotGraph);
     if (constantTable == nullptr) {
         constantTable = program->tableForGraph(slotGraph);
     }
-    auto *constant = ::Function::createConstant(target, made, emptyClosure, heap, constantTable);
+    auto *constant = ::Function::createConstant(made, emptyClosure, heap, constantTable);
 
     // The program the case runs: its graph's static slot reads the constant. The commit adopts the
-    // value's graph and table closure and copies the value; the copy names the committing program
-    // and the fresh graph the commit made for `made`, and carries the table of the module the
-    // value was bound to. The slot takes the count the value was made with
-    // (`GraphDraft::holdsStaticSlotCounts`): the commit's graph holds a copy, so the draft gives
-    // that count back when the commit settles, and the construction does not give it again.
+    // value's graph and table closure and copies the value; the copy names the fresh graph the
+    // commit made for `made` and carries the table of the module the value was bound to. The slot
+    // takes the count the value was made with (`GraphDraft::holdsStaticSlotCounts`): the commit's
+    // graph holds a copy, so the draft gives that count back when the commit settles, and the
+    // construction does not give it again.
     const Program *holder = nullptr;
     {
         camel::core::mm::RootHandle held(

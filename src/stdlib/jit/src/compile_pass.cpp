@@ -143,10 +143,10 @@ class JitCompilePass final : public GraphIRPass {
             static const camel::core::type::TupleType *noClosure =
                 camel::core::type::TupleType::create();
             ::Function *fn = ::Function::create(
-                session.program(),
                 callee,
                 noClosure,
-                camel::core::mm::autoSpace());
+                camel::core::mm::autoSpace(),
+                session.program()->valueTable(callee));
             const gc_node_ref_t function =
                 draft.materializeStaticValue(camel::core::rtdata::toSlot(fn), callee->funcType());
             draft.addStaticGraphRef(callee->id());

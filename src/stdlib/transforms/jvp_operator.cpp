@@ -255,7 +255,6 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The lifted value keeps the module names of the value it lifts, in the environment-table set
     // of the program its graph was built in.
     auto *result = ::Function::create(
-        built.program,
         built.graph,
         function->tupleType(),
         mm::autoSpace(),
@@ -344,8 +343,7 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     GUARD(
         sourceTable != nullptr,
         "the lifted transpose's source graph has no module table in the value's closure");
-    ::Function *original =
-        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), sourceTable);
+    ::Function *original = ::Function::create(code, capturedType, mm::autoSpace(), sourceTable);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -373,7 +371,6 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
     auto *result = ::Function::create(
-        built.program,
         built.graph,
         lifted->tupleType(),
         mm::autoSpace(),

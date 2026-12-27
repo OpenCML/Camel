@@ -42,17 +42,10 @@ expect_output_contains = ["Reference 'std::cxx::nope' is declared as imported bu
 # print it byte for byte.
 [[tests]]
 name = "value.reads_the_pass_graph_from_the_command_line"
-desc = "A program reads the graph of its own function after `std::cxx::cse` ran on the command line: the reading is the reduced graph."
+desc = "A program reads the graph of its own function after `std::cxx::cse` ran on the command line: the reading is the reduced graph. / The command-line route on `std::fvm`: the same program, the same word, and the same reduced reading as the `nvm` route -- the back end a word runs on does not change the graph the pipeline hands the program."
 case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
-args = ["${case}", "std::cxx::cse", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
-
-[[tests]]
-name = "value.reads_the_pass_graph_from_the_command_line_fvm"
-desc = "The command-line route on `std::fvm`: the same program, the same word, and the same reduced reading as the `nvm` route -- the back end a word runs on does not change the graph the pipeline hands the program."
-case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
-args = ["${case}", "std::cxx::cse", "std::fvm"]
+args = ["${case}", "std::cxx::cse", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
@@ -66,18 +59,11 @@ expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
-name = "value.program_call_nvm"
-desc = "The program applies the pass itself (`let f = std::cxx::cse`, `f(subject)`) on `std::nvm` and reads the graph the call hands back: the same reading the command line prints."
+name = "value.program_call"
+desc = "The program applies the pass itself (`let f = std::cxx::cse`, `f(subject)`) on `std::nvm` and reads the graph the call hands back: the same reading the command line prints. / The same program call on `std::fvm`: the back end does not change the graph the call hands back."
 case = "../../../cases/modules/pass_as_value/cse_call.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
-
-[[tests]]
-name = "value.program_call_fvm"
-desc = "The same program call on `std::fvm`: the back end does not change the graph the call hands back."
-case = "../../../cases/modules/pass_as_value/cse_call.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/add_l\nstd:op/mul_l\nstd:op/add_l\n"
 

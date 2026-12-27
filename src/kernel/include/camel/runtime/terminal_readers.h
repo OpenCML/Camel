@@ -644,14 +644,16 @@ inline StreamConstruct firstStreamConstructForDerivative(
         loopsAreReadable);
 }
 
-/// The question for a function value: its call names resolve in the tables the value carries.
+/// The question for a function value: its call names resolve in the tables the value carries, with
+/// the program its graph belongs to named by `owner` where the caller knows it (a call that names a
+/// graph id is answered from it, and a graph the value's table does not reach falls back to it).
 inline StreamConstruct firstStreamConstructForDerivative(
-    const GCGraph &graph, const Function &function, camel::facts::Store *store,
-    bool loopsAreReadable = false) {
+    const GCGraph &graph, const Function &function, const Program *owner,
+    camel::facts::Store *store, bool loopsAreReadable = false) {
     return firstStreamConstructForDerivativeWith(
         graph,
-        [&function](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return camel::runtime::calleeOf(function, at, node);
+        [&function, owner](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
+            return camel::runtime::calleeOf(function, owner, at, node);
         },
         store,
         loopsAreReadable);

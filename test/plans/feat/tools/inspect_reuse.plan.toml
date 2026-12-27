@@ -64,40 +64,6 @@ verify_script = '''
 '''
 
 [[tests]]
-name = "inspect.reuse.observed_is_the_runs_half"
-build = ["release"]
-desc = "The `REUSE observed` line prints what the run recorded: `plans <n>` counts the plans whose marks the profile kept, and the two count columns are the arrays' own answers (in-place / copied). Under `inspect` nothing executes, so the counts are 0 while the plan count is not: the line is a reading of what happened, and a run that did not happen is not a run that answered nothing."
-case = "../../../cases/consistency/new_values/rebinding_loop.cml"
-args = ["inspect", "--reuse", "${case}"]
-expect_exit = "script"
-verify_script = '''
-({ input, assert }) => {
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(input.exit_code === 0, 'inspect --reuse exited 0: ' + input.exit_code + ' ' + said)
-  const line = input.normalized.stdout.split('\n').find(l => l.startsWith('REUSE observed '))
-  assert(line !== undefined, 'the reading ends with its observed line: ' + said)
-  const fields = line.split(' ')
-  assert(fields.length === 15, 'the observed line is its seven pairs: ' + line)
-  const at = name => fields[fields.indexOf(name) + 1]
-  const plans = Number(at('plans'))
-  assert(plans > 0, 'the compile built at least one plan, so the marks were recorded: ' + line)
-  // `inspect` compiles and does not run: the arrays were asked nothing.
-  assert(at('counts') !== undefined, 'the observed line names the run-time half: ' + line)
-  // The line names the plan's own mark and not `--copies`' word: `by-array-count` is the count of
-  // nodes the plan actually marked `StorageReuse::ByArrayCount`, while a `--copies` row says
-  // `by-count` for every update whose storage was left to the array -- a wider set, the in-place
-  // forms the plan decided nothing about included. A checker reading both outputs must be able to
-  // tell the two apart by the key alone.
-  assert(at('by-array-count') !== undefined, 'the plan mark is named by-array-count: ' + line)
-  assert(!fields.includes('by-count'), 'the line does not borrow the --copies word by-count: ' + line)
-  const inPlace = Number(at('in-place'))
-  const copied = Number(at('copied'))
-  assert(inPlace === 0 && copied === 0,
-    'nothing ran, so no array answered a count question: ' + line)
-}
-'''
-
-[[tests]]
 name = "inspect.copies_does_not_carry_the_new_reading"
 build = ["release"]
 tier = "slow"

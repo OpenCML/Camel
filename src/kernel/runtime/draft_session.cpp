@@ -267,7 +267,8 @@ std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
 slot_t cloneStaticSlot(
     const camel::core::context::context_ptr_t &context, slot_t slot, Type *type,
     const Program *program, ObjectCache &objectCache,
-    const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr) {
+    const std::unordered_map<GCGraph *, GCGraph *> *fresh  = nullptr,
+    std::unordered_set<const ::Function *> *freshFunctions = nullptr) {
     if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
         return slot;
     }
@@ -299,8 +300,14 @@ slot_t cloneStaticSlot(
             return childSlot;
         }
         const bool cached = objectCache.find(child) != objectCache.end();
-        const slot_t cloned =
-            cloneStaticSlot(context, childSlot, childType, program, objectCache, fresh);
+        const slot_t cloned = cloneStaticSlot(
+            context,
+            childSlot,
+            childType,
+            program,
+            objectCache,
+            fresh,
+            freshFunctions);
         if (!cached && cloned != childSlot) {
             if (Object *value = fromSlot<Object *>(cloned)) {
                 adopted.push_back(value);
@@ -327,20 +334,20 @@ slot_t cloneStaticSlot(
                     inProgram = encoded->second;
                 }
             }
-            // The value the slot holds is the graph this commit means when the program
-            // already holds that value; only a different version under the same id is looked
-            // up by id. A graph that has no id yet belongs to a build still in progress and
-            // stays on the program the value names.
+            // The graph this commit means is the one the program holds under the number the
+            // value names: the value's own graph when the program holds it, and the version
+            // that replaced it otherwise. A graph that has no id yet belongs to a build still
+            // in progress and stays on the program the value names.
             if (inProgram == nullptr && isValid(held->id())) {
-                inProgram = program->holds(*held) ? held : program->graph(held->id());
+                inProgram = program->graph(held->id());
             }
         }
 
         // A value whose graph `program` holds becomes one of the copy of that graph; a graph of
-        // another program stays the graph the value holds, named by the program it names. It is a
-        // constant of the program's pool and takes no graph hold of the program it names. A target
-        // Count mode has swept is kept as the value names it, not dereferenced: what a commit does
-        // with such a value is not this walk's to decide.
+        // another program stays the graph the value holds. It is a constant of the program's pool
+        // and takes no graph hold of the program it names. A target Count mode has swept is kept
+        // as the value names it, not dereferenced: what a commit does with such a value is not
+        // this walk's to decide.
         //
         // A copy takes the committing program's table for its graph when the program has one; a
         // graph the program has no table entry for yet (a graph the value brought with it) keeps
@@ -350,16 +357,20 @@ slot_t cloneStaticSlot(
         const EnvTable *sourceTable = func->envTable();
         const EnvTable *targetTable =
             inProgram != nullptr ? program->tableForGraph(inProgram) : nullptr;
-        const EnvTable *cloneTable  = targetTable != nullptr ? targetTable : sourceTable;
-        const Program *cloneProgram = inProgram != nullptr ? program : func->program();
-        GCGraph *cloneGraph         = inProgram != nullptr ? inProgram : func->graph();
-        auto *cloned = ::Function::createConstant(
-            cloneProgram,
+        const EnvTable *cloneTable = targetTable != nullptr ? targetTable : sourceTable;
+        GCGraph *cloneGraph        = inProgram != nullptr ? inProgram : func->graph();
+        auto *cloned               = ::Function::createConstant(
             cloneGraph,
             func->closureType(),
             mm::autoSpace(),
             cloneTable);
         objectCache.emplace(object, cloned);
+        // A value the commit's program holds the graph of (a version the commit encoded, or one
+        // it carries) is this commit's own: it follows the program the commit produces, whatever
+        // table it carried before.
+        if (freshFunctions != nullptr && inProgram != nullptr) {
+            freshFunctions->insert(cloned);
+        }
 
         if (::Tuple *closure = func->tuple()) {
             ::Tuple *clonedClosure       = cloned->tuple();
@@ -713,7 +724,8 @@ GCGraph *encodeDraftGraph(
     GraphTransaction &transaction, Program *program, GCGraph *target, size_t bytes,
     bool keepValueHeldFunctions = false, std::span<const PendingStaticGraphRef> pending = {},
     const std::unordered_map<GCGraph *, GCGraph *> *fresh   = nullptr,
-    const std::unordered_map<GraphId, GCGraph *> *freshById = nullptr) {
+    const std::unordered_map<GraphId, GCGraph *> *freshById = nullptr,
+    std::unordered_set<const ::Function *> *freshFunctions  = nullptr) {
     AllocatedGraphGuard guard{target};
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
@@ -842,7 +854,8 @@ GCGraph *encodeDraftGraph(
                 tupleType->typeAt(i),
                 program,
                 objectCache,
-                fresh);
+                fresh,
+                freshFunctions);
             if (cached) {
                 cachedStaticSlots.push_back(i);
             }
@@ -1545,11 +1558,15 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 // reachable, the reading that separates the two rules belongs here, beside this line.
 void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
     // The whole program a function value names is the closure its graph and its environment table
-    // reach; the value is the base the adoption takes in from. A graph another program's pass made
+    // reach; the value is the base the adoption takes in from, and the program is asked for that
+    // closure through the graph and table the value carries. A graph another program's pass made
     // carries that record on itself (`GCGraph::madeByPass`), so the graph the pass's own edit made
     // is handed on as made and an inherited graph is not; the work table binds it either way.
-    const Program *owner = function.program();
-    if (owner == nullptr || function.graph() == nullptr) {
+    const Program *owner =
+        function.graph() != nullptr
+            ? context()->programOfRuntimeGraphForFacts(*function.graph(), function.envTable())
+            : nullptr;
+    if (owner == nullptr) {
         return;
     }
     adoptProgram(*owner, function.graph(), function.envTable());
@@ -2436,7 +2453,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             encoding.bytes.at(graph),
             keepValueHeldFunctions_,
             {},
-            &encoding.fresh);
+            &encoding.fresh,
+            nullptr,
+            &encoding.freshFunctions);
         copiesBeingEncoded.erase(copy);
         builtCopies.insert(copy);
     };
@@ -2699,7 +2718,8 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             rebindProgramFunctionValues(
                 *committed,
                 std::span<GCGraph *const>(fresh.data(), fresh.size()),
-                base);
+                base,
+                &encoding.freshFunctions);
         }
     }
 }
@@ -3543,12 +3563,12 @@ void GraphDraftGroup::encode() {
     // through pendingRefs, where the value now stands.
     for (const PendingFunction &pending : pendingFunctions_) {
         // A constant of the graph's pool: the group's program is held by `program_` and the value
-        // takes no hold of its own.
-        auto *function = ::Function::createConstant(
-            program_.get(),
-            member(pending.member).encoded,
-            pending.closureType,
-            mm::autoSpace());
+        // takes no hold of its own. The table is the one the group's program keeps for the graph
+        // the value names, the root table for the program's root.
+        GCGraph *held         = member(pending.member).encoded;
+        const EnvTable *table = program_->valueTable(held);
+        auto *function =
+            ::Function::createConstant(held, pending.closureType, mm::autoSpace(), table);
         member(pending.owner).transaction->edit().setStaticSlot(pending.slot, toSlot(function));
     }
     // The group's memory is its own until each member is bound: the member whose encode was

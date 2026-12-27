@@ -224,8 +224,12 @@ slot_t rangeKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // reach still answers from the default scope rooted at its own graph, which is the local
     // computation of its facts.
     camel::facts::ProgramScope scope;
-    const camel::runtime::Program *program =
-        handle->function() != nullptr ? handle->function()->program() : handle->closure();
+    const camel::runtime::Program *program = handle->closure();
+    if (handle->function() != nullptr && handle->function()->graph() != nullptr) {
+        program = ctx.programOfRuntimeGraphForFacts(
+            *handle->function()->graph(),
+            handle->function()->envTable());
+    }
     if (program != nullptr && program->root() != nullptr) {
         scope = ctx.factsStore().beginProgramScope(*program->root());
     }

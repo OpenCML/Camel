@@ -25,12 +25,17 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
+namespace camel::core::context {
+class Context;
+}
+
 namespace camel::autodiff {
 
 /// The rule of the function value `function`, nullptr when its declaration has no `#vjp(rule)`.
 /// The rule is read from the value's closure: the rule graph is one its graph names
-/// (`GCGraph::ruleGraphs`), and the table the rule resolves its names in is the value's.
-::Function *ruleOf(const ::Function *function);
+/// (`GCGraph::ruleGraphs`), and the table the rule resolves its names in is the value's. The
+/// closure program is built in `context`, the one the value is differentiated in.
+::Function *ruleOf(const ::Function *function, camel::core::context::Context &context);
 
 /// Whether the function graph `graph` has a rule (`#vjp(rule)` on its declaration).
 bool hasRule(const camel::runtime::GCGraph *graph);

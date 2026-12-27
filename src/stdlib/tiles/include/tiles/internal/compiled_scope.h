@@ -14,16 +14,19 @@ class GCGraph;
 class Program;
 struct ResourceOwner;
 }
+namespace camel::core::context {
+class Context;
+}
 
 namespace camel::tiles {
 Program compileRegionTemplate(
-    Function *function, camel::facts::Store &facts,
+    Function *function, camel::facts::Store &facts, camel::core::context::Context &context,
     std::span<core::type::Type *const> parameterTypes = {});
 void bindRegionArguments(
     Program &program, const std::vector<Argument> &arguments, camel::facts::Store &facts);
 Program prepareProgram(
     Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts,
-    bool staticRegion = false);
+    camel::core::context::Context &context, bool staticRegion = false);
 // Per-thread diagnostic for contract tests; never emits runtime output.
 size_t compilationExtractions();
 bool hasCompiledScope(Function *function, camel::facts::Store &facts);

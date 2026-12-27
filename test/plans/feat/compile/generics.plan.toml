@@ -539,76 +539,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.inline_nvm"
+name = "pipeline.inline"
 tier = "slow"
-desc = "The same generic program gives the same result through `std::cxx::inline std::nvm`."
+desc = "The same generic program gives the same result through `std::cxx::inline std::nvm`. / The same generic program gives the same result through `std::cxx::inline std::fvm`. / The same generic program gives the same result through `std::cxx::inline std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "1",
-  "a",
-  "[1.5]",
-  "(2, 1)",
-  "(r, l)",
-  "(1, one)",
-  "3",
-  "1",
-  "10",
-  "0.75",
-  "abc",
-  "[10, 20, 30]",
-  "[1]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
-name = "pipeline.inline_fvm"
-tier = "slow"
-desc = "The same generic program gives the same result through `std::cxx::inline std::fvm`."
-kind = "behavior"
-case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "1",
-  "a",
-  "[1.5]",
-  "(2, 1)",
-  "(r, l)",
-  "(1, one)",
-  "3",
-  "1",
-  "10",
-  "0.75",
-  "abc",
-  "[10, 20, 30]",
-  "[1]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
-name = "pipeline.inline_jit"
-tier = "slow"
-desc = "The same generic program gives the same result through `std::cxx::inline std::jit`."
-kind = "behavior"
-case = "../../../cases/compile/generics/pipelines.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """

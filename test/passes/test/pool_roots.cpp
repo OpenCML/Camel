@@ -140,9 +140,9 @@ void runCapture(
         return;
     }
     auto &heap        = camel::core::mm::autoSpace();
-    ::Function *G     = ::Function::create(program, site.graph, emptyClosure(), heap);
+    ::Function *G     = ::Function::create(site.graph, emptyClosure(), heap, program->valueTable(site.graph));
     auto *closureType = ty::TupleType::create(std::vector<ty::Type *>{site.graph->funcType()});
-    ::Function *F     = ::Function::create(program, site.graph, closureType, heap);
+    ::Function *F     = ::Function::create(site.graph, closureType, heap, program->valueTable(site.graph));
     F->tuple()->set<slot_t>(0, td::toSlot<td::Object *>(G), closureType);
 
     const Program *made = nullptr;
@@ -208,9 +208,9 @@ void runCaptureRelease(
         return;
     }
     auto &heap        = camel::core::mm::autoSpace();
-    ::Function *G     = ::Function::create(program, site.graph, emptyClosure(), heap);
+    ::Function *G     = ::Function::create(site.graph, emptyClosure(), heap, program->valueTable(site.graph));
     auto *closureType = ty::TupleType::create(std::vector<ty::Type *>{site.graph->funcType()});
-    ::Function *F     = ::Function::create(program, site.graph, closureType, heap);
+    ::Function *F     = ::Function::create(site.graph, closureType, heap, program->valueTable(site.graph));
     F->tuple()->set<slot_t>(0, td::toSlot<td::Object *>(G), closureType);
     // G's construction count is given back here; the count it carries from then on is F's
     // closure's, which goes when the draft gives F back.
@@ -277,8 +277,8 @@ void runFunctionsInArray(
     auto *elementType  = site.graph->funcType();
     auto *arrayType    = ty::ArrayType::create(elementType);
     ::Array *array     = ::Array::create(heap, arrayType, 2);
-    ::Function *first  = ::Function::create(program, site.graph, emptyClosure(), heap);
-    ::Function *second = ::Function::create(program, site.graph, emptyClosure(), heap);
+    ::Function *first  = ::Function::create(site.graph, emptyClosure(), heap, program->valueTable(site.graph));
+    ::Function *second = ::Function::create(site.graph, emptyClosure(), heap, program->valueTable(site.graph));
     array->set<slot_t>(0, td::toSlot<td::Object *>(first), arrayType);
     array->set<slot_t>(1, td::toSlot<td::Object *>(second), arrayType);
     first->releaseCount();
@@ -318,7 +318,8 @@ void runFunctionsInArray(
 }
 
 /// An ordinary array of two function values of A, held by a bare count only (no root handle, no
-/// graph): the live heap function values are the roots and keep the program, A and the table.
+/// graph): the live heap function values are the roots and keep the graph A and the table they
+/// name, not a Program.
 void runExternalArray(
     const camel::core::context::context_ptr_t &context, const Program *program, const char *label,
     std::ostream &os) {
@@ -337,9 +338,9 @@ void runExternalArray(
     GCGraph *delivered = made != nullptr ? made->graph(site.graph->id()) : nullptr;
     auto &heap         = camel::core::mm::autoSpace();
     ::Function *first =
-        delivered != nullptr ? ::Function::create(made, delivered, emptyClosure(), heap) : nullptr;
+        delivered != nullptr ? ::Function::create(delivered, emptyClosure(), heap, made->valueTable(delivered)) : nullptr;
     ::Function *second =
-        delivered != nullptr ? ::Function::create(made, delivered, emptyClosure(), heap) : nullptr;
+        delivered != nullptr ? ::Function::create(delivered, emptyClosure(), heap, made->valueTable(delivered)) : nullptr;
     auto *arrayType = delivered != nullptr ? ty::ArrayType::create(delivered->funcType()) : nullptr;
     ::Array *array  = arrayType != nullptr ? ::Array::create(heap, arrayType, 2) : nullptr;
     if (array != nullptr && first != nullptr && second != nullptr) {

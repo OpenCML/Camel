@@ -3783,9 +3783,8 @@ GCStaticFunctionTarget staticFunctionTargetOf(const ::Function &value) {
                    : nullptr;
     };
     GCStaticFunctionTarget answer;
-    answer.graph   = live(value.graph());
-    answer.program = live(value.program());
-    answer.id      = answer.graph != nullptr ? answer.graph->id() : kInvalidGraphId;
+    answer.graph = live(value.graph());
+    answer.id    = answer.graph != nullptr ? answer.graph->id() : kInvalidGraphId;
     return answer;
 }
 
@@ -4648,12 +4647,11 @@ void collectStaticGraphRefsRecursive(
                 "which "
                 "is not a graph in this program, so the reference would point at nothing",
                 static_cast<int>(named.id)));
-        // A value of another program's graph -- a transform builds a graph of its own while the
-        // program is compiled, and the value names that program (StaticProgramFunction,
-        // compile/gir/static_function.h) -- is not a reference of this program: a call through it
-        // enters the graph in the program the value names, so this table does not carry the id and
-        // not carrying it is not a missing entry.
-        if (named.program == &program) {
+        // A value of another program -- a pass keeps a value the caller handed it, a transform
+        // builds a graph of its own while the program is compiled -- is not a reference of this
+        // program: a call through it enters the graph in the program the value belongs to, so
+        // this table does not carry the id and not carrying it is not a missing entry.
+        if (valueBelongsToProgram(program, *funcObj)) {
             pushUnique(refs, named.id);
         }
 

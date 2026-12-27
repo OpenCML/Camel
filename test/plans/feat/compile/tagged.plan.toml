@@ -450,12 +450,13 @@ timeout_ms = 12000
 
 
 [[tests]]
-name = "pipeline.opt_nvm"
+name = "pipeline.opt"
 tier = "slow"
-desc = "The program over both tagged forms gives the same result through `std::opt std::nvm`."
+desc = "The program over both tagged forms gives the same result through `std::opt std::nvm`. / The program over both tagged forms gives the same result through `std::opt std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::opt", "std::nvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -509,40 +510,13 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.opt_fvm"
+name = "pipeline.inline"
 tier = "slow"
-desc = "The program over both tagged forms gives the same result through `std::opt std::fvm`."
+desc = "The program over both tagged forms gives the same result through `std::cxx::inline std::nvm`. / The program over both tagged forms gives the same result through `std::cxx::inline std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "4",
-  "0",
-  "3",
-  "-1",
-  "5",
-  "DivByZero",
-  "12",
-  "0",
-  "28",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
-name = "pipeline.inline_nvm"
-tier = "slow"
-desc = "The program over both tagged forms gives the same result through `std::cxx::inline std::nvm`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::cxx::inline", "std::nvm"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -624,34 +598,6 @@ const want = [
   "fallback evaluated",
   "-1",
   "[5, null, 7]",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
-name = "pipeline.inline_fvm"
-tier = "slow"
-desc = "The program over both tagged forms gives the same result through `std::cxx::inline std::fvm`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "4",
-  "0",
-  "3",
-  "-1",
-  "5",
-  "DivByZero",
-  "12",
-  "0",
-  "28",
 ].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }

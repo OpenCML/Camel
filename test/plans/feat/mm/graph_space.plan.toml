@@ -60,7 +60,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "graph_space.function_value_keeps_program"
-desc = "A function value of the heap keeps the Program it is of: a test pass makes a program, lets the session that made it end, makes a function value of its graph, and commits the program that replaces it; after the graph space is collected between passes the function value still reads its graph (a freed Program would be a dangling pointer), and the table the value carries is still allocated and reads an entry; once the value is dropped and collected again the program is freed."
+desc = "A function value of the heap keeps its graph and its environment table, not the Program it was made in: a test pass makes a program, lets the session that made it end, makes a function value of its graph, and commits the program that replaces it; after the graph space is collected between passes the function value still reads its graph (`alive=1` is the graph) and the table the value carries is still allocated and reads an entry, while the Program nothing else holds is freed once the runtime program moved on (`freed=1`)."
 kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["${case}", "test::keepfn", "std::nvm"]
@@ -76,13 +76,12 @@ tier = "slow"
 # The same function value under count mode: a value is not traced, so the live function value is
 # a root of the graph space when the references that reach it from outside the constant pools and
 # the values they reach outnumber the references those pools and values make; the pass's own
-# count on the value is such a holder (it is in no pool), and the function value's Program trace
-# keeps the program through the collection. Dropping the value leaves no holder, so the program is
-# freed. The pass reads the program and stops; the case's graph is only the program the pass is
-# given and is not run.
+# count on the value is such a holder (it is in no pool), and the value's trace to its graph and
+# table is what keeps them through the collection: no value holds a Program. The pass reads the
+# graph and stops; the case's graph is only the program the pass is given and is not run.
 [[tests]]
 name = "graph_space.function_value_holds_program_count_mode"
-desc = "The same function value of the heap whose session ended before it was made, under `--gc kind=count`: a value is not traced, so the graph space roots a function value whose holders exceed the references from the values reached from the graph constant pools and from the pools themselves (here the pass's count is the outside holder); the value's Program trace keeps the program through the collection (`alive=1`), and the table the root's closure reaches is still allocated and reads an entry; dropping the value leaves no outside holder and the program is freed (`freed=1`)."
+desc = "The same function value of the heap whose session ended before it was made, under `--gc kind=count`: a value is not traced, so the graph space roots a function value whose holders exceed the references from the values reached from the graph constant pools and from the pools themselves (here the pass's count is the outside holder); the value's trace keeps the graph and table the value names through the collection (`alive=1` is the graph), and the Program its value was made in is freed once the runtime program moved on (`freed=1`)."
 kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepfn", "std::nop"]
