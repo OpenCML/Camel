@@ -119,7 +119,9 @@ bool isDeviceBlockOfTilesCompile(std::string_view uri) {
 /// the rule of a function value (`ruleOf(const ::Function *, Context &)`), so the graph is asked
 /// through the value it would be. The value carries the table the graph's names resolve in, chosen
 /// the way the rule lookup chose it; the rule then comes from that value's closure like any other.
-::Function *ruleOfGraph(const rt::Program *program, const rt::GCGraph *graph) {
+::Function *ruleOfGraph(
+    const rt::Program *program, const rt::GCGraph *graph,
+    const camel::runtime::EnvTable *valueTable = nullptr) {
     if (program == nullptr || graph == nullptr || !hasRule(graph)) {
         return nullptr;
     }
@@ -128,16 +130,7 @@ bool isDeviceBlockOfTilesCompile(std::string_view uri) {
     if (ruleGraph == nullptr) {
         return nullptr;
     }
-    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
-    if (table == nullptr) {
-        table = program->tableForGraph(ruleGraph);
-    }
-    if (table == nullptr) {
-        table = camel::runtime::tableReachedByGraph(*program, graph);
-    }
-    if (table == nullptr && graph == program->root()) {
-        table = program->rootTable();
-    }
+    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*program, graph);
     // A rule is a function of the program, not a closure: an empty closure layout.
     auto *closure     = TupleType::create(std::vector<Type *>{});
     ::Function *value =
@@ -2037,16 +2030,8 @@ GCGraph *ForwardRewrite::takeBindGraph(GCGraph *graph) const {
         return graph;
     }
     // The table a value over the graph would carry (what `functionOfGraph` gave the value it
-    // made, before no value is made): the graph's own, else the one its names reach, else the
-    // root table's for the root graph itself.
-    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
-    if (table == nullptr) {
-        table = camel::runtime::tableReachedByGraph(*program, graph);
-    }
-    if (table == nullptr && graph == program->root()) {
-        table = program->rootTable();
-    }
-    engine_.adoptGraph(*program, graph, table);
+    // made, before no value is made): the table of the graph that holds it.
+    engine_.adoptGraph(*program, graph, camel::runtime::holderTableOf(*program, graph));
     return graph;
 }
 
@@ -4267,7 +4252,10 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
             const rt::Program *home = draft().program();
             ::Function *rule = function != nullptr && home != nullptr && home->context() != nullptr
                                    ? ruleOf(function, *home->context())
-                                   : ruleOfGraph(home, graph);
+                                   : ruleOfGraph(
+                                         home,
+                                         graph,
+                                         function != nullptr ? function->envTable() : nullptr);
             if (rule == nullptr) {
                 failAt(
                     draft().nodeOrigin(call),
@@ -7059,13 +7047,8 @@ GCGraph *Engine::gradientFromRule(
         // gradient from the body. A function value that carries no captured values is called with
         // the arguments the gradient function received: its `with` arguments are the call's `with`
         // arguments (after the callee, as a call writes them) and its ordinary ones are the call's.
-        const camel::runtime::EnvTable *primalTable = group_.program()->tableForGraph(function);
-        if (primalTable == nullptr) {
-            primalTable = camel::runtime::tableReachedByGraph(*group_.program(), function);
-        }
-        if (primalTable == nullptr && function == group_.program()->root()) {
-            primalTable = group_.program()->rootTable();
-        }
+        const camel::runtime::EnvTable *primalTable =
+            camel::runtime::holderTableOf(*group_.program(), function);
         ::Function *const primal = ::Function::create(
             function,
             TupleType::create(std::vector<Type *>{}),

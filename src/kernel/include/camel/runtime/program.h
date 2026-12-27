@@ -31,6 +31,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <initializer_list>
 #include <memory>
 #include <mutex>
@@ -97,7 +98,8 @@ class Program final : public camel::core::rtdata::Object {
         : camel::core::rtdata::Object(), byId_(other.byId_), own_(other.own_),
           satellite_(other.satellite_), version_(other.version_), count_(other.count_),
           root_(other.root_), specializations_(other.specializations_), context_(other.context_),
-          envTables_(other.envTables_), graphTables_(other.graphTables_) {}
+          envTables_(other.envTables_), graphTables_(other.graphTables_),
+          graphTableModules_(other.graphTableModules_) {}
     /// Assigning replaces the table and keeps whose program this is.
     Program &operator=(const Program &other) {
         GUARD(
@@ -120,6 +122,7 @@ class Program final : public camel::core::rtdata::Object {
         // different program and attaches its own when (if) it is loaded.
         envTables_ = nullptr;
         graphTables_.clear();
+        graphTableModules_.clear();
         // A copy is a new program and made nothing itself: the commit that produces one records
         // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would
         // let a work table or a satellite claim graphs it did not make. What the graphs
@@ -219,6 +222,59 @@ class Program final : public camel::core::rtdata::Object {
         const auto found = graphTables_.find(graph);
         return found != graphTables_.end() ? found->second : nullptr;
     }
+    /// Records the table `graph` reads its names in. The table is recorded once, by the party that
+    /// takes the graph into this program: a graph belongs to one table of the program that holds
+    /// it, and every reader asks this record instead of deriving a table from the graph.
+    void recordGraphTable(GCGraph *graph, const EnvTable *table) {
+        if (graph == nullptr || table == nullptr) {
+            return;
+        }
+        const GraphId id    = graph->id();
+        const EnvTable *old = tableForGraph(id);
+        GUARD(
+            !queryable_ || graphTables_.empty() || old == table,
+            "A published program is read-only; its graph table record cannot be changed.");
+        graphTables_[id] = table;
+    }
+    /// Checks the one record this program holds for `graph` against `expected`: a graph has one
+    /// table in the program that holds it, and every later writer must agree with the creator's
+    /// record rather than choose a table again. A missing record is an error too: the graph's
+    /// creator should have recorded it when the graph was made.
+    void assertGraphTable(const GCGraph *graph, const EnvTable *expected, const char *site) const {
+        if (graph == nullptr) {
+            return;
+        }
+        const EnvTable *recorded = tableForGraph(graph->id());
+        const char *rootName     = root_ != nullptr ? root_->name().c_str() : "<none>";
+        const char *where        = site != nullptr ? site : "<unknown>";
+        GUARD(
+            recorded != nullptr,
+            std::format(
+                "Internal error: graph '{}' (#{}) has no table recorded in program '{}' at {}; "
+                "the table is recorded by the party that made the graph, and this reader expected "
+                "'{}'.",
+                graph->name(),
+                toValue(graph->id()),
+                rootName,
+                where,
+                expected != nullptr ? expected->moduleKey() : std::string("<none>")));
+        GUARD(
+            expected == nullptr || recorded == expected,
+            std::format(
+                "Internal error: graph '{}' (#{}) has two tables in program '{}' at {}: "
+                "recorded '{}', expected '{}'.",
+                graph->name(),
+                toValue(graph->id()),
+                rootName,
+                where,
+                recorded->moduleKey(),
+                expected->moduleKey()));
+    }
+    /// The table recorded for `graph` when it was taken into this program, or nullptr when no
+    /// table was recorded. This is the one record a reader of a graph of this program asks.
+    const EnvTable *recordedTable(const GCGraph *graph) const {
+        return graph == nullptr ? nullptr : tableForGraph(graph->id());
+    }
     const EnvTable *tableForGraph(const camel::graph::Graph &graph) const {
         return tableForGraph(dynamic_cast<const GCGraph *>(&graph));
     }
@@ -226,19 +282,7 @@ class Program final : public camel::core::rtdata::Object {
     /// whose caller is the root function take this table; the holder carries it from there. A
     /// module root is no entry of its own table, so its declarations name the table it resolves
     /// on: they are entries of the module's table, and the root is their caller.
-    const EnvTable *rootTable() const {
-        if (const EnvTable *table = tableForGraph(root_)) {
-            return table;
-        }
-        if (root_ != nullptr) {
-            for (GCGraph *declared : subGraphs(*root_)) {
-                if (const EnvTable *table = tableForGraph(declared)) {
-                    return table;
-                }
-            }
-        }
-        return nullptr;
-    }
+    const EnvTable *rootTable() const { return tableForGraph(root_); }
     /// The table a function value made for `graph` in this program carries: the module table the
     /// graph belongs to, or the root table for a graph no module table holds -- the root. A value
     /// made before the program attached its tables carries none.
@@ -702,21 +746,16 @@ class Program final : public camel::core::rtdata::Object {
 
     /// Makes this a satellite over the closure of a function value: the value's graph is the
     /// root, every graph the value reaches through its graph and its table is held, and the tables
-    /// its names resolve in are indexed by graph. Those tables are the closure's own set, never
-    /// the owner's: the owner's whole table set when the value's table is one of that program's
-    /// module tables (the closure holds the whole set, so a name a rewritten or generated graph
-    /// acquired from another module resolves through the tables the graph was built against), a
-    /// set rebuilt from the value's table (`copyEnvTableClosure`) otherwise. A graph the value
-    /// reaches through a by-name call resolves in the table that owns it as an entry, else in the
-    /// table it was reached with. The graphs are the versions the value reaches: `owner`, the
-    /// program the value's graph belongs to, resolves a by-name call's id and names the table a
-    /// graph's names fall back to, and a primal a lifted graph names is taken from the value's own
-    /// tables (reachable.cpp, walkFunctionGraphs). `owner` is passed explicitly -- the value is not
-    /// asked for its program -- and may be null when the caller has none: the value's own table
-    /// then seeds the closure. The owner program is neither held nor pinned by this program, and
-    /// this program holds those versions and takes none in. A value made over the closure carries
-    /// the closure's table and belongs to the closure.
-    void holdClosureOf(const Function &function, const Program *owner);
+    /// its names resolve in are indexed by graph. The closure is determined by the pair (graph
+    /// version, table): its tables are rebuilt from the value's own table and what that table
+    /// imports (`copyEnvTableClosure`), and every graph it holds is reached from that pair. A
+    /// graph the value reaches through a by-name call resolves in the table that owns it as an
+    /// entry, else in the table it was reached with; a primal a lifted graph names is taken from
+    /// the value's own tables (reachable.cpp, walkFunctionGraphs). No program the value might
+    /// have been made in is read, held or pinned, and this program holds the versions it reaches
+    /// and takes none in. A value made over the closure carries the closure's table and belongs
+    /// to the closure.
+    void holdClosureOf(const Function &function);
 
     /// The graph to module-table index of this program version. It selects the table a caller
     /// without a holder function value resolves through; the lookup itself is `EnvTable::lookup`.
@@ -730,6 +769,18 @@ class Program final : public camel::core::rtdata::Object {
             !queryable_ || graphTables_.empty(),
             "A published program is read-only; its graph table index cannot be set.");
         graphTables_ = std::move(tables);
+    }
+    /// The module whose table the graph's body reads its names in, carried with the graph when it
+    /// was encoded into this program and recorded before the table set is built. It is the
+    /// creator's record for building the table, not a second table record: the table itself is
+    /// recorded by `recordGraphTable`.
+    const std::unordered_map<GraphId, std::string> &graphTableModules() const {
+        return graphTableModules_;
+    }
+    void recordGraphTableModule(GraphId graph, std::string module) {
+        if (!module.empty()) {
+            graphTableModules_[graph] = std::move(module);
+        }
     }
 
   private:
@@ -786,6 +837,7 @@ class Program final : public camel::core::rtdata::Object {
     /// keeps them (the transitional index).
     const EnvTableSet *envTables_ = nullptr;
     std::unordered_map<GraphId, const EnvTable *> graphTables_;
+    std::unordered_map<GraphId, std::string> graphTableModules_;
     /// Whether the commit that produced this program recorded made graphs (see hasMadeRecord); the
     /// record of a single graph is the graph's own flag (`GCGraph::madeByPass`).
     bool madeRecorded_ = false;
@@ -845,10 +897,15 @@ std::vector<GraphEdge> graphEdges(
                     add(target, kEdgeCall, 0);
                 }
             } else if (wants(kEdgeCallValue)) {
-                // Program::calleeOf reads a by-value callee only when the program holds the graph.
+                // The graph a by-value callee names is the call's own target whether or not this
+                // program holds it; a walk over a generated graph of another program still reaches
+                // the version the graph carries.
                 GCGraph *target = program != nullptr
                                       ? program->calleeOf(program->tableForGraph(graph), graph, ref)
-                                      : const_cast<GCGraph *>(graph.calleeGraphOf(ref));
+                                      : nullptr;
+                if (target == nullptr) {
+                    target = const_cast<GCGraph *>(graph.calleeGraphOf(ref));
+                }
                 add(target, kEdgeCallValue, 0);
             }
             if (wants(kEdgeFunctionValue) && program != nullptr) {
@@ -916,15 +973,17 @@ void rebindProgramFunctionValues(Program &program);
 /// even while this program holds the adopted graph.
 bool valueBelongsToProgram(const Program &program, const Function &value);
 
-/// Gives a published program the module table its values resolve names in. The entry program's
-/// table set is where that module's table lives once the load has attached it; a program built
-/// while the entry module is still compiling has no table yet and takes it when it is first read.
+/// Gives a published program the module table its values resolve names in: the table the program
+/// that built the rule's sides attached, handed over with the instance as it was made. A program
+/// built while its module is still compiling has no table yet and takes it when it is first read.
 /// The pinned program holds that set, so the set stays alive as long as the program can be read;
 /// the graph index names every graph of the program, including the lambdas and helpers a transform
-/// built beside it, so all of them resolve their names in that module's table. Nothing is done for
-/// a null program, an empty module key, or a program that already carries a table or a graph index.
+/// built beside it, so all of them resolve their names in that module's table. Nothing is done
+/// for a null program, an empty module key, a null table, or a program that already carries a
+/// table or a graph index.
 void attachModuleTable(
-    camel::core::context::Context &context, const Program *program, const std::string &moduleKey);
+    camel::core::context::Context &context, const Program *program, const std::string &moduleKey,
+    const camel::runtime::EnvTable *table);
 
 /// Makes the by-value references of every graph `program` holds name the graph `program` holds.
 ///

@@ -41,7 +41,6 @@
 #include "runtime/graph_build.h"
 #include "runtime/graph_validate.h"
 
-#include <cstdio>
 #include <cstring>
 #include <format>
 #include <iostream>
@@ -289,11 +288,12 @@ class EncodeSession {
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
         const std::vector<graph_ptr_t> *extraRoots, const camel::runtime::EnvTable *functionTable,
         const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-        bool placeholderBodiesLoadLater)
+        bool placeholderBodiesLoadLater, bool deferFunctionStatics = false)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
           directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots),
           functionTable_(functionTable), preloaded_(preloaded),
-          placeholderBodiesLoadLater_(placeholderBodiesLoadLater) {}
+          placeholderBodiesLoadLater_(placeholderBodiesLoadLater),
+          deferFunctionStatics_(deferFunctionStatics) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -362,6 +362,16 @@ class EncodeSession {
             preparedBySource_.emplace(prepared.source.get(), &prepared);
             if (runtime::isValid(prepared.source->graphId())) {
                 preparedById_.emplace(prepared.source->graphId(), &prepared);
+            }
+        }
+        // The creator's table module travels with the graph into this program: record it at the
+        // runtime id the graph takes here, so a program of its own (whose graphs get fresh ids)
+        // reads the same record as the program that compiled it. A preloaded body keeps its
+        // manifest row.
+        for (const PreparedGraph &prepared : prepared_) {
+            if (!prepared.preloaded && prepared.source != nullptr &&
+                !prepared.source->tableModule().empty()) {
+                program_.recordGraphTableModule(prepared.runtimeId, prepared.source->tableModule());
             }
         }
         try {
@@ -484,6 +494,81 @@ class EncodeSession {
             // the program holding anything; the encoder gives back what it allocated itself.
             abandon();
             throw;
+        }
+    }
+
+    /// Makes the values the built graphs' static areas were left without. The tables now exist,
+    /// so every function value is made with the table of the graph that holds its graph; a value
+    /// whose graph the program holds under the number the declaration was encoded at names the
+    /// graph the program holds now. The program's graphs are not published yet: the slots are
+    /// written before any reader can see them.
+    void materializeStaticSlots() {
+        // The table of each graph the program's tables reach: the module table a graph owns, the
+        // root table for the root, and the table a graph is reached with for the graphs holding
+        // it names. This is the same reach the values a program already holds are bound by; the
+        // values made here then carry the table of the graph that holds their graph.
+        std::vector<const GCGraph *> pending;
+        const auto offer = [&](const GCGraph *graph, const camel::runtime::EnvTable *table) {
+            if (graph == nullptr || table == nullptr || program_.graph(graph->id()) != graph) {
+                return;
+            }
+            if (tableReached_.emplace(graph, table).second) {
+                pending.push_back(graph);
+            }
+        };
+        for (const GCGraph *graph : program_.graphs()) {
+            offer(graph, program_.tableForGraph(graph));
+        }
+        offer(program_.root(), program_.rootTable());
+        while (!pending.empty()) {
+            const GCGraph *graph = pending.back();
+            pending.pop_back();
+            const auto push = [&](const GCGraph *next) {
+                if (next != nullptr && program_.graph(next->id()) == next) {
+                    const camel::runtime::EnvTable *own = program_.tableForGraph(next);
+                    // A generated graph without a module table of its own reads its names in the
+                    // root table of the group that made it, not in the table of its holder.
+                    offer(next, own != nullptr ? own : program_.rootTable());
+                }
+            };
+            for (const GCGraph *next : graph->refs()) {
+                push(next);
+            }
+            for (const GCGraph *next : graph->ruleGraphs()) {
+                push(next);
+            }
+            for (const camel::runtime::GraphId lineage : graph->lineageRefs()) {
+                push(program_.graph(lineage));
+            }
+        }
+        std::unordered_map<size_t, std::unordered_map<const Object *, Object *>> caches;
+        for (const DeferredStaticSlot &slot : deferred_) {
+            PreparedGraph &prepared = prepared_[slot.graph];
+            GCGraph *graph          = prepared.runtime;
+            if (runtime::isValid(prepared.runtimeId)) {
+                auto *held = program_.graph(prepared.runtimeId);
+                if (held == nullptr) {
+                    // The program does not hold this graph: nothing reads its static area.
+                    continue;
+                }
+                graph = held;
+            }
+            if (graph == nullptr || graph->staticArea() == nullptr) {
+                continue;
+            }
+            // The table of the graph that holds this slot's graph; a value whose graph the
+            // program maps to a table of its own takes that table instead.
+            const camel::runtime::EnvTable *table = nullptr;
+            if (auto it = tableReached_.find(graph); it != tableReached_.end()) {
+                table = it->second;
+            }
+            if (table == nullptr) {
+                table = camel::runtime::holderTableOf(program_, graph);
+            }
+            auto &objectCache = caches[slot.graph];
+            const slot_t value =
+                canonicalizeStaticSlot(slot.value, slot.type, prepared.source, objectCache, table);
+            graph->staticArea()->set<slot_t>(slot.index, value, graph->staticDataType());
         }
     }
 
@@ -768,9 +853,61 @@ class EncodeSession {
         }
     }
 
+    /// A static slot whose value can name a function value this encode cannot make until the
+    /// program's tables exist: the slot stays null in the built graph's static area and the
+    /// compile value is kept here for `materializeStaticSlots`.
+    struct DeferredStaticSlot {
+        size_t graph = 0;
+        size_t index = 0;
+        Type *type   = nullptr;
+        slot_t value = NullSlot;
+    };
+
+    static bool staticTypeMayNameFunctions(Type *type) {
+        std::unordered_set<Type *> seen;
+        return staticTypeMayNameFunctions(type, seen);
+    }
+
+    /// A type that names itself through a field or an element is one type; its own visit answers
+    /// for the cycle, so the walk reaches each type once and does not follow it back into itself.
+    static bool staticTypeMayNameFunctions(Type *type, std::unordered_set<Type *> &seen) {
+        if (type == nullptr || !shouldTraverseStaticSlotType(type) || !seen.insert(type).second) {
+            return false;
+        }
+        switch (type->code()) {
+        case TypeCode::Function:
+            return true;
+        case TypeCode::Tuple: {
+            const auto *tupleType = static_cast<const TupleType *>(type);
+            for (size_t i = 0; i < tupleType->size(); ++i) {
+                if (staticTypeMayNameFunctions(tupleType->typeAt(i), seen)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case TypeCode::Array:
+            return staticTypeMayNameFunctions(
+                static_cast<const ArrayType *>(type)->elemType(),
+                seen);
+        case TypeCode::Struct: {
+            const auto *structType = static_cast<const StructType *>(type);
+            for (size_t i = 0; i < structType->size(); ++i) {
+                if (staticTypeMayNameFunctions(structType->typeAt(i), seen)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        default:
+            return camel::core::type::asCollectionType(type) != nullptr;
+        }
+    }
+
     slot_t canonicalizeStaticSlot(
         slot_t slot, Type *type, const graph_ptr_t &sourceGraph,
-        std::unordered_map<const Object *, Object *> &objectCache) {
+        std::unordered_map<const Object *, Object *> &objectCache,
+        const camel::runtime::EnvTable *functionTable) {
         if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
             return slot;
         }
@@ -796,8 +933,19 @@ class EncodeSession {
                 auto *heldProgram = programFunc->program();
                 auto *heldGraph =
                     heldProgram != nullptr ? heldProgram->graph(programFunc->graphId()) : nullptr;
+                // The value carries the table of the graph that holds its graph in the program it
+                // belongs to; that program is not the one being encoded here.
                 const camel::runtime::EnvTable *heldTable =
-                    heldProgram != nullptr ? heldProgram->valueTable(heldGraph) : nullptr;
+                    heldProgram != nullptr && heldGraph != nullptr
+                        ? heldProgram->recordedTable(heldGraph)
+                        : nullptr;
+                GUARD(
+                    heldTable != nullptr,
+                    std::format(
+                        "Internal error: the static function value made in graph '{}' names graph "
+                        "'{}' of another program that holds no table for it.",
+                        sourceGraph ? sourceGraph->name() : std::string{"<none>"},
+                        heldGraph != nullptr ? heldGraph->name() : std::string{"<none>"}));
                 // A pool constant: the value names its graph and table and takes no hold of
                 // either (the graph it sits in is what the collector roots).
                 auto *runtimeFunc = ::Function::createConstant(
@@ -810,13 +958,43 @@ class EncodeSession {
             }
             auto *funcObj = fromSlot<StaticFunction *>(slot);
             GUARD(funcObj != nullptr, "Compile static function slot payload is null.");
-            auto *prepared    = resolvePreparedGraph(funcObj->graph());
+            auto *prepared = resolvePreparedGraph(funcObj->graph());
+            // The program may hold a loaded body at the number the declaration was encoded at; a
+            // slot materialized after that load names the graph the program holds now.
+            auto *target = prepared->runtime;
+            if (runtime::isValid(prepared->runtimeId)) {
+                if (auto *bound = program_.graph(prepared->runtimeId); bound != nullptr) {
+                    target = bound;
+                }
+            }
+            // The value carries the table of the graph that holds its graph: the table the
+            // program maps that graph to, the table its outer chain reaches, or the table of the
+            // graph the slot is of when no graph holds the value's graph yet.
+            // The program's tables reach the graph through the graphs holding it; a graph reached
+            // only from the slot's own graph takes the table the slot's graph resolves in.
+            const camel::runtime::EnvTable *targetTable = nullptr;
+            if (auto it = tableReached_.find(target); it != tableReached_.end()) {
+                targetTable = it->second;
+            }
+            if (targetTable == nullptr && program_.envTables() != nullptr) {
+                targetTable = camel::runtime::holderTableOf(program_, target);
+            }
+            if (targetTable == nullptr) {
+                targetTable = functionTable;
+            }
+            GUARD(
+                targetTable != nullptr,
+                std::format(
+                    "Internal error: graph '{}' made a function value over graph '{}' with no "
+                    "table holding it.",
+                    sourceGraph ? sourceGraph->name() : std::string{"<none>"},
+                    target != nullptr ? target->name() : std::string{"<none>"}));
             // A pool constant of this program's static slots (see above).
             auto *runtimeFunc = ::Function::createConstant(
-                prepared->runtime,
+                target,
                 funcObj->tupleType(),
                 programStaticValues(),
-                functionTable_);
+                targetTable);
             objectCache.emplace(object, runtimeFunc);
             if (::Tuple *closure = funcObj->tuple()) {
                 ::Tuple *runtimeClosure             = runtimeFunc->tuple();
@@ -828,7 +1006,8 @@ class EncodeSession {
                             closure->get<slot_t>(i),
                             runtimeClosureType->typeAt(i),
                             funcObj->graph(),
-                            objectCache),
+                            objectCache,
+                            functionTable),
                         runtimeClosureType);
                 }
             }
@@ -846,7 +1025,8 @@ class EncodeSession {
                         tuple->get<slot_t>(i),
                         tupleType->typeAt(i),
                         sourceGraph,
-                        objectCache),
+                        objectCache,
+                        functionTable),
                     tupleType);
             }
             return toSlot<Object *>(cloned);
@@ -865,7 +1045,8 @@ class EncodeSession {
                         array->get<slot_t>(i),
                         arrayType->elemType(),
                         sourceGraph,
-                        objectCache),
+                        objectCache,
+                        functionTable),
                     arrayType);
             }
             return toSlot<Object *>(cloned);
@@ -882,7 +1063,8 @@ class EncodeSession {
                         st->get<slot_t>(i),
                         structType->typeAt(i),
                         sourceGraph,
-                        objectCache),
+                        objectCache,
+                        functionTable),
                     structType);
             }
             return toSlot<Object *>(cloned);
@@ -898,7 +1080,12 @@ class EncodeSession {
                     coll,
                     programStaticValues(),
                     [&](slot_t inner, Type *innerType) {
-                        return canonicalizeStaticSlot(inner, innerType, sourceGraph, objectCache);
+                        return canonicalizeStaticSlot(
+                            inner,
+                            innerType,
+                            sourceGraph,
+                            objectCache,
+                            functionTable);
                     });
                 if (cloned == object) {
                     cloned = object->clone(programStaticValues(), type, false);
@@ -1001,11 +1188,25 @@ class EncodeSession {
                 continue;
             }
             if (shouldTraverse) {
+                if (deferFunctionStatics_ && staticTypeMayNameFunctions(slotType)) {
+                    // The value's table is the table of the graph that holds its graph, and for
+                    // the entry program those tables are built after the cache bodies are loaded.
+                    // The slot stays null here and takes the value once the tables are attached.
+                    deferred_.push_back(
+                        DeferredStaticSlot{
+                            static_cast<size_t>(&prepared - prepared_.data()),
+                            i,
+                            slotType,
+                            prepared.staticSlots[i]});
+                    prepared.staticSlots[i] = NullSlot;
+                    continue;
+                }
                 prepared.staticSlots[i] = canonicalizeStaticSlot(
                     prepared.staticSlots[i],
                     slotType,
                     prepared.source,
-                    objectCache);
+                    objectCache,
+                    functionTable_);
                 CAMEL_LOG_INFO_S(
                     "GIREncode",
                     "Canonicalized static slot {} for graph '{}' completed.",
@@ -1113,6 +1314,13 @@ class EncodeSession {
     /// The entry program's own encode: a placeholder declaration graph it reaches is encoded
     /// empty and its body is loaded into the program after the encode (`loadCachedUnitBodies`).
     bool placeholderBodiesLoadLater_;
+    /// The static values are made after the program's tables are attached, not while the graphs
+    /// are built: the caller holds the deferred set and materializes it then.
+    bool deferFunctionStatics_ = false;
+    std::vector<DeferredStaticSlot> deferred_;
+    /// Filled only when the deferred values are materialized: the table each graph of the
+    /// program is reached with, the module tables and the root table as seeds.
+    std::unordered_map<const GCGraph *, const camel::runtime::EnvTable *> tableReached_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
@@ -1124,6 +1332,79 @@ class EncodeSession {
 };
 
 } // namespace
+
+struct DeferredFunctionValues::Impl {
+    std::vector<std::unique_ptr<EncodeSession>> sessions;
+};
+
+DeferredFunctionValues::DeferredFunctionValues()  = default;
+DeferredFunctionValues::~DeferredFunctionValues() = default;
+
+std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
+    const graph_ptr_t &rootGraph, camel::runtime::Program &program,
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
+    const std::vector<graph_ptr_t> &extraRoots) {
+    auto deferred   = std::make_unique<DeferredFunctionValues>();
+    deferred->impl_ = std::make_unique<DeferredFunctionValues::Impl>();
+    auto session    = std::make_unique<EncodeSession>(
+        rootGraph,
+        program,
+        nullptr,
+        directCalleeKeys,
+        &extraRoots,
+        nullptr,
+        nullptr,
+        true,
+        true);
+    session->run();
+    deferred->impl_->sessions.push_back(std::move(session));
+    return deferred;
+}
+
+std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
+    const std::vector<graph_ptr_t> &roots, camel::runtime::Program &program,
+    camel::runtime::GraphIdAllocator *freshIds,
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
+    const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
+    const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater,
+    std::vector<camel::runtime::GCGraph *> *encodedRoots) {
+    auto deferred   = std::make_unique<DeferredFunctionValues>();
+    deferred->impl_ = std::make_unique<DeferredFunctionValues::Impl>();
+    for (const graph_ptr_t &root : roots) {
+        if (root == nullptr) {
+            continue;
+        }
+        auto session = std::make_unique<EncodeSession>(
+            root,
+            program,
+            freshIds,
+            directCalleeKeys,
+            nullptr,
+            functionTable,
+            preloaded,
+            placeholderBodiesLoadLater,
+            true);
+        session->run();
+        if (encodedRoots != nullptr) {
+            encodedRoots->push_back(program.root());
+        }
+        deferred->impl_->sessions.push_back(std::move(session));
+    }
+    return deferred;
+}
+
+void materializeDeferredFunctionValues(
+    const camel::runtime::Program &program, DeferredFunctionValues &deferred) {
+    (void)program;
+    GUARD(
+        deferred.impl_ != nullptr,
+        "The deferred function values of a program cannot be materialized.");
+    for (const auto &session : deferred.impl_->sessions) {
+        if (session != nullptr) {
+            session->materializeStaticSlots();
+        }
+    }
+}
 
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,

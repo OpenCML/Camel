@@ -1856,55 +1856,6 @@ RuleConditionAt Builder::ruleConditionVerdict(
     return RuleConditionAt::ValueDependent;
 }
 
-namespace {
-/// The signature a generic function value still has once its first `boundWith` `with` arguments
-/// are bound to it: those parameters are not part of the type a position sees. They are bound in
-/// declaration order; the flags and the names of the rest are kept. A signature whose shape this
-/// cannot rebuild is returned unchanged, so the position still says no (`Pass` does not match an
-/// unbound `with`).
-FunctionType *functionTypeAfterBoundWith(const FunctionType *signature, size_t boundWith) {
-    if (signature == nullptr || boundWith == 0) {
-        return const_cast<FunctionType *>(signature);
-    }
-    const size_t withCount = signature->withTypesCount();
-    if (boundWith > withCount || signature->hasWithRest()) {
-        return const_cast<FunctionType *>(signature);
-    }
-    FunctionTypeFactory factory;
-    if (signature->hasExitType()) {
-        factory.setExitType(signature->exitType());
-    }
-    for (size_t i = boundWith; i < withCount; ++i) {
-        const std::string name(signature->argNameAt(i));
-        if (signature->withIsConstasAt(i)) {
-            factory.addWithConstasArg(name, signature->withTypeAt(i));
-        } else {
-            factory.addWithArg(
-                name,
-                signature->withTypeAt(i),
-                signature->withIsVarAt(i),
-                signature->withNeedsCompileTimeAt(i));
-        }
-    }
-    const size_t normCount = signature->normTypesCount();
-    for (size_t i = 0; i < normCount; ++i) {
-        const bool rest = signature->hasRest() && i + 1 == normCount;
-        if (rest) {
-            factory.addRestArg(std::string(signature->argNameAt(withCount + i)));
-        } else {
-            const std::string name(signature->argNameAt(withCount + i));
-            if (signature->normIsConstasAt(i)) {
-                factory.addConstasArg(name, signature->normTypeAt(i));
-            } else {
-                factory.addNormArg(name, signature->normTypeAt(i), signature->normIsVarAt(i));
-            }
-        }
-    }
-    return factory.build();
-}
-
-} // namespace
-
 TypeFunctionType *
 Builder::genericFunctionTypeOf(const generic_template_ptr_t &tmpl, size_t boundWithCount) const {
     if (tmpl == nullptr || tmpl->funcType == nullptr) {
@@ -5092,6 +5043,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                                                   instanceOuter,
                                                                   instanceName,
                                                                   instancePortOrigins);
+        if (!checkOnly) {
+            noteGraphCreator(graph.get());
+        }
         if (checkOnly) {
             // A check graph is detached from the program: no subgraph link, no owner and no
             // manifest row. Its graph is kept for the effect pass and reported through the

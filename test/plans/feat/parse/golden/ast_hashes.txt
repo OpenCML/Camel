@@ -1635,6 +1635,11 @@ e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
 8199a237d0425a2e ok test/cases/compile/match_type_guard/value_argument_guard.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
+0f5fb9d3a75f4ec1 ok test/cases/compile/module_cache_same_name/main.cml
+1b3cb469d668b3f7 ok test/cases/compile/module_cache_same_name/a/lib.cml
+d1f14e642f30d2b6 ok test/cases/compile/module_cache_same_name/a/one.cml
+5b64759c033d425a ok test/cases/compile/module_cache_same_name/b/lib.cml
+d1f14e642f30d2b6 ok test/cases/compile/module_cache_same_name/b/one.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
 042ee245437b4f37 ok test/cases/compile/module_imports/conf_c.cml
 ec54e48653a7d2e1 ok test/cases/compile/module_imports/conf_s.cml
@@ -6138,6 +6143,7 @@ dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 9d5dfb0fbe41deb3 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
 d7e52d2020108f00 ok test/cases/runtime/held_function_values/committed_function_holds_its_graph.cml
 9cfe1e43a14c685e ok test/cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml
+bf608e4881797cdf ok test/cases/runtime/held_function_values/shared_table_two_programs.cml
 762d37a6a24bb44e ok test/cases/runtime/held_function_values/tail_call_capture.cml
 ee53e4420f5766ca ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml

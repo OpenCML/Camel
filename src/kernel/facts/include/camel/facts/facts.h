@@ -210,9 +210,11 @@ struct Reads {
 /// as the owner of the store names it. The facts framework never interprets this token: it hands
 /// the same token back to the computations registered by that owner. A store made without one
 /// leaves `state` null (a draft, a test, an owner with no binding); a computation that needs the
-/// binding reports that it cannot answer rather than reading through a null state.
+/// binding reports that it cannot answer rather than reading through a null state. `valueTable`
+/// is the table the graph's names resolve in, when the owner has one; it is opaque here as well.
 struct FunctionBinding {
-    const void *state = nullptr;
+    const void *state      = nullptr;
+    const void *valueTable = nullptr;
 };
 
 /**

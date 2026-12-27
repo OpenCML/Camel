@@ -29,6 +29,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_limits.h"
+#include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
 #include "camel_pass.h"
@@ -700,7 +701,7 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
             found->graph,
             noClosure,
             camel::core::mm::autoSpace(),
-            found->program->valueTable(found->graph));
+            camel::runtime::holderTableOf(*found->program, found->graph));
         PassFunction argument;
         argument.name = written;
         argument.value = camel::core::rtdata::toSlot(value);
@@ -1148,7 +1149,7 @@ const Function *passResultFunction(const camel::runtime::Program *program) {
         program->root(),
         noClosure,
         camel::core::mm::autoSpace(),
-        program->rootTable());
+        camel::runtime::holderTableOf(*program, program->root()));
 }
 
 namespace camel::execute {
@@ -2790,23 +2791,15 @@ PassRunResult applyRegisteredPass(
         nullptr,
         "camel.pass.base");
     const Function *base = baseRoot->getAs<Function>();
-    const camel::runtime::Program *baseOwner =
-        base->graph() != nullptr
-            ? ctx->programOfRuntimeGraphForFacts(*base->graph(), base->envTable())
-            : nullptr;
-    std::optional<camel::runtime::ProgramHold> baseOwnerHold;
-    if (baseOwner != nullptr) {
-        baseOwnerHold.emplace(*ctx, baseOwner);
-    }
     std::optional<camel::runtime::ProgramHold> closureHold;
     closureHold.emplace(*ctx, ctx->reserveProgram());
     // Reserving the closure program is a safepoint: read the value through its root again
     // before it is the subject of the closure, and again after the closure has been built.
     base = baseRoot->getAs<Function>();
-    closureHold->get()->holdClosureOf(*base, baseOwnerHold ? baseOwnerHold->get() : nullptr);
+    closureHold->get()->holdClosureOf(*base);
     // The pass runs on this closure, and the values its passes make over it are this program's
     // subjects: the closure carries a table set of its own (holdClosureOf) and is readable to the
-    // owner lookup while the pass runs, so a pass that asks which program a value belongs to is
+    // facts lookup while the pass runs, so a pass that asks which program a value belongs to is
     // answered with the program it was given, not the program the value was read from. The mark
     // is taken back when the pass is over.
     FactsVisibleProgram closureFacts(ctx, closureHold->get());
@@ -2846,21 +2839,11 @@ bool checkPassBoundary(
     const Function &after) {
     // The selected boundary check reads the closure of each function value, so a value that lives
     // in another program than the running one is checked on its own graph and tables.
-    const camel::runtime::Program *beforeOwner =
-        before.graph() != nullptr
-            ? ctx->programOfRuntimeGraphForFacts(*before.graph(), before.envTable())
-            : nullptr;
-    const camel::runtime::Program *afterOwner =
-        after.graph() != nullptr
-            ? ctx->programOfRuntimeGraphForFacts(*after.graph(), after.envTable())
-            : nullptr;
-    camel::runtime::ProgramHold beforeOwnerHold(*ctx, beforeOwner);
-    camel::runtime::ProgramHold afterOwnerHold(*ctx, afterOwner);
     camel::runtime::ProgramHold beforeClosure(*ctx, ctx->reserveProgram());
-    beforeClosure->holdClosureOf(before, beforeOwnerHold.get());
+    beforeClosure->holdClosureOf(before);
     beforeClosure->setContext(ctx->handle());
     camel::runtime::ProgramHold afterClosure(*ctx, ctx->reserveProgram());
-    afterClosure->holdClosureOf(after, afterOwnerHold.get());
+    afterClosure->holdClosureOf(after);
     afterClosure->setContext(ctx->handle());
     return checkPassBoundary(ctx, spec, *beforeClosure, *afterClosure);
 }
@@ -3265,12 +3248,10 @@ PassApplyResult applyPassesDetailed(
                         if (owner != nullptr && graph != nullptr && graph != owner->root()) {
                             nextHold.emplace(*ctx, ctx->reserveProgram());
                             nextFunction = next.function();
-                            nextHold->get()->holdClosureOf(
-                                *nextFunction,
-                                ownerHold ? ownerHold->get() : nullptr);
+                            nextHold->get()->holdClosureOf(*nextFunction);
                             // The next pass runs on this closure: its subjects are values of this
-                            // program, so the closure owns its tables and is registered to the
-                            // owner lookup for the length of that step.
+                            // program, so the closure owns its tables and is registered for the
+                            // facts lookup for the length of that step.
                             factsClosure = nextHold->get();
                             nextHold->get()->setContext(ctx->handle());
                             nextProgram = nextHold->get();

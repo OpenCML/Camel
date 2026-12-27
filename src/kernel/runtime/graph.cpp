@@ -4439,10 +4439,8 @@ GCGraph::~GCGraph() {
         freeNodeArray(array);
         array = next;
     }
-    // The closure programs of this version go with it: they are kept by the version, not by a
-    // root or a run of their own.
-    delete closurePrograms_.load(std::memory_order_acquire);
-    closurePrograms_.store(nullptr, std::memory_order_relaxed);
+    // The closure cache of the context owns its entries and is told when this version ends. The
+    // programs they name are kept alive by the version's trace, not by the cache.
 }
 
 GraphDraft::~GraphDraft() {

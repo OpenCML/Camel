@@ -598,11 +598,8 @@ class Compiler {
         const std::shared_ptr<camel::core::context::Context> &context)
         : facts(store), context_(context), runtimeOwner_(graphs) {
         if (function != nullptr && function->graph() != nullptr && context != nullptr) {
-            const camel::runtime::Program *owner =
-                context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
-            camel::runtime::ProgramHold ownerHold(*context, owner);
             runtimeClosure_ = camel::runtime::ProgramHold(*context, context->reserveProgram());
-            runtimeClosure_->holdClosureOf(*function, ownerHold.get());
+            runtimeClosure_->holdClosureOf(*function);
             runtimeClosure_->setContext(context->handle());
             runtimeOwner_ = rt::frozenResourceOwner(*runtimeClosure_);
         }

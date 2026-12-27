@@ -1,0 +1,20 @@
+/**
+ * The other module named `lib`: here `P` holds a string and a bool, `E` has a `string` variant
+ * and a variant with no payload.
+ */
+
+export type P = { text: string, flag: bool }
+
+export type E = enum { X(string), Y }
+
+export func make_p() => P {
+    return { text: "hi", flag: true }
+}
+
+export func read_p(p: P) => bool {
+    return p.flag
+}
+
+export func make_e() => E {
+    return E::X("yo")
+}

@@ -732,6 +732,13 @@ const GCT::TypedTree::TypedNode *Builder::typedRecordOf(const GCT::node_ptr_t &g
     if (gct == nullptr) {
         return nullptr;
     }
+    // A call the compiler made on an operator group of more than one rule has no record: the
+    // checker never walks it and `recordMadeCallOperator` writes none for it. Its record read is
+    // skipped here, before the instance copy's record is asked, so the call is not a missing
+    // record and the instance table is not asked for one.
+    if (madeCallsWithoutRecord_.contains(gct)) {
+        return nullptr;
+    }
     // The tree the node belongs to: an instance of a generic function is built from the tree
     // that wrote it, and only that tree's records are about it.
     const GCT::Tree *tree = GCT::Tree::of(gct);

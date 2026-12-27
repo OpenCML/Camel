@@ -86,8 +86,11 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// value needs. Version 12 names the type arguments of an instance key by the type's identity text
 /// (`typeIdentityText`: a named type by its declaration's module identity and qualified name, not
 /// its printed name), so a cached body's instance keys are the keys a build of this version
-/// computes; a version 11 body names them by printed names and is refused.
-inline constexpr std::uint32_t kBodyVersion = 12;
+/// computes; a version 11 body names them by printed names and is refused. Version 13 names a unit,
+/// its interface entries and the named declarations of its type table by the module's identity
+/// (`Context::moduleIdentity`) rather than by the module's name, so two same-named modules are two
+/// units and two declarations; a version 12 body names them by module name and is refused.
+inline constexpr std::uint32_t kBodyVersion = 13;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
@@ -180,7 +183,8 @@ struct UnitBodyGraph {
 
 /// The body of one compiled unit.
 struct UnitBody {
-    /// The unit's name, which is its module key.
+    /// The unit's module key: the module identity (`Context::moduleIdentity`), never its name, so
+    /// two same-named modules are two units.
     std::string unit;
     /// The module's interface, as the bytes `unit_interface.h` writes: its exported function graphs
     /// by module, qualified name and signature, each with its local graph id.

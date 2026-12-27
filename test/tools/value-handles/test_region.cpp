@@ -20,10 +20,12 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 
 #include "region_parent.h"
+#include "test_table.h"
 
 #include <gtest/gtest.h>
 
@@ -149,8 +151,21 @@ TEST(Region, ConstructsAllNineTypesWithZeroCount) {
         heap::Array<int64_t> array = heap::Array<int64_t>::make(region, 2);
         camel::core::type::TupleType *emptyClosure =
             camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
+        camel::runtime::GCGraph *graph = makeTestGraph(camel::runtime::GraphId{1});
+        camel::runtime::EnvTableSetBuilder tables;
+        tables.addModule("region$test");
+        camel::runtime::EnvEntryKey key;
+        key.module        = "region$test";
+        key.qualifiedName = "f";
+        key.signature     = "i64";
+        key.overload      = "0";
+        tables.addEntry(std::move(key), graph);
+        camel::runtime::EnvTableSet *tableSet = tables.build();
+        ASSERT_NE(tableSet, nullptr);
+        program.setEnvTables(tableSet);
+        program.recordGraphTable(graph, tableSet->all().front());
         Fn<int64_t(int64_t)> function = Fn<int64_t(int64_t)>::make(
-            region, &program, makeTestGraph(camel::runtime::GraphId{1}), emptyClosure);
+            region, program, graph, emptyClosure);
         RefBox<int64_t> box = RefBox<int64_t>::make(
             region, camel::core::type::Type::Int64(),
             camel::core::rtdata::toSlot(int64_t{3}));
@@ -255,8 +270,9 @@ TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
 
     Region region;
     TupleType *closureType = TupleType::create(std::vector<Type *>{Type::Int64()});
-    Function *source = Function::create(
-        makeTestGraph(camel::runtime::GraphId{1}), closureType, region, nullptr);
+    camel::runtime::GCGraph *sourceGraph = makeTestGraph(camel::runtime::GraphId{1});
+    Function *source =
+        Function::create(sourceGraph, closureType, region, test_support::tableForGraph(sourceGraph));
     source->tuple()->data()[0] = camel::core::rtdata::toSlot(int64_t{7});
     ASSERT_EQ(region.objectCount(), 1u);
 
@@ -273,8 +289,9 @@ TEST(Region, FunctionCloneMarksAndNotesItsCompleteAllocation) {
     EXPECT_EQ(region.objectBytes(), beforeBytes + cloned->allocatedSize());
 
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
+    camel::runtime::GCGraph *emptySourceGraph = makeTestGraph(camel::runtime::GraphId{1});
     Function *emptySource = Function::create(
-        makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, region, nullptr);
+        emptySourceGraph, emptyClosure, region, test_support::tableForGraph(emptySourceGraph));
     ASSERT_EQ(region.objectCount(), beforeCount + 2);
     const size_t emptyBeforeCount = region.objectCount();
     const size_t emptyBeforeBytes = region.objectBytes();

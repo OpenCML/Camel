@@ -19,6 +19,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_edit.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 
 #include <cstring>
 #include <string>
@@ -146,7 +147,7 @@ class JitCompilePass final : public GraphIRPass {
                 callee,
                 noClosure,
                 camel::core::mm::autoSpace(),
-                session.program()->valueTable(callee));
+                camel::runtime::holderTableOf(*session.program(), callee));
             const gc_node_ref_t function =
                 draft.materializeStaticValue(camel::core::rtdata::toSlot(fn), callee->funcType());
             draft.addStaticGraphRef(callee->id());

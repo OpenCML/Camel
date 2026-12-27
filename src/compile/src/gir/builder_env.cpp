@@ -6,7 +6,9 @@
 
 #include "builder.h"
 
+#include "camel/compile/gir/rule_templates.h"
 #include "camel/core/mm.h"
+#include "camel/graph/draft_view.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -277,18 +279,19 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         }
     }
 
-    // A function value carries the table of the module its graph belongs to. The manifest's graph
-    // rows are the module map: an instance belongs to its template's module, a function or a
-    // lambda to the module that declares or owns it. A graph row that names no loaded table keeps
-    // no table pointer; a by-name callee of such a graph diagnoses a miss rather than guess.
+    // A function value carries the table of the module its graph belongs to. The graph's creator
+    // records that module at creation; the manifest's graph rows fill in only the graphs a loaded
+    // body brought in, whose creator did not run in this builder. A freshly built graph with no
+    // creation record keeps no table and is reported below rather than guessed from its row.
     std::unordered_map<camel::runtime::GraphId, std::string> graphModules;
     for (const UnitManifest &unit : manifest.units) {
         for (const UnitManifest::GraphRow &row : unit.graphs) {
-            if (!row.installed || row.programId == 0) {
+            if (!row.installed || row.programId == 0 || !row.fromCache) {
                 continue;
             }
             std::string module;
             if (row.kind == "instance") {
+                // An instance a loaded body brought in keeps its template module's table.
                 module = row.templateModule;
             } else {
                 module = row.declaringModule;
@@ -302,6 +305,15 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             if (manifest.moduleTables.contains(module)) {
                 graphModules.emplace(static_cast<camel::runtime::GraphId>(row.programId), module);
             }
+        }
+    }
+    // The graph's creator states the module whose table its body reads its names in; the encoder
+    // hands that record to the program with the runtime graph id, whichever program the graph is
+    // encoded into, so this reader asks the program's record and not a builder's compile-time id.
+    // Loaded bodies have no creation record in this program and keep the manifest row's module.
+    for (const auto &[graphId, module] : program.graphTableModules()) {
+        if (program.graph(graphId) != nullptr && manifest.moduleTables.contains(module)) {
+            graphModules[graphId] = module;
         }
     }
     // A table answers a by-name call through its own entries and its import links. The links the
@@ -328,6 +340,37 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             builder.addImport(owner->second, target);
         }
     }
+    // A graph whose runtime body is made after the tables are built still names its direct callees
+    // in the draft the program will encode: its table must reach the modules those names live in.
+    for (const UnitManifest &unit : manifest.units) {
+        for (const UnitManifest::GraphRow &row : unit.graphs) {
+            if (!row.installed || row.programId == 0 || row.graph == nullptr) {
+                continue;
+            }
+            const auto owner =
+                graphModules.find(static_cast<camel::runtime::GraphId>(row.programId));
+            if (owner == graphModules.end()) {
+                continue;
+            }
+            const camel::graph::DraftGraphAdapter view(
+                row.graph->view(),
+                [&program](camel::runtime::GraphId id) -> const camel::graph::Graph * {
+                    return static_cast<const camel::graph::Graph *>(program.graph(id));
+                });
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                const camel::graph::CalleeRef callee = view.calleeOf(ref);
+                if (callee.kind != camel::graph::CalleeRef::Kind::Name) {
+                    continue;
+                }
+                const std::string target = moduleOfEntryKey(camel::core::symbolText(callee.name));
+                if (target.empty() || target == owner->second ||
+                    !manifest.moduleTables.contains(target)) {
+                    continue;
+                }
+                builder.addImport(owner->second, target);
+            }
+        }
+    }
 
     // The tables are objects of the graph space and the program does not carry the set until the
     // attach below; no collection may run between the build and the attach.
@@ -343,8 +386,111 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             graphTables.emplace(graphId, table);
         }
     }
+    // The root of the entry program belongs to the module the entry unit is written in: its table
+    // is recorded here, where the program is made, and not derived from the declarations it holds.
+    // A library's program of its own has no entry unit of the program kind: its root belongs to
+    // the module whose function its entry is.
+    if (camel::runtime::GCGraph *root = program.root(); root != nullptr) {
+        bool rootRecorded = false;
+        for (const auto &unit : manifest.units) {
+            if (!unit.entry) {
+                continue;
+            }
+            if (const camel::runtime::EnvTable *table = tables->table(unit.moduleKey)) {
+                graphTables.emplace(root->id(), table);
+                rootRecorded = true;
+            }
+            break;
+        }
+        if (!rootRecorded && buildsLibraryProgram()) {
+            if (const camel::runtime::EnvTable *table = tables->table(libraryProgramModuleKey())) {
+                graphTables.emplace(root->id(), table);
+            }
+        }
+    }
+    std::vector<std::string> missingTables;
+    for (const camel::runtime::GCGraph *graph : program.graphs()) {
+        if (graph != nullptr && !graphTables.contains(graph->id())) {
+            missingTables.push_back(
+                "graph '" + graph->name() + "' (#" +
+                std::to_string(camel::runtime::toValue(graph->id())) + ")");
+        }
+    }
+    if (!missingTables.empty()) {
+        std::string message =
+            "Internal error: " + std::to_string(missingTables.size()) + " graph(s) of program '" +
+            (program.root() != nullptr ? program.root()->name() : std::string("<none>")) +
+            "' have no table recorded: their creator did not state the module whose table their "
+            "body reads its names in:";
+        for (const std::string &one : missingTables) {
+            message += "\n  " + one;
+        }
+        GUARD(false, message);
+    }
     program.setEnvTables(tables);
     program.setGraphEnvTables(std::move(graphTables));
+    // Every by-name call in an instance body (and in every graph of the program, which is where a
+    // nested subgraph of such a body is read) has an item in the table its own graph reads its
+    // names in. The program's table-wide fallback does not hide a miss here: a call that resolves
+    // only through another table is still missing from the body's own table. All misses are
+    // reported together so one build names every gap.
+    std::vector<std::string> missingCalls;
+    for (const camel::runtime::GCGraph *graph : program.graphs()) {
+        if (graph == nullptr || !graph->hasNodePayload()) {
+            continue;
+        }
+        const camel::runtime::EnvTable *table = program.recordedTable(graph);
+        if (table == nullptr) {
+            continue;
+        }
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            const camel::core::SymId name = graph->calleeNameOf(it.ref());
+            if (name == camel::core::kEmptySym) {
+                continue;
+            }
+            const std::string_view key = camel::core::symbolText(name);
+            if (table->lookup(key) == nullptr) {
+                missingCalls.push_back(
+                    "graph '" + graph->name() + "' (#" +
+                    std::to_string(camel::runtime::toValue(graph->id())) + ") in table '" +
+                    table->moduleKey() + "' calls '" + std::string(key) + "'");
+            }
+        }
+    }
+    if (!missingCalls.empty()) {
+        std::string message =
+            "Internal error: " + std::to_string(missingCalls.size()) +
+            " by-name call(s) of program '" +
+            (program.root() != nullptr ? program.root()->name() : std::string("<none>")) +
+            "' have no item in their own table:";
+        for (const std::string &one : missingCalls) {
+            message += "\n  " + one;
+        }
+        GUARD(false, message);
+    }
+    // A rule instance is built from the rule's sides, and the table those sides resolve names in
+    // is the declaration module's table in the program that builds its unit. The rule records
+    // that table once this program takes its tables in, whatever builder made the entry and
+    // whether an instance exists yet; an instance then reads the table it was declared with
+    // instead of looking one up among the programs already published. Two programs that build the
+    // same module build the same table content under the same module key, so the first program
+    // that sees the entry records the one table the entry holds. A table set belongs to the
+    // program that attached it (`Program::setEnvTables`); program and rule table both live as long
+    // as the context, and a published instance pins its program and carries the set through
+    // `attachModuleTable`, so the pointer the entry holds stays alive with them.
+    if (context_ != nullptr) {
+        for (const auto &entry : genericRuleTable(*context_)) {
+            if (entry == nullptr || entry->homeTable != nullptr) {
+                continue;
+            }
+            const camel::runtime::EnvTable *home = tables->table(entry->moduleKey);
+            if (home == nullptr) {
+                continue;
+            }
+            entry->homeTable = home;
+            materializeDeferredRuleInstances(*context_, *entry);
+        }
+    }
     // The values made while the units were built name their module table; the tables exist only
     // now, so the values are bound to the table of the graph version they name before any reader
     // resolves through them.

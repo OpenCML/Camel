@@ -146,15 +146,9 @@ Ref stagePullback(
         // function it was made for resolves its names in reach the whole program taken in, so the
         // drafts can name the graphs the transpose calls.
         camel::core::mm::NoCollectionScope noCollection;
-        const camel::runtime::EnvTable *table = source->tableForGraph(linear);
+        const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*source, linear);
         if (table == nullptr) {
-            table = camel::runtime::tableReachedByGraph(*source, linear);
-        }
-        if (table == nullptr) {
-            table = transposed.program->tableForGraph(transposed.graph);
-        }
-        if (table == nullptr) {
-            table = camel::runtime::tableReachedByGraph(*transposed.program, transposed.graph);
+            table = camel::runtime::holderTableOf(*transposed.program, transposed.graph);
         }
         session.adoptProgram(*transposed.program, transposed.graph, table);
     }
@@ -249,15 +243,10 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
             // The linear half is a graph the pass made for this call: its graph and the table the
             // forward half's names resolve in reach the whole program taken in.
             camel::core::mm::NoCollectionScope noCollection;
-            const camel::runtime::EnvTable *table = built.program->tableForGraph(built.forward);
+            const camel::runtime::EnvTable *table =
+                camel::runtime::holderTableOf(*built.program, built.forward);
             if (table == nullptr) {
-                table = camel::runtime::tableReachedByGraph(*built.program, built.forward);
-            }
-            if (table == nullptr) {
-                table = linearGroup->program()->tableForGraph(linearGroup->encoded(linear));
-            }
-            if (table == nullptr) {
-                table = camel::runtime::tableReachedByGraph(
+                table = camel::runtime::holderTableOf(
                     *linearGroup->program(),
                     linearGroup->encoded(linear));
             }

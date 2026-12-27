@@ -35,16 +35,20 @@ class Type;
 class TypeTable;
 
 /// What a reader needs to resolve a named type (a struct or enum declaration, its module and its
-/// type arguments). A declaration is process-local; the description names it by its module and
-/// its qualified name, and the reader answers the instance the same declaration gives in its own
-/// program. No resolver, or a declaration the program does not have, is a refusal, not a new type.
+/// type arguments). A declaration is process-local; the description names it by its module's
+/// identity (`Context::moduleIdentity`, the producer `typeIdentityText` names a declaration's
+/// module by) and its qualified name, and the reader answers the instance the same declaration
+/// gives in its own program. Two units of one program may share a module name; their module
+/// identities differ, so the description still names one unit. No resolver, or a declaration the
+/// program does not have, is a refusal, not a new type.
 struct StableTypeContext {
-    /// `isEnum` tells the two declarations apart. `args` are already interned types of the
+    /// `isEnum` tells the two declarations apart. `moduleIdentity` is the identity
+    /// (`moduleIdentityText`), never the module's name. `args` are already interned types of the
     /// reader's type table. Return nullptr and set `detail` when the declaration or its arguments
     /// cannot be resolved.
     std::function<Type *(
-        bool isEnum, std::string_view module, std::string_view name, std::span<Type *const> args,
-        std::string &detail)>
+        bool isEnum, std::string_view moduleIdentity, std::string_view name,
+        std::span<Type *const> args, std::string &detail)>
         named;
 };
 

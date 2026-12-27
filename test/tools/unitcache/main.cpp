@@ -391,7 +391,6 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
 
     camel::compile::cache::UnitBody body;
-    body.unit          = "unitload_lib";
     body.segmentCount  = 1;
     body.typeTable     = typeWriter.entries();
     body.operatorTable = operatorUris;
@@ -454,12 +453,16 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     if (libModule == nullptr) {
         return;
     }
+    // A unit is keyed by its module's identity -- the file it resolves to -- and not by its name:
+    // the interface entries and the body name the unit by that key.
+    const std::string unitKey = context->moduleIdentity(*libModule);
+    body.unit                 = unitKey;
 
     const std::vector<camel::runtime::GraphId> bodyGraphIds = {twice->id(), quad->id()};
     camel::compile::cache::UnitInterface iface;
     std::string interfaceWhy;
     const bool interfaceBuilt = camel::compile::cache::unitInterfaceFromExports(
-        *libModule, context->programExports(), bodyGraphIds, iface, interfaceWhy);
+        *libModule, unitKey, context->programExports(), bodyGraphIds, iface, interfaceWhy);
     if (!interfaceBuilt) {
         std::cout << "     interface said: " << interfaceWhy << '\n';
     }
@@ -470,9 +473,9 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         return;
     }
     check(
-        iface.entries.size() == 1 && iface.entries[0].module == "unitload_lib" &&
+        iface.entries.size() == 1 && iface.entries[0].module == unitKey &&
             iface.entries[0].name == "u_quad" && iface.entries[0].localId == 1,
-        "the interface names the module, the qualified function and its body graph");
+        "the interface names the unit's module key, the qualified function and its body graph");
     const camel::compile::cache::UnitInterfaceEncoding interfaceEncoded =
         camel::compile::cache::encodeUnitInterface(iface);
     check(interfaceEncoded.encoded, "the interface encodes");
@@ -931,7 +934,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
             std::string("graph ") + names[i] +
                 ": the linked graph is owned by the target root");
     }
-    const camel::compile::cache::LoadedUnit *localRow = loadedUnits.find("unitload_lib");
+    const camel::compile::cache::LoadedUnit *localRow = loadedUnits.find(unitKey);
     check(
         localRow != nullptr && localRow->graphCount == selected.size() &&
             localRow->firstGraphId == firstLocal && localRow->graphs.size() == selected.size(),
@@ -985,7 +988,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
             if (graph.localId == 1 && !callee.name.empty()) {
                 callee.name.clear();
                 callee.external  = true;
-                callee.moduleKey = "unitload_lib";
+                callee.moduleKey = unitKey;
                 callee.localId   = 0;
                 switchedToExternal = true;
             }
@@ -1073,7 +1076,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     {
         camel::compile::cache::UnitInterface outside;
         outside.entries.push_back(
-            {"unitload_lib", "u_quad", iface.entries[0].signature, 2});
+            {unitKey, "u_quad", iface.entries[0].signature, 2});
         const auto outsideEncoded = camel::compile::cache::encodeUnitInterface(outside);
         check(outsideEncoded.encoded, "an interface naming a graph outside the body encodes");
         if (outsideEncoded.encoded) {
@@ -1173,6 +1176,7 @@ void checkExportSurface(const std::filesystem::path &root) {
     if (libModule == nullptr) {
         return;
     }
+    const std::string unitKey = context->moduleIdentity(*libModule);
 
     std::vector<camel::runtime::GCGraph *> pickGraphs;
     for (camel::runtime::GCGraph *graph : context->entryProgram()->graphs()) {
@@ -1190,7 +1194,7 @@ void checkExportSurface(const std::filesystem::path &root) {
     camel::compile::cache::UnitInterface iface;
     std::string why;
     const bool built = camel::compile::cache::unitInterfaceFromExports(
-        *libModule, context->programExports(), bodyGraphIds, iface, why);
+        *libModule, unitKey, context->programExports(), bodyGraphIds, iface, why);
     if (!built) {
         std::cout << "     interface said: " << why << '\n';
     }
@@ -1199,10 +1203,10 @@ void checkExportSurface(const std::filesystem::path &root) {
         return;
     }
     check(
-        iface.entries.size() == 2 && iface.entries[0].module == "unitiface_lib" &&
-            iface.entries[1].module == "unitiface_lib" &&
+        iface.entries.size() == 2 && iface.entries[0].module == unitKey &&
+            iface.entries[1].module == unitKey &&
             iface.entries[0].name == "Tools::pick" && iface.entries[1].name == "Tools::pick",
-        "one qualified function gives one entry per signature, each naming its module");
+        "one qualified function gives one entry per signature, each naming its module key");
     check(
         iface.entries.size() == 2 && !iface.entries[0].signature.empty() &&
             !iface.entries[1].signature.empty() &&

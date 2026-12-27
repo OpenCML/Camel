@@ -1,0 +1,9 @@
+import lib
+
+export func report() => int {
+    let p = lib::make_p()
+    println(p)
+    println(lib::read_p(p))
+    println(lib::make_e())
+    return 0
+}

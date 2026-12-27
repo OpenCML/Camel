@@ -52,6 +52,7 @@ struct EvalFailure;
 namespace camel::compile::gir {
 
 class OverloadCandidates;
+class DeferredFunctionValues;
 
 /// The source positions of a declaration's parameters, in the order their ports are made.
 std::vector<camel::source::origin_id_t> parameterPortOrigins(
@@ -187,6 +188,13 @@ class Builder {
     bool buildLibraryEntry(
         const camel::core::module::module_ptr_t &module, const std::string &entryFunction,
         FunctionType *expected = nullptr);
+    /// Whether this builder is the program of a library used through its own entry
+    /// (`buildLibraryEntry`). Its manifest is that library's, so the program made from it takes
+    /// the tables of that manifest when it is made.
+    bool buildsLibraryProgram() const { return !libraryEntryFunction_.empty(); }
+    /// The module whose table the root of a library program belongs to: the module whose
+    /// function is the library's entry.
+    const std::string &libraryProgramModuleKey() const { return libraryEntryModule_; }
 
     /// The instance a host's call of the generic function(s) exported under `entryName` asks for,
     /// given the types its arguments have: the type parameters are fixed from those types alone
@@ -371,16 +379,24 @@ class Builder {
     /// passes none); `encoded` receives the runtime graph of each root in `roots` order. False,
     /// with `why` (and the unit whose body was refused, when one is named), when a reached unit's
     /// body cannot be loaded; nothing is encoded then. A placeholder the encode reaches outside
-    /// the preloaded bodies is the compiler's own error.
+    /// the preloaded bodies is the compiler's own error. When `deferred` is given, the encode
+    /// leaves the static function values for the caller to make after the program's tables are
+    /// attached, with `materializeDeferredFunctionValues`.
     bool encodeOwnProgramRoots(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
-        std::string &why, std::string *failedUnit = nullptr);
+        std::string &why, std::string *failedUnit = nullptr,
+        std::unique_ptr<DeferredFunctionValues> *deferred = nullptr);
 
     /// True when `graph` is one of this builder's program's graphs: the root or a root subgraph
     /// of the module units it declared. The builder that declares a graph is the one whose cache
     /// hits are in, so it is the one that can load that graph's body.
     bool ownsGraph(const DraftGraphBuilder *graph) const;
+    /// Records on the graph the module whose table its body resolves its names in. The creator of a
+    /// compile graph states it once here, when the graph is made: the graph reads its names in the
+    /// table of the module being built, so a graph inside a lambda follows the enclosing body's
+    /// module and a generic instance reads its names in the template's module.
+    void noteGraphCreator(DraftGraphBuilder *graph);
     /// The builder of `context` that owns `graph`: one of the context's program-of-its-own
     /// builders (`programBuildSessions`) or the context's own graph build session, in that
     /// order. Null when no builder of the context declares the graph.
@@ -588,6 +604,26 @@ class Builder {
     /// cached interface has been checked): the fingerprint an importer keys on, and whether the
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
+    /// A unit's write-side refusals that are known before the entry program's encode gives its
+    /// graphs their body shape: the record's declaration kinds (`kRecordCarries`), a rule the
+    /// body makes but the module does not declare (`ruleCacheReason`), declared function graphs
+    /// only partly built, and a tag declaration the record cannot carry. Returns the refusal
+    /// text (after "Module '<name>' is not cached: "), empty when those pass. `tagRows` and
+    /// `ruleRows`, when not null, receive the rows a written record carries, and
+    /// `declarationOnly` says the record has no body. `writeUnitsToCache` and
+    /// `canonicalizeCacheableGraphs` ask this one question: a unit the writer refuses keeps the
+    /// shape the program runs with and is never given a body shape it never writes.
+    std::string cacheRecordRefusal(
+        const ModuleUnit &unit, bool &declarationOnly,
+        std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
+        std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows);
+    /// True when the writer would still write `unit` after the entry program's encode, as far
+    /// as the record, the unit's build state and the program's modules decide it beforehand:
+    /// the entry module, a unit already hit or written, an unfinished interface or effect fact,
+    /// a function value's closure shape and the record refusals all say the unit is not written.
+    /// Used by `canonicalizeCacheableGraphs` so that it canonicalizes only the graphs whose unit
+    /// the writer will offer.
+    bool unitIsCacheWritable(const ModuleUnit &unit);
     /// Builds the unit's top-level values from their declarations, leaving its function graphs
     /// alone: the values a hit needs (a cached function's captures, another unit's reads) are
     /// program nodes the declarations make, and the body carries no top-level segment.
@@ -1404,6 +1440,9 @@ class Builder {
     // The function the root graph calls, when the build is a library used as a program of its
     // own (buildLibraryEntry); empty for a program, whose entry is `main`.
     std::string libraryEntryFunction_;
+    // The identity of the module that declares `libraryEntryFunction_`: the module the root of
+    // that library program belongs to.
+    std::string libraryEntryModule_;
     // The type of the entry function when it is generic (a pass `(f: F) => F!`): the instance
     // that is a function of this type is the one the root graph calls (instantiateGenericAs).
     FunctionType *libraryEntryExpected_ = nullptr;
@@ -2415,6 +2454,8 @@ class Builder {
     // Helper instances a checked body calls are detached too and kept in
     // `declarationCheckInstances_` only, never in the template's ordinary instance memo.
     size_t declarationCheckDepth_                        = 0;
+    // The module whose table each graph this builder made reads its names in, recorded at the
+    // graph's creation. A loaded body's graphs are not here; the manifest row names their table.
     const GenericTemplate *declarationCheckRootTemplate_ = nullptr;
     compile_graph_ptr_t declarationCheckRootGraph_;
     bool declarationCheckRootFailed_ = false;
@@ -2481,6 +2522,10 @@ class Builder {
     // reference; it is checked before the operator overload set is looked at.
     std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_set<node_handle_t> referenceWriteTargets_;
+    // The calls the compiler makes on operator groups of more than one rule (a tag test's
+    // `__eq__`): no record is written for them, so a read of its record is skipped before the
+    // instance copy's record is asked. `recordMadeCallOperator` files each one here.
+    std::unordered_set<GCT::node_ptr_t> madeCallsWithoutRecord_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
     // The declaration identity of a compile-time callable `with` argument, by the argument's
     // lowered node: the text the call's hidden `$template:` binding and its instance key carry.

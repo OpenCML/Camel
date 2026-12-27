@@ -721,9 +721,7 @@ class VmapHost final : public WalkHost {
             callee,
             closureType,
             mm::autoSpace(),
-            entry->instances[at].program->tableForGraph(callee) != nullptr
-                ? entry->instances[at].program->tableForGraph(callee)
-                : tableReachedByGraph(*entry->instances[at].program, callee));
+            camel::runtime::holderTableOf(*entry->instances[at].program, callee));
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -819,9 +817,7 @@ class VmapHost final : public WalkHost {
             callee,
             closureType,
             mm::autoSpace(),
-            entry->instances[at].program->tableForGraph(callee) != nullptr
-                ? entry->instances[at].program->tableForGraph(callee)
-                : tableReachedByGraph(*entry->instances[at].program, callee));
+            camel::runtime::holderTableOf(*entry->instances[at].program, callee));
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
