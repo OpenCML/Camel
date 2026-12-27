@@ -6231,10 +6231,10 @@ c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 c7afd3d018aaf0bd ok test/cases/trans/compositions/grad_of_grad_quartic.cml
 22d9f8edb4490697 ok test/cases/trans/compositions/grad_vjp_g_linear.cml
 f933c7b6aa297d1d ok test/cases/trans/compositions/grad_vmap_f.cml
-ea37224a490652b0 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
+6875470ffbbc7a65 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
 51d4447323055b19 ok test/cases/trans/compositions/jvp_vjp_f.cml
 40418e5bb453573d ok test/cases/trans/compositions/nested_grad_min.cml
-40282de9c80cb1d2 ok test/cases/trans/compositions/nested_grad_through_a_binding.cml
+e46fc346a5c8e646 ok test/cases/trans/compositions/nested_grad_through_a_binding.cml
 b4ae013e36b77c0d ok test/cases/trans/compositions/pullback_of_a_sum_of_squares.cml
 0f50590c76f37dbd ok test/cases/trans/compositions/pullback_read_at_a_cotangent.cml
 5ade8562ba8803c9 ok test/cases/trans/compositions/vjp_single.cml
@@ -6366,7 +6366,7 @@ ea215a20290e20a0 ok test/cases/trans/macro/runtime_argument_stays_a_call.cml
 742877257af1d5b6 ok test/cases/trans/nested/nest_cube.cml
 416617529b443c72 ok test/cases/trans/nested/nest_lambda.cml
 b0e9fe71403eabc7 ok test/cases/trans/nested/nest_named.cml
-97b57b4148562b8c ok test/cases/trans/nested/nest_quartic.cml
+da3ed51f13973728 ok test/cases/trans/nested/nest_quartic.cml
 be1f74b94ec4cb82 ok test/cases/trans/nested/nest_quartic_forward.cml
 0e5dba57676c56d4 ok test/cases/trans/nested/nest_square.cml
 5c73c039e49d6855 ok test/cases/trans/nested/rule_constant_agrees.cml
