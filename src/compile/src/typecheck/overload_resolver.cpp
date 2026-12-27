@@ -349,6 +349,17 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
                     return;
                 }
                 if (sameCandidate(seen, candidate)) {
+                    // The same candidate reached by two paths: the copy that stays keeps the
+                    // parameter defaults and the `when` condition the other states, so a call
+                    // that omits some `with` arguments is planned and completed like any other
+                    // call, and a candidate whose declaration carries a condition is not taken
+                    // where the condition fails.
+                    if (seen.defaults == nullptr) {
+                        seen.defaults = candidate.defaults;
+                    }
+                    if (seen.when == nullptr) {
+                        seen.when = candidate.when;
+                    }
                     return;
                 }
             }
@@ -3021,6 +3032,16 @@ Resolution resolveStage(
         }
         if (fit.state == Fit::State::Undecided) {
             resolution.undecided.push_back(fits.size());
+            // The fit's bindings are the types the arguments it read fixed, even where a
+            // condition it waits on leaves the candidate undecided: a lambda argument that is
+            // still waiting for the call takes its parameters from the instantiated signature.
+            FunctionType *declared = signatureOf(candidate);
+            if (declared != nullptr && fit.generic) {
+                if (FunctionType *bound = substituteFunctionType(declared, fit.bindings)) {
+                    declared = bound;
+                }
+            }
+            resolution.undecidedSignatures.push_back(declared);
         }
         fits.push_back(std::move(fit));
     }

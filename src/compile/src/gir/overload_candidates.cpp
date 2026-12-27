@@ -887,12 +887,14 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                         for (Candidate &kept : unique) {
                             if (kept.form != Candidate::Form::OperatorRule &&
                                 kept.nativeUri == candidate.nativeUri) {
-                                // The written declaration states the parameter list and its
-                                // defaults; the rule is the candidate that answers the call.
-                                // Read the declaration's written signature and defaults onto the
-                                // rule so a call that leaves a defaulted parameter out
-                                // (`error(kind)`) is planned and completed here as the
-                                // declaration states it, not left to the graph builder.
+                                // The written declaration states the parameter list, its
+                                // defaults and its `when` condition; the rule is the candidate
+                                // that answers the call. Read the declaration's written
+                                // signature, defaults and condition onto the rule so a call that
+                                // leaves a defaulted parameter out (`error(kind)`) is planned and
+                                // completed here as the declaration states it, not left to the
+                                // graph builder, and a call whose arguments the condition refuses
+                                // is not taken where the declaration says the rule does not apply.
                                 if (candidate.signature == nullptr) {
                                     candidate.signature = kept.signature;
                                     candidate.genericTemplate =
@@ -903,6 +905,9 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                                 }
                                 if (candidate.defaults == nullptr) {
                                     candidate.defaults = kept.defaults;
+                                }
+                                if (candidate.when == nullptr) {
+                                    candidate.when = kept.when;
                                 }
                                 kept = candidate;
                             }
@@ -925,6 +930,9 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                                 }
                                 if (kept.defaults == nullptr) {
                                     kept.defaults = candidate.defaults;
+                                }
+                                if (kept.when == nullptr) {
+                                    kept.when = candidate.when;
                                 }
                             }
                         }

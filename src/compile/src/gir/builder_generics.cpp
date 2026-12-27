@@ -5093,7 +5093,6 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             funcType,
             instanceName,
             tags,
-            nullptr,
             &constas,
             genericValueParameters);
         // The instance carries the generic declaration's facts on its exit node, the way a named

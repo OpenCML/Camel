@@ -2513,7 +2513,8 @@ class Builder {
         // a redeclaration. A declaration without a body is an operator implemented in C++, whose
         // resolver takes the arguments itself, and is not one. A lambda is not one either: it is a
         // value, and the pack it writes is bound to the `with` list of the position it stands in
-        // (completeLambdaSignature), so the signature of a lambda never keeps an unknown arity.
+        // (the completion the type-checking stage records), so the signature of a lambda never
+        // keeps an unknown arity.
         if (node != nullptr && !node->nativeDeclaration() && !node->name().empty() &&
             type != nullptr && type->code() == camel::core::type::TypeCode::Function &&
             static_cast<FunctionType *>(type)->hasWithRest()) {
@@ -3256,7 +3257,7 @@ class Builder {
     /// reached from elsewhere reads only its own values.
     void buildFuncBody(
         const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
-        const std::string &name, const TagFacts &bodyTags, const FunctionType *written = nullptr,
+        const std::string &name, const TagFacts &bodyTags,
         const ConstasValues *bodyConstas                                 = nullptr,
         const std::vector<GenericValueParameter> *genericValueParameters = nullptr);
 
@@ -4412,13 +4413,6 @@ class Builder {
 
     void_ptr_t visitDeclNode(const GCT::node_ptr_t &gct);
     compile_graph_ptr_t visitFuncNode(const GCT::node_ptr_t &gct);
-    /// The signature of a lambda whose parameters leave their type out (design principles 5.9),
-    /// with those types taken from the function type the position of the lambda expects
-    /// (`expected`, the one channel of the expected type). A parameter that type does not
-    /// determine is reported, at the parameter, with a located diagnostic. Any other signature
-    /// is returned as it is.
-    FunctionType *
-    completeLambdaSignature(const GCT::node_ptr_t &gct, FunctionType *funcType, Type *expected);
     node_handle_t visitDataNode(const GCT::node_ptr_t &gct);
     Type *visitTypeNode(const GCT::node_ptr_t &gct);
     /**
