@@ -33,7 +33,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.decorator_nonfunc_return"
-desc = "Rejects decorators that return data instead of a callable compatible with the decorated function: the refusal is written at the decorator and says what it answered; the value the decorator answered is not a function, and no function is left to call."
+desc = "Rejects decorators that return data instead of a callable compatible with the decorated function: the refusal is written at the decorator and says what it answered."
 kind = "negative"
 case = "../../../cases/compile/semantic/decorator_nonfunc_return.cml"
 args = ["${case}"]
@@ -63,7 +63,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.field_type_forward_reference"
-desc = "A struct field that names a type declared later is an unknown type where it is written: the declaration declares nothing, and the body that builds the value reports the same place instead of running on a half-built field type."
+desc = "A struct field that names a type declared later is an unknown type where it is written: the declaration declares nothing, and the body that builds the value reports the same place."
 kind = "negative"
 case = "../../../cases/compile/semantic/field_type_forward_reference.cml"
 args = ["${case}"]
@@ -91,7 +91,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.throw_is_a_name"
-desc = "`throw` is not a keyword and not a statement: it is an ordinary name that nothing declares, so writing it is an unresolved reference at the name. (The shape it was written in used to hand an error value out; that is now a `return` of an error value in a function declared `T!`.)"
+desc = "`throw` is not a keyword and not a statement: it is an ordinary name that nothing declares, so writing it is an unresolved reference at the name; an error value is handed out with `return` from a function declared `T!`."
 kind = "negative"
 case = "../../../cases/compile/semantic/throw_is_a_name.cml"
 args = ["${case}"]
@@ -118,7 +118,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.yield_statement_is_a_name"
-desc = "`yield` is not a keyword and not a statement: it is an ordinary name that nothing declares, so an old generator's `yield` statement is read as an expression and reported at the name (design principles 3.9). A stream is made by a repetition instead."
+desc = "`yield` is not a keyword and not a statement: it is an ordinary name that nothing declares, so a `yield` statement is read as an expression and reported at the name; a stream is made by a repetition instead."
 kind = "negative"
 case = "../../../cases/compile/semantic/yield_statement_is_a_name.cml"
 args = ["${case}"]
@@ -146,7 +146,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.not_keywords_are_names"
-desc = "`is`, `of`, `keyof`, `catch` and `finally` are not part of the language and are not keywords any more (design principles 3.9): they are ordinary names a program may bind and call, as `raise` already was. Writing the construct they used to head is an ordinary syntax error, not a dedicated diagnostic. `try` is not among them: it opens a block whose value is fallible, so it is a keyword and a program that writes it as a name is refused (`syntax.try_is_not_a_name` in the parse plan)."
+desc = "`is`, `of`, `keyof`, `catch` and `finally` are ordinary names a program may bind and call, not keywords: writing a construct they name is an ordinary syntax error, not a dedicated diagnostic. `try` is not among them: it opens a fallible block, so it is a keyword and a program that writes it as a name is refused (`syntax.try_is_not_a_name` in the parse plan)."
 kind = "behavior"
 case = "../../../cases/compile/semantic/not_keywords_are_names.cml"
 args = ["${case}"]
@@ -157,7 +157,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.assign_to_temporary"
-desc = "An assignment whose target is a temporary (`point().x = 9`): a path must start at a variable, so the store would go nowhere. The message now says a path from a variable is a target, since a field or an element of one is."
+desc = "An assignment whose target is a temporary (`point().x = 9`): a path must start at a variable, so the store would go nowhere; the message says a path from a variable is a target, since a field or an element of one is."
 kind = "negative"
 case = "../../../cases/compile/semantic/assign_to_temporary.cml"
 args = ["--diag-format", "short", "${case}"]
