@@ -1773,12 +1773,6 @@
       "split": false
     },
     {
-      "old": "probe.editview.ast/editview.check_view_head",
-      "new": "compile.edit_view_ast/editview.check_view_head",
-      "plan": "test/plans/feat/compile/edit_view_ast.plan.toml",
-      "split": false
-    },
-    {
       "old": "probe.editview/editview.argument_control_mismatch",
       "new": "compile.edit_view_semantics/editview.argument_control_mismatch",
       "plan": "test/plans/feat/compile/edit_view_semantics.plan.toml",
