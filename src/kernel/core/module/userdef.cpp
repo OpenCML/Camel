@@ -126,6 +126,11 @@ bool UserDefinedModule::compile(CompileStage till) {
     } compiling(compiling_);
     if (stage_ == CompileStage::None) {
         CAMEL_LOG_INFO_S("Module", "Start compiling module '{}' from file '{}'.", name_, path_);
+        if (context_->mainModule().get() == this) {
+            // The entry program's build is under way from here: the modules it reaches while it
+            // compiles may be read from their records before their sources are read.
+            loader->beginEntryProgram(*this);
+        }
         // The built-in signatures are read with every program (the prelude's declaration file): by
         // the first module of the context that is compiled, whichever it is -- a session of the
         // Python binding has no entry module.

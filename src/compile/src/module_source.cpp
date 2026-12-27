@@ -274,6 +274,13 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         return attached;
     }
 
+    void beginEntryProgram(const camel::core::module::Module &module) override {
+        // The entry module is about to compile: the program's build is under way, and the modules
+        // the reading reaches are read with the program's own builder.
+        camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        builder.noteSourceRead(module);
+    }
+
     bool readSource(UserDefinedModule &module) override {
         UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
         if (frontEnd == nullptr) {
