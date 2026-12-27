@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-723"
-do = "TSan 构建把主检出 build/test-modules/*.cmo 写成带 TSan 符号，随后 release 跑出 4 条假红（impl_body_effect）：按构建种类分目录，或构建种类变了他就重编，二选一；别靠人记得重置。"
-done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假红）；自测/读数；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-867"
 do = "test/tools/parsecheck/check.py 重记快照（窄重记与整批重记）时，对新增和变动的行所指的文件跑一次 format 检查：changed、unstable、dropped、duplicated、unplaced 任一非 0 就拒绝写入，逐个点名文件。自测：会被格式器改掉语法树的小文件被拒、正常文件照写；820a3f09a3 两例在旧格式器安装上必须被拒；不改快慢层条目。"
 done = "重记时查 format 往返：任一非 0 拒写并逐个点名；自测（坏文件拒、好文件照写、旧格式器安装上 820a3f09a3 两例被拒）；快慢层条目未改；guards/AST/traces；规则 29/30；树净；交回。"
