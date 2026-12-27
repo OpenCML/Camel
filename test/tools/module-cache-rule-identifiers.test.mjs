@@ -2,25 +2,24 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A module that declares a generic rule is out of the cache for now (standby): a hit does not
- * register the rule heads, so the writer and the reader both refuse it with the reason "the rule
- * heads are not registered on a hit", and it is compiled from source on every run. Its record
- * carried each rule by the module that declares it, its name in that module, its operand count and
- * the operator head URIs its declaration resolved to -- never by the entry of the rule table of the
- * program that registered it -- and the hit registered the rules again from the same declarations
- * under the numbers this run gives them. The change that files the rule heads on the hit removes
- * the two refusals and restores those checks.
+ * A module that declares a generic rule is cached: its record writes each rule by the module that
+ * declares it, its name in that module, its operand count and the operator head URIs its
+ * declaration resolved to -- never by the entry of the rule table of the program that registered
+ * it. The declaration registers each rule, with its head, when the module is declared, so a hit
+ * holds the entry without building a body; the rule value names the rule by its module and the
+ * name that module declares, and resolves it in the rule table of the program it runs in.
  *
  * Two modules each declare a generic rule that rewrites `x + 0` differently, each exports its rule
  * list as a value (`Rule[]`) and a function holding the redex `x + 0`; the entry program applies
- * each unit's rule to that unit's function. The unit's top-level graph holds its rule by the
- * program's rule-table number, so the record has to name the rule and the hit has to register it
- * again to keep that graph pointing at the rule. One program imports the modules in the order A
- * then B, another in the order B then A. Both programs run with the cache off, then the first
- * writes and the second reads with one shared cache root (`--cache-root-only --cache-dir`), and
- * the first reads once more. Both runs compile the two units from source, refuse them for the rule
- * heads, and print the same bytes as the cache-off runs do in both import orders -- the rule each
- * unit's value refers to is renumbered, and the answer follows the rule.
+ * each unit's rule to that unit's function. The unit's top-level graph holds a rule value that
+ * names its rule by the module and the name the module declares, never by a number of the rule
+ * table, so the record names the rule and the hit holds the entry the declaration registered. One
+ * program imports the modules in the order A then B, another in the order B then A. Both programs
+ * run with the cache off, then the first writes and the second reads with one shared cache root
+ * (`--cache-root-only --cache-dir`), and the first reads once more. The cold run compiles both
+ * units from source and writes their records; each later run takes both bodies back as hits and
+ * prints the same bytes as the cache-off runs do in both import orders -- the rule each unit's
+ * value refers to is the one its module declares, and the answer follows the rule.
  *
  * Run with `node test/tools/module-cache-rule-identifiers.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -157,7 +156,6 @@ check(
 const cold = run(dir, cache, ['--time-phases'], 'main_ab.cml')
 const warm = run(dir, cache, ['--time-phases'], 'main_ba.cml')
 const again = run(dir, cache, ['--time-phases'], 'main_ab.cml')
-const RULE_HEADS_REFUSAL = 'the rule heads are not registered on a hit'
 
 for (const [label, run, expected, phase] of [
     ['A then B', cold, offAB.stdout, 'cold'],
@@ -168,7 +166,7 @@ for (const [label, run, expected, phase] of [
     const libb = rowsOf(run.stderr, 'libb')
     if (phase === 'cold') {
         check(
-            `two-rules (${label}): both rule-declaring units compile from source, are refused for the rule heads, and the answer matches the cache off`,
+            `two-rules (${label}): both rule-declaring units compile from source and write their records, and the answer matches the cache off`,
             run.status === 0 &&
                 run.stdout === expected &&
                 !/RuleInvalid|internal error/.test(run.stderr) &&
@@ -177,9 +175,7 @@ for (const [label, run, expected, phase] of [
                         namesOf(rows).includes('gir') &&
                         !namesOf(rows).includes('cache.hit') &&
                         rows.some(
-                            (row) =>
-                                row.name === 'cache.miss' &&
-                                row.detail.includes(RULE_HEADS_REFUSAL)
+                            (row) => row.name === 'cache.miss' && row.detail.includes('no cache file')
                         )
                 ),
             `exit ${run.status} stdout ${JSON.stringify(run.stdout)}, liba rows ${describe(
@@ -188,19 +184,12 @@ for (const [label, run, expected, phase] of [
         )
     } else {
         check(
-            `two-rules (${label}): both rule-declaring units are refused for the rule heads again and built from source, and the answer matches the cache off`,
+            `two-rules (${label}): both rule-declaring units are read back from their records with no body built, and the answer matches the cache off`,
             run.status === 0 &&
                 run.stdout === expected &&
                 !/RuleInvalid|internal error/.test(run.stderr) &&
                 [liba, libb].every(
-                    (rows) =>
-                        namesOf(rows).includes('gir') &&
-                        !namesOf(rows).includes('cache.hit') &&
-                        rows.some(
-                            (row) =>
-                                row.name === 'cache.miss' &&
-                                row.detail.includes(RULE_HEADS_REFUSAL)
-                        )
+                    (rows) => namesOf(rows).includes('cache.hit') && !namesOf(rows).includes('gir')
                 ),
             `exit ${run.status} stdout ${JSON.stringify(run.stdout)}, liba rows ${describe(
                 liba
@@ -249,15 +238,26 @@ function ruleRowsOfRecord(text) {
 const libaRules = ruleRowsOfRecord(recordTextOf(cache, 'liba'))
 const libbRules = ruleRowsOfRecord(recordTextOf(cache, 'libb'))
 check(
-    'two-rules record: no record is written for liba or libb while rule-declaring units are out of the cache',
-    recordTextOf(cache, 'liba') === null &&
-        recordTextOf(cache, 'libb') === null &&
-        libaRules.length === 0 &&
-        libbRules.length === 0 &&
-        !fs
-            .readdirSync(cache)
-            .some((one) => (one.startsWith('liba-') || one.startsWith('libb-')) && one.endsWith('.cmc')),
-    `cache files ${JSON.stringify(fs.readdirSync(cache))}`
+    'two-rules record: each record writes its own rule by the module that declares it and the name declared there, with its operand count and the operator URIs of its head',
+    libaRules.length === 1 &&
+        libbRules.length === 1 &&
+        libaRules[0].name === 'add_one' &&
+        libbRules[0].name === 'add_two' &&
+        libaRules[0].module.length > 0 &&
+        libbRules[0].module.length > 0 &&
+        libaRules[0].module !== libbRules[0].module &&
+        [libaRules[0], libbRules[0]].every(
+            (row) =>
+                row.head === '+' &&
+                row.operatorHead === '1' &&
+                row.arity === 2 &&
+                row.uriCount >= 1 &&
+                row.uris.length === row.uriCount &&
+                row.uris.every((uri) => uri.length > 0)
+        ),
+    `liba rules ${JSON.stringify(libaRules)}, libb rules ${JSON.stringify(libbRules)}, liba record ${JSON.stringify(
+        (recordTextOf(cache, 'liba') ?? '').split('\n').filter((line) => line.startsWith('rule '))
+    )}`
 )
 
 let failed = 0

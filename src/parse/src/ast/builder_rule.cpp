@@ -1008,12 +1008,13 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // A rule that is instantiated -- one whose head declares type parameters, or whose `with`
     // parameters the instance is specialised by -- has no function values to give: its functions
     // are templates (a generic function is instantiated where it is called, and a function of a
-    // `constas` parameter has no value either). The value carries the id the maker registers the
-    // templates under, and the values bound to the `with` parameters follow the id, so the rule
-    // value is a `Rule` of the values it was bound to (design principles 5.4, 5.5).
+    // `constas` parameter has no value either). The builder gives the maker the key of the module
+    // that declares the rule, between `consts` and the sides, and the values bound to the `with`
+    // parameters follow them, so the rule value is a `Rule` of the values it was bound to (design
+    // principles 5.4, 5.5).
     // A right side whose `static loop` takes its rounds from a rule parameter is a template as
     // well, even when the rule has no type or `with` parameters: its right side is a function of
-    // the matched value, so the rule value keeps the id of a rule that is instantiated and the
+    // the matched value, so the rule value is made by a maker that is given its module and the
     // side is made again for the binding its application gives.
     const bool boundRhs     = !rhsBoundNames.empty() && !actionRhs;
     const bool instantiated = !typeParams.empty() || withParams || boundRhs;

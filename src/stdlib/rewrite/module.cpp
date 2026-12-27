@@ -244,14 +244,37 @@ slot_t ruleWhenKernel(ArgsView &, ArgsView &norm, Context &) {
     return toSlot(object);
 }
 
-/// `__rule_generic('name', two_way, needs, consts, id[, <the with values>])`: the maker of a rule
-/// that is instantiated -- one whose head declares type parameters or `with` parameters. What it is
-/// given is the id the rule's templates were registered under (the front end registers them while
-/// it builds this call) and the value of each `with` parameter, in the order the declaration writes
-/// them: such a rule has no function values to hold, so it keeps the id and the values, and the
-/// engine makes its sides where it matches, one instance per type tuple and set of values.
-slot_t genericRuleKernel(ArgsView &, ArgsView &norm, Context &) {
-    const auto name = camel::core::internSymbol(norm.get<String *>(0)->view());
+/// `__rule_generic('name', two_way, needs, consts, module[, <the with values>])`: the maker of a
+/// rule that is instantiated -- one whose head declares type parameters or `with` parameters. The
+/// maker is given the key of the module that declares the rule (a fact of the declaration, the
+/// same in every program that loads it) and the value of each `with` parameter, in the order the
+/// declaration writes them: such a rule has no function values to hold, so it keeps the module key
+/// and the values, and the engine makes its sides where it matches, one instance per type tuple
+/// and set of values. The rule's entry is the one the program that runs the maker registered for
+/// (module key, name): the entry is registered from the declaration before any body exists, so
+/// the number the value keeps is this program's own and never a number written into a body.
+slot_t genericRuleKernel(ArgsView &, ArgsView &norm, Context &context) {
+    const std::string_view written = norm.get<String *>(0)->view();
+    const auto name                = camel::core::internSymbol(written);
+    uint64_t ruleId                = 0;
+    if (norm.type(4) != nullptr && norm.type(4)->code() == TypeCode::String) {
+        const std::string moduleKey(norm.get<String *>(4)->view());
+        ruleId = camel::compile::gir::declaredRuleId(context, moduleKey, written);
+        if (ruleId == 0) {
+            throw std::runtime_error(
+                std::format(
+                    "the rule '{}' of module '{}' is not registered in this program's rule table "
+                    "when "
+                    "its value is made",
+                    written,
+                    moduleKey));
+        }
+    } else {
+        // A maker call written by hand may pass a number of the rule table: the compiler writes
+        // the module key instead, and a body that carries such a number is refused by the writer
+        // (`builder_cache.cpp`, `ruleNumberInBody`), so nothing the cache replays takes this path.
+        ruleId = static_cast<uint64_t>(norm.get<rtdata::Int64>(4));
+    }
     std::vector<data::data_ptr_t> withValues;
     for (size_t i = 5; i < norm.size(); ++i) {
         withValues.push_back(dataOfRuleValue(norm, i));
@@ -265,7 +288,7 @@ slot_t genericRuleKernel(ArgsView &, ArgsView &norm, Context &) {
         nullptr,
         nullptr,
         mm::autoSpace(),
-        static_cast<uint64_t>(norm.get<rtdata::Int64>(4)),
+        ruleId,
         std::move(withValues));
     return toSlot(object);
 }
@@ -6767,8 +6790,12 @@ class RewriteModule final : public BuiltinModule {
         // `__rule_generic`: the maker of a rule that is instantiated -- one whose head declares
         // type parameters or `with` parameters. The front end writes it instead of `__rule` /
         // `__rule_when`: the sides are generic functions (or functions of a `constas` parameter),
-        // which have no value, so the maker is given the id of their templates after `consts`, and
-        // then the value of each `with` parameter, one argument per parameter.
+        // which have no value, so the maker is given the key of the module that declares the rule
+        // after `consts`, and then the value of each `with` parameter, one argument per parameter.
+        // The rule value resolves the pair (module key, name) in the table of the program it runs
+        // in (`genericRuleKernel`), so no number of that table is ever written into a body. A maker
+        // call written by hand may pass a number of the table there instead; the compiler does
+        // not, and a body that carries one is refused by the writer (`builder_cache.cpp`).
         exportEntity(
             "__rule_generic",
             OperatorGroup::create(
@@ -6776,17 +6803,18 @@ class RewriteModule final : public BuiltinModule {
                 {{"rewrite:rule_generic",
                   DynamicFuncTypeResolver::create(
                       {{0, {}}, {-1, {}}},
-                      "(name: string, two_way: bool, needs: int, consts: int, id: int, ...) => "
-                      "Rule",
+                      "(name: string, two_way: bool, needs: int, consts: int, module: string, ...) "
+                      "=> Rule",
                       [](const type_vec_t &, const type_vec_t &norm) -> std::optional<Type *> {
                           if (norm.size() < 5 || norm[0]->code() != TypeCode::String ||
                               norm[1]->code() != TypeCode::Bool ||
                               norm[2]->code() != TypeCode::Int64 ||
                               norm[3]->code() != TypeCode::Int64 ||
-                              norm[4]->code() != TypeCode::Int64)
+                              (norm[4]->code() != TypeCode::String &&
+                               norm[4]->code() != TypeCode::Int64))
                               return std::nullopt;
-                          // The values after the id are the `with` values: each is a compile-time
-                          // value of the kind an instance can be keyed by.
+                          // The values after the module key are the `with` values: each is a
+                          // compile-time value of the kind an instance can be keyed by.
                           for (size_t i = 5; i < norm.size(); ++i) {
                               switch (norm[i]->code()) {
                               case TypeCode::Int32:
