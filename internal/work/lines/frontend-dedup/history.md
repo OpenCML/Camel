@@ -367,3 +367,5 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-27T22:45+08:00 836 的 10 条查清：794 那批引入、当尖已修（无卡）；836 换底到 c4328e73a6e0 重测；837 派 lane-reds-448
 - lane-graph-fuse 证据闭环：树@63388562fa（不含 836、不含 794）pk74 图 `std:op/idx_take` 三条全 PASS（build run 125756_18420_91wg）；树@c10ea91a3b（不含 836）pk74 `tensor:idx_take` 三条全 FAIL（run 125304_26188_udy9）；该区间 src/compile 改动只有 794 那批 13 笔 → **10 条红由 794 引入，不是 836**；**当尖 c4328e73a6e0 已含修复**（b4bcbba5d9、7aa0522fba、69ba8d7e8e、902ab1fcfa，frontend-dedup 线的选择性记录修法）；晋级 365（8826c7d331）的 52 红/6 新红里没有这 10 条 → 尖上绿。**不给 794 开卡**（尖已修）。836 已换底到 c4328e73a6e0（无冲突，8 文件新笔 713a1aee26），-Changed（Release，对 364 表）在跑；读数到即交回。
 - **877 仍由 lane-loop-delivery**（842 留料已转：loop_frame.h#loopConditionFaulted、call 节点把 fault 记消费者帧、catch 处未清；c2ea9c0c 已有同一段）；**855 派 lane-rule-engine-b**（842 交回空出的名额；D-148① 新会话因 team member 上限 16 起不了，改由空出车道接）；**837（796 收尾小卡）派 lane-reds-448**（848 交回空出）。
+## 2026-12-27T23:20+08:00 880 与 855 划界：880 拥"记录体"补记处，855 不动
+- D-1227-154②：880（补记缺失的已检查体，不在 const_eval_call 加回退）与 855（814/794 两份副本合一：本轮 a/b/c；Diagnostic 计数、roundPath）同区 → **补记这处归 880**；855 只做 a/b/c，不补记、不动 const_eval_call 回退；两边开前互发所改文件/函数，同处先让 880 落。两枝各在自己的树；落地靠 seat 合批。
