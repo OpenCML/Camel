@@ -1,13 +1,7 @@
-# 50 failed in this layer; 4 taken in as known; 47 left in this table, 1 not read here and carried from the baseline
+# 44 failed in this layer; 4 taken in as known; 41 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
-consistency.entry	entry.error_json.fvm	assertion	verification exited 1
-consistency.entry	entry.error_json.jit	assertion	verification exited 1
-consistency.entry	entry.error_json.nvm	assertion	verification exited 1
-consistency.entry	entry.error_json.prl	assertion	verification exited 1
-defun	defun.effects.kept	exit	expected exit 0, got exit 1
 defun	defun.nested_signature.lowered	exit	expected exit 0, got exit 1
-defun	defun.widened_parameter.wrapped	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
