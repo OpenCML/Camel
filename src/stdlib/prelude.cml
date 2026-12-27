@@ -1519,11 +1519,12 @@ export func foreach::<R>(r: R) => void when is_same::<R, Range>() {
 /// @example (0 .. 5)->count<func (x: int) => bool { x % 2 == 0 }>    // 3
 with <pred: (item: int) => bool>
 export func count(r: Range) => int {
-    // A repetition hands the sequence of the states its rounds leave
-    // (`docs/design/release/reference/repetition.cn.md`): the count is its last entry, and a range
-    // that runs no round is the state the loop was written with.
-    let counted = loop n = 0 for x in r do if pred(x) then n + 1 else n
-    return counted->last_or<0>
+    // The count is the state the rounds leave: a range that runs no round is the state the loop
+    // was written with. The state the loop ends in is read where the loop is written, not taken
+    // from a sequence of the states.
+    var counted = 0
+    loop for x in r do { counted = (if pred(x) then counted + 1 else counted) }
+    return counted
 }
 
 /// The first integer of r for which pred is true, or null when none is. The calls of pred have
@@ -1551,7 +1552,13 @@ type FoldItem<T> = match type T {
 /// @example (0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 3
 with <f: (acc: U, item: FoldItem<T>) => U, initial: U>
 export func fold::<U, T>(xs: T) => U when is_array::<T>() || is_same::<T, Range>() {
-    return (loop acc = initial for x in xs do f(acc, x))->last_or<initial>
+    // The fold's value is the state the rounds leave, read where the loop is written: the states
+    // are threaded by the loop and no sequence of them is made. The state's type is the declared
+    // one, not the one widened from the initial value: the initial value may hold a less exact
+    // shape than the fold's declared result.
+    var acc: U = initial
+    loop for x in xs do { acc = f(acc, x) }
+    return acc
 }
 
 /// The elements a stream hands out, combined from left to right from the initial value. The
@@ -1561,7 +1568,13 @@ export func fold::<U, T>(xs: T) => U when is_array::<T>() || is_same::<T, Range>
 /// @example stream([] as int[])->fold<func (acc: int, x: int) => int { acc + x }, 7>    // 7
 with <f: (acc: U, item: T) => U, initial: U>
 export func fold::<U, T>(s: T..) => U {
-    return (loop acc = initial for x in s do f(acc, x))->last_or<initial>
+    // Each element is pulled once as the round that reads it runs; the state the loop ends in is
+    // the fold's value and no sequence of the states is made. The state's type is the declared
+    // one, not the one widened from the initial value: the initial value may hold a less exact
+    // shape than the fold's declared result.
+    var acc: U = initial
+    loop for x in s do { acc = f(acc, x) }
+    return acc
 }
 
 /// The states an array passes through from left to right: position k is the state after the first
@@ -1596,12 +1609,16 @@ export func scan::<T, A>(s: T..) => A.. {
 /// @example [1, 2, 3, 4, 5]->pairwise_fold<func (a: int, b: int) => int { a * 10 + b }>    // 1545
 with <op: (a: T, b: T) => T>
 export func pairwise_fold::<T>(xs: T[]) => T when is_array::<T[]>() {
-    // A while-only loop hands out a stream of the layers it passes through; the last state is the top layer.
-    let states = loop layer = xs while len(layer) > 1 do {
+    // The loop carries the layer it was given through its rounds; the state it ends in is the top
+    // layer, and an array that makes no round ends in `xs` itself. The state's type is the declared
+    // one, not the one widened from the array it starts at.
+    var top: T[] = xs
+    loop layer = xs while len(layer) > 1 do {
         let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
-        if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
+        let next = if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
+        top = next
+        next
     }
-    let top = states->last_or<xs>
     return if len(top) == 0 then fail('InvalidArgument', 'pairwise_fold of an empty array') else top[0]
 }
 
@@ -1614,17 +1631,24 @@ export func pairwise_fold::<T>(xs: T[]) => T when is_array::<T[]>() {
 with <op: (a: T, b: T) => T>
 export func pairwise_scan::<T>(xs: T[]) => T[] when is_array::<T[]>() {
     return if len(xs) <= 1 then xs else {
-        let states = loop acc = [xs] as T[][] while len(acc->last) > 1 do {
+        // The loop carries the layers it has built through its rounds; the state it ends in is the
+        // list of layers, read where the loop is written.
+        var layers = [xs] as T[][]
+        loop acc = [xs] as T[][] while len(acc->last) > 1 do {
             let layer = acc->last
             let pairs = each for i in 0 .. len(layer) / 2 do op(layer[2 * i], layer[2 * i + 1])
             let next = if len(layer) % 2 == 1 then pairs->append<last(layer)> else pairs
-            acc->append<next>
+            let grown = acc->append<next>
+            layers = grown
+            grown
         }
-        let layers = states->last
-        (loop above = layers->last for j in range(len(layers) - 2, -1, -1) do {
+        // The last layer is where the walk down starts; each round replaces it with the layer above.
+        var above = layers->last
+        loop for j in range(len(layers) - 2, -1, -1) do {
             let below = layers[j]
-            each for p in 0 .. len(below) do if p == 0 then below[0] else if p % 2 == 1 then above[p / 2] else if p == len(below) - 1 then above[p / 2] else op(above[p / 2 - 1], below[p])
-        })->last
+            above = (each for p in 0 .. len(below) do if p == 0 then below[0] else if p % 2 == 1 then above[p / 2] else if p == len(below) - 1 then above[p / 2] else op(above[p / 2 - 1], below[p]))
+        }
+        above
     }
 }
 
@@ -1681,7 +1705,18 @@ export func last_or::<T>(xs: T[]) => T {
 /// @fails fault `IndexOutOfRange` when the stream hands out no element
 /// @example stream([1, 2, 3])->last    // 3
 export func last::<T>(s: T..) => T {
-    return (collect(s))->last
+    // The stream is pulled once, one element a round: the state is a one-element array holding the
+    // element the last round read, so each round replaces the element the round before it held and
+    // no element is kept past the next one. The reader answers the last place of that state; a
+    // stream with no element leaves the empty array the loop started from, and reading its last
+    // place is the same fault `last` of an empty array is. The state is an array rather than the
+    // element itself with a nullness mark: a nullable value carries no gradient, so a reader whose
+    // state held one could not be differentiated by the reverse pass. The state's type is the
+    // declared one, not the one widened from the empty array: a stream's element may hold an exact
+    // shape (`f32[?, 4]`) that `last` returns as the T of its declaration.
+    var kept: T[] = no_elements::<T>()
+    loop for x in s do { kept = [x] }
+    return kept->last
 }
 
 /// The last element a stream hands out, or `dflt` when it hands out none: the state a sequence of a
@@ -1692,7 +1727,14 @@ export func last::<T>(s: T..) => T {
 /// @example stream([] as int[])->last_or<0>    // 0
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
-    return (collect(s))->last_or<dflt>
+    // The stream is pulled once, one element a round: the state starts at `dflt` and each round
+    // leaves the element it read, so the state the loop ends in is the last element, or `dflt` when
+    // the stream handed out none. No sequence of the elements is made. The state's type is the
+    // declared one, not the one inferred from the default: a default written at the call site may
+    // hold a less exact shape than the element the stream hands out.
+    var acc: T = dflt
+    loop for x in s do { acc = x }
+    return acc
 }
 
 /// The first element of an array, or `null` when the array has none. An array is a whole value:

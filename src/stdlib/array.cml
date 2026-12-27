@@ -72,7 +72,12 @@ export func enumerate::<T>(xs: T[]) => (int, T)[] {
 /// @example [[1, 2], [3]]->flatten    // [1, 2, 3]
 export func flatten::<T>(xss: T[][]) => T[] {
     let none: T[] = []
-    return (loop flat = none for xs in xss do concat(flat, xs))->last_or<none>
+    // The array the rounds join is the state the loop carries; the state it ends in is the joined
+    // array, read where the loop is written and taken from no sequence of the states. The state's
+    // type is the declared one, not the one widened from the initial array.
+    var flat: T[] = none
+    loop for xs in xss do { flat = concat(flat, xs) }
+    return flat
 }
 
 /// The elements of an array of any rank, in row-major order, as an array of one dimension.
@@ -88,7 +93,11 @@ export func flatten::<T>(xs: T[...]) => T[] when !is_array::<T>() {
 /// @example [3, 1, 3, 2, 1]->unique    // [3, 1, 2]
 export func unique::<T>(xs: T[]) => T[] {
     let none: T[] = []
-    return (loop kept = none for x in xs do if kept->contains<x> then kept else kept->append<x>)->last_or<none>
+    // The kept elements are the state the loop carries; the state it ends in is the answer. The
+    // state's type is the declared one, not the one widened from the initial array.
+    var kept: T[] = none
+    loop for x in xs do { kept = (if kept->contains<x> then kept else kept->append<x>) }
+    return kept
 }
 
 // ---- searching ----
@@ -146,7 +155,10 @@ export func all::<T>(xs: T[]) => bool {
 /// @example [3, 9, 2]->count<func (x) { x > 2 }>    // 2
 with <pred: (x: T) => bool>
 export func count::<T>(xs: T[]) => int {
-    return (loop n = 0 for x in xs do if pred(x) then n + 1 else n)->last_or<0>
+    // The count is the state the loop carries; the state it ends in is the answer.
+    var n = 0
+    loop for x in xs do { n = (if pred(x) then n + 1 else n) }
+    return n
 }
 
 // ---- reducing ----
@@ -218,7 +230,13 @@ export func max::<T>(xs: T[...]) => T when is_ordered::<T>() {
 /// @example [3, 9, 2, 9]->argmax    // 1
 export func argmax::<T>(xs: T[...]) => int when is_ordered::<T>() {
     let es = some_elements(xs)
-    return if len(es) <= 1 then 0 else (loop best = 0 for i in 1 .. len(es) do if precedes(es[best], es[i]) then i else best)->last
+    return if len(es) <= 1 then 0 else {
+        // The position of the best element so far is the state the loop carries; the state it
+        // ends in is the answer.
+        var best = 0
+        loop for i in 1 .. len(es) do { best = (if precedes(es[best], es[i]) then i else best) }
+        best
+    }
 }
 
 /// The row-major position of the smallest element: the first NaN if there is one, -0 below +0,
@@ -231,8 +249,13 @@ export func argmin::<T>(xs: T[...]) => int when is_ordered::<T>() {
         x != x
     }>
     // The positions past the first make the rounds: an array of one element asks none, and its only
-    // position is the answer, as the largest element's is.
-    return if nan_at != null then nan_at else if len(es) <= 1 then 0 else (loop best = 0 for i in 1 .. len(es) do if precedes(es[i], es[best]) then i else best)->last
+    // position is the answer, as the largest element's is. The position of the best element so far
+    // is the state the loop carries; the state it ends in is the answer.
+    return if nan_at != null then nan_at else if len(es) <= 1 then 0 else {
+        var best = 0
+        loop for i in 1 .. len(es) do { best = (if precedes(es[i], es[best]) then i else best) }
+        best
+    }
 }
 
 // a is strictly before b in the order of `argsort`.
@@ -362,11 +385,19 @@ export func sort::<T>(xs: T[]) => T[] when is_ordered::<T>() {
 // tells them apart decides, and a row that is a prefix of the other comes first.
 func precedes_row::<E>(a: E[], b: E[]) => bool when is_ordered::<E>() {
     let n = math::min(len(a), len(b))
-    let i = if n == 0 then -1 else (loop first: int = -1 for k in 0 .. n do
-        if first != -1 then first
-        else if precedes(a[k], b[k]) then k
-        else if precedes(b[k], a[k]) then k
-        else -1)->last
+    // The position the rows differ at is the state the loop carries: it starts at -1 and a round
+    // leaves the position it decided at, or -1 while none has. The state it ends in is the answer.
+    let i = if n == 0 then -1 else {
+        var first = -1
+        loop for k in 0 .. n do {
+            first =
+                (if first != -1 then first
+                 else if precedes(a[k], b[k]) then k
+                 else if precedes(b[k], a[k]) then k
+                 else -1)
+        }
+        first
+    }
     return if i == -1 then len(a) < len(b) else precedes(a[i], b[i])
 }
 
@@ -381,13 +412,19 @@ export func sort::<E>(xs: E[][]) => E[][] when is_ordered::<E>() {
     // row that does not come after it, so equal rows keep the order they had. `precedes` is the
     // one scalar order the sorts use (argsort's), so -0, NaN and strings order as they do there.
     if len(xs) == 0 then [] else {
-        let order = (loop order: int[] = [] for i in 0 .. len(xs) do {
+        // The order built so far is the state the loop carries; the state it ends in is the order.
+        var order: int[] = []
+        loop for i in 0 .. len(xs) do {
             let row = xs[i]
-            let pos = (loop p = 0 for k in 0 .. len(order) do
-                if !precedes_row(row, xs[order[k]]) then p + 1 else p)->last_or<0>
+            // The position the row is inserted at is the state the inner loop carries.
+            var pos = 0
+            loop for k in 0 .. len(order) do {
+                pos =
+                    (if !precedes_row(row, xs[order[k]]) then pos + 1 else pos)
+            }
             let position: int[] = [i]
-            concat(concat(order[0..pos], position), order[pos..len(order)])
-        })->last
+            order = concat(concat(order[0..pos], position), order[pos..len(order)])
+        }
         each for k in order do xs[k]
     }
 }
