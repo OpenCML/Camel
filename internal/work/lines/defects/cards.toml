@@ -29,11 +29,6 @@ do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:
 done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
 [[card]]
-id = "C-1216-880"
-do = "晋级 365（8826c7d331）6 新红查因修：any_typing.placeholders、when.plain_nested、defun.struct_field_entry*.refused、modules.checkpoints.*（名单见 release history）；疑 858/809 交互/860/109/844；bisect 定因、转绿或写明理由。"
-done = "6 条转绿或写明非缺陷依据（逐条）；-Changed 对 364 表 NEW 0；规则 29/30；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-884"
 do = "counted for（带/不带 while）在流位置被整段收集（eager）：期望类型为流时未按 repetition §5 交出流；第 2 轮自身故障使整序列成故障（探针 for_while/for_loop，四后端）。"
 done = "期望流时交出流式；for 带/不带 while 与 while 同行为（四后端读数一致）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
