@@ -353,7 +353,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "err_nonliteral_rank"
-desc = "A one-dimensional constant that is not written as a literal at the position is refused there: `one` is an `f32[4]` of four elements, and 2 * 2 being its element count does not make it the `f32[2, 2]` the annotation states (design principles 5.1, 5.4). Only a source whose own nesting already gives the shape -- a nested literal, a constant a folded `reshape` names -- is read as the shape the position states, so nothing is reshaped to fit."
+desc = "A non-literal one-dimensional constant is refused where the annotation states another shape: `one` is an `f32[4]`, and its element count does not make it the `f32[2, 2]` declared; only a source whose nesting gives the shape (a nested literal, a folded `reshape` constant) is read as the declared shape."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_nonliteral_rank.cml"
 args = ["${case}", "std::nvm"]
@@ -368,7 +368,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "named_dimension_makes_no_instance"
-desc = "A named dimension is not part of what an instance is keyed by (design principles 5.4): a function whose parameter is written `f32[n]` is not a generic function, and the graph of a program that calls it -- at a depth only the run knows -- holds the declaration itself and no instance of it, declared `(xs: f32[n], k: int) => f32 pure`: the declaration wrote no resource clause, so its type carries the set its body was measured to reach, which is the empty one. The name is written once in the signature, so the compiler warns and the program still runs."
+desc = "A named dimension is not part of an instance's key: a function whose parameter is `f32[n]` is not generic, and the graph holds its declaration `(xs: f32[n], k: int) => f32 pure` and no instance of it. The declaration carries the empty resource set its body reaches, the name is written once in the signature, and the compiler warns with DimensionNameUsedOnce."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/grow_named_dimension.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -392,7 +392,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_shape"
-desc = "The shape a declaration writes is the type of the value it binds (design principles 5.1, 5.4): `let x: f32[3] = [1.0, 2.0, 3.0]` is one `f32[3]`, so the call to a parameter that states that shape needs no conversion, and the literal keeps its three elements. An annotation that states less than the value does -- `f32[...]` is any number of dimensions, not one -- is the type of the name, and the value underneath keeps the shape it has: `len` of the two-by-two array is 2, not the 4 the array of its rows would answer."
+desc = "The shape a declaration writes is the type of the value it binds: `let x: f32[3] = [1.0, 2.0, 3.0]` is one `f32[3]`, so a call to a parameter that states that shape needs no conversion, and the literal keeps its three elements; `f32[...]` binds the name and the value keeps its shape, so `len` of a two-by-two array is 2, not 4."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/let_shape.cml"
 args = ["${case}"]
@@ -511,7 +511,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_literal_element"
-desc = "A literal in a position declared `T[...]` is the element (design principles 5.4): the position includes rank zero, which is the element itself, so `let x: f32[...] = 1.0` is the f32, `let t: (int, f32)[...] = (7, 2.5)` is the tuple, and an array literal keeps the rank it has: `[1.0, 2.0]` enters as the rank-1 array it is. The arithmetic on the name runs in the element type, so no array was made for it."
+desc = "A literal in a position declared `T[...]` is the element: rank zero is included, so `let x: f32[...] = 1.0` is the f32 and `let t: (int, f32)[...] = (7, 2.5)` the tuple, while `[1.0, 2.0]` enters as a rank-1 array; arithmetic on the name runs in the element type."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_literal_element.cml"
 args = ["${case}", "std::nvm"]
@@ -601,7 +601,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "rank_zero_field_literal"
-desc = "A struct field declared `f32[...]` filled from a literal is the rank-zero value of the element (design principles 5.4), made at the data level because there is nothing to compute: the literal was refused with LiteralNotRepresentable while data had no rank-zero value, and the field now reads back as `1.5` and `2.5`. / The same literal field on the bytecode VM: the value the data layer makes is the same one the element is, so `1.5` and `2.5` print as they do on the node VM."
+desc = "A struct field declared `f32[...]` filled from a literal is the rank-zero value of the element, made at the data level: the field reads back as `1.5` and `2.5`, and the bytecode VM reads the same."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_field_literal.cml"
 args = ["${case}", "${backend}"]
@@ -612,7 +612,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "rank_zero_slot_let"
-desc = "The `let` slot (design principles 5.4): a declaration gives its value the type it stands in, and a literal and a computed value declare to the same slot -- both print their element, and nothing of the rank-zero array the slot holds is visible. / The `let` slot (design principles 5.4): a declaration gives its value the type it stands in, and a literal and a computed value declare to the same slot -- both print their element, and nothing of the rank-zero array the slot holds is visible. Same programs on the bytecode VM."
+desc = "The `let` slot: a declaration gives its value the type it stands in, and a literal and a computed value declare to the same slot -- both print their element, and nothing of the rank-zero array it holds is visible; the same on the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_let.cml"
 args = ["${case}", "${backend}"]
@@ -637,7 +637,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_parameter"
-desc = "The parameter slot (design principles 5.4), and the call-argument row with it: the argument enters the parameter where the call is made, so the two are one edge and a separate argument case would test the same bytes. A literal argument and a computed one both read as the value handed in. / The parameter slot (design principles 5.4), and the call-argument row with it: the argument enters the parameter where the call is made, so the two are one edge and a separate argument case would test the same bytes. A literal argument and a computed one both read as the value handed in. Same programs on the bytecode VM."
+desc = "The parameter slot, and the call-argument row with it: the argument enters the parameter where the call is made, so the two are one edge; a literal argument and a computed one both read as the value handed in, on the node VM and the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_parameter.cml"
 args = ["${case}", "${backend}"]
@@ -662,7 +662,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_field"
-desc = "The field slot (design principles 5.4): a struct field declared `f32[...]` filled from a literal (the data layer) and from a computed value (the conversion at the FILL) reads back as the element both ways, so the two roads are one rule. / The field slot (design principles 5.4): a struct field declared `f32[...]` filled from a literal (the data layer) and from a computed value (the conversion at the FILL) reads back as the element both ways, so the two roads are one rule. Same programs on the bytecode VM."
+desc = "The field slot: a struct field declared `f32[...]` filled from a literal (the data layer) and from a computed value (the conversion at the FILL) reads back as the element both ways; the same on the node VM and the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_field.cml"
 args = ["${case}", "${backend}"]
@@ -687,7 +687,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_var"
-desc = "The `var` slot (design principles 5.4): the declaration write and a later write are both positions, and the slot does not remember how a value was written -- a literal write and a computed one read back as the element. / The `var` slot (design principles 5.4): the declaration write and a later write are both positions, and the slot does not remember how a value was written -- a literal write and a computed one read back as the element. Same programs on the bytecode VM."
+desc = "The `var` slot: the declaration write and a later write are both positions, and the slot does not remember how a value was written -- a literal write and a computed one read back as the element, on the node VM and the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_var.cml"
 args = ["${case}", "${backend}"]
@@ -712,7 +712,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_array_element"
-desc = "An array whose element type is an open rank (design principles 5.4): the array element is a slot too, so `[1.0, 2.5]` and `[one, two]` are two rank-zero elements each -- the data side for literal elements, the FILL side for computed ones -- and both read as their elements. / An array whose element type is an open rank (design principles 5.4): the array element is a slot too, so `[1.0, 2.5]` and `[one, two]` are two rank-zero elements each -- the data side for literal elements, the FILL side for computed ones -- and both read as their elements. Same programs on the bytecode VM."
+desc = "An array whose element type is an open rank: the array element is a slot too, so `[1.0, 2.5]` and `[one, two]` are rank-zero elements each -- the data side for literal elements, the FILL side for computed ones -- and both read as their elements, on the node VM and the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_array_element.cml"
 args = ["${case}", "${backend}"]
@@ -762,7 +762,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_tuple_element"
-desc = "The tuple element slot (design principles 5.4): a tuple element is a position with a type like a field, converted per element, so a tuple of open-rank elements reads back as its elements for both writings. / The tuple element slot (design principles 5.4): a tuple element is a position with a type like a field, converted per element, so a tuple of open-rank elements reads back as its elements for both writings. Same programs on the bytecode VM."
+desc = "The tuple element slot: a tuple element is a position with a type like a field, converted per element, so a tuple of open-rank elements reads back as its elements for both writings, on the node VM and the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_tuple_element.cml"
 args = ["${case}", "${backend}"]
@@ -787,7 +787,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_nested_field"
-desc = "A field of `f32[...]` one level down (design principles 5.2 and 5.4): the nested literal is the named type its field states and the field inside it is the rank-zero value of the element, taken one after the other -- where a conversion that only looks one level deep stops. / A field of `f32[...]` one level down (design principles 5.2 and 5.4): the nested literal is the named type its field states and the field inside it is the rank-zero value of the element, taken one after the other -- where a conversion that only looks one level deep stops. Same programs on the bytecode VM."
+desc = "A field of `f32[...]` one level down: the nested literal is the named type its field states and the field inside it is the rank-zero value of the element, taken one after the other, where a conversion that only looks one level deep stops; the same on the bytecode VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_nested_field.cml"
 args = ["${case}", "${backend}"]
@@ -810,13 +810,10 @@ expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The open rank's position reads the element the value holds: position 3 of a `float[2, 2]` is its
-# fourth element and the bound is the four elements, not the first dimension's two. Before this, the
-# read took the element (`Array::getSlot`) while the check counted a dimension, so `at(xs, 3)` was
-# refused as out of range for a length-2 first dimension.
+# The open rank's position is flat: position 3 of a `float[2, 2]` is its fourth element, and the bound is the four elements.
 [[tests]]
 name = "open_rank_reads_its_elements"
-desc = "A position on an open-rank value is flat (design principles 5.4): `at(x: float[...], i: int)` on a `float[2, 2]` answers 1.0, 4.0, 2.0 and 3.0 for 0, 3, 1 and 2 -- the elements in row order, not rows -- and 4 is the fault `Index 4 is out of range for the elements of length 4`, which names what was counted. The same check refused the pullback of an array literal's third computed element (test/cases/modules/autodiff/literal_pullback.cml). / The same readings on the bytecode VM: the bound is the kernel's, so every scheduler counts the same elements and answers the same four numbers and the same fault."
+desc = "A position on an open-rank value is flat: `at(x: float[...], i: int)` on a `float[2, 2]` answers 1.0, 4.0, 2.0 and 3.0 for 0, 3, 1 and 2, the elements in row order, and 4 is the fault `Index 4 is out of range for the elements of length 4`; the bytecode VM reads the same."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_reads_its_elements.cml"
 args = ["${case}", "${backend}"]
@@ -825,15 +822,10 @@ expect_exit = 0
 expect_stdout_exact = "1.0\n4.0\n2.0\n3.0\nerror IndexOutOfRange: Index 4 is out of range for the elements of length 4.\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-# The index family on a value of two dimensions: the bound and the read agree at every step, and the
-# fault names the thing whose length it counted -- the row a `xs[i, j]` takes with its first word
-# ("an array of length 2", the row's own length), the first dimension of a deeper value ("the first
-# dimension of the input array"), and the dimension an axis word names ("dimension 1 of the input
-# array"). These readings are the sweep's control group: the counts differ (2 rows, 4 elements) and
-# a position is compared with the one it addresses.
+# The index family on a value of two dimensions: the bound and the read agree, and each fault names the thing whose length it counted (the row, the first dimension, or the named dimension).
 [[tests]]
 name = "index_on_a_rank_two_value"
-desc = "`xs[i, j]`, `xs[i][j]` and a rank-1 subscript on a `float[2, 2]`: `xs[1, 0]` answers 3.0 and `xs[1][1]` 4.0; the row read of `xs[i0, 0]` (i0 = 2) is `Index 2 is out of range for an array of length 2` -- the row it takes has two elements -- `xs[0, i1]` (i1 = 5) is `dimension 1 of the input array of length 2`, `xs[i0][0]` is `the first dimension of the input array of length 2`, and a rank-1 subscript is `an array of length 3`. The four counts are different numbers and each read is compared with the one it addresses."
+desc = "`xs[i, j]`, `xs[i][j]` and a rank-1 subscript on a `float[2, 2]`: `xs[1, 0]` answers 3.0 and `xs[1][1]` 4.0; out-of-range faults name an array of length 2 (the row), dimension 1 of the input array, the first dimension of the input array and an array of length 3, and each read addresses the position it names."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/index_on_a_rank_two_value.cml"
 args = ["${case}", "${backend}"]
@@ -844,10 +836,7 @@ expect_stdout_exact = "3.0\nerror IndexOutOfRange: Index 2 is out of range for a
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# What a `var` holds on a write. The declared type is the bound a later value must fit, so a shape it
-# states is kept on the name (design/release/arrays): the append of a declared-length array is
-# `f32[]`, whose length the name does not state. A name declared `f32[]` states no length and takes
-# it; the write's refusal is the same check a `let` with a declared shape answers with.
+# What a `var` holds on a write: a declared shape is kept on the name, and a name declared `f32[]` takes any length.
 
 [[tests]]
 name = "var_rebind_append"
