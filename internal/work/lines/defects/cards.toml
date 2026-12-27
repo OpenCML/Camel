@@ -29,19 +29,9 @@ do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:
 done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
 [[card]]
-id = "C-1216-884"
-do = "counted for（带/不带 while）在流位置被整段收集（eager）：期望类型为流时未按 repetition §5 交出流；第 2 轮自身故障使整序列成故障（探针 for_while/for_loop，四后端）。"
-done = "期望流时交出流式；for 带/不带 while 与 while 同行为（四后端读数一致）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
-
-[[card]]
 id = "C-1216-896"
 do = "count 模式 --gc-check counts 报 1 个 leak=1 的 2 槽空 tuple（type_ 空、0 轮也有、foreign 不见）：创建点 builder_control.cpp:6670 collectLoopAppends 模板占位（编译期 Tuple::create(2,autoSpace())）。定位该不该有，修或改记法。"
 done = "counts 模式不再漏报该 tuple（或说明非泄漏并改记法）；--gc-check counts,foreign 干净；guards/AST；规则29/30；树净、sha。"
-
-[[card]]
-id = "C-1216-902"
-do = "嵌套求导：jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）应删（规格2.5 提升后函数值只有一种形式）。先探针 jvp(jvp(f))（f 捕获函数、返回闭包各一例）对手算；错则先修，对则说明为何对。再收成一处：走图记本层做出/源码拷来，不按类型名。split 侧同类一并看。"
-done = "探针错则修、对则说明；判断收一处且无按类型名；split 侧同类处理或说明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"
 
 [[card]]
 id = "C-1216-917"
@@ -52,3 +42,8 @@ done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修�
 id = "C-1216-920"
 do = "镜像方向仍拒：`let a: int[] = loop for n in stream([1,2,3]) do n+1` 与 `loop i=0 while i<3 do i+1` 四后端 exit 1，报 `int.. pure` 非 `int[]`；按 repetition.cn.md:100 应得 [2,3,4] 与 [1,2,3]。"
 done = "两例四后端点名输出绿（[2,3,4] / [1,2,3]），或给出规格依据指明不该如此；新用例+AST golden；-Changed NEW 0；规则29/30、guards/AST/traces、树净 sha。"
+
+[[card]]
+id = "C-1216-925"
+do = "jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）收一处：走图记本层做出或源码拷来，不按类型名；split 侧同类一并看；先量每处谁用、删后谁变。"
+done = "八处收一处且无按类型名判提升；probe 与 4 用例仍绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"

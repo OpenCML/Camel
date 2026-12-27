@@ -1237,3 +1237,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T32:20+08:00 880 关（六新红在 366 表已不在）；913 派 lane-frontend-typing
 - **880 关**（@4f0de4c7e3df）：晋级 366 红表 47 行无 `any_typing.placeholders`、`when.plain_nested`、`defun.struct_field_entry*`、`modules.checkpoints.*` 六条（moved 9111→9111，0 改名）→ 六条已绿（随 849/898/762/887 等带上）。
 - **913 派 lane-frontend-typing**（887 交回后空出；D-193 次序：崩/内部错误 907、911 之后轮到超时）：G18 capacity.fanout/wide_graph 每遍 >120 s 被杀（干净也如此）；候选函数值系列 95c8695bab、b4ac60c2df、94cd2facb3 大图编译变慢；点名计时、二分 12-16..12-27（**先查保留安装缩区间、最后一步才编；整机同时只许一棵旧树；合并批排队时不起**——D-204）；graph_space.function_value_keeps_program 边界同族并测；交回：引入提交定位或证明为容量增长、前后时间读数、阈值/样本处置写清、点名；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。
+## 2026-12-27T19:29+08:00 关卡 C-1216-902（48b1bcb54d）：275b0ac631d 落地 48b1bcb54da6（902+884+905 批）：四探针对手算、4 用例进 transforms 计划、捕获类修复一处；八处类型名收拢开 925；-Changed 未重跑（D-202）；规则 29/30；guards/AST/traces；树净。
+
+## 2026-12-27T19:29+08:00 关卡 C-1216-884（48b1bcb54d）：749de60791 落地 48b1bcb54da6（902+884+905 批）：counted-for 流位置整段收集修复；-Changed NEW 0、19/19 四后端；规则 29/30；guards/AST/traces；树净。
+
+## 2026-12-27T32:40+08:00 卡面改动重置丢了一次：902/884/905 关、925 开、855/924 文本现补落；887 落 eb05bfba8694 并关
+- **重置丢改动（协调者自误）**：19:20 那批 `lines.mjs close/add` 对 cards.toml 的改动因 `check` 非零后未随提交走、下一次 `git reset --hard origin/integration` 把未提交的卡面改动清掉（history 文字已提交、进了尖；卡面没进）。现按原记录重做并核到 git status 列出 7 个文件、check 70 open/376 closed：**902/884/905 关（@48b1bcb54da6）、925 开（defects）、855 done 与 924 do 文本更新、887 关（@eb05bfba8694e78d13fed5e4246fa650e3ca4c12）**。教训：卡面改完必须确认 `git status` 有 cards.toml 并提交成功，再让任何 reset 发生。**887 已落 `eb05bfba8694`**（19:26:58，EXIT=0；builds 1，339.6 s；28 文件 +888/−2186；moved 9109→9110 +1；推挤 1 次自动重合）→ 887 关。

@@ -197,3 +197,5 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - ① 12 条计算型留 C++、列明、另卡（本卡不搬）。② 92 条赋值：逐个核过确实走不到的**这张卡里删掉**（**登记与只它用的内核一起删、单独一笔**）；走得到的**列出由谁走到**；不留死登记。③ 检查器=类型检查器；`--verify-ops` 里比 C++ 签名与声明的那部分改完无第二份可比、**随手删**；其余不动。④ 5 条保留名留 C++、列明。⑤ 判据加：清单④实验（只把 prelude `~` 结果类型改掉）**做成一条自测、不改真 prelude**，三处一起变。→ 已转 lane-frontend-typing（它先收到我默认、已发更正：按裁定为准）。
 - 887 清单要点存档：151 处是 globals.cpp `Resolver::create` 文本处数；展开 289 条/286 URI/37 非空组（40 组已空）；prelude 465 声明/428 URI 中 189 URI/192 条被认领（180 static + 12 计算型 9 URI）；97 URI 无声明（92 赋值 + 5 保留名）；C++ 先于声明用签名=认领/嫁接（删）、12 计算型（留）、保留名组；三处实例=prelude L400 `~` 返 i32（检查器报不符、静态解析选 add_i、inspect 签名变）；今天不改三处、只 `--verify-ops` 红。
 ## 2026-12-27T17:04+08:00 关卡 C-1216-888（cb6d28b43c）：图边枚举统一：Program::graphEdges 取代 ruleGraphs、5 处读改；3 文件 +195/−197；-Changed 1350/1337/5，NEW 0（5 红既存）；guards/traces 0；moved 0/0/0；落 cb6d28b43c9e。
+
+## 2026-12-27T19:30+08:00 关卡 C-1216-887（eb05bfba86）：39cf6ec980 落 eb05bfba8694（19:26:58，builds 339.6 s，28 文件 +888/−2186）：点名 7/7 PASS；-Changed NEW 0（35 红全 365 表）；fresh plan-fields/process-traces 未取（如实记）；规则 29/30；guards/AST/traces；树净。
