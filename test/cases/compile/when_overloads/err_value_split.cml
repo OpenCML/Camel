@@ -1,0 +1,25 @@
+/**
+ * Two ordinary overloads of one name with the same signature, split by `when` type predicates,
+ * used as a value: an ordinary function has no instantiation point at a value position, so
+ * neither condition is answered and neither declaration is a candidate there (design principles
+ * 4.4). The checker selects nothing for the name at the argument, and the builder reports it:
+ * two functions of that name, so no single function value.
+ */
+
+import { is_integer, is_float } from types
+
+func pick(x: int) => string when is_integer::<int>() {
+    return 'integer'
+}
+
+func pick(x: int) => string when is_float::<int>() {
+    return 'float'
+}
+
+func call(f: (x: int) => string) => string {
+    return f(7)
+}
+
+func main() sync {
+    println(call(pick))
+}

@@ -1,0 +1,23 @@
+/**
+ * A guarded ordinary function is not a candidate at a value position: its `when` is answered
+ * where the function is instantiated, and an ordinary declaration has no instantiation point
+ * (design principles 4.4). `pick` is declared once as a guarded `(x: int) => string` and once as
+ * a plain `(x: string) => string`; the position asks for `(x: int) => string`, which no
+ * declaration the checker selected has, and the builder reports the name: two functions of that
+ * name, so no single function value.
+ */
+
+import { is_integer } from types
+
+func pick(x: int) => string when is_integer::<int>() {
+    return 'guarded'
+}
+
+func pick(x: string) => string {
+    return 'plain'
+}
+
+func main() sync {
+    let f: (x: int) => string = pick
+    println(f(7))
+}

@@ -103,3 +103,38 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "1.5 2.5 0\n"
+
+[[tests]]
+name = "when_overloads.value_split"
+desc = "Two guarded generic overloads of one name with the same written signature, used as a value: the expected type fixes `T`, the condition that holds selects the integer overload, and the name stands for that instance in a `let` and as a call argument."
+kind = "behavior"
+case = "../../../cases/compile/when_overloads/value_split.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "integer integer\n"
+
+[[tests]]
+name = "when_overloads.err_value_guarded_plain"
+desc = "A guarded ordinary function is not a candidate at a value position (its `when` is answered where it is instantiated): a guarded `(x: int) => string` beside a plain `(x: string) => string` has no single function value, and the builder reports the name with two functions of that name."
+kind = "negative"
+case = "../../../cases/compile/when_overloads/err_value_guarded_plain.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
+expect_diagnostic_line = 21
+expect_diagnostic_column = 33
+expect_output_contains = ["used as a value here, but it names 2 functions of that name [(x: int) => string pure; (x: string) => string pure], not one function"]
+
+[[tests]]
+name = "when_overloads.err_value_split"
+desc = "Two ordinary overloads with the same signature split by `when` type predicates are neither a candidate at a value position: the checker selects nothing for the name at the argument, and the builder reports it as two functions of that name."
+kind = "negative"
+case = "../../../cases/compile/when_overloads/err_value_split.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
+expect_diagnostic_line = 24
+expect_diagnostic_column = 18
+expect_output_contains = ["'pick' is used as a value here, but it names 2 functions of that name [(x: int) => string pure; (x: int) => string pure]"]

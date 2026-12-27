@@ -1,0 +1,25 @@
+/**
+ * Two guarded overloads of one name with the same written signature, `pick::<T>(x: T) => string`,
+ * one applicable when `T` is an integer and one when `T` is a float: the type a position expects
+ * fixes `T`, the condition that holds selects the integer overload, and the name stands for that
+ * one instance as a `let` value and as a call argument (design principles 4.4, 5.5).
+ */
+
+import { is_integer, is_float } from types
+
+func pick::<T>(x: T) => string when is_integer::<T>() {
+    return 'integer'
+}
+
+func pick::<T>(x: T) => string when is_float::<T>() {
+    return 'float'
+}
+
+func call(f: (x: int) => string) => string {
+    return f(7)
+}
+
+func main() sync {
+    let f: (x: int) => string = pick
+    println(f(7), call(pick))
+}
