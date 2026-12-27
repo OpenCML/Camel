@@ -5036,6 +5036,7 @@ void planSlotRows(
     // the element and of the space are written here, not by the walk above, so those two values
     // keep no place in `slotOf`.
     std::vector<uint8_t> loopPortMark(nodeCount, 0);
+    std::vector<uint8_t> bodyOuterHeld(nodeCount, 0);
     std::vector<gc_node_ref_t> loopOwnedValues;
     {
         const uint32_t armCount = static_cast<uint32_t>(plan.branchArmEntries.size());
@@ -5091,15 +5092,23 @@ void planSlotRows(
             }
             // A counted value the body reads that the body does not make there -- a formal, a
             // capture, a value of the enclosing function or one of the repetition's own inputs:
-            // every round reads it, and the straight walk below would give its slot back inside
-            // the round it reads in. A value the graph returns is the one shape the walk already
-            // reads this way (every use copies, the last one leaves the frame). The rest are
-            // refused by name until rows that keep the value full through the round and give it
-            // back at the exit are written.
+            // every round reads it, so the slot stays full through the rounds. Every use of it
+            // reads it or copies it (an install in the body copies: moving would empty the slot
+            // for the rounds after), and the reference comes back on the path that leaves the
+            // repetition its last use is in. The walk below does not place such a value.
             {
                 const gc_node_ref_t element = ports.front();
                 const gc_node_ref_t statePort =
                     loop.stateCount == 1 && ports.size() >= 2 ? ports[1] : kInvalidNodeRef;
+                const auto scopeOfPosition = [&](uint32_t position) -> uint32_t {
+                    for (size_t other = 0; other < plan.loops.size(); ++other) {
+                        const ExecLoop &at = plan.loops[other];
+                        if (position > at.begin && position < at.position) {
+                            return 1u + armCount + 2u * static_cast<uint32_t>(other);
+                        }
+                    }
+                    return 0;
+                };
                 for (gc_node_ref_t v = 0; v < nodeCount; ++v) {
                     if (v == element || v == statePort || v == loop.bodyResultNode ||
                         v == plan.tailValueRef || !valueIsCounted(graph.view(), v)) {
@@ -5126,11 +5135,29 @@ void planSlotRows(
                     if (vSlot == 0) {
                         continue; // no slot: the walk writes no row for it
                     }
-                    plan.slotRowRefusal = loop.collectionCount != 0 ? "loop-collect-bodyouter"
-                                                                    : "loop-plain-bodyouter";
-                    plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
-                    return;
+                    if (bodyOuterHeld[v] != 0) {
+                        continue;
+                    }
+                    bodyOuterHeld[v] = 1;
+                    for (const Use &use : usesOf[v]) {
+                        if (use.release) {
+                            continue;
+                        }
+                        const uint32_t scope =
+                            use.scope != 0 ? use.scope : scopeOfPosition(use.position);
+                        if (use.install) {
+                            copiesAt[use.position].push_back(
+                                Row{.kind  = Kind::Copy,
+                                    .from  = slotRef(vSlot),
+                                    .to    = use.target,
+                                    .scope = scope});
+                        } else {
+                            readsAt[use.position].push_back(
+                                Row{.kind = Kind::Read, .from = slotRef(vSlot), .scope = scope});
+                        }
+                    }
+                    dropsAt[loop.position].push_back(
+                        Row{.kind = Kind::Drop, .from = slotRef(vSlot), .scope = exitScope});
                 }
             }
             if (loop.collectionCount != 0) {
@@ -6174,7 +6201,7 @@ void planSlotRows(
 
     for (gc_node_ref_t value = 0; value < nodeCount; ++value) {
         const gc_data_idx_t slot = slotOf[value];
-        if (slot == 0) {
+        if (slot == 0 || bodyOuterHeld[value] != 0) {
             continue;
         }
         const std::vector<Use> &list = usesOf[value];
