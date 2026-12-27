@@ -719,6 +719,21 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
         reading.bodyBytes   = std::move(bytes);
         reading.body        = std::move(body);
         reading.bodyPresent = true;
+        if (!reading.record.hasBody) {
+            // A declaration-only record stands for the unit's declarations alone; its payload is
+            // the record's empty body and holds no graph. A container whose declaration-only
+            // record carries graphs is one no build wrote.
+            if (!reading.body.graphs.empty() || reading.body.segmentCount != 0) {
+                return miss(
+                    UnitCacheOutcome::Unreadable,
+                    "the record says the container carries no unit body and its payload holds "
+                    "graphs");
+            }
+            reading.outcome = UnitCacheOutcome::RecordOnly;
+            reading.detail  = "the record declares the unit and carries no body: a read that needs "
+                              "the unit's function bodies is a miss and compiles its source";
+            return reading;
+        }
         if (!unitBodyLoadable()) {
             // Every key agrees and the body is there, and a body no load can take is not a hit:
             // the compile that follows produces the answer, and the bytes are what the loading
@@ -733,8 +748,14 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
         return reading;
     }
     if (recordPresent) {
-        // What this tree writes when it has no body to write: every key agrees and the unit's
-        // record is there.
+        // Every key agrees and the unit's record is there. A record whose `bodies` flag says it
+        // carries the unit's bodies cannot stand without them: a container that says so and holds
+        // none is one no build wrote.
+        if (reading.record.hasBody) {
+            return miss(
+                UnitCacheOutcome::Unreadable,
+                "the record says the container carries the unit's bodies and it carries none");
+        }
         reading.outcome = UnitCacheOutcome::RecordOnly;
         reading.detail  = "the keys agree and the record is there; no unit body is written under "
                           "these keys";
@@ -771,6 +792,7 @@ std::string renderUnitRecord(const UnitRecord &record) {
     }
     text << "top-segments " << record.topLevelSegments << '\n';
     text << "function-graphs " << record.functionGraphs << '\n';
+    text << "bodies " << (record.hasBody ? 1 : 0) << '\n';
     for (const UnitGraphEffect &effect : record.effects) {
         const auto field = [](const std::string &bytes) {
             const std::string hex = hexOfBytes(bytes);
@@ -798,6 +820,7 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
     bool sawInterface = false;
     bool sawSegments  = false;
     bool sawGraphs    = false;
+    bool sawBodies    = false;
     std::size_t start = 0;
     while (start < text.size()) {
         std::size_t end = text.find('\n', start);
@@ -914,6 +937,12 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
                 parsed.functionGraphs = static_cast<std::uint32_t>(number);
                 sawGraphs             = true;
             }
+        } else if (name == "bodies") {
+            if (value != "0" && value != "1") {
+                return false;
+            }
+            parsed.hasBody = value == "1";
+            sawBodies      = true;
         } else if (name == "instance") {
             if (!unescapeField(value, field)) {
                 return false;
@@ -928,7 +957,7 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
             return false;
         }
     }
-    if (!sawUnit || !sawInterface || !sawSegments || !sawGraphs) {
+    if (!sawUnit || !sawInterface || !sawSegments || !sawGraphs || !sawBodies) {
         return false;
     }
     record = std::move(parsed);
@@ -956,6 +985,16 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
             result.detail = "the unit's body is not one this format writes: " + why;
             return result;
         }
+        // The record and the payload say the same thing: a declaration-only record carries a body
+        // with no graph. A record that carries the unit's bodies takes the body it was given.
+        if (!record.hasBody && (!parsed.graphs.empty() || parsed.segmentCount != 0)) {
+            result.detail = "the record says the container carries no unit body and the body given "
+                            "holds graphs";
+            return result;
+        }
+    } else if (record.hasBody) {
+        result.detail = "the record says it carries the unit's bodies and no body was given";
+        return result;
     }
     const std::string recordText = renderUnitRecord(record);
     try {

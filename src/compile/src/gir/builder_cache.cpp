@@ -1069,8 +1069,12 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
     const camel::compile::cache::UnitCacheReading reading =
         camel::compile::cache::readUnitCache(keys);
-    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit || !reading.recordPresent ||
-        !reading.bodyPresent) {
+    // A record that stands for the unit's declarations alone is answered here, where the unit's
+    // declarations are the question: a declaration-only record ('hasBody' false) is no answer
+    // for a body, and no read that needs one takes it.
+    if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
+         reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
+        !reading.recordPresent || !reading.bodyPresent) {
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
@@ -1311,6 +1315,32 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     }
     const std::uint32_t bodySegments =
         reading.body.graphs.empty() ? 0u : (bodyInstances == 0 ? 1u : 2u);
+    // A body record promises one body for every function the unit declares. A record that
+    // promises bodies and does not hold them is a container no writer of this format makes: the
+    // compile reports its own defect, and never runs the unit with a declared function left
+    // without its body.
+    if (accepted && reading.recordPresent && reading.record.hasBody && reading.bodyPresent &&
+        (bodyDeclared != declared.size() || !bodySegmented ||
+         reading.body.segmentCount != bodySegments)) {
+        const std::size_t missing =
+            declared.size() > bodyDeclared ? declared.size() - bodyDeclared : 0;
+        const std::string message = std::format(
+            "the cached body of module '{}' holds no body for {} of the {} function(s) its record "
+            "declares bodies for; no compiler of this format writes such a record",
+            unit.module->name(),
+            missing,
+            declared.size());
+        unit.failed     = true;
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::Unreadable;
+        reading.detail  = message;
+        record();
+        camel::core::error::diagnostics_ptr_t diagnostics =
+            unit.diags != nullptr ? unit.diags : diags_;
+        if (diagnostics != nullptr) {
+            diagnostics->of(camel::core::error::InternalDiag::UnknownInternalError).commit(message);
+        }
+        return false;
+    }
     // The capture names each body graph recorded, filled by the trial load: a hit needs them to
     // restore the values its callers hand the cached function graphs.
     std::vector<std::vector<std::string>> bodyCaptures;
@@ -2661,6 +2691,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
             continue;
         }
+        // A unit that declares tags is handled after its declarations are known: see the tag
+        // guard below, which refuses the record exactly when the record would carry no declaration
+        // for those tags.
         // A type's nominal key is its module's name. Two units of one program sharing a name leave
         // a description of that module's type with no one declaration to name, so no unit of such
         // a program is written: the next run compiles from source instead of guessing which unit a
@@ -2728,6 +2761,32 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
         const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(*unit);
+        // A unit whose declarations are tags alone is not written: a tag declaration is an entity
+        // of the module that declares it and is no part of the record (the declared interface
+        // carries the functions, types and values, and no tag), so a record of such a unit reads
+        // as a module with no declaration at all, and a later run declaring it from that record
+        // takes the exported tags away from every unit that imports them. The record is refused
+        // with the tag named. A unit that declares tags beside other declarations keeps its
+        // record: its source is still read for those declarations, and the tags are declared
+        // with them.
+        if (unit->module != nullptr && !unit->module->declaredTags().empty() && declared.empty() &&
+            unit->typeDecls.empty() && unit->values.empty() &&
+            importFactLines(*unit->module).empty()) {
+            std::vector<ImportClosureRow> tagClosure;
+            if (importsClosureOf(*unit, tagClosure) && tagClosure.empty()) {
+                const std::string reason =
+                    "it declares only the tag '" + unit->module->declaredTags().begin()->first +
+                    "', which no record carries; a record of it would declare a module with no "
+                    "declaration and take the tag away";
+                CAMEL_LOG_INFO_S(
+                    "Module",
+                    "Module '{}' is not cached: {}.",
+                    unit->module->name(),
+                    reason);
+                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+                continue;
+            }
+        }
         // A function value holds the captures its graph had when the value was made: a function
         // graph of a capturing function that has a value keeps closure ports, the other shape a
         // body can give a graph. The writer writes only the With shape, so the unit is not
@@ -2903,6 +2962,124 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         std::string why;
         if (!camel::compile::cache::containerWouldBeReadBack(keys, why)) {
             CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
+            continue;
+        }
+        const auto baseRecord = [&]() {
+            camel::compile::cache::UnitRecord record;
+            record.unit                         = unit->module->name();
+            record.interfaceFingerprint         = info.interfaceFingerprint;
+            record.declaredInterfaceFingerprint = info.declaredInterfaceFingerprint;
+            record.effects                      = info.effects;
+            record.imports                      = importFactLines(*unit->module);
+            {
+                std::vector<ImportClosureRow> closureRows;
+                if (importsClosureOf(*unit, closureRows)) {
+                    for (const ImportClosureRow &row : closureRows) {
+                        record.importUnits.push_back(
+                            row.name + '\t' + row.path + '\t' + row.interfaceKey + '\t' +
+                            row.arrangementKey);
+                    }
+                }
+            }
+            record.declaredInterface = info.declaredInterfaceBytes;
+            if (unit->diags != nullptr) {
+                for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
+                    if (warning != nullptr) {
+                        // The diagnostic's whole document, not its sentence: a hit rebuilds the
+                        // diagnostic from it and reports it again, with its code, place, help
+                        // text and fixes, so the warning a hit prints is the one the compile
+                        // made.
+                        record.warnings.push_back(warning->toJson());
+                    }
+                }
+            }
+            return record;
+        };
+        // A unit whose declared function graphs this compile built no body for -- the ambient
+        // prelude, a module that is only declared -- has declarations to record and no body: it
+        // leaves a declaration-only record, whose `bodies` flag says no body is carried and which
+        // no read that needs a body takes. A unit whose bodies were only partly built has no
+        // record of either kind: its declarations' facts and its bodies' facts are both facts of
+        // this program, and a declaration-only record would not be the declarations its source
+        // makes.
+        std::size_t declaredFunctions = 0;
+        std::size_t builtFunctions    = 0;
+        for (const auto &declaration : unit->declarations) {
+            if (declaration == nullptr || declaration->graph == nullptr ||
+                !camel::runtime::isValid(declaration->graph->graphId())) {
+                continue;
+            }
+            ++declaredFunctions;
+            if (declaration->state == BuildState::Built) {
+                ++builtFunctions;
+            }
+        }
+        if (builtFunctions != declaredFunctions && builtFunctions != 0) {
+            const std::string reason =
+                "its declared function graphs have bodies the unit did not build here";
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+            continue;
+        }
+        if (builtFunctions != declaredFunctions) {
+            // The body of a declaration-only record carries no graph, so its own interface names
+            // no graph either: the interface of a body (`unit_body.h`) is the unit's exported
+            // names bound to the graphs of that body, and there are none. What the unit declares
+            // -- its exported names, their signatures, its templates and its catalogue -- is the
+            // record's declared interface, which is written whole beside the record.
+            camel::compile::cache::UnitInterface noDeclarations;
+            const camel::compile::cache::UnitInterfaceEncoding noDeclarationsBytes =
+                camel::compile::cache::encodeUnitInterface(noDeclarations);
+            if (!noDeclarationsBytes.encoded) {
+                const std::string reason =
+                    "its declaration-only body cannot be encoded: " + noDeclarationsBytes.detail;
+                CAMEL_LOG_INFO_S(
+                    "Module",
+                    "Module '{}' is not cached: {}.",
+                    unit->module->name(),
+                    reason);
+                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+                continue;
+            }
+            camel::compile::cache::UnitBody declarationOnly;
+            declarationOnly.unit           = unit->module->name();
+            declarationOnly.interfaceBytes = noDeclarationsBytes.bytes;
+            declarationOnly.segmentCount   = 0;
+            const camel::compile::cache::UnitBodyEncoding encoded =
+                camel::compile::cache::encodeUnitBody(declarationOnly);
+            if (!encoded.encoded) {
+                const std::string reason =
+                    "its declaration-only body cannot be encoded: " + encoded.detail;
+                CAMEL_LOG_INFO_S(
+                    "Module",
+                    "Module '{}' is not cached: {}.",
+                    unit->module->name(),
+                    reason);
+                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+                continue;
+            }
+            camel::compile::cache::UnitRecord record = baseRecord();
+            record.topLevelSegments                  = 0;
+            record.functionGraphs                    = 0;
+            record.hasBody                           = false;
+            const camel::compile::cache::UnitCacheWrite written =
+                camel::compile::cache::writeUnitCache(keys, record, encoded.bytes);
+            if (!written.written) {
+                CAMEL_LOG_INFO_S(
+                    "Module",
+                    "Module '{}' was not cached: {}.",
+                    unit->module->name(),
+                    written.detail);
+                camel::compile::cache::recordCacheMiss(
+                    unit->module->name(),
+                    "the container was not written: " + written.detail);
+                continue;
+            }
+            info.written = true;
             continue;
         }
         std::vector<const camel::runtime::GCGraph *> graphs;
@@ -3128,35 +3305,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 "its body cannot be encoded: " + bodyEncoded.detail);
             continue;
         }
-        camel::compile::cache::UnitRecord record;
-        record.unit                         = unit->module->name();
-        record.interfaceFingerprint         = info.interfaceFingerprint;
-        record.declaredInterfaceFingerprint = info.declaredInterfaceFingerprint;
-        record.topLevelSegments             = 0;
-        record.functionGraphs               = static_cast<std::uint32_t>(graphs.size());
-        record.effects                      = info.effects;
-        record.imports                      = importFactLines(*unit->module);
-        {
-            std::vector<ImportClosureRow> closureRows;
-            if (importsClosureOf(*unit, closureRows)) {
-                for (const ImportClosureRow &row : closureRows) {
-                    record.importUnits.push_back(
-                        row.name + '\t' + row.path + '\t' + row.interfaceKey + '\t' +
-                        row.arrangementKey);
-                }
-            }
-        }
-        record.declaredInterface = info.declaredInterfaceBytes;
-        if (unit->diags != nullptr) {
-            for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
-                if (warning != nullptr) {
-                    // The diagnostic's whole document, not its sentence: a hit rebuilds the
-                    // diagnostic from it and reports it again, with its code, place, help text
-                    // and fixes, so the warning a hit prints is the one the compile made.
-                    record.warnings.push_back(warning->toJson());
-                }
-            }
-        }
+        camel::compile::cache::UnitRecord record = baseRecord();
+        record.topLevelSegments                  = 0;
+        record.functionGraphs                    = static_cast<std::uint32_t>(graphs.size());
+        record.hasBody                           = true;
         const camel::compile::cache::UnitCacheWrite written =
             camel::compile::cache::writeUnitCache(keys, record, bodyEncoded.bytes);
         if (!written.written) {

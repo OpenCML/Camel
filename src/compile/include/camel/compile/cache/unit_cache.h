@@ -52,8 +52,11 @@ inline constexpr std::string_view kMagic = "CAMELCMC";
 /// of another version is a miss, not an error, because the next compile rewrites it. Version 2
 /// adds the unit's import statements, the closure of units those imports reach and the interface
 /// bytes its declarations had to the record; a version-1 container carries none of them and is a
-/// miss.
-inline constexpr std::uint32_t kFormatVersion = 2;
+/// miss. Version 3 has the record say whether the container carries the unit's bodies: a
+/// version-2 record said nothing of it, and a container whose record stood for a unit the compile
+/// only declared was read as a hit whose functions had no body. A version-2 container is a miss
+/// whatever it holds.
+inline constexpr std::uint32_t kFormatVersion = 3;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -152,6 +155,12 @@ struct UnitRecord {
     /// the body this record describes, and both are 0 until the body is written.
     std::uint32_t topLevelSegments = 0;
     std::uint32_t functionGraphs   = 0;
+    /// Whether the container carries the unit's bodies: every function the unit declares has its
+    /// body in the payload. A unit that declares no function has none to need, so its body record
+    /// carries the flag as well. False is the declaration-only record: it stands for the unit at
+    /// its declaration -- its declarations, its interface -- and no read that needs a function
+    /// body may take it; such a read is a miss and compiles the unit from its source.
+    bool hasBody = false;
     /// The generic instances the unit asked for, each named "template entity + type arguments",
     /// as that page defines the key. Sorted and without repeats when rendered, so that two records
     /// of the same unit compare equal.
@@ -186,7 +195,9 @@ struct UnitRecord {
 /// newlines, carriage returns and tabs are written as `%25`, `%0A`, `%0D` and `%09`; the effect's
 /// signature, exit mangle and resource bytes are hex, so a record always occupies whole lines. The
 /// effect line's sixth field is the freely-arranged flag, 0 or 1; a record written before that
-/// field has none and reads as 0, since its compiler key cannot be this build's.
+/// field has none and reads as 0, since its compiler key cannot be this build's. The `bodies` line
+/// says whether the payload carries the unit's bodies (`1`) or the record stands for the declared
+/// unit alone (`0`); it is required, and a record without it is not one this format writes.
 std::string renderUnitRecord(const UnitRecord &record);
 
 /// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller
@@ -235,7 +246,9 @@ enum class UnitCacheOutcome {
     /// numbers instead of compiling its bodies from source.
     Hit,
     /// The file is there and every key agrees; it carries the unit's record and no body this build
-    /// can load. The source is compiled and the record is what a later writer can use.
+    /// can load. The source is compiled and the record is what a later writer can use. A
+    /// declaration-only record (its `hasBody` false) is this outcome: it answers for the unit at
+    /// its declaration and no read that needs a function body may take it.
     RecordOnly,
     /// The switch is off: neither read nor written.
     Disabled,
