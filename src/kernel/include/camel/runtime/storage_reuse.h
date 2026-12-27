@@ -249,4 +249,14 @@ uint32_t loopStatesHandingOverTheirFirstValue(const GCGraph &graph, gc_node_ref_
 /// already copied there, is held as a name and makes no entry copy.
 uint32_t loopStatesNeedingEntryCopy(const GCGraph &graph, gc_node_ref_t loopRef);
 
+/// Which states of a loop a round may hand back as the state's own object: bit j is set when state
+/// j's value is an array and the plan answers it `InPlace` (the update chain returns the state's
+/// own array) or the round hands the state's value back unchanged as the state's own port (the
+/// state's next value is the port and nothing on the chain writes it). A state the reading cannot
+/// answer is included, so the round keeps the reference it kept before. Only such a state's round
+/// is a "was == next" round whose result holds the state's own reference: a state whose value the
+/// round copies, or a state that is not an array, gets the result's reference from the round itself
+/// and the state keeps no second one (`takeLoopRound`).
+uint32_t loopStatesReturningOwnValue(const GCGraph &graph, gc_node_ref_t loopRef);
+
 } // namespace camel::runtime

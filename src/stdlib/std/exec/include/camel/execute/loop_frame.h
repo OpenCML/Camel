@@ -330,6 +330,7 @@ inline LoopShape loopShapeOf(const camel::runtime::ExecLoop &loop) {
         .origin          = loop.origin,
         .handedStates    = loop.handedStates,
         .entryCopyStates = loop.entryCopyStates,
+        .ownStateRounds  = loop.ownStateRounds,
         .terminalRecord  = loop.terminalRecord,
         // Who returns the round result's own reference is the plan's answer, read here so that the
         // handover and the plan's round rows cannot disagree (`ExecLoop::roundReturn`).

@@ -98,6 +98,12 @@ struct LoopShape {
     /// copy that value in front of the loop. A state the plan replaces each round, or one the graph
     /// already copies, starts as a name and makes no entry copy.
     uint32_t entryCopyStates = 0;
+    /// Bit j set when state j's round may hand the state's own object back as the round's result
+    /// (`ExecLoop::ownStateRounds`, the plan's answer copied here): the plan answers the state in
+    /// place, or the round hands the state's value back as its own port, or the plan cannot answer
+    /// it. Only such a state keeps its own reference when the round hands it back as the object it
+    /// already holds (`takeLoopRound`).
+    uint32_t ownStateRounds = 0;
     /// The loop's node value is the terminal record `(terminal, rounds)`, not its state and
     /// collection (ExecLoop::terminalRecord). Its body result's collection components are the
     /// values a round collects, not the arrays of a non-terminal collecting loop's value.
@@ -401,12 +407,16 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 produced->template get<slot_t>(shape.layout.bodyStateResultIndex(j));
             const slot_t was = state->template get<slot_t>(index);
             state->set(index, next, shape.valueType);
-            // A round that hands the state back as the object the state already holds has given
-            // the value's reference to its result: the state's old slot was not replaced, so the
-            // state keeps its own reference here. The result tuple is returned after this, and
-            // without the state's reference that return would drop the last hold on the value
-            // the next round still reads.
-            if (was == next) {
+            // A round that hands the state back as the object the state already holds may have
+            // given the value's reference to its result: the plan's `ownStateRounds` says which
+            // states those are (an array state the plan answers in place, or one the round hands
+            // back as its own port, or one the plan cannot read). The state's old slot was not
+            // replaced then, so the state keeps its own reference here; the result tuple is
+            // returned after this, and without the state's reference that return would drop the
+            // last hold on the value the next round reads. A state whose value the round copies,
+            // or one that is not an array, gets the result's reference from the round itself: a
+            // second reference kept here would outlive the round.
+            if (was == next && j < 32 && ((shape.ownStateRounds >> j) & 1u) != 0) {
                 const auto *fieldType = shape.valueType->typeAt(index);
                 auto *value = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(next);
                 if (value != nullptr && fieldType != nullptr &&
