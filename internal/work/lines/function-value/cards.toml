@@ -6,4 +6,4 @@ done = "最小用例/说明落定；能重现则修（取名本程序或 previou
 [[card]]
 id = "C-1216-861"
 do = "857 关早了：键漏制造者仍在（closureProgramFor 按(图,表)找 owner、用 owner 整套表建、却只按(图,表)存在图上 closures；空表函数值仍在→skipClosurePrograms/找两遍 owner/closureRootTable；锁是进程级静态应归 Context）。先交表：哪几处造空表函数值、哪几图名字只有 owner 整套表能解析，各几处；大先报。"
-done = "函数值造出即带表（lambda/变换图取持有它的图的表；createAt 等三处拒空表=内部错误；649 回落根表一并消）；变换带进的名字写进新表；闭包程序只由(图,表)定，删 owner 查找/skipClosurePrograms/closureRootTable 及参数，锁缓存归 Context；最小例四后端；prl 闭包仍回收；-Changed NEW 0；净行数负。"
+done = "函数值造出即带表；program 必填不留可空；图收进时由收的人记表（一图一表、查不到=内部错误点名），holderTableOf 只查一处、旧几处删；无表不跟程序表；规则函数按自带(图,表)，删 owner 查找/skipClosurePrograms/closureRootTable，锁缓存归 Context；表只在收进时写；最小例四后端；prl 回收；-Changed NEW 0；树净。"
