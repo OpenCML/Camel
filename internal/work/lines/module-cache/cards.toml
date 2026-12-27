@@ -47,3 +47,8 @@ done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲�
 id = "C-1216-932"
 do = "932（D-1227-212）：热路径目录逐条 parse 仍慢。记录带事实、claim 语义不改：算子行带 encodeStableType 编码签名+资源事实，core tag 参数类型也进；热路径不把 465 条解码——每条规则装“去哪取”，首次问签名才解码，空程序一条不解。"
 done = "空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于关；点名前后逐项毫秒；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-937"
+do = "812 只把拒绝说清：带 lambda/闭包的单位仍不缓存（analysis、fs、optim、perf、re、statistics、rulesets.transpose、rulesets.vmap 八单位每次从源码编）。单位体带上声明图引用到的嵌套图，按单位内序号编号，读回与声明图一起重建；只收本单位内写的嵌套图，引别单位图仍按名拒；用户程序带 lambda 的模块同样受益，加一例。"
+done = "八单位冷热都命中；开关缓存产物逐字相同；报八单位热编译前后毫秒；module_cache_nested_graphs 期望由拒绝改为命中；规则 29/30；guards/AST/traces；树净 sha。"
