@@ -329,3 +329,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-27T09:58+08:00 C-1216-851 关：随快车道落 ae5f64dffadc（08:20:39）
 - 851（清理三处无规则管的留存）：p1 c2ea9c0c1ccf + p2 8a2f789c7；diff 3 文件 +178/−15（SKILL.md、camel-remote-cleanup.test.ps1、camel-remote.ps1）；--no-build 自判 no compile；合并树自测全过（camel-remote 全套 ps1/mjs，cleanup 142/0、orphan、slot-sync、install-lock、check-tail、install-and-crash 等）；camel-remote 不带计划最小运行 host run exit 0；guards/checks 0；moved-entries 9200→9200；traces 0 with traces；日志 D:\Temp\merge-seat-1\b851.log。落点 e5f64dffadc345b1a3392c464d10d288bf02fc4，is-ancestor e8a2f789c7 rc=0。851 关。
+## 2026-12-27T13:55+08:00 D-1227-107：开 C-1216-867（重记语法树快照时当场查格式化往返）
+- 决策者：`test/tools/parsecheck/check.py` 重记快照（**窄重记与整批重记**）时，对**新增和变动的那几行所指的文件**跑一次 format 检查：**changed、unstable、dropped、duplicated、unplaced 任一非 0 就拒绝写入，逐个点名文件**。**判据**：自测里一个会被格式器改掉语法树的小文件被拒、一个正常文件照写；**拿 820a3f09a3 那两个用例在格式器修好之前的安装上试，必须被拒**。**不改快层与慢层的条目。**
+- 卡 **C-1216-867**（tools，do 199 字 / done 109 字）；**排队：各线次序、空位再接**（当前各车道都忙）。
