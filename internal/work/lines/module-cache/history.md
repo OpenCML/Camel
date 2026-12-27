@@ -87,3 +87,7 @@
 - 897 进行中（lane-fmt，`lane/C-1216-897-tag-in-record`）：写侧按声明种类列全、编译期穷尽、撤窄挡、tag 写进记录、roundtrip 回归。
 ## 2026-12-27T33:00+08:00 D-207②：812 存档后删枝（wip@cdca422f2d）；按存档五笔在缓存线队尾重做
 - **812**（D-1227-207②）：旧枝 `lane/C-1216-812-741-graph-references`@cdca422f2d 已存档 `wip/C-1216-812-741-graph-references` 后删（12-27 19:29；工作树 fn-values 已 detach）；**活不丢：留在缓存线队尾，按存档里的五笔重做**（五笔为原枝 741 第三段工作；重做时按"只取需要的 hunk"、不整笔 cherry，并对照当时尖 895 后的 builder_cache.cpp）。
+## 2026-12-27T19:50+08:00 关卡 C-1216-897（afb87ee82b）：173cc277838c 落 afb87ee82b12（19:49:48，builds 259?s 见 b897.log）：tag 声明进记录读回；点名 5 条 + tag_reads 四后端全 PASS；规则 29/30；guards/AST/traces；不换底（落后 90）。
+
+## 2026-12-27T33:15+08:00 897 落 afb87ee82b12（19:49:48，EXIT=0）并关；lane-fmt 转 882
+- **897 落 `afb87ee82b1261f5abb43ccb59b3c6fc541c6cf3`**（19:49:48，seat-1，EXIT=0；base 704876861651；merged 897；BUILD_EXIT=0 19:46:1x 后重生成/检查；见 `D:\Temp\merge-seat-1\b897.log`）→ **897 卡关**。lane-fmt 转 882（新枝，卡 882）。
