@@ -5042,6 +5042,16 @@ std::optional<bool> JvpLift::liftCall(
             discardBranches();
             return std::optional<bool>(fail(refusal));
         };
+        // A callee whose code is known here -- a closure this body made, a function constant, a
+        // function the value captured from outside -- is lifted as that code for the exact set of
+        // `with` parameters that move, the same lift a direct call of it gets
+        // (`liftFuncValue`, `liftedCapturedFunction`): the moving `with` parameters stand after
+        // the ordinary ones in both halves (`liftSignature`), so the call hands their values and
+        // directions as ordinary arguments and keeps the rest as carries, and the call goes
+        // through no `Jvp<F, m>` label at all. The label names how many of the **leading**
+        // `with` parameters move; the operator path below (`!codeIsTheClosure`, a value the
+        // program holds only as the answer of another graph) keeps that limit and names the
+        // moving positions by the smallest leading prefix that holds them.
         const auto bound     = bindOf(function, calleeValue);
         const GraphId codeId = bound ? bound->target : calleeIdAt(calleeValue);
         const rt::GCGraph *codeGraph =
