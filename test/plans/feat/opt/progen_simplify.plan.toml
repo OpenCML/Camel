@@ -26,60 +26,26 @@ expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "simplify_nested_function_effect_lost.simplify_fvm"
+name = "simplify_nested_function_effect_lost.simplify"
 tier = "slow"
-desc = "progen finding F07 under [std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
+desc = "progen finding F07 under [std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed. / progen finding F07 under [std::opt std::jit]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed. / progen finding F07 under [std::opt std::prl]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
-args = ["${case}", "std::opt", "std::fvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "simplify_nested_function_effect_lost.simplify_jit"
+name = "simplify_nested_function_effect_lost.inline_fold"
 tier = "slow"
-desc = "progen finding F07 under [std::opt std::jit]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
+desc = "progen finding F07 under [std::cxx::inline std::cxx::fold std::nvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed. / progen finding F07 under [std::cxx::inline std::cxx::fold std::fvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_nested_function_effect_lost.simplify_prl"
-tier = "slow"
-desc = "progen finding F07 under [std::opt std::prl]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
-args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_nested_function_effect_lost.inline_fold_nvm"
-tier = "slow"
-desc = "progen finding F07 under [std::cxx::inline std::cxx::fold std::nvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::fold", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_nested_function_effect_lost.inline_fold_fvm"
-tier = "slow"
-desc = "progen finding F07 under [std::cxx::inline std::cxx::fold std::fvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::fold", "std::fvm"]
+args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
@@ -132,11 +98,12 @@ expect_stdout_exact = "a\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "simplify_arm_write_lost.simplify_fvm"
-desc = "progen finding F11 under [std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
+name = "simplify_arm_write_lost.simplify"
+desc = "progen finding F11 under [std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch. / progen finding F11 under [std::opt std::jit]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch. / progen finding F11 under [std::opt std::prl]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
-args = ["${case}", "std::opt", "std::fvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
@@ -146,50 +113,13 @@ timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
-name = "simplify_arm_write_lost.simplify_jit"
-desc = "progen finding F11 under [std::opt std::jit]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
+name = "simplify_arm_write_lost.inline_dce"
+tier = "slow"
+desc = "progen finding F11 under [std::cxx::inline std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch. / progen finding F11 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "a\n"
-timeout_ms = 8000
-# Slow layer: over the 2 s the fast layer allows -- 2.01 s of
-# child wall clock.
-tier = "slow"
-
-[[tests]]
-name = "simplify_arm_write_lost.simplify_prl"
-tier = "slow"
-desc = "progen finding F11 under [std::opt std::prl]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
-args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "a\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_arm_write_lost.inline_dce_nvm"
-tier = "slow"
-desc = "progen finding F11 under [std::cxx::inline std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "a\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_arm_write_lost.inline_dce_fvm"
-tier = "slow"
-desc = "progen finding F11 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
+args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
@@ -242,60 +172,26 @@ expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
-name = "simplify_crash.simplify_fvm"
+name = "simplify_crash.simplify"
 tier = "slow"
-desc = "progen finding F23 under [std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
+desc = "progen finding F23 under [std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`). / progen finding F23 under [std::opt std::jit]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`). / progen finding F23 under [std::opt std::prl]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
-args = ["${case}", "std::opt", "std::fvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
 timeout_ms = 8000
 
 [[tests]]
-name = "simplify_crash.simplify_jit"
+name = "simplify_crash.inline_dce"
 tier = "slow"
-desc = "progen finding F23 under [std::opt std::jit]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
+desc = "progen finding F23 under [std::cxx::inline std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`). / progen finding F23 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = ""
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_crash.simplify_prl"
-tier = "slow"
-desc = "progen finding F23 under [std::opt std::prl]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_crash.cml"
-args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = ""
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_crash.inline_dce_nvm"
-tier = "slow"
-desc = "progen finding F23 under [std::cxx::inline std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_crash.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = ""
-timeout_ms = 8000
-
-[[tests]]
-name = "simplify_crash.inline_dce_fvm"
-tier = "slow"
-desc = "progen finding F23 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/simplify_crash.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
+args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
@@ -348,36 +244,13 @@ expect_stdout_exact = "false\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "opt_lambda_effect_lost.opt_fvm"
+name = "opt_lambda_effect_lost.opt"
 tier = "slow"
-desc = "progen finding F06 under [std::opt std::fvm]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
+desc = "progen finding F06 under [std::opt std::fvm]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed. / progen finding F06 under [std::opt std::jit]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed. / progen finding F06 under [std::opt std::prl]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
-args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "false\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "opt_lambda_effect_lost.opt_jit"
-tier = "slow"
-desc = "progen finding F06 under [std::opt std::jit]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "false\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "opt_lambda_effect_lost.opt_prl"
-tier = "slow"
-desc = "progen finding F06 under [std::opt std::prl]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
-args = ["${case}", "std::opt", "std::prl"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "false\n"
@@ -406,36 +279,13 @@ expect_stdout_exact = "\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "inline_dce_arm_effect_lost.inline_dce_fvm"
+name = "inline_dce_arm_effect_lost.inline_dce"
 tier = "slow"
-desc = "progen finding F08 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
+desc = "progen finding F08 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed. / progen finding F08 under [std::cxx::inline std::cxx::dce std::jit]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed. / progen finding F08 under [std::cxx::inline std::cxx::dce std::prl]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "inline_dce_arm_effect_lost.inline_dce_jit"
-tier = "slow"
-desc = "progen finding F08 under [std::cxx::inline std::cxx::dce std::jit]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "inline_dce_arm_effect_lost.inline_dce_prl"
-tier = "slow"
-desc = "progen finding F08 under [std::cxx::inline std::cxx::dce std::prl]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::prl"]
+args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
@@ -476,36 +326,13 @@ expect_stdout_exact = "1\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "inline_dce_arm_value.inline_dce_fvm"
+name = "inline_dce_arm_value.inline_dce"
 tier = "slow"
-desc = "progen finding F13 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
+desc = "progen finding F13 under [std::cxx::inline std::cxx::dce std::fvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written. / progen finding F13 under [std::cxx::inline std::cxx::dce std::jit]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written. / progen finding F13 under [std::cxx::inline std::cxx::dce std::prl]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "1\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "inline_dce_arm_value.inline_dce_jit"
-tier = "slow"
-desc = "progen finding F13 under [std::cxx::inline std::cxx::dce std::jit]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-expect_stdout_exact = "1\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "inline_dce_arm_value.inline_dce_prl"
-tier = "slow"
-desc = "progen finding F13 under [std::cxx::inline std::cxx::dce std::prl]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::prl"]
+args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "1\n"

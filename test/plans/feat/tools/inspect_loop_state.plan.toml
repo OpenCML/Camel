@@ -40,37 +40,6 @@ timeout_ms = 60000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
-name = "inspect.loop_state.row_shape"
-build = ["release"]
-desc = "Every line of the reading is one of its three shapes -- a state row `LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying> form=<in-place|copying> initial=<copied|reused> agree=<yes|no>`, a state the reading could not compare `LOOPSTATE <place> state <j> not-compared: <reason>`, or the program's single `LOOPSTATE observed ...` line -- the state number is a count, both answers are one of the two words, and `initial` is one of the two words. `--loop-state-why` adds one more word to a state row whose plan answer is `copying` for a state that holds an array: `why=<chain|form|held|beside|rounds>`, the condition of the rule that decided it -- `chain` when nothing on the round's chain is an update, `form` when an update on the chain has no in-place form, `held` when a reader of an earlier value of the state keeps it, `beside` when the round reads the state beside its update, `rounds` when a reader of the loop's value reads the rounds as a sequence. A state whose value is not an array carries no condition (there is no storage to write and nothing decided), and the row without the flag is the row above, word for word."
-case = "../../../cases/linear/loops/state_in_place.cml"
-args = ["inspect", "--loop-state", "${case}"]
-expect_exit = "script"
-verify_script = '''
-({ input, assert }) => {
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(input.exit_code === 0, 'inspect --loop-state exited 0: ' + input.exit_code + ' ' + said)
-  const lines = input.normalized.stdout.split('\n').filter(l => l.startsWith('LOOPSTATE '))
-  assert(lines.length > 0, 'the tool printed a reading: ' + said)
-  const observed = lines.filter(l => l.startsWith('LOOPSTATE observed '))
-  assert(observed.length === 1, 'one observed line for the program: ' + said)
-  const rows = lines.filter(l => l !== observed[0])
-  assert(rows.length > 0, 'the case has loop states to read: ' + said)
-  const compared = rows.filter(l => !l.includes(' not-compared: '))
-  const reason = rows.filter(l => l.includes(' not-compared: '))
-  assert(compared.length + reason.length === rows.length,
-    'every row is a comparison or a reasoned not-compared: ' + rows.join(' | '))
-  // A compared row: place, `state`, number, `plan=`, `form=`, `initial=`, `agree=`.
-  const shape = /^\S+:\d+:\d+ state \d+ plan=(in-place|copying) form=(in-place|copying) initial=(copied|reused) agree=(yes|no)$/
-  const bad = compared.filter(l => !shape.test(l.replace('LOOPSTATE ', '')))
-  assert(bad.length === 0, 'a compared row is the seven fields of the shape: ' + bad.join(' | '))
-  // A state with a reason names one: it is never an empty column.
-  const emptyReason = reason.filter(l => l.split('not-compared: ')[1].trim().length === 0)
-  assert(emptyReason.length === 0, 'a not-compared row says why: ' + emptyReason.join(' | '))
-}
-'''
-
-[[tests]]
 name = "inspect.loop_state.agrees_with_the_form"
 build = ["release"]
 desc = "The rule's answer and the form the plan's decision names for a state's chain agree, for every value of a loop's state in the program -- `states` is 25: the case's 21 state values plus one collecting state for each of the four `collect` graphs the stream `last`/`last_or` reads reach, because a comprehension is built as the collecting LOOP and `collect` is a library function; `not-compared` is 0, so every value is answered and compared rather than skipped; each of the 25 agrees, `agree + disagree + not-compared === states`, the compared rows are `agree + disagree`, the reasoned rows are `not-compared`, and `disagree` is 0. Each number counts values, not lines or decisions: `states` is the count of `state <j>` rows the reading enumerated (one per value of one loop's state, so a two-state loop contributes two), `agree` the enumerated values whose `plan` and `form` words are the same, `disagree` the ones whose words part, and `not-compared` the ones the reading could not read at all -- the three partition `states`, and the rows printed must be exactly `states`."

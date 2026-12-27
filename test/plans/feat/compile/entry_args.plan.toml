@@ -29,38 +29,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "entry_args.scalars_nvm"
+name = "entry_args.scalars"
 tier = "slow"
-desc = "The same program under std::nvm. The value `main` returns (4) is the function's own and gives no exit code."
+desc = "The same program under std::nvm. The value `main` returns (4) is the function's own and gives no exit code. / The same program under std::jit. The value `main` returns (4) is the function's own and gives no exit code. / The same program under std::prl. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
-args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["hi 3 0.5 true"]
-expect_output_not_contains = ["Error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "entry_args.scalars_jit"
-tier = "slow"
-desc = "The same program under std::jit. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
-case = "../../../cases/compile/entry_args/scalars.cml"
-args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["hi 3 0.5 true"]
-expect_output_not_contains = ["Error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "entry_args.scalars_tf"
-tier = "slow"
-desc = "The same program under std::prl. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
-case = "../../../cases/compile/entry_args/scalars.cml"
-args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::prl"]
+args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "${backend}"]
+backends = ["nvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]

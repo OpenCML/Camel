@@ -450,42 +450,15 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 [[tests]]
-name = "macro_constants.macro_fvm"
+name = "macro_constants.macro"
 tier = "slow"
-desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::fvm`."
+desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::fvm`. / Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::jit`. / Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::prl`."
 kind = "snapshot"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 case = "../../../cases/compile/collections/macro_constants.cml"
-args = ["${case}", "std::macro", "std::fvm"]
-golden = "golden/collections/macro_constants.txt"
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
-
-[[tests]]
-name = "macro_constants.macro_jit"
-tier = "slow"
-desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::jit`."
-kind = "snapshot"
-snapshot_stream = "stdout"
-snapshot_compare = "text_exact"
-case = "../../../cases/compile/collections/macro_constants.cml"
-args = ["${case}", "std::macro", "std::jit"]
-golden = "golden/collections/macro_constants.txt"
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
-
-[[tests]]
-name = "macro_constants.macro_prl"
-tier = "slow"
-desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::prl`."
-kind = "snapshot"
-snapshot_stream = "stdout"
-snapshot_compare = "text_exact"
-case = "../../../cases/compile/collections/macro_constants.cml"
-args = ["${case}", "std::macro", "std::prl"]
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 golden = "golden/collections/macro_constants.txt"
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1026,44 +999,15 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 60000
 
 [[tests]]
-name = "macro_constant_trees.macro_fvm"
+name = "macro_constant_trees.macro"
 tier = "slow"
-desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::fvm`."
+desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::fvm`. / Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::jit`. / Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::prl`."
 kind = "snapshot"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 case = "../../../cases/compile/collections/macro_constant_trees.cml"
-args = ["--coll", "validate=on", "${case}", "std::macro", "std::fvm"]
-golden = "golden/collections/macro_constant_trees.txt"
-expect_exit = 0
-expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core", "invalid"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
-
-[[tests]]
-name = "macro_constant_trees.macro_jit"
-tier = "slow"
-desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::jit`."
-kind = "snapshot"
-snapshot_stream = "stdout"
-snapshot_compare = "text_exact"
-case = "../../../cases/compile/collections/macro_constant_trees.cml"
-args = ["--coll", "validate=on", "${case}", "std::macro", "std::jit"]
-golden = "golden/collections/macro_constant_trees.txt"
-expect_exit = 0
-expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core", "invalid"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
-
-[[tests]]
-name = "macro_constant_trees.macro_prl"
-tier = "slow"
-desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::prl`."
-kind = "snapshot"
-snapshot_stream = "stdout"
-snapshot_compare = "text_exact"
-case = "../../../cases/compile/collections/macro_constant_trees.cml"
-args = ["--coll", "validate=on", "${case}", "std::macro", "std::prl"]
+args = ["--coll", "validate=on", "${case}", "std::macro", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 golden = "golden/collections/macro_constant_trees.txt"
 expect_exit = 0
 expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core", "invalid"]

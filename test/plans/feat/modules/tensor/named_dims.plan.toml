@@ -92,24 +92,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "unknown_extent_mismatch_jit"
+name = "unknown_extent_mismatch"
 tier = "slow"
-desc = "The run-time check of the same call under std::jit."
+desc = "The run-time check of the same call under std::jit. / The run-time check of the same call under std::prl."
 kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 1
-expect_output_contains = ["conversion to 'f32[3]' failed: the array has shape [4]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "unknown_extent_mismatch_prl"
-tier = "slow"
-desc = "The run-time check of the same call under std::prl."
-kind = "negative"
-case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_output_contains = ["conversion to 'f32[3]' failed: the array has shape [4]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
