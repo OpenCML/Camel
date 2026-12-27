@@ -8,13 +8,10 @@
 // forward half and already answers the same 48 as `t1` from `jvp(jvp(f))`, which is a second reading
 // of the same second derivative and not a copy of this one.
 //
-// This file used to be a negative, and the walls it named are gone: `jvp`'s `no forward transform
-// for this function` (the outer lift of a function whose answer is `(float, (float) => float)`, a
-// type with no tangent space until a law lifted it), `split`'s `the value half reads the tangent of
-// parameter 0, which the forward half does not take`, and `transpose`'s `the parameter at position 3
-// reads a value this call does not carry`. What carried the captures and their directions across the
-// cut is the closure rule of nested-transforms 2.5; read on `std::nvm` the nest prints
-// `nested_quartic d2=48.0`.
+// The reverse half of the nest as a positive: the outer `jvp` lifts a function whose answer is
+// `(float, (float) => float)`, the closure rule of nested-transforms 2.5 carries the captures and
+// their directions across the `split` cut, and every value the linear half reads reaches the
+// `transpose` of the callee. Read on `std::nvm` the nest prints `nested_quartic d2=48.0`.
 import { grad } from vjp
 
 with <x: float>

@@ -9,12 +9,10 @@
 // separately because a reader asking "does the nest work" writes it this way as often as the
 // one-expression form, and the two must answer the same kind of number.
 //
-// Bound or inline changes nothing: the same composition twice, and the same walls, all of them gone
-// (`jvp`'s `no forward transform for this function`, `split`'s `the value half reads the tangent of
-// parameter 0`, `transpose`'s `the parameter at position 3 reads a value this call does not carry`).
-// The weight in the `with` list is what makes the nest build at all; what carried the captures and
-// their directions across the cut is the closure rule of nested-transforms 2.5, and read on
-// `std::nvm` the nest prints 12.0.
+// Bound or inline changes nothing: the same composition twice. The weight in the `with` list is
+// what makes the nest build at all; the outer `jvp` lifts the closure `grad(cube)` by the closure
+// rule of nested-transforms 2.5, so the captures and their directions cross the `split` cut, and
+// read on `std::nvm` the nest prints 12.0.
 //
 //   f(x) = x*x*x,  f'(x) = 3x^2,  f''(x) = 6x,  so the second derivative at 2 is 12.0
 //
