@@ -308,6 +308,43 @@ void GrowableFreeListAllocator::freeBulk(const std::vector<FreeRequest> &request
     noteFreed(bytes);
 }
 
+size_t GrowableFreeListAllocator::freeRecordedBulk(const std::vector<void *> &payloads) {
+    if (payloads.empty()) {
+        return 0;
+    }
+    const size_t count = segmentCount_.load(std::memory_order_acquire);
+    if (count == 1) {
+        const size_t bytes =
+            segments_[0].load(std::memory_order_acquire)->freeRecordedBulk(payloads);
+        noteFreed(bytes);
+        return bytes;
+    }
+    std::vector<std::vector<void *>> perSegment(count);
+    for (void *payload : payloads) {
+        if (UNLIKELY(!payload)) {
+            continue;
+        }
+        FreeListAllocator *segment = segmentOf(payload);
+        GUARD(
+            segment != nullptr,
+            "freeRecordedBulk() was given a pointer this space does not hold");
+        for (size_t i = count; i-- > 0;) {
+            if (segments_[i].load(std::memory_order_acquire) == segment) {
+                perSegment[i].push_back(payload);
+                break;
+            }
+        }
+    }
+    size_t bytes = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!perSegment[i].empty()) {
+            bytes += segments_[i].load(std::memory_order_acquire)->freeRecordedBulk(perSegment[i]);
+        }
+    }
+    noteFreed(bytes);
+    return bytes;
+}
+
 size_t GrowableFreeListAllocator::available() const {
     const size_t reserved = reservedBytes_.load(std::memory_order_relaxed);
     const size_t used     = usedBytes_.load(std::memory_order_relaxed);

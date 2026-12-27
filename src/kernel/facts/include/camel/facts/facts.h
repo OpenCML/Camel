@@ -1074,11 +1074,24 @@ class Store : public std::enable_shared_from_this<Store> {
     /// measured against when one version ends (`graphGone`).
     std::unordered_map<const graph::Graph *, std::uint64_t> alive_;
     std::unordered_map<std::uint64_t, std::unordered_set<const graph::Graph *>> lines_;
-    /// The graphs some live entry names in an anchor (`putValue`, `obtainValue`), which is what a
-    /// graph's end asks about first (`forgetGraph` -> `names`). Over-approximated on purpose: a
-    /// graph whose last entry is gone stays until it ends, and an extra sweep costs no more than
-    /// the sweep every store used to pay for every graph. Guarded by `mutex_`.
-    std::unordered_set<const graph::Graph *> named_;
+    /// The graphs some live entry names in an anchor (`putValue`, `obtainValue`,
+    /// `beginProgramScope`), each with the rows (`Key`) of the entries that name it, which is what
+    /// a graph's end asks about first (`forgetGraph` -> `names`) and what `graphGone` walks. A
+    /// graph's end touches only the rows that name it, not every row in the store.
+    /// Over-approximated on purpose: a graph whose last entry is gone stays until it ends, and a
+    /// row whose entries have left the store by another path is skipped when it is looked up.
+    /// Guarded by `mutex_`.
+    std::unordered_map<const graph::Graph *, std::unordered_set<Key, KeyHash>> named_;
+    /// The rows `beginProgramScope` installed for each scope root (the state's graph identity): a
+    /// new solve of the root replaces those rows whole, and no other row, so the install touches
+    /// only the root's own snapshot (its values) instead of reading every row in the store. A key
+    /// that has since been taken by another root's entry is skipped where the root last put it
+    /// (`Entry::programRoot`); a row that leaves the store another way is looked up and found
+    /// absent. Guarded by `mutex_`.
+    std::unordered_map<std::uint64_t, std::unordered_set<Key, KeyHash>> installedKeys_;
+    /// The size of `installedKeys_` at which a sweep drops the roots whose rows are all gone
+    /// (`beginProgramScope`); it doubles after each sweep.
+    std::size_t installedKeysSweepAt_ = 1024;
     /// The closure stamp of each root graph, last computed while its graphs were at these versions.
     /// Guarded by `mutex_`. A memo is used only for a persistent store that was told about its
     /// graphs and has a version hook; every hit re-checks each graph's life, identity and revision,

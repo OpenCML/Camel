@@ -1845,18 +1845,50 @@ void GCGraphManager::sweepMarked() {
             envTables_.erase(table);
         }
     }
+    // Everything this sweep found dead goes back to the graph space in one batch: the destructors
+    // run here, in the same order as before, and the blocks are released together through
+    // `freeRecordedBulk`, which sorts them by address and resumes its search where the previous
+    // block ended. Releasing them one at a time (`freeEnvTable`, `freeDetachedGraph`, ...) walked
+    // the free list from its head for every block, so a sweep paid the square of the blocks it
+    // found dead. The lengths are the ones the space recorded at allocation (a block handed out
+    // whole can be longer than the size the caller asked for), the same record `freeRecorded`
+    // reads; the node chunks go with the graph that held their last reference, and the batch holds
+    // their payloads on the same record.
+    std::vector<void *> released;
+    released.reserve(
+        deadTableSets.size() + deadTables.size() + detached.size() + deadPrograms.size());
     for (const EnvTableSet *tables : deadTableSets) {
-        freeEnvTableSet(tables);
+        if (tables != nullptr) {
+            EnvTableSet *set = const_cast<EnvTableSet *>(tables);
+            set->~EnvTableSet();
+            released.push_back(set);
+        }
     }
     for (const EnvTable *table : deadTables) {
-        freeEnvTable(table);
+        if (table != nullptr) {
+            EnvTable *plain = const_cast<EnvTable *>(table);
+            plain->~EnvTable();
+            released.push_back(plain);
+        }
     }
     for (const DetachedGraph &graph : detached) {
-        freeDetachedGraph(graph);
+        GCGraph *plain = graph.graph;
+        delete plain->debug_;
+        for (gc_cnt_t c = 0; c < plain->nativePayload_.chunkCount; ++c) {
+            GCNodeChunk *chunk = plain->nativePayload_.chunks[c];
+            if (chunk != nullptr && chunk->shares.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+                chunk->~GCNodeChunk();
+                released.push_back(chunk);
+            }
+        }
+        plain->~GCGraph();
+        released.push_back(plain);
     }
     for (Program *program : deadPrograms) {
-        freeProgram(program);
+        program->~Program();
+        released.push_back(program);
     }
+    mm::graphSpace().freeRecordedBulk(released);
     {
         std::lock_guard lock(mutex_);
         mm::noteGraphSpaceCollection(
