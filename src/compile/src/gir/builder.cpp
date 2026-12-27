@@ -121,6 +121,21 @@ void Builder::buildEntryCall() {
             entryGraph = *decoratedMain;
         } else if (auto gv = graphsAt(entryName); gv.has_value() && !gv.value()->empty()) {
             entryGraph = gv.value()->front();
+        } else if (auto group = genericAt(entryName); group.has_value()) {
+            // The program's own `main` can itself be the host-called resource-generic entry:
+            // the host supplies the callback value, so the entry is the one instance whose
+            // open callbacks may reach any resource. It is named under the entry function.
+            if (GenericGroup *templates = genericGroupOf(group.value()); templates != nullptr) {
+                for (const generic_template_ptr_t &tmpl : *templates) {
+                    if (tmpl != nullptr && tmpl->decl != nullptr &&
+                        camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                        entryGraph = ensureGlobalResourceTemplateInstance(tmpl);
+                        if (entryGraph) {
+                            break;
+                        }
+                    }
+                }
+            }
         }
     } else {
         // A program entered at a library function reads the graph from the export table under
