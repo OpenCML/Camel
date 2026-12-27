@@ -498,8 +498,11 @@ class RuntimeGraphDraftSession {
         std::vector<GCGraph *> graphs;
     };
     mutable ClosureCache closureCache_;
-    /// 1 at the id of a graph that has a draft: the closure walk asks for every graph.
-    mutable std::vector<uint8_t> draftedIds_;
+    /// The graph whose draft the session holds, at the id of the graph: the closure walk asks for
+    /// every graph, and what the commit encodes for that id is the draft. One id has one draft
+    /// (`ensureDraft` asserts it), so the walk reads the draft by its id, never scanning `drafts_`
+    /// for an object of that id.
+    std::vector<GCGraph *> draftedGraphs_;
     /// The graphs a frozen graph refers to, by id, kept with the version of the graph they were
     /// read from (a frozen graph never changes): the closure walk then reads these lists and
     /// the table, not the graphs.
