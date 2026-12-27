@@ -1188,6 +1188,9 @@ if (want('compare-reads')) {
     const a = scenario({ rows: [...without('slow'), row('q', 'slow_renamed', 'pass')] })
     const renamed = await judged(a)
     check('a case that moved to a name this reading holds is not absent, and the record names the move', renamed.job.phase === 'done' && read(renamed.job).renamed_cases?.join() === 'q/slow -> q/slow_renamed', `${renamed.job.phase} ${renamed.job.error}`)
+    // an entry whose plan now names its back ends is read under one name per back end, and is not absent
+    const spread = await judged(scenario({ rows: [...without('slow'), row('q', 'slow.nvm', 'pass'), row('q', 'slow.fvm', 'pass')] }))
+    check('an entry that now names its back ends is not absent, and the record names its copies', spread.job.phase === 'done' && read(spread.job).renamed_cases?.join() === 'q/slow -> q/slow.fvm, q/slow.nvm' && !read(spread.job).missing_cases, `${spread.job.phase} ${spread.job.error} ${JSON.stringify(read(spread.job).renamed_cases)}`)
     // 2. a case still in the plan tree under another tier has left the layer: listed, not judged
     const b = scenario({ rows: without('skipped'), treeCases: [{ name: 'q/skipped', tier: 'slow' }] })
     const left = await judged(b)

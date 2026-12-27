@@ -1744,10 +1744,34 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
         const declaredRemovedNames = absent.filter((name) => removed.has(name))
         for (const name of declaredRemovedNames) declaredRemoved.push({ case: name, why: removed.get(name) })
         const undeclared = absent.filter((name) => !removed.has(name))
+        // An entry whose plan starts or stops naming its back ends is read under other names: one
+        // plain name becomes one name per back end, or the copies become the plain name. The entry was
+        // read, so its name of the previous reading is not missing. Only the listing is settled here;
+        // the reds are compared by full name, so a red under the other form of the name is a new red.
+        const entryOf = (name) => {
+            const dot = name.lastIndexOf('.')
+            return dot > name.indexOf('/') && runner.isBackEndName(name.slice(dot + 1)) ? name.slice(0, dot) : name
+        }
+        const copiesOf = new Map()
+        for (const key of present) {
+            const name = key.replace('\t', '/')
+            const entry = entryOf(name)
+            if (entry !== name) copiesOf.set(entry, [...(copiesOf.get(entry) || []), name])
+        }
+        const otherFormOf = (name) => {
+            const entry = entryOf(name)
+            if (entry === name) return copiesOf.get(name)?.sort().join(', ') ?? null
+            return present.has(entry.replace('/', '\t')) ? entry : null
+        }
         const lost = undeclared.filter((name) => {
             const to = movedTo(name)
             if (to && present.has(to.replace('/', '\t'))) {
                 renamedCases.push(`${name} -> ${to}`)
+                return false
+            }
+            const other = otherFormOf(name)
+            if (other) {
+                renamedCases.push(`${name} -> ${other}`)
                 return false
             }
             return true
