@@ -1187,3 +1187,10 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 落点 `9147a52059ccf82467cd348e2ac53ed60ea72ff3`（16:42:04，EXIT=0；p1 c20fbd8541e0 + p2 d6d9fdd7f4ae；subject「Merge the batch built at d6d9fdd7f4ae: lane/C-1216-836-lambda-completion-records」）；is-ancestor a2ed57771aac rc=0；diff 9 文件 +839/−600；builds 1（233.0 s）、重生成 61.8 s、total 718.7 s；moved 9105→9105 0/0/0；tip moved×2 + remote lock×1 自动重合不重编；traces 4。**836 卡关**（commit 9147a52059cc）。
 - **895 编批 16:43:4x 起**（seat-1，尖 9147a52059cc；pin 2b81ab263c；4 文件 +307/−45：unit_cache.h +21、unit_cache.cpp +45、builder_cache.cpp +214、test/tools/unitcache/main.cpp +72；merge-tree 对 9147a52059cc rc=0 树 3d311ec0bed3）。落点一出立刻起 367（前提：895 + D-187 tag+函数冷/热用例过 + 14 条冷/热绿）。
 - **D-1227-189（release 16:50）**：跑测工具已改推 fsh-dev@a8e5a71c2a（开跑前试编标准库用自己的临时缓存目录、本机代码生成探测那次不用缓存、两处不写安装目录；没对真编译器跑过），等快车道自动合；合进后找一份干净安装跑任意小计划、比 `stdlib/__cmc__` 前后，不同报哪个文件；367 不等。已交 seat-2（合入后实测比对报我）；D-180⑥ "用例直接写安装"仍在任务池。
+## 2026-12-27T28:10+08:00 888、836 卡关（落点已在尖）；367 在跑
+- **C-1216-888 关**（commit cb6d28b43c9e，remote origin）：3 文件 +195/−197，graphEdges 取代 ruleGraphs、5 处读改。-Changed 1350/1337/5、NEW 0（5 红既存：consistency.entry.error_json nvm/fvm、runtime.graph_draft_ledger.never_rises、runtime.block_scheduler…、runtime.block_identity…）；guards 0、traces 0、moved 0/0/0。
+- **C-1216-836 关**（commit 9147a52059cc，remote origin）：9 文件 +839/−600，when-copy 两处；8 个 opt.camel_optimize.* + 5 探针绿；-Changed NEW 9=7 坏 prelude 缓存+2 条 880 底红；其余 7 红非新；moved 0/0/0。
+- **367 在跑**：job `20261227-090242-a290d654`，tip a290d654e7f9，17:02:36 起；host run 35816-20261227170255；phase=measure；14 条冷跑原文未到（367 直接判）。
+## 2026-12-27T17:17+08:00 关卡 C-1216-668（bbd7f06dda）：split 提升闭包前向规则（读=函数值自带图+表；写=切口 group、未拆图不复制按身份只拆一次；nest_lambda 走通含反向）；18 文件 +1861/−252；落 bbd7f06ddad0；moved 9097→9100；NEW 0。
+
+## 2026-12-27T17:17+08:00 关卡 C-1216-885（bbd7f06dda）：尾递归流 producer 第 2 轮自身故障：四后端 SIGABRT openJoin 不变量；修后四后端同输出、tailrec_nocatch 不再 abort；落 bbd7f06ddad0；moved 9097→9100。

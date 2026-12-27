@@ -118,7 +118,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "old_edit_spelling"
-desc = "The old `edit d = f` spelling is refused at the `=`: the head reads `from`."
+desc = "An `edit d = f` head is refused at the `=`: the head reads `from`."
 kind = "negative"
 case = "../../../cases/compile/edit_view/old_edit_spelling.cml"
 args = ["check", "${case}"]

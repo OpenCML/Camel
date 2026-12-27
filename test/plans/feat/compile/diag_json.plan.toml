@@ -152,7 +152,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "pass_internal_error_stage"
-desc = "An exception that escapes a pass (here the test-only pass test::drop_call_argument, whose commit is rejected by graph validation with a std::runtime_error) is reported as the diagnostic RuntimeDiag::PassInternalError with stage pass:<name> in a valid JSON array, exit 1; it used to be a plain text line on stdout. It has no source range. (The test used std::cpp on a tensor program until that became a located refusal.)"
+desc = "An exception that escapes a pass (here `test::drop_call_argument`, whose commit is rejected by graph validation) is reported as `RuntimeDiag::PassInternalError` with stage `pass:<name>` in a valid JSON array on stderr, exit 1, and has no source range."
 kind = "behavior"
 case = "../../../cases/opt/generic/broken_graph.cml"
 args = ["--diag-format", "json", "${case}", "test::drop_call_argument", "std::fvm"]
@@ -189,7 +189,7 @@ timeout_ms = 6000
 [[tests]]
 name = "arm_write_prints_no_warning_text"
 build = ["release"]
-desc = "A program whose only candidate warning is a direct write to a `var` in a branch arm prints no warning: a write to a `var` is not an effect (design principles 3.1), and the branch hands the write on as its value (3.5). stderr is empty -- that is what this case checks -- and the program still prints 11, which is the arm's write reaching the print: the same case asserts both, so the empty stderr is not the whole of it. The value `main` returns gives no exit code (design principles 9.8). The text form of a warning (`file:line:col: [Warn]: ... (name=..., code=...)`) is pinned by `feat/compile/diag_options: warn.shown`, and the JSON form by `warning_with_error_json`."
+desc = "A program whose only candidate warning is a direct write to a `var` in a branch arm prints no warning: a write to a `var` is not an effect, stderr is empty, and the program still prints 11; the value `main` returns gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warnings_visible.cml"
 args = ["${case}"]
@@ -204,7 +204,7 @@ timeout_ms = 6000
 [[tests]]
 name = "arm_write_prints_no_warning_json"
 build = ["release"]
-desc = "The same program with `--diag-format json`: no diagnostics array is written at all, because the arm's direct write to a `var` is a value and not an effect (design principles 3.1, 3.5), so there is nothing to report. stderr is empty and stdout is the program's output, 11: the empty stderr is the conclusion here, while the stdout and exit assertions keep the write's hand-over under test. The JSON form of a warning is pinned by `warning_with_error_json`."
+desc = "The same program with `--diag-format json`: no diagnostics array is written, because the arm's direct write to a `var` is a value and not an effect; stderr is empty and stdout is the program's output, 11."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warnings_visible.cml"
 args = ["--diag-format", "json", "${case}"]
@@ -234,7 +234,7 @@ timeout_ms = 6000
 [[tests]]
 name = "warning_with_error_json"
 build = ["release"]
-desc = "When the module has an error, its warnings stay where they were: in the diagnostics array on stderr, with the error; stdout holds nothing. A warning placed by the GCT builder has its source position there too."
+desc = "When the module has an error, its warnings are in the diagnostics array on stderr with the error; stdout holds nothing. A warning placed by the GCT builder has its source position there too."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/warning_with_error.cml"
 args = ["--diag-format", "json", "${case}"]
@@ -252,7 +252,7 @@ timeout_ms = 6000
 [[tests]]
 name = "dropped_effects"
 build = ["release"]
-desc = "Which effects outside a sync block run is read from design principles 3.1, and a call is one of the nodes the rule names (`算子、调用、分支、循环一样`): a call to a callee that writes a resource outside the program is one of its region's writes, the region's `GATE` reads it, and it runs. So `noisy(1)` and `noisy(2)` -- whose callee prints -- run and print, as does the outer `println(noisy(4))`, and none of the three is reported. A call whose callee writes only a `var` cell is still not run: `modify(i)` at line 36 writes the Variable the caller handed in, which is not a resource outside the program (design principles 3.3), so nothing runs it -- and nothing is reported for it either, because the diagnostic that named a statement which does not run went with the region roots (the rule). The assignment at line 37 is a dropped *value*, reported as `UnusedAssignedValue`; the branch at line 39 is a statement of its region and runs with it (the rule), so the arm it takes prints `arm`; nothing in a sync block and no pure expression is reported."
+desc = "Which effects outside a sync block run: `noisy(1)`, `noisy(2)` and the outer `println(noisy(4))` run and print and none is reported, while `modify(i)`, whose callee writes only a `var` cell, does not run and is not reported; the assignment is a dropped value (`UnusedAssignedValue`) and the branch runs and prints `arm`."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/dropped_effects.cml"
 args = ["--diag-format", "json", "${case}"]
@@ -274,7 +274,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "dropped_effects_outside_sync"
-desc = "effects_outside_sync.cml prints every line it writes and reports nothing: a write to a resource outside the program is used by the region it is written in (design principles 3.1), in a plain body, in a nested sync block and before a returned call alike, so there is no dropped effect left to report."
+desc = "effects_outside_sync.cml prints every line it writes and reports nothing: a write to a resource outside the program is used by the region it is written in (design principles 3.1), in a plain body, in a nested sync block and before a returned call alike."
 kind = "behavior"
 case = "../../../cases/linear/runtime/effects_outside_sync.cml"
 args = ["--diag-format", "json", "${case}"]
@@ -439,7 +439,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "rewrite_does_not_settle"
-desc = "The rewrite engine reports a rewrite that keeps changing the same graph instead of returning a program that is one rewrite away from being different: settle_runs=1 is the bound exposed so this report can be proved (the default is 32), and the diagnostic names the graph, the bound and the pass."
+desc = "The rewrite engine reports a rewrite that keeps changing the same graph: `settle_runs=1` is the bound exposed so this report can be proved (the default is 32), and the diagnostic names the graph, the bound and the pass."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::opt settle_runs=1", "onnx::export_model", "std::nop"]
@@ -449,7 +449,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
 [[tests]]
 name = "pass_parameter_value_refused"
-desc = "A parameter the declaration's type accepts and the pass cannot use is refused while the pipeline is read, with the position of the word: settle_runs=0 is not read as 'never report'. It used to commit a diagnostic where the pass is built, where nothing receives it, and the run ended with a terminate and exit 134."
+desc = "A parameter the declaration's type accepts and the pass cannot use is refused while the pipeline is read, with the position of the word; `settle_runs=0` is not read as 'never report'."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::opt settle_runs=0", "onnx::export_model", "std::nop"]

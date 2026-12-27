@@ -4,11 +4,6 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-893"
-do = "38 条新增慢红（12-27 对 12-16；含 6 条超时）：晋级新尖上点名重跑一趟（几分钟）；仍红按同一现象归几张卡写测试名与报错原文；来源不明在 12-16 至 12-27 间二分。"
-done = "新尖重跑读数入 red-tests history；仍红已按现象开卡（测试名+报错原文+最可能来源 commit）；来源不明者二分到引入提交写进卡。"
-
-[[card]]
 id = "C-1216-894"
 do = "mm.gc_pacing 12-16 红到今天（14 行：5 超时、9 断言；churn 四条 4 分钟跑不完）：先定期望过时还是真变慢，定位后修或按依据改期望（规则 29）。"
 done = "给出期望/变慢结论与依据行；churn 四条与断言九条各有交代；修或改期望后点名读数绿。"
@@ -27,3 +22,53 @@ done = "定位到提交并修（或按依据改期望，规则 29）；点名该
 id = "C-1216-901"
 do = "ref.content_survives_collection.{nvm,fvm,jit,prl} 贴界：CPU 18.7s/20s 限（margin 0.267），12-16 已有 .fvm timeout；基线对照同主机也首跑超时（3/4 重跑过，jit 首+重超）。把 timeout_ms 提到够 4x margin，或低负载实测后按依据调。"
 done = "该 4 条超时不再贴界（timeout_ms 留足 4x margin）；点名读数绿；规则 29 单列放宽；guards/AST/traces；树净、枝尖 sha。"
+
+[[card]]
+id = "C-1216-905"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-906"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-907"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-908"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-909"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-910"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-911"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-912"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-913"
+do = "System.Collections.Hashtable.do"
+done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-914"
+do = "ref.boxes_are_counted 贴界：886 整层 run 里 CPU 4.28–4.37 s、margin 1.14–1.17（与 901 同族、未动）。按 D-187③：先看能否减迭代（仍守同一事），否则把 timeout_ms 留足 4×margin；点名 4 条读数。"
+done = "4 条不再贴界；减迭代或抬时限写清依据；点名读数绿；规则 29 单列放宽；guards/AST/traces；树净 sha。"

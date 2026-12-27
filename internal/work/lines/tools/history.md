@@ -362,3 +362,4 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-27T25:15+08:00 车道写文件落主检出：插件按绑定 worktree 设会话工作目录（卡 892）
 - D-1227-172 查：12-27 那次命令是 lane-graph-fuse 06:50:48Z `Set-Location 'D:\Projects\Camel-wt\rules-actions'; … [IO.File]::WriteAllText('test\cases\compile\stream\tailrec_producer_collect_fault.cml', …)`（同条 nocatch/plan）→ 同一原因（.NET 相对路径落进程 cwd＝会话默认目录＝主检出；`Set-Location` 不改进程 cwd）。DSH 能力：per-session 持久 `workingDirectory`（`dsh-working-directory` 服务，`ctx.workingDirectory.set(agent,dir)`；`dsh-tool-pwsh:636` 默认 workdir=`workingDirectory.ensure(agent)`）；`spawn_teammate` 现无 cwd 参数（子会话继承父 header.cwd）；`tools/pre-execute` waterfall 与 `ctx.tools.guard` 可拦执行前（文本认命令有漏有误）。
 - D-1227-173：**只做一**（插件在绑定/换树/重绑时把该会话工作目录设为绑定行 worktree；解绑不改回、留原树），**不做二**；判据加一条「绑定后同会话相对路径写文件落工作树」；要重启才生效先合入、等自然重启。**卡 C-1216-892**（短卡）已开，等车道空位派。
+## 2026-12-27T17:25+08:00 关卡 C-1216-892（e96d78f134）：oversight 插件绑定/重绑设会话工作目录为绑定行 worktree、解绑留在原树；子代理单测过、node --check 过；落 e96d78f13437；moved 9100→9105；traces 0。
