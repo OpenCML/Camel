@@ -1,0 +1,22 @@
+/**
+ * A closure that captured a function value, in the shape the standard library writes it: `zip_with`
+ * and `all` each hand a closure to the operator they call, and that closure captures the function
+ * value the caller passed (`f`, `pred`). Lowered, the captured value is a tag of its own family's
+ * enum and the closure's variant stores it in its field; that field's declared type has to name the
+ * enum, not the function type the closure was written with, or the static value the optimizer makes
+ * of the closure is refused as a function when it is published. The program prints what it prints
+ * without the pass.
+ */
+
+import { all, zip_with } from array
+
+func main() sync {
+    let good = [4, 5, 6, 8]
+    let pairs = len(zip_with<func (a: int, b: int) {
+        a + b
+    }>(good, [1, 2]))
+    let every = all<func (x: int) {
+        x * 2 > 5
+    }>([2, 3, 4])
+    'CAPTURED_FUNCTION pairs={} every={}'->format<pairs, every>->println
+}
