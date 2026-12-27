@@ -42,4 +42,3 @@ args = ["${case}", "test::struct_keyed_access", "std::fvm"]
 expect_exit = 0
 expect_output_contains = ["STRUCT_KEYED_ACCESS refused", "reads member 'x' of a Point by place, and a struct's member is read by key", "7\n9"]
 expect_output_not_contains = ["STRUCT_KEYED_ACCESS accepted", "must be keyed"]
-

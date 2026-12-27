@@ -3,39 +3,6 @@ order = 490
 tier = "fast"
 tags = ["feat", "opt", "inline", "autodiff", "rule-tag", "cxx", "differential"]
 
-# A call of a function that declares a derivative rule is left as a call by **both** inliners.
-#
-# `#vjp(rule)` (and `#jvp(rule)`, `#transpose(rule)`) is a declaration fact of the function's graph:
-# the rule is the derivative *of that function*, and the mode that reads it (`autodiff`) reads it
-# through the function, where the function is called. Inlining the body into a caller takes the call
-# away: the caller is then differentiated as a body -- `grad(use)` on `use = scale(x) + 1.0` answers
-# 2.0, the derivative of `x * 2.0`, where the rule says 5.0 -- and a caller whose declared type is not
-# the rule's answer is refused at run time (`grad(use_mix)` hands on the rule's `(float, float)` where
-# the graph declares `float`). A caller that calls the decorated function twice answers the rule
-# once (10.0 where 20.0 is the rule's reading of two calls).
-#
-# The fact is one fact and both sides read it: `declaration_tags` in Camel (stdlib/graph.cml, the
-# facts of the declaration a graph carries) and `GCGraph::declaresRule` in the engine (the same
-# facts, recorded as `kGraphRefRule` in the reference table -- no tag name is written down in either
-# inliner). `opt::inline` asks it in `expandable` (stdlib/opt.cml); `std::cxx::inline` asks it in
-# `engine.cpp`'s candidate scan, and reports a call it leaves for that reason as
-# `InlineDecline::RuleTag`.
-#
-# The corpus puts the call in front of both inliners. `scale` is called from `main` **directly** --
-# the C++ inliner walks the graphs the entry reaches through calls, and a graph that only a `grad`
-# holds is not one of them -- and from `use`, whose gradient `main` takes. Without the criterion the
-# C++ inliner splices `scale` into `main` (more nodes, no FUNC); with it, `main` keeps the call (14
-# nodes and a FUNC naming `scale`), which is also what `opt::inline` leaves. The two runs are
-# compared byte for byte (`std::jgir` then `std::nvm`), so "the two implementations agree" is a
-# reading of the same document, not a count of two graphs. The document is the plain one and not
-# `canonical=true` because it is read by name: the canonical form drops the graph names, and the
-# two runs print the same bytes either way (the plan's earlier reading compared the canonical
-# documents of both sides and they were identical).
-#
-# Each entry asserts three things: the graphs still hold the call, `grad(use)` answers the rule's
-# 5.0 (not the body's 2.0), and the tag is still on the function -- `declaration_tags(graph_of(scale))`
-# names `vjp`, so a stage that reads the tag still finds it after the pass.
-
 [[tests]]
 name = "inline_rule_tag.by_cpp"
 desc = "The C++ inliner (`std::cxx::inline`) on a program whose function declares `#vjp(rule)`: `main` keeps its call of `scale` (14 nodes, one FUNC; the tags are read in a `view` block, whose body is a graph of its own, so `main` holds the call of that block and not the nodes of its body) instead of the body being spliced in, `grad(use)` answers the rule's 5.0, and `declaration_tags` still names `vjp`."

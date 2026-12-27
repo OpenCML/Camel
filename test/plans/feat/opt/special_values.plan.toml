@@ -9,11 +9,6 @@ expect_exit = 0
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 
-# Whether a rewrite keeps the special values is its own question and its own verdict: a rewrite may
-# be exact on finite values and still turn an infinity into a NaN or a zero's sign over. The
-# judgement is class equality at the same place, bit for bit, never an error bound, and it is never
-# merged with a precision verdict -- one line each.
-
 [[tests]]
 name = "opt.special_values.preserved"
 desc = "The folded writing of a sum whose coefficients have the same sign gives the same special value as the original in every place: NaN stays NaN, +inf and -inf keep their signs, and a negative zero stays negative, on the special values the element type has."

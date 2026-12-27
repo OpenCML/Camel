@@ -3,20 +3,6 @@ order = 322
 tier = "fast"
 tags = ["feat", "opt", "generic", "screens"]
 
-# The generic passes skip a graph when a screen read from the frozen graph says they have nothing
-# to do in it (generic/screen.cpp), and when they already left its content alone. Each test runs
-# the optimizer with check_screens=true: the skipped graphs are given to the pass anyway, and a
-# rewrite there fails the run. A new rewrite in a pass that does not widen its screen fails here.
-#
-# This plan is also an acceptance item of, stated as the contract the screens owe: a screen may
-# not be stricter than the pass it screens for (the rule,
-# "fold-screen-contract-without-block", option (a); generic/screen.cpp states the same rule at the
-# top of the file). The group at the end of this plan is the one that carries it for the own
-# inputs -- the frozen graph of the effects model, a `var` read across a callee's write, a `sync`
-# block's chain, the two libraries whose results the same batch watches (`library_gemm`,
-# `grad_library`) -- so that a screen that starts refusing a rewrite those programs need fails a
-# test that names rather than only the corpus around it.
-
 [defaults]
 kind = "behavior"
 timeout_ms = 60000
@@ -91,7 +77,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.lr"
-desc = "The training loop's rounds are a `loop` that carries the iteration count: a closure holds the value a name had when it was made, not the name (design principles 3.5, items 197 and 198), so the `foreach` element function could no longer write the weight's `var` parameter and the program was refused (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213). `update`'s `var` parameter still writes the weight, the loop's carried state is the way out the diagnostic names, and the program still trains (measured: the loss falls from 0.15 at round 200 to 0.085 at the end). What this entry reads is unchanged: the optimizer under `check_screens=true` may not rewrite a graph its screen skipped."
+desc = "The training loop's rounds are a `loop` that carries the iteration count; the `foreach` element function no longer writes the weight's `var` parameter, so `update`'s `var` parameter writes it and the loop's carried state is the way out. The program still trains, and this entry reads that the optimizer under `check_screens=true` may not rewrite a graph its screen skipped."
 case = "../../../cases/modules/nn/lr.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -477,7 +463,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "generic.effect_order_folded"
-desc = "The effect-order corpus reaches the passes with the accumulator a module `var`: since the rule a closure holds the value a name had when it was made, not the name, so the nested function that appends to it could no longer write a `var` of the body around it (design principles 3.5, items 197 and 198; `SemanticDiag::ClosureAssignsCapturedName`, 0x03000213). The program's subject -- effects around folded code -- and this entry's reading, that no pass rewrites a graph its screen skipped, are unchanged."
+desc = "The effect-order corpus reaches the passes with the accumulator a module `var`; the program's subject -- effects around folded code -- and this entry's reading, that no pass rewrites a graph its screen skipped, are unchanged."
 case = "../../../cases/opt/generic/effect_order_folded.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -644,8 +630,6 @@ tier = "slow"
 case = "../../../cases/linear/fib_recursive.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
-# the acceptance inputs for the contract above: the effects model's frozen graph, the `var`
-# cases the read/write model is measured on, and the two libraries the batch watches end to end.
 [[tests]]
 name = "screens.effects_model_edges"
 case = "../../../cases/linear/runtime/effects_model_edges.cml"
@@ -688,13 +672,6 @@ case = "../../../cases/opt/generic/screen_recursion_branch.cml"
 args = ["${case}", "std::opt check_screens=true", "${run_nvm}"]
 expect_stdout_exact = "start\ncount 1\n"
 
-# The fold merges two nodes with the same pure operator over the same inputs (`MergeSeen` in
-# generic.cpp's `foldDraft`), which is the CSE's own fact. A fold screen that reads only constants
-# skips such a graph and the run fails with
-#   error[RuntimeDiag::PassInternalError]: Pass 'std::opt check_screens=true' failed with an
-#   internal error: std::cxx::fold rewrote graph 'weighted', which its screen or memo had skipped.
-# The program below writes one expression twice and has no constant in it, so this test asks the
-# screen for that fact and nothing else.
 [[tests]]
 name = "screens.fold_merges_equal_expressions"
 case = "../../../cases/opt/generic/fold_merges_equal_expressions.cml"

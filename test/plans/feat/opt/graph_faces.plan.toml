@@ -1,5 +1,3 @@
-# Copyright (c) the OpenCML Organization
-# SPDX-License-Identifier: MIT
 
 id = "lit2.graph_faces"
 order = 478
@@ -33,13 +31,11 @@ expect_exit = 0
 expect_output_contains = ["[GF] regions 3/3 exit 5/5 slots 2/2 node 0 0/0", "[NF] dead 15 draft=null frozen=null", "[NF] erased 9 draft=null frozen=record", "[BF] pick 5 arms 2/2", "[GF] nodes 10", "[NF] dead past=15 gap=5 beyond=1 both=1", "[NF] erased at=9 last=1 draft-null=1 frozen-record=1", "[BF] pick at=5 only=1 arms-same=1 arms=2", "[GF] exit at=5 same=1 answer=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# Slow layer: over the 2 s the fast layer allows -- 2.10 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "graph_faces.view_agrees"
-desc = "The view's own consistency check, in the fast layer: one graph read twice through `camel::graph::GraphView` -- once as the draft it is decoded to and once as the frozen graph -- has to answer the same thing twice, and `[VF] agree=1` says it did. This is the check the encoder asks of every graph it writes, printed here so that a change in either adapter is a changed line instead of silence; when it fails the line carries the first difference, so the failure names the field. The same case as the reading above, so the two lines are read from one graph. The five answers the face gained, each printed beside the representation's own on the same graph, so a drift in either side is a changed line: the graph's label (`name`, which a draft answers empty because a draft is not named until it is encoded), `isOperRecord` against the stored OPER count -- the same number only if the four structural kinds that fold into `NodeKind::Oper` are not counted as records -- `kernelArgumentsOf` against `runtime::kernelArgumentsOf` node by node, the static area's size off the view on both sides, and `staticIndexOf` for one constant against its `-dataIndex` with `constantOf` at that slot. Red by construction before the face answered any of them: the lines did not exist."
+desc = "The view's own consistency check: one graph read twice through `camel::graph::GraphView` (as the decoded draft and as the frozen graph) answers the same twice (`[VF] agree=1`), and the five face answers are printed beside the representation's own on the same graph: label, `isOperRecord` against the stored OPER count, `kernelArgumentsOf`, static area size and `staticIndexOf` with `constantOf`."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::graph_faces", "std::nvm"]
@@ -51,7 +47,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "graph_faces.view_ports"
-desc = "The face's port answer against the graph's own, node by node, on the branch graph: the nodes are enumerated from the graph and not from `view.nodes()`, so the PICK, which is the value of its branch, is compared too -- a walk over the view's nodes would skip exactly the node whose ports parted, and the reading would be green in the case it exists to catch. `[VP] agree=1` says every node the graph holds answers the same list on both sides, with the two counts printed so a run that compared nothing cannot pass as agreement. Red before the face answered a JOIN's ports: one line per node that differed, naming the group each missing port sits in (`norm#0` is the PICK a join closes, `with#` are the values its arms hand out)."
+desc = "The face's port answer against the graph's own, node by node, on the branch graph: the nodes are enumerated from the graph (not `view.nodes()`), so the PICK is compared too, and `[VP] agree=1` says every node answers the same list on both sides."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::view_ports", "std::nvm"]
@@ -63,7 +59,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "graph_faces.readings_body"
-desc = "The same readings on a graph whose body does work of its own (`arm_tail_gate_regions.cml`), after `test::regions` put its two blocks down: the plan reads the relations instead of that one graph's node numbers -- a reference five past the end answers nothing on both faces, the erased node is the last that is neither a port nor the answer, the branch is the graph's only PICK with two arms on both, and the two faces name the same answer -- with five regions and two static slots on both."
+desc = "The same readings on a graph whose body does work of its own (`arm_tail_gate_regions.cml`), after `test::regions` put its two blocks down: a reference five past the end answers nothing on both faces, the branch is the graph's only PICK with two arms on both, the two faces name the same answer, with five regions and two static slots."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate_regions.cml"
 args = ["${case}", "test::regions", "test::graph_faces", "std::nvm"]

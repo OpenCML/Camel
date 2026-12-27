@@ -3,32 +3,6 @@ order = 481
 tier = "fast"
 tags = ["feat", "opt", "inline", "defects"]
 
-# The defect that fix closed, and the instance of it no plan guarded: progen seed 23 under
-# `std::cxx::fold std::cxx::inline`, the `fold+inline@nvm` cell of its 41-cell cross matrix -- the one
-# cell that was red before the commit and green after it. `rc04`'s wall for it was
-# `Pass 'std::cxx::inline' failed with an internal error: Runtime graph 'main' breaks its edge
-# invariants: graph 'main' node 16 (11): lies on a cycle of inputs:
-# 16(11) <- 39(11) <- 340(13) <- 334(13) <- 328(13) <- 16`.
-#
-# What the commit changed is *where* the spliced body's head is written: after the statement the call
-# is written after -- with no `sync` predecessor, that is the argument the call reads -- and not after
-# that statement's own predecessor (the call's control frontier). So the place is the whole of the
-# subject, and a case that only asks "did it run" cannot tell the two places apart. `splice_place`
-# below reads the drawing and asks the two questions the place decides, naming nodes:
-#
-#   - no statement is written before one it reads (`:struct/len_arr` moved after the body's tail is
-#     exactly that), and
-#   - no node but a `PICK` hands the chain on to two statements (the body's head written beside the
-#     argument instead of after it makes the argument's predecessor name two followers).
-#
-# Both are what the seal refuses, and the seal is what the pass hit before the commit; a drawing is
-# therefore only reachable once the place is right. Reading the drawing is the guard that survives a
-# fix which stops refusing -- a place that is wrong without a cycle seals, and only this reads it.
-#
-# The seed is the author's own program, not a reduction of it: `python test/tools/progen/progen.py
-# show --seed 23` (generator version 7) draws it today and it produces the recorded cycle word for
-# word, node numbers included, under the earlier binary.
-
 [defaults]
 kind = "behavior"
 case = "../../../cases/opt/inline_cycle/seed23_fold_inline.cml"
@@ -43,9 +17,8 @@ kind = "negative"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
-desc = "The program with no pass at all: the sixteen lines its reference evaluator computes. Green before and after the commit -- it is what the two runs below must reproduce. `seed23_fold_inline` is refused by the closure rule before any pass runs, so this entry pins the refusal instead of the reading it used to pin (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure: the state rule of 2026-11-14 was withdrawn on 2026-11-16 and the write is what refuses the program now); the program is left in the corpus rather than edited, because hand-editing a seed replaces the shape it was generated for."
+desc = "The program with no pass: the sixteen lines its reference evaluator computes. `seed23_fold_inline` is refused by the closure rule before any pass runs (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure), and that refusal is pinned."
 args = ["${case}"]
-
 
 [[tests]]
 name = "inline_cycle.fold_then_inline"
@@ -53,7 +26,7 @@ kind = "negative"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
-desc = "The folding followed by the inlining -- the pair the cycle was found with: the same sixteen lines. Red before that fix, and the reading is the cycle of inputs itself, quoted whole, so that a return of the defect names the positions and not only the exit code. `seed23_fold_inline` is refused by the closure rule before any pass runs, so this entry pins the refusal instead of the reading it used to pin (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure: the state rule of 2026-11-14 was withdrawn on 2026-11-16 and the write is what refuses the program now); the program is left in the corpus rather than edited, because hand-editing a seed replaces the shape it was generated for."
+desc = "Folding then inlining (the pair the cycle was found with): the same sixteen lines; `seed23_fold_inline` pins its closure refusal as above."
 args = ["${case}"]
 
 verify_script = """
@@ -70,7 +43,7 @@ kind = "negative"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
-desc = "The same pair drawn with `std::gir`: the placed statements are read, not just counted. No statement is written before one it reads, and no node but a `PICK` hands the chain on to two statements -- the argument keeps its own place and the body's head follows the argument, not the statement before it. `seed23_fold_inline` is refused by the closure rule before any pass runs, so this entry pins the refusal instead of a reading (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure: the write is what refuses the program); the program is left in the corpus rather than edited, because hand-editing a seed replaces the shape it was generated for."
+desc = "The same pair drawn with `std::gir`: no statement is written before one it reads, and no node but a `PICK` hands the chain on to two statements -- the argument keeps its own place and the body's head follows the argument; `seed23_fold_inline` pins its refusal."
 args = ["${case}"]
 verify_script = """
 ({ input, assert }) => {
@@ -80,37 +53,10 @@ verify_script = """
 }
 """
 
-# What the three entries above measure today, and what they cannot (measured on
-# 6c64f2042, the tree of this change):
-#
-#   1. `seed23_fold_inline` is refused by the state rule before any pass runs -- the call is
-#      `checkCellEscapes();` in src/compile/src/gir/program.cpp, and `camel <case> std::gir` exits 1
-#      and prints no graph at all. None of the three entries above exercises the optimizer; their
-#      green is the front end's refusal, not the reading they were written for.
-#   2. With that one call taken out, the program and its legal same shape
-#      `seed23_fold_inline_within_call.cml` (the `var` READ by a closure that is called inside the
-#      call that declares it) print the same sixteen lines at exit
-#      0: the state rule is the only thing standing in this program's way.
-#   3. The ring that fix closed is unobservable in this shape today, not gone. With the place
-#      decision that commit added switched off (`if (false && placePreds.empty())` on the
-#      argument-place block of src/kernel/runtime/draft_inline.cpp#inlineCallableInDraft), this program's
-#      inlined drawing is byte-for-byte identical -- 2246 lines, the 194 `ORDER` edges included --
-#      exit 0 and no `PassInternalError`; three hand-written argument shapes (`k(len([1,2]))`,
-#      `k(1+2)`, `k(foo())`) ring nowhere either. Making the ring observable again is work on a
-#      branch that reverts that decision, not a new seed: a seed that only runs would be green for
-#      a reason unrelated to what this plan was written to guard.
-#
-# What is still guardable is the half that is live: the pair inlines at all. The two entries below
-# read that number -- `direct_calls` 36 with no pass and 1 under the pair. The one `Func` node the
-# pair leaves is a lifted specialization of a prelude function (`indirect_calls` is
-# 1: the program calls it through a function value), and a call through a value is not a call any
-# inliner can take, so 1 is the floor this shape has.
-# Slow layer: over the 2 s the fast layer allows -- 2.50 s of
-# child wall clock.
 tier = "slow"
 [[tests]]
 name = "inline_cycle.within_call_no_pass"
-desc = "The legal half of seed 23 with no pass: the program runs, prints its sixteen lines, and `std::stats` reads 36 direct calls -- the number the entry below must move. This is the reading that is still alive in this shape; the place decision that was added is not on this program's path (see the note above). What made this half legal had to change with the rule: the closure used to write `v37`, which the withdrawn state rule allowed and `ClosureAssignsCapturedName` (0x03000213) refuses, so the write is now the line before the closure is made and the closure only reads `v37`. The value is the same and so are both readings (sixteen lines, 36 direct calls: the library functions map, filter and foreach are calls of their own, written in Camel)."
+desc = "The legal half of seed 23 with no pass: the program runs, prints its sixteen lines, and `std::stats` reads 36 direct calls; the closure only reads `v37`."
 kind = "behavior"
 case = "../../../cases/opt/inline_cycle/seed23_fold_inline_within_call.cml"
 args = ["${case}", "std::stats", "std::nvm"]

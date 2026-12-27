@@ -3,13 +3,6 @@ order = 334
 tier = "fast"
 tags = ["feat", "opt", "pipeline", "pass-parameters"]
 
-# A pass parameter whose type is a function (camel/execute/pass/params.h): the word names a
-# function value, `<module>::<function>`, and the pipeline resolves it to the function before the
-# pass is built. There is no constant reading of such a word and no default: a function is not a
-# constant. Both entries that read a declared parameter type accept it -- a `test.cml` declaration
-# (`test::declared`) and a pass written in Camel (`cmlpass::show`) -- because one that did not
-# would leave the parameter as text, and text is not a value the pass can call.
-
 [defaults]
 kind = "behavior"
 case = "../../../cases/opt/pass_function/plain.cml"

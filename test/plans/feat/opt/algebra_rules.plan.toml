@@ -133,7 +133,7 @@ golden = "./golden/algebra_rules.library_only.cpp.txt"
 
 [[tests]]
 name = "algebra_rules.library_only.table"
-desc = "The library's table against the reference mode's, form by form: the reference does the five integer neutral identities only, while the library does those, the `mul_zero`/`zero_mul`/`sub_self`/`div_one`/`neg_neg` forms, the `i32` forms, the five floating-point neutrals, combine, coefficient fold and doubling -- 17 of 19 graphs; the two left (`fold_d`, needing `no_infs`, and `main`) are left by the reference too, and no graph grows."
+desc = "The library's table against the reference mode's: the reference does the five integer neutral identities only, while the library does those, the five other zero/self forms, the `i32` forms, the five floating-point neutrals, combine, coefficient fold and doubling -- 17 of 19 graphs; the two left (`fold_d`, needing `no_infs`, and `main`) are left by the reference too, and no graph grows."
 case = "../../../cases/opt/algebra_rules/library_only.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "measure::report", "std::nvm"]
 verify_script_path = "../../../cases/opt/algebra_rules/tables.mjs"
