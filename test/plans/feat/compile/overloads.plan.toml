@@ -31,7 +31,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-
 [[tests]]
 name = "overloads"
 tier = "slow"
@@ -97,7 +96,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "generic_overloads_same_param_name"
-desc = "Two generic overloads of one name that write the same parameter name each, both called in one module, each answer from their own declaration: `init<Sgd>` gives the first field of `SgdState` and `init<Adam>` the second of `AdamState`, so the two instances do not share a parameter of the same name. `Scope::enter(name)` reuses a child of that name, so an instance's scope is qualified by its template; without that, `opt` of the second instance resolved to the first instance's node of the other type."
+desc = "Two generic overloads of one name that write the same parameter name each, both called in one module, each answer from their own declaration: `init<Sgd>` gives the first field of `SgdState` and `init<Adam>` the second of `AdamState`, so the two instances do not share a parameter of the same name. `Scope::enter(name)` reuses a child of that name, so an instance's scope is qualified by its template."
 kind = "behavior"
 case = "../../../cases/compile/overloads/generic_overloads_same_param_name.cml"
 args = ["${case}", "${run_nvm}"]
@@ -140,7 +139,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "when_disjoint_same_signature"
-desc = "Two ordinary functions of one name with the same parameters are told apart by their `when` conditions, as two declarations of a kernel are (design principles 4.4). Both `label` declarations write `(x: int): string`; `is_int::<int>()` holds and `is_text::<int>()` does not, so the call is the first declaration and prints its body's value where the second declaration of the same signature was a `SemanticDiag::Redeclaration`."
+desc = "Two ordinary functions of one name with the same parameters are told apart by their `when` conditions, as two declarations of a kernel are: both `label` declarations write `(x: int): string`; `is_int::<int>()` holds and `is_text::<int>()` does not, so the call is the first declaration and prints its body's value rather than being a `SemanticDiag::Redeclaration`."
 kind = "behavior"
 case = "../../../cases/compile/overloads/when_ordinary_disjoint.cml"
 args = ["${case}"]
@@ -273,7 +272,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "op_body_no_match"
-desc = "One overload set is not every call: a call that fits neither the body-less declaration of the name nor its body declaration is still refused at the call, and the report lists both. The set is the one `test_support` declares beside the core operator it implements, which is where a declaration of a name that answers with a kernel has to be written -- a program file has no operator of its own to declare."
+desc = "One overload set is not every call: a call that fits neither the body-less declaration of the name nor its body declaration is still refused at the call, and the report lists both. The set is the one `test_support` declares beside the core operator it implements, where a declaration of a name that answers with a kernel has to be written -- a program file has no operator of its own to declare."
 kind = "negative"
 case = "../../../cases/compile/overloads/op_body_no_match.cml"
 args = ["${case}"]
@@ -286,12 +285,6 @@ expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# ---- The same set, written where the operator is ----
-#
-# A program file cannot declare an operator of its own: a declaration names an operator a loaded
-# module implements, and a file has no C++ side to give one (a declaration that names one is refused
-# with `NativeDeclarationNotLoaded`). The set is therefore written in `test_support`, beside the core,
-# where the operator is registered -- and a program that imports the name receives the whole set.
 [[tests]]
 name = "op_body_overload_native"
 desc = "`test_support:op/overload_set_add_l` is declared body-less and the same name is declared again with a Camel body on another parameter type: one overload set, so `overload_set(19, 23)` is the kernel (42) and `overload_set('text')` is the body (`body text`). The reading a case can make of the fact, with the operator a loaded module implements."
@@ -302,13 +295,6 @@ expect_exit = 0
 expect_stdout_exact = "42\nbody text\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-
-# ---- A name takes the first layer that has it (design principles 10.2) ----
-#
-# The DREF of a name that has a body here was answered from every layer at once: this module's
-# functions, the rules of the name's operator group, and the built-in layer's rules of the same
-# spelling. Two layers are not one overload set, so the built-in `len` was a candidate beside a
-# module's own `len`, and a call was answered by whichever layer the merge happened to fit.
 
 [[tests]]
 name = "layer_shadow_own"

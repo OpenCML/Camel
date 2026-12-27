@@ -6,7 +6,7 @@ desc = "A T enters a T? on assignment as it does on binding and argument passing
 
 [[tests]]
 name = "nullable_assign.enters"
-desc = "`best = hi` with `var best: float?`, a field `acc.best = hi`, an element `xs[0] = hi` and a write from a function that captures the variable all store the value as a `T?`. The path forms stored the bare float into the `float?` slot. The captured variable is a module `var` now: a closure captures a value and cannot assign a name of the call that made it (0x03000213), so the fourth path form writes a name the module owns (`borrowed carrier`) and the conversion it pins is unchanged."
+desc = "`best = hi` with `var best: float?`, a field `acc.best = hi`, an element `xs[0] = hi` and a write from a function that captures the variable all store the value as a `T?`. The captured write is a module `var`, since a closure cannot assign a name of the call that made it (0x03000213), so the fourth path form writes a name the module owns and the conversion is the same."
 kind = "behavior"
 case = "../../../cases/compile/nullable_assign.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -18,14 +18,9 @@ expect_stdout_exact = "2.5 2.5 [2.5, null] 3\n4.5\n2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The argument position is the other entrance the description above names. An argument that reads
-# a variable is linked from the read taken where the argument is written (design principles 3.3),
-# and the conversion into `T?` must land on that read; it landed on the node the call does not
-# link, so the front end built a graph its own validator refused (defect A3).
-
 [[tests]]
 name = "nullable_assign.argument_before_a_computed_argument"
-desc = "A `var` read passed to a `T?` parameter enters it when a later argument is computed at the call: with a call, a branch and an operator after it, `takes_str`/`takes_bool`/`takes_int` receive `string?`/`bool?`/`int?` values and the program runs on all three backends. The early read keeps its place: `1 2` is `n` as written and after `bump`, so the conversion did not move the read after the later argument's write to the same variable."
+desc = "A `var` read passed to a `T?` parameter enters it when a later argument is computed at the call: with a call, a branch and an operator after it, `takes_str`/`takes_bool`/`takes_int` receive `string?`/`bool?`/`int?` values on all three backends. The early read keeps its place: `1 2` is `n` as written and after `bump`, so the conversion did not move the read after the later write."
 kind = "behavior"
 case = "../../../cases/compile/nullable_argument.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

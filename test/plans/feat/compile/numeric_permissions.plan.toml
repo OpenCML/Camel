@@ -2,7 +2,7 @@ id = "compile.numeric_permissions"
 order = 214
 tier = "fast"
 tags = ["feat", "compile", "numeric", "semantics"]
-desc = "Permission tags on a function or a block grant numeric permissions to the code written in it, arms, loop bodies and lambdas included, never to a function it calls (design principles 7.2, 7.5; docs/design/op-semantics 6.3, 6.4). `#[reassociate]`, `#[contract]` and the other standard tags are written where the old `@numeric(...)` was; `#[finite_math]` is the group. The graph keeps the grants in a per-node column beside the source positions; std::gir shows them as a `numeric` attribute on the nodes that have any. CSE does not merge nodes granted different ones, rewrites keep them, and tensor::fuse reads them into node attributes (tensor.kernel) without changing an operator; the CPU back ends compute the canonical results with or without them."
+desc = "Permission tags on a function or a block grant numeric permissions to the code written in it -- arms, loop bodies and lambdas included -- never to a function it calls; `#[finite_math]` is the group tag. The graph keeps them per node, `std::gir` shows a `numeric` attribute, CSE does not merge nodes granted differently, rewrites keep them, and `tensor::fuse` reads them into `tensor.kernel`."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -155,7 +155,7 @@ expect_output_contains = ["The annotation '@kernelish' is not accepted", "invali
 [[tests]]
 cores = 8
 name = "library_gemm"
-desc = "Per 7.3 the CPU library GEMM is available by default, so in default mode every matmul records tensor.kernel=\"library\" while the operator stays tensor:matmul; the `#[reassociate, change_precision]` tag is no longer needed (an accumulation reorder is reassociate's business). The choice is the policy's, not the build's: without a CBLAS the library path runs the canonical kernel, and the attribute still says library."
+desc = "The CPU library GEMM is available by default: in default mode every matmul records `tensor.kernel = library` while the operator stays tensor:matmul, with no tag needed. The choice is the policy's, not the build's: without a CBLAS the library path runs the canonical kernel, and the attribute still says library."
 kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse", "std::gir", "std::nop"]
@@ -216,7 +216,7 @@ verify_script = """
 [[tests]]
 cores = 8
 name = "library_gemm.tolerance"
-desc = "The library GEMM and the canonical GEMM are one operator (9.6). The program runs the same product both ways in one build (default policy: library; #strict: canonical), prints the largest per-element difference and the licence bound K^2*eps*max|a|*max|b|, and the test fails when the difference leaves that bound. A BLAS build exercises two implementations; a build without one runs the canonical kernel twice (diff 0)."
+desc = "The library GEMM and the canonical GEMM are one operator: the program runs the same product both ways in one build (default policy library, `#strict` canonical), prints the largest per-element difference and the licence bound K^2*eps*max|a|*max|b|, and fails when the difference leaves that bound. A build without a BLAS runs the canonical kernel twice (diff 0)."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
@@ -236,8 +236,6 @@ verify_script = """
   assert(diff <= bound, `library GEMM difference ${diff} leaves the licence bound ${bound}`)
 }
 """
-# Slow layer: over the 2 s the fast layer allows -- 2.37 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -257,13 +255,11 @@ verify_script = """
   assert(Number(m[3]) === 0, `safe mode must be bit-identical, got diff ${m[3]}`)
 }
 """
-# Slow layer: over the 2 s the fast layer allows -- 2.30 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "grad_library"
-desc = "The gradient of a linear runs under the same 7.3 choice as its forward node: tensor::fuse writes tensor.kernel on linear and the VJP carries it to matmul_grad_lhs/rhs. Default mode lets the gradient use the library GEMM above the measured shape threshold; the largest element difference against the #strict canonical gradient stays inside K^2*eps*max|x|*max|ones|. A build without a CBLAS runs the canonical kernel for both and prints 0."
+desc = "The gradient of a linear runs under the same choice as its forward node: `tensor::fuse` writes `tensor.kernel` on linear and the VJP carries it to matmul_grad_lhs/rhs. Default mode lets the gradient use the library GEMM above the measured shape threshold; the largest element difference from the `#strict` canonical gradient stays inside K^2*eps*max|x|*max|ones|. A build without a CBLAS prints 0."
 kind = "behavior"
 case = "../../../cases/compile/numeric/grad_library.cml"
 args = ["${case}", "tensor::fuse"]
@@ -301,14 +297,6 @@ verify_script = """
 }
 """
 timeout_ms = 30000
-
-# The thread count is a numeric decision (design principles 7): a library GEMM with more threads
-# sums each output's K products in a different order, so the licence and its bound are what the
-# cases below have to keep. The bound is on the accumulation, not on the thread count: for any
-# summation order, |fl(sum) - sum| <= gamma_{K-1} * sum |a_k b_k| <= K^2 eps max|a| max|b|
-# (Higham, Thm 3.1, holds for every summation tree), so the same bound has to hold at eight
-# threads, and it does. Safe mode must not take the library at all, however many threads there
-# are: the two products stay bit-identical.
 
 [[tests]]
 cores = 8
@@ -381,14 +369,9 @@ verify_script = """
 """
 timeout_ms = 30000
 
-# A conversion the program writes needs no permission, but a precision the compiler introduces
-# still does: the tiles scheduler takes the BF16 matrix product only for a graph that carries
-# `change_precision` (design principles 7.2-7.3; modules/tiles/src/schedule.cpp). This reads the
-# decision from the plan, where the permission column of the node and the implementation it chose
-# are one thing, not from a runtime result that could hide either.
 [[tests]]
 name = "bf16.compiler_introduced.is_gated"
-desc = "`change_precision` still gates the low precision the compiler introduces: of three identical f32 matrix products, only the one whose function writes `reassociate, change_precision, finite_math` is scheduled as `cublas_bf16`; the one marked `#strict` beside the same three tags is not, because 7.4 makes it carry no permission at all, and neither is the one that writes nothing. The node the bf16 stage belongs to carries those three bits, and no node of the other two plans carries `change_precision`. The written conversion the deleted check gated the same way is a different thing and needs no tag."
+desc = "`change_precision` gates the low precision the compiler introduces: of three identical f32 matmuls, only the one whose function writes `reassociate, change_precision, finite_math` is scheduled as `cublas_bf16`; one marked `#strict` beside the same tags is not, and neither is one that writes nothing. The bf16 node carries those three bits; the other two plans carry no `change_precision`."
 kind = "behavior"
 case = "../../../cases/compile/numeric/bf16_permission_gate.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "${backend}"]

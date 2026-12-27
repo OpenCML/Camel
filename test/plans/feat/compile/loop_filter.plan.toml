@@ -1,6 +1,3 @@
-# The `if` of a loop head filters rounds: a false round runs no body, leaves the state unchanged,
-# hands out no position and advances to the next element. Read on each back end, for an array and
-# a stream space, with and without a state and with `while`.
 id = "compile.loop_filter"
 order = 339
 tier = "fast"

@@ -2,7 +2,7 @@ id = "compile.return_after"
 order = 412
 tier = "fast"
 tags = ["feat", "compile", "return", "diagnostics", "negative"]
-desc = "A `return` gives the value of the block it is written in (design principles 7.3), so a statement written after it in the same block is never reached: it is a compile-time error, `StatementAfterReturn`, at the first such statement. An arm's `return` keeps giving the arm's value, and a second `return` handing the same exit is refused instead of overwriting it -- under a declared `T!` it used to hand on a value of the wrong shape and crash the node VM."
+desc = "A `return` gives the value of the block it is written in, so a statement written after it in the same block is never reached: it is a compile-time error, `StatementAfterReturn`, at the first such statement. An arm's `return` keeps giving the arm's value, and a second `return` handing the same exit is refused instead of overwriting it, where a declared `T!` takes the wrong shape."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

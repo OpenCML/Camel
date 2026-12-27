@@ -4,16 +4,10 @@ tier = "fast"
 tags = ["feat", "compile", "semantic", "modules", "import"]
 desc = "All modules build into one root graph; a capture is bound to the value it captures, not to its name"
 
-# Design principles 10.1 ("模块"); docs/design/graph-model/README.cn.md 3.7 and 3.9. Every
-# program here runs on several back ends: the root graph and the capture ports are ordinary
-# graph structure, which no back end treats specially.
-
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-
-# ---- Exported functions use the top level of their own module ----
 
 [[tests]]
 name = "root.lib_uses"
@@ -61,8 +55,6 @@ args = ["${case}", "std::jit"]
 expect_exit = 0
 expect_stdout_exact = "main starts\n41 42\n"
 
-# ---- A capture is bound to its value, within one module ----
-
 [[tests]]
 name = "root.capture_shadow"
 desc = "A local of the caller named like a top-level value the callee uses does not take its place (it did: 6 instead of 11)."
@@ -89,8 +81,6 @@ case = "../../../cases/compile/module_root/with_capture.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 expect_stdout_exact = "16\n"
-
-# ---- Exported values (graph model step 7) ----
 
 [[tests]]
 name = "root.values"
@@ -152,7 +142,7 @@ expect_output_contains = ["The name 'limit' is imported from the modules 'value_
 
 [[tests]]
 name = "root.top_level_var_refused"
-desc = "A `var` at the module's top level is a compile error (design principles 205): the top level is evaluated once, so a name written there is bound once and no later statement rebinds it, and `var` says the name may be rebound. The message says what to write instead -- `let`, or a resource the module declares for a value its own functions change -- and the refusal is the builder's, where every top-level declaration is lowered, so it is the same reading for this module and for an imported one."
+desc = "A `var` at the module's top level is a compile error: the top level is evaluated once, so a name written there is bound once and no later statement rebinds it, while `var` says the name may be rebound. The message names what to write instead -- `let`, or a resource the module declares for a value its functions change -- and the refusal is the builder's, for this module and an imported one alike."
 kind = "negative"
 case = "../../../cases/compile/module_root/top_level_var_refused.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -163,7 +153,7 @@ expect_output_contains = ["has nothing to rebind: write `let`"]
 
 [[tests]]
 name = "root.top_level_effect_refused"
-desc = "A top-level value whose initializer prints is a compile error (design principles 205): the top level declares values and constants, and the write would run when the module is loaded -- before `main` starts, in every program that imports it. The refusal is the graph builder's, reading the built initializer for a node that reaches outside the program, so it is the same reading for this module and for an imported one."
+desc = "A top-level value whose initializer prints is a compile error: the top level declares values and constants, and the write would run when the module is loaded -- before `main` starts, in every program that imports it. The refusal is the graph builder's, reading the built initializer for a node that reaches outside the program, so it is the same reading for this module and for an imported one."
 kind = "negative"
 case = "../../../cases/compile/module_root/top_level_effect_refused.cml"
 args = ["--diag-format", "short", "${case}"]
