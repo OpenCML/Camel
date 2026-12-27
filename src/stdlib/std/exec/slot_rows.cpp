@@ -968,6 +968,135 @@ void planSlotRows(
             const uint32_t testPos           = loop.testAt;
             const gc_node_ref_t loopNode     = plan.topo[loop.position];
             const auto norm                  = graph.normInputsOf(loopNode);
+            // The operands a region hands the state port: an operand of the region's fill
+            // installs the state into that member, an in-place operand of an operator
+            // installs it into the operator, and any other operand is a read. A call or a
+            // `with` argument that takes the state port hands it to someone else.
+            const auto scanStatePort = [&](gc_node_ref_t portNode,
+                                           uint32_t from,
+                                           uint32_t to,
+                                           std::vector<Use> &found,
+                                           bool &ok) {
+                for (uint32_t pos = from; pos < to && ok; ++pos) {
+                    const gc_node_ref_t at = plan.topo[pos];
+                    if (at >= nodeCount) {
+                        continue;
+                    }
+                    const camel::graph::NodeKind kind = graph.view().kindOf(at);
+                    if (kind == camel::graph::NodeKind::Data ||
+                        kind == camel::graph::NodeKind::Gate ||
+                        kind == camel::graph::NodeKind::Port ||
+                        kind == camel::graph::NodeKind::Pick ||
+                        kind == camel::graph::NodeKind::Bind) {
+                        continue;
+                    }
+                    const auto operands = graph.normInputsOf(at);
+                    if (kind == camel::graph::NodeKind::Call ||
+                        kind == camel::graph::NodeKind::Func) {
+                        // A call hands its arguments to the callee's formals, as the rows
+                        // of any counted value do; the function value of an indirect call
+                        // is only read.
+                        const auto with        = graph.withInputsOf(at);
+                        uint32_t ordinal       = 0;
+                        const auto noteInstall = [&](gc_node_ref_t arg) {
+                            if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                                found.push_back(
+                                    Use{.position = pos,
+                                        .install  = true,
+                                        .target   = holderRef(Holder::CalleeFormal, ordinal)});
+                            }
+                            ++ordinal;
+                        };
+                        const auto noteRead = [&](gc_node_ref_t arg) {
+                            if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                                Use use{.position = pos};
+                                found.push_back(use);
+                            }
+                        };
+                        for (const gc_node_ref_t pred : operands) {
+                            noteInstall(pred);
+                        }
+                        for (size_t at1 = 0; at1 < with.size(); ++at1) {
+                            if (kind == camel::graph::NodeKind::Call && at1 == 0) {
+                                noteRead(with[at1]);
+                            } else {
+                                noteInstall(with[at1]);
+                            }
+                        }
+                        continue;
+                    }
+                    for (const gc_node_ref_t arg : graph.withInputsOf(at)) {
+                        if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                            ok = false;
+                        }
+                    }
+                    if (ok && kind != camel::graph::NodeKind::Oper) {
+                        for (const gc_node_ref_t pred : operands) {
+                            if (pred < nodeCount && valueBehindGates(graph, pred) == portNode) {
+                                ok = false;
+                            }
+                        }
+                        continue;
+                    }
+                    const bool isFill = ok && nodeOperatorOf(graph, at) == NodeOperator::Fill;
+                    std::optional<runtime::FillPayload> payload;
+                    if (isFill) {
+                        payload = runtime::fillPayloadOf(graph, at);
+                    }
+                    const bool transfers =
+                        pos < plan.refTransfersOperandAt.size() &&
+                        plan.refTransfersOperandAt[pos] != 0 &&
+                        !(pos < plan.storageReuseAt.size() &&
+                          plan.storageReuseAt[pos] == camel::runtime::StorageReuse::Copy);
+                    for (size_t at1 = 0; at1 < operands.size() && ok; ++at1) {
+                        const gc_node_ref_t pred = operands[at1];
+                        if (pred >= nodeCount || valueBehindGates(graph, pred) != portNode) {
+                            continue;
+                        }
+                        Use use{.position = pos};
+                        if (isFill) {
+                            if (!payload.has_value() || at1 == 0) {
+                                ok = false;
+                                break;
+                            }
+                            use.install = true;
+                            use.target  = holderRef(Holder::Aggregate, payload->slotOf(at1 - 1));
+                        } else if (transfers && at1 == 0) {
+                            use.install = true;
+                            use.target  = holderRef(Holder::Operator, static_cast<uint32_t>(at));
+                        }
+                        found.push_back(use);
+                    }
+                }
+            };
+            // A branch arm whose result is the port itself installs it into the branch's slot
+            // where the arms meet, on that arm's path: the port's last use on that path, or
+            // one of its uses when the branch's value is read again after the arms meet.
+            const auto scanArmInstalls =
+                [&](gc_node_ref_t portNode, uint32_t from, uint32_t to, std::vector<Use> &found) {
+                    for (size_t b = 0; b < plan.branches.size(); ++b) {
+                        const ExecBranch &branch = plan.branches[b];
+                        if (branch.merge < from || branch.merge > to || branch.value >= nodeCount ||
+                            branch.value >= plan.dataIndexByRef.size() ||
+                            plan.dataIndexByRef[branch.value] == 0 ||
+                            !valueIsCounted(graph.view(), branch.value)) {
+                            continue;
+                        }
+                        const auto armResults = graph.view().armResultsOf(branch.pick);
+                        for (uint32_t arm = 0; arm < branch.armCount && arm < armResults.size();
+                             ++arm) {
+                            if (armResults[arm] < nodeCount &&
+                                valueBehindGates(graph, armResults[arm]) == portNode) {
+                                found.push_back(
+                                    Use{.position = branch.merge,
+                                        .install  = true,
+                                        .target   = slotRef(plan.dataIndexByRef[branch.value]),
+                                        .scope    = armScope(b, arm)});
+                            }
+                        }
+                    }
+                };
+
             const gc_node_ref_t iterableNode = valueBehindGates(graph, norm.front());
             // Where this repetition stands: in an arm of a branch, inside another repetition's
             // body, or at the top of the path. A node that runs before the repetition and outside
@@ -1135,107 +1264,6 @@ void planSlotRows(
                 // leaves gives the state the rounds left back to the frame. The condition's uses
                 // of the state are not its last ones: they read, and copy where they install.
                 //
-                // The operands a region hands the state port: an operand of the region's fill
-                // installs the state into that member, an in-place operand of an operator
-                // installs it into the operator, and any other operand is a read. A call or a
-                // `with` argument that takes the state port hands it to someone else.
-                const auto scanStatePort = [&](gc_node_ref_t portNode,
-                                               uint32_t from,
-                                               uint32_t to,
-                                               std::vector<Use> &found,
-                                               bool &ok) {
-                    for (uint32_t pos = from; pos < to && ok; ++pos) {
-                        const gc_node_ref_t at = plan.topo[pos];
-                        if (at >= nodeCount) {
-                            continue;
-                        }
-                        const camel::graph::NodeKind kind = graph.view().kindOf(at);
-                        if (kind == camel::graph::NodeKind::Data ||
-                            kind == camel::graph::NodeKind::Gate ||
-                            kind == camel::graph::NodeKind::Port ||
-                            kind == camel::graph::NodeKind::Bind) {
-                            continue;
-                        }
-                        const auto operands = graph.normInputsOf(at);
-                        if (kind == camel::graph::NodeKind::Call ||
-                            kind == camel::graph::NodeKind::Func) {
-                            // A call hands its arguments to the callee's formals, as the rows
-                            // of any counted value do; the function value of an indirect call
-                            // is only read.
-                            const auto with        = graph.withInputsOf(at);
-                            uint32_t ordinal       = 0;
-                            const auto noteInstall = [&](gc_node_ref_t arg) {
-                                if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
-                                    found.push_back(
-                                        Use{.position = pos,
-                                            .install  = true,
-                                            .target   = holderRef(Holder::CalleeFormal, ordinal)});
-                                }
-                                ++ordinal;
-                            };
-                            const auto noteRead = [&](gc_node_ref_t arg) {
-                                if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
-                                    Use use{.position = pos};
-                                    found.push_back(use);
-                                }
-                            };
-                            for (const gc_node_ref_t pred : operands) {
-                                noteInstall(pred);
-                            }
-                            for (size_t at1 = 0; at1 < with.size(); ++at1) {
-                                if (kind == camel::graph::NodeKind::Call && at1 == 0) {
-                                    noteRead(with[at1]);
-                                } else {
-                                    noteInstall(with[at1]);
-                                }
-                            }
-                            continue;
-                        }
-                        for (const gc_node_ref_t arg : graph.withInputsOf(at)) {
-                            if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
-                                ok = false;
-                            }
-                        }
-                        if (ok && kind != camel::graph::NodeKind::Oper) {
-                            for (const gc_node_ref_t pred : operands) {
-                                if (pred < nodeCount && valueBehindGates(graph, pred) == portNode) {
-                                    ok = false;
-                                }
-                            }
-                            continue;
-                        }
-                        const bool isFill = ok && nodeOperatorOf(graph, at) == NodeOperator::Fill;
-                        std::optional<runtime::FillPayload> payload;
-                        if (isFill) {
-                            payload = runtime::fillPayloadOf(graph, at);
-                        }
-                        const bool transfers =
-                            pos < plan.refTransfersOperandAt.size() &&
-                            plan.refTransfersOperandAt[pos] != 0 &&
-                            !(pos < plan.storageReuseAt.size() &&
-                              plan.storageReuseAt[pos] == camel::runtime::StorageReuse::Copy);
-                        for (size_t at1 = 0; at1 < operands.size() && ok; ++at1) {
-                            const gc_node_ref_t pred = operands[at1];
-                            if (pred >= nodeCount || valueBehindGates(graph, pred) != portNode) {
-                                continue;
-                            }
-                            Use use{.position = pos};
-                            if (isFill) {
-                                if (!payload.has_value() || at1 == 0) {
-                                    ok = false;
-                                    break;
-                                }
-                                use.install = true;
-                                use.target = holderRef(Holder::Aggregate, payload->slotOf(at1 - 1));
-                            } else if (transfers && at1 == 0) {
-                                use.install = true;
-                                use.target = holderRef(Holder::Operator, static_cast<uint32_t>(at));
-                            }
-                            found.push_back(use);
-                        }
-                    }
-                };
-
                 // A head that declares several state values holds them in one tuple (slot-ownership
                 // §5): the states are its members, the round's head unpacks the tuple into the
                 // ports -- in the round the tuple is the members' only holder, so they move out of
@@ -1996,26 +2024,28 @@ void planSlotRows(
                         refuse("loop-collect-entry");
                         return;
                     }
-                    makesAt[initPos].push_back(Row{.kind = Kind::Make, .to = slotRef(initSlot)});
                     if (outerHeldInit) {
                         // The body reads the first value: it keeps its slot for the rounds and
-                        // the walk places it; the state takes a copy of it.
+                        // the walk places it and makes it where its node runs; the state takes a
+                        // copy of it.
                         copiesAt[loop.begin].push_back(
                             Row{.kind = Kind::Copy,
                                 .from = holderRef(Holder::Capture, static_cast<uint32_t>(initSlot)),
                                 .to   = slotRef(stateSlot),
                                 .scope = entryScope});
-                    } else if (initSlot != stateSlot) {
-                        movesAt[loop.begin].push_back(
-                            Row{.kind  = Kind::Move,
-                                .from  = slotRef(initSlot),
-                                .to    = slotRef(stateSlot),
-                                .scope = entryScope});
-                        dropsAt[loop.position].push_back(
-                            Row{.kind = Kind::Drop, .from = slotRef(initSlot), .scope = exitScope});
-                        loopPortMark[initial] = 1;
-                        loopOwnedValues.push_back(initial);
                     } else {
+                        // The entry hands the value its only use has over to the state slot, so
+                        // the slot the value was made in is empty from there on and has nothing
+                        // to give back on the path that leaves.
+                        makesAt[initPos].push_back(
+                            Row{.kind = Kind::Make, .to = slotRef(initSlot)});
+                        if (initSlot != stateSlot) {
+                            movesAt[loop.begin].push_back(
+                                Row{.kind  = Kind::Move,
+                                    .from  = slotRef(initSlot),
+                                    .to    = slotRef(stateSlot),
+                                    .scope = entryScope});
+                        }
                         loopPortMark[initial] = 1;
                         loopOwnedValues.push_back(initial);
                     }
@@ -2042,6 +2072,16 @@ void planSlotRows(
                         condSlot == statePortSlot) {
                         refuse("loop-collect-slots");
                         return;
+                    }
+                    {
+                        std::vector<Use> condUses;
+                        bool condUsesOk = true;
+                        scanStatePort(condPort, loop.begin + 1, loop.testAt, condUses, condUsesOk);
+                        if (condUsesOk) {
+                            for (const Use &use : condUses) {
+                                usesOf[condPort].push_back(use);
+                            }
+                        }
                     }
                     movesAt[loop.begin].push_back(
                         Row{.kind  = Kind::Move,
@@ -2082,7 +2122,21 @@ void planSlotRows(
                 }
                 if (stateCounted) {
                     // The body's state port: the walk places its uses under the round's scope with
-                    // the branch rules of §4; a port nothing reads comes back at the test.
+                    // the branch rules of §4; a port nothing reads comes back at the test. Its
+                    // uses are the body's own operands and the branch arms that hand the state on
+                    // as their result; a call or a `with` argument that passes the state on is
+                    // not answered here.
+                    std::vector<Use> bodyUses;
+                    bool bodyUsesOk = true;
+                    scanStatePort(statePort, loop.testAt + 1, loop.position, bodyUses, bodyUsesOk);
+                    if (!bodyUsesOk) {
+                        refuse("loop-collect-state-use");
+                        return;
+                    }
+                    scanArmInstalls(statePort, loop.testAt + 1, loop.position, bodyUses);
+                    for (const Use &use : bodyUses) {
+                        usesOf[statePort].push_back(use);
+                    }
                     portPlaces.push_back(
                         PortPlace{
                             .value     = statePort,
@@ -2266,8 +2320,6 @@ void planSlotRows(
                             plan.slotRowOffsets.assign(count + 2, 0);
                             return;
                         }
-                        makesAt[initPos].push_back(
-                            Row{.kind = Kind::Make, .to = slotRef(initSlot)});
                         if (outerHeldInit) {
                             copiesAt[loop.begin].push_back(
                                 Row{.kind = Kind::Copy,
@@ -2276,6 +2328,10 @@ void planSlotRows(
                                     .to    = slotRef(stateSlot),
                                     .scope = entryScope});
                         } else {
+                            // The value is made where its node runs; the entry's move hands it to
+                            // the state slot, so the slot it was made in has nothing to give back.
+                            makesAt[initPos].push_back(
+                                Row{.kind = Kind::Make, .to = slotRef(initSlot)});
                             if (initSlot != stateSlot) {
                                 movesAt[loop.begin].push_back(
                                     Row{.kind  = Kind::Move,
@@ -2295,7 +2351,23 @@ void planSlotRows(
                                 .scope = roundScope});
                     }
                     // The body's state port: the walk places its uses under the round's scope with
-                    // the branch rules of §4; a port nothing reads comes back at the test.
+                    // the branch rules of §4; a port nothing reads comes back at the test. Its
+                    // uses are the body's own operands and the branch arms that hand the state on
+                    // as their result; a call or a `with` argument that passes the state on is
+                    // not answered here.
+                    std::vector<Use> bodyUses;
+                    bool bodyUsesOk = true;
+                    scanStatePort(statePort, loop.testAt + 1, loop.position, bodyUses, bodyUsesOk);
+                    if (!bodyUsesOk) {
+                        plan.slotRowRefusal = "loop-plain-state-use";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    scanArmInstalls(statePort, loop.testAt + 1, loop.position, bodyUses);
+                    for (const Use &use : bodyUses) {
+                        usesOf[statePort].push_back(use);
+                    }
                     portPlaces.push_back(
                         PortPlace{
                             .value     = statePort,
