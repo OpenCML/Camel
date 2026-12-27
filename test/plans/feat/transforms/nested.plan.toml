@@ -30,10 +30,6 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nested_cube x=2.0 d1=12.0 d2=12.0"]
-known_fail = ["nvm"]
-known_fail_owner = "the split cut's reading of a member call's captures (`src/stdlib/transforms/split.cpp#memberCallCaptureValues`)"
-known_fail_reason = "the outer `grad`'s cut refuses to build the lifted `jvp` half -- `transforms: split does not build this function`, construct `a call through a function member of a lifted answer` -- because a capture the member's code closes over is one the lifted body computed, so the answer call does not carry it (`the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it`; the reading names `jvp_of___g_813____first_with_as_param`, cause `forward`). The capture has to cross the cut as the lift built it, the closure rule of nested-transforms 2.5."
-known_fail_ends_when = { passes = "nested.nest_cube" }
 timeout_ms = 30000
 
 [[tests]]
@@ -124,10 +120,6 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nested_quartic d2=48.0"]
-known_fail = ["nvm"]
-known_fail_owner = "the split cut's reading of a member call's captures (`src/stdlib/transforms/split.cpp#memberCallCaptureValues`)"
-known_fail_reason = "the outer `grad`'s cut refuses to build the lifted `jvp` half -- `transforms: split does not build this function`, construct `a call through a function member of a lifted answer` -- because a capture the member's code closes over is one the lifted body computed, so the answer call does not carry it (`the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it`; the reading names `jvp_of___g_813____first_with_as_param`, cause `forward`). The capture has to cross the cut as the lift built it, the closure rule of nested-transforms 2.5."
-known_fail_ends_when = { passes = "nested.nest_quartic" }
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
