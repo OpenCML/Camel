@@ -7,3 +7,8 @@ done = "前沿法取代两两配：200/400/800 访问图对数与指令数线性
 id = "C-1216-869"
 do = "loopFormEffect 口径剩一处：facts.cpp:2047-2062 core.arrangeable 的 Loop 仍写 for / for…while 取有穷序列；改为同 854 规则（流可无端、多空间有计数取最短），旧句删净。"
 done = "core.arrangeable 与 loopFormEffect 同规则；正反例；旧句 0 命中；-Changed NEW 0；规则 29/30；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-879"
+do = "列出仍有两份实现的概念（同一概念两处实现或两份推导），按影响面排序：每项写两处代码位置、谁会看到两边不一致、改动面；只读核查、不改代码。"
+done = "清单交回决策者（每项两处位置、影响面、排序）；不落 docs/、不改代码；认为该修的另提卡。"
