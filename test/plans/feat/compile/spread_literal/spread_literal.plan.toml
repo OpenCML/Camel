@@ -2,7 +2,7 @@ id = "compile.spread_literal"
 order = 343
 tier = "fast"
 tags = ["feat", "compile", "array", "spread", "syntax"]
-desc = "A spread item (`[0, ...xs, 9]`): the items written around the spreads joined in order, an array, a stream, a range and a string each read as the elements it contributes, an open-ended range delivering a stream, and the names the shape is refused with when what it spreads is not a sequence, or its elements have another type than the items written around it (docs/design-principles-log.cn.md)."
+desc = "A spread item (`[0, ...xs, 9]`): the items written around the spreads joined in order, an array, a stream, a range and a string each read as the elements it contributes, an open-ended range delivering a stream, and the names the shape is refused with when what it spreads is not a sequence, or its elements have another type than the items written around it."
 
 [[tests]]
 name = "array_spread"
@@ -102,7 +102,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_body_spread_not_sequence"
-desc = "A round's spread operand has to be a sequence: `...x` with the round's integer is reported by name (`SemanticDiag::SpreadRoundNotSequence`) instead of failing internally where the round's value is read."
+desc = "A round's spread operand has to be a sequence: `...x` with the round's integer is reported by name (`SemanticDiag::SpreadRoundNotSequence`)."
 kind = "negative"
 case = "../../../../cases/compile/spread_literal/err_loop_body_spread_not_sequence.cml"
 args = ["${case}"]
@@ -113,7 +113,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "each_body_spread_not_sequence"
-desc = "The `each` body's spread operand has to be a sequence too: `...x` with the round's integer is reported by name (`SemanticDiag::SpreadRoundNotSequence`) at the each body as at the loop body, not left to an internal failure."
+desc = "The `each` body's spread operand has to be a sequence too: `...x` with the round's integer is reported by name (`SemanticDiag::SpreadRoundNotSequence`) at the each body as at the loop body."
 kind = "negative"
 case = "../../../../cases/compile/spread_literal/err_each_body_spread_not_sequence.cml"
 args = ["${case}"]
@@ -124,7 +124,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_spread_element_type"
-desc = "The items written around a spread and the spread's own elements are elements of one type: `[0.5, ...ints]`, where `ints` is `int[]`, is reported by name rather than as an internal error, because turning one array's elements into another's is an operator the graph does not have."
+desc = "The items written around a spread and the spread's own elements are elements of one type: `[0.5, ...ints]`, where `ints` is `int[]`, is reported by name (`SemanticDiag::ArrayLiteralSpreadElementType`)."
 kind = "negative"
 case = "../../../../cases/compile/spread_literal/err_array_spread_element_type.cml"
 args = ["${case}"]
@@ -135,7 +135,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_body_spread_state"
-desc = "A loop whose head declares a state hands on one state a round, so a spread written where the body's value goes has no position: `do ...[acc + x]` is read as a spread and reported by name, instead of being accepted as a body or refused as syntax."
+desc = "A loop whose head declares a state hands on one state a round, so a spread written where the body's value goes has no position: `do ...[acc + x]` is reported by name (`SemanticDiag::LoopStateBodySpread`)."
 kind = "negative"
 case = "../../../../cases/compile/spread_literal/err_loop_body_spread_state.cml"
 args = ["${case}"]
