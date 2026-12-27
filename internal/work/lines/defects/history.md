@@ -1015,3 +1015,12 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **3. 旧引擎自己的拒绝只留 `second_order_refused_vjp` 一条钉住**、随旧引擎删除；它的头注释照实测改、可同笔。
 - **4. 其余 10 条去处同意**；known_fail 原因一两句说清哪堵墙、长篇经过删掉。
 - **教训**：第 17 行那类"今天"的描述不能当裁定引用，以后引设计页先看所在小节标题。
+## 2026-12-27T13:15+08:00 668 车道设计问题（587abe20，未提交在 6df3069cd9 上）；默认=方案 2
+- 状态：splitHalvesWith OOM 修好（lift 的 exit 本身是 lifted 函数：前向答未 lift 的代码、后向取 ()）；split of lifted grad's answer 能建。nest_lambda 走完 `lift_first_with_as_param(cube)->832/833`、`jvp(833)->846`（lift 的 lift，lineage=833）、`lift_split_transpose(846)` 拒。
+- 墙：`liftFunctionOperatorKernel`（src/stdlib/transforms/jvp_operator.cpp ~598–655）用 `reachableGraphTables(value, programOfRuntimeGraphForFacts(...))` 解 lineage；846 的 ref 表只有它 lift 的被调（849,847）：2b49acec4f6 后 ref 由活节点来，`JvpLift::run addDependency(source)` 不成 ref（collectDraftDependencyGraphs 只读 namedGraphOf），没有表名 833（运行期造的图；reachable.cpp 270-275 无表名按 id 不拉）。运行期 lift 的 lift 无路命名 primal；nest_square 只因源图是模块图/算子链内联。
+- 三案：1) kernel 按所属 program 的 graph(id) 解未命名 lineage；2) transforms 里让运行期 lift 把 primal 作为活节点带上（真实节点引用，闭包自己够得着，不动 kernel）；3) 语言层命名 primal 的写法。**协调者默认=方案 2**（2b49acec4f6 是刚立的原则，方案 1 违反它；方案 3 太大），已报决策者、若另裁再改。
+- 它同时在 dirty 构建上重跑 slow nested+compositions 看 nest_named/hessian/confusion 与 jvp_vjp_f.fvm；探针可删；**起 668 的读数前先整理提交（该枝已 9 笔）**。
+## 2026-12-27T13:15+08:00 826 切 A 四类登记行的裁决（协调者默认，已报决策者）
+- lane-fmt 报：载入时登记行是多数（native pass+operator：std 69/70、graph 81/100、tensor 33/33、math 62/105、array 11/49、state 6/9、rewrite 19/31、types 0/45；另 tag〔std 2、rewrite 2〕、resource〔graph 2、tensor 1、prelude 4〕GCT 无节点）；问 (a) 接口带结构化事实、(b) 行标 load=1 载入时切片解析、(c) 延迟到首次按名/算子查找再解析；tag/resource 是否补进目录行；prelude 无体单位只写侧还是读写都走 pre-parse。
+- **默认 (a)+(c)**：接口带结构化事实（native 声明签名/URI/when；tag/resource 声明进目录 load=1 行、在 GCT builder/目录处采源级声明）；载入登记按事实、不解析；只真正用到的函数体/实例在首次按名或算子查找时切片解析；**不走 (b)**（打掉"命中无 parse/gct/declare"判据）；算子查询若真按类型键而无名，停手报（D-1227-91⑤）。**prelude 只做写侧放开**（`!arrangementReady` 只挡写侧；读侧留切 B）。
+- 切 A 读数：std 70（function 1/pass 55/operator 14、native 69、entries 1、templates 0、tag 2 不在行里）、graph 100（5/2/81/12、native 81、entries 5、templates 2、resource 2 不在行里）、tensor 33（pass 1/operator 32、native 33、resource 1）、autodiff 0、types 45（generic 18/type 27、templates 17）、math 105（39/62/value 4、templates 38）、array 49（38/11）、state 9（3/6）、rewrite 31（4/16/3/7/1、tag 2）；load=1 全 0；按程序 p_opt 442/8、p_rules 384/6、p_autodiff 0/1；p_empty（prelude/types 在 builder 外编译、缓存不试）、p_multi（两单位同名 lib、duplicatedModule）→ 五程序命中 15 次不是 17 次。lan-fmt 提交 54e8506d39（排布事实进接口指纹，规则 29 单列）、810d67bd1e（模板/规则原文散列 + 空行例，D-1227-103③）、9cc71a8778 合尖。
