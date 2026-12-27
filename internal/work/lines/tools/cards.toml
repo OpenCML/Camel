@@ -2,8 +2,3 @@
 id = "C-1216-723"
 do = "TSan 构建把主检出 build/test-modules/*.cmo 写成带 TSan 符号，随后 release 跑出 4 条假红（impl_body_effect）：按构建种类分目录，或构建种类变了他就重编，二选一；别靠人记得重置。"
 done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假红）；自测/读数；guards/AST/traces；规则 29/30。"
-
-[[card]]
-id = "C-1216-851"
-do = "清理三处无规则管的留存（D-1227-59 原文条件）：检出 test/results 并入 .readings 的 20 GB 上限；/tmp 的 camel-remote-* 由发起调用在结束/取消/被杀时删自己目录，另每次清 >1 天无主的；车道探针改 camel-work/.tmp/<卡号>、关卡删，旧 /tmp/c* 只删归我们+卡已关+无进程+>1 天，不满足列出。"
-done = "先只列不删报清单与大小，再按条件删并报删前删后可用空间；stat 核归属、不是我们的不碰不记；改现有清理函数、净行数小；Camel.git 不 gc/prune，槽树 out/ 与 ccache 不动；树净；fast 车道交回。"
