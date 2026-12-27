@@ -1356,3 +1356,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T01:06+08:00 关卡 C-1216-930（33736283d4）：落 33736283d42d（merge c96579c9f737，p1 2c0bd37967f2+p2 b0bb24635954）；902 重做：被捕获函数值闭包层 exit=Call 由 split 切（层读 member 的 cut、lifted 捕获接回）；902 四例恢复绿、9 条嵌套求导仍 366 行为；读数见 history。
 
 ## 2026-12-28T01:06+08:00 关卡 C-1216-865（33736283d4）：落 33736283d42d（merge cb92642bae0d，p1 c96579c9f737+p2 bdf531cf65d3）；split 前向切口闭包规则补齐（四后端正例：nest_cube/nest_quartic/nested_grad_through_a_binding + lifted_member_call 相应项摘 known_fail；autodiff.refuses_nested_grad 补件改钉 12.0、规则 29 三条）。
+
+## 2026-12-28T01:17+08:00 不做 C-1216-952：非产品缺陷：SIGSEGV 是旧 stderr 探针自身在 visitLinkNode 内联读崩（紧随 PROBE924 行）；无探针 base 33736283d4 + 同例 `${case} std::nop` x=0 PASS（run 20261228_010737_66196_gnfk，525 pass）；不修。
