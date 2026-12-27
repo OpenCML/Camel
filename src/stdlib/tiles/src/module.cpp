@@ -204,7 +204,7 @@ Program prepare(ArgsView &with, ArgsView &norm, Context &ctx, bool staticRegion 
         for (size_t i = 0; i < type->size(); ++i)
             args.push_back({tuple->get<slot_t>(i), type->typeAt(i)});
     }
-    return prepareProgram(fn, args, ctx.factsStore(), staticRegion);
+    return prepareProgram(fn, args, ctx.factsStore(), ctx, staticRegion);
 }
 
 // A scope a pass has cut is a wrapper graph: its statements are the exec calls of
@@ -229,8 +229,8 @@ std::string segmentEntry(const RegionSegment &segment, const std::string &field,
         "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" + jsonString(graph.name());
     if (!canCompileRegionTemplate(segment.graph, ctx.factsStore()))
         return entry + ",\"specialization\":\"at_invocation\"}";
-    return entry + ",\"" + field +
-           "\":" + inspect(compileTypes(segment.graph, ctx.factsStore()), InputBindings::Deferred) +
+    return entry + ",\"" + field + "\":" +
+           inspect(compileTypes(segment.graph, ctx.factsStore(), ctx), InputBindings::Deferred) +
            "}";
 }
 // What a segment report does not have: the values of the segment's inputs, which the call that
@@ -251,7 +251,7 @@ std::string segmentSourceReport(const std::vector<RegionSegment> &segments, Cont
                 std::to_string(segments[i].call) +
                 "), inputs unbound: the call that runs it binds them\n";
         if (canCompileRegionTemplate(segments[i].graph, ctx.factsStore()))
-            text += compileTypes(segments[i].graph, ctx.factsStore()).source() + "\n";
+            text += compileTypes(segments[i].graph, ctx.factsStore(), ctx).source() + "\n";
         else
             text += "// CUDA source specializes from the invocation shapes\n";
     }
@@ -888,7 +888,7 @@ slot_t runPreferredResident(
                 std::optional<Program> bound;
                 try {
                     core::mm::NoCollectionScope noCollection;
-                    image = kernel::hostExecutable(fn, ctx.factsStore(), reason);
+                    image = kernel::hostExecutable(fn, ctx.factsStore(), ctx, reason);
                     if (image)
                         bound = prepare(with, norm, ctx, true);
                 } catch (const UnsupportedComputation &miss) {

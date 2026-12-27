@@ -349,7 +349,6 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // this). The source's table is the closure table of the value the transform was handed, so
     // this is the table counterpart of the copied graph.
     auto *copy = ::Function::create(
-        group.program(),
         reinterpretedGraph,
         function->tupleType(),
         mm::autoSpace(),

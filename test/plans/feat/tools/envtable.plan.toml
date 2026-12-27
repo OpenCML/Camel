@@ -93,13 +93,13 @@ timeout_ms = 120000
 
 [[tests]]
 name = "1b.function_table_pointer"
-desc = "A function value names the graph of its module's environment-table entry and finds that module's table through the program when it was made without one; a function value made with its own table keeps that table."
+desc = "A function value names the graph of its module's environment-table entry and the table its by-name callees resolve in: a value made with the program's table for its graph carries that module's table, and a value made with a table of its own keeps that table."
 kind = "behavior"
 tool = "camel-envtable"
 case = "../../../tools/envtable/main.cpp"
 args = ["--function-tables"]
 expect_exit = 0
-expect_stdout_contains = ["envtable function-tables: ok", "the fixture has a function entry to make a value of", "a function value made for an entry names that entry's graph", "a function value made without a table finds its module's table through its program", "a function value's own table is the table it was made with", "a function value with its own table still names the entry's graph"]
+expect_stdout_contains = ["envtable function-tables: ok", "the fixture has a function entry to make a value of", "a function value made for an entry names that entry's graph", "a function value made with the program's table for its graph finds the module's table", "a function value's own table is the table it was made with", "a function value with its own table still names the entry's graph"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000

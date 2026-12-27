@@ -1192,16 +1192,16 @@ void checkFunctionTables(const Program &program, const TableFacts &facts) {
     auto &heap = camel::core::mm::autoSpace();
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
-    ::Function *fromProgram =
-        ::Function::create(&program, hidden->graph, emptyClosure, heap);
+    ::Function *fromProgram = ::Function::create(
+        hidden->graph, emptyClosure, heap, program.tableForGraph(hidden->graph));
     check(
         fromProgram->graph() == hidden->graph,
         "a function value made for an entry names that entry's graph");
     check(
         fromProgram->envTable() == facts.purelib,
-        "a function value made without a table finds its module's table through its program");
+        "a function value made with the program's table for its graph finds the module's table");
     ::Function *explicitTable = ::Function::create(
-        &program, hidden->graph, emptyClosure, heap, facts.typesOnly);
+        hidden->graph, emptyClosure, heap, facts.typesOnly);
     check(
         explicitTable->envTable() == facts.typesOnly,
         "a function value's own table is the table it was made with");
@@ -1248,12 +1248,12 @@ void checkRebind(
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     ::Function *oldFunction =
-        ::Function::create(&program, oldHidden, emptyClosure, heap);
+        ::Function::create(oldHidden, emptyClosure, heap, program.tableForGraph(oldHidden));
     check(
         oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
         "an old function value names the old graph and the old table");
     ::Function *oldCallerFunction =
-        ::Function::create(&program, caller, emptyClosure, heap);
+        ::Function::create(caller, emptyClosure, heap, program.tableForGraph(caller));
     check(
         oldCallerFunction->graph() == caller && oldCallerFunction->envTable() == oldTable,
         "an old function value over the unchanged caller carries the old table");
@@ -1323,7 +1323,7 @@ void checkRebind(
         "the old program keeps its table and the caller has a table in the new program");
     ::Function *newFunction = newHidden != nullptr
                                   ? ::Function::create(
-                                        next, newHidden, emptyClosure, heap)
+                                        newHidden, emptyClosure, heap, next->tableForGraph(newHidden))
                                   : nullptr;
     check(
         newFunction != nullptr && newFunction->graph() == newHidden &&
@@ -1333,7 +1333,9 @@ void checkRebind(
         oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
         "the old function value still names the old graph and the old table");
     ::Function *newCallerFunction =
-        newCaller != nullptr ? ::Function::create(next, newCaller, emptyClosure, heap) : nullptr;
+        newCaller != nullptr
+            ? ::Function::create(newCaller, emptyClosure, heap, next->tableForGraph(newCaller))
+            : nullptr;
     check(
         newCallerFunction != nullptr && newCallerFunction->graph() == newCaller &&
             newCallerFunction->envTable() != oldTable &&
@@ -1391,7 +1393,8 @@ bool encodeGraphBytes(
 /// read for which graphs got new versions. The graph that holds a function value of `target` is
 /// the caller a new target drags along; the graphs that call `target` by name and an unrelated
 /// graph are the same objects with the same block bytes. The entry program's root is a new
-/// version too: it holds the entry function value, whose program binding names the new program.
+/// version too: it holds the entry function value, whose table the commit rebinds into the new
+/// program.
 /// The graphs the old program keeps are the graphs the new one keeps (`Program::keptGraphs`): a
 /// compiled program also holds table entries that nothing reaches, and a commit hands on what the
 /// program keeps, not those entries.

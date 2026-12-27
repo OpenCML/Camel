@@ -34,6 +34,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
+#include "camel/runtime/program.h"
 
 #include "registrations.gen.h"
 #include <array>
@@ -118,7 +119,7 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
         return refuse("(no function value was written)", "");
     }
     ::Function *callee = with.get<::Function *>(0);
-    if (callee == nullptr || callee->graph() == nullptr || callee->program() == nullptr) {
+    if (callee == nullptr || callee->graph() == nullptr) {
         return refuse("(the function value names no graph)", "");
     }
     const std::string function = callee->graph()->name();
@@ -185,10 +186,13 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
         withArguments[i - 1] = with.slot(i);
     }
     // A caller that holds the graph and not the function value leaves the body's captured values as
-    // the graph has them (`invoke`'s own contract).
+    // the graph has them (`invoke`'s own contract). The call's base is the closure of the value's
+    // graph version and table, not a program the value was made in: the pair names the program the
+    // backend runs the call at.
+    const camel::runtime::Program *program = camel::runtime::closureProgramFor(ctx, callee);
     return backend->invoke(
         ctx.shared_from_this(),
-        callee->program(),
+        program,
         callee->graph(),
         std::span<const slot_t>(arguments, norm.size()),
         std::span<const slot_t>(withArguments, with.size() - 1),

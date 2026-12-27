@@ -5,7 +5,6 @@
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 camel::runtime::GCGraph *Function::graph() const {
@@ -58,35 +57,20 @@ void Function::bindEnvTable(const camel::runtime::EnvTable *table) {
     target_->graph.envTable = table;
 }
 
-void Function::rebind(
-    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
-    const camel::runtime::EnvTable *envTable) {
+void Function::rebind(camel::runtime::GCGraph *graph, const camel::runtime::EnvTable *envTable) {
     GUARD(
         target_->kind == FunctionTargetKind::Graph,
         "Runtime Function native target has no graph to rebind: a native function value names its "
         "entry, not a program graph");
     GUARD(
-        program != nullptr,
-        "Runtime Function program cannot be null, and the call passed none: a function value with "
-        "no program has no graphs to name");
-    GUARD(
         graph != nullptr,
         "Runtime Function graph cannot be null: a function value must hold the graph it is of");
-    GUARD(
-        program->graph(graph->id()) != nullptr,
-        "Runtime Function graph must be in its program, and that graph is not one its program "
-        "holds");
     // A value that takes no count of its own only names the new target: the collector reaches the
-    // program through the value's trace (mark-sweep) and through the external-holder rule (count).
-    target_->graph.program = program;
-    target_->graph.graph   = graph;
-    // A root graph is no entry of the module table, so a value rebound to the program's root has
-    // no table of its own to pass here. It must still carry the table its names resolve on -- the
-    // program's root table -- rather than keep the table of the function value it was cloned from,
-    // which named the graph versions before the commit that made this root.
-    if (envTable == nullptr && graph == program->root()) {
-        envTable = program->rootTable();
-    }
+    // graph and the table through the value's trace and through the external-holder rule (count).
+    target_->graph.graph = graph;
+    // A caller that has no table for the new graph passes none: the value keeps the table it
+    // already carries. Which table a graph's names resolve on is the caller's question (the
+    // program's root table for a root graph), not the value's.
     if (envTable != nullptr) {
         target_->graph.envTable = envTable;
     }
@@ -94,30 +78,6 @@ void Function::rebind(
 
 void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) {
     (void)type;
-    // The Program the function was made in lives as long as the function does: this trace is what
-    // reaches it when the value is traced, and in count mode the value is a root only when the
-    // external-holder rule finds holders beyond the graph constant pools; its Program and graphs
-    // then live through this trace (a later step narrows what a held value drags with it). A
-    // function the collector reaches after the program was freed (a dead one, not yet swept) names
-    // nothing.
-    const camel::runtime::Program *program =
-        target_->kind == FunctionTargetKind::Graph ? target_->graph.program : nullptr;
-    const bool programLive =
-        program != nullptr &&
-        camel::core::mm::graphSpace().isAllocated(const_cast<camel::runtime::Program *>(program));
-    if (programLive) {
-        relocate(
-            static_cast<rtdata::Object *>(const_cast<camel::runtime::Program *>(program)),
-            nullptr,
-            rtdata::RefTraceInfo{
-                .owner     = this,
-                .ownerType = type,
-                .slotType  = nullptr,
-                .ownerKind = "Function",
-                .slotName  = "program",
-                .slotIndex = rtdata::RefTraceInfo::npos,
-            });
-    }
     // The graph the value holds. A runtime-created graph (e.g. an autodiff gradient graph built
     // while the program runs) is no graph-carrier root: it is only reachable through this
     // Function. Trace it so its static constants live exactly as long as the Function does.
@@ -161,11 +121,10 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
             }));
     }
     if (closure_) {
-        // The closure's layout, not the one the program's graph would answer: this walk also
-        // reaches function values whose program the collector already freed (that is what the
-        // check above is for), and `tupleType()` reads the graph target's program first -- through
-        // a pointer this walk may no longer use. The closure is inline in this allocation, so it is
-        // not an object of its own to relocate; its capture slots are traced in place.
+        // The closure's layout, not the one the graph would answer: this walk also reaches
+        // function values whose graph the collector already freed, and `tupleType()` guards on the
+        // graph. The closure is inline in this allocation, so it is not an object of its own to
+        // relocate; its capture slots are traced in place.
         const type::TupleType *tupleTypePtr = closureType();
         closure_->updateRefs(relocate, tupleTypePtr);
     }
@@ -173,7 +132,7 @@ void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const ty
 
 void Function::visitRefs(const RefVisitor &visit, const type::Type *type) {
     (void)type;
-    // A function value holds its captures; the Program, graph and environment table it names are
+    // A function value holds its captures; the graph and environment table it names are
     // graph-space objects (not counted values), so the handoff walk stops before them.
     if (closure_) {
         closure_->visitRefs(visit, closureType());
@@ -181,41 +140,34 @@ void Function::visitRefs(const RefVisitor &visit, const type::Type *type) {
 }
 
 Function *Function::create(
-    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
-    const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-    const camel::runtime::EnvTable *envTable, const std::source_location &site) {
-    return createAt(site, program, graph, tupleType, allocator, envTable);
+    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+    const std::source_location &site) {
+    return createAt(site, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createAt(
-    const std::source_location &site, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
-    return createImpl(site, program, graph, tupleType, allocator, envTable);
+    return createImpl(site, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createConstant(
-    const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
-    const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-    const camel::runtime::EnvTable *envTable, const std::source_location &site) {
-    return createConstantAt(site, program, graph, tupleType, allocator, envTable);
+    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+    const std::source_location &site) {
+    return createConstantAt(site, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createConstantAt(
-    const std::source_location &site, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
-    return createImpl(site, program, graph, tupleType, allocator, envTable);
+    return createImpl(site, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createImpl(
-    const std::source_location &site, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *graph, const type::Type *tupleType,
+    const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
-    GUARD(
-        program != nullptr,
-        "Runtime Function program cannot be null, and the call passed none: a function value with "
-        "no program has no graphs to name");
     GUARD(
         graph != nullptr,
         "Runtime Function graph cannot be null: a function value must hold the graph it is of");
@@ -228,20 +180,12 @@ Function *Function::createImpl(
     // The captures live in the function allocation itself, after the function fields, the target
     // descriptor and the tuple header: a function value is one object and one release.
     FunctionTarget target;
-    target.kind          = FunctionTargetKind::Graph;
-    target.graph.program = program;
-    target.graph.graph   = graph;
-    // The value holds its table from the moment it is made; a caller that has the table passes
-    // it, and a factory called before the load attached the tables takes the module table once
-    // from the program version's graph index and keeps it. A root graph is no table entry of its
-    // own: a value made for it takes the root table, the side of the program the root's names
-    // resolve on, instead of being made without a table.
-    const camel::runtime::EnvTable *table =
-        envTable != nullptr ? envTable : program->tableForGraph(graph);
-    if (table == nullptr) {
-        table = program->rootTable();
-    }
-    target.graph.envTable = table;
+    target.kind        = FunctionTargetKind::Graph;
+    target.graph.graph = graph;
+    // The value holds its table from the moment it is made: the caller names the table the
+    // graph's by-name callees resolve in (its program's root table for the root graph), and the
+    // pair (graph, table) is what the program manager answers for later.
+    target.graph.envTable = envTable;
     return camel::rt::makeSizedAt<Function>(
         site,
         sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),
@@ -254,9 +198,9 @@ Function *Function::createImpl(
                 reinterpret_cast<std::byte *>(fn) + sizeof(Function) + sizeof(FunctionTarget),
                 tt->size(),
                 source);
-            // No count or hold of the program is taken here: the value names its target, and the
-            // collector reaches it through the value's trace, or (count mode) through the
-            // external-holder rule when the value is held beyond the graph pools.
+            // No count or hold is taken here: the value names its target, and the collector
+            // reaches it through the value's trace, or (count mode) through the external-holder
+            // rule when the value is held beyond the graph pools.
             return fn;
         },
         allocator);

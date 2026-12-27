@@ -231,6 +231,8 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // The value decides what its graphs are: its own graph, the graphs its calls read, and the
     // tables those calls resolve in -- not every graph the program happens to hold.
     const camel::runtime::GCGraph *graph = function->graph();
+    const camel::runtime::Program *owner =
+        ctx.programOfRuntimeGraphForFacts(*graph, function->envTable());
     camel::runtime::requireSingleWriting(*function, ctx, withValue ? "with_grad" : "grad");
     // The derivative carries a delivered loop's sequence itself: its run of the states after each
     // round is read by `last`, `collect` and `fold`, not only by the terminal readers. A loop that
@@ -238,6 +240,7 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     if (const auto stream = camel::runtime::firstStreamConstructForDerivative(
             *graph,
             *function,
+            owner,
             &ctx.factsStore(),
             /*loopsAreReadable=*/true);
         stream.found()) {
@@ -251,7 +254,6 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // The gradient graph keeps f's closure: it reads the same captured values. It also keeps f's
     // table: the names its calls use are the ones the value it was made from resolved them in.
     auto *result = ::Function::create(
-        gradient.program,
         gradient.graph,
         function->tupleType(),
         mm::autoSpace(),

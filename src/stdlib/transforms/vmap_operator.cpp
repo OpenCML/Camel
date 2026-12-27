@@ -167,7 +167,6 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         function,
         "the vmap value has no module table in the program it was made in");
     auto *result = ::Function::create(
-        built.program,
         built.graph,
         camel::core::type::TupleType::create(std::vector<Type *>{}),
         mm::autoSpace(),

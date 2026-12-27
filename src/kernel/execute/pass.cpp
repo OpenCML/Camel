@@ -697,13 +697,10 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
         static const camel::core::type::TupleType *noClosure =
             camel::core::type::TupleType::create();
         ::Function *value = ::Function::create(
-            found->program,
             found->graph,
             noClosure,
             camel::core::mm::autoSpace(),
-            found->program->tableForGraph(found->graph) != nullptr
-                ? found->program->tableForGraph(found->graph)
-                : found->program->rootTable());
+            found->program->valueTable(found->graph));
         PassFunction argument;
         argument.name = written;
         argument.value = camel::core::rtdata::toSlot(value);
@@ -1148,7 +1145,6 @@ const Function *passResultFunction(const camel::runtime::Program *program) {
     // is read by the creation, and the caller roots the value before the next safepoint.
     const camel::core::mm::NoCollectionScope noCollection;
     return ::Function::create(
-        program,
         program->root(),
         noClosure,
         camel::core::mm::autoSpace(),
@@ -2632,7 +2628,15 @@ PassRunResult applyRegisteredPass(
             scheduling != nullptr && scheduling->executesTheProgram()};
     }
     const Function *function = functionRoot->getAs<Function>();
-    if (function == nullptr || function->program() == nullptr) {
+    // The program the pass answered is the one that holds the value's graph: the pair (graph,
+    // table) names it among the programs the facts store reads (a transform's encoded group, a
+    // closure program, a committed program). A value whose graph no finished program holds has no
+    // program to hand on.
+    const camel::runtime::Program *produced =
+        ctx != nullptr && function != nullptr && function->graph() != nullptr
+            ? ctx->programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
+            : nullptr;
+    if (function == nullptr || produced == nullptr) {
         if (ctx) {
             ctx->rtmDiags()
                 ->of(RuntimeDiag::PassInternalError)
@@ -2640,7 +2644,6 @@ PassRunResult applyRegisteredPass(
         }
         return {nullptr, {}, nullptr, true, false};
     }
-    const camel::runtime::Program *produced = function->program();
     // A pass is given more than the target program: its parameters carry function values and
     // rule sets, and the rule set's function graphs are part of what the pass runs with. The
     // boundary reads them as given, not as edits the pass made; they are read here, after the
@@ -2704,12 +2707,11 @@ CarriedFunction carryFunctionCaptures(
     if (previous == nullptr || produced == nullptr) {
         return CarriedFunction{std::move(productRoot)};
     }
-    const camel::runtime::Program *productProgram = produced->program();
-    camel::runtime::GCGraph *productGraph         = produced->graph();
-    if (productProgram == nullptr || productGraph == nullptr) {
+    camel::runtime::GCGraph *productGraph = produced->graph();
+    if (productGraph == nullptr) {
         return CarriedFunction{std::move(productRoot)};
     }
-    const camel::runtime::EnvTable *productTable = productProgram->tableForGraph(productGraph);
+    const camel::runtime::EnvTable *productTable = produced->envTable();
     const bool hasOwnCaptures =
         produced->closureType() != nullptr && produced->closureType()->size() != 0;
     const bool rewritesTheSameGraph = productGraph != nullptr && previous->graph() != nullptr &&
@@ -2727,14 +2729,13 @@ CarriedFunction carryFunctionCaptures(
     if (keepPreviousOnSameGraph && productGraph == previous->graph()) {
         return rootedPrevious();
     }
-    if (previous->program() == productProgram && previous->graph() == productGraph &&
-        previous->envTable() == productTable) {
+    if (previous->graph() == productGraph && previous->envTable() == productTable) {
         return rootedPrevious();
     }
     const camel::core::mm::NoCollectionScope noCollection;
     auto *result = static_cast<Function *>(
         previous->clone(camel::core::mm::autoSpace(), productGraph->funcType(), false));
-    result->rebind(productProgram, productGraph, productTable);
+    result->rebind(productGraph, productTable);
     return CarriedFunction{std::make_shared<camel::core::mm::RootHandle>(
         camel::core::mm::autoSpace(),
         result,
@@ -2827,7 +2828,10 @@ PassRunResult applyRegisteredPass(
     CarriedFunction carried = carryFunctionCaptures(currentBase, std::move(run.functionRoot), true);
     run.function            = carried.function();
     run.functionRoot = std::move(carried.root);
-    run.program             = run.function != nullptr ? run.function->program() : nullptr;
+    run.program =
+        run.function != nullptr && run.function->graph() != nullptr
+            ? ctx->programOfRuntimeGraphForFacts(*run.function->graph(), run.function->envTable())
+            : nullptr;
     return run;
 }
 

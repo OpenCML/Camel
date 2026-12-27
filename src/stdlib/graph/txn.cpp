@@ -275,7 +275,13 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
                                              : nullptr);
     auto *function =
         static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
-    function->rebind(program, graph, program->tableForGraph(graph));
+    // A root graph is no entry of the module table: a value rebound to the committed root
+    // carries the committed program's root table.
+    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
+    if (table == nullptr && graph == program->root()) {
+        table = program->rootTable();
+    }
+    function->rebind(graph, table);
     return makeOkAt(std::source_location::current(), toSlot(function), resultType);
 }
 
