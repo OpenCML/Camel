@@ -80,3 +80,8 @@ done = "nested.confusion 转绿并摘 known_fail，或按名拒写明；规则 2
 id = "C-1216-1000"
 do = "each 转置（库版求导入口切前必须有）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位置分给各轮；每轮自身元素余切按位置收成数组；各轮都读的外部值（捕获、不随轮变输入）余切按合并树相加不串行；体内调用走「调用代码、捕获作额外参数」不认名。首步普通 collect each；带键合并/带过滤先按名拒进形态表；转置后仍是 each 不降循环；先交半页。"
 done = "grad_vmap_f、vmap_grad_f 四后端转绿；map、each 直接写、each 捕获外部值、嵌套两层各一例与有限差分对；转置后图里是 each（图读数断言）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1001"
+do = "fold 的 lambda 捕获外部 w 时梯度给 0.0（[plain] 15.0 / [grad] 0.0；非捕获 p6/q 正确；底上已如此、非 986 回归）——最小例、根因、修（捕获的外部值余切）。"
+done = "捕获外部值的 fold lambda 梯度正确（四后端）；非捕获对照不变；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
