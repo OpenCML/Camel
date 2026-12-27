@@ -1,0 +1,14 @@
+// A right side whose static access names a tuple element the tuple does not have is refused
+// where the rule is written: the tuple's shape is known there, so this is the program's error
+// and not an application the engine voids.
+rule element(x: int) {
+    x + 0 => (x, x).[5]
+}
+
+func target(a: int) => int {
+    return a + 0
+}
+
+func main() sync {
+    println(target(1))
+}

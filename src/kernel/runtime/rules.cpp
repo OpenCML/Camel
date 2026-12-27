@@ -451,7 +451,14 @@ class SideReader {
                 norm.setResultType(resultType);
                 try {
                     return (*fn)(with, norm, *context);
-                } catch (const camel::core::error::RuntimeFault &) {
+                } catch (const camel::core::error::RuntimeFault &fault) {
+                    // A fault the program's own `fail` raised says why this application is void:
+                    // a rule's right side that cannot build a `static` step is such a fault, and
+                    // its message is the wording of the refusal it stands for (reference graph
+                    // 3.5). Any other fault of a constant is the rule's own constant failing.
+                    if (!fault.kind().empty() && !fault.formatArgs().empty()) {
+                        throw RuleSkipped(fault.formatArgs().front());
+                    }
                     throw RuleSkipped("a constant of the rule faults");
                 }
             },
@@ -685,7 +692,12 @@ std::vector<Rule> compileRule(camel::core::context::Context &context, const Rule
             rightType->hasExitType()) {
             auto *leftResult  = leftType->exitType();
             auto *rightResult = rightType->exitType();
-            if (!camel::core::type::containsTypeVar(leftResult) &&
+            // A side that gives `never` hands on no value and meets the other side's result type:
+            // a right side whose `static` step cannot be done is built as a fault (`fail`) of that
+            // type, and the application is abandoned with its reason (reference graph 3.5).
+            const bool noValue = leftResult->code() == camel::core::type::TypeCode::Never ||
+                                 rightResult->code() == camel::core::type::TypeCode::Never;
+            if (!noValue && !camel::core::type::containsTypeVar(leftResult) &&
                 !camel::core::type::containsTypeVar(rightResult) &&
                 !leftResult->equals(rightResult)) {
                 throw RuleCompileError(

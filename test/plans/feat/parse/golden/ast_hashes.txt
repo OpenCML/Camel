@@ -4930,6 +4930,7 @@ a258eb5b7408c886 no test/cases/modules/rules/err_requires_not_permission.cml
 db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 9651487634f35272 no test/cases/modules/rules/err_requires_unknown.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
+40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
 3ce55774b6f31127 ok test/cases/modules/rules/err_rule_sides_result.cml
 2caa49c8cdeb21ba no test/cases/modules/rules/err_rule_tag.cml
 fc693ff74652add0 ok test/cases/modules/rules/err_rule_with_call_effect.cml
@@ -5001,6 +5002,9 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
+b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml
+05855ffdae5c3d2e ok test/cases/modules/rules/rule_rhs_static_error.cml
+d2a56e967dc5b8f5 ok test/cases/modules/rules/rule_rhs_static_loop.cml
 f62ca5dfa42b6826 ok test/cases/modules/rules/rule_side_marks.cml
 d6e75643f0181322 ok test/cases/modules/rules/rule_side_reads_param.cml
 1b3c4d53f1445cc8 ok test/cases/modules/rules/rule_with_compile_time_args.cml

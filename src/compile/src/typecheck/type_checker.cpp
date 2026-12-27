@@ -629,6 +629,16 @@ struct TypeChecker::Impl {
     /// How many value `match type` cases the walk is in that the concrete subject did not
     /// select. A static key refusal there is not reported: the builder never expands that arm.
     size_t typeMatchUnselected_ = 0;
+    /// How many ordinary rule right sides the walk is in. A key one of them cannot settle is not
+    /// refused here: a `static` step that cannot be done in a rule's right side voids that
+    /// application of the rule, and the graph builder leaves the step as the rule's own refusal
+    /// (principles 9.7; reference graph 3.5). A generic side is not walked at its declaration.
+    size_t ruleRightSideWalk_ = 0;
+    struct RuleRightSideWalkScope {
+        Impl &self;
+        explicit RuleRightSideWalkScope(Impl &owner) : self(owner) { ++self.ruleRightSideWalk_; }
+        ~RuleRightSideWalkScope() { --self.ruleRightSideWalk_; }
+    };
     /// While a static round asks for the type of a `typeof` operand again, its walk writes the
     /// current round's types over any older record: the operand's nodes can have one type in one
     /// round and another in the next.
@@ -5542,6 +5552,12 @@ struct TypeChecker::Impl {
             if (typeMatchUnselected_ > 0) {
                 return;
             }
+            // In an ordinary rule's right side the key is the graph builder's to settle: a key it
+            // cannot settle there voids this application of the rule and says why in `why_not`,
+            // instead of being a refusal of the program (principles 9.7; reference graph 3.5).
+            if (ruleRightSideWalk_ > 0) {
+                return;
+            }
             // A key that does not reduce to a constant is refused once. The record carries the
             // refusal so the graph builder stops silently here; a `typeof` over the access records
             // the already-reported refusal rather than guessing the operand's type.
@@ -6920,6 +6936,13 @@ struct TypeChecker::Impl {
             Type *rightResult = exitTypeOfFunction(maker.right);
             if (leftResult == nullptr || rightResult == nullptr || !isConcrete(leftResult) ||
                 !isConcrete(rightResult) || leftResult->equals(rightResult)) {
+                continue;
+            }
+            // A side that gives `never` hands on no value, so it meets the other side's type: the
+            // checker's reading of `static error` is `never`, and every position's type is met by
+            // it (`walkStaticError`). The right side's `static` step that cannot be done is then
+            // the application's to abandon, with `why_not` (principles 9.7; reference graph 3.5).
+            if (leftResult->code() == TypeCode::Never || rightResult->code() == TypeCode::Never) {
                 continue;
             }
             // The two sides answer one result type. When the result is a function value, a side
@@ -9582,6 +9605,11 @@ struct TypeChecker::Impl {
         // asks may resolve a call whose result type reaches this function, and that read has to
         // see the `Checking` fact to mark the recursion.
         walkConditionOf(node);
+        const bool ruleRightSide = node->ruleSide() == gct::RuleSide::Right;
+        std::optional<RuleRightSideWalkScope> ruleRightSideScope;
+        if (ruleRightSide) {
+            ruleRightSideScope.emplace(*this);
+        }
         walkFunctionBody(
             node,
             funcType,
