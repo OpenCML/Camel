@@ -1,0 +1,20 @@
+// `jvp(jvp(f))` of a closure that captures a function value: the second lift lifts the lifted
+// closure, so its capture is the lifted self of the lifted closure and is lifted once more.
+// f(x) = g(x) + 1 with g(x) = x * x: f(2) = 5, f'(x) = 2x -> 4, f''(x) = 2;
+// jvp(jvp(f))(2, 1, 1, 0) = ((5, 4), (4, 2)).
+import rulesets.jvp
+import { jvp } from transforms
+
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let g = square
+    let f = func (x: float) { g(x) + 1.0 }
+    let h = jvp(jvp(f))
+    let (pair, slope) = h(2.0, 1.0, 1.0, 0.0)
+    let (y, t0) = pair
+    let (_, t1) = slope
+    'y={} t0={} t1={}'->format<y, t0, t1>->println
+}

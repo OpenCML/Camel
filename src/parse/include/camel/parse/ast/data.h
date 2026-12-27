@@ -450,9 +450,11 @@ class MatchCaseLoad : public DataLoad {
 ///                     a k-tuple when k > 1.
 /// The value of the expression is the state after the last round: the one value when k = 1,
 /// the k-tuple of the values when k > 1. A head of no state hands out what its body gives, one
-/// position a round: an array where the space is an array/range/string/map, a stream where the
-/// space is a stream or the head is `while` alone, and void when the body is void. With `for` and
-/// `while` both, a round runs while the condition holds and there is an element left.
+/// position a round: the delivery is the position's where the type stage has one (an expected
+/// stream is a stream, repetition 5), and without one an array where the space is an
+/// array/range/string/map and a stream where the space is a stream or the head is `while` alone;
+/// void when the body is void. With `for` and `while` both, a round runs while the condition
+/// holds and there is an element left.
 class LoopExprLoad : public DataLoad {
   public:
     LoopExprLoad(

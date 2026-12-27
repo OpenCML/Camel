@@ -38,6 +38,19 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
         }
         return slots;
     }
+    // An interval decides its rounds from two integers (`intervalBoundValue`): a bound the graph
+    // holds as a constant is no slot at all -- it is read off the plan's record rather than out of
+    // a frame -- and one the graph computes is a capture for a LOOP as well as for an EACH,
+    // because the pair a LOOP takes as its space is one value that does not hand the two integers
+    // out again.
+    if (construct.intervalIterates) {
+        if (!construct.intervalFrom.isConstant) {
+            slots.push_back(construct.intervalFrom.slot);
+        }
+        if (!construct.intervalTo.isConstant) {
+            slots.push_back(construct.intervalTo.slot);
+        }
+    }
     if (construct.join == camel::runtime::ExecLoop::Join::Loop) {
         for (size_t j = 0; j < construct.stateCount; ++j) {
             slots.push_back(construct.slots[j]);
@@ -56,16 +69,6 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
     }
     if (construct.iterableSlot != 0) {
         slots.push_back(construct.iterableSlot);
-    }
-    // An interval is two values, and a bound the graph holds as a constant is no slot at all: it
-    // is read off the plan's record rather than out of a frame.
-    if (construct.intervalIterates) {
-        if (!construct.intervalFrom.isConstant) {
-            slots.push_back(construct.intervalFrom.slot);
-        }
-        if (!construct.intervalTo.isConstant) {
-            slots.push_back(construct.intervalTo.slot);
-        }
     }
     addSpaceCap();
     return slots;
