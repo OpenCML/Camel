@@ -287,3 +287,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-27T19:35+08:00 876 绑上并开派；868 已点名；860 关
 - **876 已进 integration（542b2a776d91）并绑 lane-p6-audit**（dev/card=C-1216-876/lane=`lane/C-1216-876-test-plan-trim`）；已告从当尖 fetch 后开枝开工，先做 feat/transforms 与 feat/modules/autodiff 两目录一批看样子。注：首次 `lines.mjs add` 因 `--done` 文本以 `-Changed` 起头被当选项解析而未写入（`--done=…` 形式可），已补；同批含 860 关闭（卡表移除、history 记 f8f219c47b）。
 - **868 已点名 seat-1**（20fd7606f36f；见 language/history）。
+## 2026-12-27T13:02+08:00 关卡 C-1216-876（4fa60ac4a2）：876 落 4fa60ac4a25b（13:00:00；p2 efacc7994ab2；18 文件 +381/−795 全在 test/plans；builds 1 只因 868 的 onnx/lowering.cpp；moved 0/0/0；transforms/autodiff 首批净行 −414）。
+
+## 2026-12-27T22:20+08:00 876 首批落 4fa60ac4a25b（关）：transforms+autodiff 计划说明/注释精简 18 文件 +381/−795
+- 876（test-tidy）随 868+876 批落 `4fa60ac4a25b`（13:00:00；p2 efacc7994ab2；876@efacc7994ab2 rc=0；18 文件 +381/−795 全在 test/plans/，transforms/autodiff 计划 + verify/gradient_values.mjs；首批 net −414 行；-Changed 选出的条目数与结果前后一致、moved 0/0/0；无编译输入，因同批 868 的 onnx/lowering.cpp 才 build 1）；**876 关**。后续批次由 lane-p6-audit 按线继续。

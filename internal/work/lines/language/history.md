@@ -279,3 +279,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-27T20:10+08:00 858 落 `8826c7d33156`（858 关；875 可从落点开）
 - 858 随 809+858 批落 `8826c7d33156`（12:29:14；p1 e5ae9878c2e5、p2 948d1ef9691c；858@948d1ef9691c rc=0；16 文件 +582/−259；builds 1 366.2 s；moved 9073→9073；camel_cpp 3/3、bindings 6/6；-Changed 5084/5055/10/19 NEW 0）。**858 关。** **875 已告：fetch 后从当尖（f3c10959c277 或更新；含 858）`checkout -B` 开枝开工**（设计照既有：exportGraph 零参工厂位/outwardSignature(entry)/wrapper `rt::tailRun(::program::<factory>(0))` 后 `decorated(0, args)`/module_exports 用例/AST 一行/规则 29 单列；例=C++ 宿主 main 调装饰导出 wrapper，语言收则同例加宿主回调形参，不做装饰+资源泛型）。
+## 2026-12-27T13:02+08:00 关卡 C-1216-868（4fa60ac4a2）：868 落 4fa60ac4a25b（13:00:00；868@308db37aef10、876@efacc7994ab2；25 文件 +397/−812；builds 1 177.3 s；moved 9073→9073 0/0/0；-Changed NEW 0、ast 6432/0、doc-links 0；规则 29 无放宽）。
+
+## 2026-12-27T22:20+08:00 868 落 4fa60ac4a25b（关）；876 落同批（关）
+- 868 随 868+876 批落 `4fa60ac4a25b`（13:00:00；p1 865056616df2、p2 efacc7994ab2；868@308db37aef10 rc=0；25 文件 +397/−812；moved 0/0/0；-Changed NEW 0 vs 364、ast 6432/0、doc-links 0、规则 29 无放宽）；**868 关**。876 同批落（876@efacc7994ab2 rc=0；18 文件 +381/−795 全在 test/plans；**876 关**；transforms/autodiff 首批净行 −414）。

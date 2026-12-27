@@ -3,44 +3,42 @@ id = "C-1216-668"
 do = "668（D-1227-109/112）split 交出提升闭包的前向规则——读=按函数值自带的图+表读代码（入口收图指针+表，不收 program+id）；写=拆出的两半建在切口 group，未拆的原函数图连同可达图原样收进、不复制、按图身份只拆一次；nest_lambda 走通（含反向一侧）摘 known_fail；条目 1、3 先做，2 等 861 第 1 步落点；confusion 归本卡。"
 done = "nest_lambda 转绿摘 known_fail（含反向一侧）；按图身份只拆一次、收进不复制；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
-
 [[card]]
 id = "C-1216-696"
 do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户自己写）：这次不做；由 C-685 第一段诊断点名拒绝；后续给这类调用补流切向/规则，让梯度能过。"
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
-
 
 [[card]]
 id = "C-1216-805"
 do = "慢层 2de80972b6 回归（两处同提交）：C-624 capacity.perm_query_types 首红（fold 重载拒 int[] 实参）+ linear.loops onnx_exported/_prl 丢 onnx::model 候选；重载解析修回（不归 796）；两条点名 slow 转绿。"
 done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Changed 快层无新红（或仅 796 子集）；guards/AST/traces；规则 29/30；树净、新尖 sha。"
 
-
 [[card]]
 id = "C-1216-825"
 do = "825（D-1227-20④）：callee 代码已知时，移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；代码未知的照旧拒绝；nested.{nest_lambda,nest_named,hessian}、compositions.grad_of_grad_quartic 转绿摘 known_fail。"
 done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
-
 
 [[card]]
 id = "C-1216-865"
 do = "split 前向切口的闭包规则组（call through a function member of a lifted answer／a tangent port）：nested.nest_cube、nested.nest_quartic、compositions.nested_grad_through_a_binding、compositions.hessian_of_a_quadratic。"
 done = "闭包规则补齐（捕获切向跨切口），上述四条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
-
 [[card]]
 id = "C-1216-866"
 do = "vmap 对 first_with_as_param 的规则：compositions.vmap_grad_f 卡在 vmap has no rule for transforms:first_with_as_param（nested:110 点名 vmap(grad(f))）。"
 done = "vmap 有 first_with_as_param 规则，compositions.vmap_grad_f 转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
-
 
 [[card]]
 id = "C-1216-870"
 do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:elements，function=array::flatten），收 compositions.grad_vmap_f、compositions.grad_vjp_g_linear（860 两条正例据实测归此墙）。"
 done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
-
 [[card]]
 id = "C-1216-877"
 do = "while 形态循环条件在 catch 后停循环（观察）：外层 producer 用 loop n=0 while n<3、内层 try 边界 catch 了 producer 的 fault 后，外层 while 下一次 loopTest 就停（该帧留了 fault 记录、条件测试读帧不读本轮值）；外层改 each 则正常。定是不是缺陷并修，或写明非缺陷依据。"
 done = "最小例（while 外层+内层 catch）行为给出：修好则四后端一致预期（round 0/1/2 继续、count 3、外层第 3 轮 fault 收成失败元素）；非缺陷则写明依据；-Changed NEW 0；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-880"
+do = "晋级 365（8826c7d331）6 新红查因修：any_typing.placeholders、when.plain_nested、defun.struct_field_entry*.refused、modules.checkpoints.*（名单见 release history）；疑 858/809 交互/860/109/844；bisect 定因、转绿或写明理由。"
+done = "6 条转绿或写明非缺陷依据（逐条）；-Changed 对 364 表 NEW 0；规则 29/30；guards/AST/traces；树净。"
