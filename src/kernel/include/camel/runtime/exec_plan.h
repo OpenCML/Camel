@@ -459,6 +459,16 @@ struct ExecLoop {
     /// of a loop with neither does not walk its range to find that out. A record no build filled
     /// answers true: its rows are applied as they would be without the flag.
     bool roundRefRows = true;
+    /// The gate (or port) whose rows return the body result's copies: a position inside the
+    /// loop's range, or UINT32_MAX when no such node in the range names the body result's slot.
+    /// The plan build found it where the rows were laid, so a round applies the rows there
+    /// instead of walking the range for the gate again.
+    uint32_t bodyGatePosition = UINT32_MAX;
+    /// The slots of the loop's `slots` table whose declared type holds no counted value: bit i
+    /// answers for `slots[i]`. A round writes such a slot as a plain word -- the slot it replaces
+    /// holds no counted value, so there is nothing to settle -- and any other slot takes the
+    /// frame's accessor. A slot past the 63rd keeps the accessor.
+    uint64_t scalarPorts = 0;
     /// How many ports the body declares: they begin at `bodyPortsOffset` and a round binds every
     /// one of them -- an EACH's element port, its index port when the body declares one, and one
     /// port per stream component of a space written as several sequences (`pullEveryComponent`).

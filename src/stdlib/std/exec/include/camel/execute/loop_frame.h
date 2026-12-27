@@ -340,8 +340,9 @@ inline LoopShape loopShapeOf(const camel::runtime::ExecLoop &loop) {
 /// The scalar slots a loop reads and writes itself -- the round count, an interval's bounds: a
 /// dynamic slot holds its integer where it is, without the routing a general accessor does for a
 /// slot that could hold a value of any shape (the bytecode back ends read their scalar slots the
-/// same way, `fastFrameGetSlot`), and a static slot keeps the general accessor. A store still
-/// settles a value it replaces when the frame holds counts.
+/// same way, `fastFrameGetSlot`), and a static slot keeps the general accessor. The round slot is
+/// the loop's own: its port holds an integer (exec_plan.cpp), so a store replaces one word by
+/// another and there is no counted value to settle.
 CAMEL_ALWAYS_INLINE slot_t
 loopScalarSlotGet(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t slot) {
     if (LIKELY(slot > 0)) {
@@ -353,11 +354,27 @@ loopScalarSlotGet(camel::core::context::Frame &frame, camel::runtime::gc_data_id
 CAMEL_ALWAYS_INLINE void loopScalarSlotSet(
     camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t slot, slot_t value) {
     if (LIKELY(slot > 0)) {
-        const size_t at = static_cast<size_t>(slot);
-        if (UNLIKELY(frame.holdsCounts()) && frame.slotBase()[at] != value) {
-            frame.settleReplacedCountedValue(at, frame.slotBase()[at], value);
-        }
-        frame.slotBase()[at] = value;
+        frame.slotBase()[static_cast<size_t>(slot)] = value;
+        return;
+    }
+    frame.set(slot, value);
+}
+
+/// Writes `value` into `loop.slots[tableIndex]`, a port of the loop's table. The plan build
+/// marks the slots whose declared type holds no counted value (`ExecLoop::scalarPorts`): a round
+/// writes one of those as a plain word -- there is no counted value in the slot it replaces, so
+/// nothing is settled -- and every other slot takes the frame's accessor. The question of what a
+/// slot holds is answered at the plan's build, where the graph's types are in hand, and not in
+/// the round.
+CAMEL_ALWAYS_INLINE void loopPortSet(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t tableIndex,
+    slot_t value) {
+    const camel::runtime::gc_data_idx_t slot = loop.slots[tableIndex];
+    if (LIKELY(
+            tableIndex < 64 &&
+            (loop.scalarPorts & (uint64_t{1} << static_cast<uint32_t>(tableIndex))) != 0 &&
+            slot > 0)) {
+        frame.slotBase()[static_cast<size_t>(slot)] = value;
         return;
     }
     frame.set(slot, value);
@@ -567,7 +584,7 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
         // (`loopBegin` for the first round, `loopEnd` for every later one), and it sits in the
         // port the body reads. The condition's port is given the same value, so the condition and
         // the body are about one element and the space is pulled once a round.
-        frame.set(loop.slots[first], frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]));
+        loopPortSet(frame, loop, first, frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]));
     } else if (loop.intervalIterates) {
         const int64_t from = intervalBoundValue(frame, loop.intervalFrom);
         const int64_t to   = intervalBoundValue(frame, loop.intervalTo);
@@ -576,8 +593,10 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
         if (static_cast<uint64_t>(round) >= elements) {
             return;
         }
-        frame.set(
-            loop.slots[first],
+        loopPortSet(
+            frame,
+            loop,
+            first,
             camel::core::rtdata::toSlot(from + static_cast<int64_t>(round)));
     } else {
         // Checked at the loop's start (eachIterableArray).
@@ -588,12 +607,18 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
             // bind.
             return;
         }
-        frame.set(
-            loop.slots[first],
+        loopPortSet(
+            frame,
+            loop,
+            first,
             loopRoundValue(array, round, frame.typeAt<camel::core::type::Type>(loop.slots[first])));
     }
     if (count > 1) {
-        frame.set(loop.slots[first + 1], camel::core::rtdata::toSlot(static_cast<int64_t>(round)));
+        loopPortSet(
+            frame,
+            loop,
+            first + 1,
+            camel::core::rtdata::toSlot(static_cast<int64_t>(round)));
     }
     if (count > 2) {
         // A space of several sequences one of which is a stream: the ports after the round's number
@@ -601,8 +626,10 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
         // this round pulled -- they are copied from the body's ports, where the pull wrote them. A
         // condition on such a space reads a component of this round and not the round before.
         for (uint32_t port = 2; port < count; ++port) {
-            frame.set(
-                loop.slots[first + port],
+            loopPortSet(
+                frame,
+                loop,
+                first + port,
                 frame.get<slot_t>(loop.slots[loop.bodyPortsOffset + port]));
         }
     }
@@ -1024,9 +1051,9 @@ CAMEL_ALWAYS_INLINE bool pullTupleRound(
             camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
     }
     const slot_t roundValue = camel::core::rtdata::toSlot(static_cast<int64_t>(round));
-    frame.set(loop.slots[loop.bodyPortsOffset], roundValue);
+    loopPortSet(frame, loop, loop.bodyPortsOffset, roundValue);
     if (loop.indexPortSlot != 0) {
-        frame.set(loop.indexPortSlot, roundValue);
+        loopPortSet(frame, loop, loop.bodyPortsOffset + 1, roundValue);
     }
     // A round asked for again after a component answered Pending: the components before that one
     // were pulled on the earlier ask, and their elements are held in their ports. A consumption
@@ -1097,18 +1124,17 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
     const uint32_t count = loop.stateCount;
     if (loop.stateComponents) [[likely]] {
         const camel::runtime::gc_data_idx_t *source = loop.stateSlots;
-        const camel::runtime::gc_data_idx_t *target = loop.slots + first;
         switch (count) {
         case 1: {
             const slot_t value = frame.get<slot_t>(source[0]);
-            frame.set(target[0], value);
+            detail::loopPortSet(frame, loop, first, value);
             return;
         }
         case 2: {
             const slot_t firstValue  = frame.get<slot_t>(source[0]);
             const slot_t secondValue = frame.get<slot_t>(source[1]);
-            frame.set(target[0], firstValue);
-            frame.set(target[1], secondValue);
+            detail::loopPortSet(frame, loop, first, firstValue);
+            detail::loopPortSet(frame, loop, first + 1, secondValue);
             return;
         }
         default:
@@ -1118,11 +1144,11 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
         // One value of state and nothing collected: the state is that value, not a tuple around it
         // (LoopShape::valueIsTuple), and the port takes it as it is.
         const slot_t value = frame.get<slot_t>(roundValueSlotOf(loop));
-        frame.set(loop.slots[first], value);
+        detail::loopPortSet(frame, loop, first, value);
         return;
     }
     for (size_t j = 0; j < count; ++j) {
-        frame.set(loop.slots[first + j], loopStateComponent(loop, frame, j));
+        detail::loopPortSet(frame, loop, first + j, loopStateComponent(loop, frame, j));
     }
 }
 
@@ -1379,7 +1405,7 @@ inline void loopBegin(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
     const camel::runtime::ExecPlan &plan) {
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
-        frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
+        detail::loopScalarSlotSet(frame, loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
         if (loop.cursorSlot != UINT32_MAX) {
             // The space is a stream: open the consumption this construct will read through. The
             // element itself is pulled where the round starts -- `loopTest` for an EACH without a
@@ -1403,7 +1429,7 @@ inline void loopBegin(
         return;
     }
     detail::LoopFrameHost host{frame, loop};
-    frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
+    detail::loopScalarSlotSet(frame, loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
     if (loop.cursorSlot != UINT32_MAX) {
         // The space is a stream: its elements do not exist until they are asked for, so this loop
         // opens the consumption it will read through.
@@ -1753,13 +1779,17 @@ inline bool loopTest(
                     frame.typeAt<camel::core::type::Type>(loop.slots[first]));
                 detail::ownPulledStreamElement(frame, loop.slots[first], element);
             }
-            frame.set(loop.slots[first], element);
+            detail::loopPortSet(frame, loop, first, element);
         }
         if (loop.indexPortSlot != 0) {
             // The body's second port is the round's index (an EACH; a LOOP's body has no such
             // port): the round number itself, which is what `map` and `filter` hand their element
             // functions when they want to know where the round is.
-            frame.set(loop.indexPortSlot, toSlot(static_cast<int64_t>(round)));
+            detail::loopPortSet(
+                frame,
+                loop,
+                loop.bodyPortsOffset + 1,
+                toSlot(static_cast<int64_t>(round)));
         }
     }
     // A space of several sequences has already given the round its ports -- the number and the
@@ -1775,8 +1805,10 @@ inline bool loopTest(
         // that is a stream that would pull a second element.
         const size_t elementPorts = tupleSpace ? 1 + loop.cursorCount : (loop.iterates ? 1 : 0);
         for (size_t i = 0; i < elementPorts; ++i) {
-            frame.set(
-                loop.slots[loop.filterPortsOffset + i],
+            detail::loopPortSet(
+                frame,
+                loop,
+                loop.filterPortsOffset + i,
                 frame.get<slot_t>(loop.slots[first + i]));
         }
         detail::bindLoopState(frame, loop, loop.filterPortsOffset + elementPorts);
