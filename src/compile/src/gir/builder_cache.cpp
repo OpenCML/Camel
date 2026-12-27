@@ -3680,13 +3680,8 @@ bool Builder::encodeOwnProgramRoots(
             nullptr,
             &preloaded,
             table,
-            false);
-        for (const compile_graph_ptr_t &root : roots) {
-            if (root == nullptr) {
-                continue;
-            }
-            encoded.push_back(program.root());
-        }
+            false,
+            &encoded);
         return true;
     }
     for (const compile_graph_ptr_t &root : roots) {

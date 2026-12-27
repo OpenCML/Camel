@@ -1366,7 +1366,8 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
     camel::runtime::GraphIdAllocator *freshIds,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-    const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater) {
+    const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater,
+    std::vector<camel::runtime::GCGraph *> *encodedRoots) {
     auto deferred   = std::make_unique<DeferredFunctionValues>();
     deferred->impl_ = std::make_unique<DeferredFunctionValues::Impl>();
     for (const graph_ptr_t &root : roots) {
@@ -1384,6 +1385,9 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
             placeholderBodiesLoadLater,
             true);
         session->run();
+        if (encodedRoots != nullptr) {
+            encodedRoots->push_back(program.root());
+        }
         deferred->impl_->sessions.push_back(std::move(session));
     }
     return deferred;

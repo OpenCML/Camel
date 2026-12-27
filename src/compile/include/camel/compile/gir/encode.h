@@ -89,7 +89,8 @@ class DeferredFunctionValues {
         camel::runtime::GraphIdAllocator *freshIds,
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
         const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-        const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater);
+        const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater,
+        std::vector<camel::runtime::GCGraph *> *encodedRoots);
     friend void materializeDeferredFunctionValues(
         const camel::runtime::Program &program, DeferredFunctionValues &deferred);
     std::unique_ptr<Impl> impl_;
@@ -102,13 +103,15 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
 
 /// The same deferred encode for a program of its own with its own graph numbers: each root is
 /// encoded as `encodeToRuntimeProgram` would encode it, with `preloaded` bodies and the tables
-/// the caller attaches after the encode.
+/// the caller attaches after the encode. When `encodedRoots` is given, each non-null root's
+/// runtime graph is appended to it in the order the roots were given.
 std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
     const std::vector<graph_ptr_t> &roots, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-    const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater);
+    const camel::runtime::EnvTable *functionTable, bool placeholderBodiesLoadLater,
+    std::vector<camel::runtime::GCGraph *> *encodedRoots = nullptr);
 
 /// Makes the static function values `deferred` holds, with the tables the program now has.
 void materializeDeferredFunctionValues(
