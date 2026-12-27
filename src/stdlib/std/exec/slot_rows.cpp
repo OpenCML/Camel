@@ -1162,14 +1162,55 @@ void planSlotRows(
                     }
                 }
                 if (lastReader) {
-                    // The path that leaves runs the repetition's first position and then the
-                    // positions before the test: the row that gives the space back stands on the
-                    // first position, so the leaving path gives it back whichever region the
-                    // test follows.
-                    dropsAt[loop.begin].push_back(
-                        Row{.kind  = Kind::Drop,
-                            .from  = slotRef(loop.iterableSlot),
-                            .scope = exitScope});
+                    // A repetition inside an arm whose space is full where the arms begin gives the
+                    // space back where the arms meet, on each arm's path: the arm that runs the
+                    // repetition would otherwise empty it on its leaving path while the other arms
+                    // still hold it, and the arms would meet on different states. The branch that
+                    // stands outermost around the repetition with the space already held at its
+                    // head is where that happens; a space the arm itself makes is held on that
+                    // arm's path alone and comes back on the repetition's leaving path, as at the
+                    // top of a path.
+                    uint32_t armMergeAt = 0;
+                    if (inArm) {
+                        const uint32_t spacePos = iterableNode < plan.topoIndexByRef.size()
+                                                      ? plan.topoIndexByRef[iterableNode]
+                                                      : UINT32_MAX;
+                        if (spacePos != UINT32_MAX) {
+                            for (const ExecBranch &branch : plan.branches) {
+                                if (spacePos > branch.head || branch.merge <= loop.position) {
+                                    continue;
+                                }
+                                bool holds = false;
+                                for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                                    const uint32_t entry =
+                                        plan.branchArmEntries[branch.armBegin + arm];
+                                    const uint32_t tail =
+                                        plan.branchArmTails[branch.armBegin + arm];
+                                    if (entry < branch.merge && entry <= loop.begin &&
+                                        loop.begin <= tail) {
+                                        holds = true;
+                                        break;
+                                    }
+                                }
+                                if (holds && branch.merge > armMergeAt) {
+                                    armMergeAt = branch.merge;
+                                }
+                            }
+                        }
+                    }
+                    if (armMergeAt > 0) {
+                        dropsAt[armMergeAt].push_back(
+                            Row{.kind = Kind::Drop, .from = slotRef(loop.iterableSlot)});
+                    } else {
+                        // The path that leaves runs the repetition's first position and then the
+                        // positions before the test: the row that gives the space back stands on
+                        // the first position, so the leaving path gives it back whichever region
+                        // the test follows.
+                        dropsAt[loop.begin].push_back(
+                            Row{.kind  = Kind::Drop,
+                                .from  = slotRef(loop.iterableSlot),
+                                .scope = exitScope});
+                    }
                 }
                 loopOwnedValues.push_back(iterableNode);
             }
