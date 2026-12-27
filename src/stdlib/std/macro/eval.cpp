@@ -12,6 +12,7 @@
 
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"
 #include "runtime.h"
 
@@ -839,7 +840,7 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
             calleeGraph,
             ensureMacroClosureType(calleeGraph),
             mm::autoSpace(),
-            program_->valueTable(calleeGraph)),
+            camel::runtime::holderTableOf(*program_, calleeGraph)),
         [&](Frame *frame, GCGraph *runtimeGraph) {
             bindRuntimeGraphArgs(
                 *program_,
@@ -1011,7 +1012,7 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
                         closureCode,
                         closureCode->closureTupleType(),
                         mm::autoSpace(),
-                        program_->valueTable(closureCode))));
+                        camel::runtime::holderTableOf(*program_, closureCode))));
         }
         size_t normCount = indices.size();
         for (gc_node_ref_t in : withInputs) {
@@ -1339,7 +1340,7 @@ struct MacroEvaluator::NodePolicy {
             calleeRuntimeGraph,
             ensureMacroClosureType(calleeRuntimeGraph),
             mm::autoSpace(),
-            owner.program_->valueTable(calleeRuntimeGraph));
+            camel::runtime::holderTableOf(*owner.program_, calleeRuntimeGraph));
         slot_t result = owner.executeFunction(
             funcObj,
             [&](Frame *calleeFrame, GCGraph *) {

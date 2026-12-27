@@ -149,6 +149,10 @@ Function *Function::create(
 Function *Function::createAt(
     const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    GUARD(
+        envTable != nullptr,
+        "Internal error: a function value is made over a graph without the table of the graph "
+        "that holds it; every function value is born carrying its table");
     return createImpl(site, graph, tupleType, allocator, envTable);
 }
 
@@ -162,6 +166,10 @@ Function *Function::createConstant(
 Function *Function::createConstantAt(
     const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    GUARD(
+        envTable != nullptr,
+        "Internal error: a constant function value is made over a graph without the table of the "
+        "graph that holds it; every function value is born carrying its table");
     return createImpl(site, graph, tupleType, allocator, envTable);
 }
 

@@ -5092,6 +5092,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                                                   instanceOuter,
                                                                   instanceName,
                                                                   instancePortOrigins);
+        if (!checkOnly) {
+            noteGraphCreator(graph.get());
+        }
         if (checkOnly) {
             // A check graph is detached from the program: no subgraph link, no owner and no
             // manifest row. Its graph is kept for the effect pass and reported through the

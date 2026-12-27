@@ -18,6 +18,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -249,14 +250,14 @@ template struct Access<::camel::core::rtdata::ForeignResourceObject>;
 }
 
 ::Function *makeFunctionInRegion(
-    Region &region, const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+    Region &region, const camel::runtime::Program &program, camel::runtime::GCGraph *graph,
     const camel::core::type::Type *closureType) {
     return ::Function::createAt(
         std::source_location::current(),
         graph,
         closureType,
         region,
-        program != nullptr ? program->valueTable(graph) : nullptr);
+        camel::runtime::holderTableOf(program, graph));
 }
 
 ::camel::core::rtdata::RefBox *

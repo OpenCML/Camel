@@ -38,21 +38,7 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     auto *closureType =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     const camel::runtime::EnvTable *table =
-        closure.program()->tableForGraph(graph->ruleGraphs().front());
-    if (table == nullptr) {
-        table = closure.program()->tableForGraph(graph);
-    }
-    if (table == nullptr && function->envTable() != nullptr &&
-        closure.program()->envTables() != nullptr) {
-        table = closure.program()->envTables()->table(function->envTable()->moduleKey());
-    }
-    if (table == nullptr) {
-        table =
-            camel::runtime::tableReachedByGraph(*closure.program(), graph->ruleGraphs().front());
-    }
-    if (table == nullptr && graph == closure.program()->root()) {
-        table = closure.program()->rootTable();
-    }
+        camel::runtime::holderTableOf(*closure.program(), graph->ruleGraphs().front());
     return ::Function::create(
         graph->ruleGraphs().front(),
         closureType,

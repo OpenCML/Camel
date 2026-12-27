@@ -2004,9 +2004,17 @@ bool Builder::buildLibraryEntry(
     if (&target != this) {
         const bool ok        = target.buildLibraryEntry(module, entryFunction, expected);
         libraryEntryProblem_ = target.libraryEntryProblem_;
+        if (ok) {
+            // The program's builder is the one that owns the library's root graph; it says
+            // whose entry the program was built for as well as the entry unit's builder does.
+            libraryEntryFunction_ = entryFunction;
+            libraryEntryModule_ =
+                context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
+        }
         return ok;
     }
     libraryEntryFunction_ = entryFunction;
+    libraryEntryModule_ = context_ != nullptr ? context_->moduleIdentity(*module) : module->name();
     libraryEntryExpected_ = expected;
     struct ClearEntryFunction {
         std::string &name;

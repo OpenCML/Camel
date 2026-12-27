@@ -478,6 +478,58 @@ EnvTableSet *remapEnvTableGraphs(
             builder.addImport(table->moduleKey(), target);
         }
     }
+    // A graph a transform made has no entry of its own: it reads its names in the table of the
+    // entry graph that holds it. Walk from every entry graph to the graphs it reaches, so a
+    // generated graph's by-name call also brings its name's module table into the table it
+    // reads in. Without this the graph is reached but the table it reads in cannot resolve its
+    // call.
+    std::unordered_map<const GCGraph *, const EnvTable *> graphHome;
+    std::vector<const GCGraph *> pending;
+    for (const EnvTable *table : tables.all()) {
+        if (table == nullptr) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            if (entry.graph == nullptr) {
+                continue;
+            }
+            if (graphHome.emplace(entry.graph, table).second) {
+                pending.push_back(entry.graph);
+            }
+        }
+    }
+    for (size_t at = 0; at < pending.size(); ++at) {
+        const GCGraph *graph = pending[at];
+        const EnvTable *home = graphHome.at(graph);
+        const auto push      = [&](const GCGraph *next) {
+            if (next == nullptr || graphHome.contains(next)) {
+                return;
+            }
+            graphHome.emplace(next, home);
+            pending.push_back(next);
+        };
+        for (const GCGraph *target : graph->refs()) {
+            push(target);
+        }
+        for (const GCGraph *target : graph->ruleGraphs()) {
+            push(target);
+        }
+        if (!graph->hasNodePayload()) {
+            continue;
+        }
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            const gc_node_ref_t ref = it.ref();
+            if (const camel::core::SymId name = graph->calleeNameOf(ref);
+                name != camel::core::kEmptySym) {
+                const EnvTable *target = tables.tableForEntry(camel::core::symbolText(name));
+                if (target != nullptr && target->moduleKey() != home->moduleKey()) {
+                    builder.addImport(home->moduleKey(), target->moduleKey());
+                }
+            } else {
+                push(graph->calleeGraphOf(ref));
+            }
+        }
+    }
     return builder.build();
 }
 

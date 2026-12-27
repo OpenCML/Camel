@@ -1714,13 +1714,9 @@ Function *makeBoundFunction(
     camel::core::context::Frame *rootFrame, camel::runtime::gc_data_idx_t rootSlot) {
     auto *targetGraph = target.program != nullptr ? target.program->graph(target.graph) : nullptr;
     const camel::runtime::EnvTable *table =
-        target.program != nullptr ? target.program->tableForGraph(targetGraph) : nullptr;
-    if (table == nullptr && target.program != nullptr) {
-        table = camel::runtime::tableReachedByGraph(*target.program, targetGraph);
-    }
-    if (table == nullptr && target.program != nullptr && targetGraph == target.program->root()) {
-        table = target.program->rootTable();
-    }
+        target.program != nullptr && targetGraph != nullptr
+            ? camel::runtime::holderTableOf(*target.program, targetGraph)
+            : nullptr;
     auto *function = Function::create(
         targetGraph,
         target.closureType,

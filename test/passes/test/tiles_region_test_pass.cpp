@@ -15,7 +15,9 @@
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
+#include "camel/runtime/program.h"
 #include "camel/facts/facts.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "src/stdlib/tensor/tensor.h"
@@ -34,6 +36,8 @@
 #include <memory>
 #include <optional>
 #include <ostream>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,6 +51,30 @@ core::rtdata::ForeignResourceObject *testResidentValue(const std::shared_ptr<Dev
         core::mm::autoSpace(),
         std::move(descriptor),
         new std::shared_ptr<DeviceValue>(value));
+}
+
+/// Makes the program a test graph is checked in and the table the graph reads its names in; the
+/// program records the table at the take-in, as every program does for a graph it holds.
+const camel::runtime::EnvTable *tableForTestGraph(
+    core::context::Context &context, camel::runtime::GCGraph *graph) {
+    auto *program = const_cast<camel::runtime::Program *>(
+        camel::runtime::makeProgram(context, nullptr, std::span(&graph, 1)));
+    camel::runtime::EnvTableSetBuilder builder;
+    builder.addModule("test$graph");
+    camel::runtime::EnvEntryKey key;
+    key.module        = "test$graph";
+    key.qualifiedName = graph->name();
+    key.signature     = "i64";
+    key.overload      = "0";
+    builder.addEntry(key, graph);
+    camel::runtime::EnvTableSet *set = builder.build();
+    if (set == nullptr || set->all().empty()) {
+        throw std::runtime_error("a test graph's table could not be made");
+    }
+    const auto *table = set->all().front();
+    program->setEnvTables(set);
+    program->recordGraphTable(graph, table);
+    return table;
 }
 
 void checkBindingKinds(core::context::Context &context) {
@@ -74,7 +102,7 @@ void checkBindingKinds(core::context::Context &context) {
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace(),
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
+        tableForTestGraph(context, graph));
     const auto prototype = compileTypes(function, context.factsStore(), context);
     const auto before    = compilationExtractions();
     for (uint64_t bits : {0x8000000000000000ULL, 0x7ff8000000001234ULL, 0x3ff0000000000001ULL}) {
@@ -136,7 +164,7 @@ void checkInvocationTemplate(core::context::Context &context) {
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace(),
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
+        tableForTestGraph(context, graph));
     markQueuedRegion(function, context.factsStore());
 
     const auto before = compilationExtractions();
@@ -185,7 +213,7 @@ void checkIntegerArrayBindings(core::context::Context &context) {
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace(),
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
+        tableForTestGraph(context, graph));
 
     const auto bytes         = std::as_bytes(std::span(&number, 1));
     const auto hostValue     = hostLeafValue(arrayType, {1}, DType::I64, bytes);
@@ -232,7 +260,7 @@ void checkNestedBindings(core::context::Context &context) {
         graph,
         ty::TupleType::create(std::vector<ty::Type *>{}),
         core::mm::autoSpace(),
-        runtime::makeProgram(context, nullptr, std::span(&graph, 1))->valueTable(graph));
+        tableForTestGraph(context, graph));
     const auto prototype = compileTypes(function, context.factsStore(), context);
     if (prototype.parameterInputCounts != std::vector<size_t>{3, 1} ||
         prototype.outputs != std::vector<size_t>{

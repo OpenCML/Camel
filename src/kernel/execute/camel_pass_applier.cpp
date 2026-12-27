@@ -208,13 +208,10 @@ class CamelPassApplier final : public GraphIRPass {
             // The graphs the library function reaches: the graph it names and the table its names
             // resolve in, walked as the function value's closure is walked, without making a
             // function value to carry them -- the value would be a heap value outside the pools
-            // after the walk, with no one to give it back. The
-            // table is the one a value over the graph would carry: the graph's own, else the one
-            // its names reach.
-            const camel::runtime::EnvTable *table = tool->program->tableForGraph(tool->graph);
-            if (table == nullptr) {
-                table = camel::runtime::tableReachedByGraph(*tool->program, tool->graph);
-            }
+            // after the walk, with no one to give it back. The table is the one a value over the
+            // graph would carry: the table of the graph that holds it.
+            const camel::runtime::EnvTable *table =
+                camel::runtime::holderTableOf(*tool->program, tool->graph);
             for (camel::runtime::GCGraph *graph :
                  camel::runtime::collectReachableGraphs(*tool->program, tool->graph, table)) {
                 if (graph != nullptr) {
@@ -306,7 +303,7 @@ class CamelPassApplier final : public GraphIRPass {
                     program->root(),
                     noClosure,
                     camel::core::mm::autoSpace(),
-                    program->rootTable()));
+                    camel::runtime::holderTableOf(*program, program->root())));
         }
         // What the pass body captured is not reached through a function value here: a library
         // function is looked up as a program, and its entry graph computes the values of its module

@@ -1,0 +1,26 @@
+// Two programs share one graph and the one table the graph carries; their other tables differ,
+// and each program's function value answers with its own result.
+//
+// `test::sharedtable` (test/passes/test/shared_table.cpp) takes this program and builds a second
+// one that holds the `inc` graph and the same table object the first program records for it,
+// with a table set of its own (other modules, other entries). It makes a function value over
+// `inc` in each program, both carrying that one table, and puts the first into the static slot
+// that names `inc` and the second into the slot that names `also`. The two calls below then
+// enter the shared graph with different arguments through the two values and read their own
+// answers: a value brings its graph and the table of that graph, not the program it was made in.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func also(x: int) => int {
+    return x + 2
+}
+
+func run(v: (x: int) => int, x: int) => int {
+    return v(x)
+}
+
+func main() sync {
+    println('first=', run(inc, 1))
+    println('second=', run(also, 10))
+}

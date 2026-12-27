@@ -1329,7 +1329,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         const camel::core::rtdata::Object::RefRelocator &relocate,
         const camel::core::type::Type *type) override;
     /// The closure programs of this version, one per environment table. Null until the first
-    /// function value of this version is run; owned by the version and freed with it.
+    /// function value of this version is run; the context's closure cache owns the entries and
+    /// installs this pointer, and the version traces what it names.
     ClosurePrograms *closurePrograms() const {
         return closurePrograms_.load(std::memory_order_acquire);
     }
@@ -1399,7 +1400,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     FrameLayout *frameLayout_ = nullptr;
     // Built by uses() on first demand, owned by the graph.
     mutable std::atomic<GCUseIndex *> uses_{nullptr};
-    /// The closure programs of this version, built on the first ask and freed with the graph.
+    /// The closure programs of this version, built on the first ask. The context's cache owns the
+    /// entries; the graph only names them so a reached version keeps its closure programs alive.
     std::atomic<ClosurePrograms *> closurePrograms_{nullptr};
 
   public:
@@ -1566,8 +1568,8 @@ class GCGraphManager {
     /// manager until settle(), when the pass is over.
     Program *reserve();
     /// A new, empty Program for the closure of one function value. It is not rooted by the
-    /// manager: it is kept by the graph version it is the closure program of (a graph reaches it
-    /// through `GCGraph::updateRefs`), so it lives and dies with that version, not with a pass.
+    /// manager: the graph version that is the closure's root reaches it through
+    /// `GCGraph::updateRefs`, so it lives and dies with that version, not with a pass.
     Program *reserveClosure();
     /// Installs `program` as the entry program the module's load made: it is the first and only
     /// one, rooted for the life of the manager; a commit hands its caller a new program and does
@@ -1648,9 +1650,8 @@ class GCGraphManager {
     /// program became readable (`publish`, `noteFactsProgram`), in the order the programs became
     /// readable; no list of programs is walked for it. A graph the manager never indexed has no
     /// holder to name.
-    const Program *programForFacts(
-        const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr,
-        bool skipClosurePrograms = false) const;
+    const Program *
+    programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
     /// space's lock. `programOf` answers "which program holds this graph" for a caller that has the
     /// graph as a value; a reader that has only a face of it -- a `GraphView` from a dump or from

@@ -755,16 +755,35 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 return;
             }
             std::vector<camel::runtime::GCGraph *> encoded;
+            std::unique_ptr<camel::compile::gir::DeferredFunctionValues> deferred;
             std::string why;
             std::string failedUnit;
-            if (!owner
-                     ->encodeOwnProgramRoots(program, {root}, nullptr, encoded, why, &failedUnit)) {
+            if (!owner->encodeOwnProgramRoots(
+                    program,
+                    {root},
+                    nullptr,
+                    encoded,
+                    why,
+                    &failedUnit,
+                    &deferred)) {
                 // The hit's body passed every check made before this program existed; loading it
                 // into a program of its own failed on what only that program knows. The report
                 // names the unit and the link's reason, and nothing is encoded from a placeholder.
                 camel::compile::gir::reportCacheBodyLoadFailure(
                     camel::compile::gir::CacheBodyLoadFailure(failedUnit, why),
                     *module.diagnostics());
+            }
+            // A library's program of its own is made with the tables of the library's manifest:
+            // the graphs this encode took in belong to the library's modules, and its root to
+            // the library's entry. The tables are attached here, where the program is made, so
+            // no later reader has to ask where the graphs came from.
+            if (owner->buildsLibraryProgram()) {
+                owner->buildEnvTables(program);
+            }
+            // The static function values were left without their tables until the program had
+            // them; they are made now, each with the table of the graph that holds its graph.
+            if (deferred != nullptr) {
+                camel::compile::gir::materializeDeferredFunctionValues(program, *deferred);
             }
             return;
         }
@@ -780,16 +799,15 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         unitGraphs = builder.unitGraphsToEncode();
         // The entry program's own encode: the declaration graphs its cache hits left without a
         // body are encoded empty here and their bodies are loaded into the program afterwards, at
-        // the declarations' numbers (`loadCachedUnitBodies`).
-        camel::compile::gir::encodeToRuntimeProgram(
+        // the declarations' numbers (`loadCachedUnitBodies`). The static areas' function values
+        // are left for after the tables exist: their tables are the tables of the graphs that
+        // hold their graphs, and the tables are built from the graphs the program holds, a cache
+        // hit's loaded bodies included.
+        auto deferred = camel::compile::gir::encodeToRuntimeProgramDeferringFunctionValues(
             root,
             program,
-            nullptr,
             &directCalleeKeys,
-            unitGraphs,
-            nullptr,
-            nullptr,
-            true);
+            unitGraphs);
         // The program's graphs now exist: a unit whose body was taken from the cache is loaded at
         // the graph numbers its declarations already have, and the units built from source are
         // offered to the writer. A program of its own (fresh numbers) is neither.
@@ -802,8 +820,10 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             camel::compile::gir::reportCacheBodyLoadFailure(failure, *module.diagnostics());
         }
         // The tables name the graphs the program holds, including the bodies just loaded from the
-        // cache; build them after that load and before the writer offers the units.
+        // cache; build them after that load and before the writer offers the units. The deferred
+        // function values then take their tables before anything reads the program.
         builder.buildEnvTables(program);
+        camel::compile::gir::materializeDeferredFunctionValues(program, *deferred);
         builder.writeUnitsToCache(program);
     }
 

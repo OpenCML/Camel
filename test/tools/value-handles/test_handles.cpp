@@ -26,6 +26,8 @@
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 
+#include "test_table.h"
+
 #include <gtest/gtest.h>
 
 #include <array>
@@ -260,11 +262,9 @@ TEST(Handles, AllNineTypesAdoptTheirObject) {
     }
 
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
+    camel::runtime::GCGraph *functionGraph = makeTestGraph(camel::runtime::GraphId{1});
     Function *function      = Function::create(
-        makeTestGraph(camel::runtime::GraphId{1}),
-        emptyClosure,
-        autoSpace(),
-        nullptr);
+        functionGraph, emptyClosure, autoSpace(), test_support::tableForGraph(functionGraph));
     checkHandleCounts<Fn<int64_t(int64_t)>>(function);
     {
         Fn<int64_t(int64_t)> handle(function);
@@ -578,11 +578,10 @@ TEST(NativeTarget, GraphPathStillRequiresItsScopeAndKeepsOriginalErrors) {
     auto context = invokeContext();
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
     Type *valueType         = Type::Int64();
-    Function *graph         = Function::create(
-        makeTestGraph(camel::runtime::GraphId{1}, {valueType}),
-        emptyClosure,
-        autoSpace(),
-        nullptr);
+    camel::runtime::GCGraph *graphNode =
+        makeTestGraph(camel::runtime::GraphId{1}, {valueType});
+    Function *graph = Function::create(
+        graphNode, emptyClosure, autoSpace(), test_support::tableForGraph(graphNode));
     Fn<int64_t(int64_t)> function(graph);
     const std::span<const slot_t> empty;
 
@@ -696,18 +695,21 @@ TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
     EXPECT_FALSE(a->equals(c, nullptr));
 
     TupleType *emptyClosure = TupleType::create(std::vector<Type *>{});
-    Function *graph         = Function::create(
-        makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace(), nullptr);
+    camel::runtime::GCGraph *firstGraph = makeTestGraph(camel::runtime::GraphId{1});
+    Function *graph = Function::create(
+        firstGraph, emptyClosure, autoSpace(), test_support::tableForGraph(firstGraph));
     Fn<int64_t(int64_t)> handleGraph(graph);
     EXPECT_FALSE(a->equals(graph, nullptr));
 
+    camel::runtime::GCGraph *secondGraph = makeTestGraph(camel::runtime::GraphId{2});
     Function *otherGraphInSameProgram = Function::create(
-        makeTestGraph(camel::runtime::GraphId{2}), emptyClosure, autoSpace(), nullptr);
+        secondGraph, emptyClosure, autoSpace(), test_support::tableForGraph(secondGraph));
     Fn<int64_t(int64_t)> handleOtherGraphInSameProgram(otherGraphInSameProgram);
     EXPECT_FALSE(graph->equals(otherGraphInSameProgram, nullptr));
 
+    camel::runtime::GCGraph *thirdGraph = makeTestGraph(camel::runtime::GraphId{1});
     Function *otherGraph = Function::create(
-        makeTestGraph(camel::runtime::GraphId{1}), emptyClosure, autoSpace(), nullptr);
+        thirdGraph, emptyClosure, autoSpace(), test_support::tableForGraph(thirdGraph));
     Fn<int64_t(int64_t)> handleOtherGraph(otherGraph);
     EXPECT_FALSE(graph->equals(otherGraph, nullptr));
 

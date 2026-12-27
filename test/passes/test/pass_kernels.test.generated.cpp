@@ -154,6 +154,7 @@ std::size_t installAll() {
     camelRegisterPass_savepointKernel();
     camelRegisterPass_sequenceUseKernel();
     camelRegisterPass_shareBranchArmKernel();
+    camelRegisterPass_sharedTableKernel();
 #ifndef NDEBUG
     camelRegisterPass_shortRecordKernel();
 #endif

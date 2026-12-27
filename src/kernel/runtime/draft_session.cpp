@@ -355,8 +355,10 @@ slot_t cloneStaticSlot(
         // value's table. The source and target tables are explicit here; what decides between them
         // is the table the target program keeps for the graph, not the program the source names.
         const EnvTable *sourceTable = func->envTable();
-        const EnvTable *targetTable =
-            inProgram != nullptr ? program->tableForGraph(inProgram) : nullptr;
+        const EnvTable *targetTable = nullptr;
+        if (inProgram != nullptr && program->envTables() != nullptr) {
+            targetTable = camel::runtime::holderTableOf(*program, inProgram);
+        }
         const EnvTable *cloneTable = targetTable != nullptr ? targetTable : sourceTable;
         GCGraph *cloneGraph        = inProgram != nullptr ? inProgram : func->graph();
         auto *cloned               = ::Function::createConstant(
@@ -1516,18 +1518,17 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 
 RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     const camel::core::context::context_ptr_t &context, const Function &function,
-    const Program *owner, std::source_location location)
-    : RuntimeGraphDraftSession(context, function, owner, function.graph(), location) {}
+    std::source_location location)
+    : RuntimeGraphDraftSession(context, function, function.graph(), location) {}
 
 RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     const camel::core::context::context_ptr_t &context, const Function &function,
-    const Program *owner, GCGraph *runtimeRoot, [[maybe_unused]] std::source_location location)
+    GCGraph *runtimeRoot, [[maybe_unused]] std::source_location location)
     : context_(context), runtimeRoot_(runtimeRoot) {
     ASSERT(context_ != nullptr, "Runtime graph draft session requires a valid context.");
     ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
-    ProgramHold ownerHold(*context_, owner);
     program_ = ProgramHold(*context_, context_->reserveProgram());
-    program_->holdClosureOf(function, ownerHold.get());
+    program_->holdClosureOf(function);
     program_->setContext(context_->handle());
     work_  = ProgramHold(*context_, context_->reserveProgram());
     *work_ = *program_;
@@ -1574,15 +1575,38 @@ void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
 
 void RuntimeGraphDraftSession::adoptProgram(
     const Program &program, GCGraph *graph, const EnvTable *table) const {
-    for (GCGraph *reached : collectReachableGraphs(program, graph, table)) {
+    // The work table takes every graph the value reaches together with the table it reads its
+    // names in: the reference brings its own table into the draft, and the record made here is
+    // the one the commit hands on.
+    for (const auto &[reached, home] : reachableGraphTables(program, graph, table)) {
         if (reached == nullptr) {
             continue;
         }
+        const bool taking = work_->graph(reached->id()) == nullptr;
         work_->bindTakenIfMissing(reached);
+        if (taking && home != nullptr) {
+            // The graph keeps the table its creator recorded in the program it comes from; the
+            // adoption only moves that record into the work program. The walk still supplies the
+            // table here, so a disagreement between the walk and that record is reported.
+            if (const EnvTable *recorded = program.recordedTable(reached);
+                recorded != nullptr && recorded->moduleKey() != home->moduleKey()) {
+                GUARD(
+                    false,
+                    std::format(
+                        "Internal error: graph '{}' (#{}) has two tables in program '{}' at "
+                        "adoptProgram: recorded '{}', walk reached '{}'.",
+                        reached->name(),
+                        toValue(reached->id()),
+                        program.root() != nullptr ? program.root()->name() : std::string("<none>"),
+                        recorded->moduleKey(),
+                        home->moduleKey()));
+            }
+            work_->recordGraphTable(reached, home);
+        }
     }
 }
 
-void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
+void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph, const GCGraph *base) const {
     if (graph == nullptr) {
         return;
     }
@@ -1595,6 +1619,28 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph) const {
     // made the base, so a program that adopts this one's work table has to receive it too --
     // a group that inlines through such a session calls these graphs.
     work_->bindTakenIfMissing(graph);
+    // A specialization or lifted graph reads its names in the table of the graph it was made from;
+    // only a graph made with no base reads them in the table of the graph the session is rooted at.
+    const EnvTable *home = base != nullptr ? work_->recordedTable(base) : nullptr;
+    if (home == nullptr) {
+        home = work_->recordedTable(runtimeRoot_);
+    }
+    if (home != nullptr) {
+        const EnvTable *recorded = work_->recordedTable(graph);
+        if (recorded != nullptr && recorded != home) {
+            if (recorded->moduleKey() == home->moduleKey()) {
+                // The graph was already recorded against this module's table in another table
+                // set of the same program's line; the work table is the one naming its entries
+                // now, so the record follows it. A different module still has two tables and is
+                // reported by the assertion below.
+                work_->recordGraphTable(graph, home);
+            } else {
+                work_->assertGraphTable(graph, home, "adoptGraph");
+            }
+        } else if (recorded == nullptr) {
+            work_->recordGraphTable(graph, home);
+        }
+    }
     // The session encoded this graph itself, so it is a graph the pass that runs this session
     // made: the record is set on the graph value, and the commit's encoded copy carries it. A graph
     // taken from another program is not a graph this line marks -- `adoptProgram` takes it in, and
@@ -2820,15 +2866,39 @@ void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
             graphTables.emplace(id, table);
         }
     }
-    for (const EnvTable *table : tables->all()) {
+    // A graph the draft took in from another program brings the table it was taken in with; the
+    // module table of the committed set is that table's place in this program. A graph the base
+    // already recorded keeps that record: the commit remaps tables, it does not choose another.
+    for (GCGraph *graph : committed->graphs()) {
+        if (graph == nullptr) {
+            continue;
+        }
+        const EnvTable *taken = work_->recordedTable(graph);
+        if (taken == nullptr) {
+            continue;
+        }
+        const EnvTable *table = tables->table(taken->moduleKey());
         if (table == nullptr) {
             continue;
         }
-        for (const EnvEntry &entry : table->entries()) {
-            if (entry.graph != nullptr) {
-                graphTables[entry.graph->id()] = table;
+        if (const auto existing = graphTables.find(graph->id()); existing != graphTables.end()) {
+            if (existing->second != table) {
+                GUARD(
+                    false,
+                    std::format(
+                        "Internal error: graph '{}' (#{}) has two tables in committed program '{}' "
+                        "at rebuildCommittedEnvTables: base recorded '{}', draft took '{}'.",
+                        graph->name(),
+                        toValue(graph->id()),
+                        committed->root() != nullptr ? committed->root()->name()
+                                                     : std::string("<none>"),
+                        existing->second != nullptr ? existing->second->moduleKey()
+                                                    : std::string("<none>"),
+                        table->moduleKey()));
             }
+            continue;
         }
+        graphTables.emplace(graph->id(), table);
     }
     committed->setGraphEnvTables(std::move(graphTables));
 }
@@ -3470,7 +3540,7 @@ GraphDraftGroup::GraphDraftGroup(
     ASSERT(base != nullptr, "Graph draft group requires the function value it is made over.");
     ProgramHold ownerHold(*context_, owner);
     program_ = ProgramHold(*context_, context_->reserveProgram());
-    program_->holdClosureOf(*base, ownerHold.get());
+    program_->holdClosureOf(*base);
     program_->setContext(context_->handle());
     // A group is made over the function value an earlier transform of the same pass handed on --
     // the cut of a lifted function, the transpose of a cut -- and the graphs a commit made carry
@@ -3540,7 +3610,17 @@ void GraphDraftGroup::adopt(const Program &program) {
     // pass boundary does not read them as graphs the pass was handed.
     for (GCGraph *graph : program.graphs()) {
         if (program.owns(graph->id())) {
+            const bool taking = program_->graph(graph->id()) == nullptr;
             program_->bindTakenIfMissing(graph, true);
+            if (taking) {
+                if (const EnvTable *table = program_->rootTable(); table != nullptr) {
+                    if (program_->recordedTable(graph) != nullptr) {
+                        program_->assertGraphTable(graph, table, "GraphDraftGroup::adopt");
+                    } else {
+                        program_->recordGraphTable(graph, table);
+                    }
+                }
+            }
         }
     }
 }
@@ -3607,10 +3687,13 @@ void GraphDraftGroup::encode() {
     // through pendingRefs, where the value now stands.
     for (const PendingFunction &pending : pendingFunctions_) {
         // A constant of the graph's pool: the group's program is held by `program_` and the value
-        // takes no hold of its own. The table is the one the group's program keeps for the graph
-        // the value names, the root table for the program's root.
-        GCGraph *held         = member(pending.member).encoded;
-        const EnvTable *table = program_->valueTable(held);
+        // takes no hold of its own. The group's root holds every member graph, so a member graph
+        // is taken in with the root table the group's program records for its root.
+        GCGraph *held = member(pending.member).encoded;
+        // The value over a member names the table of the group that made the member. The member
+        // graph's record is made once, after every member is bound into the program; until then
+        // the group's root table is the table the value carries.
+        const EnvTable *table = program_->rootTable();
         auto *function =
             ::Function::createConstant(held, pending.closureType, mm::autoSpace(), table);
         member(pending.owner).transaction->edit().setStaticSlot(pending.slot, toSlot(function));
@@ -3647,11 +3730,34 @@ void GraphDraftGroup::encode() {
         }
         throw;
     }
+    // Each member graph a group makes is taken into the group's program here, in the root table
+    // of the program that took it in: a generated graph reads its names in the table of the
+    // group that made it, never in a table borrowed from a callee. The record is made at the
+    // take-in so every later reader of the member asks this one place.
+    const EnvTable *groupBaseRootTable = program_->rootTable();
+    std::unordered_map<GraphId, const EnvTable *> memberTables;
+    for (GraphId id : order_) {
+        if (groupBaseRootTable != nullptr) {
+            memberTables.emplace(id, groupBaseRootTable);
+        }
+    }
     for (GraphId id : order_) {
         program_->bindOwn(id, member(id).encoded);
     }
     if (!order_.empty()) {
         program_->setRoot(member(order_.front()).encoded);
+    }
+    for (GraphId id : order_) {
+        GCGraph *encoded = member(id).encoded;
+        const auto found = memberTables.find(id);
+        if (encoded == nullptr || found == memberTables.end() || found->second == nullptr) {
+            continue;
+        }
+        if (program_->recordedTable(encoded) != nullptr) {
+            program_->assertGraphTable(encoded, found->second, "GraphDraftGroup::encode member");
+            continue;
+        }
+        program_->recordGraphTable(encoded, found->second);
     }
     for (GraphId id : order_) {
         camel::runtime::validateGraphForEdit(

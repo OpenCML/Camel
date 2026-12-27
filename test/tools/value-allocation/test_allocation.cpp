@@ -19,6 +19,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/pure.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
 
@@ -60,6 +61,21 @@ camel::runtime::GCGraph *makeTestGraph(
         draft.appendNormPort(port);
     }
     return draft.encode("test.function.graph", "test.function.graph");
+}
+
+/// A table for a test graph: a function value is made carrying the table of the graph that
+/// holds it, and a test graph has no module of its own.
+const camel::runtime::EnvTable *testTableForGraph(camel::runtime::GCGraph *graph) {
+    camel::runtime::EnvTableSetBuilder builder;
+    builder.addModule("test$function");
+    camel::runtime::EnvEntryKey key;
+    key.module        = "test$function";
+    key.qualifiedName = "function";
+    key.signature     = "i64";
+    key.overload      = "0";
+    builder.addEntry(key, graph);
+    camel::runtime::EnvTableSet *set = builder.build();
+    return set != nullptr && !set->all().empty() ? set->all().front() : nullptr;
 }
 
 /// Prints the recorded site and checks that it is the caller's, not a factory definition line. A
@@ -471,12 +487,13 @@ TEST(ValueAllocation, ArrayViewAndWrapCarrySite) {
 TEST(ValueAllocation, FunctionAndInlineClosureCarrySite) {
     const auto site = std::source_location::current();
     type::TupleType *emptyClosure = type::TupleType::create(std::vector<type::Type *>{});
-    Function *function        = Function::createAt(
+    auto *graph                = makeTestGraph(camel::runtime::GraphId{1});
+    Function *function         = Function::createAt(
         site,
-        makeTestGraph(camel::runtime::GraphId{1}),
+        graph,
         emptyClosure,
         mm::autoSpace(),
-        nullptr);
+        testTableForGraph(graph));
     ASSERT_NE(function, nullptr);
     expectSite("Function", function, site);
     EXPECT_EQ(function->count(), 1);

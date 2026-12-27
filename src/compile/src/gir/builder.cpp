@@ -66,6 +66,19 @@ void Builder::ensureRootGraph() {
     }
 }
 
+void Builder::noteGraphCreator(DraftGraphBuilder *graph) {
+    if (graph == nullptr) {
+        return;
+    }
+    std::string moduleKey;
+    if (module_ != nullptr) {
+        moduleKey = context_ != nullptr ? context_->moduleIdentity(*module_) : module_->name();
+    }
+    if (!moduleKey.empty()) {
+        graph->setTableModule(moduleKey);
+    }
+}
+
 bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
     if (graph == nullptr) {
         return false;
@@ -100,6 +113,7 @@ compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
         std::format("__unit_top_{}__", camel::runtime::toValue(id)),
         {},
         false);
+    noteGraphCreator(graph.get());
     // The top graph is enclosed by the program root without being one of its subgraphs: what it
     // holds becomes root nodes at the splice, and nothing of it is a graph of the program.
     graph->setOuterGraph(program_->rootGraph_);
@@ -376,6 +390,7 @@ compile_graph_ptr_t Builder::enterScope(
             outer,
             "",
             parameterOrigins);
+        noteGraphCreator(currGraph_.get());
         if (topLevel) {
             program_->rootSubGraphOwners_[currGraph_.get()] = currentUnit();
             noteUnitBuilt(currentUnit());
@@ -404,6 +419,7 @@ compile_graph_ptr_t Builder::enterScope(
                 outer,
                 name,
                 parameterOrigins);
+            noteGraphCreator(found.get());
             insertGraph(name, found);
             if (topLevel) {
                 program_->rootSubGraphOwners_[found.get()] = currentUnit();

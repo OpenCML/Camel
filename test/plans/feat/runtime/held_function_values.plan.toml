@@ -138,3 +138,21 @@ expect_exit = 0
 expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1", "collected", "answer= 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# Two programs share one graph and the one table that graph carries (the table is recorded when
+# the graph is taken in, and it stays the graph's table); their other module tables are their own.
+# `test::sharedtable` builds the second program, records the same table for the shared graph,
+# makes a function value over that table in each program, and puts the values into the case's
+# two function-value slots. The case calls the shared graph through both values with different
+# arguments on each back end and each call answers its own result.
+[[tests]]
+name = "runtime.held_function_values.shared_table_two_programs"
+desc = "One graph and its one table are shared by two programs whose other tables differ: a function value made in each program over that pair is called by the case on each back end, and each call answers with its own argument's result (first= 2, second= 11)."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/shared_table_two_programs.cml"
+args = ["${case}", "test::sharedtable", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["SHARED programs=2 same-graph=1 same-table=1 tables-differ=1 graph=inc", "first= 2", "second= 11"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
