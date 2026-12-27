@@ -392,3 +392,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-28T00:45+08:00 723 落 e8b9921f14 + 最小运行绿；关 723
 - **723（lane-p6-audit）落**：`e8b9921f14a797345b5c968f8b654db222914e40`（00:28:11，EXIT=0；p1 88504e3df69f + p2 b985f9c5b8d9；fb21d8148e is-ancestor rc=0；diff 2 文件 +40/−16；builds 0；total 189.4 s；moved 0；traces 3（1 read）；快车道 no-build，internal/tools 非 build 输入）。**合并树无计划 camel-remote 最小运行**（`-NoBuild -RunCamel 'inspect --facts'`，无 -Plan，release）：REMOTE_EXIT=0，run `20261228_003346_45996_ez8p`（transfer 19.3 s、build 4.4 s、total 24 s；load 29.24）；tool version e8b9921f14a7；**723 新行为生效**：`restored build/camel-module-links-{Debug,Release,RelWithDebInfo}.txt / camel-module-outputs-* / camel-staticcheck.map / compile_commands.json / test-modules from the build that made this install`（9 条无条件覆盖）；RUN_EXIT=0；TREE_STATE=clean。**关 723**（按落点）。
+## 2026-12-28T01:22+08:00 关卡 C-1216-867（5b24e331a9）：落 5b24e331a9b（批 d667eab4e41）：parsecheck 重记快照（窄/整批）对新增与变动行跑 format 往返，changed/unstable/dropped/duplicated/unplaced 任一非 0 拒写并点名；自测（坏文件拒、好文件照写、旧格式器上 820a3f09a3 两例被拒）；快慢层条目未改；规则 29/30；guards/AST/traces；树净。
+
+## 2026-12-28T01:22+08:00 关卡 C-1216-929（d2cddf83d6）：落 d2cddf83d63（批 d667eab4e41）：参考页列算子声明（scripts/stdlib-reference.mjs 不再跳过 func operator 声明）；--verify-ops 过；规则 29/30；guards/AST/doc-links；树净。

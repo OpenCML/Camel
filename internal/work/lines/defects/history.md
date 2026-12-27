@@ -1358,3 +1358,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T01:06+08:00 关卡 C-1216-865（33736283d4）：落 33736283d42d（merge cb92642bae0d，p1 c96579c9f737+p2 bdf531cf65d3）；split 前向切口闭包规则补齐（四后端正例：nest_cube/nest_quartic/nested_grad_through_a_binding + lifted_member_call 相应项摘 known_fail；autodiff.refuses_nested_grad 补件改钉 12.0、规则 29 三条）。
 
 ## 2026-12-28T01:17+08:00 不做 C-1216-952：非产品缺陷：SIGSEGV 是旧 stderr 探针自身在 visitLinkNode 内联读崩（紧随 PROBE924 行）；无探针 base 33736283d4 + 同例 `${case} std::nop` x=0 PASS（run 20261228_010737_66196_gnfk，525 pass）；不修。
+
+## 2026-12-28T01:22+08:00 关卡 C-1216-870（11c8bc4b7a）：落 11c8bc4b7aa（批 d667eab4e41）：array:elements 前向规则落；compositions.grad_vmap_f、grad_vjp_g_linear 未绿——换墙（split 侧闭包捕获切线），余下归 946；-Changed 17/17 在表 0 NEW；规则 29/30；guards/AST/traces；树净。
+
+## 2026-12-28T01:22+08:00 关卡 C-1216-920（73167166dc）：落 73167166dc7（批 d667eab4e41）：walkLoop 交付镜像 EACH（expectedArray 压过 streamSpace/!iterator；builder 第二子句让位）；两例四后端绿 [2,3,4]/[1,2,3]；新用例+AST golden；规则 29/30；guards/AST/traces；树净。

@@ -132,3 +132,8 @@ done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不�
 id = "C-1216-953"
 do = "936 落地两笔（0bb59e26d7+936；programForFacts 走图持有者行、Store::named_ 按图→行键图、ClosureMemo、freeRecordedBulk）使大宽图编译超线性回归：wide30000 nop 11.4→13.63（+19~23%），12000 +12%；920 不背；939 省约 2.2 s 被它吃掉。定位哪笔哪处，改回线性或说明代价。"
 done = "wide 30000/12000 编译不高于 pin 无补丁（或规格允许差值并写明）；五程序墙钟不慢；规则 29/30；guards/AST/traces；树净、枝尖 sha、merge-tree。"
+
+[[card]]
+id = "C-1216-955"
+do = "潜伏缺陷：共享静态值追踪/更新拒 FunctionType 槽（sharePublishedStatics→forEachStaticValue→markSharedTree→Variant::updateRefs 报 not an enum"
+done = "定位并修（不按名例外）；最小例与 917 的 inline_opt 四后端转绿；规则 29/30；guards/AST/traces；树净、枝尖 sha、merge-tree。"

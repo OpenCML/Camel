@@ -9,11 +9,6 @@ do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与
 done = "nested.nest_named、nested.hessian 转绿摘 known_fail（946 split 落点后）；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
 
 [[card]]
-id = "C-1216-870"
-do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:elements，function=array::flatten），收 compositions.grad_vmap_f、compositions.grad_vjp_g_linear（860 两条正例据实测归此墙）。"
-done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-896"
 do = "count 模式 --gc-check counts 报 1 个 leak=1 的 2 槽空 tuple（type_ 空、0 轮也有、foreign 不见）：创建点 builder_control.cpp:6670 collectLoopAppends 模板占位（编译期 Tuple::create(2,autoSpace())）。定位该不该有，修或改记法。"
 done = "counts 模式不再漏报该 tuple（或说明非泄漏并改记法）；--gc-check counts,foreign 干净；guards/AST；规则29/30；树净、sha。"
@@ -22,11 +17,6 @@ done = "counts 模式不再漏报该 tuple（或说明非泄漏并改记法）�
 id = "C-1216-917"
 do = "917 重定：先量三例（标量状态、元组状态、gc_training_peak 原 last_or 写法）各 N 与 2N 步峰值；峰值随步数长的那例指出哪个读者被判 Whole、哪一行、哪一笔引入（查 12-16 d66afda46a）；在判丢那处修让原写法重新只留末态，两种写法用例都留；last 单遍（不许 first 再走）；列认不出形状而全留的情形。"
 done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修法；两种写法用例都留且绿；last 单遍（效应流驱动一遍）；认不出的形状清单；四后端；benches 不慢；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
-id = "C-1216-920"
-do = "镜像方向仍拒：`let a: int[] = loop for n in stream([1,2,3]) do n+1` 与 `loop i=0 while i<3 do i+1` 四后端 exit 1，报 `int.. pure` 非 `int[]`；按 repetition.cn.md:100 应得 [2,3,4] 与 [1,2,3]。"
-done = "两例四后端点名输出绿（[2,3,4] / [1,2,3]），或给出规格依据指明不该如此；新用例+AST golden；-Changed NEW 0；规则29/30、guards/AST/traces、树净 sha。"
 
 [[card]]
 id = "C-1216-946"
