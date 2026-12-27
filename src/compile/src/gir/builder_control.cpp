@@ -1140,6 +1140,7 @@ node_handle_t Builder::faultNodeOf(
         // where the error was made beside the `!` it stands at (design principles 3.9).
         *call << make(tree_->makeDRef(bindTemporary(location)));
     }
+    recordMadeCallOperator(call, internalOperatorGroup(camel::core::constructedOperators().fail));
     return visitLinkNode(call);
 }
 
