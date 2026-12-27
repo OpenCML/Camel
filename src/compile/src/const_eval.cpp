@@ -33,7 +33,8 @@ std::string plainName(const std::string &written) {
 
 namespace {
 
-const GCT::TypedTree::ResolvedOperator *operatorRecordOf(const GCT::node_ptr_t &node) {
+const GCT::TypedTree::ResolvedOperator *
+operatorRecordOf(const GCT::node_ptr_t &node, const GCT::TypedTree::TypeOfRoundPath &round) {
     if (node == nullptr) {
         return nullptr;
     }
@@ -52,7 +53,7 @@ const GCT::TypedTree::ResolvedOperator *operatorRecordOf(const GCT::node_ptr_t &
     const bool inInstanceCopy = camel::compile::typecheck::insideInstanceCopy(tree, id);
     if (const auto *instance = camel::compile::typecheck::currentInstanceRecordOf(tree, id);
         instance != nullptr) {
-        record = camel::compile::typecheck::instanceTyped(*instance, tree, id, "operator");
+        record = camel::compile::typecheck::instanceTyped(*instance, tree, id, round);
         camel::utils::phase::count(
             record != nullptr ? "typecheck.instance.read.operator"
                               : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
@@ -84,11 +85,12 @@ const GCT::TypedTree::ResolvedOperator *operatorRecordOf(const GCT::node_ptr_t &
 
 } // namespace
 
-const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t &node) {
+const GCT::TypedTree::ResolvedOperator *
+resolvedOperatorOf(const GCT::node_ptr_t &node, const GCT::TypedTree::TypeOfRoundPath &round) {
     if (node == nullptr) {
         return nullptr;
     }
-    if (const auto *identity = operatorRecordOf(node); identity != nullptr) {
+    if (const auto *identity = operatorRecordOf(node, round); identity != nullptr) {
         return identity;
     }
     // A call of a type-applied operator records the identity on the TAPP it calls; the call owns
@@ -101,7 +103,7 @@ const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t
             callee = callee->at(0);
         }
         if (callee != nullptr && callee->type() == GCT::NodeKind::TAPP) {
-            if (const auto *identity = operatorRecordOf(callee); identity != nullptr) {
+            if (const auto *identity = operatorRecordOf(callee, round); identity != nullptr) {
                 return identity;
             }
         }

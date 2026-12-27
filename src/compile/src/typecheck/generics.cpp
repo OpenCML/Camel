@@ -23,11 +23,6 @@ std::vector<InstanceEntry> &instanceEntries() {
     return entries;
 }
 
-gct::TypedTree::TypeOfRoundPath &roundPath() {
-    static thread_local gct::TypedTree::TypeOfRoundPath path;
-    return path;
-}
-
 } // namespace
 
 std::string encodeInstanceKey(
@@ -155,18 +150,6 @@ const InstanceEntry *currentInstance() {
     return entries.empty() ? nullptr : &entries.back();
 }
 
-void pushRoundPath(const gct::TypedTree::TypeOfRound &round) { roundPath().push_back(round); }
-
-void popRoundPath() {
-    if (!roundPath().empty()) {
-        roundPath().pop_back();
-    }
-}
-
-const gct::TypedTree::TypeOfRoundPath &currentRoundPath() { return roundPath(); }
-
-thread_local int recordReadContext = 0;
-
 void releaseRecords(InstanceRecord &record) {
     if (record.records.empty()) {
         return;
@@ -211,87 +194,23 @@ const InstanceRecord *currentInstanceRecordOf(const gct::Tree *tree, gct::Tree::
 }
 
 const gct::TypedTree::TypedNode *instanceTyped(
-    const InstanceRecord &record, const gct::Tree *tree, gct::Tree::NodeId id, const char *port) {
+    const InstanceRecord &record, const gct::Tree *tree, gct::Tree::NodeId id,
+    const gct::TypedTree::TypeOfRoundPath &round) {
     // The unit's private records for the round the walk is in come first: an answer the tree's
     // shared typed table cannot hold, because the same node has one per round. A miss falls back
     // to the tree's record at the node's id (Shape A: the copy's ordinary records are there).
-    if (const auto round = record.records.find(currentRoundPath()); round != record.records.end()) {
-        if (const auto found = round->second.find(id); found != round->second.end()) {
+    // Two totals are kept, a read that found a record (private or tree) and one that found none;
+    // a read that finds none is the caller's to answer, and no name is built per read.
+    if (const auto atRound = record.records.find(round); atRound != record.records.end()) {
+        if (const auto found = atRound->second.find(id); found != atRound->second.end()) {
             camel::utils::phase::count("typecheck.record.read.hit", 1);
-            if (port != nullptr) {
-                camel::utils::phase::count(std::string("typecheck.record.read.hit.") + port, 1);
-            }
             return &found->second;
         }
     }
     const gct::TypedTree::TypedNode *typed = tree != nullptr ? tree->typed().find(id) : nullptr;
-    if (typed == nullptr) {
-        camel::utils::phase::count("typecheck.record.read.miss", 1);
-        if (port != nullptr) {
-            camel::utils::phase::count(std::string("typecheck.record.read.miss.") + port, 1);
-            const std::string kind =
-                std::string(
-                    record.tmpl == nullptr && record.key.text.empty() ? "unit" : "instance") +
-                (record.records.empty() ? ".empty" : "");
-            camel::utils::phase::count(
-                std::string("typecheck.record.read.miss.") + port + ".in." + kind,
-                1);
-            camel::utils::phase::count(
-                std::string("typecheck.record.read.miss.") + port + ".path" +
-                    std::to_string(currentRoundPath().size()),
-                1);
-            const gct::TypedTree::TypedNode *atOtherRound = nullptr;
-            for (const auto &[path, byId] : record.records) {
-                (void)path;
-                if (byId.find(id) != byId.end()) {
-                    atOtherRound = &byId.find(id)->second;
-                    break;
-                }
-            }
-            if (atOtherRound != nullptr) {
-                camel::utils::phase::count(
-                    std::string("typecheck.record.read.miss.") + port + ".at_other_round",
-                    1);
-            }
-            const std::string prefix = std::string("typecheck.record.read.miss.") + port;
-            if (const gct::Node *missed = tree != nullptr ? tree->nodeOf(id) : nullptr;
-                missed != nullptr) {
-                camel::utils::phase::count(
-                    prefix + ".kind." + std::to_string(static_cast<int>(missed->type())),
-                    1);
-            } else {
-                camel::utils::phase::count(prefix + ".kind.none", 1);
-            }
-            for (const char *name :
-                 {"is_numeric", "is_ordered", "is_real", "is_complex", "family"}) {
-                if (record.key.text.find(name) != std::string::npos) {
-                    camel::utils::phase::count(prefix + ".key." + name, 1);
-                    break;
-                }
-            }
-            camel::utils::phase::count(
-                prefix + ".state." + std::to_string(static_cast<int>(record.state)),
-                1);
-            camel::utils::phase::count(
-                prefix + ".span." + std::to_string(record.bodyEnd - record.bodyBegin),
-                1);
-            camel::utils::phase::count(
-                prefix + ".before." +
-                    std::string(
-                        id < record.bodyBegin ? "less" : (id < record.bodyEnd ? "inside" : "more")),
-                1);
-            camel::utils::phase::count(prefix + ".during." + std::to_string(recordReadContext), 1);
-        }
-    } else {
-        camel::utils::phase::count("typecheck.record.read.tree", 1);
-        if (port != nullptr) {
-            camel::utils::phase::count(std::string("typecheck.record.read.tree.") + port, 1);
-        }
-    }
-    camel::utils::phase::count("gir.instances.table_reads", 1);
-    if (port != nullptr) {
-        camel::utils::phase::count(std::string("gir.instances.table_reads.") + port, 1);
-    }
+    camel::utils::phase::count(
+        typed != nullptr ? "typecheck.record.read.hit" : "typecheck.record.read.miss",
+        1);
     return typed;
 }
 

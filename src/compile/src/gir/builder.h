@@ -5293,14 +5293,33 @@ class Builder {
     /// node. A written `typeof` read while building a round is answered from the checker's record
     /// for this path (`TypedNode::typeofRoundTypes`), the same path the checker walked.
     std::vector<GCT::TypedTree::TypeOfRound> typeOfRounds_;
+    /// The program's generics state, when the program has one; null before the first instance is
+    /// asked for. The checker and the builder share it, and with it the round path a walk is in.
+    camel::compile::typecheck::GenericsState *existingGenerics() const {
+        return program_ != nullptr && program_->generics_ != nullptr ? program_->generics_.get()
+                                                                     : nullptr;
+    }
+    /// The round path the current walk is in, held by the program's generics state; empty while
+    /// the program has no generics state yet (and then there is no instance record to read).
+    const GCT::TypedTree::TypeOfRoundPath &sharedRoundPath() const {
+        static const GCT::TypedTree::TypeOfRoundPath none;
+        const camel::compile::typecheck::GenericsState *state = existingGenerics();
+        return state != nullptr ? state->roundPath : none;
+    }
     struct TypeOfRoundScope {
         TypeOfRoundScope(Builder &builder, const GCT::node_ptr_t &node, uint32_t index)
             : builder_(builder), round{node, index} {
             builder_.typeOfRounds_.push_back(round);
-            camel::compile::typecheck::pushRoundPath(round);
+            if (camel::compile::typecheck::GenericsState *state = builder_.existingGenerics();
+                state != nullptr) {
+                state->roundPath.push_back(round);
+            }
         }
         ~TypeOfRoundScope() {
-            camel::compile::typecheck::popRoundPath();
+            if (camel::compile::typecheck::GenericsState *state = builder_.existingGenerics();
+                state != nullptr) {
+                state->roundPath.pop_back();
+            }
             builder_.typeOfRounds_.pop_back();
         }
         Builder &builder_;
@@ -5308,25 +5327,25 @@ class Builder {
     };
     /// An instance's own private records are keyed by the rounds of its body: the body the
     /// builder builds starts at its own root, not inside the round the call that asked for it
-    /// stands in (the checker checks the copy the same way).
+    /// stands in (the checker checks the copy the same way). The builder's stack and the shared
+    /// program path are both put aside for the build and put back after it.
     struct InstanceRoundPathScope {
         Builder &builder_;
         std::vector<GCT::TypedTree::TypeOfRound> outerRounds;
-        std::vector<GCT::TypedTree::TypeOfRound> outerShared;
+        GCT::TypedTree::TypeOfRoundPath outerShared;
         explicit InstanceRoundPathScope(Builder &builder)
             : builder_(builder), outerRounds(builder.typeOfRounds_),
-              outerShared(camel::compile::typecheck::currentRoundPath()) {
+              outerShared(builder.sharedRoundPath()) {
             builder.typeOfRounds_.clear();
-            while (!camel::compile::typecheck::currentRoundPath().empty()) {
-                camel::compile::typecheck::popRoundPath();
+            if (camel::compile::typecheck::GenericsState *state = builder.existingGenerics();
+                state != nullptr) {
+                state->roundPath.clear();
             }
         }
         ~InstanceRoundPathScope() {
-            while (!camel::compile::typecheck::currentRoundPath().empty()) {
-                camel::compile::typecheck::popRoundPath();
-            }
-            for (const auto &round : outerShared) {
-                camel::compile::typecheck::pushRoundPath(round);
+            if (camel::compile::typecheck::GenericsState *state = builder_.existingGenerics();
+                state != nullptr) {
+                state->roundPath = std::move(outerShared);
             }
             builder_.typeOfRounds_ = std::move(outerRounds);
         }
