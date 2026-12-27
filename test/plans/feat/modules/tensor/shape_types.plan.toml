@@ -5,7 +5,7 @@ tags = ["feat", "modules", "tensor", "types"]
 
 [[tests]]
 name = "body_mismatch"
-desc = "A shape written on a tensor parameter is part of its type (it used to be dropped): adding a [4] tensor to a parameter declared `f32[3]` is a compile-time error at the operator, and the program does not run."
+desc = "A shape written on a tensor parameter is part of its type: adding a [4] tensor to a parameter declared `f32[3]` is a compile-time error at the operator, and the program does not run."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_types/body_mismatch.cml"
 args = ["${case}"]
@@ -75,7 +75,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "not_parameterised"
-desc = "A type that takes no arguments rejects a constant argument (`int<const 3>`); it used to be dropped silently."
+desc = "A type that takes no arguments rejects a constant argument (`int<const 3>`)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_types/not_parameterised.cml"
 args = ["${case}"]
@@ -178,7 +178,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "reduction_extents_reach_the_product"
-desc = "An operator above a reduction reads the extents it states: `mean<0, false>(x) * w` over a `f32[2, 3]` and a `f32[3]` is a `f32[3]`, so a function declared `(v: f32[5])` cannot take it and the call says `f32[3]`. This is the second half of the reading: the product had no extents to state while its left operand had none."
+desc = "An operator above a reduction reads the extents it states: `mean<0, false>(x) * w` over a `f32[2, 3]` and a `f32[3]` is a `f32[3]`, so a function declared `(v: f32[5])` cannot take it and the call says `f32[3]`."
 kind = "negative"
 case = "../../../../cases/modules/tensor/shape_types/reduction_extents_reach_the_product.cml"
 args = ["${case}"]
