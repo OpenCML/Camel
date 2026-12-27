@@ -232,3 +232,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - **864**：快车道用 `87779f7435` 即可；**参考页一句已改**（对应 D-1227-102 的 864 那件：types.cn.md 常量下标越界即编译期错误、切片端点两侧同；835 收 `take_negative_faults` 改名照 864 收回）。
 - **859 不收这个做法**（决策者，见 test-tidy 历史）：不用 sitecustomize 改写所有 Python 子进程——改为在 `benchmarks/common/camel.py` 拼命令那一处，环境里有 `CAMEL_TEST_TMPDIR` 就带 `--cache-dir` 指向它下面；别的 .py 用例源文件在临时目录不用管；若还有例外点名、各自改拼命令的那一行；**撤 hook、重交**。
 - **826**（决策者）：**散列按记号序列算，普通函数头、类型、值可以；模板与规则不行**——它们的位置相对自己的声明记，声明里多一个换行，导入方缓存的实例报的行号就错了；**这两类用原文字散列**；**加一例：模板体里加空行后，导入方的故障位置仍对**。
+## 2026-12-27T10:50+08:00 关卡 C-1216-847（f9d7f26d90）：847 随批落 f9d7f26d90b9（10:50:03；p1=90f51056f95d、p2=20021915a9b1；847@3a5583aba9 rc=0；30 文件 +673/−8；builds 1 830.9 s；moved 9060→9064 +4；-Changed 5219/5177/12 对 362 NEW 0、4 新例 4/4）。
+
+## 2026-12-27T14:10+08:00 847 落 `f9d7f26d90b9`（关）
+- 批「Merge the batch built at 20021915a9b1: lane/C-1216-847-type-position-static-error」：10:50:03、EXIT=0；p1 `90f51056f95d` + p2 `20021915a9b1`；is-ancestor 847 `3a5583aba9` rc=0；diff 30 文件 +673/−8；compile 22/30 → builds 1 **830.9 s（slot 整编）**；host 生成 67.7 s；total 1252.2 s；**moved-entries 9060→9064（+4/−0/0）**：新条目 compile.static_expansion/{type_position_error_chain,type_position_error_message,type_position_error_nested,type_position_error_unselected}；批中尖被推走一次 310caf77d6b→90f51056f95d（12 笔 docs 无 build 输入）重并后推成；日志 D:\Temp\merge-seat-1\b847.log。**847 关**。
