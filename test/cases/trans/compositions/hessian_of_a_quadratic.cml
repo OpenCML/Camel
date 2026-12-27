@@ -25,19 +25,16 @@
 // Every number is exact in binary floating point at a = 1, b = 2, so the readings are compared for
 // equality and not against a tolerance.
 //
-// Read on `std::nvm`: the cuts the nested lifts build -- the captures' directions cross the cut by
-// the closure rule of nested-transforms 2.5 -- and the case stops one step further on, on
-// `df_da_of_b`'s call `grad(quadratic)<a, b>()`:
+// Read on all four back ends: the cuts the nested lifts build put the captures' directions across
+// the cut (the closure rule of nested-transforms 2.5), and `df_da_of_b`'s call
+// `grad(quadratic)<a, b>()` hands its direction to `b`, the second `with` parameter of the closure
+// `grad(quadratic)`. A lift's label names a leading prefix of `with` parameters moving, so the
+// call is named by the prefix `<a, b>`: `a`'s value does not move, and it moves with the zero
+// direction (it has a tangent space, so a zero direction can stand in for it) while the direction
+// is handed to `b`. The numbers stay the hand-written ones: `a`'s zero direction adds no term.
 //
-//   [Error]: An error has occurred: transforms: jvp cannot differentiate through a call that hands a
-//   value with a tangent to a `with` parameter that is not one of the leading ones (a lift of a
-//   callee names how many of its leading `with` parameters move, and this call hands a direction to
-//   a later one; pass the value as an ordinary argument).
-//
-// The value with a direction is `b`, the second `with` of the closure `grad(quadratic)`, and a
-// lift's label names only leading `with` parameters moving. That sentence is not pinned: the plan
-// entry is a `known_fail` on the five numbers, so it does not have to be re-typed the next time the
-// wall moves.
+// The case with an integer `with` parameter before the moving one, where no zero direction can
+// stand in, is `hessian_with_an_int_with.cml`.
 import { grad } from vjp
 
 with <a: float, b: float>

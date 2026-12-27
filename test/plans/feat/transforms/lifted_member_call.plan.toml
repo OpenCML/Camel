@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 # A call through a function member of a lifted answer: the square, cube, quartic and `grad`-through-
-# a-binding shapes print their numbers, while `hessian` stops one step later at the outer `jvp` and
-# pins the sentence it refuses by.
+# a-binding shapes print their numbers, and so does the library's `hessian` over a two-argument
+# quadratic, whose mixed members hand a direction to the second `with` parameter of a closure the
+# outer `jvp` lifts by the leading prefix `<a, b>` (`a` with the zero direction).
 
 [[tests]]
 name = "lifted_member_call.nest_square"
@@ -63,11 +64,10 @@ timeout_ms = 30000
 [[tests]]
 name = "lifted_member_call.hessian_of_a_quadratic"
 tier = "fast"
-desc = "the library's `hessian` over a two-argument quadratic: the split cut of the lifted answer is built now, and the outer `jvp` stops on `df_da_of_b`'s call `grad(quadratic)<a, b>()`, which hands the direction of the second `with` parameter, not a leading one"
-kind = "negative"
+desc = "the library's `hessian` over a two-argument quadratic, read through nested `grad`: the split cut of the lifted answer is built, and the outer `jvp` reads `df_da_of_b`'s call `grad(quadratic)<a, b>()`, which hands the direction to the second `with` parameter of the closure `grad(quadratic)`. The lift names the leading prefix `<a, b>`, `a` moving with the zero direction, and the five targets read [[2, 3], [3, 4]] with 0.0 skew"
+kind = "behavior"
 case = "../../../cases/trans/compositions/hessian_of_a_quadratic.cml"
 args = ["${case}", "nvm"]
-expect_exit = 1
-expect_output_contains = ["jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter that is not one of the leading ones", "a lift of a callee names how many of its leading `with` parameters move"]
-expect_output_not_contains = ["a tangent port", "transforms: split does not build this function"]
+expect_exit = 0
+expect_stdout_contains = ["hessian h_aa=2.0", "hessian h_bb=4.0", "hessian h_ab=3.0", "hessian h_ba=3.0", "hessian h_ab_minus_h_ba=0.0"]
 timeout_ms = 30000

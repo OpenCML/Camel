@@ -3089,8 +3089,11 @@ struct JvpLift {
     /// this build, keyed by the code and the function members it carries), bound over the captures
     /// that code closes over and their directions. A capture whose value is not one this lift can
     /// name -- not among the values the lifted graph closes over -- has no node to bind, and the
-    /// answer is empty (the caller refuses by name: skeleton section 7).
-    std::optional<gc_node_ref_t> liftedCapturedFunction(const ::Function *member, Type *type);
+    /// answer is empty (the caller refuses by name: skeleton section 7). `withMoving` names the
+    /// `with` positions the call hands a direction to, the same bits `liftSignature` reads
+    /// (`liftedCapturedFunction` lifts the code with those parameters moving as well).
+    std::optional<gc_node_ref_t>
+    liftedCapturedFunction(const ::Function *member, Type *type, uint32_t withMoving = 0U);
     /// The lifted closure a `Bind` node of function type stands for: the bind's code lifted with
     /// the captures moving, bound over the lifted captures and their directions. Nothing when the
     /// node is not a bind, its code is not reachable from this lift's program, or a direction the
@@ -4538,7 +4541,8 @@ const ::Function *JvpLift::constantFunctionOf(gc_node_ref_t ref) const {
     return value;
 }
 
-std::optional<gc_node_ref_t> JvpLift::liftedCapturedFunction(const ::Function *member, Type *type) {
+std::optional<gc_node_ref_t>
+JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t withMoving) {
     const rt::GCGraph *code = member->graph();
     if (code == nullptr || code->funcType() == nullptr) {
         return std::nullopt;
@@ -4556,8 +4560,9 @@ std::optional<gc_node_ref_t> JvpLift::liftedCapturedFunction(const ::Function *m
     // (`movingClosureTypeOf`): the closure the lifted value carries is `(captures, directions)`.
     // The captures this lift received from outside take the zero of their type as their
     // direction (skeleton 6.1); a capture computed in the body would carry this layer's
-    // direction, and that is the lift of a closure the body made, not this one.
-    const uint32_t moving = kMovingCaptures;
+    // direction, and that is the lift of a closure the body made, not this one. The call's
+    // moving `with` positions are parameters of the lifted code beside them.
+    const uint32_t moving = kMovingCaptures | withMoving;
     std::string key       = std::to_string(rt::toValue(code->id()));
     key += "|";
     key += std::to_string(moving);
@@ -5020,7 +5025,12 @@ std::optional<bool> JvpLift::liftCall(
     // parameters stand after the ordinary ones in both halves (`liftSignature`), so the call hands
     // their values and directions as ordinary arguments and keeps the rest as carries; the lifted
     // closure is that lifted code closed over the captures this closure carries (and their
-    // directions, when the captures move too -- `kMovingCaptures`).
+    // directions, when the captures move too -- `kMovingCaptures`). A callee whose code this
+    // program holds only as another graph's answer (a closing function, `grad`'s answer) is lifted
+    // by the operator below: the label states a **leading** prefix of `with` parameters moving, so
+    // a direction handed to a later position is named by the smallest prefix that holds it, the
+    // parameters in front of the moving ones moving with the zero direction when their values do
+    // not move (below, `leadingWiths`).
     if (movingWith != 0) {
         const auto refuseBy = [&](const char *construct, std::string why) {
             refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
@@ -5032,21 +5042,22 @@ std::optional<bool> JvpLift::liftCall(
             discardBranches();
             return std::optional<bool>(fail(refusal));
         };
-        // The label of a lifted signature names how many of the **leading** `with` parameters
-        // move (`Jvp<F, m>` expands `liftSignature(F, m)` to that prefix), so a later position has
-        // no lift to name it.
-        if ((movingWith & (movingWith + 1U)) != 0) {
-            return refuseBy(
-                "a call that hands a value with a tangent to a `with` parameter that is not one of "
-                "the leading ones",
-                "a lift of a callee names how many of its leading `with` parameters move, and this "
-                "call hands a direction to a later one; pass the value as an ordinary argument");
-        }
         const auto bound     = bindOf(function, calleeValue);
         const GraphId codeId = bound ? bound->target : calleeIdAt(calleeValue);
         const rt::GCGraph *codeGraph =
             rt::isValid(codeId) && program != nullptr ? program->graph(codeId) : nullptr;
-        if (codeGraph == nullptr) {
+        // A function value the body captured from outside names its code in the closure table
+        // (`capturedFunctionOf`), the same reading the call that moves no `with` argument takes;
+        // its lifted code is bound over the captures the value carries
+        // (`liftedCapturedFunction`).
+        const ::Function *captured =
+            codeGraph == nullptr ? capturedFunctionOf(calleeValue) : nullptr;
+        const rt::GCGraph *capturedCode = captured != nullptr && captured->graph() != nullptr &&
+                                                  captured->graph()->funcType() != nullptr &&
+                                                  captured->graph()->funcType()->equals(calleeType)
+                                              ? captured->graph()
+                                              : nullptr;
+        if (codeGraph == nullptr && capturedCode == nullptr) {
             return refuseBy(
                 "a call that hands a value with a tangent to a `with` parameter of a function "
                 "whose "
@@ -5057,6 +5068,7 @@ std::optional<bool> JvpLift::liftCall(
                 "code in the program, or call it directly so its graph is one of the program's "
                 "own");
         }
+        const rt::GCGraph *const closureCode = codeGraph != nullptr ? codeGraph : capturedCode;
         // A callee value whose code **is** the closure (a closure this body made, a function
         // constant) is lifted as that code, closed over the captures the value carries. A value
         // the program holds only as the **answer** of another graph -- a function that answers a
@@ -5065,12 +5077,93 @@ std::optional<bool> JvpLift::liftCall(
         // lifted self is the operator applied to the value, typed `Jvp<F, m>` with the moved
         // count in the label (`liftSignature`); the run time lifts the closure's code with those
         // leading `with` parameters moving when the call runs (`jvpKernel` reads the count from
-        // the label).
+        // the label), and the prefix below is what the label names.
         const bool codeIsTheClosure =
-            codeGraph->funcType() != nullptr &&
-            (codeGraph->funcType() == calleeType || codeGraph->funcType()->equals(calleeType));
+            closureCode->funcType() != nullptr &&
+            (closureCode->funcType() == calleeType || closureCode->funcType()->equals(calleeType));
         if (!codeIsTheClosure) {
-            FunctionType *const liftedSignature = liftSignature(calleeType, movingWith);
+            // The label of a lifted signature names how many of the **leading** `with`
+            // parameters move (`Jvp<F, m>` expands `liftSignature(F, m)` to that prefix). A
+            // direction handed to a later position is named by the smallest leading prefix that
+            // holds every moving position (`leadingWiths`): a `with` parameter in that prefix
+            // that does not move moves with the zero direction -- its value does not move, so the
+            // zero of its tangent space is its direction (`zeroConstantFor`,
+            // `zeroOfValueAtRunTime`, the same two places every other zero direction is read
+            // from) -- and the call hands its value and that direction as ordinary arguments. The
+            // signature and the label name that prefix; nothing else of the call changes. A `with`
+            // parameter in the prefix that has no tangent space has no zero direction to hand in:
+            // the call is refused, and the sentence names the parameter.
+            uint32_t leadingWiths = 0;
+            size_t lastMoving     = 0;
+            for (size_t position = 0; position < 32 && (movingWith >> position) != 0U; ++position) {
+                leadingWiths = (leadingWiths << 1) | 1U;
+                if ((movingWith >> position & 1U) != 0) {
+                    lastMoving = position;
+                }
+            }
+            const auto withLabel = [&](size_t position) -> std::string {
+                if (position + 1 < withInputs.size() &&
+                    withInputs[position + 1] < function.nodeCount()) {
+                    const std::string_view written = function.nodeName(withInputs[position + 1]);
+                    if (!written.empty()) {
+                        return std::format("`{}`", written);
+                    }
+                }
+                return std::format("#{}", position);
+            };
+            const auto refuseCovered = [&](size_t position, const char *reason) {
+                const std::string blocked = withLabel(position);
+                return refuseBy(
+                    "a call that hands a value with a tangent to a `with` parameter that is not "
+                    "one of the leading ones",
+                    std::format(
+                        "the `with` parameter {} before the moving `with` parameter {} {}: a lift "
+                        "of the callee names how many of its leading `with` parameters move, so "
+                        "every parameter before the moving one moves too, and no zero direction "
+                        "can stand in for {}; pass the value as an ordinary argument",
+                        blocked,
+                        withLabel(lastMoving),
+                        reason,
+                        blocked));
+            };
+            if ((movingWith >> 31) != 0U) {
+                return refuseBy(
+                    "a call that hands a value with a tangent to a `with` parameter that is not "
+                    "one of the leading ones",
+                    "a lift of a callee names how many of its leading `with` parameters move, and "
+                    "this call hands a direction to a later one; pass the value as an ordinary "
+                    "argument");
+            }
+            for (size_t position = 0; position < 32; ++position) {
+                if ((leadingWiths >> position & 1U) == 0 || (movingWith >> position & 1U) != 0) {
+                    continue;
+                }
+                Type *const withType = calleeType->withTypeAt(position);
+                if (withType == nullptr || !camel::core::tangentSpaceOf(withType).hasSpace()) {
+                    return refuseCovered(position, "has no tangent space");
+                }
+                const gc_node_ref_t input = position + 1 < withInputs.size()
+                                                ? withInputs[position + 1]
+                                                : rt::kInvalidNodeRef;
+                if (input >= function.nodeCount() || !copied[input]) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
+                gc_node_ref_t direction = tangentOf[input];
+                if (direction == rt::kInvalidNodeRef) {
+                    direction = zeroConstantFor(withType);
+                }
+                if (direction == rt::kInvalidNodeRef) {
+                    direction = zeroOfValueAtRunTime(copyOf[input], withType);
+                }
+                if (direction == rt::kInvalidNodeRef) {
+                    return refuseCovered(
+                        position,
+                        "has no zero direction that can be written here");
+                }
+                tangentOf[input] = direction;
+            }
+            FunctionType *const liftedSignature = liftSignature(calleeType, leadingWiths);
             if (liftedSignature == nullptr) {
                 refuseMovingWith(ref, codeGraph, 1, 0);
                 discardBranches();
@@ -5088,7 +5181,29 @@ std::optional<bool> JvpLift::liftCall(
                 transaction.edit().addOperNode(liftedSignature, nullptr, "transforms:jvp");
             liftedSelves.insert(made);
             transaction.edit().setNormInputs(made, std::span<const gc_node_ref_t>(&operand, 1));
-            if (const std::optional<bool> stop = finishCall(made, liftedSignature, movingWith)) {
+            if (const std::optional<bool> stop = finishCall(made, liftedSignature, leadingWiths)) {
+                return stop;
+            }
+            return std::nullopt;
+        }
+        // A function value the body captured from outside: the lifted code is bound over the
+        // captures the value carries (and their directions, `kMovingCaptures`), and the moving
+        // `with` parameters are parameters of the lifted code in the same call.
+        if (capturedCode != nullptr) {
+            const uint32_t calleeMoving   = movingWith | kMovingCaptures;
+            FunctionType *const movedType = liftSignature(capturedCode->funcType(), calleeMoving);
+            if (movedType == nullptr) {
+                refuseMovingWith(ref, capturedCode, 1, 0);
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            const std::optional<gc_node_ref_t> liftedValue =
+                liftedCapturedFunction(captured, movedType, movingWith);
+            if (!liftedValue.has_value()) {
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
+            if (const std::optional<bool> stop = finishCall(*liftedValue, movedType, movingWith)) {
                 return stop;
             }
             return std::nullopt;
@@ -5307,7 +5422,18 @@ std::optional<bool> JvpLift::liftCall(
         const ::Function *captured = capturedFunctionOf(calleeValue);
         if (captured != nullptr && captured->graph()->funcType() != nullptr &&
             captured->graph()->funcType()->equals(calleeType)) {
-            const std::optional<gc_node_ref_t> bound = liftedCapturedFunction(captured, calleeType);
+            // The closure the bind makes is the *lifted* closure, closed over the captures and
+            // their directions (`liftedCapturedFunction`, `kMovingCaptures`), so its type is the
+            // lifted signature the operator answers (`liftedType`), not the source type the
+            // callee value was read as: in lifted code a function value has one form, the lifted
+            // closure, and its signature lifts every parameter and result (nested-transforms 2.5;
+            // the lift of a function value, 2.4), and a value is read by its `Lift<F>` type
+            // (design principles 9.9). A lifted body that calls it asks this node's type for the
+            // lift of its call (`liftCall`); a source-typed bind would ask for the first lift of
+            // a closure that is already lifted -- the lift of the lift, which is one level short
+            // of the arguments the call hands it.
+            const std::optional<gc_node_ref_t> bound =
+                liftedCapturedFunction(captured, const_cast<FunctionType *>(liftedType));
             if (!bound.has_value()) {
                 const auto origin =
                     static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));

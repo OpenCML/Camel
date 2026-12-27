@@ -6250,7 +6250,8 @@ c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 c7afd3d018aaf0bd ok test/cases/trans/compositions/grad_of_grad_quartic.cml
 22d9f8edb4490697 ok test/cases/trans/compositions/grad_vjp_g_linear.cml
 f933c7b6aa297d1d ok test/cases/trans/compositions/grad_vmap_f.cml
-6875470ffbbc7a65 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
+0e304b5e390751a9 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
+2e28d92761389a3e ok test/cases/trans/compositions/hessian_with_an_int_with.cml
 51d4447323055b19 ok test/cases/trans/compositions/jvp_vjp_f.cml
 40418e5bb453573d ok test/cases/trans/compositions/nested_grad_min.cml
 e46fc346a5c8e646 ok test/cases/trans/compositions/nested_grad_through_a_binding.cml

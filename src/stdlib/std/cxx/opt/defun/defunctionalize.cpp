@@ -18,15 +18,22 @@
  *    the value where the callee is a parameter and the family has one variant, and nothing is
  *    taken where the variant has no data;
  *  - a tag only known at run time is a match on it: `:enum/tag` reads the tag, one arm of a
- *    `PICK` per variant takes that variant's captures out of the value and calls the function,
- *    and the `merge` hands back what the taken arm returned. The arms exclude each other, so the
- *    value is still the one the program wrote, and no call through a value is left.
+ *    `PICK` per variant the call may reach takes that variant's captures out of the value and
+ *    calls the function, and the `merge` hands back what the taken arm returned. The arms exclude
+ *    each other, so the value is still the one the program wrote, and no call through a value is
+ *    left.
  *
  * A *family* is one value's type: the signatures with the same parameters and the same result,
  * with the effect qualifiers left out (design principles 5.2: an effect qualifier is a subtype
  * relation, not another type, so `(x: int) => int pure` and `(x: int) => int` are one family).
  * One family is one enum with one variant per function; the effect information is not lost, it is
- * what each variant (the concrete function) is.
+ * what each variant (the concrete function) is. A call through a value carries the effect its own
+ * signature declares, and reaches the union of the effects of the variants that can actually flow
+ * into it -- the variants the callee's declared effect allows. An arm for any other variant would
+ * make the rewritten graph touch an effect its type does not declare; the check that reads the
+ * graph's effects after the rewrite (`PassEffectBeyondType`) is right to refuse it. The wrapper of
+ * a widening declares the union of the effects of the variants it can reach, and dispatches over
+ * exactly those.
  *
  * It refuses what it cannot see whole, and says how many families it refused, with the reason for
  * each:
@@ -36,6 +43,8 @@
  *    to something that expects a function;
  *  - a function that is called directly somewhere: its captures are not arguments of that call, so
  *    turning them into parameters would break it;
+ *  - a call through a value that no variant of the family fits the effect its callee declares: a
+ *    dispatch with no arm has nothing to lower to;
  *  - a call whose callee waits on something, a callee that is neither a value nor a parameter, a
  *    value handed to a parameter declared as another function type (a lambda that returns its write
  *    where the parameter says `void`, say), a type that is an argument of the entry function, or a
@@ -113,6 +122,13 @@ namespace ty = camel::core::type;
 using ty::TypeCode;
 using ty::TypeId;
 
+/// Whether a call position whose declared effect is `position` may reach a value whose own type
+/// declares `effect`. A value whose type writes no clause is open (design principles 3.3): the
+/// instance it takes at a position carries that position's clause, so nothing rules it out.
+bool fitsEffect(const sem::ResourceSignature &position, const sem::ResourceSignature &effect) {
+    return sem::covers(position, effect) || effect.mode == sem::ResourceSignature::Mode::Generic;
+}
+
 /// One function the program takes as a value: the enum variant that stands for it, its tag in that
 /// enum, and the values the function captured -- the variant's fields, in capture order.
 struct Variant {
@@ -120,6 +136,10 @@ struct Variant {
     std::string name;
     std::vector<ty::Type *> captures;
     size_t tag = 0;
+    // The effect a call of this variant reaches: the clause of the value's own type (design
+    // principles 5.2: the effect is kept on the variant and the family stays one enum). A wrapper's
+    // is the union of the effects of the variants it can reach.
+    sem::ResourceSignature effect;
 };
 
 /// One function type the program gives a value, and what the program does with it.
@@ -149,6 +169,11 @@ struct CallSite {
     gc_node_ref_t ref = kInvalidNodeRef;
     GraphId variant   = GraphId::Invalid;
     bool known        = false;
+    // The type the value the call dispatches on is written with, and the effect that type declares:
+    // a call through a parameter reaches only the variants that fit that effect (design principles
+    // 5.2: the union of the variants that actually flow there).
+    const ty::Type *callee = nullptr;
+    sem::ResourceSignature calleeClause;
 };
 
 /// A value of one function type handed to a parameter of another where both types build values of
@@ -168,6 +193,10 @@ struct Wrapper {
     const Family *from = nullptr;
     GraphId graph      = GraphId::Invalid;
     size_t tag         = 0;
+    // The parameter's type at the widening this wrapper is for, and the effect the wrapper's own
+    // type declares: the union of the effects of the wrapped family's variants that fit it.
+    const ty::FunctionType *type = nullptr;
+    sem::ResourceSignature effect;
 };
 
 /// The function a static slot of `graph` holds, or nullptr when the node is not a value of a
@@ -274,6 +303,9 @@ Variant &variantOf(TypePlan &plan, const GCGraph &target) {
     Variant variant;
     variant.graph = target.id();
     variant.name  = identifierOf(target.name(), "f");
+    if (plan.type != nullptr && plan.type->code() == TypeCode::Function) {
+        variant.effect = static_cast<const ty::FunctionType *>(plan.type)->resources();
+    }
     for (gc_node_ref_t capture : target.closureNodes()) {
         const GCNode *port = target.node(capture);
         if (port != nullptr && port->dataType() != nullptr) {
@@ -528,6 +560,12 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
 /// back what the taken arm gave. One variant needs no branch: its values come out of the value and
 /// the call names its function.
 ///
+/// `arms` are the variants the call may reach, in tag order: the ones the callee's declared effect
+/// allows (design principles 5.2: a call dispatched through the enum takes the union of the
+/// variants that actually flow there). A family is one enum for every clause it is written with,
+/// so a variant outside the arms is never a value this call can see, and naming it in an arm would
+/// make the graph reach an effect its own type does not declare.
+///
 /// Every call it writes carries `resultType`, so a family whose signature declares `void` drops
 /// what its functions give by the call alone (type/composite/func.h, `acceptsAsResult`); that is
 /// what "drops the result" means here, and it is also how a wrapper of a `void` parameter passes on
@@ -539,9 +577,10 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
 /// reference table: this only names them in the payloads.
 template <class Draft>
 gc_node_ref_t emitCallThroughValue(
-    Draft &draft, const Family &family, std::span<const gc_node_ref_t> arguments,
-    std::span<const gc_node_ref_t> withArguments, gc_node_ref_t value, ty::Type *resultType,
-    uint32_t region, gc_node_ref_t place, const GraphTypeSubstitution *types = nullptr) {
+    Draft &draft, const Family &family, std::span<const Variant *const> arms,
+    std::span<const gc_node_ref_t> arguments, std::span<const gc_node_ref_t> withArguments,
+    gc_node_ref_t value, ty::Type *resultType, uint32_t region, gc_node_ref_t place,
+    const GraphTypeSubstitution *types = nullptr) {
     // A dispatch written while the program is being retyped hands the call the types the function
     // it reaches has now: the variant's captures and the call's result are members of the old
     // table, and a capture that is a value of another family lowered in the same change is named by
@@ -550,7 +589,18 @@ gc_node_ref_t emitCallThroughValue(
     if (types != nullptr && resultType != nullptr) {
         resultType = types->apply(resultType);
     }
-    const gc_cnt_t count = static_cast<gc_cnt_t>(family.variants.size());
+    const gc_cnt_t count = static_cast<gc_cnt_t>(arms.size());
+    if (count == 0) {
+        const std::string familyName =
+            !family.members.empty() && family.members.front()->type != nullptr
+                ? family.members.front()->type->toString()
+                : std::string("?");
+        throw std::runtime_error(
+            std::format(
+                "the call through a value of '{}' reaches no variant its callee's declared "
+                "effect allows (a defect of the pass, not of the program)",
+                familyName));
+    }
     // The nodes of the dispatch are written in `region` -- the region the call itself is in, and
     // the one the arms below are regions of -- and not in the region the draft happens to be
     // inserting into. Those are the same for a graph this pass writes itself, but not for a call
@@ -640,7 +690,7 @@ gc_node_ref_t emitCallThroughValue(
     if (count == 1) {
         // One variant: there is nothing to branch on. The values come out of the value and the call
         // names its function, as a folded call does when the callee is a value this graph builds.
-        const Variant &variant                = family.variants.front();
+        const Variant &variant                = *arms.front();
         const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
         if (place == kInvalidNodeRef) {
             const gc_node_ref_t call = draft.addFuncNode(variant.graph, resultType, 0, 0);
@@ -669,15 +719,17 @@ gc_node_ref_t emitCallThroughValue(
         draft.addOperNode(ty::Type::Int64(), nullptr, camel::core::uri::EnumTag);
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
     std::vector<gc_node_ref_t> cases;
-    for (size_t k = 0; k + 1 < family.variants.size(); ++k) {
+    for (size_t k = 0; k + 1 < arms.size(); ++k) {
+        // The case is the variant's tag, not its place among the arms: a call that can reach only
+        // some of the family's variants tests the tags those variants were written with.
         cases.push_back(draft.materializeStaticValue(
             camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
-                static_cast<camel::core::rtdata::Int64>(k)),
+                static_cast<camel::core::rtdata::Int64>(arms[k]->tag)),
             ty::Type::Int64()));
     }
     draft.setWithInputs(branch.pick(), cases);
-    for (size_t k = 0; k < family.variants.size(); ++k) {
-        const Variant &variant   = family.variants[k];
+    for (size_t k = 0; k < arms.size(); ++k) {
+        const Variant &variant   = *arms[k];
         const uint32_t armRegion = branch.addArm(region);
         draft.setInsertRegion(armRegion);
         const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
@@ -713,9 +765,19 @@ GCGraph *writeWrapperGraph(
     }
     const std::vector<gc_node_ref_t> arguments(ports.begin(), ports.end() - 1);
     const gc_node_ref_t value  = ports.back();
+    // The wrapper's own type declares the union of the effects of the wrapped variants it can
+    // reach; its body dispatches over exactly those, so the call it writes stays inside that
+    // declaration.
+    std::vector<const Variant *> arms;
+    for (const Variant &variant : from.variants) {
+        if (fitsEffect(signature->resources(), variant.effect)) {
+            arms.push_back(&variant);
+        }
+    }
     const gc_node_ref_t result = emitCallThroughValue(
         draft,
         from,
+        arms,
         arguments,
         std::span<const gc_node_ref_t>{},
         value,
@@ -995,12 +1057,15 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
                 TypePlan &plan = planOf(plans, calleeType);
                 ++plan.calls;
+                const auto *calleeSignature = static_cast<const ty::FunctionType *>(calleeType);
                 const GCNode *callee = nodes.at(withs.front());
                 if (!graph->waitInputsOf(withs.front()).empty()) {
                     refuseIfUnsaid(plan, "a call's callee waits on something");
                 }
                 CallSite site;
-                site.ref = ref;
+                site.ref          = ref;
+                site.callee       = calleeSignature;
+                site.calleeClause = calleeSignature->resources();
                 if (callee->kind == GCNodeKind::Data && callee->dataIndex < 0) {
                     if (::Function *function = staticFunctionOf(*graph, *callee)) {
                         site.variant = function->graph()->id();
@@ -1431,13 +1496,23 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             familyOfType[member->type->typeId()] = family;
         }
     }
-    std::map<const Family *, std::vector<const Family *>> wraps; // family -> the families it wraps
+    // The families a widening wraps, per parameter type: one wrapper variant per (parameter type,
+    // value family) pair. Two parameters of one family may declare different effects, and a
+    // wrapper's own type declares the union of the effects of the variants it can reach, so each
+    // parameter type gets the wrapper that fits it.
+    std::map<const Family *, std::vector<std::pair<TypeId, const Family *>>> wraps;
     for (const auto &[intoId, fromIds] : wrapsInto) {
         const auto intoFound = familyOfType.find(intoId);
         if (intoFound == familyOfType.end()) {
             continue;
         }
-        Family *into = intoFound->second;
+        const auto writtenFound = plans.find(intoId);
+        if (writtenFound == plans.end() || writtenFound->second.type == nullptr ||
+            writtenFound->second.type->code() != TypeCode::Function) {
+            continue;
+        }
+        Family *into         = intoFound->second;
+        const auto *intoType = static_cast<const ty::FunctionType *>(writtenFound->second.type);
         for (TypeId fromId : fromIds) {
             const auto fromFound = familyOfType.find(fromId);
             if (fromFound == familyOfType.end()) {
@@ -1453,8 +1528,6 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             if (from == into) {
                 continue; // the two are one family already
             }
-            const auto *intoType =
-                static_cast<const ty::FunctionType *>(into->members.front()->type);
             const auto *fromType =
                 static_cast<const ty::FunctionType *>(from->members.front()->type);
             // The wrapper is one function of the parameter's type: its with-parameters would have
@@ -1474,9 +1547,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 continue;
             }
             const auto seen = wraps.find(into);
-            if (seen == wraps.end() ||
-                std::find(seen->second.begin(), seen->second.end(), from) == seen->second.end()) {
-                wraps[into].push_back(from);
+            const bool known =
+                seen != wraps.end() &&
+                std::any_of(seen->second.begin(), seen->second.end(), [&](const auto &entry) {
+                    return entry.first == intoId && entry.second == from;
+                });
+            if (!known) {
+                wraps[into].push_back({intoId, from});
             }
         }
     }
@@ -1508,8 +1585,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             active.insert(family);
             const auto found = wraps.find(family);
             if (found != wraps.end()) {
-                for (const Family *from : found->second) {
-                    self(const_cast<Family *>(from), self);
+                for (const auto &entry : found->second) {
+                    self(const_cast<Family *>(entry.second), self);
                 }
             }
             active.erase(family);
@@ -1530,6 +1607,99 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             reportRefused();
             return passResultFunction(program);
         }
+    }
+
+    // A call through a parameter reaches only the variants the effect its callee's type declares
+    // allows (design principles 5.2: the union of the variants that actually flow there). The
+    // guard below is what lets every dispatch this pass writes name only those variants; a family
+    // with a call through a value that no variant of it can fit is left whole and named here,
+    // before any enum exists, like every other family the pass cannot lower.
+    //
+    // The wrapper each widening adds is a variant of its parameter's family too, and the call that
+    // made the widening reachable may be the one that reaches it: its effect is worked out here the
+    // way the wrapper graph declares it below (the union of the effects of the wrapped family's
+    // variants the parameter's type allows), so that call is not counted as reaching nothing.
+    // The effect a wrapper declares is the union of the effects of the wrapped family's variants
+    // the parameter's type at this widening allows, and the wrapper graph dispatches over exactly
+    // those variants. One place, read twice: here by the guard below (a call the wrapper is the
+    // answer to may reach it) and below by the wrapper graph (its type and its arms).
+    const auto wrapperEffectOf = [&](const ty::FunctionType *intoType,
+                                     const Family *from) -> sem::ResourceSignature {
+        sem::ResourceSignature effect;
+        effect.mode = sem::ResourceSignature::Mode::Concrete;
+        for (const Variant &variant : from->variants) {
+            if (fitsEffect(intoType->resources(), variant.effect)) {
+                effect = sem::both(effect, variant.effect);
+            }
+        }
+        return effect;
+    };
+    std::map<const Family *, std::vector<sem::ResourceSignature>> wrapperEffects;
+    for (const auto &[into, entries] : wraps) {
+        for (const auto &[intoId, from] : entries) {
+            const auto writtenFound = plans.find(intoId);
+            if (writtenFound == plans.end() || writtenFound->second.type == nullptr ||
+                writtenFound->second.type->code() != TypeCode::Function) {
+                continue;
+            }
+            const auto *intoType = static_cast<const ty::FunctionType *>(writtenFound->second.type);
+            wrapperEffects[into].push_back(wrapperEffectOf(intoType, from));
+        }
+    }
+    for (const GCGraph *graph : lowered) {
+        const auto found = callsites.find(toValue(graph->id()));
+        if (found == callsites.end()) {
+            continue;
+        }
+        for (const CallSite &site : found->second) {
+            if (site.known || site.callee == nullptr) {
+                continue;
+            }
+            // A function type is structural: the type a call site names may be an equal object with
+            // another id than the member it matches, so the family is found by structure.
+            Family *family = nullptr;
+            for (Family *candidate : accepted) {
+                for (const TypePlan *member : candidate->members) {
+                    if (sameFamily(const_cast<ty::Type *>(site.callee), member->type)) {
+                        family = candidate;
+                        break;
+                    }
+                }
+                if (family != nullptr) {
+                    break;
+                }
+            }
+            if (family == nullptr || !family->refuse.empty()) {
+                continue;
+            }
+            const bool fits = std::any_of(
+                family->variants.begin(),
+                family->variants.end(),
+                [&](const Variant &variant) {
+                    return fitsEffect(site.calleeClause, variant.effect);
+                });
+            const auto wrapped        = wrapperEffects.find(family);
+            const bool reachesWrapper = wrapped != wrapperEffects.end() &&
+                                        std::any_of(
+                                            wrapped->second.begin(),
+                                            wrapped->second.end(),
+                                            [&](const sem::ResourceSignature &effect) {
+                                                return fitsEffect(site.calleeClause, effect);
+                                            });
+            if (!fits && !reachesWrapper) {
+                family->refuse =
+                    "a call through one of its values reaches no variant the effect its callee "
+                    "declares allows";
+            }
+        }
+    }
+    std::erase_if(accepted, [](const Family *family) { return !family->refuse.empty(); });
+    if (accepted.empty()) {
+        if (report_) {
+            os << "DEFUNCTIONALIZE types=0 values=0 calls=0 refused=" << families.size() << "\n";
+        }
+        reportRefused();
+        return passResultFunction(program);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1648,11 +1818,22 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         // and names its graph then; until it is named no call can reach it.
         const auto wrappedHere = wraps.find(family);
         if (wrappedHere != wraps.end()) {
-            for (const Family *from : wrappedHere->second) {
+            for (const auto &[intoId, from] : wrappedHere->second) {
                 const auto fromEnum = enumOfFamily.find(from);
                 if (fromEnum == enumOfFamily.end() || family->refuse.length() != 0) {
                     continue;
                 }
+                const auto writtenFound = plans.find(intoId);
+                if (writtenFound == plans.end() || writtenFound->second.type == nullptr ||
+                    writtenFound->second.type->code() != TypeCode::Function) {
+                    continue;
+                }
+                const auto *intoType =
+                    static_cast<const ty::FunctionType *>(writtenFound->second.type);
+                // The wrapper's own type declares the effect `wrapperEffectOf` reads from the
+                // parameter's type at this widening; its body dispatches over exactly the variants
+                // that union is taken over.
+                const sem::ResourceSignature effect = wrapperEffectOf(intoType, from);
                 ty::EnumVariant declared;
                 const size_t tag    = variants.size();
                 declared.name       = std::format("wrap${}", tag);
@@ -1664,8 +1845,15 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 wrapped.name     = std::format("wrap${}", tag);
                 wrapped.tag      = tag;
                 wrapped.captures = {fromEnum->second};
+                wrapped.effect   = effect;
                 family->variants.push_back(wrapped);
-                wrappers.push_back(Wrapper{.into = family, .from = from, .tag = tag});
+                wrappers.push_back(
+                    Wrapper{
+                        .into   = family,
+                        .from   = from,
+                        .tag    = tag,
+                        .type   = intoType,
+                        .effect = effect});
             }
         }
         decl->define(std::move(variants));
@@ -1762,17 +1950,17 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             if (fromEnum == enumOfFamily.end() || wrapper.into->members.empty()) {
                 continue;
             }
-            const auto *intoType =
-                static_cast<const ty::FunctionType *>(wrapper.into->members.front()->type);
+            const auto *intoType = wrapper.type;
             if (intoType == nullptr || intoType->code() != TypeCode::Function) {
                 continue;
             }
             // The signature is rebuilt rather than replaced, as the captured parameters are: it
-            // keeps the names of the parameters, their kinds and the effects it publishes.
+            // keeps the names of the parameters, their kinds and the effect it publishes -- the
+            // union of the effects of the wrapped variants it can reach.
             ty::FunctionTypeFactory factory;
             const bool named = intoType->hasArgNames();
             factory.setHasCompileInfo(named);
-            factory.setResources(intoType->resources());
+            factory.setResources(wrapper.effect);
             const size_t withCount = intoType->withTypesCount();
             for (size_t i = 0; i < intoType->normTypesCount(); ++i) {
                 const std::string paramName =
@@ -1979,9 +2167,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
                 const Family *into = intoFound->second;
                 const Family *from = fromFound->second;
+                // A family may have several parameters with different declared effects and so
+                // several wrappers into it: the one this edge is for is the one whose type is the
+                // parameter's type as written here.
                 const auto wrapped =
                     std::find_if(wrappers.begin(), wrappers.end(), [&](const Wrapper &one) {
-                        return one.into == into && one.from == from;
+                        return one.into == into && one.from == from && one.type != nullptr &&
+                               one.type->equals(edge.into);
                     });
                 const auto intoEnum = enumOfFamily.find(into);
                 if (wrapped == wrappers.end() || wrapped->graph == GraphId::Invalid ||
@@ -2078,6 +2270,16 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                     continue;
                 }
 
+                // The variants this call can reach: the ones the effect its callee's type declares
+                // allows (design principles 5.2). A variant whose effect the position does not
+                // cover is not a value that can flow here, and an arm for it would make the graph
+                // reach past its own type.
+                std::vector<const Variant *> arms;
+                for (const Variant &variant : owner->variants) {
+                    if (fitsEffect(site.calleeClause, variant.effect)) {
+                        arms.push_back(&variant);
+                    }
+                }
                 // The dispatch the pass is about to lower, member by member and variant by
                 // variant: asked for by the parameter `debug`, so a run that does not ask writes
                 // nothing here.
@@ -2086,29 +2288,31 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                         stderr,
                         "[defun] dispatch members=%zu variants=%zu args=%zu result=%s\n",
                         owner->members.size(),
-                        owner->variants.size(),
+                        arms.size(),
                         arguments.size(),
                         header->dataType != nullptr ? header->dataType->toString().c_str()
                                                     : "<null>");
-                    for (const Variant &v : owner->variants) {
+                    for (const Variant *v : arms) {
                         std::string caps;
-                        for (ty::Type *c : v.captures) {
+                        for (ty::Type *c : v->captures) {
                             caps += (caps.empty() ? "" : ",") +
                                     (c ? c->toString() : std::string("<null>"));
                         }
                         std::fprintf(
                             stderr,
                             "[defun]   variant tag=%zu name=%s graph=%llu captures=[%s]\n",
-                            v.tag,
-                            v.name.c_str(),
-                            static_cast<unsigned long long>(camel::runtime::toValue(v.graph)),
+                            v->tag,
+                            v->name.c_str(),
+                            static_cast<unsigned long long>(camel::runtime::toValue(v->graph)),
                             caps.c_str());
                     }
                 }
-                // Only the run time knows the tag: `:enum/tag`, one arm per variant, `merge`.
+                // Only the run time knows the tag: `:enum/tag`, one arm per variant it may reach,
+                // `merge`.
                 emitCallThroughValue(
                     draft,
                     *owner,
+                    arms,
                     arguments,
                     withArguments,
                     withs.front(),
