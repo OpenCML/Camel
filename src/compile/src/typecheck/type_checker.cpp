@@ -2380,6 +2380,9 @@ struct TypeChecker::Impl {
             facts->unmetConditions     = resolution.unmetConditions;
             facts->bindings            = resolution.instanceBindings;
             facts->typeBindings        = resolution.typeBindings;
+            if (!typeOfRounds_.empty()) {
+                facts->roundBindings[typeOfRounds_] = resolution.instanceBindings;
+            }
             if (const Candidate *selectedCandidate = resolution.selectedCandidate();
                 selectedCandidate != nullptr) {
                 facts->selectedNode            = selectedCandidate->node;
@@ -2416,6 +2419,9 @@ struct TypeChecker::Impl {
                 // type arguments checked.
                 if (record->resolution != nullptr) {
                     facts->instanceCopies = record->resolution->instanceCopies;
+                    for (const auto &[path, bindings] : record->resolution->roundBindings) {
+                        facts->roundBindings.try_emplace(path, bindings);
+                    }
                 }
                 if (recordTree != nullptr) {
                     const gct::TypedTree &target =
@@ -2435,6 +2441,9 @@ struct TypeChecker::Impl {
                             if (!known) {
                                 facts->instanceCopies.push_back(kept);
                             }
+                        }
+                        for (const auto &[path, bindings] : published->resolution->roundBindings) {
+                            facts->roundBindings.try_emplace(path, bindings);
                         }
                     }
                 }

@@ -1078,8 +1078,11 @@ WhenResult Builder::whenOfPredicateInstance(
     const ConstEvalRuntime runtime{context_.get()};
     try {
         ConditionContext body(*this, tmpl, nullptr);
-        const ConstEvalScope evalScope = scopeFor(EvalNameSource::None, nullptr);
-        const data_ptr_t folded        = ConstantEvaluator::runFunction(
+        ConstEvalScope evalScope = scopeFor(EvalNameSource::None, nullptr);
+        // The predicate's instance body was checked in its own round context: rounds inside it
+        // start from the body, not from the round the question is asked in.
+        evalScope.round         = nullptr;
+        const data_ptr_t folded = ConstantEvaluator::runFunction(
             predicateBody,
             callBindings,
             valueArguments,
@@ -1403,12 +1406,12 @@ Builder::FoldedCall Builder::foldConstantCall(
     try {
         result.data = camel::compile::const_eval::evaluateCall(
             call,
-            call->at(0),
             name,
             record,
             arguments,
             withArguments,
             evalScope,
+            sharedRoundPath(),
             typeBindings_,
             0,
             runtime,

@@ -201,40 +201,43 @@ data_ptr_t convertResult(data_ptr_t value, Type *declaredResult, const std::stri
             "' does not fit the declared result type '" + declaredResult->toString() + "'");
 }
 
-/// The type bindings a call's checked body is evaluated with. A generic call in a `static loop`
-/// body is checked once per round on the same node, so its record carries the last round's
-/// binding (`is_plain::<F>()` over the fields of a struct). The call's written type arguments
-/// still name the round's type variables, so read them under the evaluator's current bindings:
-/// the record supplies the declared order, the written arguments the round's types.
-type_bindings_t callTypeBindings(
-    const GCT::node_ptr_t &callee, const GCT::TypedTree::ResolutionRecord &resolution,
-    const type_bindings_t &vars) {
-    type_bindings_t bindings = resolution.bindings;
-    std::vector<Type *> written;
-    const std::function<void(const GCT::Node *)> collect = [&](const GCT::Node *applied) {
-        if (applied == nullptr || applied->type() != GCT::NodeKind::TAPP) {
-            return;
+/// The type bindings a call's checked body is evaluated with, from the record of the round the
+/// evaluation stands in. A generic call inside a static expansion is checked once per round on
+/// the same node, so its record keeps the last round's `bindings` beside each round's own answer
+/// by its round path. A round the record names is read from there; a record that names the round
+/// and carries no answer for it is a gap in the checker's records, not a reason to run another
+/// round's copy. Outside every round the site's own `bindings` stand.
+const type_bindings_t &bindingsOfRound(
+    const GCT::TypedTree::ResolutionRecord &resolution,
+    const GCT::TypedTree::TypeOfRoundPath &round, const type_bindings_t &vars,
+    const std::string &name) {
+    if (resolution.bindings.empty()) {
+        return vars;
+    }
+    if (resolution.roundBindings.empty() || round.empty()) {
+        // The site was checked outside any round, or the evaluation stands outside the rounds
+        // the record names: the record's own binding list is the answer.
+        return resolution.bindings;
+    }
+    if (const auto exact = resolution.roundBindings.find(round);
+        exact != resolution.roundBindings.end()) {
+        return exact->second;
+    }
+    for (const auto &[path, bindings] : resolution.roundBindings) {
+        if (path.size() != round.size()) {
+            continue;
         }
-        if (applied->size() > 0 && applied->at(0) != nullptr &&
-            applied->at(0)->type() == GCT::NodeKind::TAPP) {
-            collect(applied->at(0));
+        bool same = true;
+        for (size_t i = 0; i < path.size() && same; ++i) {
+            same = path[i].matches(round[i]);
         }
-        for (size_t i = 1; i < applied->size(); ++i) {
-            const GCT::node_ptr_t &child = applied->at(i);
-            if (child != nullptr && child->type() == GCT::NodeKind::TYPE) {
-                written.push_back(child->dataType());
-            }
-        }
-    };
-    collect(callee);
-    const size_t typeCount = resolution.typeBindings.size();
-    for (size_t i = 0; i < written.size() && i < typeCount && i < bindings.size(); ++i) {
-        Type *actual = written[i] != nullptr ? substituteTypeVars(written[i], vars) : nullptr;
-        if (actual != nullptr && !containsTypeVar(actual)) {
-            bindings[i].second = actual;
+        if (same) {
+            return bindings;
         }
     }
-    return bindings;
+    throw std::logic_error(
+        "const_eval: the selection record of '" + name +
+        "' carries no type bindings for the round being evaluated");
 }
 
 /// The checked copy of a call's body for the type bindings the call runs with. A `static loop`
@@ -515,16 +518,16 @@ recordOf(const ConstEvalScope &scope, const GCT::node_ptr_t &node) {
 }
 
 data_ptr_t evaluateCall(
-    const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee, const std::string &name,
-    const GCT::TypedTree::TypedNode *target, const std::vector<data_ptr_t> &arguments,
-    const std::vector<data_ptr_t> &withArguments, const ConstEvalScope &scope,
+    const GCT::node_ptr_t &call, const std::string &name, const GCT::TypedTree::TypedNode *target,
+    const std::vector<data_ptr_t> &arguments, const std::vector<data_ptr_t> &withArguments,
+    const ConstEvalScope &scope, const GCT::TypedTree::TypeOfRoundPath &round,
     const type_bindings_t &vars, std::size_t depth, const ConstEvalRuntime &runtime,
     bool allowComposite) {
     // An operator over constants is the one the resolved rule names, computed by its runtime
     // kernel: the selection's identity says which kernel, and no Camel body is run.
-    static const GCT::TypedTree::TypeOfRoundPath noRound;
-    const GCT::TypedTree::ResolvedOperator *identity =
-        resolvedOperatorOf(call, scope.round != nullptr ? *scope.round : noRound);
+    // The round path the evaluation stands in: a call inside a static round reads the operator
+    // and the checked body that round's record names.
+    const GCT::TypedTree::ResolvedOperator *identity = resolvedOperatorOf(call, round);
     if (identity != nullptr && identity->native) {
         // A range is the three integers the call writes: the build makes the value from them,
         // and no runtime object is asked for.
@@ -584,8 +587,7 @@ data_ptr_t evaluateCall(
         }
         refuse(name, "the call's selected declaration has no checked body here");
     }
-    const type_bindings_t boundVars =
-        resolution.bindings.empty() ? vars : callTypeBindings(callee, resolution, vars);
+    const type_bindings_t &boundVars = bindingsOfRound(resolution, round, vars, name);
     const GCT::node_ptr_t body = const_cast<GCT::Node *>(checkedBodyFor(resolution, boundVars));
     if (body == nullptr || body->type() != GCT::NodeKind::FUNC || body->size() < 2) {
         refuse(name, "the call's checked body is not a function");
@@ -598,6 +600,10 @@ data_ptr_t evaluateCall(
     }
     ConstEvalScope calleeScope = scope;
     calleeScope.allowComposite = allowComposite || scope.allowComposite;
+    // A call's body is checked where the call is written: a declaration body continues the round
+    // the call stands in. An instance body is checked in its own context, its rounds starting
+    // from the body itself, so a run of it starts outside the caller's rounds.
+    calleeScope.round = resolution.instanceKey.empty() ? &round : nullptr;
     if (scope.view != nullptr || !resolution.constas.empty() ||
         !resolution.enclosingConstas.empty()) {
         calleeScope.view = std::make_shared<ConstasView>(
