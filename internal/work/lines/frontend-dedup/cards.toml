@@ -1,7 +1,7 @@
 [[card]]
 id = "C-1216-855"
 do = "第一笔：别的树节点记进私有 overlay，若也按节点 id 作键两棵外来树会撞→键改（所属树,id）、写入查找同键、covers 随之不需要（不是则写明为何不撞）。然后：自造调用在造节点处写选中算子身份、建图器只读；靠类型的由检查器选一次写进同记录；不另设表；余 25 分四笔（细目 history）；全零删重选与 callTypeBindings、未命中改内部错误。"
-done = "未命中 0；callTypeBindings 为 0；src 重选 resolveUnrecordedGroupedCall 保留为待删项（读数 3559 入 history，删法见 924）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
+done = "未命中 0；resolveUnrecordedGroupedCall 与 callTypeBindings 保留为待删项（读数入 history，删法见 924）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
 id = "C-1216-904"
@@ -20,5 +20,5 @@ done = "rest 调用走副本与记录（键含展开参数类型表）；7 处�
 
 [[card]]
 id = "C-1216-924"
-do = "删 src 重选 resolveUnrecordedGroupedCall（855 读数 3559 次/517 例）：制造处与检查器落 Selected——__rule* 制造处 2549、when 原生候选 226、NoMatch/null 运算符位 390、规则引擎算子 89——再删兜底；rest 声明 305（println/format 等）与 923 一起看。"
+do = "删 src 两处重选兜底：resolveUnrecordedGroupedCall 与 callTypeBindings（先让求值器记录读轮感知，反例 plain_struct_false）；__rule*、when 原生、NoMatch/null 运算符、规则引擎算子四类制造处与检查器落 Selected；rest 声明归 923。读数见 855 history。"
 done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"

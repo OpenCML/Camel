@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-887"
-do = "算子签名只写一处：151 处在 prelude.cml 与 builtin/modules/globals.cpp 各写一遍、加载不互校；以 prelude.cml 声明为准，C++ 注册只给实现、签名从声明得来；C++ 侧要先于声明用签名的列出并说明；不做加载互校过渡；走不到的登记连同独用内核删。"
-done = "改一处签名，检查器、静态解析、inspect 三处同时变（各给实例；做成自测、不动真 prelude）；重复处清零或列明（12 计算型、5 保留名、走得到的赋值列出）；走不到的赋值连同登记与独用内核删、单独一笔；verify-ops 对比部分删；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"

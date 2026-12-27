@@ -14,11 +14,6 @@ do = "慢红 pass_written.inventory.nvm：区间 (12-04 d68a519cbdc, e5a620e03c 
 done = "定位到提交并修（或按依据改期望，规则 29）；点名该条绿；guards/AST/traces；树净、枝尖 sha。"
 
 [[card]]
-id = "C-1216-905"
-do = "G1/G6/G10/G17/G8/G9/G11 七组旧期望/校验器/记录：exemplars int[1]/int[2]、defun ` pure`、cpp rt::Str、inspect --copies 空格、docs 守卫、CacheBodyLoadFailed 缺例、cli NativeDeclarationNotLoaded。逐条判新输出/诊断对错：对则改期望/校验器/记录，错则修实现。"
-done = "七组逐条归因（陈旧期望或代码回归）并处理；改期望/校验器/记录单列规则29；各组点名前后读数；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-906"
 do = "G2：linear/loops/zero_leaf_state 的 LOOP 状态值类型文本 `{}`、期望 `Nothing`（候选 ddfd53b2f5、dc4bc2e493、57800a5453，12-26 类型文本系列）；点名复现，二分 12-26 16:00..12-27 07:00 到引入提交，判是显示变更还是丢失别名。"
 done = "G2 归因到引入提交或证明期望陈旧；写明改哪边与规则29 依据；点名前后读数。"
