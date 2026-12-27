@@ -293,3 +293,13 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-27T23:55+08:00 873 交回（点名，可并入批）
 - **873**（lane-frontend-typing）：枝 `lane/C-1216-873-type-app-text@3262538496c6`（基 97bea35b5d，对 69cf2ba67e merge-tree rc=0；src 3 文件 +48/−57 净 −9：`typecall.h/.cpp#writtenApplicationText` 公开、`describeTypeWithValues`/`evaluate`/`evaluateWithValues` 调它、`builder_type.cpp#visitSpecType` 删手拼循环改调它；4 新例 + plan +4 + ast_hashes +4）。-Changed run 132651_18364_r39r：5094/5063/12/19、**NEW 2 = 底红 any_typing.placeholders、when.plain_nested（归 880；本枝相关红 0；364 表 10 红）**；4 新例+旧 4 条 type_position_error_* 全 pass；ast-hashes/plan-fields/build-stamp pass、traces 仅报告；guards 0、traces 0、plan-refs 5705/4075 平衡。规则 29 无既有期望改（只加 4 例）、30 一处（writtenApplicationText 一份，`type_position_error_*` 零改动）。**已点名 seat，可并入 848+875+826+872 批。**
 ## 2026-12-27T13:49+08:00 关卡 C-1216-842（c48c3712df）：114 落 c48c3712df7c（13:47:48；842@122a4853df59；20 文件 +717/−138；builds 1 650.9 s；moved +7；-Changed 6731：6664/29/38、NEW 0 vs 364；四后端；规则 29 六项含放宽三处、30）。
+
+## 2026-12-27T24:15+08:00 五枝批落 75bb7ae43893561d6b9a124b924cb355329a24df（14:12:38；848/875/826/872/873 全列；p1=6c973a8ca6cf、p2=92d6bd3b66ec）
+- 落点 `75bb7ae43893`，EXIT=0；is-ancestor 848@71f618c9bc50 / 875@a2c376684718 / 826@4901906be93b / 872@1f85d7a162cb / 873@3262538496c6 全 rc=0；diff 55 文件 +2581/−502；merged 848@49f687e33cdb、875@a35d1d5d1353、826@2a642ae4de84、872@f503508b956c、873@92d6bd3b66ec；compile 34/55 → builds 1 597.5 s；生成物重生成 1 次（64.2 s）；total 1402.0 s；moved 9081→9095（+14：848 +6 modules.rules_rhs_static/*、872 +4 gpu.range_metadata/plan_*、873 +4 compile.static_expansion/type_position_*）；推挤 2 次＋1 次远端锁（c48c3712→872c902567→70c05200dc→6c973a8c 均 docs 到、重并跑 doc-links）；traces 39 commits（27 read、12 merges not read）；日志 b848-875-826-872-873.log。
+- 关卡：848（规则右侧 static error 作废当未匹配交回 false；-Changed 5094/5066/9/19 NEW 0；规则 29 行为 9+放宽 4；四后端 21/21）、873（writtenApplicationText 合成一份；-Changed 5094/5063/12/19 NEW 0；规则 29 无改、30 一处）、875（装饰导出宿主包装按装饰器答案；camel_cpp 3/3；-Changed NEW 0，2 红归 880）、826（缓存切 A：命中跳 parse/gct/declare；hits 17；run36 33/33；规则 29 八项、30 不符项）、872（planValue 调算子主机内核；点名 slow 11/11；-Changed 362/242/1/119 NEW 0；规则 29 只增、30 一处）。**五卡全关。**
+- 837+855 第一笔已起（14:14，批 2 枝，起时尖 75bb7ae4）；881 第三/四批过；882 在 lane-fmt；883 下一张。
+## 2026-12-27T14:18+08:00 关卡 C-1216-848（75bb7ae438）：落地 75bb7ae43893：规则右侧 static error 作废当未匹配交回 false；-Changed 5094/5066/9/19 NEW 0；规则 29 行为 9+放宽 4；四后端 21/21；merge-tree 净。
+
+## 2026-12-27T14:18+08:00 关卡 C-1216-875（75bb7ae438）：落地 75bb7ae43893：装饰导出的宿主包装按装饰器答案（零参工厂）生成正确调用；camel_cpp 3/3；-Changed NEW 0（2 红归 880）；规则 29 只增；AST 换；树净。
+
+## 2026-12-27T14:18+08:00 关卡 C-1216-873（75bb7ae438）：落地 75bb7ae43893：类型函数应用文字合成一份 writtenApplicationText（visitSpecType 调它）；-Changed 5094/5063/12/19 NEW 0；规则 29 无改、30 一处；树净。
