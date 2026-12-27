@@ -560,7 +560,7 @@ is_plain: () => bool
 lift: (x: T) => RowsOf<T>
 ```
 
-**`array`** — import { ... } from array — 38 name(s)
+**`array`** — import { ... } from array — 39 name(s)
 
 ```text
 reverse: (xs: T[]) => T[]
@@ -608,6 +608,7 @@ sort_by: <key: (x: T) => K> (xs: T[]) => T[] when is_ordered::<K>()
 flat_map: <f: (x: T) => U[]> (xs: T[]) => U[]
 zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
+elements: (xs: T[...]) => T[] pure
 ```
 
 **`math`** — import { ... } from math — 52 name(s)
