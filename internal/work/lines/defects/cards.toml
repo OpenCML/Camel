@@ -4,11 +4,6 @@ do = "循环体里直接走流参数的函数（reader 不是 last/fold，用户
 done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒绝；补规则后梯度可过且读数齐。"
 
 [[card]]
-id = "C-1216-805"
-do = "慢层 2de80972b6 回归（两处同提交）：C-624 capacity.perm_query_types 首红（fold 重载拒 int[] 实参）+ linear.loops onnx_exported/_prl 丢 onnx::model 候选；重载解析修回（不归 796）；两条点名 slow 转绿。"
-done = "mm.capacity::capacity.perm_query_types 尖上点名 slow 转绿；-Changed 快层无新红（或仅 796 子集）；guards/AST/traces；规则 29/30；树净、新尖 sha。"
-
-[[card]]
 id = "C-1216-825"
 do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；前导检查只留 !codeIsTheClosure 与 code 未知；代码未知照旧拒绝；nested.{nest_named,hessian}、compositions.hessian_of_a_quadratic 转绿摘 known_fail。"
 done = "nested.nest_named、nested.hessian、compositions.hessian_of_a_quadratic 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
