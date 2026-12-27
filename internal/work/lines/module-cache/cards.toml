@@ -48,3 +48,8 @@ id = "C-1216-959"
 do = "opt 与 rulesets.probe_missing 仍不能缓存：静态区里的函数型常量（`(d: Graph) => Node[]`，用 `[d, graph::graph]`）不进块格式。让这类静态函数型常量能进块格式（或另路），以 p_opt/p_rules 编译 CPU、52 单位 survey 命中为读数。"
 done = "两单位可缓存且命中；p_opt/p_rules 编译 CPU 降、读数平；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-890"]
+
+[[card]]
+id = "C-1216-967"
+do = "应急撤销（条件件）：若 962 先落而 966 还要一小时以上——在当尖撤 890 两笔（a15ed2c690/eb9c11c9d4 的改动）让发布走；撤后 rules.quant_int8 冷热两跑绿、-Changed 对 367 NEW 0、guards/AST/traces、树净/枝尖/merge-tree；966 修好再带回；未触发不入队。"
+done = "撤销枝与读数齐（冷热 rules_quant 绿、-Changed NEW 0、guards/AST/traces、merge-tree）；触发时落地；未触发留枝备查。"
