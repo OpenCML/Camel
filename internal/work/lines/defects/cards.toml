@@ -59,3 +59,8 @@ done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guar
 id = "C-1216-973"
 do = "autodiff 拒绝句给 p6（同函数直接读本函数产生器流）的出路建议「先跑 opt::fuse/std::opt」，实测 std::opt 仍同句拒绝——建议无出路；核实出路或改文案（先证再改）。"
 done = "出路与文案一致且有实测；规则 29 若改说明逐条列；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-975"
+do = "pass_written 的 enum pin 陈旧（909 发现）：plan 期望「[FAMILY] :enum/tag…」而 12-08 改名后实际「[FAMILY] std:enum/tag…」（check.mjs uri 改了、plan 未改）；且 std::opt 后 enum 算子计数 0（11-01 pin 6/5/1 件陈旧）；先证哪边对，再改 pin 或按 9.9 判。"
+done = "pin 与现行输出一致（先证后改）；规则 29 逐条；guards/AST/traces；树净/枝尖/merge-tree。"
