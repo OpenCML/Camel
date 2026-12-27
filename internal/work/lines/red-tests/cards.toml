@@ -4,11 +4,6 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-824"
-do = "814 #1/#2 慢红钉位（只读）：#1 effects_kept/opt_matches_interpreter.mnist.nvm 在 b41e441e705 构建点名跑；#2 pass_written.inventory.nvm 在 e49c1ab7a1 或 707f5f6b09 构建点名跑；钉到单提交或最窄区间。"
-done = "两条各钉到单提交或最窄区间，写清归哪张卡（805 或新卡）与 next step；读数与原文；树净。"
-
-[[card]]
 id = "C-1216-893"
 do = "38 条新增慢红（12-27 对 12-16；含 6 条超时）：晋级新尖上点名重跑一趟（几分钟）；仍红按同一现象归几张卡写测试名与报错原文；来源不明在 12-16 至 12-27 间二分。"
 done = "新尖重跑读数入 red-tests history；仍红已按现象开卡（测试名+报错原文+最可能来源 commit）；来源不明者二分到引入提交写进卡。"
@@ -17,3 +12,13 @@ done = "新尖重跑读数入 red-tests history；仍红已按现象开卡（测
 id = "C-1216-894"
 do = "mm.gc_pacing 12-16 红到今天（14 行：5 超时、9 断言；churn 四条 4 分钟跑不完）：先定期望过时还是真变慢，定位后修或按依据改期望（规则 29）。"
 done = "给出期望/变慢结论与依据行；churn 四条与断言九条各有交代；修或改期望后点名读数绿。"
+
+[[card]]
+id = "C-1216-899"
+do = "慢红 opt.effects_kept/opt_matches_interpreter.mnist.nvm：区间 (89a7662d43 12-23, 3847f6ac07 12-27]，5cf9 已排除；闭包报错 FUNC node … callee graph outside the reachable closure。先跑 2451ba3ebf^1/2451ba3ebf 再二分，定位并修。"
+done = "定位到提交并修（或按依据改期望，规则 29）；点名该条绿；guards/AST/traces；树净、枝尖 sha。"
+
+[[card]]
+id = "C-1216-900"
+do = "慢红 pass_written.inventory.nvm：区间 (12-04 d68a519cbdc, e5a620e03c 12-21 08:02]；PassEffectOrder effect_place_after_inline_plain.cml:13；12-22/25/26 与 b41e 批已排除；重点 opt 管线 85033d2bb32、a3ee2be4565；窗口内二分后定位修。"
+done = "定位到提交并修（或按依据改期望，规则 29）；点名该条绿；guards/AST/traces；树净、枝尖 sha。"
