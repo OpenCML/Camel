@@ -5,7 +5,7 @@ done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒�
 
 [[card]]
 id = "C-1216-825"
-do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；前导检查只留 !codeIsTheClosure 与 code 未知；代码未知照旧拒绝；nested.{nest_named,hessian} 转绿摘 known_fail（须 946 split 落点后）；compositions.hessian_of_a_quadratic 移 951。"
+do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；前导只留 !codeIsTheClosure 与 code 未知；未知照旧拒；nested.{nest_named,hessian} 转绿摘 known_fail（946 落点后）；hessian_of_a_quadratic 移 951。"
 done = "nested.nest_named、nested.hessian 转绿摘 known_fail（946 split 落点后）；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
 
 [[card]]
