@@ -59,3 +59,8 @@ done = "出路与文案一致且有实测；规则 29 若改说明逐条列；gu
 id = "C-1216-975"
 do = "pass_written 的 enum pin 陈旧（909 发现）：plan 期望「[FAMILY] :enum/tag…」而 12-08 改名后实际「[FAMILY] std:enum/tag…」（check.mjs uri 改了、plan 未改）；且 std::opt 后 enum 算子计数 0（11-01 pin 6/5/1 件陈旧）；先证哪边对，再改 pin 或按 9.9 判。"
 done = "pin 与现行输出一致（先证后改）；规则 29 逐条；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-976"
+do = "晋级两例没跑：editview.check_view_head 计划已无、只剩 moved-entries.json 一条死映射→删掉；autodiff.refuses_nested_grad 仍在 autodiff_library_reverse 计划（四后端、期望 12.0）却两趟缺（367/368）→查是改名、选择漏掉、还是跑了没记，说清原因，并看别的例会不会同样被漏。"
+done = "死映射删除；原因说清（读代码与当趟记录）；同类风险点名并修或另卡承接；不另起测试。"
