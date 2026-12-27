@@ -4296,7 +4296,7 @@ bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 d8a1fecbe58ab053 ok test/cases/modules/autodiff/library_record_array.cml
 620ad70f2617a4d0 ok test/cases/modules/autodiff/library_record_whole_and_member.cml
 cb28c9da13f3c159 ok test/cases/modules/autodiff/library_refuses_fold.cml
-785bb1bd4add4d22 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
+54bf69cbaf1e2fc4 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 979b1a39d33c731a ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
