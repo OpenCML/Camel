@@ -308,6 +308,14 @@ struct GraphAccess {
     /// store asks this hook again to see whether the binding still names the same graph version.
     std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name;
 
+    /// The owner's generation of the name bindings: it moves whenever the graph a name resolves
+    /// to can have changed without the calling graph moving (a committed program version binds a
+    /// name an older version's graph calls differently). The store keeps the reachable closure it
+    /// walked for a graph only while the generation it walked under still holds, because that
+    /// closure follows the calls the bindings answer. Empty when the owner rebinds nothing (a
+    /// draft, a test): a closure then changes only when a graph it names ends or moves.
+    std::function<std::uint64_t()> bindingsEpoch;
+
     /// The `core.sequenceUse` of `function`: the question its result asks of its first
     /// sequence parameter, built from its own graph (`camel/core/sequence_use.h`). A computation
     /// handed only this access asks that fact here instead of reading the callee's graph as a
@@ -992,6 +1000,9 @@ class Store : public std::enable_shared_from_this<Store> {
     struct ClosureMemo {
         std::vector<const graph::Graph *> graphs;
         std::vector<VersionMark> versions;
+        /// The owner's name-binding generation the walk was taken under; the memo is not used
+        /// under another one, because a name a reached graph calls can bind elsewhere.
+        std::uint64_t bindings = 0;
     };
     /// A fact is keyed on the graph's *identity*, not on the graph object: committing an edit ends
     /// the object and encodes another version of the same graph, and the facts about the version
@@ -1063,11 +1074,24 @@ class Store : public std::enable_shared_from_this<Store> {
     /// measured against when one version ends (`graphGone`).
     std::unordered_map<const graph::Graph *, std::uint64_t> alive_;
     std::unordered_map<std::uint64_t, std::unordered_set<const graph::Graph *>> lines_;
-    /// The graphs some live entry names in an anchor (`putValue`, `obtainValue`), which is what a
-    /// graph's end asks about first (`forgetGraph` -> `names`). Over-approximated on purpose: a
-    /// graph whose last entry is gone stays until it ends, and an extra sweep costs no more than
-    /// the sweep every store used to pay for every graph. Guarded by `mutex_`.
-    std::unordered_set<const graph::Graph *> named_;
+    /// The graphs some live entry names in an anchor (`putValue`, `obtainValue`,
+    /// `beginProgramScope`), each with the rows (`Key`) of the entries that name it, which is what
+    /// a graph's end asks about first (`forgetGraph` -> `names`) and what `graphGone` walks. A
+    /// graph's end touches only the rows that name it, not every row in the store.
+    /// Over-approximated on purpose: a graph whose last entry is gone stays until it ends, and a
+    /// row whose entries have left the store by another path is skipped when it is looked up.
+    /// Guarded by `mutex_`.
+    std::unordered_map<const graph::Graph *, std::unordered_set<Key, KeyHash>> named_;
+    /// The rows `beginProgramScope` installed for each scope root (the state's graph identity): a
+    /// new solve of the root replaces those rows whole, and no other row, so the install touches
+    /// only the root's own snapshot (its values) instead of reading every row in the store. A key
+    /// that has since been taken by another root's entry is skipped where the root last put it
+    /// (`Entry::programRoot`); a row that leaves the store another way is looked up and found
+    /// absent. Guarded by `mutex_`.
+    std::unordered_map<std::uint64_t, std::unordered_set<Key, KeyHash>> installedKeys_;
+    /// The size of `installedKeys_` at which a sweep drops the roots whose rows are all gone
+    /// (`beginProgramScope`); it doubles after each sweep.
+    std::size_t installedKeysSweepAt_ = 1024;
     /// The closure stamp of each root graph, last computed while its graphs were at these versions.
     /// Guarded by `mutex_`. A memo is used only for a persistent store that was told about its
     /// graphs and has a version hook; every hit re-checks each graph's life, identity and revision,
@@ -1113,7 +1137,8 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget  = {},
     std::function<FunctionBinding(const graph::Graph &)> functionBinding              = {},
     std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references = {},
-    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {});
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {},
+    std::function<std::uint64_t()> bindingsEpoch                                      = {});
 
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or

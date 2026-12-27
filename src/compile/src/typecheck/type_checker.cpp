@@ -8858,13 +8858,22 @@ struct TypeChecker::Impl {
         }
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
-        // The builder reads the delivery from this one answer (`LoopFacts.stream`): a loop whose
-        // delivery is a stream hands its rounds out one at a time, so a round runs when the
-        // consumer asks for its position and a round's fault ends the stream at that position.
+        // What the loop hands out is the shape its position asks for (design/release reference
+        // `repetition` 5): an array position collects the rounds whatever the space -- a stream
+        // space, a `while`-only head and a spread stream included -- and a stream position hands
+        // them out one at a time; with no array or stream position the space decides. The `each`
+        // reads its delivery the same way (`deliversStream` there), so the two repetitions state
+        // one rule. The builder reads the delivery from this one answer (`LoopFacts.stream`): a
+        // loop whose delivery is a stream hands its rounds out one at a time, so a round runs
+        // when the consumer asks for its position and a round's fault ends the stream at that
+        // position.
+        const bool expectedArray =
+            place.expected != nullptr && place.expected->code() == TypeCode::Array;
         const bool expectedStream =
             place.expected != nullptr && place.expected->code() == TypeCode::Stream;
         const bool deliversStream =
-            hasBodyValue && (expectedStream || streamSpace || !iterable || roundRun.streams);
+            hasBodyValue && !expectedArray &&
+            (expectedStream || streamSpace || !iterable || roundRun.streams);
         Type *positionType = nullptr;
         if (stateCount == 1) {
             positionType = stateTypes[0];

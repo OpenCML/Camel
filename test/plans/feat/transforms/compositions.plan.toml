@@ -19,9 +19,9 @@ timeout_ms = 30000
 name = "compositions.grad_vmap_f"
 desc = "grad(vmap(f)) with f(x) = x*x at x = [1, 2, 3]: the gradient of sum_j x_j^2 is [2, 4, 6]."
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "the jvp forward rules for array operators (`src/stdlib/rulesets/jvp.cml`)"
-known_fail_reason = "the outer `jvp` lifts the body of `over_batch` down to `array::flatten<f32>`, whose `elements(xs)` call is the operator `array:elements`, and stops with `transforms: jvp has no rule for` (the operator has no forward rule bound at all; the reading names `array::flatten<f32>`, cause `rule`, at `array.cml:81`: `sum` is `some_elements`, which flattens a rank-any array). The forward lift recurses into the code the body calls (nested-transforms 2.2), so every operator that code reaches needs its forward rule."
-known_fail_msg = "jvp has no rule for `array:elements`"
+known_fail_owner = "the vmap lift of a function lifted by `jvp` (`src/stdlib/transforms/vmap.cpp#vmapSignature`)"
+known_fail_reason = "the outer `jvp` now lifts through `array::flatten<f32>` (`jvp_elements` in `src/stdlib/rulesets/jvp.cml` answers the `elements(xs)` call of `some_elements`) and reaches `vmap(sq)`; lifting that function value recurses into the code of the lifted callee `jvp_of_sq` -- a `jvp` lift writes a value and its tangent as two ordinary parameters, while the vmap lift takes a function of one ordinary parameter -- so the vmap lift refuses with `vmap has no batching for this function` (the reading names `jvp_of_sq`, cause `signature`). A batch of a jvp-lifted function is the composition `vmap` of `jvp`, which is not built; the forward lift recurses into the code the body calls (nested-transforms 2.2)."
+known_fail_msg = "vmap has no batching for this function"
 known_fail_ends_when = { prints = "2.0" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/grad_vmap_f.cml"
@@ -68,9 +68,9 @@ name = "compositions.grad_vjp_g_linear"
 tier = "slow"
 desc = "`grad` of the pullback read at cotangent 1, first order: g(v) = sum(v*v), v = [1, 2, 3, 4], so `sum(vjp(g)(w).1(1.0).0)` is `2*sum(w)` and its gradient is [2, 2, 2, 2]."
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "the jvp forward rules for array operators (`src/stdlib/rulesets/jvp.cml`)"
-known_fail_reason = "the outer `jvp` lifts the body of `f` down to `array::flatten<f32>`, whose `elements(xs)` call is the operator `array:elements`, and stops with `transforms: jvp has no rule for` (the operator has no forward rule bound at all; the reading names `array::flatten<f32>`, cause `rule`, at `array.cml:81`: `sum` is `some_elements`, which flattens a rank-any array). The forward lift recurses into the code the body calls (nested-transforms 2.2), so every operator that code reaches needs its forward rule."
-known_fail_msg = "jvp has no rule for `array:elements`"
+known_fail_owner = "the cut's forward half for a call through a function member of a lifted answer (`src/stdlib/transforms/split_internal.h`, the call shaped by `src/stdlib/transforms/split.cpp#liftedMemberCallAt`)"
+known_fail_reason = "the outer `jvp` now lifts through `array::flatten<f32>` (`jvp_elements` in `src/stdlib/rulesets/jvp.cml` answers the `elements(xs)` call of `some_elements`) and reaches the pullback the `vjp` body builds; the `split` of that function's forward half refuses the cut of a call through a function member of a lifted answer (the reading names `jvp_of___g_798____first_with_as_param`, cause `forward`, at `vjp.cml:192`), the same wall the split forward-cut group's nested cases meet."
+known_fail_msg = "the tangents of the captures the answer's closure closes over have not crossed the cut yet"
 known_fail_ends_when = { prints = "2.0" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/grad_vjp_g_linear.cml"

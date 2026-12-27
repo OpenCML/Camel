@@ -767,6 +767,7 @@ native func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>() from 'grap
 /// Thaws a draft for an `edit` block over a function value: the draft starts as a copy of the
 /// function's graphs, and the block's edits go to that copy. This is the function type's
 /// `operator edit`; a reference's draft is state's (state.cml).
+/// @example edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }
 export func operator edit::<F>(f: F) => Draft<F> when is_function::<F>() {
     return open(f)
 }
@@ -774,6 +775,7 @@ export func operator edit::<F>(f: F) => Draft<F> when is_function::<F>() {
 /// Freezes the draft `d` into the function it becomes. This is the function type's
 /// `operator commit`: the block's value is this call's answer with failure as the error form, a
 /// body that fails never reaches it, and the source function is unchanged.
+/// @example let g = edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }
 export func operator commit::<F, G>(f: F, d: Draft<F>) => G when is_function::<F>() {
     return commit::<F, G>(d)!
 }
@@ -782,6 +784,9 @@ export func operator commit::<F, G>(f: F, d: Draft<F>) => G when is_function::<F
 // `==` of the handle types (design principles 4.3): a library defines the operators of its own
 // types. Two handles are equal when they name the same thing of the same function.
 
+/// Whether two handles name the same thing of the same function: a `Graph`, a `Node`, a `Region`,
+/// a `TypeRef`, an `Op` and a `Tag` is equal only to a handle of its own type.
+/// @example edit d from (func (x: int) => int { x + 1 }) { let same = d == d }
 export native func operator ==(a: Graph, b: Graph) => bool from 'graph:eq'
 export native func operator ==(a: Node, b: Node) => bool from 'graph:eq'
 export native func operator ==(a: Region, b: Region) => bool from 'graph:eq'

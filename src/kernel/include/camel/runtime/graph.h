@@ -1644,6 +1644,10 @@ class GCGraphManager {
     /// with, so that owner answers when it is facts-visible and holds the graph -- a published
     /// program, a closure program, or the program a pass runs on while it runs. Only the
     /// graph-only answer is used when the owner is not facts-visible or does not hold the graph.
+    /// The graph-only answer is the newest holder the manager indexed for that graph when the
+    /// program became readable (`publish`, `noteFactsProgram`), in the order the programs became
+    /// readable; no list of programs is walked for it. A graph the manager never indexed has no
+    /// holder to name.
     const Program *programForFacts(
         const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr,
         bool skipClosurePrograms = false) const;
@@ -1787,6 +1791,18 @@ class GCGraphManager {
     std::unordered_set<const EnvTable *> envTables_;
     /// Adds `program` to `queryable_` once; the caller holds `mutex_`.
     void publishLocked(const Program *program);
+    /// The graphs that became readable (published or facts-visible) and the programs that hold
+    /// them, oldest first: what a graph-only `programForFacts` asks instead of walking `programs_`.
+    /// A program enters it once when it becomes readable; an entry whose program was freed is
+    /// dropped from the row by the read that meets it, and a forgotten one is taken out. The
+    /// entry records that the program held the graph when it became readable, and a reader still
+    /// checks `holds` against the graph it was asked about. The rows are the manager's cache of
+    /// that order: a read keeps them, it does not change what the manager answers.
+    mutable std::unordered_map<const GCGraph *, std::vector<const Program *>> graphHolders_;
+    /// Records `program` as a holder of every graph it holds, once; the caller holds `mutex_`.
+    void indexHoldersLocked(const Program *program);
+    /// Takes `program` out of every holder row; the caller holds `mutex_`.
+    void unindexHoldersLocked(const Program *program);
     bool isRootedLocked(const Program *program) const;
     /// Frees an environment table set or table nothing marked: the destructor runs and the graph
     /// space gives the memory back.

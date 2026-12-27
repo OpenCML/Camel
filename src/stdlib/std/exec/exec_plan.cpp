@@ -1150,6 +1150,11 @@ void buildLoopTables(
                     results.size()));
         }
         loop.roundSlot      = dataIndexOf(graph, results.back());
+        // The round slot holds the number of rounds: a plain word to the frame, replaced every
+        // round without a counted value to settle (loop_frame.h, `loopScalarSlotSet`).
+        ASSERT(
+            !isCountedType(view.typeOf(results.back())),
+            "A loop's round port holds the round number, an integer value.");
         loop.bodyResultNode = valueBehindGates(graph, results[0]);
         loop.bodyResultSlot = dataIndexOf(graph, loop.bodyResultNode);
         if (loop.delivers || loop.terminalRecord) {
@@ -1211,15 +1216,26 @@ void buildLoopTables(
             }
         }
         loop.slotsOffset = static_cast<uint32_t>(plan.loopSlots.size());
+        // Which slots of this table hold no counted value is a fact of their types, known here
+        // once: a round that writes one of them is a plain word store (ExecLoop::scalarPorts),
+        // and the accessor that settles a replaced counted value is not asked for it.
+        uint64_t scalarPorts = 0;
+        const auto keepSlot  = [&](gc_data_idx_t slot, gc_node_ref_t value) {
+            const uint32_t index = static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
+            plan.loopSlots.push_back(slot);
+            if (index < 64 && !isCountedType(view.typeOf(value))) {
+                scalarPorts |= (uint64_t{1} << index);
+            }
+        };
         for (size_t j = 0; j < loop.stateCount; ++j) {
             // The values after the space: one of them is the bound of a space of several sequences
             // whose streams the run pulls, and the state begins after it.
-            plan.loopSlots.push_back(
-                dataIndexOf(graph, norm[j + (loop.iterates ? 1 : 0) + capExtra]));
+            const gc_node_ref_t first = norm[j + (loop.iterates ? 1 : 0) + capExtra];
+            keepSlot(dataIndexOf(graph, first), first);
         }
         if (loop.hasCond) {
             for (gc_node_ref_t port : view.regionParameters(condRegion)) {
-                plan.loopSlots.push_back(dataIndexOf(graph, port));
+                keepSlot(dataIndexOf(graph, port), port);
             }
         }
         if (loop.keyed) {
@@ -1227,14 +1243,14 @@ void buildLoopTables(
                 loop.keyedKeys[r].portOffset =
                     static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
                 for (gc_node_ref_t port : view.regionParameters(keyRegions[r])) {
-                    plan.loopSlots.push_back(dataIndexOf(graph, port));
+                    keepSlot(dataIndexOf(graph, port), port);
                 }
             }
             for (size_t r = 0; r < eachCondRegions.size(); ++r) {
                 loop.keyedConds[r].portOffset =
                     static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
                 for (gc_node_ref_t port : view.regionParameters(eachCondRegions[r])) {
-                    plan.loopSlots.push_back(dataIndexOf(graph, port));
+                    keepSlot(dataIndexOf(graph, port), port);
                 }
             }
         }
@@ -1244,7 +1260,7 @@ void buildLoopTables(
         // adding the counts up itself: the table's order is the plan's, not a value's layout.
         loop.bodyPortsOffset = static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
         for (gc_node_ref_t port : view.regionParameters(bodyRegion)) {
-            plan.loopSlots.push_back(dataIndexOf(graph, port));
+            keepSlot(dataIndexOf(graph, port), port);
         }
         if (loop.hasFilter) {
             // The filter's ports follow the body's: the same element ports (the element, or the
@@ -1255,9 +1271,10 @@ void buildLoopTables(
             const std::span<const gc_node_ref_t> filterPorts = view.regionParameters(filterRegion);
             loop.filterPortCount = static_cast<uint32_t>(filterPorts.size());
             for (gc_node_ref_t port : filterPorts) {
-                plan.loopSlots.push_back(dataIndexOf(graph, port));
+                keepSlot(dataIndexOf(graph, port), port);
             }
         }
+        loop.scalarPorts = scalarPorts;
         if (each || tuplePulls) {
             // The body's ports are the round's element and, for an EACH, the round's index: the
             // second port, which the round binds from its round number. A space of several
@@ -2480,6 +2497,39 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     // The other table of the same walk: the references that come back, and the holds that balance
     // them. Same walk, same order -- `planRefRows` reads the uses above and the last-use column.
     planRefRows(graph, plan, valueUses, forkReturnAt, calleeOf);
+    // Whether a round of a loop applies any reference row, and where: the rows a round applies
+    // are those at the loop node's own position and those at the body result's gate, and nothing
+    // else (`applyRefEntriesForLoopRound`). The gate is the first Gate/Port below the loop node in
+    // its range that names the body result's slot; the plan build finds it here, where the range
+    // and the rows are in hand, so a round neither walks the range for it nor settles whether its
+    // loop has rows at all from a record this pass wrote.
+    for (camel::runtime::ExecLoop &loop : plan.loops) {
+        loop.roundRefRows =
+            loop.position < plan.topo.size() && !plan.refActionsAt(loop.position).empty();
+        loop.bodyGatePosition = UINT32_MAX;
+        if (loop.position >= plan.topo.size() || loop.bodyResultSlot == 0) {
+            continue;
+        }
+        for (uint32_t position = loop.position; position-- > loop.begin;) {
+            const gc_node_ref_t at = plan.topo[position];
+            if (at >= graph.nodeCount()) {
+                continue;
+            }
+            const camel::runtime::GCNode *atNode = graph.node(at);
+            if (atNode == nullptr || (atNode->kind != camel::runtime::GCNodeKind::Gate &&
+                                      atNode->kind != camel::runtime::GCNodeKind::Port)) {
+                continue;
+            }
+            for (const ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+                if (action.slot == loop.bodyResultSlot) {
+                    loop.bodyGatePosition = position;
+                    loop.roundRefRows     = true;
+                    break;
+                }
+            }
+            break;
+        }
+    }
     // A formal or a capture is read at a call tail by the reference rows, which name no node use;
     // mark it after `planRefRows` has named the references. The graph reads it, so a chain that
     // reads it and the continuation share it before the fork.
@@ -7677,53 +7727,39 @@ void applyRefEntriesForLoopRound(
     if ((loop.collectionCount == 0 || loop.delivers) && !frame->holdsCounts()) {
         return;
     }
+    // The rows a round applies are the loop position's and the body result's gate's; a loop with
+    // neither has its answer in the plan's record, so the round is over here.
+    if (!loop.roundRefRows) {
+        return;
+    }
     // The body result leaves its region through a GATE/PORT node, and no back end runs a row at
-    // that node: the body result's give-back there is the round's, not an operator's. It is the
-    // last gate before the loop node, and it names the body result's slot. A round applies those
-    // rows here, after the handover and before the loop node's own, so the state value's copy and
-    // the loop's base are both accounted for. Without this a copy at the gate stayed on the
-    // frame until the frame ended, where the held slot and the loop-owned base were both given
-    // back and the value was released twice.
-    if (frame->holdsCounts() && loop.bodyResultSlot != 0 && plan.graph != nullptr) {
-        for (uint32_t position = loop.position; position-- > loop.begin;) {
-            const gc_node_ref_t at = plan.topo[position];
-            if (at >= plan.graph->nodeCount()) {
-                continue;
-            }
-            const camel::runtime::GCNode *atNode = plan.graph->node(at);
-            if (atNode == nullptr || (atNode->kind != camel::runtime::GCNodeKind::Gate &&
-                                      atNode->kind != camel::runtime::GCNodeKind::Port)) {
-                continue;
-            }
-            bool namesBody = false;
-            for (const ExecPlan::RefAction &action : plan.refActionsAt(position)) {
-                if (action.slot == loop.bodyResultSlot) {
-                    namesBody = true;
-                    break;
-                }
-            }
-            if (namesBody) {
-                const gc_data_idx_t nodeSlot =
-                    at < plan.dataIndexByRef.size() ? plan.dataIndexByRef[at] : 0;
-                const slot_t nodeOwn = nodeSlot != 0 ? frame->get<slot_t>(nodeSlot) : NullSlot;
-                applyRefActions(
-                    frame,
-                    plan.refActionsAt(position),
-                    nodeOwn,
-                    false,
-                    false,
-                    false,
-                    &plan,
-                    &loop,
-                    true,
-                    at,
-                    false,
-                    parallelChains,
-                    true,
-                    handedOverBase);
-            }
-            break;
-        }
+    // that node: the body result's give-back there is the round's, not an operator's. The plan
+    // build found that node -- it is the first Gate/Port below the loop node in its range that
+    // names the body result's slot (ExecLoop::bodyGatePosition) -- so a round applies its rows
+    // here, after the handover and before the loop node's own, without walking the range for it.
+    // Without this a copy at the gate stayed on the frame until the frame ended, where the held
+    // slot and the loop-owned base were both given back and the value was released twice.
+    if (frame->holdsCounts() && loop.bodyGatePosition != UINT32_MAX) {
+        const uint32_t position = loop.bodyGatePosition;
+        const gc_node_ref_t at  = plan.topo[position];
+        const gc_data_idx_t nodeSlot =
+            at < plan.dataIndexByRef.size() ? plan.dataIndexByRef[at] : 0;
+        const slot_t nodeOwn = nodeSlot != 0 ? frame->get<slot_t>(nodeSlot) : NullSlot;
+        applyRefActions(
+            frame,
+            plan.refActionsAt(position),
+            nodeOwn,
+            false,
+            false,
+            false,
+            &plan,
+            &loop,
+            true,
+            at,
+            false,
+            parallelChains,
+            true,
+            handedOverBase);
     }
     const gc_node_ref_t node = plan.topo[loop.position];
     const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;

@@ -51,6 +51,9 @@ export native func set::<T>(r: T&, v: T) => T panic uses var r from 'state:set'
 /// Thaws a draft of the reference `r` for an `edit` block or a `:=` write. The draft is the
 /// content the box holds now; the block's writes make its newer versions, and the commit writes
 /// the last one back. A reference is one value, so its draft is a state value, not a graph draft.
+/// @example let r = ref(3)
+///     let _ = edit d from r { d = 4 }
+///     get(r)    // 4
 export func operator edit::<T>(r: T&) => T {
     return get(r)
 }
@@ -58,6 +61,9 @@ export func operator edit::<T>(r: T&) => T {
 /// Freezes the latest version of a reference draft back into its box. The block's value is this
 /// call's answer with failure as the error form: `void!`. A body that fails does not reach this
 /// write, and the box keeps the content it had.
+/// @example let r = ref(3)
+///     let _ = edit d from r { d = 7 }
+///     get(r)    // 7
 export func operator commit::<T>(r: T&, v: T) => void {
     set(r, v)
 }

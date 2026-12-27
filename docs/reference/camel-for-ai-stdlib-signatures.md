@@ -19,12 +19,212 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 132 name(s)
+**`Built-in functions`** — no import — 325 name(s)
 
 ```text
 host: Place
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int } uses heap
 std::mem::collect: () => void uses var heap
+operator +: (x: f32, y: f32) => f32 pure
+operator +: (x: float, y: float) => float pure
+operator -: (x: f32, y: f32) => f32 pure
+operator -: (x: float, y: float) => float pure
+operator +: (x: i32, y: i32) => i32 pure
+operator +: (x: int, y: int) => int pure
+operator +: (x: i8, y: i8) => i8 pure
+operator +: (x: i16, y: i16) => i16 pure
+operator +: (x: u8, y: u8) => u8 pure
+operator +: (x: u16, y: u16) => u16 pure
+operator +: (x: u32, y: u32) => u32 pure
+operator +: (x: u64, y: u64) => u64 pure
+operator +: (x: f16, y: f16) => f16 pure
+operator +: (x: bf16, y: bf16) => bf16 pure
+operator +: (x: c64, y: c64) => c64 pure
+operator +: (x: c128, y: c128) => c128 pure
+operator +: (x: string, y: string) => string pure
+operator +: (x: Bytes, y: Bytes) => Bytes pure
+operator -: (x: i32, y: i32) => i32 pure
+operator -: (x: int, y: int) => int pure
+operator -: (x: i8, y: i8) => i8 pure
+operator -: (x: i16, y: i16) => i16 pure
+operator -: (x: u8, y: u8) => u8 pure
+operator -: (x: u16, y: u16) => u16 pure
+operator -: (x: u32, y: u32) => u32 pure
+operator -: (x: u64, y: u64) => u64 pure
+operator -: (x: f16, y: f16) => f16 pure
+operator -: (x: bf16, y: bf16) => bf16 pure
+operator -: (x: c64, y: c64) => c64 pure
+operator -: (x: c128, y: c128) => c128 pure
+operator *: (x: f32, y: f32) => f32 pure
+operator *: (x: float, y: float) => float pure
+operator *: (x: i32, y: i32) => i32 pure
+operator *: (x: int, y: int) => int pure
+operator *: (x: i8, y: i8) => i8 pure
+operator *: (x: i16, y: i16) => i16 pure
+operator *: (x: u8, y: u8) => u8 pure
+operator *: (x: u16, y: u16) => u16 pure
+operator *: (x: u32, y: u32) => u32 pure
+operator *: (x: u64, y: u64) => u64 pure
+operator *: (x: f16, y: f16) => f16 pure
+operator *: (x: bf16, y: bf16) => bf16 pure
+operator *: (x: c64, y: c64) => c64 pure
+operator *: (x: c128, y: c128) => c128 pure
+operator /: (x: f32, y: f32) => f32 pure
+operator /: (x: float, y: float) => float pure
+operator /: (x: i32, y: i32) => i32 pure panic
+operator /: (x: int, y: int) => int pure panic
+operator /: (x: i8, y: i8) => i8 pure panic
+operator /: (x: i16, y: i16) => i16 pure panic
+operator /: (x: u8, y: u8) => u8 pure panic
+operator /: (x: u16, y: u16) => u16 pure panic
+operator /: (x: u32, y: u32) => u32 pure panic
+operator /: (x: u64, y: u64) => u64 pure panic
+operator /: (x: f16, y: f16) => f16 pure
+operator /: (x: bf16, y: bf16) => bf16 pure
+operator /: (x: c64, y: c64) => c64 pure
+operator /: (x: c128, y: c128) => c128 pure
+operator -: (x: f32) => f32 pure
+operator -: (x: float) => float pure
+operator -: (x: i32) => i32 pure
+operator -: (x: int) => int pure
+operator -: (x: i8) => i8 pure
+operator -: (x: i16) => i16 pure
+operator -: (x: u8) => u8 pure
+operator -: (x: u16) => u16 pure
+operator -: (x: u32) => u32 pure
+operator -: (x: u64) => u64 pure
+operator -: (x: f16) => f16 pure
+operator -: (x: bf16) => bf16 pure
+operator -: (x: c64) => c64 pure
+operator -: (x: c128) => c128 pure
+operator []: (xs: T[], i: int) => T pure panic
+operator []: (s: string, i: int) => string pure panic
+operator []: (m: Map<K, V>, key: K) => V? pure
+operator []: (arr: T[], indices: int[], axis: int) => T[] pure panic
+operator ~: (x: i32) => i32 pure
+operator ~: (x: int) => int pure
+operator ~: (x: i8) => i8 pure
+operator ~: (x: i16) => i16 pure
+operator ~: (x: u8) => u8 pure
+operator ~: (x: u16) => u16 pure
+operator ~: (x: u32) => u32 pure
+operator ~: (x: u64) => u64 pure
+operator !: (x: bool) => bool pure
+operator %: (x: i32, y: i32) => i32 pure panic
+operator %: (x: int, y: int) => int pure panic
+operator %: (x: i8, y: i8) => i8 pure panic
+operator %: (x: i16, y: i16) => i16 pure panic
+operator %: (x: u8, y: u8) => u8 pure panic
+operator %: (x: u16, y: u16) => u16 pure panic
+operator %: (x: u32, y: u32) => u32 pure panic
+operator %: (x: u64, y: u64) => u64 pure panic
+operator &: (x: bool, y: bool) => bool pure
+operator |: (x: bool, y: bool) => bool pure
+operator ==: (a: T, b: T) => bool pure
+operator ==: (x: float, y: float) => bool pure
+operator ==: (x: f32, y: f32) => bool pure
+operator ==: (x: i32, y: i32) => bool pure
+operator ==: (x: int, y: int) => bool pure
+operator ==: (x: i8, y: i8) => bool pure
+operator ==: (x: i16, y: i16) => bool pure
+operator ==: (x: u8, y: u8) => bool pure
+operator ==: (x: u16, y: u16) => bool pure
+operator ==: (x: u32, y: u32) => bool pure
+operator ==: (x: u64, y: u64) => bool pure
+operator ==: (x: f16, y: f16) => bool pure
+operator ==: (x: bf16, y: bf16) => bool pure
+operator ==: (x: c64, y: c64) => bool pure
+operator ==: (x: c128, y: c128) => bool pure
+operator ==: (x: string, y: string) => bool pure
+operator ==: (x: Bytes, y: Bytes) => bool pure
+operator ==: (x: bool, y: bool) => bool pure
+operator ===: (x: float, y: float) => bool pure
+operator ===: (x: f32, y: f32) => bool pure
+operator ===: (x: i32, y: i32) => bool pure
+operator ===: (x: int, y: int) => bool pure
+operator ===: (x: i8, y: i8) => bool pure
+operator ===: (x: i16, y: i16) => bool pure
+operator ===: (x: u8, y: u8) => bool pure
+operator ===: (x: u16, y: u16) => bool pure
+operator ===: (x: u32, y: u32) => bool pure
+operator ===: (x: u64, y: u64) => bool pure
+operator ===: (x: f16, y: f16) => bool pure
+operator ===: (x: bf16, y: bf16) => bool pure
+operator ===: (x: c64, y: c64) => bool pure
+operator ===: (x: c128, y: c128) => bool pure
+operator ===: (x: string, y: string) => bool pure
+operator ===: (x: Bytes, y: Bytes) => bool pure
+operator ===: (x: bool, y: bool) => bool pure
+operator <: (x: float, y: float) => bool pure
+operator <: (x: f32, y: f32) => bool pure
+operator <: (x: i32, y: i32) => bool pure
+operator <: (x: int, y: int) => bool pure
+operator <: (x: i8, y: i8) => bool pure
+operator <: (x: i16, y: i16) => bool pure
+operator <: (x: u8, y: u8) => bool pure
+operator <: (x: u16, y: u16) => bool pure
+operator <: (x: u32, y: u32) => bool pure
+operator <: (x: u64, y: u64) => bool pure
+operator <: (x: f16, y: f16) => bool pure
+operator <: (x: bf16, y: bf16) => bool pure
+operator <: (x: string, y: string) => bool pure
+operator <=: (x: float, y: float) => bool pure
+operator <=: (x: f32, y: f32) => bool pure
+operator <=: (x: i32, y: i32) => bool pure
+operator <=: (x: int, y: int) => bool pure
+operator <=: (x: i8, y: i8) => bool pure
+operator <=: (x: i16, y: i16) => bool pure
+operator <=: (x: u8, y: u8) => bool pure
+operator <=: (x: u16, y: u16) => bool pure
+operator <=: (x: u32, y: u32) => bool pure
+operator <=: (x: u64, y: u64) => bool pure
+operator <=: (x: f16, y: f16) => bool pure
+operator <=: (x: bf16, y: bf16) => bool pure
+operator <=: (x: string, y: string) => bool pure
+operator >: (x: float, y: float) => bool pure
+operator >: (x: f32, y: f32) => bool pure
+operator >: (x: i32, y: i32) => bool pure
+operator >: (x: int, y: int) => bool pure
+operator >: (x: i8, y: i8) => bool pure
+operator >: (x: i16, y: i16) => bool pure
+operator >: (x: u8, y: u8) => bool pure
+operator >: (x: u16, y: u16) => bool pure
+operator >: (x: u32, y: u32) => bool pure
+operator >: (x: u64, y: u64) => bool pure
+operator >: (x: f16, y: f16) => bool pure
+operator >: (x: bf16, y: bf16) => bool pure
+operator >: (x: string, y: string) => bool pure
+operator >=: (x: float, y: float) => bool pure
+operator >=: (x: f32, y: f32) => bool pure
+operator >=: (x: i32, y: i32) => bool pure
+operator >=: (x: int, y: int) => bool pure
+operator >=: (x: i8, y: i8) => bool pure
+operator >=: (x: i16, y: i16) => bool pure
+operator >=: (x: u8, y: u8) => bool pure
+operator >=: (x: u16, y: u16) => bool pure
+operator >=: (x: u32, y: u32) => bool pure
+operator >=: (x: u64, y: u64) => bool pure
+operator >=: (x: f16, y: f16) => bool pure
+operator >=: (x: bf16, y: bf16) => bool pure
+operator >=: (x: string, y: string) => bool pure
+operator ^: (x: float, y: float) => float pure
+operator ^: (x: f32, y: f32) => f32 pure
+operator ^: (x: i32, y: i32) => i32 pure panic
+operator ^: (x: int, y: int) => int pure panic
+operator ^: (x: i8, y: i8) => i8 pure panic
+operator ^: (x: i16, y: i16) => i16 pure panic
+operator ^: (x: u8, y: u8) => u8 pure panic
+operator ^: (x: u16, y: u16) => u16 pure panic
+operator ^: (x: u32, y: u32) => u32 pure panic
+operator ^: (x: u64, y: u64) => u64 pure panic
+operator ^: (x: f16, y: f16) => f16 pure
+operator ^: (x: bf16, y: bf16) => bf16 pure
+operator ^: (x: c64, y: c64) => c64 pure
+operator ^: (x: c64, y: i32) => c64 pure
+operator ^: (x: c64, y: int) => c64 pure
+operator ^: (x: c128, y: c128) => c128 pure
+operator ^: (x: c128, y: i32) => c128 pure
+operator ^: (x: c128, y: int) => c128 pure
 int: (x: i32) => int pure
 int: (x: int) => int pure
 int: (x: f32) => int pure panic
@@ -314,6 +514,15 @@ merge: (a: T.., b: T..) => T..
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] pure panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string pure panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes pure panic
+operator []: (xs: T[], r: Range) => T[]
+operator []: (xs: T[?, ?], r: Range) => T[?, ?]
+operator []: (xs: T[?, ?, ?], r: Range) => T[?, ?, ?]
+operator []: (xs: T[?, ?, ?, ?], r: Range) => T[?, ?, ?, ?]
+operator []: (xs: A, r: Range) => A when has_open_rank::<A>()
+operator []: (xs: T[?, ?], r: Range, axis: int) => T[?, ?]
+operator []: (xs: T[?, ?, ?], r: Range, axis: int) => T[?, ?, ?]
+operator []: (xs: T[?, ?, ?, ?], r: Range, axis: int) => T[?, ?, ?, ?]
+operator []: (xs: A, r: Range, axis: int) => A when has_open_rank::<A>()
 concat: (xs: T[], ys: T[]) => T[] pure
 contains: <value: T> (xs: T[]) => bool pure
 contains: <sub: string> (s: string) => bool pure
@@ -560,7 +769,7 @@ is_plain: () => bool
 lift: (x: T) => RowsOf<T>
 ```
 
-**`array`** — import { ... } from array — 38 name(s)
+**`array`** — import { ... } from array — 39 name(s)
 
 ```text
 reverse: (xs: T[]) => T[]
@@ -608,6 +817,7 @@ sort_by: <key: (x: T) => K> (xs: T[]) => T[] when is_ordered::<K>()
 flat_map: <f: (x: T) => U[]> (xs: T[]) => U[]
 zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
+elements: (xs: T[...]) => T[] pure
 ```
 
 **`math`** — import { ... } from math — 52 name(s)
@@ -861,12 +1071,14 @@ sha256: (data: Bytes) => string
 sha256: (text: string) => string
 ```
 
-**`state`** — import { ... } from state — 7 name(s)
+**`state`** — import { ... } from state — 9 name(s)
 
 ```text
 ref: (v: T) => T&
 get: (r: T&) => T uses r
 set: (r: T&, v: T) => T panic uses var r
+operator edit: (r: T&) => T
+operator commit: (r: T&, v: T) => void
 fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
 set_if_null: (r: T?&, v: T) => bool panic uses var r
 compare_and_set: (r: T&, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
@@ -933,7 +1145,7 @@ overload_set: (s: string) => string
 zen: () => string pure
 ```
 
-**`graph`** — import { ... } from graph — 74 name(s)
+**`graph`** — import { ... } from graph — 77 name(s)
 
 ```text
 nodes: (d: Graph) => Node[] uses [d, graph]
@@ -1015,6 +1227,14 @@ outline: (ns: Node[]) => Node uses var ns
 fuse: (consumer: Node) => Node? uses var consumer
 add_param: (like: Node) => Node uses var like
 add_constant: (g: Graph, value: T) => Node uses var g when is_ordered::<T>()
+operator edit: (f: F) => Draft<F> when is_function::<F>()
+operator commit: (f: F, d: Draft<F>) => G when is_function::<F>()
+operator ==: (a: Graph, b: Graph) => bool
+operator ==: (a: Node, b: Node) => bool
+operator ==: (a: Region, b: Region) => bool
+operator ==: (a: TypeRef, b: TypeRef) => bool
+operator ==: (a: Op, b: Op) => bool
+operator ==: (a: Tag, b: Tag) => bool
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
 

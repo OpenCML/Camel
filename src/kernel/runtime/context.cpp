@@ -582,7 +582,11 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 }
                 return static_cast<const camel::graph::Graph *>(
                     program->calleeOfName(program->tableForGraph(graph), *found));
-            }),
+            },
+            // The generation of those answers: a program version that becomes readable can bind a
+            // name to another graph version (a commit), and a closure a fact walked under the
+            // older bindings is walked again.
+            []() { return camel::runtime::environmentTableEpoch(); }),
         true);
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());
     // Registered under this context's address, so a second context beside this one (a language
