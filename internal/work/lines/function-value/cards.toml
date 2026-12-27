@@ -18,6 +18,6 @@ do = "核实根图里的函数值会不会被改指到别的程序：program.cpp
 done = "最小用例/说明落定；能重现则修（取名本程序或 previous）；-Changed NEW 0；规则 29/30；树净；交回。"
 
 [[card]]
-id = "C-1216-857"
-do = "闭包程序的键漏了制造它的程序：closureProgramFor 按（图版本，环境表）查，holdClosureOf 还读 function.program()；两程序同图版本、表相同或空时后来的值可能拿先来者闭包。先写一例（提交前后共用未改图、按名调用函数在提交里变、两值各调一次）：能重现→闭包只由值自己的图与表定、产出处带自己的表、不靠制造者兜底；不能→写明保证处。"
-done = "该例判明（重现则修好、不重现写明保证处）；闭包键不含程序、无制造者兜底；prl 锁/回收证据附上；-Changed NEW 0；规则 29/30；树净；交回。"
+id = "C-1216-861"
+do = "857 关早了：键漏制造者仍在（closureProgramFor 按(图,表)找 owner、用 owner 整套表建、却只按(图,表)存在图上 closures；空表函数值仍在→skipClosurePrograms/找两遍 owner/closureRootTable；锁是进程级静态应归 Context）。先交表：哪几处造空表函数值、哪几图名字只有 owner 整套表能解析，各几处；大先报。"
+done = "函数值造出即带表（lambda/变换图取持有它的图的表；createAt 等三处拒空表=内部错误；649 回落根表一并消）；变换带进的名字写进新表；闭包程序只由(图,表)定，删 owner 查找/skipClosurePrograms/closureRootTable 及参数，锁缓存归 Context；最小例四后端；prl 闭包仍回收；-Changed NEW 0；净行数负。"
