@@ -623,3 +623,8 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 
 ## 2026-12-27T15:35+08:00 113+859 落 `b8f202a0f3fe`（649 关、859 关）
 - 「Merge the batch built at 71d4d2144fdd: lane/C-1216-649-host-side-values, lane/C-1216-859-py-cache-root」：11:07:17、EXIT=0；p1 `4359dfb0394f` + p2 `71d4d2144fdd`；is-ancestor 649 `e7b3ea0937` rc=0、859 `5ea26d96dc` rc=0；diff vs p1 = **23 文件 +1650/−55**；merged 2、skipped 0；compile 17/23 → **builds 1 152.1 s（ccache 命中）**；host 生成 75.3 s；total 653.7 s；**moved-entries 9064→9066（+2/−0/0）**：+gpu.range_metadata/array_computation_for_print_still_refused、+gpu.range_metadata/device_scalar_format_prints；推挤 3 次（批中尖动 21ca0898be34→044e92303a3b→4359dfb0394f，6 笔 docs 无 build 输入重并后 ran check-doc-links；一次 remote rejected cannot lock ref 与 docs 推撞锁，再重并后成）；traces 6 commts 3 read/3 merge not read/0 with traces；日志 D:\Temp\merge-seat-1\b113-859.log。**649 关、859 关**（同在 b8f202a0f3fe）。**860 可以此新尖为底终跑。**
+## 2026-12-27T17:15+08:00 D-1227-113：649 抽查 → 新卡 C-1216-872（red-tests），按各线次序排、空出车道再接
+- 派工：**[red-tests] 设备计划值的求值改调算子自己的主机内核**。649 抽查：`compiler.cpp` 的 `planValue` 按 URI 名单手写整数、布尔运算（加减乘、取负、大于小于、与或非、长度、判空、取末项）= 第二份算子语义（`AddInt32` 等用 int64 算、不按 int32 回绕，主机结果不同；int64 溢出在 C++ 里 UB；名单不齐——没有相等、小于等于、int32 小于、除法取余，差一个就换拒绝）。
+- 改：操作数全是计划常量时，**直接调这个算子自己的主机内核**求值（`opt::fold`、`std::macro` 求值用的那条入口），结果按类型装回；内核出故障按常量表达式出故障规则处理（不折叠、留到运行时）；**URI 名单整段删**，条件只留"无设备程序、没有效应、操作数全是计划常量"；`host_side.cpp` 若有同样按运算名单的判断一并看。
+- 判据：int32 加法溢出后用作形状判断的一例（主机与设备同值）；`==`、`<=`、`%` 各一例不再拒；**src 净行数为负**；gpu 计划点名跑 range_metadata 与 649 那两条；-Changed NEW 0；规则 29/30；guards/AST/traces；树净。
+- 派 **lane-prl-each**（844 交回空出；已绑 dev/card=C-1216-872/树 prl-each；新枝名以卡号开头 `lane/C-1216-872-…`）；**不停下在做的活**。
