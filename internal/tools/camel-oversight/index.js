@@ -21,7 +21,8 @@
 //   POST /oversee/say    {id, text, mode?, about?} queues a user message into the target session, filed
 //                        under a line or card (`about`);
 //   POST /oversee/bind   {card, agent, lane?, worktree?} registers a helper of the other side on a card
-//                        (slot dm, outside the development slots); /oversee/unbind {agent} removes it;
+//                        (slot dm, outside the development slots); a worktree given becomes its working
+//                        directory; /oversee/unbind {agent} removes the row and leaves the directory;
 //   GET  /oversee/acks   what the model said about each message (taken, declined, done), and what it
 //                        sent of its own accord;
 //   GET  /oversee/events a server-sent event stream that pushes each acknowledgement, each message
@@ -211,7 +212,7 @@ export function standingRules(text, file, maxBytes) {
 }
 
 export const name = 'camel-oversight'
-export const inject = ['agents', 'webServer', 'tools', 'systemPrompt', 'timer']
+export const inject = ['agents', 'webServer', 'tools', 'systemPrompt', 'timer', 'workingDirectory']
 
 // The directory this file was imported from, as the process sees it. It is the loading path, and the
 // reload route reads it rather than assuming: the profile decides where the plugin comes from, and a
@@ -737,8 +738,79 @@ export function apply(ctx, rawConfig) {
         const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, card }
         applyEntry(binding, entry)
         record(entry)
-        return { entry }
+        return { entry, workdir: await setRowWorkdir(entry) }
     }
+
+    // A row that names a worktree makes it the bound session's working directory at bind and at a
+    // rebind; a session not yet live gets it when it is created. Unbinding leaves the directory where
+    // it is. A relative path, a missing directory or a session that is not live is reported in the
+    // bind answer and the log, not thrown: the row is still written.
+    const liveAgentFor = (named) => {
+        const key = String(named).trim()
+        const byId = ctx.agents.get(idOf(key))
+        if (byId) return byId
+        const members = [...((linesSeen && linesSeen.members) || []), ...(Array.isArray(lanesNow.lanes) ? lanesNow.lanes : [])]
+        const member = members.find((one) => one.id === key || one.name === key)
+        if (member && ctx.agents.get(member.id)) return ctx.agents.get(member.id)
+        const subagents = subagentService()
+        if (subagents && typeof subagents.namesOf === 'function') {
+            for (const one of ctx.agents.list()) {
+                try {
+                    if (subagents.namesOf(one).self === key) return one
+                } catch {
+                    // an agent whose tree is being torn down keeps its id as its name
+                }
+            }
+        }
+        return null
+    }
+    const applyWorkdir = async (named, worktree, live = null) => {
+        const wanted = String(worktree)
+        if (!path.isAbsolute(wanted)) return { ok: false, worktree: wanted, error: `worktree is not an absolute path: ${wanted}` }
+        const service = ctx.workingDirectory
+        if (!service || typeof service.set !== 'function') return { ok: false, worktree: wanted, error: 'the workingDirectory service is not available' }
+        const agent = live || liveAgentFor(named)
+        if (!agent) return { ok: false, worktree: wanted, error: `agent ${String(named).trim()} is not live` }
+        try {
+            const cwd = await service.set(agent, wanted)
+            return { ok: true, agent: String(agent.id), worktree: wanted, cwd }
+        } catch (error) {
+            return { ok: false, agent: String(agent.id), worktree: wanted, error: clip(error && error.message ? error.message : error, 300) }
+        }
+    }
+    const setRowWorkdir = async (entry, live = null) => {
+        if (!entry.worktree) return null
+        const outcome = await applyWorkdir(entry.agent, entry.worktree, live)
+        record({ kind: 'workdir', at: Date.now(), agent: entry.agent, worktree: outcome.worktree, ok: outcome.ok, ...(outcome.cwd ? { cwd: outcome.cwd } : {}), ...(outcome.error ? { error: outcome.error } : {}) })
+        return outcome
+    }
+    // The row a newly created session answers to: its id, or its name as the table and the host know it.
+    const rowForAgent = (agent) => {
+        const key = String(agent.id)
+        if (binding.has(key)) return binding.get(key)
+        const subagents = subagentService()
+        if (subagents && typeof subagents.namesOf === 'function') {
+            try {
+                const named = binding.get(subagents.namesOf(agent).self)
+                if (named) return named
+            } catch {
+                // an agent whose tree is being torn down keeps its id as its name
+            }
+        }
+        const member = ((linesSeen && linesSeen.members) || []).find((one) => one.id === key)
+        if (member && binding.has(member.name)) return binding.get(member.name)
+        for (const [rowKey, row] of binding) if (idOf(rowKey) === key) return row
+        return null
+    }
+    ctx.effect(() =>
+        ctx.on('agent/created', ({ agent }) => {
+            const row = rowForAgent(agent)
+            if (!row || !row.worktree) return
+            void setRowWorkdir({ agent: row.agent, worktree: row.worktree }, agent).catch((error) => {
+                ctx.logger && ctx.logger.warn(`camel-oversight: could not set the working directory of ${row.agent}: ${error.message}`)
+            })
+        }),
+    )
 
     // ---- the watch ----------------------------------------------------------------------------------
     // Every watchSeconds the plugin measures and runs the rules. An alert becomes a reminder once its
@@ -1492,7 +1564,7 @@ export function apply(ctx, rawConfig) {
         if (!agent) return answer(res, 400, { error: 'body must be {"agent": "...", "card"?: "...", "lane"?: "...", "worktree"?: "..."}' })
         const bound = await bindRow({ agent, slot: EXTERNAL_SLOT, lane: body.lane, worktree: body.worktree, card: body.card })
         if (bound.error) return answer(res, 400, { error: bound.error })
-        answer(res, 200, { bound: bound.entry })
+        answer(res, 200, { bound: bound.entry, workdir: bound.workdir })
     })
     route('/oversee/unbind', 'POST', async (req, res) => {
         const raw = await readBody(req)
@@ -1612,7 +1684,7 @@ export function apply(ctx, rawConfig) {
                     agent: { type: 'string', description: "The child's session id. Leave it out when a lane binds itself: the session that calls the tool is bound (the way a teammate registers its own slot, since only the calling session's id is certain)." },
                     slot: { type: 'string', enum: SLOTS },
                     lane: { type: 'string', description: 'The lane branch, e.g. lane/arrangeable. Required for dev and misc; optional for merge and buffer.' },
-                    worktree: { type: 'string', description: "The lane's worktree path. Optional." },
+                    worktree: { type: 'string', description: "The lane's worktree path. Optional. When given, the bound session's working directory becomes this path." },
                     card: { type: 'string', description: 'The id of the card the lane works on, such as C-1216-542: the `id` of a [[card]] row, not the file it is in. Required for dev and misc, unless the branch is named after it.' },
                     blocks: { type: 'string', description: 'What a defect card holds up (a publication, a merge). It may then pass the seats of the defect line.' },
                     force: { type: 'string', description: 'Why a refused binding goes through all the same. It is recorded and told to the decision-maker at once.' },
@@ -1639,7 +1711,8 @@ export function apply(ctx, rawConfig) {
                 const entry = bound.entry
                 const seen = await lanesOf(claimed)
                 const live = Array.isArray(seen.lanes) && seen.lanes.some((m) => m.id === entry.agent || m.name === entry.agent)
-                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.card ? ` on card ${entry.card}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
+                const moved = bound.workdir ? (bound.workdir.ok ? `; working directory set to ${bound.workdir.cwd}` : `; the working directory was not changed: ${bound.workdir.error}`) : ''
+                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.card ? ` on card ${entry.card}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}${moved}` }
             },
         }),
     )
