@@ -45,7 +45,7 @@ done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/�
 
 [[card]]
 id = "C-1216-825"
-do = "825（D-1227-20④）：callee 代码已知时，移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；代码未知的照旧拒绝；nested.nest_lambda、compositions.grad_of_grad_quartic 转绿摘 known_fail。"
+do = "825（D-1227-20④）：callee 代码已知时，移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；代码未知的照旧拒绝；nested.{nest_lambda,nest_named,hessian}、compositions.grad_of_grad_quartic 转绿摘 known_fail。"
 done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
 
 [[card]]
@@ -55,10 +55,15 @@ done = "热跑 parsed/typechecked 不含命中单位；五程序热编译 ms 明
 
 [[card]]
 id = "C-1216-865"
-do = "转置外层回传半边遇 pair 答案成员读（no-tangent-space-for-the-parameter；缺闭包规则：捕获切向未跨切口）的闭包规则组：收 nested.nest_cube、nested.nest_quartic、compositions.nested_grad_through_a_binding、compositions.hessian_of_a_quadratic 四条。"
+do = "split 前向切口的闭包规则组（call through a function member of a lifted answer／a tangent port）：nested.nest_cube、nested.nest_quartic、compositions.nested_grad_through_a_binding、compositions.hessian_of_a_quadratic。"
 done = "闭包规则补齐（捕获切向跨切口），上述四条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
 [[card]]
 id = "C-1216-866"
 do = "vmap 对 first_with_as_param 的规则：compositions.vmap_grad_f 卡在 vmap has no rule for transforms:first_with_as_param（nested:110 点名 vmap(grad(f))）。"
 done = "vmap 有 first_with_as_param 规则，compositions.vmap_grad_f 转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
+
+[[card]]
+id = "C-1216-870"
+do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:elements，function=array::flatten），收 compositions.grad_vmap_f、compositions.grad_vjp_g_linear（860 两条正例据实测归此墙）。"
+done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
