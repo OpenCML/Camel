@@ -672,32 +672,19 @@ fuse_bits sums=-3.025 1.0
 timeout_ms = 10000
 
 [[tests]]
-name = "fuse_bits.fvm"
+name = "fuse_bits"
 tier = "slow"
-desc = "The FastVM carries the node's attributes into the operator call (the third extra word of OPER): the marked group prints the same bytes as on the node VM."
+desc = "The FastVM carries the node's attributes into the operator call (the third extra word of OPER) and the JIT path (which falls back to the interpreter for OPER) prints the same bytes: the marked group prints the same bytes as on the node VM, and the attribute changes no number on a build without CAMEL_TENSOR_BLAS."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
-args = ["${case}", "tensor::fuse", "std::fvm"]
+args = ["${case}", "tensor::fuse", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
 fuse_bits sums=-3.025 1.0
 """
 timeout_ms = 10000
-
-[[tests]]
-name = "fuse_bits.jit"
-tier = "slow"
-desc = "The JIT path (which falls back to the interpreter for OPER) prints the same bytes: the attribute is carried, and it changes no number on a build without CAMEL_TENSOR_BLAS."
-kind = "behavior"
-case = "../../../cases/modules/tensor/fuse_bits.cml"
-args = ["${case}", "tensor::fuse", "std::jit"]
-expect_exit = 0
-expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
-[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
-fuse_bits sums=-3.025 1.0
-"""
-timeout_ms = 8000
 
 [[tests]]
 name = "gemm_canonical"
