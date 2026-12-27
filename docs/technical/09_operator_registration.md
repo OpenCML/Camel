@@ -130,6 +130,7 @@ using operator_t = slot_t (*)(ArgsView &with, ArgsView &norm, context::Context &
 - 实现表是 `lib/std/builtin/executors/builtin.cpp` 中的 `getOpsImplMap()`，key 形如 `op/itoi`、`op/add_i`、`str/format`、`struct/len_arr`、`coll/len`。
 - 算子组在 `lib/std/builtin/modules/globals.cpp` 中声明，URI 形如 `std:op/add_i`、`std:str/format`，suffix 与实现表的 key 一致。
 - 各算子的实现按主题分布在 `lib/std/builtin/operators/` 下（`ops`、`cast`、`str`、`struct`、`collection`、`array`、`tagged`、`io`、`macro` 等）。
+- 固定签名的内建算子只在 `src/stdlib/prelude.cml` 的声明里写一次签名（`export native func operator +(...) from 'std:op/add_i'`）：那行声明就是规则本身（`inspect --ops` 的 `resolver` 写 `declared`），`globals.cpp` 只留实现要用的组，不再写第二份固定签名规则。仍由 C++ 写规则的只有 24 条：`__assn__` 的 7 条赋值规则、5 条保留规则与 12 条计算规则（详见 §8）。
 
 ### 3.4 `.cmo` 模块算子
 
@@ -274,7 +275,9 @@ URI 仍是调度器向执行器管理器查实现时的键，也是诊断里显�
   调用，并行调度器会并发执行它。
 - `camel inspect --ops <文件>` 列出内建模块与该程序导入的每个模块的全部算子：每个重载一行
   `OPERATOR {json}`，含模块、名字、URI、`with`/普通参数个数（`-1` 表示不限，`-2` 表示解析器没有给出）、
-  声明的纯度（`pure`、`effectful`、`state`、`undeclared`）与签名，以及算子的**访问列表**
+  声明的纯度（`pure`、`effectful`、`state`、`undeclared`）、签名与签名的来源（`resolver`：`declared`
+  是 prelude 里的声明本身，`static` 是 C++ 的固定解析器，`dynamic` 是 C++ 动态解析器，`helper`
+  是辅助解析器），以及算子的**访问列表**
   （`"accesses":[{"class":…,"name":…,"binding":…,"mode":"read"|"write"|"rmw"}]`，逐条给出资源与读写模式）、
   访问列表是否逐条声明（`accesses_declared`）、是否触及程序之外的状态（`external`）与是否可能中止
   （`may_fault`）。没有逐条声明的算子按"写全局资源"读，访问列表打印的就是那一条。纯、触及外部、
@@ -293,6 +296,8 @@ URI 仍是调度器向执行器管理器查实现时的键，也是诊断里显�
   `#op('模块:算子')` 标签写出。声明没有函数体：带函数体的 `func` 就是普通函数。声明模块同样可以有函数体
   （声明模块的 `.cml` 与同名 `.cmo` 是同一个模块，声明之外还可以写这个模块的 Camel
   定义；`DeclarationModuleHasBody` 已删除），`lib/tensor/tensor.cml` 的 `log_softmax` 就是这样一条定义加内核声明。
+
+- **内建算子的签名只写一处**：`prelude.cml` 里 `export native func operator ... from 'std:op/…'` 的声明就是那条规则（设计原则 6.4），C++ 侧（`globals.cpp`）只留实现，不再写第二份固定签名。改一处声明，类型检查器、静态解析（图上落到的算子）与 `inspect --ops` 读到的签名一起变（`native.signature_one_place` 用一份复制出来的标准库把 `~` 的 `int` 结果改成 `i32` 来读这三处）。仍写在 C++ 的规则只有 24 条：`__assn__` 的 7 条赋值规则（`std:op/assn_i`、`assn_l`、`assn_f`、`assn_d`、`assn_s`、`assn_b` 与动态 `std:op/assn`）、5 条保留规则（`std:op/ne`、`std:struct/iter_str`、`std:struct/copy_arr`、`std:struct/append_arr_owned`、`std:macro/cmp`）与 12 条计算规则（`std:op/atos`、`std:op/eq`、`std:op/idx_arr`、`std:op/idx_take`、`std:op/idx_str`、`std:op/extent_of`、`std:op/slice_sub`、`std:op/slice_str`、`std:op/slice_bytes`，后三条在 `slice` 与 `__slice__` 两组各有一条，共 12 条）；计算规则另立一张卡。`===` 的标量规则在导出时从 `__eq__` 的固定规则复制到 `__strict_eq__`（标量上 `===` 即 `==`，设计原则 4.2），`__strict_neq__` 保持空。`std::mem::blocks`、`std::mem::collect` 这两个名字带 `::` 的别名组同样只留声明，规则由 `prelude.cml` 给出。
 
 - `#op` 的取值是一个 **URI**：`<模块>:<模块内路径>`，模块名与路径之间是一个冒号，路径里的命名空间用 `::`，例如 `#op('std:cxx::cse')`。它与**源码里的模块路径**（`std::cxx::cse`）不是同一个层次：前者是算子声明的身份，后者是 camel 源码里写模块与成员的方式；两者出现在同一份文档里，不要因为长得像就"统一"它们。
 - 当前实现里 `std` 的遍内核仍按 `std::…` 字符串登记（过渡期），所以声明写成 `#op('std:gir')` 时，命令行上用 `std::gir` 调这个遍会被拒（诊断回显的是**命令行写的那个遍词**，不是 `#op` 里的串）；登记改成按 `#op` 的 URI 驻留之后单冒号即通。C++ 侧另有一条按 `OperId` 查遍内核的通道（`findPassKernel`），Camel 写的遍目前不走它 —— 这正是要改的那一处。
@@ -317,7 +322,10 @@ URI 仍是调度器向执行器管理器查实现时的键，也是诊断里显�
   `grad of P`，声明还把默认值写进类型 `int = 16`）。按位置逐项比类型时量到 408 条差异；只比"一个名字
   一条声明、一条规则"的那些时仍有 15 条，全是上面几种正当差异。要比类型，先要有把声明侧与规则侧
   归一到同一套类型写法的东西（`grad of P`、`NumericAggregate`、`T[...]` 都不是类型系统里的名字），
-  那是另一件事。
+  那是另一件事。内建模块里 `resolver` 为 `declared` 的规则没有第二个签名可比：签名就是那条声明，
+  `--verify-ops` 不再把声明与它自己比较，这些重载的条数在输出里单独打印（`the signature of N built-in
+  operator overload(s) is the declaration itself`）；其余模块与内建模块仍写在 C++ 的 12 条计算规则照
+  常比较。
 - 名字的方向：现在两边都写着名字，cmp 保证它们相等；**唯一来源仍是目标**（`.cml` 是编译期签名的
   来源，C++ 只登记实现），由语言作者排进公开仓库重组之前，本切片只做"两边必须一致 + 名字漂移可发现"。
   两边不一致时改 **C++ 一侧**：参考页是从声明生成的，读者看到的名字就是声明的名字，调用能绑到的名字
