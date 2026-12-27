@@ -1,0 +1,49 @@
+/**
+ * The effect summary of a `for` whose space is several sequences, one of them a stream, read
+ * through `effects` (the core.effects fact). A round takes one element of every component, and the
+ * rounds end with the shortest counted component, so the loop does end -- but a stream component
+ * is pulled one element a round and pulling runs the producer's body in the loop, so the loop may
+ * fault. Both `paired` (`for (x, y) in (stream(xs), ys)`, the stream first) and `paired_other`
+ * (`(ys, stream(xs))`, the array first) print `may_fault` true and `may_not_terminate` false: a
+ * space holding a stream beside counted components ends with the counted ones. The loop over the
+ * same two arrays (`counted`) prints both bits, and neither is the loop's space: each component is
+ * read at the round's number with `[]`, which panics, and the shortest count is a call through a
+ * function value (`prelude::shortest`), which the walk reads as may fault and may not terminate.
+ * The control `bounded`, a `for` over one array, prints neither bit.
+ */
+import { effects } from graph
+
+func paired(xs: int[], ys: int[]) => int.. {
+    return loop acc = 0 for (x, y) in (stream(xs), ys) do acc + x + y
+}
+
+func paired_other(xs: int[], ys: int[]) => int.. {
+    return loop acc = 0 for (x, y) in (ys, stream(xs)) do acc + x + y
+}
+
+func counted(xs: int[], ys: int[]) => int[] {
+    return loop acc = 0 for (x, y) in (xs, ys) do acc + x + y
+}
+
+func bounded(xs: int[]) => int[] {
+    return loop acc = 0 for x in xs do acc + x
+}
+
+func main() sync {
+    let p = effects(paired)
+    let q = effects(paired_other)
+    let c = effects(counted)
+    let b = effects(bounded)
+    println('paired')
+    println(p.may_fault)
+    println(p.may_not_terminate)
+    println('paired_other')
+    println(q.may_fault)
+    println(q.may_not_terminate)
+    println('counted')
+    println(c.may_fault)
+    println(c.may_not_terminate)
+    println('bounded')
+    println(b.may_fault)
+    println(b.may_not_terminate)
+}

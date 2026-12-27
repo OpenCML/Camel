@@ -11,11 +11,12 @@
  *                                 loops it runs (effectwalk::ofGraph). Encodable.
  *   core.nodeEffects  Node, (ii)  what running one node does besides computing its value: an
  *                                 operator's record, the graph a call names, the conservative
- *                                 answer for a call through a value, and what a loop's form and
- *                                 its regions say about fault and non-termination (a `while` may
- *                                 not end, a `for` ends with its sequence, and the fault of
- *                                 either is what its condition, filter and body may fault). Read
- *                                 on demand; nothing reads it in bulk.
+ *                                 answer for a call through a value, and what a loop's form, its
+ *                                 space and its regions say about fault and non-termination (a
+ *                                 `while` may not end, a `for` over an array or an interval ends
+ *                                 with it, a `for` over a stream may fault and may not end, and
+ *                                 the fault of either is what its condition, filter and body may
+ *                                 fault). Read on demand; nothing reads it in bulk.
  *   core.regionEffects Node, (ii) the regions a control node runs -- a merge's arms, a LOOP's body
  *                                 and condition, an EACH's body and condition -- each with its own
  *                                 summary. A region is not an
@@ -121,10 +122,11 @@ struct LoopDomain {
 EffectSummary graphEffects(camel::facts::Store &facts, const GCGraph *graph);
 /// What running one node of `graph` does besides computing its value: the `core.nodeEffects` fact.
 /// An operator's answer is its record's, a call's is the graph it names, a call through a value is
-/// the conservative one, and a loop's is what its form and its regions say: a `while` may not end,
-/// a `for` ends with its sequence, and what it may fault is what its condition, filter and body
-/// may fault. A branch, and a loop's body, are regions of this graph, so what runs inside them is
-/// in `regionEffectsOf` and not here.
+/// the conservative one, and a loop's is what its form, its space and its regions say: a `while`
+/// may not end, a `for` over an array or an interval ends with it, a `for` over a stream may fault
+/// and may not end, and what it may fault is what a stream pull, its condition, its filter and its
+/// body may fault. A branch, and a loop's body, are regions of this graph, so what runs inside
+/// them is in `regionEffectsOf` and not here.
 EffectSummary nodeEffects(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// What running one node of `graph` does to the resources it reaches: the `core.resources` fact

@@ -1,0 +1,32 @@
+/**
+ * The effect summary of a `for` over an infinite stream, read through `effects` (the core.effects
+ * fact): a stream is a recipe pulled one element a round, not a finite sequence read by position.
+ * Pulling an element runs the producer's body in the loop, which may fault, and the stream need not
+ * end -- `endless` binds `s` to the stream a `while true` loop hands, then loops `for x in s` with
+ * a round of `acc + x` that cannot fault by itself, and the fact must answer `may_fault` true and
+ * `may_not_terminate` true. The control `bounded` is the same loop over an array: neither bit.
+ * Before a loop's space was read, the `for` over that stream added nothing: the `may_not_terminate`
+ * the summary had was the `while` that makes the stream, and the fault was only what the rounds
+ * said.
+ */
+import { effects } from graph
+
+func endless(start: int) => int.. {
+    let s: int.. = loop i = start while true do i + 1
+    return loop acc = 0 for x in s do acc + x
+}
+
+func bounded(xs: int[]) => int[] {
+    return loop acc = 0 for x in xs do acc + x
+}
+
+func main() sync {
+    let e = effects(endless)
+    let b = effects(bounded)
+    println('endless')
+    println(e.may_fault)
+    println(e.may_not_terminate)
+    println('bounded')
+    println(b.may_fault)
+    println(b.may_not_terminate)
+}

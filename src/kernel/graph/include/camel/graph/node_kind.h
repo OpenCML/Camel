@@ -75,8 +75,10 @@ enum class EffectContribution : uint8_t {
     Callee = 3,
     /// A loop: its condition, filter and body are regions of this graph, and what faults, or may
     /// not end, in a round is what they say; the walk visits them. The loop's own running adds its
-    /// form: a `while` has no bound to read and may not end, a `for` takes a finite sequence and
-    /// ends with it.
+    /// form and its space (effect_walk_detail.h, `loopFormEffect`): a `while` has no bound to read
+    /// and may not end; a `for` over an array or an interval ends with it; a `for` over a stream
+    /// pulls an element a round, which runs the producer's body there, and the stream may fault
+    /// and need not end.
     Loop = 4,
 };
 
@@ -87,7 +89,8 @@ enum class EffectContribution : uint8_t {
 /// being that kind (design principles 3.9).
 enum class OwnFault : uint8_t {
     /// The node itself cannot fault: a value, a port, a branch, a binding, a gate, an each, a dead
-    /// place, and a loop (what faults is in its condition, filter and body).
+    /// place, and a loop (what faults is in its condition, filter and body, and in the producer
+    /// its space pulls when the space is a stream).
     None = 0,
     /// An operator: its record's clause, read at this node.
     OperatorRecord = 1,
@@ -406,8 +409,10 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             CarriesOrder::Never};
     case GCNodeKind::Loop:
         // Its condition, filter and body are regions of this graph: the walk visits what faults
-        // there, the loop itself faults nothing, and its form is what ends the rounds -- a `for`
-        // takes a finite sequence and ends with it, a `while` has no bound to read and may not end.
+        // there, the loop itself faults nothing, and its form and space are what ends the rounds
+        // or may not -- a `for` over an array or an interval ends with it, a `for` over a stream
+        // pulls an element a round (running the producer's body, which may fault) and the stream
+        // need not end, a `while` has no bound to read and may not end.
         // A `with` input is a capture, which the loop writes. Its value is the sequence or stream
         // of the rounds' states or results and not one result (rule 6.8.6).
         return KindFacts{
