@@ -1,0 +1,10 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
+# (a C-... card), never a decision number.
+#
+# New crash and new reds of promotion 367 at 9d312df79290: 911's RuntimeFault grew a std::string errorLocation_ member and deep recursion at 4000 frames with the native stack guard off now ends in SIGSEGV; the other three backends differ from it only by exit code. To C-1216-940.
+consistency.limits	limit.raised.option.nvm	C-1216-940
+consistency.limits	limit.raised.option.fvm	C-1216-940
+consistency.limits	limit.raised.option.jit	C-1216-940
+consistency.limits	limit.raised.option.prl	C-1216-940

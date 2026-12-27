@@ -221,3 +221,7 @@
 **判据补（D-1220-98）**：清理前先看页首——写「已审定 / 定稿」的是规格，**不进归档**；要么并进 `docs/design/`，要么留。S4 两份工作稿（summary/d4-draft）留在 D:\Temp，帽不抬。
 ## 2026-12-21 internal 留存清理：退役已结事项 `try-exit-boundary`（为 impl-debts 交接页让出文件上限）
 本次不是到期清理：`check-internal-files` 301/300——02b6f55b83 已 300（文件帽），docs 批新增 `work/release-0-3-0/impl-debts.cn.md` +1。按「留存」表清：六条是上限不是目标、能更早就更早；今天 12-21，14 天线 12-07。判据（12-21 19:16）：① 最后写 12-11（`history.md` 956 B、`item.toml` 141 B），状态「完成」；② 引用：`git grep` 除 `internal/README.md` 自身历史节（12-14 节）外 0 命中，backlog / plans / docs / release 事项 history 均无点名；③ 面板此刻无引用它的车道（已结、无在跑枝）；④ 不动名单：`release-0-3-0` 事项、`reports/`、`*-promotion-reds-cards.tsv`、归档仓库、其余已结事项。**退役**：`work/try-exit-boundary/`（2 文件）——内容先复制到 `D:\Projects\Camel-Archive\internal\work\try-exit-boundary\`（SHA256 逐个核对一致）后删树里目录。**数**：`internal/` 从 301 文件 / 82647 行（本页写前）降到 299 文件 / 约 82630 行（含本节）；cap 300 / 85000。本批新增的 `impl-debts.cn.md` 已在 299 之内。
+
+## 2026-12-27 internal 留存清理：一份无引用报点页（为今日红卡表让出文件上限）
+
+文件帽已到 301/300：`internal/reports/2026-12-27-promotion-reds-cards.tsv`（367 新崩 limit.raised.option 归 C-1216-940）是新加的 1 个文件。按留存表清一份无引用页：`reports/2026-12-25-coordinator.cn.md`（最后写 12-25，全树除 `reports/README.md` 索引外 0 命中，内容在提交历史）。`reports-index` 重生成；清完 `internal/` 回到 300 文件以内。晋级 367 的 4 条新红（consistency.limits/limit.raised.option.nvm/.fvm/.jit/.prl）归 C-1216-940；新崩是 911 的 `RuntimeFault::errorLocation_` 增大栈帧（4000 帧、--native-stack-guard off），nvm SIGSEGV，另三后端只 exit_code 差异。
