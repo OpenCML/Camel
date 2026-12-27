@@ -298,6 +298,7 @@ node_handle_t Builder::intervalValue(
         GCT::node_ptr_t call      = make(tree_->makeLink(3));
         *call << make(tree_->makeDRef(std::string(kRangeCall))) << nameNode(lhsName)
               << nameNode(rhsName) << stepNode;
+        recordMadeCallOperator(call, builtinOperatorGroupNamed("to_range"));
         node_handle_t value = visitLinkNode(call);
         nodeScope_->erase(lhsName, false);
         nodeScope_->erase(rhsName, false);

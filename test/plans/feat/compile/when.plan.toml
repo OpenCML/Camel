@@ -298,6 +298,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "when.inner_tuple_plain"
+desc = "A struct field whose type is a tuple: the `fields` walk of `Outer` binds the field's own type `(int, float)`, and the recursive `is_plain::<F>()` calls answer from the copies those type arguments selected (the tuple copy for the field, the integer and float copies for its elements), so the guarded declaration applies."
+kind = "behavior"
+case = "../../../cases/compile/when/inner_tuple_plain.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "plain\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "when.plain_struct_false"
 desc = "The recursion's false side: a field whose type is not plain makes the struct not plain, so the guarded declaration is inapplicable and the call site lists `is_plain::<T>()`."
 kind = "negative"

@@ -122,19 +122,6 @@ InstanceRecord *InstanceTable::findUnit(const gct::Tree *tree, gct::Tree::NodeId
     return found == units_.end() ? nullptr : found->second.get();
 }
 
-void InstanceTable::releaseAll() {
-    for (auto &[text, record] : records_) {
-        (void)text;
-        releaseRecords(record);
-    }
-    for (auto &[key, record] : units_) {
-        (void)key;
-        if (record != nullptr) {
-            releaseRecords(*record);
-        }
-    }
-}
-
 void InstanceTable::noteClone() { camel::utils::phase::count("typecheck.instance.clone", 1); }
 
 void InstanceTable::noteCacheHit() {
@@ -148,20 +135,6 @@ void InstanceTable::noteFailed() { camel::utils::phase::count("typecheck.instanc
 const InstanceEntry *currentInstance() {
     const auto &entries = instanceEntries();
     return entries.empty() ? nullptr : &entries.back();
-}
-
-void releaseRecords(InstanceRecord &record) {
-    if (record.records.empty()) {
-        return;
-    }
-    size_t entries = 0;
-    for (const auto &[path, byId] : record.records) {
-        (void)path;
-        entries += byId.size();
-    }
-    record.records.clear();
-    camel::utils::phase::count("typecheck.records.released", 1);
-    camel::utils::phase::count("typecheck.records.entries_released", entries);
 }
 
 void InstanceScope::enter(const InstanceTable *table, const InstanceRecord *record) {
@@ -200,7 +173,9 @@ const gct::TypedTree::TypedNode *instanceTyped(
     // shared typed table cannot hold, because the same node has one per round. A miss falls back
     // to the tree's record at the node's id (Shape A: the copy's ordinary records are there).
     // Two totals are kept, a read that found a record (private or tree) and one that found none;
-    // a read that finds none is the caller's to answer, and no name is built per read.
+    // the checker leaves some nodes to the builder (a call or an operator its coverage does not
+    // type, a constant the position does not state), and the read of one of those finds neither:
+    // the caller answers the read itself.
     if (const auto atRound = record.records.find(round); atRound != record.records.end()) {
         if (const auto found = atRound->second.find(id); found != atRound->second.end()) {
             camel::utils::phase::count("typecheck.record.read.hit", 1);

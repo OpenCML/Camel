@@ -103,7 +103,8 @@ struct InstanceRecord {
     std::string failure;
     /// The private records of this unit's body (see RecordTable). Written by the checker while it
     /// checked or walked the body; read by the graph builder with the same round path and the
-    /// same node id; released when the unit's graph is built.
+    /// same node id. They stay with the record: a unit's body can be built more than once for
+    /// the same table (a library build after the program's own), and each build reads them.
     RecordTable records;
 
     /// Whether `(tree, id)` is a node of this instance's copy.
@@ -129,9 +130,6 @@ class InstanceTable {
     InstanceRecord &unit(const gct::Tree *tree, gct::Tree::NodeId body);
     /// The unit record of the body rooted at `body`, when the checker walked it (no creation).
     InstanceRecord *findUnit(const gct::Tree *tree, gct::Tree::NodeId body);
-    /// Lets go of every private record still held, for the end of the build: units whose graph was
-    /// never built keep nothing past the program being assembled.
-    void releaseAll();
     std::size_t size() const { return records_.size(); }
 
     void noteClone();
@@ -171,10 +169,6 @@ struct InstanceEntry {
 
 /// The entry on top of the current stack, or null outside every instance entry.
 const InstanceEntry *currentInstance();
-
-/// Lets go of the private records of a unit whose graph has been built (see RecordTable). Counts
-/// the tables and entries it releases; calling it on a unit with no records does nothing.
-void releaseRecords(InstanceRecord &record);
 
 /// Puts an instance entry in force for the scope of one entry point; the entries nest, because
 /// one instance's body can ask for another instance while it is built.

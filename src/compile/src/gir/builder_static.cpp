@@ -1733,14 +1733,23 @@ std::any Builder::visitStaticComprehensionNode(const GCT::node_ptr_t &gct) {
     }
     if (!sameShape && !gct->comprehensionIsStruct()) {
         // A tuple comprehension is a build-time tuple: its rounds are separate element nodes,
-        // and the FILL is built only if the value is used at runtime (valueNodeOf).
-        type_vec_t types;
-        types.reserve(values.size());
-        for (const node_handle_t &value : values) {
-            types.push_back(valueTypeOf(nodeTypeOf(value)));
+        // and the FILL is built only if the value is used at runtime (valueNodeOf). Its type is
+        // the tuple of the round values, which the type-checking stage records for the
+        // comprehension (`TypeChecker::Impl::recordStaticComprehensionPack`); the builder reads
+        // that type instead of making the tuple from the values' types again. A declaration body
+        // the stage walks only for its captures (a rest/with-rest declaration expanded at a call)
+        // leaves no type records there, and the pack the rounds give stands in.
+        Type *pack = typedTypeOf(gct);
+        if (pack == nullptr) {
+            type_vec_t types;
+            types.reserve(values.size());
+            for (const node_handle_t &value : values) {
+                types.push_back(valueTypeOf(nodeTypeOf(value)));
+            }
+            pack = TupleType::create(std::move(types));
         }
         StaticTuple tuple;
-        tuple.type           = TupleType::create(std::move(types));
+        tuple.type           = pack;
         tuple.elements       = std::move(values);
         tuple.materializable = true;
         tuple.origin         = gct;
@@ -1769,8 +1778,18 @@ std::any Builder::visitStaticComprehensionNode(const GCT::node_ptr_t &gct) {
         LEAVE("SCOMP");
         return packed;
     }
-    node_handle_t packed =
-        packStaticValues(true, shape, values, gct, "gir.static.comprehension.fill");
+    // A struct comprehension's type is the struct the stage recorded: the walked type's field
+    // names under the round values' types. The builder fills the pack from the round values and
+    // reads that type. Where the stage walked the body only for its captures, no type is
+    // recorded and the pack is made from the values here as before.
+    Type *pack = typedTypeOf(gct);
+    if (pack == nullptr) {
+        node_handle_t packed =
+            packStaticValues(true, shape, values, gct, "gir.static.comprehension.fill");
+        LEAVE("SCOMP");
+        return packed;
+    }
+    node_handle_t packed = fillStaticValues(pack, values, gct, "gir.static.comprehension.fill");
     LEAVE("SCOMP");
     return packed;
 }

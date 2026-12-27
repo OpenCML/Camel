@@ -45,6 +45,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "type_arguments_by_round"
+desc = "A `static loop` over the fields of a struct folds one `static tier::<F>(1)` call per round: the round binds `F` to its field's type, so the round's type argument selects the `tier<int>`, `tier<float>` and `tier<string>` copies, and each round's copy gives its own value (10, 20, 30). The loop state adds the round's answer; a round that ran another round's copy gives the wrong total."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/type_arguments_by_round.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "63\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "match_type_has_no_branch_node"
 desc = "The selected case is straight-line code: the graph of a function whose body is only a `match type` contains no PICK or CASE node."
 kind = "behavior"

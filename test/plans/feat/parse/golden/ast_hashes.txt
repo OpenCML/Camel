@@ -2418,6 +2418,7 @@ d008795a27bf66aa ok test/cases/compile/static_expansion/tags_field_name_conflict
 50066ced846057b7 ok test/cases/compile/static_expansion/tags_function_argument.cml
 ba35a0cacf6a15bc ok test/cases/compile/static_expansion/tags_restore_readings.cml
 ac85a6dbfefa4aa3 ok test/cases/compile/static_expansion/tags_second_width.cml
+b252950ceb65e5a8 ok test/cases/compile/static_expansion/type_arguments_by_round.cml
 e7736d31d0ea3081 ok test/cases/compile/static_expansion/type_arguments_from_fields.cml
 056c31906b46928d ok test/cases/compile/static_expansion/type_expression_positions.cml
 808145ef2287b651 ok test/cases/compile/static_expansion/type_identity.cml
@@ -3155,6 +3156,7 @@ e93932b11eaab41b ok test/cases/compile/when/generic_decl_site.cml
 56c6c6605612c897 ok test/cases/compile/when/generic_overload_disjoint.cml
 baa8625b3197ef39 ok test/cases/compile/when/generic_overload_none_apply.cml
 82adf3c95e780c01 ok test/cases/compile/when/generic_overload_overlap.cml
+18f4dffffef51bed ok test/cases/compile/when/inner_tuple_plain.cml
 97e5e6a2493970aa ok test/cases/compile/when/nested_open_type.cml
 b8e70a8299409f84 ok test/cases/compile/when/non_bool.cml
 22a36232220ef8a4 ok test/cases/compile/when/not_applicable.cml

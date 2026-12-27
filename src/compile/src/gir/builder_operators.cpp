@@ -1153,6 +1153,38 @@ node_handle_t Builder::overloadValueFor(
     return nullptr;
 }
 
+void Builder::recordMadeCallOperator(const GCT::node_ptr_t &call, const oper_group_ptr_t &ops) {
+    if (call == nullptr || ops == nullptr) {
+        return;
+    }
+    const auto &rules = ops->resolvers();
+    if (rules.size() != 1) {
+        // The compiler makes these calls of the built-in groups it knows: a tag check, an
+        // interval's `to_range`, the failure of `fail`, a write's index. Each names one rule,
+        // and that rule is the selection. A group that grew a second rule is a different
+        // mechanism, not an answer this site can state.
+        return;
+    }
+    const GCT::Tree::NodeId id = tree_->idOf(call);
+    if (id == GCT::Tree::kInvalidNodeId) {
+        return;
+    }
+    GCT::TypedTree::TypedNode &record = tree_->typed().entry(id);
+    if (record.resolution != nullptr) {
+        return;
+    }
+    auto resolution            = std::make_shared<GCT::TypedTree::ResolutionRecord>();
+    resolution->status         = GCT::TypedTree::ResolutionRecord::Status::Selected;
+    resolution->candidateCount = 1;
+    record.resolution          = std::move(resolution);
+    record.selected.kind       = GCT::TypedTree::SelectedDecl::Kind::Rule;
+    GCT::TypedTree::ResolvedOperator &selected = record.selected.resolvedOperator;
+    selected.group                             = ops.get();
+    selected.ruleIndex                         = 0;
+    selected.uri                               = rules.front().first;
+    selected.oper                              = ops->operAt(0);
+}
+
 std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
     const oper_group_ptr_t &ops, const type_vec_t &explicitTypes, Type *expectedResult,
     const type_vec_t &withTypes, const type_vec_t &normTypes, static_args_t normStatics,
