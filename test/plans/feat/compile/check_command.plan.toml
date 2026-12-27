@@ -4,8 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "cli", "check"]
 desc = "`camel check`: the exit code says whether an error was found, `-s` stops after the syntax tree, `-i` after the tokens"
 
-# A file that does not parse is named in its diagnostics by the module it declares, as it is in semantic ones.
-
 [defaults]
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

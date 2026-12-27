@@ -3,19 +3,6 @@ order = 327
 tier = "fast"
 tags = ["feat", "compile", "lambda", "function_types", "inference"]
 
-# A lambda's parameter types come from the function type of the position it stands in (design
-# principles 5.9, item 2). The positions are those of the reference: an argument to
-# a parameter of function type (normal and `with`), a binding declared with a function type (and
-# an assignment back into it), and the result of a function whose result type is a function type.
-# A parameter the expected type does not determine is an error at that parameter, naming it.
-#
-# Two things this plan pins down beyond the positions: a lambda that writes its types still picks
-# the overload it picked before (the overload_typed case prints the same on 950b690f5, the base of
-# this branch), and a lambda that writes none, given to a name with two overloads, is an error
-# rather than a pick. The generic higher-order case (`map`, `fold`) is settled: the ordinary
-# arguments are typed first, so the operator's type variable is known when the with-arguments are
-# lowered, and a lambda or a literal there takes the parameter's type (design principles 5.9).
-
 [[tests]]
 name = "lambda_inference.positions"
 desc = "The three positions and the assignment: an argument, a `with` argument, a declared binding, an assignment to it, and a returned result; a lambda that writes no return type takes it from the expected type (1 as an f64 prints 1.0)."
@@ -160,7 +147,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_list_from_the_position"
-desc = "A lambda takes the `with` list it does not write from the position it stands in (design principles 5.9), as it takes the parameter types: `apply` expects `<w: float> (x: float) => float`, and `(...xs) => 7.0` there is a function of a `with` argument. Two `with` parameters keep the position's order. Before, the first line was an invariant violation -- the completion read the expected type's ordinary slots at the lambda's own numbering, past the end of `normTypeAt`."
+desc = "A lambda takes the `with` list it does not write from the position it stands in, as it takes parameter types: `apply` expects `<w: float> (x: float) => float` and `(...xs) => 7.0` there is a function of a `with` argument; two `with` parameters keep the position's order."
 kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_list_from_the_position.cml"
 args = ["${case}", "std::nvm"]
@@ -171,7 +158,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_pack_on_a_lambda"
-desc = "A lambda writes a pack among its `with` parameters and forwards it (the rule, the pack rule of design principles 5.6), and the completion binds that pack to the `with` list of the position the lambda stands in -- the same rule an ordinary rest parameter follows from the expected type. `through(scaled)` answers `<...ws> (x) => g<...ws>(x)`: the position's `w` = 2.0 and `x` = 3.0 give 6.0, the same number as the lambda that reads the position's name (`apply((x) => x * w)`), so the pack carries the value and not only the syntax. Before, `<...ws>` was `Unexpected '...'; expected a name` -- the `with` half of the 10:00 ruling while the ordinary pack already parsed. The third line is the empty pack: `vjp` of a function with no `with` parameters stands at a position whose list is empty, `ws` is ``, and `split(jvp(f))<...ws>(x)` spreads nothing -- value 9.0, slope 6.0."
+desc = "A lambda writes a pack among its `with` parameters and forwards it; the completion binds the pack to the position's `with` list: `through(scaled)` answers `<...ws> (x) => g<...ws>(x)` and gives 6.0 like the lambda reading `w`; `vjp` of a function with no `with` parameters has an empty pack (9.0, slope 6.0)."
 kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_pack_on_a_lambda.cml"
 args = ["${case}", "std::nvm"]
@@ -182,7 +169,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_list_from_a_pack_in_the_position"
-desc = "The `with` list of the position can come from a pack: a declared type writes that prefix as `...WithOf<F>` (the shape `stdlib/types.cml#Gradient` and the `has_aux` result the library owes have), and the instantiation turns it into the members `F` has -- one parameter named after nothing the source wrote, `<__pack_0_0: float>`. A lambda written `<w, ...rest>` there takes the first `with` parameter by name and the pack stands for the ones left over, the same rule an ordinary rest parameter follows; the ordinary parameters it writes are filled from the same position. Three lines: `two<2.0, 3.0>()` is the reading that the pack absorbed `k` (a lambda of one `with` parameter would not match that call), and `three<2.0>(3.0, 4.0)` is 2.0 * 3.0 * 4.0 = 24.0, so the ordinary members came from the position too. Before, the first line was refused with 'the expected type ... ends before the rest parameter', because the arity comparison counted the `with` parameters a second time."
+desc = "A position's `with` list can come from a pack (`...WithOf<F>`), instantiated to concrete parameters; a lambda `<w, ...rest>` there names the first and the pack absorbs the rest, and the ordinary parameters come from the same position: `two<2.0, 3.0>()` and `three<2.0>(3.0, 4.0)` = 24.0."
 kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_list_from_a_pack_in_the_position.cml"
 args = ["${case}", "std::nvm"]
@@ -193,7 +180,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_list_from_a_pack_and_a_parameter_it_lacks"
-desc = "The other side of the same shape: a position whose `with` list came from a pack still says how many parameters it takes, so a lambda that writes one more than that is refused at the parameter it does not reach, with the expected type quoted. The message names the parameter and the position -- this place cannot say what the parameter is, which is a fact about the program -- rather than crashing or being accepted."
+desc = "The other side: a position whose `with` list came from a pack still says how many parameters it takes, so a lambda writing one more is refused at the parameter it does not reach, with the expected type quoted."
 kind = "negative"
 case = "../../../cases/compile/lambda_inference/with_list_from_a_pack_and_a_parameter_it_lacks.cml"
 args = ["${case}"]

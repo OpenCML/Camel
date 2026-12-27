@@ -4,12 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "closures", "functions"]
 desc = "A function is a value in every position a value can stand in, alike on the four back ends."
 
-# The matrix: argument, return value, let, array / tuple / struct element, branch arm, match
-# arm, capture, with argument, var; each with a module-level function, a nested function that
-# captures a local, and a lambda. Generic function values and their positions are covered by
-# compile.generic_function_values; a generic name with no type to fix it (`println(id)`) stays
-# an error (GenericFunctionAsValue, plan compile.generics).
-
 [[tests]]
 name = "value_positions"
 desc = "Every position of the matrix prints the same line on std::nvm, std::fvm, std::jit and std::prl."

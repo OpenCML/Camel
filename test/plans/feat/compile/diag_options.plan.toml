@@ -304,8 +304,6 @@ tier = "slow"
 desc = "-Werror=<name> leaves other warnings warnings."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
-# The name this test turns into an error is one that still exists and that this case does not
-# produce: the warning the case does produce stays a warning.
 args = ["-Werror=UnusedFallibleValue", "${case}"]
 expect_exit = 0
 expect_stderr_contains = ["[Warn]:", "name=SemanticDiag::UnusedAssignedValue"]
@@ -388,8 +386,6 @@ assert(!/^7$/m.test(input.stdout), 'the program did not run: ' + input.stdout)
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-# Slow layer: over the 2 s the fast layer allows -- 2.33 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]

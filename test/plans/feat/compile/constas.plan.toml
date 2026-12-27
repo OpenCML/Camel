@@ -903,8 +903,6 @@ expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# A function or lambda written inside a body reads the compile-time names around it by where it is written: the enclosing `constas` value and the `n` of an enclosing `static for` round are names of its body, and only a declaration it writes itself of that name stands over them.
-
 [[tests]]
 name = "constas_inner_lambda_value"
 desc = "A lambda written in a `constas` function's body reads the enclosing value: `x + n` is 1 + 3, not an unresolved name."

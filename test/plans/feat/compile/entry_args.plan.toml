@@ -76,17 +76,6 @@ kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "std::rgir", "std::nop"]
 expect_exit = 0
-# The needles name the semantic strings and nothing a file path can spell. They used to be the bare
-# words "Error" and "arity", and a bare word is a substring of a path: the rgir dump prints
-# `srcfile=".../camel-work/<worktree>/..."`, so every worktree whose name contains "arity" turned
-# this entry red with `output contains 'arity'` while the dump was correct. That run -- a worktree
-# named `arityrefuse` reading one red more than the same tree under another name, with its host and
-# date -- is recorded in
-# the reading kept in this repository's history, section 3.
-# A rendering, a count check and the one registry wording that spells the word are what this entry
-# actually forbids: `error[RuntimeDiag::` and `[Error]` are the two diagnostic renderings,
-# `arity mismatch` is the run's norm-arity text, and `runtime arity` is
-# `SemanticDiag::RestFunctionNeedsExpansion`'s wording.
 expect_output_not_contains = ["[Error]", "error[RuntimeDiag::", "runtime arity", "arity mismatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -221,11 +210,6 @@ expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot con
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
 timeout_ms = 8000
-
-# One number grammar for the command line and the source: an entry argument is one whole
-# number token of the language, read by the same parser a literal is. The integer tokens are
-# decimal, `0x` hexadecimal, `0b` binary and `0o` octal; an integer token in a
-# float parameter is converted to that width, as a source literal in a float position is.
 
 [[tests]]
 name = "entry_args.integer_hex"
@@ -733,7 +717,7 @@ timeout_ms = 8000
 [[tests]]
 name = "entry_args.struct_directory_and_result"
 tier = "slow"
-desc = "A struct parameter is a directory with one .npy file per leaf (fc.w.npy, fc.b.npy); -o / --output writes the tuple main returns as a directory (0.npy, 1.npy) and a scalar result as a text file (EntryResultNotWritten when main returns nothing); without -o the tuple is printed on standard output as println prints it, while an int result is written there too -- a declared return type is the ask to write the value (design principles 9.8) -- and the returned value gives no exit code (the program ends with 0)."
+desc = "A struct parameter is a directory with one .npy per leaf (fc.w.npy, fc.b.npy); `-o/--output` writes the returned tuple as a directory (0.npy, 1.npy) and a scalar as a text file (`EntryResultNotWritten` when main returns nothing); without `-o` the tuple prints as println prints it and an int result is written too, giving no exit code."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/entry_args/result.mjs"
@@ -1139,7 +1123,6 @@ expect_output_contains = ["RuntimeDiag::TranslationRefused", ".cml:5:1:", "the p
 expect_output_not_contains = ["internal error", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-
 
 [[tests]]
 name = "entry_args.tensor_npy_values"

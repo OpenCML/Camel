@@ -3,8 +3,6 @@ order = 306
 tier = "fast"
 tags = ["feat", "compile"]
 
-# A member read names its position or key at compile time: only a `constas` value, not a run-time value, can supply it.
-
 [defaults]
 kind = "negative"
 args = ["${case}"]

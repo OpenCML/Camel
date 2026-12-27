@@ -413,7 +413,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "dependent_names"
-desc = "A generic body whose names only the instantiation can resolve loads and runs: an operator on a type parameter, a field of a struct-typed parameter, a generic function calling one declared after it, a `with` parameter, an imported predicate in a generic `when`, a parameter destructured as a tuple, a loop's state name and its element, a generic function inside a generic function, and a name a later top-level `let` gives."
+desc = "A generic body whose names only the instantiation can resolve loads and runs: an operator on a type parameter, a struct-typed parameter's field, a generic function calling one declared after it, a `with` parameter, an imported predicate in a generic `when`, a destructured tuple parameter, a loop's state name, a generic function inside a generic function, and a name a later top-level `let` gives."
 kind = "behavior"
 case = "../../../cases/compile/generics/dependent_names.cml"
 args = ["${case}"]
@@ -435,8 +435,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 8000
-# Slow layer: over the 2 s the fast layer allows -- 2.02 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -471,7 +469,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-
 [[tests]]
 name = "pipeline"
 tier = "slow"
@@ -504,7 +501,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 12000
-
 
 [[tests]]
 name = "pipeline.opt_nvm"
@@ -749,7 +745,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "growing_recursion"
-desc = "A generic function that calls itself with a type built out of the type it was given (`T`, then `T[]`, then `T[][]`) asks for one instance per level: the type argument of every instance contains the one before it, so the family of instances never reaches a fixed point. The call is refused where the growth first appears -- the recursive call at the first level that grows -- with its own diagnostic, not by the count of instances being built (design principles 5.5)."
+desc = "A generic function calling itself with a type built out of the one it was given (`T`, `T[]`, `T[][]`) asks for one instance per level: the call is refused where the growth first appears, at the recursive call at the first level that grows, with its own diagnostic rather than the count bound."
 kind = "negative"
 case = "../../../cases/compile/generics/err_deep.cml"
 args = ["${case}"]
@@ -763,7 +759,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "growing_type_argument_dimension"
-desc = "The same growth with a type variable and a dimension name in the parameter (`T[n]`) and the array wrapped in one more array at every level: the instance being built holds `float` and the call the refusal lands on asks for `float[n]`, a type built out of it. The refusal is at the recursive call and, unlike the count bound, it needs no depth to be reached -- the growth is refused as soon as it appears."
+desc = "The same growth with a type variable and a dimension name (`T[n]`) and the array wrapped one more array per level: the instance being built holds `float` and the refusal lands on the call asking for `float[n]`, as soon as the growth appears."
 kind = "negative"
 case = "../../../cases/compile/generics/err_nest_element_type.cml"
 args = ["${case}"]
@@ -777,7 +773,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "instantiation_count_bound"
-desc = "The bound of design principles 5.5 stays as the fallback for the recursion the growth check does not describe: every arm hands `churn` a value of a different scalar type, so there are many instance keys and no type argument is built out of the one an open instance holds (nothing here is refused as `GenericTypeArgumentGrows`), and what stops the program is how many instances of one function may be built inside one another. A scalar type is a leaf, so no arm's type argument contains another's, and the refusal lands on the arm whose key is the ninth one requested."
+desc = "The bound as the fallback for recursion the growth check does not describe: every arm hands `churn` a different scalar type, so there are many instance keys and no growth refusal, and the program stops at the bound -- the refusal lands on the arm whose key is the ninth requested."
 kind = "negative"
 case = "../../../cases/compile/generics/err_deep_types.cml"
 args = ["${case}"]
@@ -868,13 +864,6 @@ expect_diagnostic_column = 1
 expect_output_contains = ["'id'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
-# A generic export is the template the declaring module exports by name; the module that calls
-# one builds the instance its call selects (design principles 10.2), and a host call builds the
-# instance its argument types fix and keeps it under the instance key of the compile-time
-# instance for those types (design principles 13.3; modules/units 7). A call no candidate takes
-# is refused with the compile-time diagnostic, reported at the declaration for a host call
-# (test/cases/bindings/python_generic.py compares the two).
 
 [[tests]]
 name = "generic_exported"
@@ -1088,7 +1077,6 @@ expect_diagnostic_column = 11
 expect_output_contains = ["this type takes no arguments"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
 
 [[tests]]
 name = "generics.type_variable_unused"

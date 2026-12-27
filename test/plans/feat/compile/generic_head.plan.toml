@@ -4,10 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "generics", "types"]
 desc = "A generic declaration declares its type parameters at its head (`func first::<T>(xs: T[]): T`, design principles 5.5); a plain name in a signature that no head declares is an unknown type, and the head names win over a type of the same name."
 
-# The declaration and a call write the type parameters the same way: `::<...>`. Without it a
-# declaration is not generic. Named dimensions still bind automatically in a shape (5.4); type
-# variables do not.
-
 [[tests]]
 name = "head_parameters"
 desc = "Head parameters used in an ordinary parameter, in a `with` parameter, in a function type written inside either, and in the result type; a second occurrence refers to the same variable."

@@ -1,7 +1,4 @@
-# Copyright (c) the OpenCML Organization
-# SPDX-License-Identifier: MIT
 
-# `tensor:multiply` broadcasts, so `mul_tensor_t`'s second operand is a list of extents: `w`'s cotangent is `ct * h` reduced to `w`'s shape, and the law passes the extents the forward half computed into `sum_to`.
 [[tests]]
 name = "broadcast_product_gradient.engine_and_library_agree"
 desc = "`sum(w * h)` with `w: float[2, 2, 3]` and `h: float[3]` is a broadcast product: `dL/dw` is `h` spread over the leading axes, twelve numbers `[1, 2, 3]` three times over, and `value` is 24. The engine's pullback and the library's `mul_tensor_t` rule pin the same numbers, with `numel` first and the first row and last element beside it."

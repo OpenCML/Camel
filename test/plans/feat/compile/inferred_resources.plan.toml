@@ -2,28 +2,16 @@ id = "compile.inferred_resources"
 order = 1012
 tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "inference"]
-desc = "Resource inference reads the bodies alone, bottom up: a function's set is what its own body was measured to reach, so the place a value is used does not decide it -- a place that asks for one type and is given two function values that write different resources is a type error there, whose repair is a resource clause on the callee; and deleting a declaration nothing reaches changes no other function's set, byte for byte."
-
-# What this plan holds:
-#
-#   推断只看函数体，自下而上。按调用图的强连通分量，从被调者到调用者逐个求最小不动点；使用处的
-#   类型约束（例如把函数放进对函数类型不变的位置）不反过来决定被调函数的资源。约束不满足就是
-#   类型错误，诊断提示给被调函数写资源子句。这样推断总有唯一结果，删掉一个不可达的声明也不会改变
-#   别的函数的资源。
-#
-# The two readings below are built on one tree: the same program with one unreachable declaration and
-# without it.
+desc = "Resource inference reads bodies alone, bottom up: a function's set is what its own body was measured to reach; a place that asks for one type and gets two function values writing different resources is a type error there (repaired by a clause on the callee), and deleting an unreached declaration changes no other function's set, byte for byte."
 
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
-# ---- One position, one type: the two values must write the same resources ----
-
 [[tests]]
 name = "inference.invariant_position_is_a_type_error"
-desc = "`same::<T>` is given the branch `if b then f else g` and `wide` for one `T`: f and g write nothing and wide prints, and none of the three wrote a clause, so the two sets are what the two bodies were measured to reach. The place they meet does not take one for the other's -- it is a type error at the declaration that writes no clause, and the repair it names is a resource clause there. `same` is written before all three, so the answer does not depend on the order the bodies were built in."
+desc = "`same::<T>` given `if b then f else g` and `wide` for one `T`: f and g write nothing, wide prints, none wrote a clause, so the place where the two measured sets meet is a type error at the declaration writing no clause, repaired by a resource clause; `same` is written before all three."
 kind = "behavior"
 case = "../../../cases/effects/err_inferred_invariant_position.cml"
 args = ["${case}"]
@@ -31,11 +19,9 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ResourceInferenceConflict"
 expect_output_contains = ["The values 'f' and 'wide' meet where one type is asked for, and the resources they write differ: '(x: int) => int pure' against '(x: int) => int uses var console'.", "Write a resource clause on the callee that writes none"]
 
-# ---- Deleting a declaration nothing reaches ----
-
 [[tests]]
 name = "inference.unreachable_declaration.with"
-desc = "`bump` writes the module's resource `counter` and nothing calls it; `apply` names the same resource in its clause. Every reading but `bump`'s own is the one the next test asserts, byte for byte. `apply` answers a whole number, so its result is `fresh`: the caller gets the value, and nothing it does can reach anything through it -- a whole number has no place to keep, so reading one out is a copy by definition. A reading where the caller can observe the shared state change after `apply` returned would refute it. The shared state used to be a top-level `var`, whose cell `apply` read (the reading named the capture port `capture 0`); a module's top level holds no `var` (design principles 205), so `counter` is a declared resource both clauses reach and `apply` reads a module `let`."
+desc = "`bump` writes the module resource `counter` and nothing calls it; `apply` names the same resource in its clause and its whole-number result is `fresh` (a copy, nothing reachable through it); the reading where the caller sees shared state change after `apply` returns would refute it."
 kind = "behavior"
 case = "../../../cases/effects/unreachable_pair/with/reading.cml"
 args = ["${case}", "test::resources"]
@@ -55,7 +41,7 @@ verify_script = """
 
 [[tests]]
 name = "inference.unreachable_declaration.without"
-desc = "The same program with `bump` deleted: `__root__`, `apply` and `main` read exactly as they do with it, so a declaration nothing reaches is not part of another function's set. `apply`'s `result fresh` is the reading of the test above, and for the same reason: a whole number it answers is a copy, so the caller cannot reach anything through it. A reading where the two programs' `apply` lines differ would refute the claim this pair makes."
+desc = "The same program with `bump` deleted: `__root__`, `apply` and `main` read exactly as with it, so a declaration nothing reaches is not part of another function's set; `apply`'s `result fresh` holds for the same reason."
 kind = "behavior"
 case = "../../../cases/effects/unreachable_pair/without/reading.cml"
 args = ["${case}", "test::resources"]
@@ -73,18 +59,6 @@ verify_script = """
 }
 """
 
-# ---- The words a resource's declaration writes travel with the clause inference builds ----
-#
-# A clause names a resource; the record of what the resource's declaration wrote (`unordered`,
-# `idempotent`, `overwriting`, ...) belongs to the inferred clause for a caller's order reading to
-# see the resource's words (design principles 3.3). `same::<T>` asks one `T` of two values, so two
-# function types that differ in their resource clause alone are reported
-# (`ResourceInferenceConflict`): a written clause carries the declaration's words, hence the equality
-# holds only when the inferred clause carries them too. `observed` is the exception the semantics
-# writes: its write enters no function's resource set, so the inferred clause is `pure` and a body
-# that only calls `debug::print` agrees with a written `pure` clause
-# (`inferred_observed_is_pure.cml`).
-
 [[tests]]
 name = "inference.clause_carries_modifiers"
 desc = "A function whose body only calls a declaration writing `r` infers a clause naming `r`, and one more call layer keeps it. The functions here write no clause; each is compared by `same::<T>` with the declaration that wrote the clause, whose type carries the declaration's words (`unordered`, `idempotent`, `overwriting`): the two agree only when the inferred clause carries them as well."
@@ -96,7 +70,7 @@ expect_stdout_exact = "2\n2\n3\n3\n4\n4\n"
 
 [[tests]]
 name = "inference.observed_not_inferred"
-desc = "A body that only calls `debug::print`, which writes the `observed` channel, infers the `pure` clause, and a caller one layer above inherits it: the observed write enters no function's resource set and does not affect `pure` (design principles 3.3). `same::<T>` of each inferred value with a function whose clause says `pure` agrees, and a `pure` position accepts both; a reading where the observed write entered the inferred clause would be reported as a type that differs in its resources."
+desc = "A body that only calls `debug::print` (the `observed` channel) infers `pure`, and a caller one layer above inherits it; `same::<T>` of each inferred value with a `pure` function agrees and a `pure` position accepts both."
 kind = "behavior"
 case = "../../../cases/effects/inferred_observed_is_pure.cml"
 args = ["${case}"]

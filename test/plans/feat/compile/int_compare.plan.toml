@@ -35,7 +35,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 
-
 [[tests]]
 name = "i32_compares_by_number.jit"
 tier = "slow"
