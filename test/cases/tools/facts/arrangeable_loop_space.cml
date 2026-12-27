@@ -1,0 +1,57 @@
+/**
+ * The two terms a loop adds itself to `core.arrangeable` -- the fault and the end -- are the
+ * effect summary's reading of the loop's form and its iteration space (`loopFormEffect`): a
+ * `while` has no bound to read and may not end; a `for` over a stream may fault (pulling its
+ * element runs the producer's body here) and may not end; a `for` over a tuple of streams only is
+ * the same; a `for` over several sequences with a counted component among them may fault and ends
+ * with the shortest; an array or an interval ends with its space. Before this reading the loop's
+ * termination term was its form's alone -- every `for` was taken to end with a finite sequence --
+ * so these stream loops were answered freely arrangeable as long as their regions were, and the
+ * fault pulling an element may raise was not the loop's own.
+ *
+ * One loop per graph, so the census line names it: `counted` (an array) and `interval` are free;
+ * `counter` (a `while`, no stream) fails the end term only; `endless` (a `for` over the stream
+ * `counter` hands on) and `two_streams` (a tuple of two streams) fail the fault and end terms;
+ * `mixed` (a stream beside an array) fails the fault term only. `main` names every function
+ * through `effects` so each graph is reachable and never runs a stream loop.
+ */
+import { effects } from graph
+
+func counted(xs: int[]) => int[] {
+    return loop acc = 0 for x in xs do acc + x
+}
+
+func interval(n: int) => int[] {
+    return loop acc = 0 for i in 0 .. n do acc + i
+}
+
+func counter(start: int) => int.. {
+    return loop i = start while true do i + 1
+}
+
+func endless(start: int) => int.. {
+    return loop acc = 0 for x in counter(start) do acc + x
+}
+
+func two_streams(a: int[], b: int[]) => int.. {
+    return loop acc = 0 for (x, y) in (stream(a), stream(b)) do acc + x + y
+}
+
+func mixed(a: int[], b: int[]) => int.. {
+    return loop acc = 0 for (x, y) in (stream(a), b) do acc + x + y
+}
+
+func main() sync {
+    let c = effects(counted)
+    let i = effects(interval)
+    let k = effects(counter)
+    let e = effects(endless)
+    let t = effects(two_streams)
+    let m = effects(mixed)
+    println('counted', c.may_fault, c.may_not_terminate)
+    println('interval', i.may_fault, i.may_not_terminate)
+    println('counter', k.may_fault, k.may_not_terminate)
+    println('endless', e.may_fault, e.may_not_terminate)
+    println('two_streams', t.may_fault, t.may_not_terminate)
+    println('mixed', m.may_fault, m.may_not_terminate)
+}

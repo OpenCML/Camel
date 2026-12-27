@@ -18,7 +18,7 @@
  * of the stream a round at a time, and pulling it runs the producer's body there. An array or an
  * interval is finite and read by position, so the rounds end with it; a stream need not end, and
  * its producer may fault, which is what the graph answers for a loop over one
- * (effect_walk_detail.h, `loopFormEffect`; design principles 3.10).
+ * (camel/facts/loop_effect.h, `loopFormEffect`; design principles 3.10).
  */
 
 #pragma once
