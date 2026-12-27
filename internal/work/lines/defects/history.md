@@ -1028,3 +1028,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **826**（决策者）：**不走 (b)，对**。**(a) 改窄**：**目录行只记"凭什么能找到它"的键，不记签名、when 这类结构化事实**（否则同一条声明有两份说法，解析器与目录各改各的）：**原生算子的键 = 名字 + URI；标签与资源 = 名字；运算符重载 = 运算符名**（查 operator+ 就把同名的一组都解析，**不需要类型键**）。**载入只登记键；按名字或按 URI 第一次查到时才切片解析，签名与 when 从解析来**。若有哪处登记在载入时就要读签名才能工作，**点名那一处的文件与行，不先往目录里加字段**。**prelude 先开写侧同意**。
 - **668**（决策者）：**方案 2 批准**：运行期 lift 出来的函数把它的 primal 作为**真实引用**带着、闭包自己够得着。**补判据**：**vmap、split 等其余在运行期造图的算子若有同样的丢失，用同一个做法，不各写一份**。
 - **855**：**794 落点后接，同意**。
+## 2026-12-27T14:15+08:00 826 计数口径问决策者；865 名额满 → lane-prl-each 改派 844
+- lane-fmt 报：切 B 后 7 个无模板命中（std×2、graph×2、tensor×2、autodiff×1）+ 10 个带模板仍 parse 的；**p_empty 的 2 条 cache.hit（prelude、types）只能发生在"声明完成/记录校验"处；同处会让 p_opt/p_rules 的 prelude 也出 hit → p_opt 9、p_rules 7、总 19（非 17）**。**协调者默认=照实计 19、按程序列、旧 17 写明差在 prelude/types；已报决策者，另裁再改**。graph 两条 generic 运算符重载（operator edit::<F>、commit::<F,G>）按运算符名分片 parse、算进 7 个（同意）。
+- lane-fmt 提交：986da9bc396「module cache: record a unit that was declared and never built」写侧放行 prelude（p_empty 冷跑出 prelude-2ebbe45f.cmc、types-28854a45.cmc；p_opt 9 容器）；读侧切 B 第一步（declaredBeforeParse、只收空目录无 import 无实例无图无体图记录、cacheEntryCompiling_）；run22 33/32/1（红=containersOf 断言，改"该单位自己的容器不存在"、规则 29 第 (6) 项）；run23 量 986da9bc396 中。
+- 865（闭包规则组）派 lane-prl-each 被 oversight_bind 拒：**defects 线 2 个名额已满** → 865 排队；改派 **844（prl，WorkPoolStats printStats 接 stats）**，已绑 lane=`lane/C-1216-844-work-pool-stats`、树 prl-each。
