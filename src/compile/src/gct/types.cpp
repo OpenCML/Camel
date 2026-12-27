@@ -166,7 +166,10 @@ Type *variableHeldType(Type *type, bool declaredType) {
     if (type == nullptr) {
         return nullptr;
     }
-    return declaredType && type->code() == TypeCode::Array ? type : type->widened();
+    // A name written with a type holds it as written, arrays' extents included wherever they
+    // stand: a tuple or a struct member loses nothing either (`var s: (int, f32[?, 4])`). Only a
+    // name written without a type holds its value widened (gct/types.h, `variableHeldType`).
+    return declaredType ? type : type->widened();
 }
 
 void collectTypeVarsWithoutPlaceholders(Type *type, std::vector<std::string> &names) {

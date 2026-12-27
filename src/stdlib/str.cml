@@ -60,7 +60,16 @@ native func repeat_kernel(s: string) => string pure panic from 'str:repeat'
 with <sub: string>
 export func index_of(s: string) => int? {
     let n = len(sub)
-    let i = if len(s) < n || s[0..n] == sub then 0 else (loop i = 0 while i + n <= len(s) && s[i..i + n] != sub do i + 1)->last
+    // The position the search has reached is the state the loop carries: a round moves one past a
+    // position that is not the match.
+    let i = if len(s) < n || s[0..n] == sub then 0 else {
+        var at = 0
+        loop i = 0 while i + n <= len(s) && s[i..i + n] != sub do {
+            at = i + 1
+            i + 1
+        }
+        at
+    }
     return if i + n <= len(s) then i else null
 }
 
@@ -97,12 +106,19 @@ export func strip_suffix(s: string) => string? {
 // The pieces of s between the occurrences of the non-empty sep.
 func cut(s: string, sep: string) => string[] {
     let n = len(sep)
-    // The loop's value is one element per round -- the round's three states -- so the states after
-    // the last round are its last element. A string shorter than the separator makes no round at
-    // all, and the pieces are then the string itself: the answer one round's worth of collection
-    // gives, with nothing cut off.
-    let (parts, start, i) = (loop parts = [] as string[], start = 0, i = 0 for step in 0 .. len(s) + 1 if i + n <= len(s) do if s[i..i + n] == sep then (concat(parts, [s[start..i]]), i + n, i + n) else (parts, start, i + 1))->last_or<([] as string[], 0, 0)>
-    return concat(parts, [s[start..]])
+    // The round's states are the pieces so far, the start of the piece being read and the position
+    // read; the pieces and the start after the last round are read as the variables the body
+    // writes. A string shorter than the separator makes no round at all, and the pieces are then
+    // the string itself: the answer one round's worth of collection gives, with nothing cut off.
+    var partsOut: string[] = []
+    var startOut = 0
+    loop parts = [] as string[], start = 0, i = 0 for step in 0 .. len(s) + 1 if i + n <= len(s) do {
+        let next = if s[i..i + n] == sep then (concat(parts, [s[start..i]]), i + n, i + n) else (parts, start, i + 1)
+        partsOut = next.0
+        startOut = next.1
+        next
+    }
+    return concat(partsOut, [s[startOut..]])
 }
 
 /// The pieces of s between occurrences of sep. An empty s gives one empty piece; a separator at
@@ -153,14 +169,30 @@ func is_space(c: string) => bool {
 /// feed) at its start.
 /// @example trim_start('  hi  ')    // 'hi  '
 export func trim_start(s: string) => string {
-    let i = if len(s) == 0 || !is_space(s[0]) then 0 else (loop i = 0 while i < len(s) && is_space(s[i]) do i + 1)->last
+    // The first position whose character is not a space is the state the loop carries.
+    let i = if len(s) == 0 || !is_space(s[0]) then 0 else {
+        var at = 0
+        loop i = 0 while i < len(s) && is_space(s[i]) do {
+            at = i + 1
+            i + 1
+        }
+        at
+    }
     return s[i..]
 }
 
 /// s without the ASCII white space at its end.
 /// @example trim_end('  hi  ')    // '  hi'
 export func trim_end(s: string) => string {
-    let j = if len(s) == 0 || !is_space(s[len(s) - 1]) then len(s) else (loop j = len(s) while j > 0 && is_space(s[j - 1]) do j - 1)->last
+    // The position after the last character that is not a space is the state the loop carries.
+    let j = if len(s) == 0 || !is_space(s[len(s) - 1]) then len(s) else {
+        var at = len(s)
+        loop j = len(s) while j > 0 && is_space(s[j - 1]) do {
+            at = j - 1
+            j - 1
+        }
+        at
+    }
     return s[..j]
 }
 
