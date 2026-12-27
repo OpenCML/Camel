@@ -2122,7 +2122,7 @@ f5169c427b37d6a8 ok test/cases/compile/ref/err_named_ref_ampersand.cml
 dc14beaffad83436 ok test/cases/compile/ref/err_ref_update_holds_ref_closure.cml
 3b8187c22b7b2145 ok test/cases/compile/ref/ref_anonymous_structural.cml
 ee531659a5d8c2c1 ok test/cases/compile/ref/ref_array_element.cml
-eb33a2c2a0670af5 ok test/cases/compile/ref/ref_boxes_are_counted.cml
+c25548df35f7f891 ok test/cases/compile/ref/ref_boxes_are_counted.cml
 f1ca4973ae751e72 ok test/cases/compile/ref/ref_boxes_loop_ten.cml
 181379c7ac07133b ok test/cases/compile/ref/ref_boxes_loop_thousand.cml
 b280079be8540a3a ok test/cases/compile/ref/ref_boxes_made_per_call_ten.cml
