@@ -5101,15 +5101,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);
         leaveScope();
-        // The instance's graph is built: the private records the checker wrote for its copy are
-        // let go here, not kept until the program ends.
-        if (!checkRoot && program_ != nullptr && program_->generics_ != nullptr) {
-            if (camel::compile::typecheck::InstanceRecord *built =
-                    program_->generics_->table.find(bodyKey);
-                built != nullptr) {
-                camel::compile::typecheck::releaseRecords(*built);
-            }
-        }
+        // The instance's graph is built; its private records stay with the record: the same
+        // instance is built again for another request of the same key (a library build after the
+        // program's own), and that build reads the checker's records of the copy the way this one
+        // did. The table lets them go when the program does.
     } catch (const BuildAbortException &) {
         markFailed();
         // A body that does not compile for the types it was tried with is not a function this
