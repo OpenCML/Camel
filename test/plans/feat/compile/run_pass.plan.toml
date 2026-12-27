@@ -9,7 +9,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "run_is_a_pass"
-desc = "Three pipelines over one program print the same bytes -- nothing written (the fallback scheduling pass), `std::run` written out, and `std::macro std::opt std::run`, whose passes hand `std::run` a partially evaluated residual graph; `.opencmlrc`'s `passes.run` naming the interpreter gives the same bytes as writing `std::run`; `passes.run` naming `std::opt` is refused before the program runs, with an empty standard output and the diagnostic naming both the setting and the pass; the file is found from the entry file's directory upward, and the directory the command was typed in is not read; and `passes.default` is the pipeline a command line that writes no pass runs. A run configuration that is wrong is refused before anything runs, naming the file and where the trouble is: a key the file does not read, a file that is not valid JSON, a file too large to be a configuration (with both sizes), and `passes.default` written as one string instead of a list."
+desc = "The fallback pass, `std::run`, and a pipeline ending in `std::run` print the same bytes; `passes.run` naming the interpreter agrees, naming `std::opt` is refused before running. `passes.default` is the pipeline a command line with no pass runs, found from the entry file's directory upward; an unknown key, invalid JSON, an oversized file or a scalar `passes.default` is refused before anything runs."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/compile/run_pass/run_is_a_pass.py"

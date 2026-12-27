@@ -2,11 +2,11 @@ id = "compile.static_field_tags"
 order = 342
 tier = "fast"
 tags = ["feat", "compile", "generics", "static"]
-desc = "The `tags` struct of a round restores each argument by the type its parameter declares: `#flag(true)` under `flag(w: bool) on field` has type `bool` (the case `{ flag: { w: bool } }` selects and the value it carries is `true`), `#width(8)` under `width(w: int)` reads as 8 both as a value and as the key of an array, a field with no tags and a tag with no arguments are both the empty record, and every reading is identical under `std::fvm` and `std::nvm`. / The same readings under the other scheduler: `std::nvm` gives the same numbers as `std::fvm`, so the restoration is the compiler's and not one backend's."
+desc = "The `tags` struct restores each argument by the type its parameter declares: `#flag(true)` under `flag(w: bool) on field` is `bool` (the case `{ flag: { w: bool } }` selects it), `#width(8)` under `width(w: int)` reads as 8 as a value and as an array key, an untagged field and a tag with no arguments are both the empty record, and every reading agrees under `std::fvm` and `std::nvm`."
 
 [[tests]]
 name = "static_field_tags_restore"
-desc = "The `tags` struct of a round restores each argument by the type its parameter declares: `#flag(true)` under `flag(w: bool) on field` has type `bool` (the case `{ flag: { w: bool } }` selects and the value it carries is `true`), `#width(8)` under `width(w: int)` reads as 8 both as a value and as the key of an array, a field with no tags and a tag with no arguments are both the empty record, and every reading is identical under `std::fvm` and `std::nvm`. / The same readings under the other scheduler: `std::nvm` gives the same numbers as `std::fvm`, so the restoration is the compiler's and not one backend's."
+desc = "The `tags` struct restores each argument by the type its parameter declares: `#flag(true)` under `flag(w: bool) on field` is `bool` (the case `{ flag: { w: bool } }` selects it), `#width(8)` under `width(w: int)` reads as 8 as a value and as an array key, an untagged field and a tag with no arguments are both the empty record, and every reading agrees under `std::fvm` and `std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/tags_restore_readings.cml"
 args = ["${case}", "${backend}"]

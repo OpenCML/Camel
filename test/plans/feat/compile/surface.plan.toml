@@ -4,9 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "semantic", "negative", "surface"]
 desc = "Located diagnostics for ways of writing a program that ended in an internal error, in a diagnostic without a position, or in one that named types the program does not show"
 
-# No program here may print the text of a C++ exception or an internal error, and no diagnostic
-# may be missing its position.
-
 [defaults]
 expect_output_not_contains = ["bad any_cast", "live DREF", "internal error", "Internal", "Segmentation fault", "dumped core", ":?:?"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -67,7 +64,7 @@ expect_output_contains = ["2 functions of that name [(x: int) => int pure; (x: f
 
 [[tests]]
 name = "surface.dropped_function_name"
-desc = "`let step = len` as the last statement of a function declared `: void`, and in an arm of a branch such a body drops: `len` has four signatures, so `let` binds the name rather than one function value, and a body declared `void` drops whatever it ends with -- the name is not used as a value, so nothing is asked of it. It used to be an internal error ('still contains a live DREF node'): a name is no node of the graph, and the dropped value is a constant. Every function here is one the program never calls, and the one binding a call goes through is still the name it was."
+desc = "`let step = len` as the last statement of a function declared `: void`, and in an arm of a branch such a body drops: `len` has four signatures, so `let` binds the name rather than one function value, and a body declared `void` drops whatever it ends with -- the name is not used as a value, so nothing is asked of it."
 kind = "behavior"
 case = "../../../cases/compile/surface/dropped_function_name.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -89,7 +86,7 @@ expect_output_contains = ["'step' is used as a value here, but it names an opera
 
 [[tests]]
 name = "surface.dropped_value_statement"
-desc = "The rows of the rule that compile, in one file: `func g: void { 1 + 2 }`, `func g: void { len }`, `{ len };` and `{ let s = len };` in a `sync` block, the same statement in a block that is not one, and the same name at the tail of a block that is a `void` body's own tail. A position that discards a value does not use a name, so none of them reports anything and the program runs; the name a dropped statement binds is still the name it was (the call through it prints 3). Before this the two `{ len }` shapes answered FunctionNameAsValue at the name, which was a report about a legal program."
+desc = "The rows of the rule that compile: `func g: void { 1 + 2 }`, `func g: void { len }`, `{ len };` and `{ let s = len };` in a `sync` block, the same in a non-sync block, and a `void` body's tail name. A position that discards a value does not use a name, so none reports anything and the program runs; a dropped statement's name is still the name it was (a call through it prints 3)."
 kind = "behavior"
 case = "../../../cases/compile/surface/dropped_value_statement.cml"
 args = ["--diag-format", "short", "${case}"]
