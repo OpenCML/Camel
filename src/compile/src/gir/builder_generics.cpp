@@ -2039,6 +2039,60 @@ node_handle_t Builder::genericValueFor(
         setNodeType(node, valueType != nullptr ? valueType : genericType);
         return node;
     };
+    // The declaration this position means and the types its variables take are the checker's
+    // answer for the use: its Value record (`typecheck/type_checker.cpp#recordResolution`) names
+    // the template and carries the instance bindings. A selected declaration is instantiated
+    // from those bindings, and the candidates are not fitted against the expected type a second
+    // time (design principles 4.4; 5.5).
+    const GCT::TypedTree::TypedNode *const typed = typedRecordOf(origin);
+    const GCT::TypedTree::ResolutionRecord *const record =
+        typed != nullptr ? typed->resolution.get() : nullptr;
+    const auto valueFromRecord = [&]() -> node_handle_t {
+        if (record == nullptr ||
+            record->status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
+            typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template ||
+            record->instanceKey.empty()) {
+            // No instance of the selected declaration was completed for this use: the record
+            // carries no bindings to instantiate from, and the declarations are read as before.
+            return node_handle_t{};
+        }
+        generic_template_ptr_t chosen;
+        for (const auto &candidate : candidates) {
+            if (candidate->decl.get() != record->selectedTemplate &&
+                candidate->func != record->selectedNode &&
+                candidate->funcType != record->selectedSourceSignature) {
+                continue;
+            }
+            chosen = candidate;
+            break;
+        }
+        if (chosen == nullptr) {
+            reportInternalError(
+                origin,
+                "the record selected a declaration that is not among the generic declarations "
+                "this name carries");
+        }
+        FunctionType *expect = tt::as_ptr<FunctionType>(typedExpectedOf(origin));
+        if (expect == nullptr) {
+            expect = tt::as_ptr<FunctionType>(expected);
+        }
+        if (expect == nullptr) {
+            return node_handle_t{};
+        }
+        std::string why;
+        compile_graph_ptr_t graph =
+            instantiateSelectedGeneric(chosen, expect, origin, record->bindings, why);
+        if (graph == nullptr) {
+            rejectGenericValue(chosen, origin, why);
+        }
+        node_handle_t value = createFuncDataNode(graph, true, false);
+        if (chosen->decl != nullptr && camel::compile::isResourceGenericTemplate(*chosen->decl) &&
+            graph->funcType() != nullptr &&
+            camel::core::type::hasOpenResourceParameter(graph->funcType())) {
+            genericTemplateValueOrigins_[value] = node;
+        }
+        return value;
+    };
     if (candidates.size() > 1) {
         // The checks below are the single-template ones, made for the candidates together: the
         // position is what says which function is wanted, so nothing else can be answered.
@@ -2058,6 +2112,22 @@ node_handle_t Builder::genericValueFor(
                         "value; call it directly");
                 throw BuildAbortException();
             }
+        }
+        if (record != nullptr &&
+            record->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
+            // The position means several of the declarations: the record carries each one as the
+            // report names it, its written signature and the condition it wrote.
+            std::vector<std::string> also = record->ambiguity;
+            std::sort(also.begin(), also.end());
+            also.erase(std::unique(also.begin(), also.end()), also.end());
+            rejectGenericValue(
+                candidates.front(),
+                origin,
+                "more than one overload fits the function type here: " +
+                    strutil::join(also, "; ", [](const std::string &s) { return s; }));
+        }
+        if (node_handle_t value = valueFromRecord(); static_cast<bool>(value)) {
+            return value;
         }
         if (expected == nullptr ||
             (expected->code() != TypeCode::Function && !expectedIsFunctionValue)) {
@@ -2172,6 +2242,9 @@ node_handle_t Builder::genericValueFor(
                 "a rest function has no runtime arity, so it cannot be passed as a value; "
                 "call it directly");
         throw BuildAbortException();
+    }
+    if (node_handle_t value = valueFromRecord(); static_cast<bool>(value)) {
+        return value;
     }
     if (expectedIsFunctionValue) {
         const auto bound              = boundWithArgs_.find(node);
