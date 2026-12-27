@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 367,
-  "tip": "cb42f6459a4a943799f62a64c1ce45c63cd5b768",
+  "promotion": 369,
+  "tip": "76cf91a11d9465abc4df0324c7d29541235d5c40",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/prl/handoff.cpp (prl) and 39 more changed)",
-    "note": "1509 entries of the fast layer declare more than one back end (5057 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1509,
-    "copies": 5057,
+    "why": "all (because src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_driver.h (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/slot_rows.cpp (exec), src/compile/include/camel/compile/cache/unit_body.h (shared) and 19 more changed)",
+    "note": "1518 entries of the fast layer declare more than one back end (5084 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1518,
+    "copies": 5084,
     "names": [
       "fvm",
       "inline_fvm",
@@ -83,6 +83,7 @@
       "test/plans/feat/compile/function_values.plan.toml",
       "test/plans/feat/compile/generic_function_values.plan.toml",
       "test/plans/feat/compile/generic_head.plan.toml",
+      "test/plans/feat/compile/generic_instance_key.plan.toml",
       "test/plans/feat/compile/generic_join.plan.toml",
       "test/plans/feat/compile/generics.plan.toml",
       "test/plans/feat/compile/generics_rank_zero.plan.toml",
@@ -116,6 +117,7 @@
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
+      "test/plans/feat/compile/module_cache_rule_declarations.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
       "test/plans/feat/compile/module_imports.plan.toml",
@@ -549,29 +551,29 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 520,
-    "hash": "64502d5be14f3c3b2b8fdc555a7afa50bb08ea9d98c5950c196c73777f23c0c3"
+    "count": 522,
+    "hash": "0a55cbbc001008fb4eb33539b873668433a5a03c541abbac3c1c02c46117c2cf"
   },
   "jobs": 16,
-  "measured_at": "2026-12-27T16:22:59.863Z",
+  "measured_at": "2026-12-27T22:52:25.290Z",
   "readings": {
-    "total": 10196,
-    "pass": 10090,
-    "fail": 46,
-    "red": 46,
+    "total": 10222,
+    "pass": 10122,
+    "fail": 40,
+    "red": 40,
     "not_run": 0,
     "skip": 56,
     "known": 4,
     "host": "tangshan88",
     "known_names": [
-      "compositions compositions.grad_of_grad_quartic.fvm",
-      "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm"
+      "compositions compositions.grad_vmap_f.jit",
+      "compositions compositions.grad_vmap_f.nvm",
+      "compositions compositions.grad_vmap_f.prl"
     ]
   },
   "comparison": {
-    "against": "2026-12-27-promotion-366-reds.tsv",
+    "against": "2026-12-28-promotion-368-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -579,7 +581,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
+    "vanished_reds": 2,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -587,9 +589,19 @@
     "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-28-promotion-367-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
+        "card": "C-1216-985"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
+        "card": "C-1216-985"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-28-promotion-369-reds.tsv"
   },
   "gpu": {
     "read": false,
@@ -615,21 +627,26 @@
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 177
+    "seconds": 157
   },
-  "red_table": "internal/reports/2026-12-28-promotion-367-reds.tsv",
-  "red_table_rows": 46,
-  "durations_file": "internal/reports/2026-12-28-promotion-367-durations.tsv",
-  "durations_on": "record/promotion-367-cb42f6459a4a",
-  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-367-reds.tsv",
-  "cards_read_at": "cb42f6459a4a943799f62a64c1ce45c63cd5b768",
+  "red_table": "internal/reports/2026-12-28-promotion-369-reds.tsv",
+  "red_table_rows": 40,
+  "durations_file": "internal/reports/2026-12-28-promotion-369-durations.tsv",
+  "durations_on": "record/promotion-369-76cf91a11d94",
+  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-369-reds.tsv",
+  "cards_read_at": "76cf91a11d9465abc4df0324c7d29541235d5c40",
   "cards_at_publish": {
-    "read_at": "cb42f6459a4a943799f62a64c1ce45c63cd5b768",
-    "known_by_card": [],
+    "read_at": "76cf91a11d9465abc4df0324c7d29541235d5c40",
+    "known_by_card": [
+      {
+        "case": "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
+        "card": "C-1216-985"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "4f0de4c7e3dfde8df50e6cbf567a5e13eb131429",
-  "pushed_develop_sha": "cb42f6459a4a943799f62a64c1ce45c63cd5b768",
+  "develop_before": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
+  "pushed_develop_sha": "76cf91a11d9465abc4df0324c7d29541235d5c40",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
