@@ -1216,6 +1216,51 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     settled.templates    = templateInterfaceFacts(unit);
     settled.declarations = declarationInterfaceFacts(unit, true);
     if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
+        if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+            std::fprintf(
+                stderr,
+                "[CACHEPROBE] %s: fp settled %s record %s\n",
+                unit.module->name().c_str(),
+                camel::compile::cache::interfaceFingerprintOf(settled).c_str(),
+                record.interfaceFingerprint.c_str());
+            std::fprintf(
+                stderr,
+                "[CACHEPROBE] %s: settled text BEGIN\n",
+                unit.module->name().c_str());
+            std::fprintf(
+                stderr,
+                "%s\n",
+                camel::compile::cache::interfaceFingerprintText(settled).c_str());
+            std::fprintf(
+                stderr,
+                "[CACHEPROBE] %s: settled text END\n",
+                unit.module->name().c_str());
+            camel::compile::cache::UnitInterface cold;
+            std::string coldWhy;
+            if (camel::compile::cache::decodeUnitInterface(
+                    reading.body.interfaceBytes,
+                    cold,
+                    coldWhy)) {
+                std::fprintf(
+                    stderr,
+                    "[CACHEPROBE] %s: recorded text BEGIN\n",
+                    unit.module->name().c_str());
+                std::fprintf(
+                    stderr,
+                    "%s\n",
+                    camel::compile::cache::interfaceFingerprintText(cold).c_str());
+                std::fprintf(
+                    stderr,
+                    "[CACHEPROBE] %s: recorded text END\n",
+                    unit.module->name().c_str());
+            } else {
+                std::fprintf(
+                    stderr,
+                    "[CACHEPROBE] %s: body interface undecoded %s\n",
+                    unit.module->name().c_str(),
+                    coldWhy.c_str());
+            }
+        }
         return trace("settled fingerprint differs");
     }
     if (declared.empty() && reading.body.interfaceBytes.empty()) {
