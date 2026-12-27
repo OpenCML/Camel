@@ -2424,6 +2424,10 @@ d017f21f3a19d7e5 ok test/cases/compile/static_expansion/type_identity_unknown.cm
 974de6cc967c8684 ok test/cases/compile/static_expansion/type_identity_void.cml
 13533834ef7d0e8a ok test/cases/compile/static_expansion/type_not_concrete.cml
 4794100189c25277 ok test/cases/compile/static_expansion/type_position_empty_tuple.cml
+67fbb3aaff7139cc ok test/cases/compile/static_expansion/type_position_error_chain.cml
+d989833a14ccff88 ok test/cases/compile/static_expansion/type_position_error_message.cml
+0f8a07fb765ce5c2 ok test/cases/compile/static_expansion/type_position_error_nested.cml
+52a069263cacafa1 ok test/cases/compile/static_expansion/type_position_error_unselected.cml
 41e588b98b9cd663 ok test/cases/compile/static_expansion/typeof_declaration_type.cml
 991db7ca60616f06 ok test/cases/compile/static_expansion/typeof_derived_type.cml
 ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_evaluated.cml
