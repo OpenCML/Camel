@@ -1,0 +1,20 @@
+/**
+ * The same call in an array length: `eff(1)` writes a `var` parameter, so it is not a compile-time
+ * constant, and the extent `f32[eff(1)]` is refused where the call is written with the reason the
+ * other positions give: FoldCallHasEffects, "its parameter 'x' is a 'var'".
+ */
+
+func eff(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func grown(x: f32[n], y: f32[n]) => f32[eff(1)] {
+    return [f32(i) for i in 0 .. 9] as f32[9]
+}
+
+func main() sync {
+    let x: f32[8] = [f32(i) for i in 0 .. 8] as f32[8]
+    let z: f32[9] = grown(x, x)
+    println(len(z))
+}

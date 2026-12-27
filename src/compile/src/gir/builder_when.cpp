@@ -148,6 +148,15 @@ class Builder::EvalView final : public ConstEvalView {
         return builder_.typedRecordOf(node);
     }
 
+    std::unique_ptr<ConstEvalInstanceScope> enterInstance(const std::string &key) const override {
+        class Read final : public ConstEvalInstanceScope {
+          public:
+            Read(Builder &builder, const std::string &key) : scope(builder, key) {}
+            InstanceReadScope scope;
+        };
+        return std::make_unique<Read>(builder_, key);
+    }
+
   private:
     Builder &builder_;
     EvalNameSource names_;
@@ -156,10 +165,9 @@ class Builder::EvalView final : public ConstEvalView {
 
 ConstEvalScope Builder::scopeFor(EvalNameSource names, const ExtentValues *extent) {
     ConstEvalScope scope;
-    scope.module            = module_.get();
-    scope.round = existingGenerics() != nullptr ? &existingGenerics()->roundPath : nullptr;
-    scope.view              = std::make_shared<EvalView>(*this, names, extent);
-    scope.allowCallFallback = true;
+    scope.module = module_.get();
+    scope.round  = existingGenerics() != nullptr ? &existingGenerics()->roundPath : nullptr;
+    scope.view   = std::make_shared<EvalView>(*this, names, extent);
     return scope;
 }
 
@@ -915,13 +923,36 @@ WhenResult Builder::whenOfPredicateCall(const WhenFrame &frame, const GCT::node_
     std::vector<data_ptr_t> valueArguments;
     for (size_t i = 1; i < node->size(); ++i) {
         const GCT::node_ptr_t &argument = node->at(i);
-        if (argument->type() != GCT::NodeKind::DATA) {
-            return whenResultOf(
-                WhenOutcome::NeedsWithValue,
-                written,
-                "the predicate is called with a value that is not a compile-time constant");
+        if (argument->type() == GCT::NodeKind::DATA && argument->data() != nullptr) {
+            valueArguments.push_back(argument->data());
+            continue;
         }
-        valueArguments.push_back(argument->data());
+        // A value argument written as an expression is read by the one evaluator: a call inside it
+        // folds here as it folds in a folded position, and a name or a call that is not a
+        // compile-time constant is refused with the reason the fold reports.
+        const ConstEvalRuntime runtime{context_.get()};
+        const ConstEvalScope evalScope = scopeFor(EvalNameSource::None, nullptr);
+        try {
+            data_ptr_t value = ConstantEvaluator::runExpression(
+                whenSoleValue(argument),
+                frame.bindings,
+                evalScope,
+                0,
+                &runtime);
+            if (value == nullptr) {
+                return whenResultOf(
+                    WhenOutcome::NeedsWithValue,
+                    written,
+                    "the predicate is called with a value that is not a compile-time constant");
+            }
+            valueArguments.push_back(std::move(value));
+        } catch (const EvalFailure &failure) {
+            return whenResultOf(
+                failure.kind == EvalProblem::TypeNotConcrete ? WhenOutcome::TypeNotConcrete
+                                                             : WhenOutcome::NotEvaluable,
+                written,
+                failure.why);
+        }
     }
     size_t fitting = 0;
     const generic_template_ptr_t tmpl =
@@ -1124,15 +1155,10 @@ WhenResult Builder::whenOfOperatorCall(const WhenFrame &frame, const GCT::node_p
     // reading a name other than its parameters), which is what keeps a condition that really
     // reads a run-time value refused.
     const std::string shown = written.empty() ? callee->name() : written;
-    for (size_t i = 1; i < node->size(); ++i) {
-        const GCT::node_ptr_t &value = whenSoleValue(node->at(i));
-        if (value == nullptr || value->type() != GCT::NodeKind::DATA || value->data() == nullptr) {
-            return whenResultOf(
-                WhenOutcome::NeedsWithValue,
-                shown,
-                "the call gives a value that is not a compile-time constant");
-        }
-    }
+    // The operands are read by the same entry a folded position uses: a call inside one is answered
+    // by its selected record, and a name or a call that is not a compile-time constant is refused
+    // with the reason the fold reports. The operands are the expression as written, so a call
+    // nested in the condition folds here as it folds in a `constas` argument and in an extent.
     const ConstEvalRuntime runtime{context_.get()};
     const ConstEvalScope evalScope = scopeFor(EvalNameSource::None, nullptr);
     try {
@@ -1223,6 +1249,25 @@ bool holdsCallCandidate(const GCT::node_ptr_t &node, size_t depth = 0) {
 
 } // namespace
 
+Builder::FoldRefusal Builder::refusalOf(const EvalFailure &failure, bool lexicalScope) {
+    switch (failure.kind) {
+    case EvalProblem::ArgumentNotConstant:
+        return FoldRefusal::ArgumentNotConstant;
+    case EvalProblem::Effects:
+        return FoldRefusal::HasEffects;
+    case EvalProblem::NameNotConstant:
+        return lexicalScope ? FoldRefusal::ArgumentNotConstant : FoldRefusal::HasEffects;
+    case EvalProblem::TooDeep:
+        return FoldRefusal::TooDeep;
+    case EvalProblem::ResultNotConstantKind:
+        return FoldRefusal::ResultNotConstantKind;
+    case EvalProblem::TypeNotConcrete:
+    case EvalProblem::Construct:
+        return FoldRefusal::NotEvaluable;
+    }
+    return FoldRefusal::NotEvaluable;
+}
+
 Builder::FoldedCall Builder::foldConstantCall(
     const GCT::node_ptr_t &call, bool allowComposite, EvalNameSource dataNames, bool lexicalScope,
     EvalNameSource argumentNames, bool staticStep) {
@@ -1231,8 +1276,9 @@ Builder::FoldedCall Builder::foldConstantCall(
         return result;
     }
     result.call = writtenCallName(call);
-    // Only a callee that names a declaration is a candidate. A function value, an operator and a
-    // name that resolves to several candidates keep the ordinary build, with its own checks.
+    // Only a callee that names a declaration is a candidate. A function value, an operator of a
+    // module and a name that resolves to several candidates keep the ordinary build, with its own
+    // checks.
     GCT::node_ptr_t head = call->at(0);
     while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
         head = head->at(0);
@@ -1245,20 +1291,15 @@ Builder::FoldedCall Builder::foldConstantCall(
         (head->size() < 2 || head->at(0)->type() != GCT::NodeKind::DREF)) {
         return result;
     }
-    // Resolve the name cheaply before evaluating anything: a function value, an operator of a
-    // module (`println`) or a name with no declaration is not a call this evaluation reads, and
-    // its arguments must not be evaluated for nothing.
-    const GCT::node_ptr_t &nameNode = head->type() == GCT::NodeKind::TAPP ? head->at(0) : head;
-    const std::string name          = nameNode->name();
-    const std::string plain         = plainName(name);
-    const auto *operatorIdentity    = resolvedOperatorOf(call, sharedRoundPath());
+    // An operator of a module (`println`) is its transformation, not a constant call; an ordinary
+    // expression of an operator leaves the operands the build does not know alone, and a marked
+    // `static` step is computed when every argument is a constant. The kernel of a native operator
+    // is run by the one evaluator, which reads which rule the use selected from the call's record.
+    const auto *operatorIdentity = resolvedOperatorOf(call, sharedRoundPath());
     if (operatorIdentity != nullptr) {
         if (!operatorIdentity->native) {
             return result;
         }
-        // An ordinary expression of an operator leaves the operands the build does not know
-        // alone; a marked `static` step is computed when every argument is a constant, and its
-        // operator is then computed by the kernel the selection names.
         bool foldable = staticStep;
         for (size_t i = 1; i < call->size() && !foldable; ++i) {
             foldable = holdsCallCandidate(call->at(i));
@@ -1266,35 +1307,30 @@ Builder::FoldedCall Builder::foldConstantCall(
         if (!foldable) {
             return result;
         }
-    } else if (!genericAt(name).has_value()) {
-        const auto graphs = graphsAt(name);
-        if (!graphs.has_value() || (*graphs)->empty()) {
-            // A generic of the prelude or an ambient import is not in the module's own template
-            // scope; the name layers are the one order that says where it is declared.
-            WhenResult unresolved;
-            const std::optional<generic_ref_t> named =
-                whenPredicateNamed(name, nameNode, unresolved);
-            bool found = named.has_value() && static_cast<bool>(named.value());
-            if (!found) {
-                if (const auto prelude = preludeEntity(name);
-                    prelude.has_value() && !camel::compile::templatesOfEntity(*prelude).empty()) {
-                    found = true;
-                }
-                if (!found && context_ != nullptr) {
-                    if (const auto builtins = context_->importModule("")) {
-                        if (const auto native = builtins->getNativeEntity(Reference(name));
-                            native.has_value() &&
-                            !camel::compile::templatesOfEntity(*native).empty()) {
-                            found = true;
-                        }
-                    }
-                }
-            }
-            if (!found && plain != "len") {
-                return result;
-            }
-        }
     }
+    // The target is the selection the checker recorded for the call: this evaluation selects
+    // nothing itself and runs the checked body the record names. A call the checker did not
+    // record, or did not select, keeps the ordinary build.
+    const GCT::TypedTree::TypedNode *record = typedRecordOf(call);
+    if (record == nullptr || record->resolution == nullptr ||
+        record->resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected) {
+        return result;
+    }
+    // A native operator rule has its kernel named by the selection's identity, not by a selected
+    // declaration node; every other selection has the declaration it selected.
+    if ((operatorIdentity == nullptr || !operatorIdentity->native) &&
+        record->resolution->selectedNode == nullptr) {
+        return result;
+    }
+    // A declaration with no body written in Camel (a native read, a module operator) is not a
+    // call this evaluation reads: the ordinary build resolves it. The one evaluator would call
+    // a selection without a body a gap in the records.
+    if ((operatorIdentity == nullptr || !operatorIdentity->native) &&
+        record->resolution->checkedBody == nullptr) {
+        return result;
+    }
+    const std::string name =
+        head->type() == GCT::NodeKind::TAPP ? head->at(0)->name() : head->name();
     // The arguments have to be compile-time constants themselves; this is what a call with a
     // parameter for an argument is refused for. They are written where the call stands, so a name
     // in one is answered by the caller's scope; the body's own free names are the declaring
@@ -1306,28 +1342,90 @@ Builder::FoldedCall Builder::foldConstantCall(
             return compileTimeExpression(expression, allowComposite, argumentSource);
         };
     std::vector<data_ptr_t> arguments;
+    std::vector<data_ptr_t> withArguments;
     try {
         for (size_t i = 1; i < call->size(); ++i) {
             arguments.push_back(evalArgument(call->at(i)));
         }
-        result = evaluateCallAtBuildTime(
-            call,
-            call->at(0),
-            arguments,
-            evalArgument,
-            typeBindings_,
-            0,
-            true,
-            allowComposite,
-            dataNames,
-            lexicalScope);
+        for (GCT::node_ptr_t at = call->at(0); at != nullptr && at->type() == GCT::NodeKind::WITH;
+             at                 = at->at(0)) {
+            for (size_t i = 1; i < at->size(); ++i) {
+                withArguments.push_back(evalArgument(at->at(i)));
+            }
+        }
     } catch (const EvalFailure &failure) {
-        // The refusal names the call, not the name inside it: the reason says what stands in
-        // the way ("it reads 'n', which is not a compile-time constant").
+        // The refusal names the call, not the name inside it: the reason says what stands in the
+        // way ("it reads 'n', which is not a compile-time constant").
         result.refusal = FoldRefusal::ArgumentNotConstant;
         result.reason  = failure.why;
         return result;
     }
+    // A body whose names are read in the module that wrote it (`lexicalScope`) is read in the
+    // module its selected declaration was written in, not in the module the call stands in.
+    struct DeclaringScope {
+        Builder &self;
+        camel::core::module::module_ptr_t module;
+        template_scope_ptr_t templates;
+        bool swapped = false;
+        DeclaringScope(Builder &builder, const GCT::TypedTree::TypedNode *target, bool lexicalScope)
+            : self(builder) {
+            if (!lexicalScope || target == nullptr || target->resolution == nullptr ||
+                target->resolution->selectedNode == nullptr) {
+                return;
+            }
+            const GCT::Tree *tree =
+                GCT::Tree::of(static_cast<const GCT::Node *>(target->resolution->selectedNode));
+            if (tree == nullptr || builder.program_ == nullptr) {
+                return;
+            }
+            for (const auto &[key, unit] : builder.program_->units_) {
+                if (unit == nullptr || unit->tree != tree || unit->module == nullptr) {
+                    continue;
+                }
+                if (unit->module != builder.module_ && unit->templateScope != nullptr) {
+                    module    = std::exchange(builder.module_, unit->module);
+                    templates = std::exchange(builder.templateScope_, unit->templateScope);
+                    swapped   = true;
+                }
+                break;
+            }
+        }
+        ~DeclaringScope() {
+            if (swapped) {
+                self.module_        = std::move(module);
+                self.templateScope_ = std::move(templates);
+            }
+        }
+    } declaringScope(*this, record, lexicalScope);
+    const ConstEvalRuntime runtime{context_.get()};
+    ConstEvalScope evalScope = scopeFor(dataNames, nullptr);
+    evalScope.allowComposite = allowComposite;
+    try {
+        result.data = camel::compile::const_eval::evaluateCall(
+            call,
+            call->at(0),
+            name,
+            record,
+            arguments,
+            withArguments,
+            evalScope,
+            typeBindings_,
+            0,
+            runtime,
+            allowComposite);
+    } catch (const EvalFailure &failure) {
+        result.refusal = refusalOf(failure, lexicalScope);
+        result.call    = failure.call.empty() ? name : failure.call;
+        result.reason  = failure.why;
+        return result;
+    }
+    if (result.data == nullptr) {
+        result.refusal = FoldRefusal::NotEvaluable;
+        result.reason  = "its body produces no value";
+        return result;
+    }
+    result.refusal = FoldRefusal::None;
+    result.reason.clear();
     return result;
 }
 
@@ -1336,8 +1434,8 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         return nullptr;
     }
     // Only a call of a declared function is settled here. A function value, an operator of a
-    // module and a name with no declaration keep the ordinary build, which decides them: a
-    // `static` call through a function value is a specialization (design principles 6.5), and
+    // module and a name with no selected declaration keep the ordinary build, which decides them:
+    // a `static` call through a function value is a specialization (design principles 6.5), and
     // a rule right side expands its own calls where the rule is applied.
     GCT::node_ptr_t head = call->at(0);
     while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
@@ -1355,21 +1453,9 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     // there: a `constas` value or the round of a `static for`, a parameter of an expanded `static`
     // call the build answered with a constant, a local `let` the build knows, or a top-level
     // constant of the module. The body of the callee is another place: its free names are the
-    // declaring module's top-level constants and nothing of the caller's (`foldRunBody` says so,
-    // and the top-level constants are asked there, in that module).
-    // An argument the build does not know stays code: the known part may still be computed,
-    // and the call itself is not a constant this evaluation can settle.
-    for (size_t i = 1; i < call->size(); ++i) {
-        bool known = false;
-        try {
-            known = compileTimeExpression(call->at(i), true, EvalNameSource::Caller) != nullptr;
-        } catch (const EvalFailure &) {
-            known = false;
-        }
-        if (!known) {
-            return nullptr;
-        }
-    }
+    // declaring module's top-level constants and nothing of the caller's, and the top-level
+    // constants are asked there, in that module. An argument the build does not know stays code:
+    // the call is not a constant this evaluation can settle and keeps its ordinary build.
     const FoldedCall folded =
         foldConstantCall(call, true, EvalNameSource::Declaring, true, EvalNameSource::Caller, true);
     if (folded.data != nullptr) {
@@ -1433,72 +1519,11 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
         call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return nullptr;
     }
-    // Only a call of a declaration or of a built-in operator is a computation this evaluation
-    // reads. A function value, a name that resolves to several declarations and a value-only name
-    // keep the ordinary build.
-    GCT::node_ptr_t head = call->at(0);
-    while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
-        head = head->at(0);
-    }
-    if (head == nullptr ||
-        (head->type() != GCT::NodeKind::DREF && head->type() != GCT::NodeKind::TAPP)) {
-        return nullptr;
-    }
-    if (head->type() == GCT::NodeKind::TAPP &&
-        (head->size() < 2 || head->at(0)->type() != GCT::NodeKind::DREF)) {
-        return nullptr;
-    }
-    const GCT::node_ptr_t &nameNode = head->type() == GCT::NodeKind::TAPP ? head->at(0) : head;
-    const std::string name          = nameNode->name();
-    const auto *operatorIdentity    = resolvedOperatorOf(call, sharedRoundPath());
-    if (nodeAt(name).has_value() || staticValueNodeNamed(name) != nullptr) {
-        // A local value, a parameter or a `constas` value of that name is what the call calls: a
-        // function value the ordinary build resolves the call through, not the declaration the
-        // name may also reach.
-        return nullptr;
-    }
-    if (operatorIdentity != nullptr) {
-        // The operator the program declared for its own types is code the ordinary build reads.
-        if (!operatorIdentity->native) {
-            return nullptr;
-        }
-    } else if (!genericAt(name).has_value()) {
-        const auto graphs   = graphsAt(name);
-        const bool declared = graphs.has_value() && !(*graphs)->empty();
-        if (!declared && !importedEntity(Reference(name)).has_value()) {
-            return nullptr;
-        }
-    }
-    // An argument is written in the expanded body, so a name in it is a value the build may know
-    // there: a parameter the call bound to a constant, a `let` the build knows, a top-level
-    // constant of the module the body was declared in.
-    std::vector<data_ptr_t> arguments;
-    try {
-        for (size_t i = 1; i < call->size(); ++i) {
-            data_ptr_t argument = compileTimeExpression(call->at(i), true, EvalNameSource::Caller);
-            if (argument == nullptr) {
-                // The part the build does not know stays the code that computes it.
-                return nullptr;
-            }
-            arguments.push_back(std::move(argument));
-        }
-    } catch (const EvalFailure &) {
-        return nullptr;
-    }
-    const auto evalArgument = [this](const GCT::node_ptr_t &expression) {
-        return compileTimeExpression(expression, true, EvalNameSource::Caller);
-    };
-    const FoldedCall folded = evaluateCallAtBuildTime(
-        call,
-        call->at(0),
-        arguments,
-        evalArgument,
-        typeBindings_,
-        0,
-        true,
-        true,
-        EvalNameSource::Declaring,
-        true);
+    // An operator expression over known values is a computation of this evaluation as a marked
+    // step is (`staticStep`); a call of a declaration is read through its selected record. A
+    // function value and a name with no selected declaration keep the ordinary build.
+    const FoldedCall folded =
+        foldConstantCall(call, true, EvalNameSource::Declaring, true, EvalNameSource::Caller, true);
     if (folded.refusal == FoldRefusal::None && folded.data != nullptr) {
         // The known computation is the constant it computes: one DATA node, as a folded literal.
         node_handle_t constant = currGraph_->addStaticDataNode(folded.data);
@@ -1513,7 +1538,7 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
         // a loop body is left as code, as the one evaluator reads only the arm it takes: what the
         // build cannot tell is taken stays the run-time step it was written as.
         if (armStack_.empty()) {
-            FoldedCall reported      = folded;
+            FoldedCall reported             = folded;
             const GCT::node_ptr_t expansion = staticExpansionCall();
             const std::string marked        = writtenCallName(expansion);
             if (!marked.empty()) {
@@ -1532,1166 +1557,6 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
     // An argument the build does not know, an effect the call keeps, a value that is not a
     // constant kind, a callee the evaluation does not read: the code stays the code it was.
     return nullptr;
-}
-
-bool Builder::refuseFold(FoldedCall &result, FoldRefusal refusal, std::string reason) {
-    result.refusal = refusal;
-    result.reason  = std::move(reason);
-    return false;
-}
-
-Builder::FoldedCall Builder::evaluateCallAtBuildTime(
-    const GCT::node_ptr_t &call, GCT::node_ptr_t callee, const std::vector<data_ptr_t> &arguments,
-    const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-    const type_bindings_t &vars, size_t depth, bool buildFirst, bool allowComposite,
-    EvalNameSource dataNames, bool lexicalScope, const std::vector<data_ptr_t> *preEvaluatedWith) {
-    FoldedCall result;
-    result.call = writtenCallName(call);
-    if (depth >= kMaxFoldedCallDepth) {
-        refuseFold(
-            result,
-            FoldRefusal::TooDeep,
-            "the call nests more than " + std::to_string(kMaxFoldedCallDepth) +
-                " calls deep; a recursion that has no base case for these constants has no value "
-                "at build time");
-        return result;
-    }
-    FoldRequest request;
-    request.arguments        = &arguments;
-    request.vars             = &vars;
-    request.depth            = depth;
-    request.buildFirst       = buildFirst;
-    request.allowComposite   = allowComposite;
-    request.dataNames        = dataNames;
-    request.lexicalScope     = lexicalScope;
-    request.preEvaluatedWith = preEvaluatedWith;
-    request.identity         = resolvedOperatorOf(call, sharedRoundPath());
-    if (!foldNameCallee(callee, evalArgument, request, result)) {
-        return result;
-    }
-    result.call = request.name;
-    if (foldBuiltinOperator(request, result)) {
-        return result;
-    }
-
-    FoldTarget target;
-    auto templateFound = genericAt(request.name);
-    // A generic predicate a body calls with its type arguments (`is_integer::<T>()`) is found the
-    // way a condition finds one: among the module's own names, then what its imports bring by name
-    // or through a prefix or an alias, then the prelude. The scope above holds only the first.
-    if (!(templateFound.has_value() && static_cast<bool>(templateFound.value())) &&
-        request.callee != nullptr) {
-        // The one name walk is asked first, so a plain declaration or import above the prelude
-        // still hides a generic of the same name. It is asked for every generic form the name
-        // carries: a call folded into a value chooses among them (`map` has three), while a
-        // condition's predicate is one. A plain name (no type application) reaches here too: an
-        // inferred generic is written without `::<...>`.
-        WhenResult unresolved;
-        bool held                = false;
-        const GCT::node_ptr_t at = request.typeApplied ? request.callee->at(0) : request.callee;
-        if (const auto named = whenPredicateNamed(request.name, at, unresolved, true, &held);
-            named.has_value() && static_cast<bool>(*named)) {
-            templateFound = *named;
-        } else if (!held) {
-            // No layer above the prelude holds the name: its exports and the built-in module's
-            // native generics are the last ones to try, all of their templates together.
-            std::vector<generic_template_ptr_t> templates;
-            const auto gather = [this, &templates](const camel::core::module::entity &entity) {
-                for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(entity)) {
-                    if (tmpl != nullptr && std::ranges::find(templates, tmpl) == templates.end()) {
-                        templates.push_back(tmpl);
-                    }
-                }
-            };
-            if (const auto prelude = preludeEntity(request.name); prelude.has_value()) {
-                gather(*prelude);
-            }
-            if (context_ != nullptr) {
-                if (const auto builtins = context_->importModule("")) {
-                    if (const auto native = builtins->getNativeEntity(Reference(request.name));
-                        native.has_value()) {
-                        gather(*native);
-                    }
-                }
-            }
-            if (!templates.empty()) {
-                templateFound = generic_ref_t(std::make_shared<GenericGroup>(templates));
-            }
-        }
-    }
-    const bool generic = templateFound.has_value() && static_cast<bool>(templateFound.value());
-    if (generic ? !foldTargetOfGeneric(templateFound.value(), request, target, result)
-                : !foldTargetOfFunction(request, target, result)) {
-        // The array length is a rule of the built-in operator group (`std:struct/len_arr`), not a
-        // function with a body or a generic template: the target is the rule of the group the
-        // ordinary call would choose, and only an array value whose shape is concrete is read.
-        if (request.name == "len" && request.withArguments.empty() &&
-            request.arguments != nullptr && request.arguments->size() == 1 && module_ != nullptr &&
-            !nodeAt("len").has_value() && staticValueNodeNamed("len") == nullptr &&
-            !module_->hasImportedRef("len", ImportLayer::Named)) {
-            const auto prelude = preludeEntity("len");
-            const auto set =
-                prelude.has_value() ? builtinLayerNamed("len", *prelude) : std::nullopt;
-            bool arrayLengthRule = false;
-            if (set.has_value() && set->ops != nullptr) {
-                for (const auto &[operatorUri, resolver] : set->ops->resolvers()) {
-                    if (operatorUri == camel::core::uri::StructLenArr && resolver != nullptr) {
-                        arrayLengthRule = true;
-                        break;
-                    }
-                }
-            }
-            const data_ptr_t &argument = (*request.arguments)[0];
-            if (arrayLengthRule && argument != nullptr) {
-                const auto array = std::dynamic_pointer_cast<ArrayData>(argument);
-                if (array != nullptr && array->resolved() && !array->isRankZero()) {
-                    const auto *arrayType = asArrayType(array->type());
-                    if (arrayType != nullptr && !arrayType->anyRank() &&
-                        !arrayType->extents().empty()) {
-                        const ExtentForm &first = arrayType->extents()[0];
-                        int64_t length          = 0;
-                        bool known              = true;
-                        if (first.isConstant()) {
-                            length = first.constant();
-                        } else if (arrayType->rank() == 1) {
-                            length = static_cast<int64_t>(array->raw().size());
-                        } else {
-                            known = false;
-                        }
-                        if (known) {
-                            result.data    = std::make_shared<PrimaryData<int64_t>>(length);
-                            result.refusal = FoldRefusal::None;
-                            result.reason.clear();
-                            return result;
-                        }
-                    }
-                }
-            }
-        }
-        return result;
-    }
-    if (foldKnownRangeRead(target, request, result)) {
-        return result;
-    }
-    if (!foldCheckPurity(*target.signature, result)) {
-        return result;
-    }
-    const FunctionType &signature = *target.signature;
-    std::unordered_map<std::string, data_ptr_t> withValues;
-    for (size_t i = 0; i < signature.withTypesCount() && i < request.withArguments.size(); ++i) {
-        withValues[std::string(signature.argNameAt(i))] = request.withArguments[i];
-    }
-    if (!foldCheckCondition(target, withValues, result) ||
-        !foldCheckResultType(target, result, request.allowComposite)) {
-        return result;
-    }
-    if (foldKnownNativeRead(target, request, result)) {
-        return result;
-    }
-    foldRunBody(target, request, result);
-    return result;
-}
-
-bool Builder::foldNameCallee(
-    GCT::node_ptr_t callee, const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-    FoldRequest &request, FoldedCall &result) {
-    // A `with` application gives its own arguments in front of the call.
-    if (request.preEvaluatedWith != nullptr) {
-        request.withArguments = *request.preEvaluatedWith;
-    }
-    while (callee != nullptr && callee->type() == GCT::NodeKind::WITH) {
-        if (request.preEvaluatedWith == nullptr) {
-            for (size_t i = 1; i < callee->size(); ++i) {
-                request.withArguments.push_back(evalArgument(callee->at(i)));
-            }
-        }
-        callee = callee->at(0);
-    }
-    request.typeApplied = callee != nullptr && callee->type() == GCT::NodeKind::TAPP;
-    if (callee == nullptr || (callee->type() != GCT::NodeKind::DREF && !request.typeApplied)) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "the callee is an expression, not a name the compiler knows");
-    }
-    const GCT::node_ptr_t &nameNode = request.typeApplied ? callee->at(0) : callee;
-    if (nameNode == nullptr || nameNode->type() != GCT::NodeKind::DREF) {
-        return refuseFold(result, FoldRefusal::NotAProgramCall, "the callee names no function");
-    }
-    request.callee = callee;
-    request.name   = nameNode->name();
-    return true;
-}
-
-bool Builder::foldBuiltinOperator(const FoldRequest &request, FoldedCall &result) {
-    // An operator over constants is the one the resolved rule names, computed by its runtime
-    // kernel. A use that selected a program operator has no kernel to call here.
-    const GCT::TypedTree::ResolvedOperator *identity = request.identity;
-    if (identity == nullptr || !identity->native) {
-        return false;
-    }
-    try {
-        result.data =
-            invokeOperatorKernel(*identity, *request.arguments, ConstEvalRuntime{context_.get()});
-    } catch (const EvalFailure &failure) {
-        refuseFold(result, FoldRefusal::NotEvaluable, failure.why);
-        return true;
-    }
-    if (result.data == nullptr || result.data->type() == nullptr ||
-        !isConstantKind(result.data->type())) {
-        refuseFold(
-            result,
-            FoldRefusal::ResultNotConstantKind,
-            "its value is not a kind a compile-time constant has");
-        return true;
-    }
-    result.refusal = FoldRefusal::None;
-    return true;
-}
-
-std::optional<Builder::FoldTarget> Builder::bindFoldTemplate(
-    const generic_template_ptr_t &tmpl, const FoldRequest &request, bool checkTypes,
-    std::string &why) {
-    const std::vector<std::string> parameters = typeParameterNames(tmpl);
-    FoldTarget target;
-    target.bindings = tmpl->outerBindings;
-    if (tmpl->funcType == nullptr || tmpl->funcType->hasRest()) {
-        why = "its declaration has no fixed parameter list";
-        return std::nullopt;
-    }
-    const std::vector<data_ptr_t> &arguments = *request.arguments;
-    if (request.typeApplied) {
-        if (request.callee->size() - 1 != parameters.size()) {
-            why = "its type arguments do not match its type parameters";
-            return std::nullopt;
-        }
-        for (size_t i = 0; i < parameters.size(); ++i) {
-            Type *type = substituteTypeVars(request.callee->at(i + 1)->dataType(), *request.vars);
-            if (type == nullptr || type->code() == TypeCode::TypeVar || containsTypeVar(type)) {
-                why = "a type argument is not concrete in this body";
-                return std::nullopt;
-            }
-            target.bindings.emplace_back(parameters[i], type);
-        }
-    } else {
-        if (tmpl->funcType->withTypesCount() != request.withArguments.size() ||
-            tmpl->funcType->normTypesCount() != arguments.size()) {
-            why = "the call does not give its parameters";
-            return std::nullopt;
-        }
-        // The type parameters are read from the arguments' types.
-        const auto readFrom = [&](Type *declared, const data_ptr_t &argument) {
-            if (argument == nullptr) {
-                return false;
-            }
-            if (checkTypes) {
-                return argumentFits(declared, argument->type(), target.bindings);
-            }
-            Type *pattern = substituteTypeVars(declared, target.bindings);
-            return pattern != nullptr && unifyTypeVars(pattern, argument->type(), target.bindings);
-        };
-        for (size_t i = 0; i < request.withArguments.size(); ++i) {
-            if (!readFrom(tmpl->funcType->withTypeAt(i), request.withArguments[i])) {
-                why = "its type parameters cannot be read from this call";
-                return std::nullopt;
-            }
-        }
-        for (size_t i = 0; i < arguments.size(); ++i) {
-            if (!readFrom(tmpl->funcType->normTypeAt(i), arguments[i])) {
-                why = "its type parameters cannot be read from this call";
-                return std::nullopt;
-            }
-        }
-    }
-    for (const std::string &parameter : parameters) {
-        if (findTypeBinding(target.bindings, parameter) == nullptr) {
-            why = "its type parameters cannot be read from this call";
-            return std::nullopt;
-        }
-    }
-    target.func      = tmpl->func;
-    target.declaring = tmpl;
-    target.signature = instantiateFunctionType(tmpl->funcType, target.bindings);
-    if (target.signature->withTypesCount() != request.withArguments.size() ||
-        target.signature->normTypesCount() != arguments.size()) {
-        why = "the call does not give its parameters";
-        return std::nullopt;
-    }
-    const std::string bodyKey = instanceKeyOf(tmpl, target.bindings, nullptr);
-    if (const GCT::node_ptr_t checked =
-            typedInstanceFunction(tmpl, target.signature, target.bindings, bodyKey, nullptr);
-        checked != nullptr) {
-        target.func = checked;
-    }
-    return target;
-}
-
-bool Builder::foldTargetOfGeneric(
-    const generic_ref_t &named, const FoldRequest &request, FoldTarget &target,
-    FoldedCall &result) {
-    // A name with several declarations is chosen the way a call chooses: by the type arguments
-    // it gives and by the arguments it passes, and when two fit, the call is not one this
-    // evaluation reads (the ordinary build reports the ambiguity), never "the first".
-    const GenericGroup &group = *named.group();
-    std::vector<FoldTarget> fits;
-    std::string firstWhy;
-    for (const generic_template_ptr_t &candidate : group) {
-        std::string why;
-        if (auto bound = bindFoldTemplate(candidate, request, group.size() > 1, why)) {
-            fits.push_back(std::move(*bound));
-        } else if (firstWhy.empty()) {
-            firstWhy = why;
-        }
-    }
-    if (fits.empty()) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            group.size() == 1 ? firstWhy
-                              : "no declaration of that name fits this call (" + firstWhy + ")");
-    }
-    if (fits.size() > 1) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "several declarations of that name fit this call");
-    }
-    target = std::move(fits.front());
-    return buildFoldInstance(target, request, result);
-}
-
-bool Builder::buildFoldInstance(
-    const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
-    // A native read has no body to build or walk: its value is computed from the value it is
-    // given. Another body-less declaration is not a call this evaluation reads.
-    if (target.func != nullptr && target.func->nativeDeclaration()) {
-        if (!isKnownNativeRead(target.func)) {
-            return refuseFold(
-                result,
-                FoldRefusal::NotAProgramCall,
-                "it is a body-less declaration");
-        }
-        return true;
-    }
-    // Build the instance before reading its body: where a call becomes a constant, the instance
-    // is still a graph of the program and its body keeps its own diagnostics. A `constas`
-    // parameter is left to the ordinary build (the instance key carries the constant's extent,
-    // which is not known here).
-    bool hasConstas = false;
-    for (size_t i = 0; i < target.signature->normTypesCount(); ++i) {
-        hasConstas = hasConstas || target.signature->normIsConstasAt(i);
-    }
-    if (!request.buildFirst || hasConstas) {
-        return true;
-    }
-    const size_t errorsBefore = diags_->count(camel::core::error::Severity::Error);
-    try {
-        (void)instantiateGeneric(target.declaring, target.bindings, {}, {}, request.callee);
-    } catch (const BuildAbortException &) {
-        throw; // a diagnostic has been committed: the whole build stops
-    } catch (Diagnostic &diagnostic) {
-        diags_->add(std::move(diagnostic));
-        return refuseFold(result, FoldRefusal::NotAProgramCall, "its instance does not build");
-    }
-    if (diags_->count(camel::core::error::Severity::Error) > errorsBefore) {
-        // The instance reported its own errors: it is not folded as if it were sound.
-        return refuseFold(result, FoldRefusal::NotAProgramCall, "its instance does not build");
-    }
-    return true;
-}
-
-bool Builder::foldTargetOfFunction(
-    const FoldRequest &request, FoldTarget &target, FoldedCall &result) {
-    if (request.typeApplied) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "the name is not a generic declaration");
-    }
-    // A name of this module or one of its imports: a tag argument may call a function a library
-    // exports (`#where(tiles::gpu(0))`), and the imported graph is the same function the
-    // imported name denotes. The module's own declaration still hides an imported one of the
-    // same name.
-    compile_graph_ptr_t graph;
-    bool found = false;
-    if (const auto graphs = graphsAt(request.name); graphs.has_value()) {
-        if ((*graphs)->size() != 1) {
-            return refuseFold(
-                result,
-                FoldRefusal::NotAProgramCall,
-                "more than one declaration of that name can be called here");
-        }
-        graph = (*graphs)->front();
-        found = true;
-    } else if (auto imported = importedEntity(Reference(request.name)); imported.has_value()) {
-        using camel::core::module::detail::EntityAccess;
-        if (EntityAccess::isGraphSet(*imported)) {
-            const auto set = asCompileGraphSet(EntityAccess::graphSet(*imported));
-            if (set != nullptr && set->size() == 1) {
-                graph = set->front();
-                found = true;
-            } else if (set != nullptr && set->size() > 1) {
-                return refuseFold(
-                    result,
-                    FoldRefusal::NotAProgramCall,
-                    "more than one declaration of that name can be called here");
-            }
-        } else if (EntityAccess::isDecoratedGraph(*imported)) {
-            return refuseFold(
-                result,
-                FoldRefusal::NotAProgramCall,
-                "it is decorated, and a decoration is code the call runs");
-        }
-    } else if (const auto prelude = preludeEntity(request.name); prelude.has_value()) {
-        // A prelude function the module does not declare or import itself: its exports are
-        // ambient names, the last layer of the one name order (`preludeEntity`). A native
-        // reader such as `range` has no graph of its own: its declaration is kept with the
-        // module's native declarations, and the signature is the one it was written with.
-        using camel::core::module::detail::EntityAccess;
-        if (EntityAccess::isGraphSet(*prelude)) {
-            const auto set = asCompileGraphSet(EntityAccess::graphSet(*prelude));
-            if (set != nullptr && set->size() == 1) {
-                graph = set->front();
-                found = true;
-            } else if (set != nullptr && set->size() > 1) {
-                return refuseFold(
-                    result,
-                    FoldRefusal::NotAProgramCall,
-                    "more than one declaration of that name can be called here");
-            }
-        } else if (EntityAccess::isDecoratedGraph(*prelude)) {
-            return refuseFold(
-                result,
-                FoldRefusal::NotAProgramCall,
-                "it is decorated, and a decoration is code the call runs");
-        }
-        if (!found && context_ != nullptr && context_->preludeModule() != nullptr) {
-            const auto unit = program_->units_.find(context_->preludeModule().get());
-            if (unit != program_->units_.end() && unit->second != nullptr) {
-                const auto native    = unit->second->nativeOperatorDeclarations.find(request.name);
-                const auto signature = unit->second->nativeOperatorSignatures.find(request.name);
-                if (native != unit->second->nativeOperatorDeclarations.end() &&
-                    native->second != nullptr &&
-                    signature != unit->second->nativeOperatorSignatures.end() &&
-                    signature->second != nullptr && signature->second->hasExitType() &&
-                    isKnownNativeRead(native->second) &&
-                    signature->second->withTypesCount() == request.withArguments.size() &&
-                    signature->second->normTypesCount() == request.arguments->size()) {
-                    target.func          = native->second;
-                    target.signature     = signature->second;
-                    target.declaringUnit = unit->second.get();
-                    return true;
-                }
-            }
-        }
-    } else if (decoratedGraphAt(request.name).has_value()) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "it is decorated, and a decoration is code the call runs");
-    }
-    // A native function whose group joins the built-in module is not an exported value name of
-    // the prelude (`operatorOnlyNames`), so the prelude row above does not hold it and a name
-    // lookup says nothing is declared. The declaration is still the one the operator table names:
-    // the call form identifies the operator, and the prelude's native declaration with that
-    // identity is the kernel this evaluation reads. This is how `range` is reached where it is
-    // called, not by asking whether a name exists somewhere.
-    if (!found && context_ != nullptr && context_->preludeModule() != nullptr) {
-        const size_t normCount = request.arguments != nullptr ? request.arguments->size() : 0;
-        std::optional<std::string> identity =
-            camel::core::OperatorTable::instance().uriOfCallForm(request.name, normCount);
-        if (!identity.has_value()) {
-            const std::string plain = plainName(request.name);
-            if (plain != request.name) {
-                identity = camel::core::OperatorTable::instance().uriOfCallForm(plain, normCount);
-            }
-        }
-        if (identity.has_value()) {
-            const auto unit = program_->units_.find(context_->preludeModule().get());
-            if (unit != program_->units_.end() && unit->second != nullptr) {
-                for (const auto &[declaredName, declaration] :
-                     unit->second->nativeOperatorDeclarations) {
-                    if (declaration == nullptr || !isKnownNativeRead(declaration)) {
-                        continue;
-                    }
-                    const std::optional<std::string> declaredIdentity =
-                        nativeOperatorUri(declaration);
-                    if (!declaredIdentity.has_value() || *declaredIdentity != *identity) {
-                        continue;
-                    }
-                    const auto signature =
-                        unit->second->nativeOperatorSignatures.find(declaredName);
-                    if (signature == unit->second->nativeOperatorSignatures.end() ||
-                        signature->second == nullptr || !signature->second->hasExitType() ||
-                        signature->second->withTypesCount() != request.withArguments.size() ||
-                        signature->second->normTypesCount() != normCount) {
-                        continue;
-                    }
-                    target.func          = declaration;
-                    target.signature     = signature->second;
-                    target.declaringUnit = unit->second.get();
-                    return true;
-                }
-            }
-        }
-    }
-    if (!found) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "no function of that name is declared here");
-    }
-    if (decoratedOf_.contains(graph.get())) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "it is decorated, and a decoration is code the call runs");
-    }
-    const auto declaration = program_->topLevelFunctions_.find(graph.get());
-    if (declaration == program_->topLevelFunctions_.end() || declaration->second == nullptr) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "it has no body this evaluation can read");
-    }
-    target.func = declaration->second->gct;
-    if (target.func == nullptr ||
-        (target.func->nativeDeclaration() && !isKnownNativeRead(target.func)) ||
-        (!target.func->nativeDeclaration() && target.func->size() < 2)) {
-        return refuseFold(result, FoldRefusal::NotAProgramCall, "it is a body-less declaration");
-    }
-    target.signature = graph->funcType();
-    if (target.signature == nullptr || !target.signature->hasExitType()) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "its signature has no result type yet");
-    }
-    if (target.signature->withTypesCount() != request.withArguments.size() ||
-        target.signature->normTypesCount() != request.arguments->size()) {
-        return refuseFold(
-            result,
-            FoldRefusal::NotAProgramCall,
-            "the call does not give its parameters");
-    }
-    target.declaringUnit = unitOfFunction(graph);
-    if (target.func->nativeDeclaration()) {
-        return true;
-    }
-    if (!request.buildFirst) {
-        return true;
-    }
-    // The body is built before it is read: a call that becomes a constant still leaves the
-    // graph of the function it calls, and a body that does not build keeps its own diagnostics
-    // instead of disappearing into a folded value -- and is not folded as if it were sound.
-    if (brokenBodies_.contains(graph.get())) {
-        return refuseFold(result, FoldRefusal::NotAProgramCall, "its body does not build");
-    }
-    const size_t errorsBefore = diags_->count(camel::core::error::Severity::Error);
-    ensureFunctionBuilt(graph);
-    if (diags_->count(camel::core::error::Severity::Error) > errorsBefore ||
-        declaration->second->state == BuildState::Failed) {
-        brokenBodies_.insert(graph.get());
-        return refuseFold(result, FoldRefusal::NotAProgramCall, "its body does not build");
-    }
-    return true;
-}
-
-bool Builder::foldCheckPurity(const FunctionType &signature, FoldedCall &result) {
-    // Purity: a `sync` function, a `var` parameter and a declared resource use are effects. A
-    // declaration that says nothing (the default) is evaluated, and the evaluation refuses the
-    // effectful constructs it meets (`println`, a `var`), so a body whose effects come from an
-    // untaken branch is folded and one whose effects are on the path is not.
-    const size_t withCount = signature.withTypesCount();
-    for (size_t i = 0; i < withCount; ++i) {
-        if (signature.withIsVarAt(i)) {
-            return refuseFold(
-                result,
-                FoldRefusal::HasEffects,
-                "its 'with' parameter '" + std::string(signature.argNameAt(i)) + "' is a 'var'");
-        }
-    }
-    for (size_t i = 0; i < signature.normTypesCount(); ++i) {
-        if (signature.normIsVarAt(i)) {
-            return refuseFold(
-                result,
-                FoldRefusal::HasEffects,
-                "its parameter '" + std::string(signature.argNameAt(withCount + i)) +
-                    "' is a 'var'");
-        }
-    }
-    const auto &resources = signature.resources();
-    if (resources.mode == camel::core::sem::ResourceSignature::Mode::Concrete &&
-        !resources.pure()) {
-        std::vector<std::string_view> names;
-        names.reserve(signature.argNamesCount());
-        for (size_t i = 0; i < signature.argNamesCount(); ++i) {
-            names.push_back(signature.argNameAt(i));
-        }
-        camel::core::sem::SignatureText text;
-        text.argNames = names;
-        return refuseFold(
-            result,
-            FoldRefusal::HasEffects,
-            "it declares effects: " + camel::core::sem::toString(resources, text));
-    }
-    return true;
-}
-
-bool Builder::foldCheckCondition(
-    const FoldTarget &target, const std::unordered_map<std::string, data_ptr_t> &withValues,
-    FoldedCall &result) {
-    if (target.func == nullptr) {
-        return true;
-    }
-    const auto *when = GCT::Tree::of(target.func)->whenOf(target.func);
-    if (when == nullptr) {
-        return true;
-    }
-    // The condition is the declaration's: its names are read in the module that wrote it, not in
-    // the module that calls it.
-    const WhenResult condition = evaluateWhenCondition(
-        when->condition,
-        target.signature,
-        target.bindings,
-        withValues,
-        target.declaring,
-        target.declaringUnit);
-    if (condition.holds()) {
-        return true;
-    }
-    std::string reason = "the declaration's 'when' condition is not shown to hold here";
-    if (!condition.detail.empty()) {
-        reason += ": " + condition.detail;
-    }
-    return refuseFold(result, FoldRefusal::NotAProgramCall, std::move(reason));
-}
-
-bool Builder::foldCheckResultType(
-    const FoldTarget &target, FoldedCall &result, bool allowComposite) {
-    if (!target.signature->hasExitType() || target.signature->exitType() == nullptr) {
-        return refuseFold(result, FoldRefusal::ResultNotConstantKind, "it has no result type");
-    }
-    Type *resultType = substituteTypeVars(target.signature->exitType(), target.bindings);
-    if (resultType == nullptr ||
-        !isConstantKind(resultType) && !(allowComposite && isCompositeConstantKind(resultType))) {
-        return refuseFold(
-            result,
-            FoldRefusal::ResultNotConstantKind,
-            "its result type is '" +
-                (resultType != nullptr ? resultType->toString() : std::string("unknown")) +
-                "', not a number, a bool or a string, or an array of them");
-    }
-    return true;
-}
-
-bool Builder::isKnownNativeRead(const GCT::node_ptr_t &func) {
-    // A graph's body-less function is a FUNC node, while a native operator declaration kept in
-    // `nativeOperatorDeclarations` is the DECL node the module was built from: both carry the
-    // same `nativeDeclaration` mark and `from` identity, and this test is about that identity.
-    if (func == nullptr || !func->nativeDeclaration()) {
-        return false;
-    }
-    const std::optional<std::string> operatorUri = nativeOperatorUri(func);
-    return operatorUri.has_value() && (*operatorUri == camel::core::uri::StructLenArr ||
-                                       *operatorUri == camel::core::uri::StructRange ||
-                                       *operatorUri == camel::core::uri::ToRange);
-}
-
-bool Builder::foldKnownRangeRead(
-    const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
-    if (target.func == nullptr || !target.func->nativeDeclaration()) {
-        return false;
-    }
-    const std::optional<std::string> operatorUri = nativeOperatorUri(target.func);
-    if (!operatorUri.has_value() || (*operatorUri != camel::core::uri::StructRange &&
-                                     *operatorUri != camel::core::uri::ToRange)) {
-        return false;
-    }
-    if (request.arguments == nullptr || request.arguments->size() != 3) {
-        refuseFold(
-            result,
-            FoldRefusal::NotEvaluable,
-            "a range value is made of a start, a stop and a step");
-        return true;
-    }
-    int64_t values[3] = {0, 0, 0};
-    for (size_t i = 0; i < 3; ++i) {
-        const data_ptr_t &argument                  = (*request.arguments)[i];
-        const std::optional<literal::Value> literal = literalOf(argument);
-        const std::optional<int64_t> integer =
-            literal.has_value() ? literal->asInt64() : std::nullopt;
-        if (!integer.has_value()) {
-            refuseFold(
-                result,
-                FoldRefusal::ArgumentNotConstant,
-                "its start, stop and step must be integer constants");
-            return true;
-        }
-        values[i] = *integer;
-    }
-    if (values[2] == 0) {
-        refuseFold(
-            result,
-            FoldRefusal::NotEvaluable,
-            "its step is 0; a range needs a step that moves");
-        return true;
-    }
-    StructType *rangeType = nullptr;
-    if (target.signature != nullptr && target.signature->hasExitType()) {
-        Type *resultType = target.signature->exitType();
-        if (resultType != nullptr && resultType->code() == TypeCode::Struct) {
-            rangeType = tt::as_ptr<StructType>(resultType);
-        }
-    }
-    if (rangeType == nullptr || rangeType->size() != 3) {
-        refuseFold(
-            result,
-            FoldRefusal::NotEvaluable,
-            "its result is not the Range record with three fields");
-        return true;
-    }
-    StructDataFactory factory;
-    factory.add(
-        std::string(rangeType->fieldName(0)),
-        std::make_shared<PrimaryData<int64_t>>(values[0]));
-    factory.add(
-        std::string(rangeType->fieldName(1)),
-        std::make_shared<PrimaryData<int64_t>>(values[1]));
-    factory.add(
-        std::string(rangeType->fieldName(2)),
-        std::make_shared<PrimaryData<int64_t>>(values[2]));
-    const std::shared_ptr<StructData> range = factory.buildAs(rangeType);
-    if (range == nullptr) {
-        refuseFold(result, FoldRefusal::NotEvaluable, "its range value does not build");
-        return true;
-    }
-    result.data    = range;
-    result.refusal = FoldRefusal::None;
-    result.reason.clear();
-    return true;
-}
-
-bool Builder::foldKnownNativeRead(
-    const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
-    if (!isKnownNativeRead(target.func)) {
-        return false;
-    }
-    // The length of an array: the first dimension the value and its type state. A length of a
-    // value whose shape is not concrete is not a value the build can hand a compiled step.
-    if (request.arguments == nullptr || request.arguments->size() != 1 ||
-        (*request.arguments)[0] == nullptr) {
-        refuseFold(result, FoldRefusal::NotEvaluable, "its length needs one array value");
-        return true;
-    }
-    const auto array = std::dynamic_pointer_cast<ArrayData>((*request.arguments)[0]);
-    if (array == nullptr || array->type() == nullptr || array->type()->code() != TypeCode::Array) {
-        refuseFold(
-            result,
-            FoldRefusal::NotEvaluable,
-            "its length is asked of a value that is not an array");
-        return true;
-    }
-    if (!array->resolved() || array->isRankZero()) {
-        refuseFold(
-            result,
-            FoldRefusal::ArgumentNotConstant,
-            "its value is not a resolved array with a concrete shape");
-        return true;
-    }
-    const auto *arrayType = asArrayType(array->type());
-    if (arrayType == nullptr || arrayType->anyRank() || arrayType->extents().empty()) {
-        refuseFold(
-            result,
-            FoldRefusal::ArgumentNotConstant,
-            "its array has no length the build can read");
-        return true;
-    }
-    int64_t length          = 0;
-    const ExtentForm &first = arrayType->extents()[0];
-    if (first.isConstant()) {
-        length = first.constant();
-    } else if (arrayType->rank() == 1) {
-        length = static_cast<int64_t>(array->raw().size());
-    } else {
-        refuseFold(
-            result,
-            FoldRefusal::ArgumentNotConstant,
-            "its array has no length the build can read");
-        return true;
-    }
-    result.data    = std::make_shared<PrimaryData<int64_t>>(length);
-    result.refusal = FoldRefusal::None;
-    return true;
-}
-
-bool Builder::isKnownMapClosure(const FoldTarget &target, const FoldRequest &request) {
-    if (target.func == nullptr || target.declaring == nullptr || target.signature == nullptr ||
-        target.signature->withTypesCount() != 1 || target.signature->normTypesCount() != 1 ||
-        request.withArguments.size() != 1 || request.arguments == nullptr ||
-        request.arguments->size() != 1 || !target.signature->hasExitType() ||
-        target.signature->exitType() == nullptr ||
-        target.signature->exitType()->code() != TypeCode::Array) {
-        return false;
-    }
-    if (std::dynamic_pointer_cast<ClosureData>(request.withArguments[0]) == nullptr) {
-        return false;
-    }
-    // The map templates are prelude declarations. Asking the current name row would ask where
-    // the call is being read, and a condition or a declaration built in the prelude itself has
-    // no prelude row (the prelude is not its own import): the declaration's own identity says it
-    // is the prelude's `map` wherever the evaluation stands.
-    if (context_ == nullptr || context_->preludeModule() == nullptr ||
-        target.declaring->module.get() != context_->preludeModule().get() ||
-        target.declaring->name != "map") {
-        return false;
-    }
-    Type *receiver = target.signature->normTypeAt(0);
-    return receiver != nullptr &&
-           (receiver->code() == TypeCode::Array || receiver->code() == TypeCode::Struct);
-}
-
-data_ptr_t Builder::evaluateMapClosure(const FoldTarget &target, const FoldRequest &request) {
-    const auto closure        = std::dynamic_pointer_cast<ClosureData>(request.withArguments[0]);
-    const data_ptr_t receiver = (*request.arguments)[0];
-    Type *exitType = target.signature->hasExitType() ? target.signature->exitType() : nullptr;
-    exitType       = substituteTypeVars(exitType, target.bindings);
-    const ArrayType *resultType = exitType != nullptr ? asArrayType(exitType) : nullptr;
-    Type *elementType           = resultType != nullptr ? resultType->elemType() : nullptr;
-    if (closure == nullptr || receiver == nullptr || resultType == nullptr ||
-        elementType == nullptr || elementType->code() == TypeCode::TypeVar) {
-        throw EvalFailure{
-            EvalProblem::Construct,
-            "map",
-            "its array of values has no concrete element type"};
-    }
-    ArrayDataFactory factory;
-    factory.setElemType(elementType);
-    const auto addMapped = [&](const data_ptr_t &mapped) {
-        if (mapped == nullptr || mapped->type() == nullptr) {
-            throw EvalFailure{
-                EvalProblem::Construct,
-                "map",
-                "its closure gives no value for an element"};
-        }
-        if (elementType->equals(mapped->type())) {
-            factory.add(mapped);
-            return;
-        }
-        data_ptr_t converted = convertDataTo(mapped, elementType);
-        if (converted == nullptr || converted->type() == nullptr ||
-            !elementType->equals(converted->type())) {
-            throw EvalFailure{
-                EvalProblem::TypeNotConcrete,
-                "map",
-                "its closure gives '" + mapped->type()->toString() + "' for an element of '" +
-                    elementType->toString() + "'"};
-        }
-        factory.add(converted);
-    };
-    const Type *receiverType = target.signature->normTypeAt(0);
-    if (receiverType != nullptr && receiverType->code() == TypeCode::Array) {
-        const auto array = std::dynamic_pointer_cast<ArrayData>(receiver);
-        const ArrayType *arrayType =
-            array != nullptr && array->type() != nullptr ? asArrayType(array->type()) : nullptr;
-        if (array == nullptr || !array->resolved() || array->isRankZero() || arrayType == nullptr ||
-            arrayType->anyRank() || arrayType->rank() != 1) {
-            throw EvalFailure{
-                EvalProblem::ArgumentNotConstant,
-                "map",
-                "its array must be a resolved one-dimensional value"};
-        }
-        for (const data_ptr_t &element : array->raw()) {
-            addMapped(ConstantEvaluator::runClosure(closure, {element}));
-        }
-        // The built value states its one dimension: the length of the receiver it mapped, not
-        // the open extent the declaration writes. A constant array is a value with a shape.
-        const int64_t lengths[1] = {static_cast<int64_t>(array->raw().size())};
-        factory.setExtents(lengths);
-        return factory.build();
-    }
-    if (receiverType != nullptr && receiverType->code() == TypeCode::Struct) {
-        const auto range            = std::dynamic_pointer_cast<StructData>(receiver);
-        const StructType *rangeType = range != nullptr && range->type() != nullptr &&
-                                              range->type()->code() == TypeCode::Struct
-                                          ? tt::as_ptr<StructType>(range->type())
-                                          : nullptr;
-        if (range == nullptr || !range->resolved() || rangeType == nullptr ||
-            rangeType->size() != 3) {
-            throw EvalFailure{
-                EvalProblem::ArgumentNotConstant,
-                "map",
-                "its receiver must be a resolved range value"};
-        }
-        int64_t ends[3] = {0, 0, 0};
-        for (size_t i = 0; i < 3; ++i) {
-            const data_ptr_t field = range->get(std::string(rangeType->fieldName(i)));
-            const std::optional<literal::Value> literal = literalOf(field);
-            const std::optional<int64_t> integer =
-                literal.has_value() ? literal->asInt64() : std::nullopt;
-            if (!integer.has_value()) {
-                throw EvalFailure{
-                    EvalProblem::ArgumentNotConstant,
-                    "map",
-                    "its range must have integer ends and step"};
-            }
-            ends[i] = *integer;
-        }
-        const int64_t start = ends[0];
-        const int64_t stop  = ends[1];
-        const int64_t step  = ends[2];
-        if (step == 0) {
-            throw EvalFailure{EvalProblem::Construct, "map", "its range has a step of 0"};
-        }
-        uint64_t stride = 0;
-        uint64_t span   = 0;
-        if (step > 0) {
-            if (stop > start) {
-                span   = static_cast<uint64_t>(stop) - static_cast<uint64_t>(start);
-                stride = static_cast<uint64_t>(step);
-            }
-        } else if (start > stop) {
-            span   = static_cast<uint64_t>(start) - static_cast<uint64_t>(stop);
-            stride = static_cast<uint64_t>(-(step + 1)) + 1;
-        }
-        size_t count = 0;
-        if (span > 0) {
-            const uint64_t add = stride - 1;
-            if (span > std::numeric_limits<uint64_t>::max() - add) {
-                throw EvalFailure{
-                    EvalProblem::Construct,
-                    "map",
-                    "its range names too many elements"};
-            }
-            const uint64_t rounds = (span + add) / stride;
-            if (rounds > std::numeric_limits<size_t>::max()) {
-                throw EvalFailure{
-                    EvalProblem::Construct,
-                    "map",
-                    "its range names too many elements"};
-            }
-            count = static_cast<size_t>(rounds);
-        }
-        int64_t value = start;
-        for (size_t at = 0; at < count; ++at) {
-            data_ptr_t argument = std::make_shared<PrimaryData<int64_t>>(value);
-            addMapped(ConstantEvaluator::runClosure(closure, {argument}));
-            if (at + 1 < count) {
-                if (step > 0) {
-                    if (value > std::numeric_limits<int64_t>::max() - step) {
-                        throw EvalFailure{
-                            EvalProblem::Construct,
-                            "map",
-                            "its range leaves the integer values"};
-                    }
-                } else if (value < std::numeric_limits<int64_t>::min() - step) {
-                    throw EvalFailure{
-                        EvalProblem::Construct,
-                        "map",
-                        "its range leaves the integer values"};
-                }
-                value += step;
-            }
-        }
-        // As for an array receiver, the mapped value states the length it has: the rounds the
-        // range names, not the open extent the declaration writes.
-        const int64_t lengths[1] = {static_cast<int64_t>(count)};
-        factory.setExtents(lengths);
-        return factory.build();
-    }
-    throw EvalFailure{
-        EvalProblem::ArgumentNotConstant,
-        "map",
-        "its receiver is not an array or a range"};
-}
-
-void Builder::foldRunBody(
-    const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
-    // A generic fold target's checked body is consumed here: its node reads go through the
-    // instance table's record for the instance's key.
-    const std::string bodyKey = target.declaring != nullptr
-                                    ? instanceKeyOf(target.declaring, target.bindings, nullptr)
-                                    : std::string();
-    InstanceReadScope instanceRead(*this, bodyKey);
-    // The names the body calls are the declaring module's, not the module the call is written
-    // in: `has_ckpt_form` calls `is_numeric`, which calls `is_real` of its own module `types`.
-    // A fold that resolves top-level names (`lexicalScope`) reads a plain function's names
-    // there too; the other folds keep the caller's module for a plain body.
-    struct DeclaringScope {
-        Builder &self;
-        camel::core::module::module_ptr_t module;
-        template_scope_ptr_t templates;
-        bool swapped = false;
-        DeclaringScope(Builder &builder, const FoldTarget &target, bool lexicalScope)
-            : self(builder) {
-            camel::core::module::module_ptr_t wanted;
-            template_scope_ptr_t wantedTemplates;
-            if (target.declaring != nullptr) {
-                wanted          = target.declaring->module;
-                wantedTemplates = target.declaring->templateScope;
-            } else if (lexicalScope && target.declaringUnit != nullptr) {
-                wanted          = target.declaringUnit->module;
-                wantedTemplates = target.declaringUnit->templateScope;
-            }
-            if (wanted != nullptr && wanted != builder.module_ && wantedTemplates != nullptr) {
-                module    = std::exchange(builder.module_, wanted);
-                templates = std::exchange(builder.templateScope_, wantedTemplates);
-                swapped   = true;
-            }
-        }
-        ~DeclaringScope() {
-            if (swapped) {
-                self.module_        = std::move(module);
-                self.templateScope_ = std::move(templates);
-            }
-        }
-    } declaringScope(*this, target, request.lexicalScope);
-    const bool mapClosure = isKnownMapClosure(target, request);
-    const ConstEvalRuntime runtime{context_.get()};
-    ConstEvalScope evalScope = scopeFor(request.dataNames, nullptr);
-    evalScope.allowComposite = request.allowComposite;
-    try {
-        if (mapClosure) {
-            result.data = evaluateMapClosure(target, request);
-        } else {
-            result.data = ConstantEvaluator::runFunction(
-                target.func,
-                target.bindings,
-                *request.arguments,
-                request.withArguments,
-                evalScope,
-                request.depth + 1,
-                &runtime);
-        }
-    } catch (const EvalFailure &failure) {
-        // How the evaluator's problem is told to the caller of a fold.
-        switch (failure.kind) {
-        case EvalProblem::ArgumentNotConstant:
-            result.refusal = FoldRefusal::ArgumentNotConstant;
-            break;
-        case EvalProblem::Effects:
-            result.refusal = FoldRefusal::HasEffects;
-            break;
-        case EvalProblem::NameNotConstant:
-            // In a fold that reads names in the declaring module's scope a name with no
-            // constant is a value the build does not know; the other folds keep the older
-            // reading, where such a body is one they leave to the ordinary build.
-            result.refusal =
-                request.lexicalScope ? FoldRefusal::ArgumentNotConstant : FoldRefusal::HasEffects;
-            break;
-        case EvalProblem::TooDeep:
-            result.refusal = FoldRefusal::TooDeep;
-            break;
-        case EvalProblem::ResultNotConstantKind:
-            result.refusal = FoldRefusal::ResultNotConstantKind;
-            break;
-        case EvalProblem::TypeNotConcrete:
-        case EvalProblem::Construct:
-            result.refusal = FoldRefusal::NotEvaluable;
-            break;
-        }
-        result.call   = failure.call.empty() ? request.name : failure.call;
-        result.reason = failure.why;
-        return;
-    }
-    if (result.data == nullptr) {
-        refuseFold(result, FoldRefusal::NotEvaluable, "its body produces no value");
-        return;
-    }
-    // The value the call gives at run time has the call's declared result type: an array body
-    // value enters that type (a fixed result takes the value's shape, an open one keeps the
-    // value's own elements). A value that does not fit the declaration is a step the build
-    // cannot do, not a value of another type.
-    Type *declaredResult = nullptr;
-    if (target.signature != nullptr && target.signature->hasExitType()) {
-        declaredResult = substituteTypeVars(target.signature->exitType(), target.bindings);
-    }
-    if (declaredResult != nullptr && result.data->type() != nullptr &&
-        (declaredResult->code() == TypeCode::Array ||
-         result.data->type()->code() == TypeCode::Array) &&
-        !declaredResult->equals(result.data->type())) {
-        const auto *declaredArray = asArrayType(declaredResult);
-        const auto *dataArray     = asArrayType(result.data->type());
-        const auto arrayData      = std::dynamic_pointer_cast<ArrayData>(result.data);
-        if (declaredArray == nullptr || dataArray == nullptr || arrayData == nullptr) {
-            refuseFold(
-                result,
-                FoldRefusal::NotEvaluable,
-                "its value of type '" + result.data->type()->toString() +
-                    "' does not fit the declared result type '" + declaredResult->toString() + "'");
-            return;
-        }
-        bool declaredFixed = !declaredArray->anyRank() && !declaredArray->extents().empty();
-        for (const ExtentForm &extent : declaredArray->extents()) {
-            declaredFixed = declaredFixed && extent.isConstant();
-        }
-        if (declaredFixed) {
-            // A fixed result states the shape: the value keeps it when the extent and the
-            // value's own elements say the same thing, and a value of another shape is not
-            // this call's result.
-            int64_t expectedNumel = 1;
-            for (const ExtentForm &extent : declaredArray->extents()) {
-                expectedNumel *= extent.constant();
-            }
-            bool dataFixed = !dataArray->anyRank() &&
-                             dataArray->extents().size() == declaredArray->extents().size();
-            for (const ExtentForm &extent : dataArray->extents()) {
-                dataFixed = dataFixed && extent.isConstant();
-            }
-            bool shapeFits = dataFixed;
-            if (dataFixed) {
-                for (size_t i = 0; i < declaredArray->extents().size(); ++i) {
-                    shapeFits = shapeFits && dataArray->extents()[i].constant() ==
-                                                 declaredArray->extents()[i].constant();
-                }
-            } else if (
-                dataArray->rank() != declaredArray->rank() ||
-                static_cast<int64_t>(arrayData->raw().size()) != expectedNumel) {
-                shapeFits = false;
-            }
-            data_ptr_t converted = shapeFits ? convertDataTo(result.data, declaredResult) : nullptr;
-            if (converted == nullptr || converted->type() == nullptr ||
-                !converted->type()->equals(declaredResult)) {
-                refuseFold(
-                    result,
-                    FoldRefusal::NotEvaluable,
-                    "its value of type '" + result.data->type()->toString() +
-                        "' does not fit the declared result type '" + declaredResult->toString() +
-                        "'");
-                return;
-            }
-            result.data = converted;
-        } else {
-            // An open result type accepts the value with the concrete shape its elements
-            // give it; converting to the open type here would erase that shape.
-            if (!declaredResult->assignableFrom(result.data->type())) {
-                refuseFold(
-                    result,
-                    FoldRefusal::NotEvaluable,
-                    "its value of type '" + result.data->type()->toString() +
-                        "' does not fit the declared result type '" + declaredResult->toString() +
-                        "'");
-                return;
-            }
-        }
-    }
-    if (result.data->type() == nullptr ||
-        (!isConstantKind(result.data->type()) &&
-         !(request.allowComposite && isCompositeConstantKind(result.data->type())))) {
-        refuseFold(
-            result,
-            FoldRefusal::ResultNotConstantKind,
-            "its value is not a kind a compile-time constant has");
-        return;
-    }
-    if (result.data->type()->code() == TypeCode::Array && !isConstantArrayValue(result.data)) {
-        refuseFold(
-            result,
-            FoldRefusal::ResultNotConstantKind,
-            "its value is not a resolved array of compile-time constants with a concrete shape");
-        return;
-    }
-    result.refusal = FoldRefusal::None;
 }
 
 data_ptr_t Builder::constantValueOrNull(const GCT::node_ptr_t &expression) {
@@ -2752,16 +1617,43 @@ std::optional<int64_t> Builder::foldExtentCall(
     }
     const ConstEvalRuntime runtime{context_.get()};
     ConstEvalScope evalScope = scopeFor(EvalNameSource::Extent, &values);
-    try {
-        const data_ptr_t result =
-            ConstantEvaluator::runExpression(call, typeBindings_, evalScope, 0, &runtime);
-        if (const auto integer = std::dynamic_pointer_cast<LongData>(result)) {
-            return integer->data();
+    const auto integer       = [](const data_ptr_t &result) -> std::optional<int64_t> {
+        if (const auto large = std::dynamic_pointer_cast<LongData>(result)) {
+            return large->data();
         }
         if (const auto small = std::dynamic_pointer_cast<IntData>(result)) {
             return small->data();
         }
-    } catch (const EvalFailure &) {
+        return std::nullopt;
+    };
+    try {
+        const data_ptr_t result =
+            ConstantEvaluator::runExpression(call, typeBindings_, evalScope, 0, &runtime);
+        if (const auto value = integer(result)) {
+            return value;
+        }
+        // The call ran, and what it gives is not an integer: it is no dimension, and the
+        // refusal says so where the extent is written.
+        FoldedCall folded;
+        folded.call = writtenCallName(call);
+        folded.reason =
+            result == nullptr ? "its body produces no value" : "its value is not an integer";
+        folded.refusal =
+            result == nullptr ? FoldRefusal::NotEvaluable : FoldRefusal::ResultNotConstantKind;
+        reportFoldRefusal(folded, call);
+    } catch (const EvalFailure &failure) {
+        // A query on a type that is not solved yet is not a refusal: the shape is still open.
+        if (failure.kind == EvalProblem::TypeNotConcrete) {
+            return std::nullopt;
+        }
+        // A call an extent runs is a call in a place that needs a compile-time constant: its
+        // refusal is reported where it is written, with the reason the one evaluator gave --
+        // the same reason a constant position and a `when` condition give for it.
+        FoldedCall folded;
+        folded.refusal = refusalOf(failure, true);
+        folded.call    = failure.call.empty() ? writtenCallName(call) : failure.call;
+        folded.reason  = failure.why;
+        reportFoldRefusal(folded, call);
     }
     return std::nullopt;
 }

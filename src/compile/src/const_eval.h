@@ -1179,21 +1179,15 @@ class ConstantEvaluator {
             closure = std::dynamic_pointer_cast<ClosureData>(eval(head));
         }
         const std::string name =
-            callee->type() == GCT::NodeKind::DREF ? plainName(callee->name()) : std::string{};
+            callee->type() == GCT::NodeKind::DREF
+                ? plainName(callee->name())
+                : (callee->type() == GCT::NodeKind::TAPP && callee->size() > 0 &&
+                           callee->at(0)->type() == GCT::NodeKind::DREF
+                       ? plainName(callee->at(0)->name())
+                       : std::string{});
         std::vector<data_ptr_t> args;
         for (size_t i = 1; i < node->size(); ++i) {
             args.push_back(eval(node->at(i)));
-        }
-        const GCT::TypedTree::ResolvedOperator *identity = resolvedOperatorOf(node, round());
-        if (identity != nullptr && identity->native) {
-            if (runtime_.context == nullptr) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "it calls an operator whose runtime kernel this build-time evaluation cannot "
-                    "reach");
-            }
-            return invokeOperatorKernel(*identity, args, runtime_);
         }
         if (closure != nullptr) {
             std::vector<data_ptr_t> withArgs;
@@ -1230,9 +1224,13 @@ class ConstantEvaluator {
                     withArgs.push_back(eval(at->at(i)));
                 }
             }
+            // The call site gives the name the call writes and the record its selection made; the
+            // evaluator selects nothing itself and runs the checked body that record names.
             return evaluateCall(
                 node,
                 callee,
+                name,
+                recordOf(*scope_, node),
                 args,
                 withArgs,
                 *scope_,

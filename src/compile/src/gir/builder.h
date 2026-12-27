@@ -43,6 +43,9 @@ namespace camel::core::type {
 struct StableTypeContext;
 class StaticErrorType;
 }
+namespace camel::compile::const_eval {
+struct EvalFailure;
+}
 
 namespace camel::compile::gir {
 
@@ -3508,6 +3511,11 @@ class Builder {
         std::string call;
         std::string reason;
     };
+    /// How a failure of the one evaluator is told to the caller of a fold: a call whose body
+    /// reads a name the build does not know is, in a fold that reads names in the declaring
+    /// module's scope, a call with an argument the build does not know; the other folds keep the
+    /// older reading, where such a body is one they leave to the ordinary build.
+    static FoldRefusal refusalOf(const const_eval::EvalFailure &failure, bool lexicalScope);
     /// Where a build-time evaluation reads the names it meets: no names, the declaring module's
     /// top-level constants, the call site's known values, the local constants of an extent, or
     /// the names a static access key reads (the round and field names of an expansion plus those
@@ -3551,91 +3559,6 @@ class Builder {
     /// build does not know, stays the code it was written as. Outside an expansion it is not
     /// called.
     node_handle_t foldKnownCallInStaticExpansion(const GCT::node_ptr_t &call, Type *expected);
-    /// The evaluation of one call: resolves the callee, checks its purity, and runs its body
-    /// through the evaluator `when` conditions use. `arguments` are the ordinary arguments,
-    /// already evaluated; `evalArgument` evaluates a `with` argument expression. `buildFirst`
-    /// builds the callee's body (and the generic instance) before reading it, so a body that
-    /// does not build keeps its own diagnostics instead of disappearing into a folded value.
-    FoldedCall evaluateCallAtBuildTime(
-        const GCT::node_ptr_t &call, GCT::node_ptr_t callee,
-        const std::vector<data_ptr_t> &arguments,
-        const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst,
-        bool allowComposite = false, EvalNameSource dataNames = EvalNameSource::None,
-        bool lexicalScope = false, const std::vector<data_ptr_t> *preEvaluatedWith = nullptr);
-    // ---- evaluateCallAtBuildTime, in the steps it is made of ----
-    /// The callee of a call, once its `with` applications are taken off.
-    struct FoldRequest {
-        GCT::node_ptr_t callee = {};
-        bool typeApplied       = false;
-        std::string name;
-        /// The operator rule the use selected, when it selected one. `native` says it may run its
-        /// kernel; a program operator's identity has no kernel. Nothing means no operator use, not
-        /// an invitation to guess one from the written name.
-        const GCT::TypedTree::ResolvedOperator *identity = nullptr;
-        const std::vector<data_ptr_t> *arguments = nullptr;
-        std::vector<data_ptr_t> withArguments;
-        /// The `with` arguments an evaluation already computed, when it reaches this stage through
-        /// its view; null when the callee's written `with` terms are evaluated from `evalArgument`.
-        const std::vector<data_ptr_t> *preEvaluatedWith = nullptr;
-        const camel::core::type::type_bindings_t *vars = nullptr;
-        size_t depth                                   = 0;
-        bool buildFirst                                = false;
-        /// A tag argument may be a composite compile-time value (a struct or a tuple), and may
-        /// read the top-level constants named by `dataNames`. Both are off for the ordinary
-        /// folds a `when` condition and an extent call make.
-        bool allowComposite      = false;
-        EvalNameSource dataNames = EvalNameSource::None;
-        /// A fold that resolves top-level names reads each body's names in the module that
-        /// declared the function, not in the module the call is written in.
-        bool lexicalScope = false;
-    };
-    /// What a call names, ready to be read: the body, the signature with the types bound, and
-    /// where the declaration's own `when` is answered.
-    struct FoldTarget {
-        GCT::node_ptr_t func    = {};
-        FunctionType *signature = nullptr;
-        camel::core::type::type_bindings_t bindings;
-        generic_template_ptr_t declaring;
-        const ModuleUnit *declaringUnit = nullptr;
-    };
-    /// Records why a call was not folded and answers false, for the step that returns it.
-    static bool refuseFold(FoldedCall &result, FoldRefusal refusal, std::string reason);
-    bool foldNameCallee(
-        GCT::node_ptr_t callee,
-        const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        FoldRequest &request, FoldedCall &result);
-    bool foldBuiltinOperator(const FoldRequest &request, FoldedCall &result);
-    std::optional<FoldTarget> bindFoldTemplate(
-        const generic_template_ptr_t &tmpl, const FoldRequest &request, bool checkTypes,
-        std::string &why);
-    bool foldTargetOfGeneric(
-        const generic_ref_t &named, const FoldRequest &request, FoldTarget &target,
-        FoldedCall &result);
-    bool
-    buildFoldInstance(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
-    bool foldTargetOfFunction(const FoldRequest &request, FoldTarget &target, FoldedCall &result);
-    bool foldCheckPurity(const FunctionType &signature, FoldedCall &result);
-    bool foldCheckCondition(
-        const FoldTarget &target, const std::unordered_map<std::string, data_ptr_t> &withValues,
-        FoldedCall &result);
-    bool foldCheckResultType(const FoldTarget &target, FoldedCall &result, bool allowComposite);
-    /// Whether the resolved declaration is a native read the build computes from its value: the
-    /// length of an array, or the three numbers a range (`range`, `to_range`) is made of. Such a
-    /// call has no body to walk and is answered before a fold tries to.
-    bool isKnownNativeRead(const GCT::node_ptr_t &func);
-    bool
-    foldKnownNativeRead(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
-    /// A range value the build can make from its three integer ends and step, before the result
-    /// kind is checked: `Range` is a composite, not a constant kind, but a known `map` reads it.
-    bool
-    foldKnownRangeRead(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
-    /// Whether the target is the prelude's `map` overload for an array or a range and the call
-    /// gives it one closure. The closure is applied by the evaluator, element by element; no
-    /// other use of a function value is read.
-    bool isKnownMapClosure(const FoldTarget &target, const FoldRequest &request);
-    data_ptr_t evaluateMapClosure(const FoldTarget &target, const FoldRequest &request);
-    void foldRunBody(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
     /// The view and scope of this builder's state for one evaluation, and the value of an
     /// expression the compiler can compute at build time. Throws when the expression has no
     /// compile-time value.

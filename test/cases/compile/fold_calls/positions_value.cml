@@ -1,0 +1,31 @@
+/**
+ * One call, one answer: `next(8)` is evaluated by the one build-time evaluator at each of the three
+ * places a compile-time constant is required -- a `constas` value, the length of an array in a
+ * signature, and a `when` condition -- and gives the same value in all three: 9. The `constas`
+ * argument prints it (9), the array declares that length (a position of `f32[9]` accepts it), and
+ * the condition `next(8) == 9` holds so the declaration applies.
+ */
+
+func next(x: int) => int {
+    return x + 1
+}
+
+func label(constas n: int) => int {
+    return n
+}
+
+func grown(x: f32[n], y: f32[n]) => f32[next(8)] {
+    return [f32(i) for i in 0 .. 9] as f32[9]
+}
+
+func only(x: int) => int when next(8) == 9 {
+    return x + 1
+}
+
+func main() sync {
+    println(label(next(8)))
+    let x: f32[8] = [f32(i) for i in 0 .. 8] as f32[8]
+    let z: f32[9] = grown(x, x)
+    println(len(z))
+    println(only(1))
+}
