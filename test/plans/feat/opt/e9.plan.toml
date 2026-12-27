@@ -2,7 +2,7 @@ id = "opt.e9"
 order = 336
 tier = "fast"
 tags = ["feat", "opt", "defunctionalize", "inline", "fold", "dce", "branches", "regions", "defects"]
-desc = "The compiler answers what it cannot do with a diagnostic, not with a crash: each entry is one seed of the E9 campaign (a program that used to abort a pass, crash, or print a wrong value) under the pass prefix where it was found, asserting the program now runs to the reference output or refuses with the named diagnostic."
+desc = "The compiler answers what it cannot do with a diagnostic, not with a crash: each entry is one seed of the E9 campaign (a program that could abort a pass, crash, or print a wrong value) under the pass prefix where it was found, asserting the program runs to the reference output or refuses with the named diagnostic."
 
 [defaults]
 kind = "behavior"

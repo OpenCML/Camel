@@ -549,7 +549,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.word_form_only"
-desc = "The property, not a count: every pass invocation the documentation shows is accepted by the command line. The guard runs each distinct specification through the real parser followed by a pass name no build registers and requires none to be rejected before it runs; `CHANGELOG.md`, `internal/`, generated pages and a plan's own `desc` are not scanned, and the bound is 30 s."
+desc = "The property, not a count: every pass invocation the documentation shows is accepted by the command line. The guard runs each distinct specification through the real parser followed by a pass name no build registers and requires none to be rejected before it runs; `CHANGELOG.md`, the notes tree, generated pages and a plan's own `desc` are not scanned, and the bound is 30 s."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
