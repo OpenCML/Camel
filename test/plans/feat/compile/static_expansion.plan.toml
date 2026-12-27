@@ -2206,3 +2206,41 @@ expect_diagnostic_name = "SemanticDiag::StaticError"
 expect_stderr_contains = ["leaves are numbers and arrays of numbers", "in Leaf<bool>", "in Leaves<bool>"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "static_for_rounds_select_overloads"
+desc = "A `static for` over the fields of a struct writes one copy of its body per field, and the operator the body writes is chosen per round from the field's type: `t.[n] + t.[n]` is `std:op/add_l` for `a: int`, `std:op/add_d` for `b: float` and `std:op/add_s` for `c: string`, so the one written node stands in three different overloads and each round reads its own record. All four back ends agree."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_rounds_select_overloads.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "a 4\nb 3.0\nc xx\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_for_rounds_select_overloads_graph"
+desc = "The graph half: the instance graph holds three additions with different operators and result types (`int`, `float`, `string`), and each round's static access has the field's type. One written node, three overloads, one record for each round."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_for_rounds_select_overloads.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const instance = doc.graphs.find((g) => g.name.startsWith('each_added<'))
+assert(instance, 'the instance graph is missing: ' + doc.graphs.map((g) => g.name).join(', '))
+const adds = instance.nodes.filter((n) => n.kind === 'OPER' && n.label.startsWith('std:op/add'))
+const byLabel = Object.fromEntries(adds.map((n) => [n.label, n.outputType]))
+assert(adds.length === 3, 'the instance does not hold three additions: ' + JSON.stringify(byLabel))
+assert(byLabel['std:op/add_l'] === 'int', 'the int round adds as ' + byLabel['std:op/add_l'])
+assert(byLabel['std:op/add_d'] === 'float', 'the float round adds as ' + byLabel['std:op/add_d'])
+assert(byLabel['std:op/add_s'] === 'string', 'the string round adds as ' + byLabel['std:op/add_s'])
+const accesses = instance.nodes.filter((n) => n.kind === 'OPER' && n.label === 'std:op/access_key').map((n) => n.outputType).sort()
+assert(JSON.stringify(accesses) === JSON.stringify(['float', 'int', 'string']), 'the rounds do not read the three field types: ' + JSON.stringify(accesses))
+}
+"""
+timeout_ms = 20000

@@ -21,9 +21,12 @@
 #include "capture_coverage.h"
 
 #include <cstddef>
+#include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace camel::compile::typecheck {
@@ -50,6 +53,25 @@ struct InstanceKey {
     std::string text;
     std::vector<std::string> typeArgs;
     std::vector<std::string> constArgs;
+};
+
+/// The private records of one unit (one instance copy's body, or one function body walked at its
+/// declaration): the typed records the checker wrote while it walked the body privately -- a
+/// `static` round, a `match type` arm, a rest/with-rest expansion, a rule side, a `when` condition
+/// -- keyed by the round path of the construction nodes the walk was under (outermost first),
+/// then by the node id in the body's own tree. A record here is an answer the tree's shared
+/// typed table cannot hold: the same node has one record per round it was walked in.
+using RecordTable = std::map<
+    gct::TypedTree::TypeOfRoundPath, std::map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>;
+
+/// One unit's private records (see RecordTable), and for a plain function body -- one that is
+/// not a generic instance -- its tree and root node, which the accessor reads by.
+struct UnitRecordKey {
+    const gct::Tree *tree  = nullptr;
+    gct::Tree::NodeId body = 0;
+    bool operator<(const UnitRecordKey &other) const {
+        return tree != other.tree ? tree < other.tree : body < other.body;
+    }
 };
 
 /// The record of one generic instance body: its declaration template, key, bindings, concrete
@@ -79,6 +101,10 @@ struct InstanceRecord {
     State state = State::Pending;
     /// Why checking failed, kept with the record.
     std::string failure;
+    /// The private records of this unit's body (see RecordTable). Written by the checker while it
+    /// checked or walked the body; read by the graph builder with the same round path and the
+    /// same node id; released when the unit's graph is built.
+    RecordTable records;
 
     /// Whether `(tree, id)` is a node of this instance's copy.
     bool covers(const gct::Tree *tree, gct::Tree::NodeId id) const {
@@ -97,6 +123,15 @@ class InstanceTable {
     InstanceRecord &request(const InstanceKey &key, const camel::compile::Template *tmpl);
     /// The record whose copy covers `(tree, id)`, when a copy does.
     const InstanceRecord *findByBody(const gct::Tree *tree, gct::Tree::NodeId id) const;
+    /// The unit record of the plain function body rooted at `body` in `tree`: the existing one,
+    /// or one created. A unit record covers its whole tree, so a read inside the body finds it;
+    /// its records are keyed by the round path and the node id like an instance's.
+    InstanceRecord &unit(const gct::Tree *tree, gct::Tree::NodeId body);
+    /// The unit record of the body rooted at `body`, when the checker walked it (no creation).
+    InstanceRecord *findUnit(const gct::Tree *tree, gct::Tree::NodeId body);
+    /// Lets go of every private record still held, for the end of the build: units whose graph was
+    /// never built keep nothing past the program being assembled.
+    void releaseAll();
     std::size_t size() const { return records_.size(); }
 
     void noteClone();
@@ -106,6 +141,8 @@ class InstanceTable {
 
   private:
     std::unordered_map<std::string, InstanceRecord> records_;
+    /// The units that are not instances: one record per plain function body, by tree and root.
+    std::map<UnitRecordKey, std::unique_ptr<InstanceRecord>> units_;
 };
 
 /// What the type checker holds of the program's generic instances: the table and the program's
@@ -126,6 +163,22 @@ struct InstanceEntry {
 
 /// The entry on top of the current stack, or null outside every instance entry.
 const InstanceEntry *currentInstance();
+
+/// The round path a walk is in: one entry per static loop/`static for` round, `match type` arm,
+/// rest/with-rest expansion, rule side or `when` condition, outermost first. The checker pushes
+/// it while it walks a body and the graph builder while it builds one, so a private record and
+/// its read name the same round. The stack is per thread and nests.
+void pushRoundPath(const gct::TypedTree::TypeOfRound &round);
+void popRoundPath();
+const gct::TypedTree::TypeOfRoundPath &currentRoundPath();
+
+/// Lets go of the private records of a unit whose graph has been built (see RecordTable). Counts
+/// the tables and entries it releases; calling it on a unit with no records does nothing.
+void releaseRecords(InstanceRecord &record);
+
+/// Which walk is reading right now, for counting only: 0 elsewhere, 1 the checker's refresh of a
+/// `when` condition, 2 the graph builder's evaluation of a condition. A miss says where it was.
+extern thread_local int recordReadContext;
 
 /// Puts an instance entry in force for the scope of one entry point; the entries nest, because
 /// one instance's body can ask for another instance while it is built.

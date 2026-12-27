@@ -620,6 +620,16 @@ bool argumentFits(Type *declared, Type *actual, type_bindings_t &bindings) {
     return solved != nullptr && (containsTypeVar(solved) || solved->assignableFrom(actual));
 }
 
+/// Says for the miss counters which evaluation a record read was made by (2: a condition, 3: a
+/// case guard); counting only, the read itself does not change.
+struct ReadContextScope {
+    int old;
+    explicit ReadContextScope(int value) : old(camel::compile::typecheck::recordReadContext) {
+        camel::compile::typecheck::recordReadContext = value;
+    }
+    ~ReadContextScope() { camel::compile::typecheck::recordReadContext = old; }
+};
+
 } // namespace
 
 WhenResult Builder::evaluateWhenCondition(
@@ -629,6 +639,7 @@ WhenResult Builder::evaluateWhenCondition(
     if (condition == nullptr) {
         return whenResultOf(WhenOutcome::NotEvaluable, {}, "the declaration has no condition");
     }
+    const ReadContextScope readContext(2);
     // Where the declaration is written, not where the call that selects it is: the predicate
     // lookup below is the declaration's own.
     ConditionContext context(*this, declaring, contextUnit);
@@ -649,6 +660,7 @@ WhenResult Builder::evaluateGuardNode(
     if (condition == nullptr) {
         return whenResultOf(WhenOutcome::NotEvaluable, {}, "the case has no guard");
     }
+    const ReadContextScope readContext(3);
     // A guard is read where its `match type` is written: the predicate it names is looked up in
     // that module, not in the one whose instance selects the case.
     const ModuleUnit *unit = nullptr;

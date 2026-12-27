@@ -1636,9 +1636,15 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         written = resolveTypeNode(written, gct);
     }
     // A cast whose target the type-checking stage recorded takes it from the record; the
-    // stage also states what the value written in the cast stands in.
-    if (Type *recorded = typedTypeOf(gct); recorded != nullptr) {
-        written = recorded;
+    // stage also states what the value written in the cast stands in. The stage records a
+    // target written as a concrete type only: a target written with a type variable or
+    // `typeof` is the written form the builder itself resolves (a literal converted to T
+    // is converted when the instance gives T), so that answer is not read from the record.
+    const bool recordedTarget = !inferred && written != nullptr && !containsTypeVar(written);
+    if (recordedTarget) {
+        if (Type *recorded = typedTypeOf(gct); recorded != nullptr) {
+            written = recorded;
+        }
     }
     if (const StaticErrorType *failure = findStaticErrorType(boundType(written));
         failure != nullptr) {
@@ -1701,7 +1707,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     // and the named extents of the instance are replaced in it as in a type read from the tree
     // (`boundType`): `int[n]` under `constas n` is the array of the length the instance's value
     // gives.
-    Type *targetType = typedTypeOf(gct);
+    Type *targetType = recordedTarget ? typedTypeOf(gct) : nullptr;
     if (targetType != nullptr) {
         targetType = boundType(targetType);
     } else {

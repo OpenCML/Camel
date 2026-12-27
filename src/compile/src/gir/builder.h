@@ -5231,11 +5231,41 @@ class Builder {
     std::vector<GCT::TypedTree::TypeOfRound> typeOfRounds_;
     struct TypeOfRoundScope {
         TypeOfRoundScope(Builder &builder, const GCT::node_ptr_t &node, uint32_t index)
-            : builder_(builder) {
-            builder_.typeOfRounds_.push_back(GCT::TypedTree::TypeOfRound{node, index});
+            : builder_(builder), round{node, index} {
+            builder_.typeOfRounds_.push_back(round);
+            camel::compile::typecheck::pushRoundPath(round);
         }
-        ~TypeOfRoundScope() { builder_.typeOfRounds_.pop_back(); }
+        ~TypeOfRoundScope() {
+            camel::compile::typecheck::popRoundPath();
+            builder_.typeOfRounds_.pop_back();
+        }
         Builder &builder_;
+        GCT::TypedTree::TypeOfRound round;
+    };
+    /// An instance's own private records are keyed by the rounds of its body: the body the
+    /// builder builds starts at its own root, not inside the round the call that asked for it
+    /// stands in (the checker checks the copy the same way).
+    struct InstanceRoundPathScope {
+        Builder &builder_;
+        std::vector<GCT::TypedTree::TypeOfRound> outerRounds;
+        std::vector<GCT::TypedTree::TypeOfRound> outerShared;
+        explicit InstanceRoundPathScope(Builder &builder)
+            : builder_(builder), outerRounds(builder.typeOfRounds_),
+              outerShared(camel::compile::typecheck::currentRoundPath()) {
+            builder.typeOfRounds_.clear();
+            while (!camel::compile::typecheck::currentRoundPath().empty()) {
+                camel::compile::typecheck::popRoundPath();
+            }
+        }
+        ~InstanceRoundPathScope() {
+            while (!camel::compile::typecheck::currentRoundPath().empty()) {
+                camel::compile::typecheck::popRoundPath();
+            }
+            for (const auto &round : outerShared) {
+                camel::compile::typecheck::pushRoundPath(round);
+            }
+            builder_.typeOfRounds_ = std::move(outerRounds);
+        }
     };
     /// A path assignment (design principles 3.5): `v.f = e`, `v[i] = e`, `v[i].f += e`, any
     /// combination of fields and indices starting at a variable `v`. The whole value of `v` is

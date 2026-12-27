@@ -732,6 +732,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
         }
 
         GCT::node_ptr_t selected = nullptr;
+        size_t selectedIndex     = 0;
         for (size_t i = 0; i < caseCount; ++i) {
             const auto &caseNode = gct->at(i + 1);
             if (!typeCaseMatches(subject, caseNode)) {
@@ -744,12 +745,14 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
             // defect it is, rather than as a type no case selects.
             const GCT::node_ptr_t guardNode = tree_->caseGuardOf(caseNode);
             if (guardNode == nullptr) {
-                selected = caseNode;
+                selected      = caseNode;
+                selectedIndex = i;
                 break;
             }
             const WhenResult answer = evaluateGuardNode(guardNode, nullptr, typeBindings_);
             if (answer.holds()) {
-                selected = caseNode;
+                selected      = caseNode;
+                selectedIndex = i;
                 break;
             }
             if (!answer.fails()) {
@@ -779,6 +782,9 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
         StaticBodyScope *outer = std::exchange(activeStaticBody_, &scope);
         node_handle_t result{};
         try {
+            // The selected arm's body is its own round: the checker walked it in the same one,
+            // so the private records it wrote for the arm are the ones this build reads.
+            TypeOfRoundScope armRound(*this, gct, static_cast<uint32_t>(selectedIndex));
             result = visitBodyNode(selected->at(0));
         } catch (...) {
             activeStaticBody_ = outer;
