@@ -12,3 +12,9 @@ done = "上述 7 例 miss 0；13 目录仍 0；-Changed NEW 0；规则 29/30；g
 id = "C-1216-956"
 do = "with-rule 的 binding function 体 checker 从未走查（探针 ck=0），builder 从模板 body 直接建 → `__rule_generic` 17 条无记录、15 个 with-rule 案；让该函数体被走查并落记录（rule-binding 值使用时请求实例或建 checked copy）；不改语义。"
 done = "with-rule 15 案 ck=2×p、`__rule_generic` 无记录 0；四后端 exit/输出不变；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-960"
+do = "模板层开放实参的类型转换（float(x)/f32(x)/f16(x)/bf16(x)/int(x) 等 194 条 class2 余量）：实例拷贝要由 checker 按具体类型走查并写 Selected 记录，builder 读实例记录而不是模板 Undecided 记录、不走 fallback；与 956（rule-binding 体走查）同族，与 933 实例拷贝记录读路对齐；不改语义。"
+done = "194 条归零或点名归族；实例拷贝记录 builder 读到、fallback 不进；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+after = ["C-1216-956"]
