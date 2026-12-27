@@ -382,3 +382,5 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 
 ## 2026-12-27T24:42+08:00 837 落 499e0b0c5f75（9b218fae518e→3949f21a7b51）；855 第一笔落（4a5b7a9ed26a→278c54f6a83e）
 - 批 837+855 第一笔：落点 `499e0b0c5f75a891cf32ce3b72265d0c2f375584`（14:23:00，EXIT=0），p1 d0f182005c60 + p2 278c54f6a83e；diff 16 文件 +273/−262；builds 1 191.3 s；total 533.4 s；moved 9095→9097（+2 compile.var_param_function/var_param.* 实参处诊断）；推挤 1 次（4 笔 docs）；traces 5（2 read、3 merges not read）；日志 b837-855.log。**837 已关**（规则 29 一条：single 声明调用处 GenericArgumentsMismatch → 实参处 ArgumentsRejected，依据 principles §3.5:203；规则 30 一处 helper `rejectVarFunctionArgument`、旧 `multipleCandidates` 全树 0）。**855 卡保持开**（第一笔 b+c 已落；25 四笔 + (a) 待做：25 四笔 837+855 落点后开 `lane/C-1216-855-round-path-record-2` 先做 LINK 10；a 等 880 落点）。
+## 2026-12-27T25:00+08:00 855：FUNC 2 条按 D-163③ 先贴两例给决策者判；其余三笔照做
+- 25 条四笔里 **FUNC 2 = 检查器 NoMatch、建图器选得出** → 决策者：**不算漏记，是两边判得不一样**；先贴两例（用例/文件:行、检查器原话与 NoMatch 记录、建图器选中算子与路径〔from_bytes/`__add__`〕）给他判哪边对，判前不动 FUNC；其余 LINK 10、DATA/PICK 5、TMTCH/SCOMP 8 照做（从 `499e0b0c5f75` 开 `lane/C-1216-855-round-path-record-2`）；(a) 等 880 落点。
