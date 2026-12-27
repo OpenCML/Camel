@@ -84,7 +84,9 @@ struct VmapGraph {
 
 /// The signature `reinterp<vmap>(f)` has for `function`: `(RowsOf<T>) => RowsOf<U>` for a function
 /// `(T) => U` of one ordinary parameter, or nullptr when the function is outside what the transform
-/// builds (a `with` parameter, more than one parameter, or a body it cannot lift).
+/// builds (a `with` parameter, a function of another shape, or a body it cannot lift). A function a
+/// forward transform lifted batches over the lifted signature itself: every port the lift gives it
+/// takes rows, and its lifted answer's members take rows of their own.
 camel::core::type::FunctionType *vmapSignature(camel::core::type::FunctionType *function);
 
 /// Builds the batched graph of `function` and prints what it built.
@@ -97,12 +99,21 @@ camel::core::type::FunctionType *vmapSignature(camel::core::type::FunctionType *
 ///
 /// `family` is the rule set whose laws every primitive of the body is replaced by
 /// (`reinterp_operator.h#ruleFamilyOfCall`): the walk asks it and nothing else.
+///
+/// `signature` is the batch signature the caller decided `function` batches to (`vmapSignature`
+/// for its type, the batch of the lifted signature for a function value a forward transform
+/// lifted -- a lift of a declaration keeps an open signature, which cannot carry the `Jvp` label,
+/// so the type layer cannot name it and the record the lift left on the graph can); null refuses
+/// by name.
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
-    const camel::core::RuleFamily &family);
+    const camel::core::RuleFamily &family, camel::core::type::FunctionType *signature);
 /// Builds the batched graph for the function value `function`: its graph is batched and its
-/// Program and table are the base the result is made over.
+/// Program and table are the base the result is made over. The batch signature is chosen here,
+/// once: `vmapSignature` on the graph's type, or, for a graph whose signature is a lift of an open
+/// declaration (no label can stand on it; the record `liftedSourceOf` reads names it), the batch of
+/// that lifted signature (`vmapMemberSignature`).
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family);

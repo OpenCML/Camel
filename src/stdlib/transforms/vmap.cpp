@@ -10,6 +10,7 @@
 
 #include "camel/runtime/node_operator_view.h"
 #include "law_readings.h"
+#include "lift.h"
 #include "named_refusals.h"
 #include "node_order.h"
 #include "refusal_readings.h"
@@ -268,13 +269,31 @@ bool inArmRegion(const rt::GCGraph &function, gc_node_ref_t ref) {
 
 } // namespace
 
+namespace {
+/// The signature a lifted function has: every ordinary parameter, every `with` parameter and the
+/// result take the batch (`RowsOf`, and the tuple of batches for a tuple).
+FunctionType *vmapMemberSignature(FunctionType *function);
+} // namespace
+
 FunctionType *vmapSignature(FunctionType *function) {
     if (function == nullptr) {
         return nullptr;
     }
-    // One body is copied, so one ordinary parameter and no captured one: a `with` parameter has no
-    // port to enter the copied graph by (the same shape `jvp` states).
-    if (function->withTypesCount() != 0 || function->normTypesCount() != 1) {
+    // A `with` parameter has no port to enter the copied graph by (the same shape `jvp` states).
+    if (function->withTypesCount() != 0) {
+        return nullptr;
+    }
+    // A function a forward transform lifted: the batch is taken row by row over the lifted
+    // function itself. Every port the lift gives it (a value and its tangent) takes rows and the
+    // lifted answer's members take rows of their own, which is the lift of the signature the
+    // un-lifted function batches to. The label names the lift (`Jvp<F>`); a function of the same
+    // plain shape is a function of several parameters and is refused below.
+    if (isLiftedCalleeType(function)) {
+        return function->normTypesCount() > 0 ? vmapMemberSignature(function) : nullptr;
+    }
+    // One body is copied, so one ordinary parameter: a second ordinary parameter has no batching
+    // rule to read its rows with.
+    if (function->normTypesCount() != 1) {
         return nullptr;
     }
     Type *parameter = rowsOfType(function->normTypeAt(0));
@@ -301,8 +320,6 @@ std::string askedFoundMissing(const WalkStop &graph) {
 
 namespace {
 
-/// The signature a lifted function has: every ordinary parameter, every `with` parameter and the
-/// result take the batch (`RowsOf`, and the tuple of batches for a tuple).
 FunctionType *vmapMemberSignature(FunctionType *function) {
     if (function == nullptr ||
         (function->withTypesCount() == 0 && function->normTypesCount() == 0)) {
@@ -656,6 +673,25 @@ class VmapHost final : public WalkHost {
     }
 
   private:
+    /// The graph a rule's right side calls (`rulesets.vmap::vmap_mul<float>`), for the batched
+    /// graph to name as its callee. The rule instance holds a program of its own, with that graph
+    /// in it; adopting the program into this build's program makes the graph one this program
+    /// holds, so the function value the batched graph carries names a graph the batched graph
+    /// records as a static reference (its program's table resolves the id). Without the adoption
+    /// the value points at a graph no program of the batched graph's program holds, its static
+    /// reference is left empty, and a transpose of the batched graph cannot read the callee's
+    /// code (`staticFunctionGraphOf`: `not-a-static-reference`; nested-transforms 2.5: a call's
+    /// callee is its static code).
+    rt::GCGraph *ruleCalleeOf(
+        const camel::compile::gir::GenericRuleInstance &instance, const std::string &name,
+        std::string &why) {
+        auto *callee = calleeGraphOf(instance, name, why);
+        if (callee != nullptr && instance.program != nullptr) {
+            st_.group.adopt(*instance.program);
+        }
+        return callee;
+    }
+
     /// A node the family answered for: the rule's right side names the function that does the
     /// batched work, and the transform calls it with the batches of this node's operands. The
     /// caller has already asked (and counted the ask); what is left is the instance, at the
@@ -709,7 +745,7 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         std::string calleeWhy;
-        auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
+        auto *callee = ruleCalleeOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
         if (callee == nullptr || entry->instances[at].program == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -807,7 +843,7 @@ class VmapHost final : public WalkHost {
             return rt::kInvalidNodeRef;
         }
         std::string calleeWhy;
-        auto *callee = calleeGraphOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
+        auto *callee = ruleCalleeOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
         if (callee == nullptr || entry->instances[at].program == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -941,11 +977,10 @@ std::optional<gc_node_ref_t> loopOf(const rt::GCGraph &function) {
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
-    const camel::core::RuleFamily &family) {
+    const camel::core::RuleFamily &family, FunctionType *signature) {
     if (program == nullptr || function == nullptr) {
         return VmapGraph{};
     }
-    FunctionType *signature = vmapSignature(function->funcType());
     if (signature == nullptr) {
         os << "REINTERP vmap function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Signature) << '\n';
@@ -1042,6 +1077,24 @@ VmapGraph buildVmapGraph(
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family) {
+    // Which batch signature the value has. The two readers of "this function is a lift" each answer
+    // what it can see. A value's type carries the `Jvp` label only when the lift was made from a
+    // closed signature, and `vmapSignature` reads that label. A lift of a declaration is built from
+    // the declaration's open signature (`Builder::openSignature_`), and an open signature cannot
+    // carry a type function application (`FunctionType::withNominalApplication` guards `!open_`;
+    // `liftSignature` returns the bare lifted type for it), so no label can name this lift; the
+    // record the lift wrote where it made the graph (`liftedSourceOf`, `GCGraph::lineage`) is the
+    // fact a kernel handed the graph reads instead. An ordinary function of the same plain shape
+    // has no record and keeps the refusal by name.
+    FunctionType *signature = nullptr;
+    if (function != nullptr && function->graph() != nullptr && context != nullptr) {
+        FunctionType *const graphType = function->graph()->funcType();
+        signature                     = vmapSignature(graphType);
+        if (signature == nullptr && graphType != nullptr &&
+            liftedSourceOf(*function, *context).code != nullptr) {
+            signature = vmapMemberSignature(graphType);
+        }
+    }
     // The built graph's direct calls name graphs of the program the source value lives in: the
     // group that builds it is made over that program, not over a closure copy of the value's
     // graphs, so every direct call keeps its target in the program the value is run with. A
@@ -1055,7 +1108,8 @@ VmapGraph buildVmapGraph(
         function != nullptr ? function->graph() : nullptr,
         captured,
         os,
-        family);
+        family,
+        signature);
 }
 
 } // namespace camel::transforms
