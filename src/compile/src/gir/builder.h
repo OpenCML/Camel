@@ -520,6 +520,27 @@ class Builder {
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
+    /// Takes a unit's record at the end of its declaration, for a unit whose record carries no body
+    /// graph: a unit of declarations only, like a module of types and templates or the ambient
+    /// prelude declared and never built. The record is checked against the declaration just
+    /// frozen -- its declared interface, its settled interface, its declared graphs' effects and
+    /// the closure of its imports -- and a `cache.hit` row is recorded when they agree. A unit
+    /// that declares no function graph is taken from the cache here; a unit whose declared graphs
+    /// are built on demand is not, and its record is written again as before.
+    bool readDeclarationRecord(ModuleUnit &unit);
+    /// Notes that the source of `module` is about to be read. When it is the entry module of the
+    /// program this context builds, the cache is in force from here: the records of the units
+    /// the program imports are read before their source is parsed.
+    void noteSourceRead(const camel::core::module::Module &module);
+    /// Reads the record of a unit whose source has not been read yet and declares its module
+    /// from the declarations the record carries, before any source is parsed: a unit whose
+    /// declarations are a catalogue of keys is declared as those keys describe, and a unit with
+    /// no declarations at all is declared as the empty module. True when the module is declared
+    /// this way (`tree` is the tree its declarations were made from); false leaves the module to
+    /// the source path, with nothing of the module changed.
+    bool declareUnitBeforeParse(
+        const camel::core::module::module_ptr_t &module,
+        std::unique_ptr<camel::compile::gct::Tree> &tree);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
@@ -582,6 +603,19 @@ class Builder {
     /// unit does neither. The one sentence the read side, the write side and the writer's
     /// canonicalization all give.
     std::string ruleCacheReason(const ModuleUnit &unit) const;
+    /// One unit a unit's imports reach: its module's name and source path, and the fingerprints
+    /// of the interface and of the arrangement facts its program entry holds.
+    struct ImportClosureRow {
+        std::string name;
+        std::string path;
+        std::string interfaceKey;
+        std::string arrangementKey;
+    };
+    /// The units this one imports, directly or through the imports of those units, sorted by
+    /// name, interface key and arrangement key; false when one of their interfaces is not known
+    /// yet. A module the compiler is built with has an identity of its own for its interface key
+    /// and no arrangement key.
+    bool importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosureRow> &rows) const;
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
@@ -591,13 +625,21 @@ class Builder {
     /// declared ones before the bodies are built, the settled ones after, and
     /// `readUnitFromTheCache` and `finishUnitCache` each take it at their point.
     std::vector<camel::compile::cache::UnitInterfaceTemplate>
-    templateInterfaceFacts(const ModuleUnit &unit) const;
-    /// The unit's non-template declaration facts, and whether they cover its whole declaration
-    /// surface: the names and export entries an importer reads from its name table and the closed
-    /// signatures of its exported plain function declarations. Taken where
-    /// `templateInterfaceFacts` is; a declaration the facts do not carry leaves the flag clear,
-    /// so the unit is declared from its source.
-    camel::compile::cache::UnitDeclarations declarationInterfaceFacts(const ModuleUnit &unit) const;
+    templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *reached = nullptr) const;
+    /// The unit's declaration catalogue: one row for each top-level declaration the interface
+    /// carries (an exported one, one a generic reaches, or one a load has to register), with its
+    /// text's span and hash, its namespace and `using` bindings. The inferred facts are filled
+    /// after the bodies are built (`inferredInterfaceFacts`).
+    camel::compile::cache::UnitDeclarations
+    declarationInterfaceFacts(const ModuleUnit &unit, bool settled);
+    /// The facts a function body settles to, keyed by the declaration row they belong to: the
+    /// resources of its signature, whether a caller may arrange it freely, an inferred result
+    /// type when the declaration wrote none, and the top-level names its graph captures.
+    void functionInterfaceFacts(
+        const ModuleUnit &unit, const std::vector<camel::compile::cache::UnitGraphEffect> &effects,
+        const std::vector<compile_graph_ptr_t> &declaredGraphs,
+        const std::vector<std::string> &declaredExitMangles, const std::vector<std::string> &rows,
+        std::vector<std::string> &inferred);
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
@@ -2843,6 +2885,18 @@ class Builder {
     /// part of it; a function it calls is its own body and is built as one.
     bool buildingRuleRightSide_ = false;
     bool buildingRuleRightSide() const { return buildingRuleRightSide_; }
+    /// Whether the body being built is the declaration of a rule's right side that is not a
+    /// template (an ordinary rule): a `static` step that cannot be done there is not an error --
+    /// the application of the rule is void and `why_not` says why (principles 9.7; the reference,
+    /// graph 3.5). Such a step leaves a value node that faults with the wording of the refusal
+    /// (`staticRefusalNode`), and the engine reads the fault when the rule is applied. Inside an
+    /// instance of a template the refusal stays the attempt's verdict (`SpeculativeInstantiation`).
+    bool ruleRhsStaticRefusal_ = false;
+    /// The value node a right side has where its build-time step cannot be done: a `fail` call
+    /// whose message is the wording the refusal would be reported with. The node has type `never`,
+    /// the type the step stands for, and nothing reads its value: its application raises the
+    /// fault, which the rewrite engine takes as the application being void.
+    node_handle_t staticRefusalNode(const GCT::node_ptr_t &at, const std::string &message);
     /// The marked call whose body is being expanded where it stands (`expandStaticCall`), or
     /// nothing. While it is set, a call the evaluator can compute from values this build knows is
     /// computed where the graph is built: these are the known parts of the expanded body
@@ -6078,6 +6132,11 @@ class Builder {
         // asks the cache, while the encoder asks from the entry builder.
         bool cacheReadEnabled_ = false;
         bool cacheProgram_     = false;
+        // The entry program is being compiled: from the reading of its entry module's source to
+        // the end of its build. Only then is a unit's record read before its source is parsed; a
+        // library compiled afterwards, as a program of its own or into the program's tables,
+        // reads its source as before.
+        bool cacheEntryCompiling_ = false;
         // ---- What is true of the program, kept once and reached by every unit builder ----
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
@@ -6173,6 +6232,9 @@ class Builder {
             /// declared graph had then is kept by its mangle (empty when it had none), so the
             /// writer can say whether a body moved it.
             std::string declaredInterfaceFingerprint;
+            /// The declared interface's own bytes, as the writer records them so the read before
+            /// the source is parsed can declare the module from its facts.
+            std::string declaredInterfaceBytes;
             std::vector<std::string> declaredExitMangles;
             /// The body-derived arrangement facts importers key on: for every declared function
             /// graph, whether its body can be arranged freely. It is ready once all of the unit's
@@ -6198,6 +6260,9 @@ class Builder {
             bool hit            = false;
             bool loaded         = false;
             bool written        = false;
+            // The module was declared from its record before its source was read: the record's
+            // declarations are this unit's, and the read at its declaration has nothing to ask.
+            bool declaredFromRecord = false;
         };
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };
@@ -6303,6 +6368,7 @@ class Builder {
     std::unordered_map<std::string, bool> &guardPairs_     = program_->guardPairs_;
     bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
     bool &cacheProgram_                                    = program_->cacheProgram_;
+    bool &cacheEntryCompiling_                             = program_->cacheEntryCompiling_;
 };
 
 } // namespace camel::compile::gir

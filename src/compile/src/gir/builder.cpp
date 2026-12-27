@@ -1967,6 +1967,23 @@ void Builder::buildFuncBody(
     } ruleRightSideRestore{buildingRuleRightSide_, outerRuleRightSide};
     buildingRuleRightSide_ =
         ruleSide == GCT::RuleSide::Right || (name.empty() && outerRuleRightSide);
+    // A rule's right side that is built where its declaration stands -- one whose head declares no
+    // type or `with` parameters and whose `static loop` reads none of the matched values -- is not
+    // an instance of anything: a `static` step that cannot be done in it voids this application
+    // of the rule, with `why_not` naming the reason (principles 9.7; reference graph 3.5). An
+    // instance of a template is built under `instantiationDepth_`, and its `static` step stays
+    // the attempt's verdict (the body does not come about, the application is void without an
+    // instance). The two are told apart by where the body is built, which is the one thing the
+    // step can leave its wording on: the graph node, or the reason of the instance that failed.
+    const bool outerRuleRhsStaticRefusal = ruleRhsStaticRefusal_;
+    struct RuleRhsStaticRefusalRestore {
+        bool &flag;
+        bool outer;
+        ~RuleRhsStaticRefusalRestore() { flag = outer; }
+    } ruleRhsStaticRefusalRestore{ruleRhsStaticRefusal_, outerRuleRhsStaticRefusal};
+    ruleRhsStaticRefusal_ =
+        (ruleSide == GCT::RuleSide::Right || (name.empty() && outerRuleRhsStaticRefusal)) &&
+        instantiationDepth_ == 0;
     // A body built on the way of an expanded `static` call (an instance the call asks for, a
     // lambda written in its body) is a body of its own: the values the marked call bound are not
     // the values its own computations read (design principles 6.5). Entering the scope explicitly

@@ -20,6 +20,7 @@
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/node_attrs.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/array.h"
@@ -994,6 +995,14 @@ node_handle_t Builder::visitStaticForNode(
         }
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {
+            if (ruleRhsStaticRefusal_) {
+                LEAVE("SFOR");
+                return staticRefusalNode(
+                    gct,
+                    camel::core::error::DiagnosticBuilder::of(SemanticDiag::StaticTypeNotConcrete)
+                        .commit(subject == nullptr ? std::string("unknown") : subject->toString())
+                        .message);
+            }
             diags_->of(SemanticDiag::StaticTypeNotConcrete)
                 .atOrigin(gct->origin())
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
@@ -1012,6 +1021,14 @@ node_handle_t Builder::visitStaticForNode(
         subject = resolveTypeNode(gct->staticForOperand()->dataType(), gct->staticForOperand());
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {
+            if (ruleRhsStaticRefusal_) {
+                LEAVE("SFOR");
+                return staticRefusalNode(
+                    gct,
+                    camel::core::error::DiagnosticBuilder::of(SemanticDiag::StaticTypeNotConcrete)
+                        .commit(subject == nullptr ? std::string("unknown") : subject->toString())
+                        .message);
+            }
             diags_->of(SemanticDiag::StaticTypeNotConcrete)
                 .atOrigin(gct->origin())
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
@@ -1290,9 +1307,21 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         written = staticLoopSequenceOf(gct->staticLoopOperand());
         if (!written.has_value()) {
             const std::string shown = sourceTextOf(gct->staticLoopOperand());
+            const std::string sequence = shown.empty() ? std::string("?") : shown;
+            if (ruleRhsStaticRefusal_) {
+                // An ordinary rule's right side: the sequence it cannot know is why this
+                // application is void, worded by the diagnostic the refusal would be reported with.
+                LEAVE("SLOOP");
+                return staticRefusalNode(
+                    gct,
+                    camel::core::error::DiagnosticBuilder::of(
+                        SemanticDiag::StaticLoopSequenceNotKnown)
+                        .commit(sequence)
+                        .message);
+            }
             diags_->of(SemanticDiag::StaticLoopSequenceNotKnown)
                 .atOrigin(gct->origin())
-                .commit(shown.empty() ? std::string("?") : shown);
+                .commit(sequence);
             throw BuildAbortException();
         }
     } else if (byIndices) {
@@ -1317,6 +1346,14 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         }
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {
+            if (ruleRhsStaticRefusal_) {
+                LEAVE("SLOOP");
+                return staticRefusalNode(
+                    gct,
+                    camel::core::error::DiagnosticBuilder::of(SemanticDiag::StaticTypeNotConcrete)
+                        .commit(subject == nullptr ? std::string("unknown") : subject->toString())
+                        .message);
+            }
             diags_->of(SemanticDiag::StaticTypeNotConcrete)
                 .atOrigin(gct->origin())
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
@@ -1335,6 +1372,14 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         subject = resolveTypeNode(gct->staticLoopOperand()->dataType(), gct->staticLoopOperand());
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {
+            if (ruleRhsStaticRefusal_) {
+                LEAVE("SLOOP");
+                return staticRefusalNode(
+                    gct,
+                    camel::core::error::DiagnosticBuilder::of(SemanticDiag::StaticTypeNotConcrete)
+                        .commit(subject == nullptr ? std::string("unknown") : subject->toString())
+                        .message);
+            }
             diags_->of(SemanticDiag::StaticTypeNotConcrete)
                 .atOrigin(gct->origin())
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
@@ -1942,14 +1987,24 @@ node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
         }
     }
     if (!key.has_value()) {
+        const std::string subject = keyNode != nullptr && keyNode->type() == GCT::NodeKind::LINK
+                                        ? writtenCallName(keyNode)
+                                    : keyNode != nullptr && keyNode->type() == GCT::NodeKind::DREF
+                                        ? keyNode->name()
+                                        : std::string("expression");
+        if (ruleRhsStaticRefusal_) {
+            // An ordinary rule's right side: the key the graph builder cannot settle is why this
+            // application is void, worded by the refusal the checker would report.
+            LEAVE("SACC");
+            return staticRefusalNode(
+                gct,
+                camel::core::error::DiagnosticBuilder::of(SemanticDiag::StaticAccessNotConstant)
+                    .commit(subject)
+                    .message);
+        }
         diags_->of(SemanticDiag::StaticAccessNotConstant)
             .atOrigin(keyNode != nullptr ? keyNode->origin() : gct->origin())
-            .commit(
-                keyNode != nullptr && keyNode->type() == GCT::NodeKind::LINK
-                    ? writtenCallName(keyNode)
-                : keyNode != nullptr && keyNode->type() == GCT::NodeKind::DREF
-                    ? keyNode->name()
-                    : std::string("expression"));
+            .commit(subject);
         throw BuildAbortException();
     }
 
@@ -2083,6 +2138,26 @@ void Builder::reportStaticError(
     throw BuildAbortException();
 }
 
+node_handle_t Builder::staticRefusalNode(const GCT::node_ptr_t &at, const std::string &message) {
+    // The value is the fault the step would raise: `fail('RuleRightSide', message)`, a call of the
+    // operator that has no value (`never`) and that faults when it is applied. A rule's right side
+    // is built once per application, and this node is what that build reads where it would have
+    // read the step's result: the engine builds the right side's value and the fault abandons the
+    // application, with the message as the reason (reference rules 3.5, expressions 10).
+    node_handle_t kind = currGraph_->addStaticDataNode(
+        tt::as_shared<Data>(std::make_shared<StringData>("RuleRightSide")));
+    node_handle_t text =
+        currGraph_->addStaticDataNode(tt::as_shared<Data>(std::make_shared<StringData>(message)));
+    node_handle_t failure = currGraph_->addOperNode(
+        camel::core::type::Type::Never(),
+        std::string_view(camel::core::kFailOperatorUri));
+    linkNodes(LinkType::Norm, kind, failure);
+    linkNodes(LinkType::Norm, text, failure);
+    stampPermissions(failure);
+    registerNodeOrigin(context_, failure, at, "gir.static.refusal");
+    return failure;
+}
+
 node_handle_t Builder::visitStaticErrorNode(const GCT::node_ptr_t &gct) {
     ENTER("SERR");
     // The message is the literal the library wrote, printed as it is: it is the library's own
@@ -2098,6 +2173,12 @@ node_handle_t Builder::visitStaticErrorNode(const GCT::node_ptr_t &gct) {
     camel::core::error::DiagnosticBuilder builder = diags_->of(SemanticDiag::StaticError);
     builder.atOrigin(gct->origin());
     noteInstantiationChain(builder);
+    if (ruleRhsStaticRefusal_) {
+        // An ordinary rule's right side: the library's own refusal is this application's reason,
+        // not a failure of the program.
+        LEAVE("SERR");
+        return staticRefusalNode(gct, message);
+    }
     builder.commit(message);
     LEAVE("SERR");
     throw BuildAbortException();

@@ -223,7 +223,7 @@ struct TemplateNode {
 } // namespace
 
 std::vector<camel::compile::cache::UnitInterfaceTemplate>
-Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
+Builder::templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *reached) const {
     using camel::compile::cache::UnitInterfaceTemplate;
     std::vector<UnitInterfaceTemplate> out;
     if (program_ == nullptr || unit.module == nullptr || unit.tree == nullptr) {
@@ -323,6 +323,10 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
         std::vector<std::string> typeSeeds;
         const auto addDeclarationFacts = [&](const TopLevelDeclaration &declaration) {
             for (const std::string &name : declaration.names) {
+                if (reached != nullptr) {
+                    reached->insert(name);
+                    reached->insert(leafOf(name));
+                }
                 if (declaration.graph != nullptr && !declaration.isVar &&
                     declaration.graph->funcType() != nullptr) {
                     // A non-generic function reaches by its interface, never by its body: the
@@ -412,6 +416,10 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
             if (!writtenTypes.insert(declared).second) {
                 continue;
             }
+            if (reached != nullptr) {
+                reached->insert(declared);
+                reached->insert(leafOf(declared));
+            }
             const auto found = declarationTexts.find(declared);
             if (found == declarationTexts.end()) {
                 continue;
@@ -440,6 +448,11 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit) const {
                 if (namesDeclaration(written, nodes[other].tmpl->name) ||
                     namesDeclaration(written, nodes[other].tmpl->qualifiedName)) {
                     edges[index].insert(other);
+                    if (reached != nullptr) {
+                        reached->insert(nodes[other].tmpl->name);
+                        reached->insert(nodes[other].tmpl->qualifiedName);
+                        reached->insert(leafOf(nodes[other].tmpl->qualifiedName));
+                    }
                     break;
                 }
             }

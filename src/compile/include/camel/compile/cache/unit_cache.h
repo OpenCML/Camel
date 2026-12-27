@@ -49,8 +49,11 @@ namespace camel::compile::cache {
 inline constexpr std::string_view kMagic = "CAMELCMC";
 
 /// The container's version. Raised when a field changes meaning, never when one is added; a file
-/// of another version is a miss, not an error, because the next compile rewrites it.
-inline constexpr std::uint32_t kFormatVersion = 1;
+/// of another version is a miss, not an error, because the next compile rewrites it. Version 2
+/// adds the unit's import statements, the closure of units those imports reach and the interface
+/// bytes its declarations had to the record; a version-1 container carries none of them and is a
+/// miss.
+inline constexpr std::uint32_t kFormatVersion = 2;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -158,15 +161,32 @@ struct UnitRecord {
     /// `decodeWarningDocument` turns one back into the diagnostic, and adding it to the unit's
     /// diagnostics container is the loader's job.
     std::vector<std::string> warnings;
+    /// The unit's `import` statements as it was written, in order: each the full module path (with
+    /// its `::` namespace part), its `as` name if any, and its named refs as the local name and the
+    /// name taken from the module, tab-separated in one line (`import` / `as` / `local` / `remote`
+    /// fields). The read before the source is parsed resolves these and replays the imports without
+    /// the AST.
+    std::vector<std::string> imports;
+    /// The units those imports reach, directly or through their own imports: one tab-separated
+    /// line per unit with its module name, its source path, the fingerprint of the interface it
+    /// exports and the fingerprint of its arrangement facts. The read before the source is parsed
+    /// checks the current closure against these rows before it trusts the record.
+    std::vector<std::string> importUnits;
+    /// The interface bytes the unit's declarations had before its bodies were built, as the body
+    /// carries the post-body interface. The read before the source is parsed declares the module
+    /// from these facts; every later read recomputes the declared interface and compares its
+    /// fingerprint with `declaredInterfaceFingerprint`.
+    std::string declaredInterface;
 };
 
 /// The record as the container stores it: one `name value` line per field, one `effect` line per
 /// declared function graph, then one `instance` line per generic instance and one `warning` line
-/// per warning. A warning's `%`, newlines and carriage returns are written as `%25`, `%0A` and
-/// `%0D`, and the effect's signature, exit mangle and resource bytes as hex, so a record always
-/// occupies whole lines. The effect line's sixth field is the freely-arranged flag, 0 or 1; a
-/// record written before that field has none and reads as 0, since its compiler key cannot be this
-/// build's.
+/// per warning. The import statements and the units they reach are one `import` and one
+/// `import-unit` line each, the declared interface is its bytes in hex, and a line's `%`,
+/// newlines, carriage returns and tabs are written as `%25`, `%0A`, `%0D` and `%09`; the effect's
+/// signature, exit mangle and resource bytes are hex, so a record always occupies whole lines. The
+/// effect line's sixth field is the freely-arranged flag, 0 or 1; a record written before that
+/// field has none and reads as 0, since its compiler key cannot be this build's.
 std::string renderUnitRecord(const UnitRecord &record);
 
 /// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller
@@ -307,6 +327,13 @@ std::string unitCachePath(const std::string &source);
 /// a miss, because the compile that follows produces the right answer anyway, and a run may not
 /// fail over an optimization's bookkeeping.
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
+
+/// The same read before the unit's imports are known: every key is checked except the imports
+/// one, which the caller fills in and checks itself from what it resolves out of the record's
+/// import statements. The answer carries the record the rest of the check and the declaration
+/// read need; it is a `Hit` or `RecordOnly` only when every other key agrees, so a caller that
+/// resolves the imports from the record never trusts a container this build would not read.
+UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys);
 
 /// The graph format's version both the key and the body are under: `graph_block.h`'s major and
 /// minor versions, major in the high half. No second version is invented for the cache.

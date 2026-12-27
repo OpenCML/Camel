@@ -1,0 +1,26 @@
+/// A plan `<=` over a rank and a literal decides which arm a device program keeps. The
+/// comparison is evaluated with the operator's own host kernel, so the arm the device keeps is
+/// the arm the host takes: rank 2 adds 1.0, rank 3 adds 2.0.
+///
+/// Red when: `<=` over plan constants is refused as an operator with no device program.
+
+import tiles
+import { shape } from tensor
+import { download, run_preferred_resident, source } from tiles
+
+func bounded(x: f32[...]) => f32[...] {
+    let rank = len(shape(x))
+    return if rank <= 2 then x + 1.0 else x + 2.0
+}
+
+func main() sync {
+    let flat = [[1.0, 2.0]] as f32[1, 2]
+    let deep = [[[1.0, 2.0]]] as f32[1, 1, 2]
+    // Lines 0 and 1 are the device's and the host's rank-2 value, lines 2 and 3 the rank-3 pair.
+    println(download(run_preferred_resident<bounded>(flat)))
+    println(bounded(flat))
+    println(download(run_preferred_resident<bounded>(deep)))
+    println(bounded(deep))
+    // The source of the rank-2 program: the comparison folded at specialization.
+    println(source<bounded>(flat))
+}

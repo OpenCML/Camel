@@ -1,0 +1,25 @@
+/// An i32 sum that wraps decides the shape a device result has. A constant i32 addition is
+/// evaluated with the operator's own host kernel, so 2147483647 + 1 wraps to a negative i32, the
+/// comparison reads it as negative, and the [2, 1] arm is the one the device keeps -- the same
+/// shape and the same values the host computes for the same argument.
+///
+/// Red when: a plan i32 addition is evaluated in a wider type, so the wrapped sum reads positive
+/// and the device keeps the [1, 2] arm the host never sees.
+
+import tiles
+import { reshape } from tensor
+import { download, run_preferred_resident } from tiles
+
+func wrapped(x: f32[...]) => f32[...] {
+    let top: i32 = 2147483647
+    let one: i32 = 1
+    let sum = top + one
+    return if sum > 0 then reshape<[1, 2]>(x) + 1.0 else reshape<[2, 1]>(x) + 2.0
+}
+
+func main() sync {
+    let x = [1.0, 2.0] as f32[2]
+    // Line 0 is the device program's result, line 1 the host's: they must agree.
+    println(download(run_preferred_resident<wrapped>(x)))
+    println(wrapped(x))
+}

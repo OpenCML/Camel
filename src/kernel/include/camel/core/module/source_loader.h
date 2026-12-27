@@ -55,6 +55,11 @@ class SourceModuleLoader {
     /// from the module's constructor.
     virtual Attached attach(UserDefinedModule &module, const std::shared_ptr<void> &source) = 0;
 
+    /// Called once when the entry module of the context starts to compile, before any module the
+    /// reading reaches is read: the program's build is under way from here, and what a module read
+    /// during it may be declared from its record is decided from this moment on.
+    virtual void beginEntryProgram(const Module &module) { (void)module; }
+
     /// Reads the module's source into its parse tree. False when the file is not there or does
     /// not parse; the module's diagnostics say which.
     virtual bool readSource(UserDefinedModule &module) = 0;
@@ -66,6 +71,14 @@ class SourceModuleLoader {
     /// Declares the module into its program: its functions, its top-level values and its types
     /// become known there, and its exports readable, before any function body is built.
     virtual bool declare(UserDefinedModule &module) = 0;
+
+    /// Whether `readSource` already declared the module from declarations its interface carries:
+    /// the construction tree and the declaration then have nothing left to do, and the loading
+    /// opens no phase row for either.
+    virtual bool declaredBeforeParse(const UserDefinedModule &module) const {
+        (void)module;
+        return false;
+    }
 
     /// Builds and links the program the module is the entry of; the module is done when this
     /// returns true, having been handed that program's root graph through `setProgramGraph`.

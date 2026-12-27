@@ -1,0 +1,81 @@
+id = "modules.rules_rhs_static"
+order = 1021
+tier = "fast"
+tags = ["feat", "modules", "rules", "rewrite", "static", "refused"]
+desc = "A rule's right side whose `static` step cannot be done for the values the application holds voids that application and says why in `why_not`, instead of refusing the program: the step is about what the application knows, not about the rule's text. A right side whose step is refused where the rule is written stays the program's error."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules_rhs_static.error_voids_application"
+desc = "An ordinary rule whose right side writes `static error` is applied to `a + 0`, the application is void (the program keeps `a + 0`, `3` at `a = 3`), and `why_not` gives the message the right side wrote."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_rhs_static_error.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "rule_rhs_static_error::why_not_refused", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 0", "the rule refuses this rewrite", "3\n"]
+expect_output_not_contains = ["__Match", "warning"]
+
+[[tests]]
+name = "rules_rhs_static.error_neighbour_still_fires"
+desc = "A rule beside it whose right side does not fault still rewrites `a + 0` to `a * 2` (`6` at `a = 3`): the void application is the rule's own, and the program goes on."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_rhs_static_error.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "rule_rhs_static_error::double_fires", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+expect_output_not_contains = ["__Match", "warning"]
+
+[[tests]]
+name = "rules_rhs_static.loop_voids_application"
+desc = "An ordinary rule whose block right side writes a `static loop` whose rounds come from the matched call is void (the program keeps `a + 0`, `3` at `a = 3`; `product` is untouched), and `why_not` names the sequence that is not known where the right side is built."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_rhs_static_loop.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "rule_rhs_static_loop::why_not_runtime", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 0", "must be known when the function is compiled", "3\n3\n"]
+expect_output_not_contains = ["__Match", "warning"]
+
+[[tests]]
+name = "rules_rhs_static.const_loop_fires"
+desc = "An ordinary rule whose right side writes a `static loop` with its rounds written out unrolls where the rule is applied: `a * 1` becomes `0 + a + a + a` (`9` at `a = 3`)."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_rhs_static_loop.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "rule_rhs_static_loop::const_fires", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "3\n9\n"
+expect_output_not_contains = ["__Match", "warning"]
+
+[[tests]]
+name = "rules_rhs_static.access_voids_application"
+desc = "An ordinary rule whose right side reads a tuple element at a key the matched call computes is void (the program keeps the call it could not rewrite, `6` at `a = 3`), and `why_not` names the key and the `t.[...]` access."
+kind = "behavior"
+case = "../../../cases/modules/rules/rule_rhs_static_access.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "rule_rhs_static_access::why_not_runtime", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 0", "The key 'k' of a 't.[...]' access is not known when the function is compiled.", "6\n"]
+expect_output_not_contains = ["__Match", "warning"]
+
+[[tests]]
+name = "rules_rhs_static.access_range_refused"
+desc = "A right side whose static access names a tuple element the tuple does not have is refused where the rule is written: the tuple's shape is known there, so the program is the error and no application is voided."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_rhs_static_access_range.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticAccessIndexOutOfRange"
+expect_output_contains = ["The key '5' is not an element of the tuple"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

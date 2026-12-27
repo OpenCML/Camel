@@ -21,6 +21,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/tree.h"
+#include "camel/execute/executor.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/facts/core_values.h"
 #include "camel/graph/graph_view.h"
@@ -559,6 +560,24 @@ static bool sameOperandTypes(
     }
     return true;
 }
+
+/// The operands of a plan constant expression: the argument view a kernel reads, built as the C++
+/// fold builds one for a constant it evaluates (`stdlib/std/cxx/opt/generic/generic.cpp`'s
+/// StaticArgsView).
+class PlanArgs final : public ArgsView {
+  public:
+    PlanArgs(std::vector<slot_t> slots, std::vector<ty::Type *> types)
+        : slots_(std::move(slots)), types_(std::move(types)) {}
+    size_t size() const override { return slots_.size(); }
+    slot_t slot(size_t index) const override { return slots_[index]; }
+    void setSlot(size_t index, slot_t value) override { slots_[index] = value; }
+    ty::TypeCode code(size_t index) const override { return types_[index]->code(); }
+    ty::Type *type(size_t index) const override { return types_[index]; }
+
+  private:
+    std::vector<slot_t> slots_;
+    std::vector<ty::Type *> types_;
+};
 
 class Compiler {
   public:
@@ -1765,135 +1784,78 @@ class Compiler {
         }
     }
 
-    /// A pure operator the device has no program for, whose operands are all known when
-    /// specializing, computes a plan value: a length, an emptiness, a last element, a boolean or
-    /// integer arithmetic on plan integers. The host computes it here, as it answers the shape
-    /// queries a plan reads, and no device program sees the node: a computation that only decides
-    /// shape, plan or control stays on the host (docs/design/release/targets/gpu/placement.cn.md
-    /// 4).
+    /// A pure operator the device has no program for, whose operands are all plan constants,
+    /// computes its value with the operator's own host kernel -- the entry `std::opt::fold` and
+    /// the plan reads evaluate a constant expression with -- and hands the result back in its
+    /// declared type. One kernel, so one semantics: a value a branch, a shape or a length reads
+    /// is the value the host computes for the same operands. A kernel that faults is not folded:
+    /// the node stays to fault where the run reaches it, as a constant expression does (design
+    /// principles 3.9). No device program sees the node: a computation that only decides shape,
+    /// plan or control stays on the host (docs/design/release/targets/gpu/placement.cn.md 4).
     std::optional<Value> planValue(
         core::OperId oper, const rt::GCGraph &graph, rt::gc_node_ref_t id,
         const std::vector<Value> &args) {
-        if (operatorLowering(oper) != nullptr || !touchesNothing(oper))
+        if (operatorLowering(oper) != nullptr || !touchesNothing(oper) || context_ == nullptr)
+            return std::nullopt;
+        ty::Type *resultType = graph.node(id)->dataType();
+        // A plan value is a scalar the host reads. An aggregate result is a value with an
+        // identity of its own, which the plan never holds.
+        if (resultType == nullptr || ty::isGCTraced(resultType->code()))
             return std::nullopt;
         // Every operand is a compile-time constant: an embedded scalar, a list the plan carries,
         // or an aggregate of those. A value the invocation supplies, a device tensor, a function
         // or a loop's delivered state is not one the plan knows.
+        std::vector<slot_t> slots;
+        std::vector<ty::Type *> types;
         for (const auto &arg : args) {
             if (arg.invocationValue || arg.tensor != SIZE_MAX || arg.function != nullptr ||
-                arg.functionValue != nullptr || arg.terminalLoop || arg.terminalSequence)
+                arg.functionValue != nullptr || arg.terminalLoop || arg.terminalSequence ||
+                arg.type == nullptr)
                 return std::nullopt;
+            // An i64 list keeps its array in the plan's host slot (`integerArrayInput`); every
+            // other constant is a slot of the static area (`staticSlot`), arrays included.
+            const auto slot = arg.staticSlot          ? arg.staticSlot
+                              : arg.integerArrayInput ? arg.integerArrayInput->hostSlot
+                                                      : std::optional<slot_t>{};
+            if (!slot)
+                return std::nullopt;
+            slots.push_back(*slot);
+            types.push_back(arg.type);
         }
-        const auto numbers = [&](const Value &value) -> std::optional<std::vector<int64_t>> {
-            const auto items = integerList(value);
-            if (!items)
+        operator_t kernel = nullptr;
+        if (const auto *body = graph.nodeBodyAs<rt::GCOperBody>(id))
+            kernel = body->op;
+        if (kernel == nullptr) {
+            const auto found =
+                context_->execMgr().find(std::string(core::OperatorTable::instance().uri(oper)));
+            if (!found)
                 return std::nullopt;
-            if (const auto *values = std::get_if<std::vector<int64_t>>(&*items))
-                return *values;
-            return std::nullopt;
-        };
-        const auto number = [](const Value &value) -> std::optional<int64_t> {
-            if (!value.constant)
-                return std::nullopt;
-            if (const auto *integer = std::get_if<int64_t>(&*value.constant))
-                return *integer;
-            return std::nullopt;
-        };
-        const auto truth = [](const Value &value) -> std::optional<bool> {
-            if (!value.constant)
-                return std::nullopt;
-            if (const auto *flag = std::get_if<bool>(&*value.constant))
-                return *flag;
-            return std::nullopt;
-        };
-        const auto scalar = [&](int64_t value) {
-            return Value{
-                .type       = graph.node(id)->dataType(),
-                .constant   = value,
-                .staticSlot = td::toSlot(value)};
-        };
-        const auto boolean = [&](bool value) {
-            return Value{
-                .type       = graph.node(id)->dataType(),
-                .constant   = value,
-                .staticSlot = td::toSlot(value)};
-        };
-        switch (camel::runtime::shapeOfOperator(oper)) {
-        case camel::ops::OperShape::LengthOnly:
-            if (args.size() == 1) {
-                if (const auto values = numbers(args[0]))
-                    return scalar(static_cast<int64_t>(values->size()));
-            }
-            return std::nullopt;
-        case camel::ops::OperShape::Emptiness:
-            if (args.size() == 1) {
-                if (const auto values = numbers(args[0]))
-                    return boolean(values->empty());
-            }
-            return std::nullopt;
-        case camel::ops::OperShape::LastElement:
-            if (args.size() == 1) {
-                if (const auto values = numbers(args[0]); values && !values->empty())
-                    return scalar(values->back());
-            }
-            return std::nullopt;
-        default:
-            break;
+            kernel = *found;
         }
-        const std::string_view uri = core::OperatorTable::instance().uri(oper);
-        const bool singles         = uri == core::uri::NegateInt64 || uri == core::uri::NegateInt32;
-        if (singles) {
-            if (const auto value = args.size() == 1 ? number(args[0]) : std::nullopt)
-                return scalar(-*value);
+        // The views are the ones the scheduler builds: the node's own result type, attributes and
+        // operator identity beside its operands.
+        PlanArgs with({}, {});
+        PlanArgs normal(std::move(slots), std::move(types));
+        with.setResultType(resultType);
+        normal.setResultType(resultType);
+        const auto attrs = graph.nodeAttrs(id);
+        with.setAttrs(attrs);
+        normal.setAttrs(attrs);
+        setCallOperator(with, normal, oper);
+        slot_t result = NullSlot;
+        try {
+            result = kernel(with, normal, *context_);
+        } catch (...) {
+            // A constant expression that faults is not folded; the node is left as written.
             return std::nullopt;
         }
-        const bool comparisons = uri == core::uri::LessThanInt64 ||
-                                 uri == core::uri::GreaterThanOrEqualInt64 ||
-                                 uri == core::uri::GreaterThanInt32;
-        if (comparisons) {
-            if (args.size() != 2)
-                return std::nullopt;
-            const auto left  = number(args[0]);
-            const auto right = number(args[1]);
-            if (!left || !right)
-                return std::nullopt;
-            if (uri == core::uri::LessThanInt64)
-                return boolean(*left < *right);
-            if (uri == core::uri::GreaterThanOrEqualInt64)
-                return boolean(*left >= *right);
-            return boolean(*left > *right);
-        }
-        const bool arithmetic = uri == core::uri::AddInt64 || uri == core::uri::SubInt64 ||
-                                uri == core::uri::MultiplyInt64 || uri == core::uri::AddInt32 ||
-                                uri == core::uri::SubInt32 || uri == core::uri::MultiplyInt32;
-        if (arithmetic) {
-            if (args.size() != 2)
-                return std::nullopt;
-            const auto left  = number(args[0]);
-            const auto right = number(args[1]);
-            if (!left || !right)
-                return std::nullopt;
-            if (uri == core::uri::AddInt64 || uri == core::uri::AddInt32)
-                return scalar(*left + *right);
-            if (uri == core::uri::SubInt64 || uri == core::uri::SubInt32)
-                return scalar(*left - *right);
-            return scalar(*left * *right);
-        }
-        const bool logic = uri == core::uri::Not || uri == core::uri::And || uri == core::uri::Or;
-        if (logic) {
-            const auto left = args.size() == 1   ? truth(args[0])
-                              : args.size() == 2 ? truth(args[0])
-                                                 : std::nullopt;
-            if (!left)
-                return std::nullopt;
-            if (uri == core::uri::Not)
-                return boolean(!*left);
-            const auto right = truth(args[1]);
-            if (!right)
-                return std::nullopt;
-            return boolean(uri == core::uri::And ? *left && *right : *left || *right);
-        }
-        return std::nullopt;
+        const auto packed = tensor::ops::constArgOf(result, resultType);
+        if (!packed || std::holds_alternative<std::monostate>(*packed))
+            return std::nullopt;
+        return Value{
+            .type       = resultType,
+            .constant   = *packed,
+            .staticSlot = td::narrowSlotByType(resultType->code(), result)};
     }
 
     Value

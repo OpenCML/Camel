@@ -11,6 +11,7 @@
 #include "camel/compile/cache/unit_interface.h"
 
 #include "camel/compile/gir/draft_graph_builder.h"
+#include "camel/utils/sha256.h"
 #include "core/module/entity_internal.h"
 
 #include <algorithm>
@@ -228,6 +229,88 @@ unitExportKey(std::string_view module, std::string_view name, std::string_view s
         key.append(part);
     }
     return key;
+}
+
+namespace {
+
+/// One catalogue row as the fingerprint reads it: the fields that count, in their written order.
+std::string catalogueRowForFingerprint(const std::string &row) {
+    std::string out;
+    std::size_t begin = 0;
+    while (begin < row.size()) {
+        std::size_t end = row.find(' ', begin);
+        if (end == std::string::npos) {
+            end = row.size();
+        }
+        const std::string_view field(row.data() + begin, end - begin);
+        const bool counted = field.starts_with("names=") || field.starts_with("kind=") ||
+                             field.starts_with("forms=") || field.starts_with("hash=") ||
+                             field.starts_with("load=");
+        if (counted) {
+            if (!out.empty()) {
+                out += ' ';
+            }
+            out.append(field);
+        }
+        begin = end + 1;
+    }
+    return out;
+}
+
+void putFingerprintFact(std::string &text, const std::string &fact) {
+    text += std::to_string(fact.size());
+    text.push_back(':');
+    text += fact;
+    text.push_back(';');
+}
+
+} // namespace
+
+std::string interfaceFingerprintText(const UnitInterface &iface) {
+    std::string text;
+    // Entries by module, qualified name and signature.
+    std::vector<const UnitInterfaceEntry *> entries;
+    entries.reserve(iface.entries.size());
+    for (const UnitInterfaceEntry &entry : iface.entries) {
+        entries.push_back(&entry);
+    }
+    std::sort(entries.begin(), entries.end(), [](const auto *a, const auto *b) {
+        return entryOrder(*a, *b) < 0;
+    });
+    std::vector<std::string> lines;
+    for (const UnitInterfaceEntry *entry : entries) {
+        lines.push_back("entry " + entry->module + " " + entry->name + " " + entry->signature);
+    }
+    // Templates by module, qualified name, overload and signature; the digest is the fact.
+    std::vector<const UnitInterfaceTemplate *> templates;
+    templates.reserve(iface.templates.size());
+    for (const UnitInterfaceTemplate &tmpl : iface.templates) {
+        templates.push_back(&tmpl);
+    }
+    std::sort(templates.begin(), templates.end(), [](const auto *a, const auto *b) {
+        return templateOrder(*a, *b) < 0;
+    });
+    for (const UnitInterfaceTemplate *tmpl : templates) {
+        lines.push_back(
+            "template " + tmpl->module + " " + tmpl->name + " " + tmpl->overload + " " +
+            tmpl->signature + " " + tmpl->digest);
+    }
+    // The catalogue rows' counted fields, and the inferred facts whole.
+    for (const std::string &row : iface.declarations.rows) {
+        lines.push_back("decl " + catalogueRowForFingerprint(row));
+    }
+    for (const std::string &fact : iface.declarations.inferred) {
+        lines.push_back("inferred " + fact);
+    }
+    std::sort(lines.begin(), lines.end());
+    for (const std::string &line : lines) {
+        putFingerprintFact(text, line);
+    }
+    return text;
+}
+
+std::string interfaceFingerprintOf(const UnitInterface &iface) {
+    return "sha256:" + camel::utils::sha256Hex(interfaceFingerprintText(iface));
 }
 
 UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface) {

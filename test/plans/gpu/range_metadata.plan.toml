@@ -77,3 +77,81 @@ expect_stdout_contains = ["loss 12.0", "[3.0, 5.0, 7.0]"]
 verify_script = """
 ({ input, assert }) => assert(!input.stdout.includes('TILES_PLACEMENT_FALLBACK '), input.stdout)
 """
+
+[[tests]]
+name = "plan_i32_sum_shapes_like_the_host"
+kind = "behavior"
+case = "../../cases/modules/tiles/plan_i32_sum_shape.cml"
+args = ["--devices", "0", "${case}", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[[3.0], [4.0]]"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(/\r?\n/)
+    assert(lines.length === 2, input.stdout)
+    assert(lines[0] === '[[3.0], [4.0]]' && lines[1] === lines[0], input.stdout)
+}
+"""
+timeout_ms = 120000
+
+[[tests]]
+name = "plan_i32_equality_decides_a_shape"
+kind = "behavior"
+case = "../../cases/modules/tiles/plan_i32_equality_guard.cml"
+args = ["--devices", "0", "${case}", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[[2.0, 3.0]]", "[[3.0], [4.0]]", "extern \"C\" __global__"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(/\r?\n/)
+    assert(lines.length > 4, input.stdout)
+    assert(lines[0] === '[[2.0, 3.0]]' && lines[1] === lines[0], input.stdout)
+    assert(lines[2] === '[[3.0], [4.0]]' && lines[3] === lines[2], input.stdout)
+    assert(input.stdout.includes('extern "C" __global__'), input.stdout)
+}
+"""
+timeout_ms = 120000
+
+[[tests]]
+name = "plan_less_equal_decides_a_shape"
+kind = "behavior"
+case = "../../cases/modules/tiles/plan_less_equal_guard.cml"
+args = ["--devices", "0", "${case}", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[[2.0, 3.0]]", "[[[3.0, 4.0]]]", "extern \"C\" __global__"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(/\r?\n/)
+    assert(lines.length > 4, input.stdout)
+    assert(lines[0] === '[[2.0, 3.0]]' && lines[1] === lines[0], input.stdout)
+    assert(lines[2] === '[[[3.0, 4.0]]]' && lines[3] === lines[2], input.stdout)
+    assert(input.stdout.includes('extern "C" __global__'), input.stdout)
+}
+"""
+timeout_ms = 120000
+
+[[tests]]
+name = "plan_modulo_decides_a_shape"
+kind = "behavior"
+case = "../../cases/modules/tiles/plan_modulo_guard.cml"
+args = ["--devices", "0", "${case}", "std::fvm"]
+cuda_free_device = true
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+expect_stdout_contains = ["[[2.0, 3.0]]", "[[[3.0, 4.0]]]", "extern \"C\" __global__"]
+verify_script = """
+({ input, assert }) => {
+    const lines = input.stdout.trim().split(/\r?\n/)
+    assert(lines.length > 4, input.stdout)
+    assert(lines[0] === '[[2.0, 3.0]]' && lines[1] === lines[0], input.stdout)
+    assert(lines[2] === '[[[3.0, 4.0]]]' && lines[3] === lines[2], input.stdout)
+    assert(input.stdout.includes('extern "C" __global__'), input.stdout)
+}
+"""
+timeout_ms = 120000

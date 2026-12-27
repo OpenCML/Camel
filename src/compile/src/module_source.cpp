@@ -77,6 +77,10 @@ namespace camel::core::module::detail {
 /// userdef.h and held by the module as a `std::shared_ptr<void>`, so the kernel names none of
 /// these types.
 struct UserDefinedModuleFrontEnd {
+    /// True when the module was declared from the declarations its cache record carries before
+    /// its source was read: no parse tree exists, and the tree below is the one its declarations
+    /// were made from.
+    bool declaredFromCache = false;
     /// The reader of the module's source: its abstract syntax tree, its concrete tree and the
     /// positions of its tokens. Null until the source is read, and for a module that has none.
     camel::parse::parser_ptr_t parser;
@@ -270,17 +274,40 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         return attached;
     }
 
+    void beginEntryProgram(const camel::core::module::Module &module) override {
+        // The entry module is about to compile: the program's build is under way, and the modules
+        // the reading reaches are read with the program's own builder.
+        camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        builder.noteSourceRead(module);
+    }
+
     bool readSource(UserDefinedModule &module) override {
         UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
         if (frontEnd == nullptr) {
             return false;
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
-        if (!frontEnd->parser->ast()) {
-            // The module cache is asked by the graph builder, after this parse and the declarations
-            // are done and the imports are known (camel/compile/cache/unit_cache.h): a hit stops
-            // the build of the unit's function bodies, not its source reading, because the read key
-            // is computed over what parsing and declaring the module tell the builder.
+        // The entry program's build is noted when its compile begins (beginEntryProgram); the
+        // note is repeated here for a read of the entry's source that comes without that call.
+        // The entry's source may already have been parsed by its reader, and a unit it imports
+        // is read with the program's own builder: the state is noted for every read, not only for
+        // a parse here.
+        camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        builder.noteSourceRead(module);
+        if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache) {
+            // The cache is asked before the source is parsed: a unit whose record carries its
+            // declarations completely is declared from them here, and its source is never read
+            // for the declarations (camel/compile/cache/unit_cache.h, units.cn.md 4.3). A record
+            // that does not answer leaves the module to the source path below.
+            std::unique_ptr<GCT::Tree> tree;
+            if (builder.declareUnitBeforeParse(asModule(module), tree) && tree != nullptr) {
+                frontEnd->tree              = std::move(tree);
+                frontEnd->declaredFromCache = true;
+                return !diagnostics->hasErrors();
+            }
+            // The module cache is asked again by the graph builder, after this parse and the
+            // declarations are done and the imports are known (camel/compile/cache/unit_cache.h):
+            // a hit then stops the build of the unit's function bodies.
             camel::utils::phase::Scope phaseScope("parse", module.name());
             const auto override = module.context()->sourceOverride(module.path());
             std::istringstream buffer(override.value_or(""));
@@ -304,6 +331,10 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
         if (frontEnd == nullptr) {
             return false;
+        }
+        if (frontEnd->declaredFromCache) {
+            // Declared from its record before any source was read: there is no tree to build.
+            return true;
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
         auto ast                             = frontEnd->parser->ast();
@@ -359,12 +390,21 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         if (frontEnd == nullptr || !frontEnd->tree) {
             return false;
         }
+        if (frontEnd->declaredFromCache) {
+            // Already declared from its record in readSource: the declaration is done.
+            return !module.diagnostics()->hasErrors();
+        }
         // No phase of its own: the kernel opens `declare` around this call where the loading of a
         // module measures it, and `library` where a library declares its imports, so the phase
         // report keeps saying what it said before the compiler became a step behind a loader.
         camel::compile::gir::Builder::of(module.context())
             .declareModule(asModule(module), *frontEnd->tree, module.diagnostics());
         return !module.diagnostics()->hasErrors();
+    }
+
+    bool declaredBeforeParse(const UserDefinedModule &module) const override {
+        const UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
+        return frontEnd != nullptr && frontEnd->declaredFromCache;
     }
 
     bool buildProgram(UserDefinedModule &module) override {

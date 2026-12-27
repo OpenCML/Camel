@@ -1,0 +1,79 @@
+/**
+ * An ordinary rule's right side whose `static loop` takes its rounds from a value the matched
+ * call computes: the sequence is not known where the right side is built, so that application is
+ * void as a whole -- `rewrites` is 0, the program keeps `a + 0` (`3` at `a = 3`), and `why_not`
+ * names the step and the sequence. A loop whose rounds are written out unrolls where the rule is
+ * applied: `a * 1` becomes `0 + a + a + a` (`9` at `a = 3`). The loop rule's left side is a
+ * product and the unrolled right side adds, so the right side is not itself a match for the rule
+ * (the reason `static_loop_bound.cml` writes the same pair).
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, rewrite, why_not } from rewrite
+
+rule unroll_runtime(x: int) {
+    x + 0 => {
+        let n = x + 1
+        static loop acc = 0 for i in 0 .. n do acc + i
+    }
+}
+
+rule unroll_const(x: int) {
+    x * 1 => static loop acc = 0 for i in 0 .. 3 do acc + x
+}
+
+func target(a: int) => int {
+    return a + 0
+}
+
+func product(a: int) => int {
+    return a * 1
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
+}
+
+func main() sync {
+    println(target(3))
+    println(product(3))
+}
+
+export func why_not_runtime::<F>(p: F) => F! spelling sync {
+    return match p->run<[unroll_runtime], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<unroll_runtime, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}
+
+export func const_fires::<F>(p: F) => F! {
+    return p->rewrite<[unroll_const]>
+}

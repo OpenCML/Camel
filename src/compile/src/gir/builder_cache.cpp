@@ -32,7 +32,9 @@
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/cache/unit_origins.h"
+#include "camel/compile/gct/tree.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/core/module/userdef.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/symbol.h"
@@ -41,6 +43,12 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
+namespace camel::compile::gct {
+/// The namespace an import of the module at `path` binds when it writes no `as`: the GCT
+/// builder derives it from the path and the read before the source is parsed replays that rule.
+Reference defaultImportNamespace(const std::string &path);
+} // namespace camel::compile::gct
+
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"
@@ -69,10 +77,6 @@ namespace {
 
 std::uint32_t graphNumber(const camel::runtime::GraphId id) {
     return static_cast<std::uint32_t>(camel::runtime::toValue(id));
-}
-
-std::string interfaceFingerprintOf(const std::string &bytes) {
-    return "sha256:" + camel::utils::sha256Hex(bytes);
 }
 
 /// The body-derived fact an importer's key carries for a unit it calls: whether each declared
@@ -777,13 +781,8 @@ void Builder::freezeStoredTypes() {
     }
 }
 
-bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const {
-    struct Entry {
-        std::string name;
-        std::string interfaceKey;
-        std::string arrangementKey;
-    };
-    std::vector<Entry> entries;
+bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosureRow> &rows) const {
+    rows.clear();
     // A unit's key names every unit whose interface its compile can depend on, not only the units
     // it imports itself: the declarations an imported unit exports can name types and templates its
     // own imports brought in, so the closure of the import graph is what a cached body was built
@@ -814,8 +813,9 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
                 !found->second.arrangementReady) {
                 return false;
             }
-            entries.push_back(
+            rows.push_back(
                 {module->name(),
+                 module->path(),
                  found->second.interfaceFingerprint,
                  found->second.arrangementFingerprint});
             for (const auto &site : module->importSites()) {
@@ -825,11 +825,14 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
             // A module the compiler is built with, not one of this program's units: its identity
             // is the module's, and the compiler's build fingerprint already covers the binary that
             // carries it and the modules it imports in turn.
-            entries.push_back(
-                {module->name(), "module:" + module->name() + ":" + module->path(), {}});
+            rows.push_back(
+                {module->name(),
+                 module->path(),
+                 "module:" + module->name() + ":" + module->path(),
+                 {}});
         }
     }
-    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+    std::sort(rows.begin(), rows.end(), [](const ImportClosureRow &a, const ImportClosureRow &b) {
         if (a.name != b.name) {
             return a.name < b.name;
         }
@@ -838,22 +841,46 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
         }
         return a.arrangementKey < b.arrangementKey;
     });
+    return true;
+}
+
+bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const {
+    std::vector<ImportClosureRow> rows;
+    if (!importsClosureOf(unit, rows)) {
+        return false;
+    }
     std::string text;
-    for (const Entry &entry : entries) {
-        text += std::to_string(entry.name.size());
+    for (const ImportClosureRow &row : rows) {
+        text += std::to_string(row.name.size());
         text += ':';
-        text += entry.name;
-        text += std::to_string(entry.interfaceKey.size());
+        text += row.name;
+        text += std::to_string(row.interfaceKey.size());
         text += ':';
-        text += entry.interfaceKey;
-        text += std::to_string(entry.arrangementKey.size());
+        text += row.interfaceKey;
+        text += std::to_string(row.arrangementKey.size());
         text += ':';
-        text += entry.arrangementKey;
+        text += row.arrangementKey;
         text += ';';
     }
     fingerprint = "imports:sha256:" + camel::utils::sha256Hex(text);
     return true;
 }
+
+namespace {
+
+std::string hexTextOf(std::string_view bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    out.resize(bytes.size() * 2);
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        const auto value = static_cast<unsigned char>(bytes[i]);
+        out[2 * i]       = digits[value >> 4];
+        out[2 * i + 1]   = digits[value & 0x0f];
+    }
+    return out;
+}
+
+} // namespace
 
 void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr) {
@@ -901,11 +928,13 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
             declaredIface,
             declaredDetail)) {
         declaredIface.templates    = templateInterfaceFacts(unit);
-        declaredIface.declarations = declarationInterfaceFacts(unit);
+        declaredIface.declarations = declarationInterfaceFacts(unit, false);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(declaredIface);
         if (encoded.encoded) {
-            info.declaredInterfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.declaredInterfaceFingerprint =
+                camel::compile::cache::interfaceFingerprintOf(declaredIface);
+            info.declaredInterfaceBytes       = encoded.bytes;
             info.declaredReady                = true;
         } else {
             declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
@@ -921,9 +950,233 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
 /// does for a body built from source, and the same filing runs for both.
 void Builder::fileRulesOfCachedUnit(ModuleUnit &unit) { fileRuleHeads(unit); }
 
+void Builder::noteSourceRead(const camel::core::module::Module &module) {
+    if (program_ == nullptr || context_ == nullptr) {
+        return;
+    }
+    if (!camel::compile::cache::enabled()) {
+        return;
+    }
+    if (context_->mainModule().get() != &module) {
+        return;
+    }
+    if (program_->exports_ == nullptr || program_->exports_ != &context_->programExports()) {
+        return;
+    }
+    cacheReadEnabled_    = true;
+    cacheProgram_        = true;
+    cacheEntryCompiling_ = true;
+}
+
+bool Builder::declareUnitBeforeParse(
+    const camel::core::module::module_ptr_t &module,
+    std::unique_ptr<camel::compile::gct::Tree> &tree) {
+    tree.reset();
+    if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
+        !camel::compile::cache::enabled() || !cacheAppliesToThisBuilder()) {
+        return false;
+    }
+    if (context_->mainModule() == module || module->path().empty()) {
+        return false;
+    }
+    // A module whose declarations this program already holds keeps them: the record is not read
+    // and the source path answers.
+    if (program_->units_.find(module.get()) != program_->units_.end() ||
+        program_->nameTable_.find(module.get()) != nullptr) {
+        return false;
+    }
+    camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
+    keys.importsFingerprint.clear();
+    camel::compile::cache::UnitCacheReading reading =
+        camel::compile::cache::readUnitCacheBeforeImports(keys);
+    // Without the imports key the answer is a record that agreed on every other key; the read at
+    // the unit's build states the imports key and decides the hit itself.
+    if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
+         reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
+        !reading.recordPresent || !reading.bodyPresent) {
+        return false;
+    }
+    const camel::compile::cache::UnitRecord &record = reading.record;
+    // The empty module: a record whose catalogue is empty, whose imports reach no unit, and
+    // whose body holds no graph. Its declaration is the empty one, and no source is read for it.
+    if (!record.imports.empty() || !record.importUnits.empty() ||
+        !record.genericInstances.empty() || !record.effects.empty() ||
+        record.topLevelSegments != 0 || record.functionGraphs != 0 ||
+        !reading.body.graphs.empty() || record.declaredInterface.empty() ||
+        record.declaredInterfaceFingerprint.empty()) {
+        return false;
+    }
+    camel::compile::cache::UnitInterface declared;
+    std::string why;
+    if (!camel::compile::cache::decodeUnitInterface(record.declaredInterface, declared, why) ||
+        camel::compile::cache::interfaceFingerprintOf(declared) !=
+            record.declaredInterfaceFingerprint) {
+        return false;
+    }
+    if (!declared.entries.empty() || !declared.templates.empty() ||
+        !declared.declarations.rows.empty() || !declared.declarations.inferred.empty()) {
+        return false;
+    }
+    auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+    if (user == nullptr) {
+        return false;
+    }
+    // The declaration tree of a module with no declaration: a root with no child. The name
+    // phase, the declaration and the declared interface are made by the same declaration the
+    // source-built module goes through.
+    auto built      = std::make_unique<camel::compile::gct::Tree>();
+    const auto root = built->makeVari();
+    built->setRoot(root);
+    declareModule(module, *built, user->diagnostics());
+    if (user->diagnostics()->hasErrors()) {
+        return false;
+    }
+    if (const auto found = program_->units_.find(module.get()); found != program_->units_.end()) {
+        program_->cacheUnits_[found->second.get()].declaredFromRecord = true;
+    }
+    tree = std::move(built);
+    return true;
+}
+
+bool Builder::readDeclarationRecord(ModuleUnit &unit) {
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
+        return false;
+    }
+    if (!cacheEntryCompiling_ || !cacheAppliesToThisBuilder() ||
+        !camel::compile::cache::enabled()) {
+        return false;
+    }
+    auto &info = program_->cacheUnits_[&unit];
+    if (info.declaredFromRecord || info.hit) {
+        return false;
+    }
+    if (context_->mainModule() == unit.module || unit.module->path().empty() || unit.failed) {
+        return false;
+    }
+    if (unitDeclaresRules(unit)) {
+        return false;
+    }
+    if (!info.declaredReady || info.declaredInterfaceBytes.empty()) {
+        return false;
+    }
+    std::string imports;
+    if (!importsFingerprintOf(unit, imports)) {
+        return false;
+    }
+    camel::compile::cache::UnitCacheKeys keys =
+        camel::compile::cache::keysForUnit(unit.module->path());
+    keys.importsFingerprint = imports;
+    keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
+    const camel::compile::cache::UnitCacheReading reading =
+        camel::compile::cache::readUnitCache(keys);
+    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit || !reading.recordPresent ||
+        !reading.bodyPresent) {
+        return false;
+    }
+    const camel::compile::cache::UnitRecord &record = reading.record;
+    // Only a record whose body carries no graph is answered here. A unit whose function graphs
+    // are in the record is read at its build, when the units it imports have been built.
+    if (!reading.body.graphs.empty() || record.topLevelSegments != 0 ||
+        !record.genericInstances.empty() || !record.warnings.empty()) {
+        return false;
+    }
+    if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint ||
+        record.declaredInterface != info.declaredInterfaceBytes) {
+        return false;
+    }
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
+    if (owned.size() != declared.size() || record.effects.size() != declared.size()) {
+        return false;
+    }
+    // The effect each declared graph has now, from its declaration alone, is the one the record
+    // holds for it: a unit whose declared graphs its body built would differ, and its record is
+    // an answer for its build.
+    for (std::size_t i = 0; i < declared.size(); ++i) {
+        const DraftGraphBuilder *graph = nullptr;
+        for (const DraftGraphBuilder *candidate : owned) {
+            if (candidate != nullptr &&
+                graphNumber(candidate->graphId()) == graphNumber(declared[i])) {
+                graph = candidate;
+                break;
+            }
+        }
+        if (graph == nullptr) {
+            return false;
+        }
+        const camel::core::type::FunctionType *type = graph->funcType();
+        if (type == nullptr) {
+            return false;
+        }
+        camel::compile::cache::UnitGraphEffect effect;
+        effect.localId = static_cast<std::uint32_t>(i);
+        std::string resourceDetail;
+        if (!camel::compile::cache::encodeUnitResources(
+                type->resources(),
+                effect.resources,
+                resourceDetail)) {
+            return false;
+        }
+        if (exitMangleOf(type) != info.declaredExitMangles[i]) {
+            return false;
+        }
+        effect.signature = type->closed()->toString();
+        effect.freelyArranged =
+            effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(graph));
+        const camel::compile::cache::UnitGraphEffect &recorded = record.effects[i];
+        if (recorded.localId != effect.localId ||
+            recorded.freelyArranged != effect.freelyArranged || recorded.exitTypeChanged ||
+            !recorded.exitType.empty() || recorded.signature != effect.signature ||
+            recorded.resources != effect.resources) {
+            return false;
+        }
+    }
+    camel::compile::cache::UnitInterface settled;
+    std::string detail;
+    if (!camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            exports(),
+            declared,
+            settled,
+            detail)) {
+        return false;
+    }
+    settled.templates    = templateInterfaceFacts(unit);
+    settled.declarations = declarationInterfaceFacts(unit, true);
+    if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
+        return false;
+    }
+    if (declared.empty() && reading.body.interfaceBytes.empty()) {
+        return false;
+    }
+    camel::compile::cache::recordCacheReading(unit.module->name(), reading);
+    if (!declared.empty()) {
+        // Declared graphs the program builds on demand: the record carries the graphs of a body
+        // this unit did not build here, so nothing is taken and its record is written again.
+        return true;
+    }
+    info.interfaceBytes         = reading.body.interfaceBytes;
+    info.interfaceFingerprint   = record.interfaceFingerprint;
+    info.interfaceReady         = true;
+    info.graphShape             = true;
+    info.hit                    = true;
+    info.effects                = record.effects;
+    info.effectsReady           = true;
+    info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
+    info.arrangementReady       = true;
+    info.body                   = reading.body;
+    return true;
+}
+
 bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr || !cacheReadEnabled_) {
         return false;
+    }
+    // A unit of declarations only whose record answered at its declaration was taken there: the
+    // row is recorded and its body is the empty one, so nothing is asked a second time.
+    if (const auto found = program_->cacheUnits_.find(&unit);
+        found != program_->cacheUnits_.end() && found->second.hit) {
+        return true;
     }
     camel::compile::cache::UnitCacheReading reading;
     const auto record = [&]() {
@@ -1072,10 +1325,6 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         } else if (bodyDeclared != declared.size()) {
             why = "the body holds " + std::to_string(bodyDeclared) +
                   " declared graph(s) and the unit declares " + std::to_string(declared.size());
-        } else if (
-            reading.record.interfaceFingerprint !=
-            interfaceFingerprintOf(reading.body.interfaceBytes)) {
-            why = "the record's interface fingerprint is not its interface's";
         } else if (!info.declaredReady) {
             why = info.declaredDetail;
         } else if (!same || !contiguous) {
@@ -1096,6 +1345,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     cachedIface,
                     ifaceDetail)) {
                 why = "the body's interface cannot be read: " + ifaceDetail;
+            } else if (
+                reading.record.interfaceFingerprint !=
+                camel::compile::cache::interfaceFingerprintOf(cachedIface)) {
+                why = "the record's interface fingerprint is not its interface's";
             } else {
                 // The body is tried into the context's reserved program with the same loader
                 // the hit will later use, at the numbers the unit's declarations already
@@ -1350,12 +1603,12 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             iface,
             detail)) {
         iface.templates    = templateInterfaceFacts(unit);
-        iface.declarations = declarationInterfaceFacts(unit);
+        iface.declarations = declarationInterfaceFacts(unit, true);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(iface);
         if (encoded.encoded) {
             info.interfaceBytes       = encoded.bytes;
-            info.interfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.interfaceFingerprint = camel::compile::cache::interfaceFingerprintOf(iface);
             info.interfaceReady       = true;
         } else {
             info.interfaceDetail = "the interface cannot be encoded: " + encoded.detail;
@@ -1495,6 +1748,23 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.effects      = std::move(effects);
     info.effectsReady = true;
     info.effectsDetail.clear();
+    // The facts the bodies settled to are part of the interface now that the effect summary is
+    // known; the interface bytes and the fingerprint are taken again over them.
+    if (info.interfaceReady && declaredGraphs.size() == info.effects.size()) {
+        functionInterfaceFacts(
+            unit,
+            info.effects,
+            declaredGraphs,
+            info.declaredExitMangles,
+            iface.declarations.rows,
+            iface.declarations.inferred);
+        const camel::compile::cache::UnitInterfaceEncoding encoded =
+            camel::compile::cache::encodeUnitInterface(iface);
+        if (encoded.encoded) {
+            info.interfaceBytes       = encoded.bytes;
+            info.interfaceFingerprint = camel::compile::cache::interfaceFingerprintOf(iface);
+        }
+    }
 }
 
 bool Builder::cachedCaptureValue(
@@ -2286,6 +2556,25 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
     reportProgramManifest();
 }
 
+/// The import statements of a module as the record keeps them: one tab-separated line per
+/// statement, the path, the `as` name (empty when there is none) and each named ref's local name
+/// and the name taken from the module. The record renders the line with tabs escaped; the read
+/// before the source is parsed parses it back and replays the import without the AST.
+static std::vector<std::string> importFactLines(const camel::core::module::Module &module) {
+    std::vector<std::string> lines;
+    lines.reserve(module.importFacts().size());
+    for (const camel::core::module::Module::ImportFact &fact : module.importFacts()) {
+        std::string line = "import\t" + fact.fullPath + '\t' + fact.asName;
+        for (const auto &[local, remote] : fact.refs) {
+            line += '\t';
+            line += local;
+            line += '\t';
+            line += remote;
+        }
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
 void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
     if (!cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
         return;
@@ -2343,12 +2632,17 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (info.hit || info.written) {
             continue;
         }
-        // Only a unit whose body the compiler built is a candidate: finishUnitCache takes the
-        // facts of that body, and a unit that was declared and never built -- the ambient prelude,
-        // a module that is only declared -- has no body to write. The declared facts it carries
-        // were frozen for the read path, not for a write.
+        // A unit whose body the compiler built had its facts taken in buildFrom. A unit that was
+        // declared and never built in this program -- the ambient prelude, a module that is only
+        // declared -- is a record with no body segment: the facts it carries are the declared ones
+        // frozen at its declaration (templates, catalogue rows and the values its top graph
+        // built). finishUnitCache takes those facts as they are, and refuses the record when a
+        // declared graph has no built body to match it.
         if (!info.arrangementReady) {
-            continue;
+            finishUnitCache(*unit);
+            if (!info.arrangementReady) {
+                continue;
+            }
         }
         const bool isEntry = context_->mainModule() == unit->module;
         if (isEntry) {
@@ -2841,6 +3135,18 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         record.topLevelSegments             = 0;
         record.functionGraphs               = static_cast<std::uint32_t>(graphs.size());
         record.effects                      = info.effects;
+        record.imports                      = importFactLines(*unit->module);
+        {
+            std::vector<ImportClosureRow> closureRows;
+            if (importsClosureOf(*unit, closureRows)) {
+                for (const ImportClosureRow &row : closureRows) {
+                    record.importUnits.push_back(
+                        row.name + '\t' + row.path + '\t' + row.interfaceKey + '\t' +
+                        row.arrangementKey);
+                }
+            }
+        }
+        record.declaredInterface = info.declaredInterfaceBytes;
         if (unit->diags != nullptr) {
             for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
                 if (warning != nullptr) {

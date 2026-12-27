@@ -2430,6 +2430,10 @@ d017f21f3a19d7e5 ok test/cases/compile/static_expansion/type_identity_unknown.cm
 d989833a14ccff88 ok test/cases/compile/static_expansion/type_position_error_message.cml
 0f8a07fb765ce5c2 ok test/cases/compile/static_expansion/type_position_error_nested.cml
 52a069263cacafa1 ok test/cases/compile/static_expansion/type_position_error_unselected.cml
+852a7d1c2f041be2 ok test/cases/compile/static_expansion/type_position_match_argument.cml
+ec55b11c88bc24c7 ok test/cases/compile/static_expansion/type_position_value_chain.cml
+07fd2c58d13e91c0 ok test/cases/compile/static_expansion/type_position_value_message.cml
+983961fc5346e3a0 ok test/cases/compile/static_expansion/type_position_value_named.cml
 41e588b98b9cd663 ok test/cases/compile/static_expansion/typeof_declaration_type.cml
 991db7ca60616f06 ok test/cases/compile/static_expansion/typeof_derived_type.cml
 ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_evaluated.cml
@@ -4942,6 +4946,7 @@ a258eb5b7408c886 no test/cases/modules/rules/err_requires_not_permission.cml
 db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 9651487634f35272 no test/cases/modules/rules/err_requires_unknown.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
+40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
 3ce55774b6f31127 ok test/cases/modules/rules/err_rule_sides_result.cml
 2caa49c8cdeb21ba no test/cases/modules/rules/err_rule_tag.cml
 fc693ff74652add0 ok test/cases/modules/rules/err_rule_with_call_effect.cml
@@ -5013,6 +5018,9 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
+b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml
+05855ffdae5c3d2e ok test/cases/modules/rules/rule_rhs_static_error.cml
+d2a56e967dc5b8f5 ok test/cases/modules/rules/rule_rhs_static_loop.cml
 f62ca5dfa42b6826 ok test/cases/modules/rules/rule_side_marks.cml
 d6e75643f0181322 ok test/cases/modules/rules/rule_side_reads_param.cml
 1b3c4d53f1445cc8 ok test/cases/modules/rules/rule_with_compile_time_args.cml
@@ -5576,6 +5584,10 @@ a1ded0655245bca4 ok test/cases/modules/tiles/place_foreign_outside.cml
 cc462d54789aad72 ok test/cases/modules/tiles/placement_hash_gpu.cml
 edd398a8e5b0b89c ok test/cases/modules/tiles/placement_query.cml
 edae27f278943f59 ok test/cases/modules/tiles/plan.cml
+e8f7e706a153f9b5 ok test/cases/modules/tiles/plan_i32_equality_guard.cml
+fd12aa0943cf1ed1 ok test/cases/modules/tiles/plan_i32_sum_shape.cml
+372f738a5f35457a ok test/cases/modules/tiles/plan_less_equal_guard.cml
+8f3de2066d7628b8 ok test/cases/modules/tiles/plan_modulo_guard.cml
 277ac5ec121a8ef5 ok test/cases/modules/tiles/projected_closures.cml
 7d8296ca7a37f0b7 ok test/cases/modules/tiles/public_pass.cml
 c725150c89419622 ok test/cases/modules/tiles/range_plan_axes.cml
@@ -6102,7 +6114,7 @@ ddf2d2678e1ce813 ok test/cases/runtime/ticks/planned_instants.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 3fa5444fcf0eec87 ok test/cases/runtime/write_fault_read/write_fault_read.cml
 5274076502ce49e5 ok test/cases/tools/arrangeable_fill_access.cml
-9fcbcf8ef3edbc42 ok test/cases/tools/camel_cpp/module_exports.cml
+9552260dad891ceb ok test/cases/tools/camel_cpp/module_exports.cml
 145f4411a9523543 ok test/cases/tools/debugger/fixtures/branch.cml
 93a3ea39f7724dcf ok test/cases/tools/debugger/fixtures/broken.cml
 f237d03f2d624723 ok test/cases/tools/debugger/fixtures/cache_origins.cml

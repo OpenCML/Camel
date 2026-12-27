@@ -27,9 +27,15 @@ struct ModuleExport {
     std::string name; ///< the name the module exports it under
     /// Its declared type: the signature the source writes, which the wrapper's outward signature
     /// is read from. A resource-generic export (an open resource in its signature) is its
-    /// generic type, as the source writes it.
+    /// generic type, as the source writes it. A decorated export's outward signature is the type
+    /// of what its decorators answered with instead (`decoratedAnswer`).
     const camel::core::type::FunctionType *type = nullptr;
     GCGraph *graph = nullptr; ///< the graph the generated function calls
+    /// Whether `graph` is the zero-arg factory the decorators of a decorated export answered
+    /// with: the wrapper calls the factory for the function value the name is and calls that
+    /// value with the caller's arguments. False for every other export, whose graph is its
+    /// function.
+    bool decoratedAnswer = false;
 };
 
 /// The non-generic `export func`s of the main module, in the order the source declares them, each
@@ -37,7 +43,9 @@ struct ModuleExport {
 /// are the ones the export site lists, which are not this feature (docs/design/release/
 /// targets/cpp.cn.md). A resource-generic export (an open resource in a parameter, which the
 /// host can fill with a callback) is one of them: its graph is the global instance the module
-/// builds for a host caller, which the source does not name.
+/// builds for a host caller, which the source does not name. A decorated export's graph is the
+/// zero-arg factory its decorators answered with (`ModuleExport::decoratedAnswer`): calling it
+/// gives the function value the name stands for.
 ///
 /// The graph of an export that is not already a root of `roots` is added to it, so that the
 /// generated file defines the function its wrapper calls.

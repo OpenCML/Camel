@@ -290,7 +290,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         setOriginFromAst(
             context_,
             typeNode,
-            ast,
+            ast->atAs<AST::FuncTypeLoad>(0),
             camel::source::OriginKind::GctNode,
             "gct.func.type");
         setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.func");
@@ -442,7 +442,12 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     if (!tupleParams.empty()) {
         tree_->setTupleParams(funcNode, tupleParams);
     }
-    setOriginFromAst(context_, typeNode, ast, camel::source::OriginKind::GctNode, "gct.func.type");
+    setOriginFromAst(
+        context_,
+        typeNode,
+        ast->atAs<AST::FuncTypeLoad>(0),
+        camel::source::OriginKind::GctNode,
+        "gct.func.type");
     setOriginFromAst(context_, funcNode, ast, camel::source::OriginKind::GctNode, "gct.func");
     tree_->setEnclosingFunctionOfBody(bodyBegin, funcNode);
     registerGctSemantic(
