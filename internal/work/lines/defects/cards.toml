@@ -31,11 +31,6 @@ do = "过滤 loop 收流/数组（p4/p13/p16）报 PassInternalError「Runtime g
 done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-973"
-do = "autodiff 拒绝句给 p6（同函数直接读本函数产生器流）的出路建议「先跑 opt::fuse/std::opt」，实测 std::opt 仍同句拒绝——建议无出路；核实出路或改文案（先证再改）。"
-done = "出路与文案一致且有实测；规则 29 若改说明逐条列；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-977"
 do = "transforms::vjp_loop_state_unread_answers_zero.jit 间歇性红（917 发现）：无 917 的基 eb8c5ed41c 也红；同 binary 五跑 fail×3/pass/fail；15 跑 9 过 6 红全 .jit（prl 从不过）；stderr RuntimeDiag::IndexOutOfRange；同 744 症状类。"
 done = "定因并修或钉口径（何因使 .jit 间歇）；点名字例多跑稳定绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -80,3 +75,8 @@ done = "有卡（即本卡）；EACH 转置落地后复测结果写明；绿摘 
 id = "C-1216-999"
 do = "known_fail 无卡（原 668 已落）：nested.confusion 在 nvm/fvm 仍 XFAIL；核归因（嵌套/混淆）并修或按名拒；绿则摘 known_fail。"
 done = "nested.confusion 转绿并摘 known_fail，或按名拒写明；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1000"
+do = "each 转置（库版求导入口切前必须有）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位置分给各轮；每轮自身元素余切按位置收成数组；各轮都读的外部值（捕获、不随轮变输入）余切按合并树相加不串行；体内调用走「调用代码、捕获作额外参数」不认名。首步普通 collect each；带键合并/带过滤先按名拒进形态表；转置后仍是 each 不降循环；先交半页。"
+done = "grad_vmap_f、vmap_grad_f 四后端转绿；map、each 直接写、each 捕获外部值、嵌套两层各一例与有限差分对；转置后图里是 each（图读数断言）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
