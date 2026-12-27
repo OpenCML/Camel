@@ -526,6 +526,28 @@ export native func operator ==(x: Bytes, y: Bytes) => bool pure from 'std:op/eq_
 /// @example true == true    // true
 export native func operator ==(x: bool, y: bool) => bool pure from 'std:op/eq_b'
 
+// Scalar `===` is `==` (design principles 4.2): every rule below is the rule `operator ==` above
+// names, by the same native URI, declared here because `__strict_eq__` reads its scalar rules
+// from its own declarations. `!==` has none of its own: an overload of `===` gives it, and
+// `a !== b` is built as `!(a === b)` (`operator_names.cpp#whyNotOverloadable`).
+export native func operator ===(x: float, y: float) => bool pure from 'std:op/eq_d'
+export native func operator ===(x: f32, y: f32) => bool pure from 'std:op/eq_f'
+export native func operator ===(x: i32, y: i32) => bool pure from 'std:op/eq_i'
+export native func operator ===(x: int, y: int) => bool pure from 'std:op/eq_l'
+export native func operator ===(x: i8, y: i8) => bool pure from 'std:op/eq_i8'
+export native func operator ===(x: i16, y: i16) => bool pure from 'std:op/eq_i16'
+export native func operator ===(x: u8, y: u8) => bool pure from 'std:op/eq_u8'
+export native func operator ===(x: u16, y: u16) => bool pure from 'std:op/eq_u16'
+export native func operator ===(x: u32, y: u32) => bool pure from 'std:op/eq_u32'
+export native func operator ===(x: u64, y: u64) => bool pure from 'std:op/eq_u64'
+export native func operator ===(x: f16, y: f16) => bool pure from 'std:op/eq_f6'
+export native func operator ===(x: bf16, y: bf16) => bool pure from 'std:op/eq_bf'
+export native func operator ===(x: c64, y: c64) => bool pure from 'std:op/eq_c'
+export native func operator ===(x: c128, y: c128) => bool pure from 'std:op/eq_z'
+export native func operator ===(x: string, y: string) => bool pure from 'std:op/eq_s'
+export native func operator ===(x: Bytes, y: Bytes) => bool pure from 'std:op/eq_bytes'
+export native func operator ===(x: bool, y: bool) => bool pure from 'std:op/eq_b'
+
 // ---- ordering ----
 
 /// Whether the first 64-bit float is less than the second.

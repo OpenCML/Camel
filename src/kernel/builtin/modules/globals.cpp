@@ -928,12 +928,11 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // not here: their groups are `__strict_eq__` and `__strict_neq__`, and the tensor module
         // adds the array entry to them. `==` and `!=` do not name them: the whole comparison is
         // the reduction of the elementwise one, and a program gets it from this group alone.
-        // On a scalar `===` is `==`, so `__strict_eq__` takes the fixed rules of this group:
-        // the prelude's `==` declarations, copied into it when they join the built-in group
-        // (`builder_modules.cpp`, `Builder::exportNativeOperators`). `__neq__` keeps no scalar
-        // entries, so `__strict_neq__` takes none and `!==` does not name it at all -- it is
-        // built as `!(===)` (gct/builder.cpp), which is why the negation of an elementwise
-        // comparison had to exist on `bool[]` too (`__not__`'s tensor entry).
+        // On a scalar `===` is `==`, so `__strict_eq__`'s scalar rules are the prelude's `===`
+        // declarations, which name the kernels of this group's `==` declarations. `__neq__`
+        // keeps no scalar entries: `!==` names no group at all and is built as `!(===)`
+        // (gct/builder.cpp), which is why the negation of an elementwise comparison had to
+        // exist on `bool[]` too (`__not__`'s tensor entry).
         // <、<=、>、>=
         // The rules of `__lt__` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("__lt__", {}),
@@ -1354,14 +1353,11 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
     for (const auto &group : collectionGroups) {
         exportEntity(group->name(), group);
     }
-    // `===` and `!==` (design principles 4.2): their groups are exported here empty. On a
-    // scalar `===` is `==`, so `__strict_eq__` takes the fixed rules of `__eq__` when the
-    // prelude's `==` declarations join the built-in group (`builder_modules.cpp`,
-    // `Builder::exportNativeOperators`); on an array the tensor module exports an elementwise
-    // entry of its own into these groups. `__neq__` keeps no scalar entries, so
-    // `__strict_neq__` takes none and `!==` does not resolve in it: the negation of the
-    // comparison is built by the construction tree (`!(===)`, gct/builder.cpp). The pair stays
-    // because the array entry needs a group of that name to be exported into.
+    // `===` and `!==` (design principles 4.2): their groups are exported here empty. On a scalar
+    // `===` is `==`, so the prelude declares `__strict_eq__`'s scalar rules; on an array the
+    // tensor module exports an elementwise entry of its own into these groups, and the
+    // construction tree builds `!==` as `!(===)` (gct/builder.cpp). The pair stays because the
+    // array entry needs a group of that name to be exported into.
     for (const char *strict : {"__strict_eq__", "__strict_neq__"}) {
         exportEntity(std::string(strict), OperatorGroup::create(std::string(strict), {}));
     }
