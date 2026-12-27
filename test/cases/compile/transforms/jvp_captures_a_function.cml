@@ -1,0 +1,18 @@
+// A closure that captures a function value: the lifted code holds the capture's lifted self
+// (`liftedValueTypeOf`), so the lift of the closure closes over the lifted closure in the
+// capture's place. The boundary `jvp(f)` keeps the source closure the caller holds, and the
+// layer over the lifted code lifts each function capture once before it calls it.
+// f(x) = g(x) + 1 with g(x) = x * x: f(2) = 5, f'(x) = 2x -> 4.
+import rulesets.jvp
+import { jvp } from transforms
+
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let g = square
+    let f = func (x: float) { g(x) + 1.0 }
+    let (y, t) = jvp(f)(2.0, 1.0)
+    'y={} t={}'->format<y, t>->println
+}

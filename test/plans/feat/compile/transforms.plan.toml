@@ -2056,6 +2056,54 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "transforms.jvp_captures_a_function"
+desc = "A closure that captures a function value is lifted over its closure: the lifted code holds the capture's lifted self (`liftedValueTypeOf`) where the source holds the source closure, so the lift of the closure closes over the lifted closure in the capture's place. The boundary `jvp(f)` keeps the source closure the caller holds, and the layer over the lifted code lifts each function capture once before it calls it. `f(x) = g(x) + 1` with `g(x) = x * x`: `f(2) = 5`, `f'(x) = 2x` at 2 is 4; `jvp(f)(2, 1)` answers y=5.0 t=4.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_captures_a_function.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "y=5.0 t=4.0\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "transforms.jvp_nested_captures_a_function"
+desc = "`jvp(jvp(f))` of a closure that captures a function value: the second lift lifts the lifted closure, so the capture is the lifted self of the lifted closure and the lifted value of the capture is lifted once more. `f(x) = g(x) + 1` with `g(x) = x * x`: `f(2) = 5`, `f' = 4`, `f'' = 2`; `jvp(jvp(f))(2, 1, 1, 0)` answers y=5.0 t0=4.0 t1=2.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_nested_captures_a_function.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "y=5.0 t0=4.0 t1=2.0\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "transforms.jvp_nested_captures_a_function_call_by_call"
+desc = "`jvp(jvp(f))` of a closure that captures a function value, with the lifted value `jvp(f)` called before it is lifted again: the boundary answer of `jvp(f)` is a closure over the source closure, and `jvp` of that answer is the lift of the lifted closure; both readings agree. `f(x) = g(x) + 1` with `g(x) = x * x`: the call first answers y=5.0 t=4.0 and the second lift answers y=5.0 t0=4.0 t1=2.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_nested_captures_a_function_call_by_call.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "one y=5.0 t=4.0\ntwo y=5.0 t0=4.0 t1=2.0\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "transforms.jvp_returns_a_closure"
+desc = "A function that answers a closure: `mk(a)(x) = a * x`. `jvp(mk)` answers a closure whose value is `a * x` and whose direction is `da * x + a * dx`, and `jvp(jvp(mk))` the second lift of that closure. With (a, da) = (2, 1) and the closure called at (x, dx) = (3, 1): `jvp(mk)(2, 1)(3, 1) = (6, 5)` and `jvp(jvp(mk))(2, 1, 1, 0)(3, 1, 1, 0) = ((6, 5), (5, 2))`, where the tangent half's second member is `da'*x + da*x' + a'*dx + a*dx' = 2`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/jvp_returns_a_closure.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "one v=6.0 t=5.0\ntwo y=6.0 t0=5.0 t1=2.0\n"
+expect_output_not_contains = ["Warning", "[Error]", "skip=callee"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "transforms.split_of_a_call_through_a_value"
 desc = "`split` cutting a lifted body that calls a **function value**: the forward half calls `split(v)` -- the forward half of whatever cut that value turns out to have -- and the cotangent goes to the `lin` it hands back. `use(f, z) = f(z)` cut once and called with `plain` answers `4.0` and a `lin` whose transposed half answers `(4.0)`; the same cut called with `thrice` answers `6.0` and `(3.0)`. One cut, two values, each answering its own graph: the cut read the value's signature and nothing else, because at cut time it is not known which graph the value is (author: when lifting, which graph the value is is not known yet; only the run knows). The `()` slot is `Tangent<f>`: `f` has no direction, and the pullback answers one slot per parameter."
 kind = "behavior"

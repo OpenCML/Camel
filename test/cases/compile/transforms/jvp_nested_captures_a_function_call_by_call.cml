@@ -1,0 +1,23 @@
+// `jvp(jvp(f))` of a closure that captures a function value, with the lifted value `jvp(f)`
+// called before it is lifted again: the boundary answer of `jvp(f)` is a closure over the source
+// closure, and `jvp` of that answer is the lift of the lifted closure. Both readings must agree:
+// f(x) = g(x) + 1 with g(x) = x * x: f(2) = 5, f' = 4, f'' = 2.
+import rulesets.jvp
+import { jvp } from transforms
+
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let g = square
+    let f = func (x: float) { g(x) + 1.0 }
+    let d = jvp(f)
+    let (y1, t1) = d(2.0, 1.0)
+    'one y={} t={}'->format<y1, t1>->println
+    let h = jvp(d)
+    let (pair, slope) = h(2.0, 1.0, 1.0, 0.0)
+    let (y, t0) = pair
+    let (_, t2) = slope
+    'two y={} t0={} t1={}'->format<y, t0, t2>->println
+}
