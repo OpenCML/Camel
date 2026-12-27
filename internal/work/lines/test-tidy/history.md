@@ -430,3 +430,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **993 落 `ce04d81f5ca5daef95052fd05964c56c4a7b0b32`**（p1 2f3811159bf1 + p2 964d73139218；8 文件 +8/−8 只 8 行 tier；builds 0；moved 9110→9110；起前核 998/999 卡 ✓；落前 tip 4095643f9123/2f3811159bf1）。**关 C-1216-993**。
 - **994 落 `8d5299df4c71190aad444224a5dc9a45e77f5152`**（p1 3089d726af0e + p2 c955648d8e03；1 文件 coverage-table.json +1335/−1302；builds 0；generated-file 步跳；落点尖重跑 coverage-table --tier fast 与已提交逐字节同 sha 1F4418FB…、identical=True → 不用重录）。**关 C-1216-994**。
 - test-tidy 三张全部落（992 fe8edd11e8、993 ce04d81f5c、994 8d5299df4c），lane-loop-delivery 解绑待下一张卡（决策者定）。seat-1 下一件待点名的 949③b+971 批十五。
+
+## 2026-12-28T07:51+08:00 关卡 C-1216-992（fe8edd11e8）：992 落地 fe8edd11e8（check-cuda-visibility EXPECTED_EXAMINED 53→54）
+## 2026-12-28T10:20+08:00 992 补关（落 fe8edd11e8）；test-tidy 队列清
+- **C-1216-992** 落 `fe8edd11e81f199f4e9833e3c08070185d551b90`（check-cuda-visibility EXPECTED_EXAMINED 53→54），カード一直开着，按落点补关。test-tidy 名下 992/993/994 全落全关、在做 0、合过待关 0。
