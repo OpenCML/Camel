@@ -52,3 +52,8 @@ done = "探针错则修、对则说明；判断收一处且无按类型名；spl
 id = "C-1216-917"
 do = "取循环末态把每轮状态全留内存：prelude.cml:1653/1664 的 last/last_or 是 collect 再取末；改成逐个走只留当前（fold/尾递归；last 先取首个再走、空流仍 IndexOutOfRange），不许 collect；查优化里认 collect+last 形状处一并改到新形状。"
 done = "gc_training_peak 恢复原 last_or 写法与循环变量写法两种都留、都过；步数加倍峰值不变；四后端；benchmarks 循环用例点名前后不慢；规则29/30、guards/AST/traces、树净 sha。"
+
+[[card]]
+id = "C-1216-920"
+do = "镜像方向仍拒：`let a: int[] = loop for n in stream([1,2,3]) do n+1` 与 `loop i=0 while i<3 do i+1` 四后端 exit 1，报 `int.. pure` 非 `int[]`；按 repetition.cn.md:100 应得 [2,3,4] 与 [1,2,3]。"
+done = "两例四后端点名输出绿（[2,3,4] / [1,2,3]），或给出规格依据指明不该如此；新用例+AST golden；-Changed NEW 0；规则29/30、guards/AST/traces、树净 sha。"
