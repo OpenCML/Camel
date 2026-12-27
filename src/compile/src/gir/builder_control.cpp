@@ -1993,11 +1993,16 @@ node_handle_t Builder::buildGuardedMatch(const GCT::node_ptr_t &gct, node_handle
                         caseType->toString());
                 throw BuildAbortException();
             }
+            // The comparison is the compiler's node, but what it compares is written: the subject
+            // and the case value, after the conversion the branch gives a case value of another
+            // type. Their types name the `==` rule, which is asked here and carried by the call.
+            const type_vec_t compareTypes{subjectType, converted ? subjectType : caseType};
             caseStep.condition = applyInternalOperator(
                 camel::core::equalityOperatorGroup(),
                 nullptr,
                 {tree_->makeDRef(name), operand},
-                caseNode);
+                caseNode,
+                &compareTypes);
             caseStep.exec = caseNode->at(1);
             break;
         }
