@@ -1020,16 +1020,6 @@ function readDeclarations(file, module, options = {}) {
             }
             continue
         }
-    // A declaration of `operator ==` names a reserved operator group (`__eq__`), which has no
-    // Camel name to list: `inspect --ops` hides those names, `--verify-ops` filters them out, and
-    // the page introduces the operators of a type in the module's text. Reading the declaration as
-    // an entry called `operator ==` would ask --verify-ops for an operator of that name, which
-    // does not exist. The two spellings are skipped alike.
-    if (/^export\s+(?:native\s+)?func\s+operator\b/.test(trimmed)) {
-        doc = []
-        withText = ''
-        continue
-    }
     if (trimmed.startsWith(keyword + ' ') ||
         /^(?:export\s+)?native\s+func\s+/.test(trimmed) ||
         (options.kernels === true && /^(?:native\s+)?func\s+\S/.test(trimmed))) {
@@ -1041,6 +1031,10 @@ function readDeclarations(file, module, options = {}) {
             // The whole declaration, joined when its parameter list runs over several lines.
             const one = declarationText(lines, i, trimmed)
             const rest = one.text.slice(head[0].length)
+            // An operator declaration names its token (`operator ==`, `operator +`, `operator []`)
+            // where a function declaration names a function. The page lists it under that token,
+            // and the rule it answers is the reserved operator group's, not a Camel-named operator.
+            const isOperator = /^operator\s/.test(rest)
             const name = rest.slice(0, rest.indexOf('(')).replace(/::<.*>$/, '')
             const args = bracketed(rest, rest.indexOf('('))
             // The clause that names the implementation: `from 'uri'` after the whole signature
@@ -1120,6 +1114,11 @@ function readDeclarations(file, module, options = {}) {
                 // the module's native operators (`array`'s sorts and primitives): there is no
                 // subgraph, and the kernel is the operator's.
 native: !declarationBody(after, lines, i),
+                // A declaration written `export [native] func operator <token>`: its name is the
+                // token, and `inspect --ops` lists the rule it answers under the reserved group's
+                // name (`__eq__`, ...) rather than under it. `--verify-ops` reads it against that
+                // group's rules; the page and `--verify-docs` read it like any other entry.
+                operator: isOperator,
                 private: isKernel,
                 doc: [],
                 purity: null,
@@ -1604,6 +1603,10 @@ function typeAtScalar(type) {
 }
 
 function bindArguments(entry, code) {
+    // An operator declaration names a token, not a function a program calls by its name: its
+    // example writes the operator's own form (`a + b`, `edit d from f { ... }`) and the names it
+    // uses are its own, so nothing is bound from the declaration's parameter list.
+    if (entry.operator) return []
     const params = declaredParams(entry)
     const call = findCall(code, entry.name)
     if (!call) return []
@@ -1790,7 +1793,9 @@ async function valueImportsOf(module, entries, entry, code) {
 // expression whose compile fails is retried as a statement before the failure is reported (a void
 // call is a valid example of a writer such as save_params).
 async function exampleSource(module, entries, entry, code, asStatement = false) {
-    const names = [...new Set(entries.map((e) => e.name))]
+    // An operator declaration names a token (`operator edit`), which is no importable name: the
+    // operator is in scope through the language, and its example imports nothing for it.
+    const names = [...new Set(entries.filter((e) => !e.operator).map((e) => e.name))]
     const lines = []
     // The program-level lines the example needs and a body cannot carry: an import of the rule
     // declarations it puts in a rule set, a rule of its own. They are the program's first lines.
@@ -3966,6 +3971,10 @@ function verifyOps() {
     // every other operator but their parameter and result types are not compared, and the count
     // is printed.
     let declaredRules = 0
+    // The native operator declarations read against the rules of their reserved operator groups
+    // (`operator +` -> `__add__`, `operator ==` -> `__eq__`): one per declaration that names a
+    // registered rule, printed so a run that reads none is not read as agreement.
+    let operatorDeclarations = 0
     // The operators whose declaration names could not be compared with the rule's, by the piece of
     // the rule's text that stopped it. A list of its own like `countsOnlyParams`: the names half
     // has no exception class to be a member of, and a place that is not read must still be named.
@@ -3980,12 +3989,6 @@ function verifyOps() {
             (op) => op.module === registeredName && !op.name.startsWith('__') && (!module.only || module.only.includes(op.name)),
         )
         const ops = allOps.filter((op) => !op.name.includes('::'))
-        if (allOps.length === 0) {
-            // A module whose only native kernels are private exports no operator to verify.
-            if (!parseDeclarations(module, { registered: registeredByModule(allOps) }).some((e) => !e.value && e.native)) continue
-            problems.push(`${file}: the module '${registeredName}' registers no operator (is it imported by ${path.relative(REPO_ROOT, PROBE)}?)`)
-            continue
-        }
         // The declarations the page reads, bodies included: a name's comment sits on its first
         // declaration in a section, and the page prints it once for every overload of that name.
         // `entries` below keeps the body-less ones for the operator comparisons; the docs check at
@@ -3995,7 +3998,24 @@ function verifyOps() {
         // Values are not operators: inspect --ops does not list them. Only the body-less
         // declarations are verified, whichever language the module is written in: a function
         // with a body is a Camel function, not an operator.
-        const entries = allEntries.filter((e) => !e.value && e.native)
+        //
+        // An operator declaration (`operator ==`, `operator +`) is not one of the module's named
+        // operators: `inspect --ops` lists the rule it answers under the reserved group's name
+        // (`__eq__`, `__add__`), which `allOps` leaves out, so the declaration names a token no
+        // Camel name reaches. It is read against the rules of those groups by the `from` clause,
+        // the parameter counts and the purity it states; asking `allOps` for a name `operator ==`
+        // would ask for an operator that is not registered under one.
+        const operatorEntries = allEntries.filter((e) => !e.value && e.native && e.operator)
+        const entries = allEntries.filter((e) => !e.value && e.native && !e.operator)
+        if (allOps.length === 0) {
+            // A module whose only native kernels are private exports no operator to verify; a
+            // module whose named operators are none keeps its operator declarations read below.
+            if (entries.length === 0 && operatorEntries.length === 0) continue
+            if (entries.length > 0) {
+                problems.push(`${file}: the module '${registeredName}' registers no operator (is it imported by ${path.relative(REPO_ROOT, PROBE)}?)`)
+                continue
+            }
+        }
         // The same module's private operators: a kernel an `#impl` function runs is declared
         // body-less in the module's own file and registered by the compiler, so `inspect --ops`
         // lists it marked private and it is checked here like any other declaration. Leaving it
@@ -4402,6 +4422,43 @@ function verifyOps() {
                 problems.push(`${entry.file}:${entry.line}: '${entry.name}' has no @example`)
             }
         }
+        // An operator declaration names its token in `name`, while `inspect --ops` lists the rule
+        // it answers under the reserved group's name (`__eq__`, `__add__`, `__idx__`), which
+        // `allOps` leaves out. The declaration's `from` clause and its counts are the link: the
+        // rule has to be registered with the counts the declaration writes, and it has to be pure
+        // when the declaration says `pure` (or hold the effect its `uses` clause writes). Which
+        // token a group answers to is the compiler's (`operator_names.h`), and no second table of
+        // it is kept here: the URI is the promise the declaration makes. A declaration with no
+        // rule, or whose purity does not match, is reported here like any other declaration
+        // without an operator. The page's rule for a name's description and example is
+        // `--verify-docs`, which reads every entry of the page, these included.
+        const reservedOps = registered.filter((op) => op.module === registeredName && op.name.startsWith('__'))
+        for (const entry of operatorEntries) {
+            const matching = reservedOps.filter(
+                (op) =>
+                    uriMatches(entry.uri, op.uri) &&
+                    countsAgree(entry.with.length ? countParams(entry.with) : 0, op.with) &&
+                    countsAgree(countParams(entry.norm), op.norm),
+            )
+            if (matching.length === 0) {
+                problems.push(
+                    `${entry.file}:${entry.line}: '${entry.name}' (${entry.uri}) is declared but no rule of a reserved operator group is registered for it`,
+                )
+                continue
+            }
+            for (const op of matching) {
+                const declaredPure = entry.purity === 'pure'
+                if (entry.purity !== null && declaredPure !== (op.purity === 'pure')) {
+                    problems.push(
+                        `${entry.file}:${entry.line}: '${entry.name}' declares ${declaredPure ? '`pure`' : 'an effect'} but ${op.uri} is registered ${op.purity}`,
+                    )
+                }
+                if (op.accesses_declared === true || typeof op.function_operand === 'string') {
+                    problems.push(...compareAccesses(entry, op, declaredAccesses(entry.result), declaredPure))
+                }
+            }
+            operatorDeclarations++
+        }
     }
     // A signature file without a module of the reference would never be checked.
     for (const file of signatureFiles()) {
@@ -4447,6 +4504,7 @@ function verifyOps() {
         countsOnly: countsOnlyParams,
         names: namesUnchecked,
         declaredRules,
+        operatorDeclarations,
         found: { result: tally(unchecked), parameter: tally(paramsUnchecked) },
     }
 }
@@ -4873,6 +4931,7 @@ if (mode === '--write' || mode === '--verify-doc') {
         countsOnly,
         names: namesUnchecked,
         declaredRules,
+        operatorDeclarations,
         found,
     } = verifyOps()
     for (const problem of problems) console.log(problem)
@@ -4959,6 +5018,16 @@ if (mode === '--write' || mode === '--verify-doc') {
         console.log(
             `the signature of ${declaredRules} built-in operator overload(s) is the declaration itself: ` +
                 'the C++ side registers only the implementation, so there is no second signature to compare',
+        )
+    }
+    // The operator declarations read against their reserved groups: `inspect --ops` lists those
+    // rules under the group's name and not under the token the page prints, so the count says how
+    // many declarations were read there, and a declaration no rule answered for is a problem
+    // above. A run that read none prints no line; the page still lists the declarations it read.
+    if (operatorDeclarations > 0) {
+        console.log(
+            `the ${operatorDeclarations} operator declaration(s) answer a registered rule of their reserved operator group: ` +
+                'the declaration\'s `from` clause and counts name it, and the page lists the declaration\'s token',
         )
     }
     // The list is data: the run gathers its own exceptions by class and compares the members with the

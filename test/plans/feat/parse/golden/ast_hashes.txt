@@ -729,7 +729,7 @@ a15d9d0fed2c0860 ok src/stdlib/ckpt.cml
 b410581e9dcbce59 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 f26e6b05f311f803 ok src/stdlib/fs.cml
-af457c63cf943c4b ok src/stdlib/graph.cml
+375d48f040066d08 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
@@ -743,7 +743,7 @@ d5c4a3fb2f42b583 ok src/stdlib/math.cml
 3c94f9126e4007f3 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-b6c65ea40c183566 ok src/stdlib/prelude.cml
+b1c54cc1c57d2c92 ok src/stdlib/prelude.cml
 f77d94100757ea7b ok src/stdlib/process.cml
 81d87c7e8290f661 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -753,7 +753,7 @@ a9174bb27760db83 ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
-bbe6cc3360b13376 ok src/stdlib/state.cml
+ccd840f6900ee9e0 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 ccca7e87a2c8a617 ok src/stdlib/std.cml
 6faf0319129bd1c9 ok src/stdlib/str.cml
