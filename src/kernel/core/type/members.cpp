@@ -117,58 +117,86 @@ void forEachTypeMember(const Type *type, const std::function<void(const Type *)>
 
 namespace {
 
-bool hasOpenClause(const Type *type) {
-    if (type == nullptr) {
-        return false;
+/// Where a position's fill reads its clause from: the actual value a call passes, or the host's
+/// global signature. One source travels through the whole walk; what a position's kind reads from
+/// it is decided at the position, never by a separate switch per reader.
+struct FillSource {
+    enum class Kind : uint8_t { Value, Global };
+
+    Kind kind                            = Kind::Value;
+    const Type *value                    = nullptr;
+    const sem::ResourceSignature *global = nullptr;
+
+    static FillSource ofValue(const Type *actual) {
+        FillSource source;
+        source.kind  = Kind::Value;
+        source.value = actual;
+        return source;
     }
-    if (type->code() == TypeCode::Function) {
-        return static_cast<const FunctionType *>(type)->resources().mode ==
-               sem::ResourceSignature::Mode::Generic;
+
+    static FillSource ofGlobal(const sem::ResourceSignature &signature) {
+        FillSource source;
+        source.kind   = Kind::Global;
+        source.global = &signature;
+        return source;
     }
-    if (type->code() == TypeCode::Stream) {
-        return static_cast<const StreamType *>(type)->resources().mode ==
-               sem::ResourceSignature::Mode::Generic;
-    }
-    return false;
+
+    bool isGlobal() const { return kind == Kind::Global; }
+};
+
+/// What a member position reads under: the same source when it is global (the host fills every
+/// position the walk reaches), and a value source carrying the actual member `theirs` otherwise.
+/// A value source with no member there fills nothing at that position.
+FillSource memberSource(const FillSource &source, const Type *theirs) {
+    return source.isGlobal() ? source : FillSource::ofValue(theirs);
 }
 
-bool isOpenResourceVisiting(const Type *type, std::unordered_set<const Type *> &visited) {
-    if (type == nullptr || visited.contains(type)) {
-        return false;
-    }
-    if (hasOpenClause(type)) {
-        return true;
-    }
-    visited.insert(type);
-    bool open = false;
-    forEachTypeMember(type, [&](const Type *member) {
-        if (!open && isOpenResourceVisiting(member, visited)) {
-            open = true;
-        }
-    });
-    return open;
-}
+/// Whether a position's source says anything at all: a global signature always does, a value
+/// source only when the actual value has a member at the position.
+bool hasSource(const FillSource &source) { return source.isGlobal() || source.value != nullptr; }
 
-sem::ResourceSignature
-adoptClause(const sem::ResourceSignature &declared, const sem::ResourceSignature &actual) {
-    if (actual.mode != sem::ResourceSignature::Mode::Concrete) {
+/// The clause a position takes. A position that writes no clause takes the actual value's
+/// clause; one that writes `uses S` takes the union of S and the actual clause; a `pure` position
+/// keeps its promise and takes nothing. The actual clause has to be concrete itself: what is not
+/// determined is not filled. The host's global signature replaces an open clause and leaves every
+/// written clause as it is.
+sem::ResourceSignature fillClause(
+    const sem::ResourceSignature &declared, const sem::ResourceSignature *actual,
+    const FillSource &source) {
+    if (source.isGlobal()) {
+        return declared.mode == sem::ResourceSignature::Mode::Generic ? *source.global : declared;
+    }
+    if (actual == nullptr || actual->mode != sem::ResourceSignature::Mode::Concrete) {
         return declared;
     }
     if (declared.mode == sem::ResourceSignature::Mode::Generic) {
-        return actual;
+        return *actual;
     }
     if (!declared.pure()) {
-        return sem::both(declared, actual);
+        return sem::both(declared, *actual);
     }
     return declared;
 }
 
+/// The positions a fill is inside, so a type that reaches itself (a named struct holding an array
+/// of itself) is visited once per path and the walk terminates. A pair that is already active is
+/// read as it stands: the value source keeps the actual type there, the global source keeps the
+/// pattern (what the cycle re-enters is the position it started at).
 struct Filling {
-    std::vector<std::pair<const Type *, const Type *>> active;
+    struct Entry {
+        const Type *pattern;
+        const Type *value;
+        const sem::ResourceSignature *global;
+    };
+    std::vector<Entry> active;
 
-    bool entered(const Type *pattern, const Type *actual) {
-        for (const auto &[p, a] : active) {
-            if (p == pattern && a == actual) {
+    bool entered(const Type *pattern, const FillSource &source) {
+        if (!hasSource(source)) {
+            return false;
+        }
+        for (const Entry &entry : active) {
+            if (entry.pattern == pattern && entry.value == source.value &&
+                entry.global == source.global) {
                 return false;
             }
         }
@@ -176,114 +204,99 @@ struct Filling {
     }
 };
 
-Type *fillType(
-    Filling &state, Type *pattern, const Type *actual, bool withGlobal,
-    const sem::ResourceSignature *global);
+Type *fillType(Filling &state, Type *pattern, const FillSource &source);
 
+/// A function type's own clause, its `with` and ordinary parameters and its exit. The parameters
+/// and the exit are positions of the same walk: a host fills the callback inside the callback it
+/// passes, and a callback entering the position fills its parameters from the value the call
+/// gives it. Counts that differ leave a position with no actual member to read.
 Type *fillFunction(
-    Filling &state, FunctionType *pattern, const FunctionType *actual, bool withGlobal,
-    const sem::ResourceSignature *global) {
+    Filling &state, FunctionType *pattern, const FunctionType *actual, const FillSource &source) {
     FunctionType *result = pattern;
-    if (withGlobal) {
-        if (pattern->resources().mode == sem::ResourceSignature::Mode::Generic) {
-            result = pattern->withResources(*global);
-        }
-    } else if (actual != nullptr) {
-        const sem::ResourceSignature adopted =
-            adoptClause(pattern->resources(), actual->resources());
-        if (!(adopted == pattern->resources())) {
-            result = pattern->withResources(adopted);
+    const sem::ResourceSignature declared = pattern->resources();
+    const sem::ResourceSignature filled =
+        fillClause(declared, actual != nullptr ? &actual->resources() : nullptr, source);
+    if (!(filled == declared)) {
+        result = result->withResources(filled);
+    }
+    const bool countsMatch = actual != nullptr &&
+                             pattern->withTypesCount() == actual->withTypesCount() &&
+                             pattern->normTypesCount() == actual->normTypesCount();
+    for (size_t i = 0; i < pattern->withTypesCount(); ++i) {
+        const Type *theirs = countsMatch ? actual->withTypeAt(i) : nullptr;
+        Type *member       = fillType(state, pattern->withTypeAt(i), memberSource(source, theirs));
+        if (member != pattern->withTypeAt(i)) {
+            result = result->withWithTypeAt(i, member);
         }
     }
-    if (actual != nullptr && pattern->withTypesCount() == actual->withTypesCount() &&
-        pattern->normTypesCount() == actual->normTypesCount()) {
-        for (size_t i = 0; i < pattern->withTypesCount(); ++i) {
-            Type *filled =
-                fillType(state, pattern->withTypeAt(i), actual->withTypeAt(i), withGlobal, global);
-            if (filled != pattern->withTypeAt(i)) {
-                result = result->withWithTypeAt(i, filled);
-            }
+    for (size_t i = 0; i < pattern->normTypesCount(); ++i) {
+        const Type *theirs = countsMatch ? actual->normTypeAt(i) : nullptr;
+        Type *member       = fillType(state, pattern->normTypeAt(i), memberSource(source, theirs));
+        if (member != pattern->normTypeAt(i)) {
+            result = result->withNormTypeAt(i, member);
         }
-        for (size_t i = 0; i < pattern->normTypesCount(); ++i) {
-            Type *filled =
-                fillType(state, pattern->normTypeAt(i), actual->normTypeAt(i), withGlobal, global);
-            if (filled != pattern->normTypeAt(i)) {
-                result = result->withNormTypeAt(i, filled);
-            }
-        }
-        if (pattern->hasExitType() && actual->hasExitType()) {
-            Type *filled =
-                fillType(state, pattern->exitType(), actual->exitType(), withGlobal, global);
-            if (filled != pattern->exitType()) {
-                result = result->withExitType(filled);
-            }
+    }
+    if (pattern->hasExitType()) {
+        const Type *theirs = countsMatch && actual->hasExitType() ? actual->exitType() : nullptr;
+        Type *exit         = fillType(state, pattern->exitType(), memberSource(source, theirs));
+        if (exit != pattern->exitType()) {
+            result = result->withExitType(exit);
         }
     }
     return result;
 }
 
-Type *fillType(
-    Filling &state, Type *pattern, const Type *actual, bool withGlobal,
-    const sem::ResourceSignature *global) {
-    if (pattern == nullptr) {
-        return nullptr;
-    }
-    if (!withGlobal && actual == nullptr) {
+/// `pattern` with every open clause its source says filled in. One walk reads the positions a
+/// resource clause can sit at, in the order `forEachTypeMember` lists the members (a function's
+/// own clause first, then the members): an array's element, a tuple's fields, a nullable or
+/// fallible payload, a struct's fields and type arguments, a function's parameters and exit, a
+/// stream's element and terminal, an enum's variant fields and type arguments, and the arguments
+/// of the other parameterised types. The two fills and `isOpenResource` all go through this walk,
+/// so the predicate and both fills read one set of positions.
+///
+/// A reference's content and a cell's content are not among them and the walk stops there, as a
+/// leaf: a cell is a box that can be rewritten after the first write, so what its content's
+/// function types say is not trusted, and a reference's content is that same box, rewritten
+/// through it.
+Type *fillType(Filling &state, Type *pattern, const FillSource &source) {
+    if (pattern == nullptr || !hasSource(source)) {
         return pattern;
     }
-    if (!state.entered(pattern, actual)) {
-        return withGlobal ? pattern : const_cast<Type *>(actual);
+    if (!state.entered(pattern, source)) {
+        return source.isGlobal() ? pattern : const_cast<Type *>(source.value);
     }
-    state.active.emplace_back(pattern, actual);
+    state.active.push_back({pattern, source.value, source.global});
 
     Type *result = pattern;
     if (pattern->code() == TypeCode::Function) {
-        const auto *actualFunction = actual != nullptr && actual->code() == TypeCode::Function
-                                         ? static_cast<const FunctionType *>(actual)
+        const auto *actualFunction = !source.isGlobal() && source.value != nullptr &&
+                                             source.value->code() == TypeCode::Function
+                                         ? static_cast<const FunctionType *>(source.value)
                                          : nullptr;
-        result                     = fillFunction(
-            state,
-            static_cast<FunctionType *>(pattern),
-            actualFunction,
-            withGlobal,
-            global);
+        result = fillFunction(state, static_cast<FunctionType *>(pattern), actualFunction, source);
     } else if (pattern->code() == TypeCode::Stream) {
-        auto *stream                     = static_cast<StreamType *>(pattern);
-        sem::ResourceSignature resources = stream->resources();
-        if (withGlobal) {
-            if (resources.mode == sem::ResourceSignature::Mode::Generic) {
-                resources = *global;
-            }
-        } else if (actual != nullptr && actual->code() == TypeCode::Stream) {
-            resources =
-                adoptClause(resources, static_cast<const StreamType *>(actual)->resources());
-        }
-        Type *elem     = stream->elemType();
-        Type *terminal = stream->terminalType();
-        if (withGlobal || (actual != nullptr && actual->code() == TypeCode::Stream)) {
-            const auto *actualStream = actual != nullptr && actual->code() == TypeCode::Stream
-                                           ? static_cast<const StreamType *>(actual)
-                                           : nullptr;
-            if (actualStream != nullptr) {
-                elem = fillType(
-                    state,
-                    stream->elemType(),
-                    actualStream->elemType(),
-                    withGlobal,
-                    global);
-                if (stream->terminalType() != nullptr && actualStream->terminalType() != nullptr) {
-                    terminal = fillType(
-                        state,
-                        stream->terminalType(),
-                        actualStream->terminalType(),
-                        withGlobal,
-                        global);
-                }
-            } else {
-                elem     = fillType(state, stream->elemType(), nullptr, withGlobal, global);
-                terminal = fillType(state, stream->terminalType(), nullptr, withGlobal, global);
-            }
-        }
+        auto *stream                           = static_cast<StreamType *>(pattern);
+        const auto *actualStream               = !source.isGlobal() && source.value != nullptr &&
+                                                         source.value->code() == TypeCode::Stream
+                                                     ? static_cast<const StreamType *>(source.value)
+                                                     : nullptr;
+        const sem::ResourceSignature resources = fillClause(
+            stream->resources(),
+            actualStream != nullptr ? &actualStream->resources() : nullptr,
+            source);
+        Type *elem = fillType(
+            state,
+            stream->elemType(),
+            memberSource(source, actualStream != nullptr ? actualStream->elemType() : nullptr));
+        Type *terminal =
+            stream->terminalType() != nullptr
+                ? fillType(
+                      state,
+                      stream->terminalType(),
+                      memberSource(
+                          source,
+                          actualStream != nullptr ? actualStream->terminalType() : nullptr))
+                : nullptr;
         if (resources == stream->resources() && elem == stream->elemType() &&
             terminal == stream->terminalType()) {
             result = pattern;
@@ -292,98 +305,103 @@ Type *fillType(
         }
     } else if (pattern->code() == TypeCode::Struct) {
         auto *structure          = static_cast<StructType *>(pattern);
-        const auto *actualStruct = actual != nullptr && actual->code() == TypeCode::Struct
-                                       ? static_cast<const StructType *>(actual)
+        const auto *actualStruct = !source.isGlobal() && source.value != nullptr &&
+                                           source.value->code() == TypeCode::Struct
+                                       ? static_cast<const StructType *>(source.value)
                                        : nullptr;
-        if (structure->named() && actualStruct != nullptr && actualStruct->named() &&
-            structure->decl() == actualStruct->decl() &&
-            structure->typeArgCount() == actualStruct->typeArgCount()) {
-            bool changedArgs = false;
-            std::vector<Type *> args;
-            args.reserve(structure->typeArgCount());
-            for (size_t i = 0; i < structure->typeArgCount(); ++i) {
-                Type *filled = fillType(
-                    state,
-                    structure->typeArgAt(i),
-                    actualStruct->typeArgAt(i),
-                    withGlobal,
-                    global);
-                args.push_back(filled);
-                changedArgs = changedArgs || filled != structure->typeArgAt(i);
-            }
-            if (changedArgs) {
-                result = StructType::get(structure->decl(), args);
-            }
+        // A named struct reads its type arguments from the actual only when both are instances of
+        // the same declaration; the host's global signature has no instance to read them from, so
+        // it fills every argument it reaches.
+        const bool sameDeclaration = structure->named() && actualStruct != nullptr &&
+                                     actualStruct->named() &&
+                                     structure->decl() == actualStruct->decl() &&
+                                     structure->typeArgCount() == actualStruct->typeArgCount();
+        bool changedArgs           = false;
+        std::vector<Type *> args;
+        args.reserve(structure->typeArgCount());
+        for (size_t i = 0; i < structure->typeArgCount(); ++i) {
+            const Type *theirs = sameDeclaration ? actualStruct->typeArgAt(i) : nullptr;
+            Type *filled = fillType(state, structure->typeArgAt(i), memberSource(source, theirs));
+            args.push_back(filled);
+            changedArgs = changedArgs || filled != structure->typeArgAt(i);
         }
-        {
-            auto *fieldOwner = result == pattern ? structure : static_cast<StructType *>(result);
-            bool changed     = false;
-            std::vector<Type *> fields;
-            fields.reserve(structure->size());
-            for (size_t i = 0; i < structure->size(); ++i) {
-                Type *field       = structure->typeAt(i);
-                Type *actualField = nullptr;
-                if (actualStruct != nullptr) {
-                    if (structure->named() && actualStruct->named()) {
-                        if (const auto index = actualStruct->findField(structure->fieldName(i))) {
-                            actualField = actualStruct->typeAt(*index);
-                        }
-                    } else if (
-                        i < actualStruct->size() &&
-                        actualStruct->fieldName(i) == structure->fieldName(i)) {
-                        actualField = actualStruct->typeAt(i);
+        if (changedArgs) {
+            result = StructType::get(structure->decl(), args);
+        }
+        auto *fieldOwner = result == pattern ? structure : static_cast<StructType *>(result);
+        bool changed     = false;
+        std::vector<Type *> fields;
+        fields.reserve(structure->size());
+        for (size_t i = 0; i < structure->size(); ++i) {
+            Type *field             = structure->typeAt(i);
+            const Type *actualField = nullptr;
+            if (actualStruct != nullptr) {
+                if (structure->named() && actualStruct->named()) {
+                    if (const auto index = actualStruct->findField(structure->fieldName(i))) {
+                        actualField = actualStruct->typeAt(*index);
                     }
+                } else if (
+                    i < actualStruct->size() &&
+                    actualStruct->fieldName(i) == structure->fieldName(i)) {
+                    actualField = actualStruct->typeAt(i);
                 }
-                Type *filled = fillType(state, field, actualField, withGlobal, global);
-                fields.push_back(filled);
-                changed = changed || filled != field;
             }
-            if (changed) {
-                result = fieldOwner->withFieldTypes(fields);
-            }
+            Type *filled = fillType(state, field, memberSource(source, actualField));
+            fields.push_back(filled);
+            changed = changed || filled != field;
+        }
+        if (changed) {
+            result = fieldOwner->withFieldTypes(fields);
         }
     } else if (pattern->code() == TypeCode::Array) {
-        auto *array             = static_cast<ArrayType *>(pattern);
-        const auto *actualArray = actual != nullptr && actual->code() == TypeCode::Array
-                                      ? static_cast<const ArrayType *>(actual)
-                                      : nullptr;
-        Type *elem              = fillType(
+        auto *array = static_cast<ArrayType *>(pattern);
+        const auto *actualArray =
+            !source.isGlobal() && source.value != nullptr && source.value->code() == TypeCode::Array
+                ? static_cast<const ArrayType *>(source.value)
+                : nullptr;
+        Type *elem = fillType(
             state,
             array->elemType(),
-            actualArray != nullptr ? actualArray->elemType() : nullptr,
-            withGlobal,
-            global);
+            memberSource(source, actualArray != nullptr ? actualArray->elemType() : nullptr));
         if (elem != array->elemType()) {
             result = array->withElementType(elem);
         }
     } else if (pattern->code() == TypeCode::Tuple) {
-        auto *tuple             = static_cast<TupleType *>(pattern);
-        const auto *actualTuple = actual != nullptr && actual->code() == TypeCode::Tuple
-                                      ? static_cast<const TupleType *>(actual)
-                                      : nullptr;
+        auto *tuple = static_cast<TupleType *>(pattern);
         if (tuple->isCell()) {
-            result = pattern; // Mutable cell content: what the first write says is not the type.
+            // A cell's content is a box rewritten through the variable that names it: the type
+            // says nothing about what the next write stores, so the walk stops at the cell and
+            // does not enter its content.
+            result = pattern;
         } else if (tuple->isTagged()) {
+            const auto *actualTuple = !source.isGlobal() && source.value != nullptr &&
+                                              source.value->code() == TypeCode::Tuple
+                                          ? static_cast<const TupleType *>(source.value)
+                                          : nullptr;
             // A nullable or fallible position can be read from the value it wraps: a plain
             // callback entering `T?` is the payload of that position, so its resources fill it.
             const Type *actualPayload = actualTuple != nullptr && actualTuple->isTagged()
                                             ? actualTuple->payloadType()
-                                            : actual;
+                                            : (source.isGlobal() ? nullptr : source.value);
             Type *payload =
-                fillType(state, tuple->payloadType(), actualPayload, withGlobal, global);
+                fillType(state, tuple->payloadType(), memberSource(source, actualPayload));
             if (payload != tuple->payloadType()) {
                 result = tuple->isNullable() ? TupleType::nullable(payload)
                                              : TupleType::fallible(payload);
             }
-        } else if (
-            actualTuple != nullptr && !actualTuple->isCell() && !actualTuple->isTagged() &&
-            tuple->size() == actualTuple->size()) {
+        } else {
+            const auto *actualTuple = !source.isGlobal() && source.value != nullptr &&
+                                              source.value->code() == TypeCode::Tuple
+                                          ? static_cast<const TupleType *>(source.value)
+                                          : nullptr;
+            const bool sameTuple = actualTuple != nullptr && !actualTuple->isCell() &&
+                                   !actualTuple->isTagged() && tuple->size() == actualTuple->size();
             bool changed = false;
             std::vector<Type *> members;
             members.reserve(tuple->size());
             for (size_t i = 0; i < tuple->size(); ++i) {
-                Type *filled =
-                    fillType(state, tuple->typeAt(i), actualTuple->typeAt(i), withGlobal, global);
+                const Type *theirs = sameTuple ? actualTuple->typeAt(i) : nullptr;
+                Type *filled = fillType(state, tuple->typeAt(i), memberSource(source, theirs));
                 members.push_back(filled);
                 changed = changed || filled != tuple->typeAt(i);
             }
@@ -391,31 +409,27 @@ Type *fillType(
                 result = TupleType::create(members);
             }
         }
-    } else if (pattern->code() == TypeCode::Ref) {
-        result = pattern; // A reference's content is rewritten through the box: not trusted.
+    } else if (RefType::is(pattern)) {
+        // A reference's content is the box rewritten through the reference: the walk stops here
+        // and treats the reference as a leaf.
+        result = pattern;
     } else if (pattern->code() == EnumType::typeCode()) {
-        auto *enumeration      = asEnumType(pattern);
-        const auto *actualEnum = actual != nullptr && actual->code() == EnumType::typeCode()
-                                     ? asEnumType(actual)
-                                     : nullptr;
-        if (enumeration != nullptr &&
-            (withGlobal || (actualEnum != nullptr && enumeration->decl() == actualEnum->decl() &&
-                            enumeration->paramCount() == actualEnum->paramCount()))) {
-            const EnumType *sourceEnum =
-                actualEnum != nullptr && enumeration->decl() == actualEnum->decl() &&
-                        enumeration->paramCount() == actualEnum->paramCount()
-                    ? actualEnum
-                    : nullptr;
+        auto *enumeration = asEnumType(pattern);
+        if (enumeration != nullptr) {
+            const auto *actualEnum = !source.isGlobal() && source.value != nullptr &&
+                                             source.value->code() == EnumType::typeCode()
+                                         ? asEnumType(source.value)
+                                         : nullptr;
+            const bool sameEnum    = actualEnum != nullptr &&
+                                     enumeration->decl() == actualEnum->decl() &&
+                                     enumeration->paramCount() == actualEnum->paramCount();
             bool changedArgs = false;
             std::vector<Type *> args;
             args.reserve(enumeration->paramCount());
             for (size_t i = 0; i < enumeration->paramCount(); ++i) {
-                Type *filled = fillType(
-                    state,
-                    enumeration->paramsSpan()[i],
-                    sourceEnum != nullptr ? sourceEnum->paramsSpan()[i] : nullptr,
-                    withGlobal,
-                    global);
+                const Type *theirs = sameEnum ? actualEnum->paramsSpan()[i] : nullptr;
+                Type *filled =
+                    fillType(state, enumeration->paramsSpan()[i], memberSource(source, theirs));
                 args.push_back(filled);
                 changedArgs = changedArgs || filled != enumeration->paramsSpan()[i];
             }
@@ -429,18 +443,18 @@ Type *fillType(
                 variants.reserve(fieldOwner->variantCount());
                 for (size_t tag = 0; tag < fieldOwner->variantCount(); ++tag) {
                     const EnumVariant &mine   = fieldOwner->variant(tag);
-                    const bool hasTheirs      = sourceEnum != nullptr && sourceEnum->complete() &&
-                                                !sourceEnum->pending() &&
-                                                tag < sourceEnum->variantCount();
-                    const EnumVariant *theirs = hasTheirs ? &sourceEnum->variant(tag) : nullptr;
+                    const bool hasTheirs      = sameEnum && actualEnum->complete() &&
+                                                !actualEnum->pending() &&
+                                                tag < actualEnum->variantCount();
+                    const EnumVariant *theirs = hasTheirs ? &actualEnum->variant(tag) : nullptr;
                     std::vector<Type *> fields;
                     fields.reserve(mine.fieldTypes.size());
                     for (size_t i = 0; i < mine.fieldTypes.size(); ++i) {
-                        Type *actualField = theirs != nullptr && i < theirs->fieldTypes.size()
-                                                ? theirs->fieldTypes[i]
-                                                : nullptr;
+                        const Type *actualField = theirs != nullptr && i < theirs->fieldTypes.size()
+                                                      ? theirs->fieldTypes[i]
+                                                      : nullptr;
                         Type *filled =
-                            fillType(state, mine.fieldTypes[i], actualField, withGlobal, global);
+                            fillType(state, mine.fieldTypes[i], memberSource(source, actualField));
                         fields.push_back(filled);
                         changed = changed || filled != mine.fieldTypes[i];
                     }
@@ -451,43 +465,20 @@ Type *fillType(
                 }
             }
         }
-    } else if (pattern->code() == MapType::typeCode() || pattern->code() == SetType::typeCode()) {
-        const auto *collection = static_cast<const CollectionType *>(pattern);
-        const auto *actualCollection =
-            actual != nullptr &&
-                    (actual->code() == MapType::typeCode() || actual->code() == SetType::typeCode())
-                ? static_cast<const CollectionType *>(actual)
-                : nullptr;
-        bool changed = false;
-        std::vector<Type *> params;
-        params.reserve(collection->paramCount());
-        for (size_t i = 0; i < collection->paramCount(); ++i) {
-            Type *actualParam = actualCollection != nullptr && i < actualCollection->paramCount()
-                                    ? actualCollection->paramsSpan()[i]
-                                    : nullptr;
-            Type *filled =
-                fillType(state, collection->paramsSpan()[i], actualParam, withGlobal, global);
-            params.push_back(filled);
-            changed = changed || filled != collection->paramsSpan()[i];
-        }
-        if (changed) {
-            result = static_cast<OtherType *>(const_cast<CollectionType *>(collection))
-                         ->cloneWithParams(params);
-        }
     } else if (hasFlag(static_cast<uint32_t>(pattern->code()), TypeFlag::OtherType)) {
-        auto *other = const_cast<OtherType *>(static_cast<const OtherType *>(pattern));
+        auto *other = static_cast<OtherType *>(const_cast<Type *>(pattern));
         const auto *actualOther =
-            actual != nullptr && hasFlag(static_cast<uint32_t>(actual->code()), TypeFlag::OtherType)
-                ? static_cast<const OtherType *>(actual)
+            !source.isGlobal() && source.value != nullptr && source.value->code() == pattern->code()
+                ? static_cast<const OtherType *>(source.value)
                 : nullptr;
         bool changed = false;
         std::vector<Type *> params;
         params.reserve(other->paramCount());
         for (size_t i = 0; i < other->paramCount(); ++i) {
-            Type *actualParam = actualOther != nullptr && i < actualOther->paramCount()
-                                    ? actualOther->paramsSpan()[i]
-                                    : nullptr;
-            Type *filled = fillType(state, other->paramsSpan()[i], actualParam, withGlobal, global);
+            const Type *theirs = actualOther != nullptr && i < actualOther->paramCount()
+                                     ? actualOther->paramsSpan()[i]
+                                     : nullptr;
+            Type *filled = fillType(state, other->paramsSpan()[i], memberSource(source, theirs));
             params.push_back(filled);
             changed = changed || filled != other->paramsSpan()[i];
         }
@@ -502,8 +493,17 @@ Type *fillType(
 } // namespace
 
 bool isOpenResource(const Type *type) {
-    std::unordered_set<const Type *> visited;
-    return isOpenResourceVisiting(type, visited);
+    if (type == nullptr) {
+        return false;
+    }
+    // The same walk the two fills take: a position is open exactly when filling it with a
+    // concrete signature changes it. The signature only has to be concrete; which resources it
+    // names does not enter the answer, so the predicate and both fills read one set of positions
+    // (a reference's content and a cell's content are not among them; see `fillType`).
+    sem::ResourceSignature concrete;
+    concrete.mode = sem::ResourceSignature::Mode::Concrete;
+    Filling state;
+    return fillType(state, const_cast<Type *>(type), FillSource::ofGlobal(concrete)) != type;
 }
 
 bool hasOpenResourceParameter(const FunctionType *function) {
@@ -578,7 +578,7 @@ Type *fillOpenResources(Type *pattern, const Type *actual) {
         return pattern;
     }
     Filling state;
-    return fillType(state, pattern, actual, false, nullptr);
+    return fillType(state, pattern, FillSource::ofValue(actual));
 }
 
 FunctionType *fillOpenResourceParameters(FunctionType *pattern, const FunctionType *expected) {
@@ -616,7 +616,7 @@ Type *fillOpenResourcesWith(Type *pattern, const sem::ResourceSignature &global)
         return nullptr;
     }
     Filling state;
-    return fillType(state, pattern, nullptr, true, &global);
+    return fillType(state, pattern, FillSource::ofGlobal(global));
 }
 
 namespace {

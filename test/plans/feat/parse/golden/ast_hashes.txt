@@ -3756,8 +3756,10 @@ d23381ba67bbc3b8 ok test/cases/effects/open_resource_members/alias_field_callbac
 094358f521f7b357 ok test/cases/effects/open_resource_members/array_join_callback.cml
 1d0caa712231de60 ok test/cases/effects/open_resource_members/enum_payload_callback.cml
 256538faff74f611 ok test/cases/effects/open_resource_members/forward_formal.cml
+8dd2cd609735c7a1 ok test/cases/effects/open_resource_members/host_pair.cml
 247dcf6d9b067e33 ok test/cases/effects/open_resource_members/map_value_callback.cml
 65f2ff68a3f4933e ok test/cases/effects/open_resource_members/nested_field_callback.cml
+cb3f9d29b2de58c3 ok test/cases/effects/open_resource_members/open_resource_host.cml
 fa15767857678aba ok test/cases/effects/open_resource_members/optional_callback.cml
 c8297183932bd017 ok test/cases/effects/open_resource_members/ref_holder_rewrite.cml
 3a1ff2d81ae113e0 ok test/cases/effects/open_resource_members/stream_callback.cml
