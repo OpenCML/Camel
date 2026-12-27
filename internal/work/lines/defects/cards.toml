@@ -5,13 +5,8 @@ done = "列清这类调用（形态+例子）；C-685 第一段诊断覆盖拒�
 
 [[card]]
 id = "C-1216-825"
-do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；前导检查只留 !codeIsTheClosure 与 code 未知；代码未知照旧拒绝；nested.{nest_named,hessian}、compositions.hessian_of_a_quadratic 转绿摘 known_fail。"
-done = "nested.nest_named、nested.hessian、compositions.hessian_of_a_quadratic 转绿摘 known_fail；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
-
-[[card]]
-id = "C-1216-865"
-do = "split 前向切口的闭包规则组（call through a function member of a lifted answer／a tangent port）：nested.nest_cube、nested.nest_quartic、compositions.nested_grad_through_a_binding、compositions.hessian_of_a_quadratic。"
-done = "闭包规则补齐（捕获切向跨切口），上述四条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
+do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升，不给公开签名加方向；前导检查只留 !codeIsTheClosure 与 code 未知；代码未知照旧拒绝；nested.{nest_named,hessian} 转绿摘 known_fail（须 946 split 落点后）；compositions.hessian_of_a_quadratic 移 951。"
+done = "nested.nest_named、nested.hessian 转绿摘 known_fail（946 split 落点后）；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
 
 [[card]]
 id = "C-1216-870"
@@ -32,11 +27,6 @@ done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修�
 id = "C-1216-920"
 do = "镜像方向仍拒：`let a: int[] = loop for n in stream([1,2,3]) do n+1` 与 `loop i=0 while i<3 do i+1` 四后端 exit 1，报 `int.. pure` 非 `int[]`；按 repetition.cn.md:100 应得 [2,3,4] 与 [1,2,3]。"
 done = "两例四后端点名输出绿（[2,3,4] / [1,2,3]），或给出规格依据指明不该如此；新用例+AST golden；-Changed NEW 0；规则29/30、guards/AST/traces、树净 sha。"
-
-[[card]]
-id = "C-1216-930"
-do = "重做 902：被捕获函数值闭包层的 exit 是 Call，split.cpp#boundarySourceOf 只认 buildBoundaryLayer → NotAPair 拒绝；902 已撤（其 4 例随撤）；让 split 会切闭包层（层读成 member 的 cut、lifted 捕获接回），恢复 902 的修而不破 9 条嵌套求导；规格 2.5 不变、不按名加例外。"
-done = "902 的 4 例恢复绿、9 条嵌套求导仍 366 行为；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
 id = "C-1216-946"
