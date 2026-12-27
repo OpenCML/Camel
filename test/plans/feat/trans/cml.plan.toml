@@ -5,41 +5,34 @@ tags = ["feat", "trans", "dump", "cml", "roundtrip"]
 
 [[tests]]
 name = "print_and_recompile"
-desc = "std::cml prints a runtime program as Camel source: module values, functions, branches (if, match, nested arms, a return that gives an arm's value), loops (for, while, for ... while, several states, a struct state, effects in the body), closures (a lambda as a value, a block body, captures, a returned lambda, a closure over a cell), with parameters, and var parameters. The printed source compiles to a canonical graph isomorphic to the original (test/tools/cml_roundtrip.py, version 2), runs with the same stdout and exit status, is deterministic, keeps the source's names, refuses a construct outside this subset with CmlUnsupportedConstruct without partial output, and refuses a constant over max_literal_bytes with CmlBigConstant naming the size and the limit."
+desc = "std::cml prints a runtime program as Camel source that compiles to a canonical graph isomorphic to the original (test/tools/cml_roundtrip.py), runs with the same stdout and exit status and keeps the source's names; a construct outside the subset is refused with CmlUnsupportedConstruct and no partial output, and a constant over max_literal_bytes with CmlBigConstant naming the size and the limit."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/cml_contract.py"
-# `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["cml round trip: PASS"]
 failure_note = "On the Debug tier this is red with `Camel Debug Assertion Failed: Location: ../src/core/type/base.cpp(335), Function: bool camel::core::type::Type::assignableFrom(Type *) const, Expression: to->code_ != TypeCode::Ref && from->code_ != TypeCode::Ref, Suggestion: Ref type cannot be assigned`, raised while cml_contract.py re-canonicalizes the printed program. The check is deliberate and is documented as such at base.cpp:324-335 (`Stays a release-time check`), and the comment there names this very case among the seventeen that reach it: valid programs compare a name with a primitive target all over the compiler, so the assertion fires on inputs that are not defects. On Release this is red today at `test/cases/trans/cml/unused_loop.cml:18`: `std::cml` refuses with `error[SemanticDiag::CmlUnsupportedConstruct]: std::cml cannot print spin: a loop that collects values into arrays.` The refusal is the printer's loop path; the printed program cannot be produced while that wall stands."
 timeout_ms = 180000
-# Slow layer: over the 2 s the fast layer allows -- 8.08 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "print_then_run_agrees_with_the_origin"
-desc = "The `std::cml` round trip measured as behaviour, not as text: each of the seven cases that behave differently after a print is printed, the printed program is run, and its `rc` and `stdout` are compared with the origin's (a diagnostic's file path is normalized to `<PATH>`, because the printed program lives in a scratch directory). One line per case -- `case=<name> rc=<n> stdout=identical` -- so the reading says which cases ran, not just that the whole thing passed. The list is seven and not nine: the reading that a call writes state and the read after it takes that version (`effects/writer_table_through_callee`) lost its subject to the closure-capture the rule (design principles 3.5) and to the `std::cml` subset, which prints neither a `Ref` nor a top-level `var`, so its entry could only ever answer `unmeasurable`; and `linear/runtime/var_read_before_region` lost its program, because its interval loop is a stream walk and its body does not type, so the compiler refuses it before the printer sees it and its own entries are red with that."
+desc = "The round trip measured as behaviour: each of the seven cases that behave differently after a print is printed and the printed program run, its rc and stdout compared with the origin's (a diagnostic path is normalized to `<PATH>`), one line per case `case=<name> rc=<n> stdout=identical`."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/roundtrip-compare.mjs"
 args = ["${case}"]
 expect_exit = 0
-# `order_edges_regions`'s `main` returns `56`, and the expected `rc` is `0`: design principles
-# 9.8 says the value `main` returns is `main`'s own and gives no exit code
-# (`Context::captureProcessExitCode`, "That value is `main`'s own and gives no exit code"), so the
-# `rc=56` this line pinned was the reading from before that ruling.
+# `order_edges_regions`'s `main` returns `56` while the expected `rc` is `0`: the value `main` returns
+# is its own and gives no exit code (design principles 9.8; `Context::captureProcessExitCode`).
 expect_stdout_contains = ["ROUNDTRIP cases=7 identical=7 differs=0", "case=linear/runtime/var_read_before_write rc=0 stdout=identical", "case=linear/runtime/order_edges_regions rc=0 stdout=identical", "case=compile/escapes/raw_roundtrip rc=0 stdout=identical"]
 timeout_ms = 120000
-# Slow layer: over the 2 s the fast layer allows -- 2.22 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "print_then_run_negative_swap_is_seen"
-desc = "The round trip tool's own discriminability: two `println` statements of a printed body are swapped and the tool must report a difference. A harness that cannot see a swap it planted itself reports `identical` for everything, which is the failure this entry exists to catch -- so the expected line names the planted swap and the difference it produced. The case is `consistency/fail_never/statement_after_fail`, two sibling prints with a `fail` between them; the case this entry used before, `effects/writer_table_through_callee`, is a `Ref` program and `std::cml` refuses it, so there is no printed body to swap."
+desc = "The round trip tool tells two programs apart: two `println` statements of a printed body are swapped and the tool must report a difference, so the expected line names the planted swap and the difference it produced (`consistency/fail_never/statement_after_fail`)."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/roundtrip-compare.mjs"
@@ -48,14 +41,11 @@ expect_exit = 0
 expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: println at line"]
 timeout_ms = 120000
 [[tests]]
-# A comprehension lowers to a rule loop carrying the attribute `repetition.ordered=comprehension`
-# and `std::cml` refuses nodes with attributes by name; the explicit `each` head, whose EACH join
-# declares the rounds unordered, is a different graph and does print (`each_prints_as_an_each`
-# below prints it directly; the round-trip corpus also carries it). The entry holds the refusal of
-# the attributed loop, by name, naming what was refused; it goes red if the refusal ever stops
-# saying what it refused.
+# A comprehension lowers to a rule loop carrying the attribute `repetition.ordered=comprehension`, which
+# `std::cml` refuses by name; the explicit `each` head is a different graph (an EACH join with unordered
+# rounds) and prints back as `each ... do ...`.
 name = "comprehension_prints_as_the_each_it_is"
-desc = "A comprehension reaches `std::cml` as a rule loop with node attributes, which the printer does not write: the entry reads the refusal by name (`SemanticDiag::CmlUnsupportedConstruct`) and the sentence that says what it refused, rather than an `each` line. An explicit `each` is a different graph, an EACH join with unordered rounds, and prints back as `each ... do ...` in the round-trip corpus."
+desc = "A comprehension reaches `std::cml` as a rule loop with node attributes, which the printer does not write: the entry reads the refusal by name (`SemanticDiag::CmlUnsupportedConstruct`) and the sentence saying what it refused. An explicit `each` is a different graph and prints back as `each ... do ...` in the round-trip corpus."
 kind = "negative"
 case = "../../../cases/trans/cml_comprehension.cml"
 args = ["${case}", "std::cml"]
@@ -66,11 +56,10 @@ expect_stderr_contains = ["cannot print main: it has node attributes or tags"]
 timeout_ms = 20000
 
 [[tests]]
-# An explicit `each` head is the EACH join whose rounds are declared unordered, which the printer
-# writes back as `each ... do ...`; the comprehension in `comprehension_prints_as_the_each_it_is`
-# above lowers to an attributed loop and is refused instead.
+# An explicit `each` head is the EACH join whose rounds are declared unordered; the comprehension is an
+# attributed loop and is refused instead.
 name = "each_prints_as_an_each"
-desc = "An explicit `each for x in xs do twice(x)` is accepted by `std::cml` and printed back as an `each` head: the reading is the printed `each for x in xs` and its `do twice(x)` body, with the program exiting 0. The comprehension entry above grows the attributed loop that is refused; this entry pins the different graph that is not."
+desc = "An explicit `each for x in xs do twice(x)` is accepted by `std::cml` and printed back as an `each` head (`each for x in xs` with its `do twice(x)` body), with the program exiting 0."
 kind = "behavior"
 case = "../../../cases/trans/cml/each.cml"
 args = ["${case}", "std::cml"]
@@ -80,7 +69,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "never_and_fallible_round_trip_is_the_same_text"
-desc = "The two types a signature can name that the printer writes: `never` (a function that gives no value, `func boom() => never`, which `consistency/fail_never/` writes) and a fallible `int!` (written by the same sentence that writes `T?`, design principles 3.9). The reading is the round trip and not an exit status: `std::cml` prints the program, the printed text names both types, the printed text is fed back in and printed again, and the second text is byte-identical to the first; the printed program also runs with the same stdout and exit status as the original on `std::nvm`. One line per reading (`spelling:`, `text:`, `run:`) so the entry says which spellings it saw. A cell tuple keeps its refusal: it has no source form."
+desc = "The two types a signature can name that the printer writes: `never` and a fallible `int!` (written like `T?`, design principles 3.9). `std::cml` prints both names, feeding the text back in prints the same bytes, the printed program runs with the same stdout and exit status on `std::nvm`, and a cell tuple keeps its refusal because it has no source form."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/cml_never_and_fallible_roundtrip.py"
@@ -96,14 +85,13 @@ kind = "behavior"
 case = "../../../cases/trans/cml/arm_read.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
-# Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
 expect_stdout_contains = ["func picked(c: bool) => int sync", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_open_interval"
-desc = "An interval with an end left out is written back as the marks a program writes -- `xs[0]..`, `..xs[0]`, `..` -- and not as a literal of three fields. The value is the library's `Range` record, whose end field the program leaves empty, so the printer recognises the record by the type the value has and reads which of its ends carries no value from the node: the empty end is the `void` constant a position wraps in its `int?` conversion. The closed interval and the call it is written out as keep their spelling, `1..4`, byte for byte. The printed text of the four open forms is the interval, and the entry's negative assertion fails on `as int?` and on `{ start:`, the two spellings a record literal writes."
+desc = "An interval with an end left out is written back as `xs[0]..`, `..xs[0]`, `..`, not as a literal of three fields: the printer recognises the library's `Range` record by its type and reads which end is empty from the `void` constant an absent position wraps in `int?`. The closed interval keeps `1..4` byte for byte, and the four open forms contain neither `as int?` nor `{ start:`."
 kind = "behavior"
 case = "../../../cases/trans/cml/open_interval.cml"
 args = ["${case}", "std::cml", "std::nop"]
@@ -120,7 +108,6 @@ kind = "behavior"
 case = "../../../cases/trans/cml/arm_write.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
-# Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
 expect_stdout_contains = ["func picked_sync(c: bool) => int sync", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -132,7 +119,6 @@ kind = "behavior"
 case = "../../../cases/linear/runtime/var_read_before_write.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
-# Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
 expect_stdout_contains = ["func through_arm() => int", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

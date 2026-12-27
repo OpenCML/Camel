@@ -16,11 +16,9 @@ golden = "./golden/boundaries.agir.dot"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 10000
 
-# The rich dump is the one that prints a tooltip per node, and a tooltip names the node's slot as
-# `<graph>::node#<dataIndex>`: an allocation index of that graph, not graph structure. `argir` is
-# therefore the snapshot that names `normalize_node_ids`, which renumbers the ids by first
-# appearance per graph and leaves the relation they state (which nodes share a slot) compared. The
-# compact `agir` golden above prints no tooltip and needs no such normalizer.
+# The rich dump prints a tooltip per node; a tooltip names the node's slot as `<graph>::node#<dataIndex>`,
+# an allocation index of that graph and not graph structure. `normalize_node_ids` renumbers ids by first
+# appearance per graph and keeps the slot relation the tooltip states; the compact `agir` golden has no tooltip.
 [[tests]]
 name = "boundaries.argir"
 desc = "std::argir fills role nodes with their role's color and lists the roles in tooltips and a legend."

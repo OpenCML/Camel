@@ -3,22 +3,9 @@ order = 331
 tier = "fast"
 tags = ["feat", "trans", "value-handles"]
 
-# The runtime's nine value handles are one pointer, count holders on copy and release on
-# destruction, and move without touching the count. The array operations check the index inline
-# and fault through the visitor's site with the interpreter's index values; an update writes in
-# place only when the array has one handle and otherwise returns a copy. The region tests cover
-# the inline and overflow storage, the zero-count region objects, the counted children a region
-# releases, the marked and noted region clones of functions and streams, and the Debug refusal of
-# a region object in a counted container; the box tests cover the aggregate box/unbox layouts,
-# counts and unique/shared unboxing; the native-target tests cover the slot-interface entry
-# called without a graph scope, its borrowed arguments and closure, its own diagnostics, metadata,
-# clone, equality and print; the hand-written program uses handles and a region, links the kernel
-# archive alone and prints its exit readings. The tests set the collector to Count before the
-# first value is made.
-
 [[tests]]
 name = "handles.gtest"
-desc = "The nine handle types are one pointer, empty handles are null and copy safely, and the Str handle's count follows copy, move, assignment and destruction; every handle type adopts its own value and releases it; at reads scalar and handle elements, set writes in place only for a one-handle array and copies otherwise, and both report the same three values as the interpreter's index fault at the visitor's site."
+desc = "The nine handle types are one pointer, empty handles are null and copy safely, and the Str handle's count follows copy, move, assignment and destruction; every handle type adopts its own value and releases it; at reads scalar and handle elements, set writes in place only for a one-handle array and copies otherwise, and both report the interpreter's index fault at the visitor's site."
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_handles.cpp"
@@ -31,7 +18,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "native.gtest"
-desc = "A native function target runs through execute::invokeFunction without a callsGraphs scope, reads its closure from self->tuple, receives borrowed normal and with slots and reports its own argument-count diagnostic; a scope's invoker is never called for it, while a graph target still refuses without its scope and keeps its original errors; native metadata, clone, equality, print and region making are checked."
+desc = "A native function target runs through execute::invokeFunction without a callsGraphs scope, reads its closure from self->tuple and receives borrowed normal and with slots, and reports its argument-count diagnostic; a scope's invoker is never called for it, while a graph target still refuses without its scope. Native metadata, clone, equality, print and region making are checked."
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_handles.cpp"
@@ -44,7 +31,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "region.gtest"
-desc = "A region hands out aligned inline and overflow-block storage, marks every region object with no count, releases counted children on reset and destruction, and poisons released storage in Debug; the nine handle types have a region construction entry, a region value whose own constructor allocates a child on the counted heap leaves that child counted and outside the region, and cloning a function or a stream into a region marks and notes the clone's complete allocation."
+desc = "A region hands out aligned inline and overflow-block storage, marks every region object with no count, releases counted children on reset and destruction, and poisons released storage in Debug. All handle types construct in a region; a region value whose constructor allocates a counted child leaves it counted and outside the region, and cloning into a region notes the clone's complete allocation."
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_region.cpp"
@@ -71,7 +58,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "box.gtest"
-desc = "The aggregate box/unbox specializations keep one slot per field, count handle fields and nested aggregate boxes, use the enum variant's tag and field count, represent T? and T! as the nullable and fallible tuple forms (T!'s value and error slots, with a handle in the error slot counted on shared unbox), transfer fields on a unique unbox and copy them on a shared one, and keep a region box's nested aggregate a counted child that the region's reset releases."
+desc = "The aggregate box/unbox specializations keep one slot per field, count handle fields and nested aggregate boxes, use an enum variant's tag and field count, and represent T? and T! as the nullable and fallible tuple forms (T!'s value and error slots). A unique unbox transfers fields and a shared one copies them, and a region box's nested aggregate stays a counted child the region's reset releases."
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_box.cpp"
