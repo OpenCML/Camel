@@ -5,11 +5,6 @@ done = "等设计页定下图编辑里怎么把一段节点变成函数再写"
 hold = "等图编辑的设计定下"
 
 [[card]]
-id = "C-1216-842"
-do = "read_lines 现在整读再切；改成流（标准输入与按行读文件是流来源）；读过就没的来源被消费不止一处时编译期警告。判据：大文件只读前几行即停、重复消费有警告。"
-done = "大文件只读前几行即停；来源重复消费编译期警告；正反例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-848"
 do = "规则右边的 static error / static 做不了的路径（principles.cn.md:414、rules.cn.md:30）：这次应用作废、当作没匹配上（apply 交回 false），不是编译错；现路径未动未测。"
 done = "规则右边 static error / static 失败按这次应用作废处理（apply false、why_not 说明）；正反例；-Changed NEW 0；guards/AST/traces；规则 29/30；树净。"

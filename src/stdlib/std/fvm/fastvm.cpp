@@ -1475,8 +1475,8 @@ void FastVMSchedPass::evalMarkedOperator(
 /// decision is the callee graph's own exit behaviour, not the presence of a `try` anywhere.
 ///
 /// A direct call and a call through a function value answer the same way: the call site fills the
-/// callee frame, and this function owns the floor, the boundary, the nested activation and the
-/// exit, so the exit is stated once for every spelling of a call.
+/// callee frame, and this function owns the boundary, the nested activation and the exit, so the
+/// exit is stated once for every spelling of a call.
 void FastVMSchedPass::runFaultBoundaryNested(
     data_idx_t self, Frame &callerFrame, camel::runtime::GCGraph *calleeGraph,
     const std::function<void(Frame *)> &fillFrame, const camel::runtime::Program *program,
@@ -1493,11 +1493,11 @@ void FastVMSchedPass::runFaultBoundaryNested(
     const size_t stackDepthBefore  = stackDepth_;
     const size_t nestedCallsBefore = nestedCalls_;
     bool faulted                   = false;
-    // The callee's frame is acquired above the pool's floor and outside the boundary's scope
-    // (camel/execute/fault_isolation.h, `runAcrossBoundary`): below the floor unwinding would never
-    // give it back, and inside the scope a guard it raises would leave as the boundary's error
-    // value.
-    const camel::core::context::FramePool::IsolationFloor floor(framePool_);
+    // The callee's frame is acquired outside the boundary's scope (camel/execute/fault_isolation.h,
+    // `runAcrossBoundary`): inside the scope a guard it raises would leave as the boundary's error
+    // value. The callee's own activation knows its start -- this frame -- so a fault it leaves
+    // with gives back and releases the frames from there; the frames of the activation that made
+    // the call are below it and keep their loops.
     Frame *calleeFrame = framePool_.acquire(calleeGraph->frameLayout());
     const slot_t value =
         camel::execute::runAcrossBoundary(camel::execute::exitValueType(*calleeGraph), true, [&] {

@@ -448,6 +448,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     const HostedResume *resume, bool mayWait, bool rootActivation) {
     Frame *currFrame             = resume != nullptr ? resume->currFrame : rootFrame;
     Frame *rootActiveFrame       = resume != nullptr ? resume->rootActiveFrame : rootFrame;
+    // Where the frames this entry opens begin. On a fault the frames it unwinds are those at and
+    // above its start: its root frame when the pool holds one that is its own, the position it
+    // entered at otherwise (a borrowed root is the lender's, a root a store keeps is the store's,
+    // and what the entry opened is above that position). The frames below the start belong to
+    // activations that go on running, and the catch that unwinds the entry never touches them.
+    Frame *const entryMark = framePool_.mark();
+    const auto unwindStart = [&]() -> Frame * {
+        return framePool_.owns(rootActiveFrame) && !isBorrowedRoot(rootActiveFrame)
+                   ? rootActiveFrame
+                   : entryMark;
+    };
     const Bytecode *base         = bytecodes_.data();
     const Bytecode *bc           = nullptr;
     const size_t stackDepthBase  = resume != nullptr ? resume->stackDepthBase : stackDepth_;
@@ -2477,18 +2488,27 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // activation offered finish while its frames still exist, release what this run held,
         // and let the caller's call node take it.
         fastVmUnwindChains();
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, parallelChains);
+        Frame *const start = unwindStart();
+        if (!framePool_.owns(rootActiveFrame)) {
+            // A root a store keeps is not in the pool: the loops it has open and the values it
+            // holds give back here, once; the store lets the frame go later and finds nothing left.
+            camel::execute::giveBackStoredRoot(*rootActiveFrame, parallelChains);
+        }
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, start, parallelChains);
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        const bool borrowedRoot = isBorrowedRoot(rootActiveFrame);
         nestedCalls_ = nestedCallsBase;
-        stackDepth_             = stackDepthBase;
-        framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
+        stackDepth_  = stackDepthBase;
+        framePool_.releaseFrom(start);
         throw;
     } catch (const RuntimeFault &fault) {
         fastVmUnwindChains();
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, parallelChains);
+        Frame *const start = unwindStart();
+        if (!framePool_.owns(rootActiveFrame)) {
+            camel::execute::giveBackStoredRoot(*rootActiveFrame, parallelChains);
+        }
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, start, parallelChains);
         OBSERVE_RUNTIME_FAULT(fault);
         activeWait_.reset();
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
@@ -2500,12 +2520,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // loop's `next` frame is one of those pushed frames — no return has released it, and
         // the frame of the faulting call sits above it — so releasing the root first rewound
         // past it: silently in a Release build, as the pool's assertion in a Debug one
-        // (4.1). `releaseTo` takes every frame from the top down to the root, or leaves a
-        // borrowed root and takes only what is above it.
-        const bool borrowedRoot = isBorrowedRoot(rootActiveFrame);
+        // (4.1). `releaseFrom` takes every frame from the top down to the start; a borrowed root
+        // is not the start (the start is the position above it), so it stays with its lender.
         nestedCalls_ = nestedCallsBase;
-        stackDepth_             = stackDepthBase;
-        framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
+        stackDepth_  = stackDepthBase;
+        framePool_.releaseFrom(start);
 
         throw reportRuntimeFault(
             *context_,
@@ -2514,14 +2533,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     } catch (Diagnostic &) {
         fastVmUnwindChains();
         activeWait_.reset();
-        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, parallelChains);
+        Frame *const start = unwindStart();
+        if (!framePool_.owns(rootActiveFrame)) {
+            camel::execute::giveBackStoredRoot(*rootActiveFrame, parallelChains);
+        }
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, start, parallelChains);
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
-        const bool borrowedRoot = isBorrowedRoot(rootActiveFrame);
         nestedCalls_ = nestedCallsBase;
-        stackDepth_             = stackDepthBase;
-        framePool_.releaseTo(rootActiveFrame, !borrowedRoot);
+        stackDepth_  = stackDepthBase;
+        framePool_.releaseFrom(start);
         throw;
     }
 }

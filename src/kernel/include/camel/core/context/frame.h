@@ -1213,17 +1213,26 @@ class FramePool {
         forEachActiveFrame([&](Frame *frame) { fn(frame); });
     }
 
-    /// The frames a fault that a boundary will catch is unwinding: those of the activations the
-    /// boundary encloses, which are above the pool's isolation floor. The frames below it belong to
-    /// activations that go on running when the boundary has caught the fault, and what they hold is
-    /// theirs. With no boundary open every frame is unwinding.
-    void foreachUnwinding(const std::function<void(Frame *)> &fn) const {
+    /// The frames one activation unwinds: those at and above `first`, the frame it started at. The
+    /// frames below `first` belong to activations that go on running when the fault is caught, and
+    /// what they hold is theirs. `first` is the activation's root frame when the pool holds it and
+    /// the activation owns it; for an activation whose root is borrowed or kept by a store it is
+    /// the position `mark` gave when the activation entered (the frames above it are the ones it
+    /// opened), and the borrowed root or the stored root itself is the lender's or the store's.
+    void foreachUnwinding(Frame *first, const std::function<void(Frame *)> &fn) const {
+        if (first == nullptr) {
+            return;
+        }
+        auto *from = reinterpret_cast<std::byte *>(first);
+        if (from < base_ || from > top_) {
+            return;
+        }
         for (std::byte *cursor = base_; cursor < top_;) {
             Frame *frame = reinterpret_cast<Frame *>(cursor);
             if (!frame->layout_ || !frame->dynamicAreaType_) {
                 break;
             }
-            if (isolationFloor_ == nullptr || cursor >= isolationFloor_) {
+            if (cursor >= from) {
                 fn(frame);
                 // The rows for the loops that were open have run above (they read the values
                 // out of the frame); what the frame still holds is a reference whose last-use
@@ -1234,24 +1243,21 @@ class FramePool {
         }
     }
 
-    /// Marks, for the life of the object, where the frames inside a fault boundary start: a call
-    /// made through the boundary acquires its frame above this point.
-    class IsolationFloor {
-      public:
-        explicit IsolationFloor(FramePool &pool) : pool_(pool), saved_(pool.isolationFloor_) {
-            pool.isolationFloor_ = pool.top_;
-        }
-        ~IsolationFloor() { pool_.isolationFloor_ = saved_; }
-        IsolationFloor(const IsolationFloor &)            = delete;
-        IsolationFloor &operator=(const IsolationFloor &) = delete;
+    /// The position of the first frame a frame acquired now would take: the pool's top. An
+    /// activation saved it before it ran, so that what it opens is exactly what is at and above
+    /// this position when its fault is handled.
+    Frame *mark() const { return reinterpret_cast<Frame *>(top_); }
 
-      private:
-        FramePool &pool_;
-        std::byte *saved_;
-    };
+    /// Releases the frames an activation unwinds, from the top down: those at and above `first`
+    /// (`foreachUnwinding`). `first` is the activation's root frame when the pool holds it and
+    /// the activation owns it, or the position `mark` gave at entry otherwise -- the frames above
+    /// a borrowed or stored root are the ones the activation opened, and they go back here once
+    /// the fault has been given back. Defined out of line (runtime/exec_plan_store.cpp): the walk
+    /// and the list it fills would otherwise sit in the native frame of every activation that can
+    /// be in the middle of a fault, and a recursive interpreter keeps one such frame per level.
+    void releaseFrom(Frame *first);
 
   private:
-    std::byte *isolationFloor_ = nullptr;
 
     template <typename Visitor> void forEachActiveFrame(Visitor &&visitor) const {
         for (std::byte *cursor = base_; cursor < top_;) {
