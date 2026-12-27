@@ -64,3 +64,8 @@ done = "死映射删除；原因说清（读代码与当趟记录）；同类风
 id = "C-1216-977"
 do = "transforms::vjp_loop_state_unread_answers_zero.jit 间歇性红（917 发现）：无 917 的基 eb8c5ed41c 也红；同 binary 五跑 fail×3/pass/fail；15 跑 9 过 6 红全 .jit（prl 从不过）；stderr RuntimeDiag::IndexOutOfRange；同 744 症状类。"
 done = "定因并修或钉口径（何因使 .jit 间歇）；点名字例多跑稳定绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-981"
+do = "两趟间 entry 改 backends 形状（加/去）时 promote.mjs 缺席分类假报 missing_cases、旧红 key 变 vanished 红账漂（L1714-1785）；需新缺席类别+红账携带+promote.test+文档；367→368 的 refuses_nested_grad 一例。"
+done = "同类形状变化不再假报 missing、红账不漂；promote.test 覆盖；文档；下一趟读数干净。"
