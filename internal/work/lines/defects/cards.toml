@@ -20,8 +20,8 @@ done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修�
 
 [[card]]
 id = "C-1216-946"
-do = "870 余墙 + split 侧家族（D-1227-109(a)）：grad_vjp_g_linear、nest_lambda、grad_of_grad_quartic 的闭包捕获切线越切口（函数型端口 Lift<F> 闭包自拆；删「还没越过切口」拒句）；grad_vmap_f 的 vmap 无批量（vmapSignature 放行 lifted）；四条摘 known_fail。"
-done = "四条正例四后端转绿摘 known_fail（backends 扩四后端列规则 29）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
+do = "870 余墙 + split 侧家族（D-1227-109(a)）：nest_lambda、grad_of_grad_quartic 的闭包捕获切线越切口（Lift<F> 闭包自拆；删拒句）；grad_vmap_f 的 vmap 无批量（vmapSignature 放行 lifted）；三条摘 known_fail；grad_vjp_g_linear 的 pick_at 墙归 958。"
+done = "三条正例四后端转绿摘 known_fail（backends 扩四后端列规则 29）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
 id = "C-1216-950"
