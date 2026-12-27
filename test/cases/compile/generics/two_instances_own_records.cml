@@ -1,0 +1,15 @@
+/**
+ * One generic function, two instances: the checker records each instance's body under the
+ * instance, and the graph builder reads the record of the instance it builds. The body's `+` is
+ * the integer addition in the `int` instance and the float addition in the `float` instance, so
+ * each instance gives its own answer and its own operator.
+ */
+
+func doubled::<T>(x: T) => T {
+    return x + x
+}
+
+func main() sync {
+    println(doubled(2))
+    println(doubled(1.5))
+}

@@ -5048,6 +5048,12 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             bodyFunction = typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey, &constas);
             instanceRead.emplace(*this, bodyKey);
         }
+        // The rounds a body's private records are keyed by belong to the body: an instance is
+        // built from its own root, not inside the round the call that asked for it stands in.
+        std::optional<InstanceRoundPathScope> instanceRounds;
+        if (!checkRoot) {
+            instanceRounds.emplace(*this);
+        }
         if (funcType->hasExitType() && GCT::hasTypeOfPlaceholder(funcType->exitType())) {
             // A result type may be computed from the parameters (`AdamState<typeof(params)>`).
             // The checker has resolved it on the checked copy; read its answer there before the
@@ -5076,6 +5082,15 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);
         leaveScope();
+        // The instance's graph is built: the private records the checker wrote for its copy are
+        // let go here, not kept until the program ends.
+        if (!checkRoot && program_ != nullptr && program_->generics_ != nullptr) {
+            if (camel::compile::typecheck::InstanceRecord *built =
+                    program_->generics_->table.find(bodyKey);
+                built != nullptr) {
+                camel::compile::typecheck::releaseRecords(*built);
+            }
+        }
     } catch (const BuildAbortException &) {
         markFailed();
         // A body that does not compile for the types it was tried with is not a function this

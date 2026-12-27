@@ -2695,6 +2695,11 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         reportUnitLink();
         reportUnitOwnership();
     }
+    // The graphs the program keeps are built and linked: whatever private records the units still
+    // hold (a graph never built, an attempt that failed) are let go here, not kept to the end.
+    if (program_ != nullptr && program_->generics_ != nullptr) {
+        program_->generics_->table.releaseAll();
+    }
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and
         // the declaration is held to the promise (design effects plan, step 5). Each unit settled

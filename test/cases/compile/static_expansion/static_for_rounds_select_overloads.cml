@@ -1,0 +1,20 @@
+/**
+ * A `static for` over the fields of a struct writes one copy of its body per field, and the
+ * operator the body writes is chosen per round from the field's type: `t.[n] + t.[n]` is the
+ * integer addition for `a: int`, the float addition for `b: float` and the string concatenation
+ * for `c: string`. The rounds stand in different overloads of the one written node.
+ */
+
+type Mix = {
+    a: int,
+    b: float,
+    c: string
+}
+
+func each_added::<T>(t: T) {
+    static for n, F in fields T do println(n, t.[n] + t.[n])
+}
+
+func main() sync {
+    each_added({ a: 2, b: 1.5, c: 'x' })
+}

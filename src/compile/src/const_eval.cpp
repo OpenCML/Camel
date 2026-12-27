@@ -92,7 +92,9 @@ const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t
         return identity;
     }
     // A call of a type-applied operator records the identity on the TAPP it calls; the call owns
-    // no identity of its own in that shape. Read that one, never the operator's written name.
+    // no identity of its own in that shape. The written name node carries no selection at all:
+    // the checker resolves a use at the call or at the type application it applies, so looking
+    // the name up reads a record that cannot exist.
     if (node->type() == GCT::NodeKind::LINK && node->size() > 0) {
         GCT::node_ptr_t callee = node->at(0);
         while (callee != nullptr && callee->type() == GCT::NodeKind::WITH) {
@@ -101,11 +103,6 @@ const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t
         if (callee != nullptr && callee->type() == GCT::NodeKind::TAPP) {
             if (const auto *identity = operatorRecordOf(callee); identity != nullptr) {
                 return identity;
-            }
-            if (callee->size() > 0) {
-                if (const auto *identity = operatorRecordOf(callee->at(0)); identity != nullptr) {
-                    return identity;
-                }
             }
         }
     }

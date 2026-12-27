@@ -644,12 +644,68 @@ struct TypeChecker::Impl {
         Impl &self;
     };
     struct TypeOfRoundScope {
-        TypeOfRoundScope(Impl &owner, const gct::Node *node, uint32_t index) : self(owner) {
-            self.typeOfRounds_.push_back(gct::TypedTree::TypeOfRound{node, index});
+        TypeOfRoundScope(Impl &owner, const gct::Node *node, uint32_t index)
+            : self(owner), round{node, index} {
+            self.typeOfRounds_.push_back(round);
+            pushRoundPath(round);
         }
-        ~TypeOfRoundScope() { self.typeOfRounds_.pop_back(); }
+        ~TypeOfRoundScope() {
+            popRoundPath();
+            self.typeOfRounds_.pop_back();
+        }
         Impl &self;
+        gct::TypedTree::TypeOfRound round;
     };
+    /// An instance's own private records are keyed by the rounds of its body: a body checked on
+    /// demand starts at its own root, not inside the round the calling walk or build stands in.
+    /// The checker's stack and the path the reads use are both put aside for the check and put
+    /// back after it.
+    struct InstanceRoundPathScope {
+        Impl &self;
+        gct::TypedTree::TypeOfRoundPath outerRounds;
+        gct::TypedTree::TypeOfRoundPath outerShared;
+        explicit InstanceRoundPathScope(Impl &impl)
+            : self(impl), outerRounds(impl.typeOfRounds_), outerShared(currentRoundPath()) {
+            impl.typeOfRounds_.clear();
+            while (!currentRoundPath().empty()) {
+                popRoundPath();
+            }
+        }
+        ~InstanceRoundPathScope() {
+            while (!currentRoundPath().empty()) {
+                popRoundPath();
+            }
+            for (const auto &round : outerShared) {
+                pushRoundPath(round);
+            }
+            self.typeOfRounds_ = std::move(outerRounds);
+        }
+    };
+    /// The unit whose body the walk is in: a generic instance's record while its copy is checked,
+    /// or the unit record of a function body walked at its declaration. A private walk writes its
+    /// records into the record on top; outside every unit they stay in the private overlay.
+    std::vector<InstanceRecord *> recordFrames_;
+    InstanceRecord *currentRecord() const {
+        return recordFrames_.empty() ? nullptr : recordFrames_.back();
+    }
+    struct RecordFrame {
+        Impl &self;
+        RecordFrame(Impl &impl, InstanceRecord *record) : self(impl) {
+            self.recordFrames_.push_back(record);
+        }
+        ~RecordFrame() { self.recordFrames_.pop_back(); }
+    };
+    /// The unit record of the plain function body rooted at `body` in this checker's tree.
+    InstanceRecord *unitRecordOf(const gct::Node *body) {
+        if (generics == nullptr || body == nullptr || gct::Tree::of(body) != &tree) {
+            return nullptr;
+        }
+        const gct::Tree::NodeId id = tree.idOf(body);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return nullptr;
+        }
+        return &generics->table.unit(&tree, id);
+    }
     /// What a call or operator the checker found no overload for would report, kept until an
     /// expression written only in a `typeof` operand is the one asking: the ordinary walk leaves
     /// the refusal to the graph builder, while the operand walk reports it here.
@@ -965,11 +1021,12 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// Where a node's record goes: the current tree's table in the normal pass, and the private
-    /// overlay for a node a body check on demand walks. A node that already has a record in its
-    /// owning tree is never written again by an overlay walk: the tree's record wins and the
-    /// overlay fills only nodes the tree has no record for. A node of another tree is never
-    /// written in that tree at all.
+    /// Where a node's record goes: the current tree's table in the normal pass, the current
+    /// unit's records (see RecordTable) for a private walk under a record frame, and the private
+    /// overlay for a node a body check on demand walks outside every unit. A node that already
+    /// has a record in its owning tree is never written again by an overlay walk: the tree's
+    /// record wins and the overlay fills only nodes the tree has no record for. A node of another
+    /// tree is never written in that tree at all.
     gct::TypedTree::TypedNode *writableRecord(const gct::Node *node) {
         if (node == nullptr) {
             return nullptr;
@@ -992,6 +1049,29 @@ struct TypeChecker::Impl {
             if (existing != nullptr && existing->type != nullptr && forceOverlayWrites_ == 0) {
                 return nullptr;
             }
+            if (InstanceRecord *record = currentRecord();
+                record != nullptr && record->covers(owner, id)) {
+                // Only a node of the unit the record is for is kept in its table: a body read on
+                // demand walks nodes of another tree, whose node ids are that tree's own, and
+                // those stay in the overlay below rather than collide with the unit's node id.
+                const bool freshTable = record->records.empty();
+                auto &byPath          = record->records[typeOfRounds_];
+                if (freshTable) {
+                    camel::utils::phase::count("typecheck.records.live", 1);
+                }
+                auto slot = byPath.find(id);
+                if (slot == byPath.end()) {
+                    camel::utils::phase::count("typecheck.records.written", 1);
+                    slot = byPath.emplace(id, gct::TypedTree::TypedNode{}).first;
+                }
+                // A capture-only walk looks at a body for its captures: where the same key
+                // already has a formal record (written by the walk the builder reads), it leaves
+                // that record alone.
+                if (captureOnly_ && slot->second.type != nullptr) {
+                    return nullptr;
+                }
+                return &slot->second;
+            }
             return &overlay_[owner][id];
         }
         if (owner != &tree) {
@@ -1000,8 +1080,8 @@ struct TypeChecker::Impl {
         return &typed->entry(id);
     }
 
-    /// A node's record, read from its owning tree first (a body the normal pass walked) and from
-    /// the overlay when the tree has none (a body checked on demand). Never writes.
+    /// A node's record, read from the current unit's records for the round being walked, then
+    /// the private overlay, then its owning tree (a body the normal pass walked). Never writes.
     const gct::TypedTree::TypedNode *findRecord(const gct::node_ptr_t &node) const {
         if (node == nullptr) {
             return nullptr;
@@ -1013,6 +1093,16 @@ struct TypeChecker::Impl {
         const gct::Tree::NodeId id = owner->idOf(node);
         if (id == gct::Tree::kInvalidNodeId) {
             return nullptr;
+        }
+        if (const InstanceRecord *record = currentRecord();
+            record != nullptr && record->covers(owner, id)) {
+            // The table keys records by the node id of the unit's own tree (see writableRecord).
+            if (const auto round = record->records.find(typeOfRounds_);
+                round != record->records.end()) {
+                if (const auto found = round->second.find(id); found != round->second.end()) {
+                    return &found->second;
+                }
+            }
         }
         const auto found = overlay_.find(owner);
         if (found != overlay_.end()) {
@@ -1579,8 +1669,11 @@ struct TypeChecker::Impl {
                 // refresh: it republishes the answers the shared evaluator reads on the tree.
                 ++self.forceOverlayWrites_;
                 {
+                    const int outerReadContext = camel::compile::typecheck::recordReadContext;
+                    camel::compile::typecheck::recordReadContext = 1;
                     ScopeGuard scopeGuard(self);
                     self.walk(conditionNode, Place{});
+                    camel::compile::typecheck::recordReadContext = outerReadContext;
                 }
                 --self.forceOverlayWrites_;
                 --self.overlayDepth_;
@@ -3505,6 +3598,12 @@ struct TypeChecker::Impl {
         const gct::Tree::NodeId copyBegin = tree.idOf(copy);
         const gct::Tree::NodeId copyEnd   = static_cast<gct::Tree::NodeId>(tree.nodeCount());
         noteInstanceCopyRange(&tree, copyBegin, copyEnd);
+        // The copy's range is the record's place in its tree: stated before the walk, so a record
+        // the walk keeps private is kept for a node of this copy, and a body the walk reads on
+        // demand in another tree cannot land in this table under an id the copy also has.
+        record->bodyTree     = &tree;
+        record->bodyBegin    = copyBegin;
+        record->bodyEnd      = copyEnd;
         record->tmpl         = tmpl;
         record->bindings     = bindings;
         record->instanceType = funcType;
@@ -3521,6 +3620,16 @@ struct TypeChecker::Impl {
         const auto [typedBefore, overlayBefore] = recordCounts();
         const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
+        // The body of an instance carries the rounds inside it, not the round of the request that
+        // asked for it: its private records are read the same way when the builder builds it.
+        InstanceRoundPathScope roundPaths(*this);
+        // The private records this check writes are the record's own, and a re-check starts them
+        // from empty; the copy's ordinary records keep going to the tree.
+        record->records.clear();
+        std::optional<RecordFrame> recordFrame;
+        if (table != nullptr) {
+            recordFrame.emplace(*this, record);
+        }
         const auto outerBindings = typeBindings_;
         try {
             typeBindings_      = bindings;
@@ -3673,12 +3782,9 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.instance.copy_records.tree", copyInTree);
         camel::utils::phase::count("typecheck.instance.copy_records.overlay", copyInOverlay);
         camel::utils::phase::count("typecheck.instance.copy_records.none", copyWithout);
-        record->body      = copy;
-        record->bodyTree  = &tree;
-        record->bodyId    = copyBegin;
-        record->bodyBegin = copyBegin;
-        record->bodyEnd   = copyEnd;
-        record->state     = InstanceRecord::State::Checked;
+        record->body   = copy;
+        record->bodyId = copyBegin;
+        record->state  = InstanceRecord::State::Checked;
         return copy;
     }
 
@@ -6573,6 +6679,82 @@ struct TypeChecker::Impl {
         return completed;
     }
 
+    /// The position a selected call's arguments stand in: the parameter type of the signature
+    /// the resolution bound, written on an argument the walk could not conclude about. The walk
+    /// of a call visits its arguments before the call is chosen (the fit needs their types), so
+    /// an argument whose type the walk cannot state of itself has no record at all; its position
+    /// still states a type (an array of rule names standing in a `Rule[]` parameter), and the
+    /// graph builder reads it. An argument the walk concluded about keeps its record, and a
+    /// parameter type that still names a type variable states no position.
+    void recordArgumentPositions(
+        const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, const UseSite &site,
+        const Resolution &resolution) {
+        if (call == nullptr || site.kind != UseSiteKind::Call ||
+            resolution.status != Resolution::Status::Selected) {
+            return;
+        }
+        const Candidate *candidate = resolution.selectedCandidate();
+        if (candidate == nullptr || candidate->signature == nullptr || candidate->native ||
+            candidate->decorated || candidate->restParams || candidate->withRest ||
+            (candidate->form != Candidate::Form::CamelFunction &&
+             candidate->form != Candidate::Form::CamelGeneric)) {
+            return;
+        }
+        const camel::core::type::FunctionType *signature = resolution.selectedSignature != nullptr
+                                                               ? resolution.selectedSignature
+                                                               : candidate->signature;
+        if (signature == nullptr || signature->hasRest() || signature->hasWithRest()) {
+            return;
+        }
+        const auto record = [&](const gct::node_ptr_t &argument, Type *position) {
+            if (argument == nullptr || position == nullptr || containsTypeVar(position) ||
+                argument->type() == gct::NodeKind::FUNC || findRecord(argument) != nullptr) {
+                return;
+            }
+            recordExpected(argument, position);
+        };
+        const auto writtenBy = [&](const std::vector<std::optional<std::string>> *names,
+                                   size_t written,
+                                   size_t base,
+                                   size_t count,
+                                   size_t &slot) -> bool {
+            if (names == nullptr || written >= names->size() || !(*names)[written].has_value() ||
+                (*names)[written]->empty()) {
+                return true;
+            }
+            const std::string &name = *(*names)[written];
+            for (size_t i = 0; i < count; ++i) {
+                if (name == signature->argNameAt(base + i)) {
+                    slot = i;
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto write = [&](const gct::node_ptr_t &owner, bool with) {
+            if (owner == nullptr) {
+                return;
+            }
+            const size_t count = with ? signature->withTypesCount() : signature->normTypesCount();
+            const size_t base  = with ? 0 : signature->withTypesCount();
+            const auto *names  = tree.argumentNamesOf(owner);
+            for (size_t i = 1; i < owner->size(); ++i) {
+                const size_t written = i - 1;
+                size_t slot          = written;
+                if (!writtenBy(names, written, base, count, slot) || slot >= count) {
+                    continue;
+                }
+                record(
+                    owner->at(i),
+                    with ? signature->withTypeAt(slot) : signature->normTypeAt(slot));
+            }
+        };
+        if (withNode != nullptr && *withNode != nullptr) {
+            write(*withNode, true);
+        }
+        write(call, false);
+    }
+
     /// Walk the deferred tuple-parameter lambdas of a selected call with the parameter types of
     /// its signature. Only positional arguments are matched; names, defaults, packs, rest and
     /// `with` lists keep the old path. A generic candidate's signature is instantiated with the
@@ -7197,7 +7379,7 @@ struct TypeChecker::Impl {
                 if (withNames != nullptr && i - 1 < withNames->size()) {
                     written = (*withNames)[i - 1];
                 }
-                site.withArgs.push_back(argumentView((*withNode)->at(i), written));
+                appendArgumentViews(site.withArgs, (*withNode)->at(i), written);
             }
         }
         const std::vector<std::optional<std::string>> *names = tree.argumentNamesOf(node);
@@ -7290,6 +7472,7 @@ struct TypeChecker::Impl {
             completeDeferredLambdaArguments(node, withNode, site, resolution);
             reportVarArgWrites(site, resolution);
         }
+        recordArgumentPositions(node, withNode, site, resolution);
         if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator ||
             site.kind == UseSiteKind::Predicate) {
             requestInstanceAtUse(site, resolution);
@@ -7349,7 +7532,7 @@ struct TypeChecker::Impl {
             if (withNames != nullptr && i - 1 < withNames->size()) {
                 written = (*withNames)[i - 1];
             }
-            site.withArgs.push_back(argumentView(node->at(i), written));
+            appendArgumentViews(site.withArgs, node->at(i), written);
         }
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site, resolution);
@@ -9479,6 +9662,14 @@ struct TypeChecker::Impl {
     }
 
     void walkFunction(const gct::node_ptr_t &node, Type *position, bool callArgument = false) {
+        // The body of a function walked at its declaration is a unit of its own: a private walk
+        // inside it (a static round, a `match type` arm, a rest expansion, a `when`) writes its
+        // records into this function's unit record, which the graph builder reads with the same
+        // round path while it builds the body.
+        std::optional<RecordFrame> unitFrame;
+        if (InstanceRecord *unit = unitRecordOf(node); unit != nullptr) {
+            unitFrame.emplace(*this, unit);
+        }
         // The declaration is read where its statement stands: from there on the name means this
         // function in the scope around it (a block's generic templates were hoisted when the block
         // was entered). A top-level function is the name table's.
@@ -10154,6 +10345,9 @@ struct TypeChecker::Impl {
     /// an omitted function result whose body is this value can be read from the checked copy.
     void walkTypeMatch(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         // A `typeof` written in the subject type is answered here, under the static expansion
         // round path (or the empty path of a match type outside one), so the builder reads the
         // checker's type instead of inferring it. The case patterns below are walked as before.
@@ -10163,11 +10357,16 @@ struct TypeChecker::Impl {
             (void)resolveTypeOf(node->at(0)->dataType(), node->at(0));
         }
         const gct::Node *selected = selectedTypeMatchCase(node);
+        Type *selectedResult      = nullptr;
+        uint32_t caseIndex        = 0;
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
                 continue;
             }
+            const uint32_t arm = caseIndex++;
+            // The guard is read before an arm is selected, in the round the match itself is in;
+            // the arm's body is its own round, the one the builder builds the selected arm in.
             if (const gct::node_ptr_t caseGuard = tree.caseGuardOf(caseNode);
                 caseGuard != nullptr) {
                 walk(
@@ -10179,16 +10378,30 @@ struct TypeChecker::Impl {
                 if (unselected) {
                     ++typeMatchUnselected_;
                 }
-                walk(caseNode->at(0), place);
+                TypeOfRoundScope armRound(*this, node, arm);
+                // An arm's body stands at the position of the match (Builder::visitBodyNode gives
+                // the arm the match's position as its tail): an expression body takes that
+                // expectation through walk, a block's tail statement through walkExec.
+                if (caseNode->at(0) != nullptr && caseNode->at(0)->type() == gct::NodeKind::EXEC) {
+                    ++visited;
+                    walkExec(caseNode->at(0), place, place.expected);
+                } else {
+                    walk(caseNode->at(0), place);
+                }
+                if (caseNode == selected) {
+                    // The selected arm's value is its body's recorded type, read in the arm's
+                    // own round, and it is the type of the match the builder reads.
+                    if (Type *result = recordedTypeOf(caseNode->at(0)); isConcrete(result)) {
+                        selectedResult = result;
+                    }
+                }
                 if (unselected) {
                     --typeMatchUnselected_;
                 }
             }
         }
-        if (selected != nullptr && selected->size() > 0) {
-            if (Type *result = recordedTypeOf(selected->at(0)); isConcrete(result)) {
-                recordType(node, result);
-            }
+        if (selected != nullptr && selected->size() > 0 && selectedResult != nullptr) {
+            recordType(node, selectedResult);
         }
     }
 
@@ -10464,6 +10677,9 @@ struct TypeChecker::Impl {
 
     void walkStaticLoop(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         StaticTypeWalkScope staticWalk(*this);
         const bool byIndices    = node->staticLoopIndices();
         const bool bySequence   = node->staticLoopSequence();
@@ -10695,6 +10911,9 @@ struct TypeChecker::Impl {
     /// tuple's positions, where the entry's type is the position's.
     void walkStaticFor(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         StaticTypeWalkScope staticWalk(*this);
         const bool byIndices          = node->staticForIndices();
         const gct::node_ptr_t operand = node->staticForOperand();
@@ -10792,6 +11011,9 @@ struct TypeChecker::Impl {
     /// A comprehension wraps its `static for`; the generator is the value-producing part.
     void walkStaticComprehension(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         StaticTypeWalkScope staticWalk(*this);
         if (node->comprehensionSameShape()) {
             const gct::node_ptr_t shape = node->comprehensionShapeType();

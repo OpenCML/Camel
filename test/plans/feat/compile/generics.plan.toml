@@ -1204,3 +1204,44 @@ expect_exit = 0
 expect_stdout_exact = "1\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "generics.two_instances_own_records"
+desc = "One generic function, two instances: `doubled::<T>(x: T) => T` writes `x + x`, which is the integer addition in the `int` instance and the float addition in the `float` instance. Each instance reads its own record and gives its own answer on all four back ends."
+kind = "behavior"
+case = "../../../cases/compile/generics/two_instances_own_records.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4\n3.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "generics.two_instances_own_records_graph"
+desc = "The graph half: `main` calls each instance directly, each instance is a graph of its own, and the `+` of the body is a different operator in the two graphs -- `std:op/add_l` over `int` in `doubled<int>` and `std:op/add_d` over `float` in `doubled<float>`."
+kind = "behavior"
+case = "../../../cases/compile/generics/two_instances_own_records.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const main = doc.graphs.find((g) => g.name === 'main')
+assert(main, 'main is missing from the graph document')
+const intInstance = doc.graphs.find((g) => g.name === 'doubled<int>')
+const floatInstance = doc.graphs.find((g) => g.name === 'doubled<float>')
+assert(intInstance && floatInstance, 'the two instances are not both built: ' + doc.graphs.map((g) => g.name).join(', '))
+const direct = (graph) => main.nodes.filter((n) => n.kind === 'FUNC' && n.callee === graph.id)
+assert(direct(intInstance).length === 1, 'main does not call doubled<int> exactly once')
+assert(direct(floatInstance).length === 1, 'main does not call doubled<float> exactly once')
+const add = (graph) => graph.nodes.filter((n) => n.kind === 'OPER' && n.label.startsWith('std:op/add'))
+assert(add(intInstance).length === 1 && add(intInstance)[0].label === 'std:op/add_l', 'doubled<int> does not add as int: ' + JSON.stringify(add(intInstance).map((n) => n.label)))
+assert(add(intInstance)[0].outputType === 'int', 'doubled<int> adds to ' + add(intInstance)[0].outputType)
+assert(add(floatInstance).length === 1 && add(floatInstance)[0].label === 'std:op/add_d', 'doubled<float> does not add as float: ' + JSON.stringify(add(floatInstance).map((n) => n.label)))
+assert(add(floatInstance)[0].outputType === 'float', 'doubled<float> adds to ' + add(floatInstance)[0].outputType)
+}
+"""
+timeout_ms = 20000
