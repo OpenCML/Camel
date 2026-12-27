@@ -5340,7 +5340,489 @@ void planSlotRows(
                 // result is the next state and is made in the round's value slot, and the path that
                 // leaves gives the state the rounds left back to the frame. The condition's uses
                 // of the state are not its last ones: they read, and copy where they install.
-                for (size_t j = 0; j < loop.stateCount; ++j) {
+                //
+                // The operands a region hands the state port: an operand of the region's fill
+                // installs the state into that member, an in-place operand of an operator
+                // installs it into the operator, and any other operand is a read. A call or a
+                // `with` argument that takes the state port hands it to someone else.
+                const auto scanStatePort = [&](gc_node_ref_t portNode,
+                                               uint32_t from,
+                                               uint32_t to,
+                                               std::vector<Use> &found,
+                                               bool &ok) {
+                    for (uint32_t pos = from; pos < to && ok; ++pos) {
+                        const gc_node_ref_t at = plan.topo[pos];
+                        if (at >= nodeCount) {
+                            continue;
+                        }
+                        const camel::graph::NodeKind kind = graph.view().kindOf(at);
+                        if (kind == camel::graph::NodeKind::Data ||
+                            kind == camel::graph::NodeKind::Gate ||
+                            kind == camel::graph::NodeKind::Port ||
+                            kind == camel::graph::NodeKind::Bind) {
+                            continue;
+                        }
+                        const auto operands = graph.normInputsOf(at);
+                        if (kind == camel::graph::NodeKind::Call ||
+                            kind == camel::graph::NodeKind::Func) {
+                            // A call hands its arguments to the callee's formals, as the rows
+                            // of any counted value do; the function value of an indirect call
+                            // is only read.
+                            const auto with        = graph.withInputsOf(at);
+                            uint32_t ordinal       = 0;
+                            const auto noteInstall = [&](gc_node_ref_t arg) {
+                                if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                                    found.push_back(
+                                        Use{.position = pos,
+                                            .install  = true,
+                                            .target   = holderRef(Holder::CalleeFormal, ordinal)});
+                                }
+                                ++ordinal;
+                            };
+                            const auto noteRead = [&](gc_node_ref_t arg) {
+                                if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                                    Use use{.position = pos};
+                                    found.push_back(use);
+                                }
+                            };
+                            for (const gc_node_ref_t pred : operands) {
+                                noteInstall(pred);
+                            }
+                            for (size_t at1 = 0; at1 < with.size(); ++at1) {
+                                if (kind == camel::graph::NodeKind::Call && at1 == 0) {
+                                    noteRead(with[at1]);
+                                } else {
+                                    noteInstall(with[at1]);
+                                }
+                            }
+                            continue;
+                        }
+                        for (const gc_node_ref_t arg : graph.withInputsOf(at)) {
+                            if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                                ok = false;
+                            }
+                        }
+                        if (ok && kind != camel::graph::NodeKind::Oper) {
+                            for (const gc_node_ref_t pred : operands) {
+                                if (pred < nodeCount && valueBehindGates(graph, pred) == portNode) {
+                                    ok = false;
+                                }
+                            }
+                            continue;
+                        }
+                        const bool isFill = ok && nodeOperatorOf(graph, at) == NodeOperator::Fill;
+                        std::optional<runtime::FillPayload> payload;
+                        if (isFill) {
+                            payload = runtime::fillPayloadOf(graph, at);
+                        }
+                        const bool transfers =
+                            pos < plan.refTransfersOperandAt.size() &&
+                            plan.refTransfersOperandAt[pos] != 0 &&
+                            !(pos < plan.storageReuseAt.size() &&
+                              plan.storageReuseAt[pos] == camel::runtime::StorageReuse::Copy);
+                        for (size_t at1 = 0; at1 < operands.size() && ok; ++at1) {
+                            const gc_node_ref_t pred = operands[at1];
+                            if (pred >= nodeCount || valueBehindGates(graph, pred) != portNode) {
+                                continue;
+                            }
+                            Use use{.position = pos};
+                            if (isFill) {
+                                if (!payload.has_value() || at1 == 0) {
+                                    ok = false;
+                                    break;
+                                }
+                                use.install = true;
+                                use.target = holderRef(Holder::Aggregate, payload->slotOf(at1 - 1));
+                            } else if (transfers && at1 == 0) {
+                                use.install = true;
+                                use.target = holderRef(Holder::Operator, static_cast<uint32_t>(at));
+                            }
+                            found.push_back(use);
+                        }
+                    }
+                };
+
+                // A head that declares several state values holds them in one tuple (slot-ownership
+                // §5): the states are its members, the round's head unpacks the tuple into the
+                // ports -- in the round the tuple is the members' only holder, so they move out of
+                // it -- the body's result makes the next tuple in the round's value slot, and the
+                // path that leaves gives the tuple back to the frame. A first value two members
+                // share reaches the earlier member by copy and leaves its own slot for the later
+                // one; a value the body or the condition reads keeps its slot for the rounds.
+                const bool stateTuple = loop.stateCount > 1 && loop.collectionCount == 0;
+                if (stateTuple) {
+                    const size_t k                 = loop.stateCount;
+                    const gc_data_idx_t home       = loop.roundValueSlot;
+                    const gc_node_ref_t resultNode = loop.bodyResultNode;
+                    const uint32_t resultPos       = resultNode < plan.topoIndexByRef.size()
+                                                         ? plan.topoIndexByRef[resultNode]
+                                                         : UINT32_MAX;
+                    const auto bodyPorts           = graph.view().regionParameters(loop.bodyRegion);
+                    const size_t bodyLead          = loop.iterates ? 1u : 0u;
+                    if (home <= 0 || home != loop.bodyResultSlot || loop.stateSlot <= 0 ||
+                        resultNode >= nodeCount || resultPos == UINT32_MAX ||
+                        resultPos <= loop.testAt || resultPos >= loop.position || loop.begin == 0 ||
+                        bodyPorts.size() != bodyLead + k || loop.slots == nullptr ||
+                        loop.bodyPortsOffset < k) {
+                        refuseDeliver("loop-deliver-state-slots");
+                        return;
+                    }
+                    // The tuple's own slots: the round's value slot and the ports the states move
+                    // through. No two of them share a slot, and a port is no first value's frame
+                    // slot: the state is in one place at a time, and a frame value keeps its own.
+                    std::vector<gc_data_idx_t> bodyState(k, 0);
+                    std::vector<gc_node_ref_t> bodyPortNode(k, kInvalidNodeRef);
+                    std::vector<gc_data_idx_t> condState(k, 0);
+                    std::vector<gc_node_ref_t> condPortNode(k, kInvalidNodeRef);
+                    for (size_t j = 0; j < k; ++j) {
+                        const gc_node_ref_t portNode = bodyPorts[bodyLead + j];
+                        bodyPortNode[j]              = portNode;
+                        bodyState[j]                 = portNode < plan.dataIndexByRef.size()
+                                                           ? plan.dataIndexByRef[portNode]
+                                                           : 0;
+                        if (bodyState[j] <= 0 || bodyState[j] == home ||
+                            loop.slots[loop.bodyPortsOffset + bodyLead + j] != bodyState[j]) {
+                            refuseDeliver("loop-deliver-state-ports");
+                            return;
+                        }
+                    }
+                    if (loop.hasCond) {
+                        for (size_t j = 0; j < k; ++j) {
+                            condState[j] = loop.slots[k + j];
+                            if (condState[j] <= 0 || condState[j] == home) {
+                                refuseDeliver("loop-deliver-state-ports");
+                                return;
+                            }
+                            for (uint32_t pos = loop.begin; pos < loop.testAt; ++pos) {
+                                const gc_node_ref_t at = plan.topo[pos];
+                                if (at < nodeCount && at < plan.dataIndexByRef.size() &&
+                                    plan.dataIndexByRef[at] == condState[j] &&
+                                    graph.view().kindOf(at) == camel::graph::NodeKind::Port) {
+                                    condPortNode[j] = at;
+                                    break;
+                                }
+                            }
+                            if (condPortNode[j] == kInvalidNodeRef) {
+                                refuseDeliver("loop-deliver-state-ports");
+                                return;
+                            }
+                        }
+                    }
+                    // The first values: a value of a counted type keeps a holder the state's rows
+                    // write -- a constant stays with the holder the recipe names, a frame value is
+                    // made where its node runs (when the count makes it), copied out of the
+                    // recipe's capture, and given back on the path that leaves. An immediate value
+                    // has no holder to write about. A first value the body or the condition reads
+                    // is held for the rounds by the walk's own rows, and one that is the space is
+                    // read and given back by the space's rows.
+                    std::vector<gc_node_ref_t> initials(k, kInvalidNodeRef);
+                    std::vector<gc_data_idx_t> initSlot(k, 0);
+                    std::vector<uint32_t> initPos(k, UINT32_MAX);
+                    std::vector<uint8_t> countedInit(k, 0);
+                    std::vector<uint8_t> constantInit(k, 0);
+                    std::vector<uint8_t> madeInit(k, 0);
+                    std::vector<uint8_t> outerHeldInit(k, 0);
+                    for (size_t j = 0; j < k; ++j) {
+                        initials[j]     = valueBehindGates(graph, norm[lead + bound + j]);
+                        countedInit[j]  = valueIsCounted(graph.view(), initials[j]) ? 1 : 0;
+                        constantInit[j] = graph.view().constantOf(initials[j]).has_value() ? 1 : 0;
+                        initSlot[j]     = initials[j] < plan.dataIndexByRef.size()
+                                              ? plan.dataIndexByRef[initials[j]]
+                                              : 0;
+                        initPos[j]      = initials[j] < plan.topoIndexByRef.size()
+                                              ? plan.topoIndexByRef[initials[j]]
+                                              : UINT32_MAX;
+                        madeInit[j]     = !carried[initials[j]].empty() &&
+                                                  carried[initials[j]].front() == initials[j] &&
+                                                  arrivesFull[initials[j]] == 0
+                                              ? 1
+                                              : 0;
+                        const bool incomingInitial = arrivesFull[initials[j]] != 0;
+                        if (!countedInit[j]) {
+                            continue;
+                        }
+                        if (!constantInit[j] &&
+                            (initSlot[j] <= 0 || (!madeInit[j] && !incomingInitial))) {
+                            refuseDeliver("loop-deliver-state-init");
+                            return;
+                        }
+                        if (initPos[j] == UINT32_MAX || initPos[j] >= loop.begin) {
+                            refuseDeliver("loop-deliver-state-slots");
+                            return;
+                        }
+                        const bool initIsSpace =
+                            loop.iterableSlot > 0 && initials[j] == iterableNode;
+                        outerHeldInit[j] =
+                            !constantInit[j] && (!usesOf[initials[j]].empty() || initIsSpace) ? 1
+                                                                                              : 0;
+                    }
+                    for (size_t j = 0; j < k; ++j) {
+                        for (size_t other = 0; other < k; ++other) {
+                            if (other != j && bodyState[j] == bodyState[other]) {
+                                refuseDeliver("loop-deliver-state-ports");
+                                return;
+                            }
+                            if (loop.hasCond &&
+                                ((other != j && condState[j] == condState[other]) ||
+                                 condState[j] == bodyState[other] ||
+                                 (other != j && bodyState[j] == condState[other]))) {
+                                refuseDeliver("loop-deliver-state-ports");
+                                return;
+                            }
+                            if (initSlot[j] > 0 &&
+                                (initSlot[j] == bodyState[other] ||
+                                 (loop.hasCond && initSlot[j] == condState[other]))) {
+                                refuseDeliver("loop-deliver-state-ports");
+                                return;
+                            }
+                        }
+                    }
+                    // The members that take the same first value: the earlier ones copy it from
+                    // the recipe, the last moves it out of its slot, and its slot is then empty
+                    // and gives nothing back. A value the body reads keeps its slot for the
+                    // rounds, so it cannot move out of it.
+                    std::vector<uint8_t> firstOf(k, 1);
+                    std::vector<uint8_t> lastOf(k, 1);
+                    for (size_t j = 0; j < k; ++j) {
+                        if (!countedInit[j] || constantInit[j]) {
+                            continue;
+                        }
+                        for (size_t other = 0; other < k; ++other) {
+                            if (other == j || initials[other] != initials[j]) {
+                                continue;
+                            }
+                            if (other < j) {
+                                firstOf[j] = 0;
+                            } else {
+                                lastOf[j] = 0;
+                            }
+                        }
+                        if (outerHeldInit[j] && !(firstOf[j] != 0 && lastOf[j] != 0)) {
+                            refuseDeliver("loop-deliver-state-init");
+                            return;
+                        }
+                    }
+                    // The tuple the rounds start from: made as the repetition stands, with each
+                    // first value written to its member -- a constant from its holder, a frame
+                    // value from the recipe's capture, the later member of a shared value moved out
+                    // of its slot. The path that leaves gives the tuple back.
+                    const uint32_t entryPos = loop.begin - 1;
+                    makesAt[entryPos].push_back(Row{.kind = Kind::Make, .to = slotRef(home)});
+                    for (size_t j = 0; j < k; ++j) {
+                        if (!countedInit[j]) {
+                            continue;
+                        }
+                        const uint32_t at = initPos[j];
+                        const auto member = holderRef(Holder::Aggregate, static_cast<uint32_t>(j));
+                        if (constantInit[j]) {
+                            copiesAt[at].push_back(
+                                Row{.kind = Kind::Copy,
+                                    .from = holderRef(
+                                        Holder::Constant,
+                                        static_cast<uint32_t>(initials[j])),
+                                    .to = member});
+                            continue;
+                        }
+                        if (!outerHeldInit[j]) {
+                            if (firstOf[j]) {
+                                if (madeInit[j]) {
+                                    makesAt[at].push_back(
+                                        Row{.kind = Kind::Make, .to = slotRef(initSlot[j])});
+                                }
+                                loopPortMark[initials[j]] = 1;
+                                loopOwnedValues.push_back(initials[j]);
+                            }
+                            if (firstOf[j] && lastOf[j]) {
+                                dropsAt[loop.position].push_back(
+                                    Row{.kind  = Kind::Drop,
+                                        .from  = slotRef(initSlot[j]),
+                                        .scope = exitScope});
+                            }
+                        }
+                        if (lastOf[j] && !firstOf[j]) {
+                            // The move leaves the slot: the Make and the copies at the first
+                            // member's position have run by here.
+                            if (at == entryPos) {
+                                refuseDeliver("loop-deliver-state-slots");
+                                return;
+                            }
+                            movesAt[entryPos].push_back(
+                                Row{.kind = Kind::Move,
+                                    .from = slotRef(initSlot[j]),
+                                    .to   = member});
+                        } else {
+                            copiesAt[at].push_back(
+                                Row{.kind = Kind::Copy,
+                                    .from = holderRef(
+                                        Holder::Capture,
+                                        static_cast<uint32_t>(initSlot[j])),
+                                    .to = member});
+                        }
+                    }
+                    // The round's head: the tuple moves out into the condition's ports, or into
+                    // the body's when there is no condition. The condition's uses of a state are
+                    // not its last ones: they read, and copy where they install. The condition
+                    // hands each state to the body's port, and the body's uses are the rows a
+                    // body's uses of a state get. A port the body does not read comes back at
+                    // the test.
+                    if (loop.hasCond) {
+                        const uint32_t portsAt =
+                            static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                        for (size_t j = 0; j < k; ++j) {
+                            plan.slotRowUnpackPorts.push_back(slotRef(condState[j]));
+                        }
+                        unpacksAt[loop.begin].push_back(
+                            Row{.kind         = Kind::Unpack,
+                                .from         = slotRef(home),
+                                .portsOffset  = portsAt,
+                                .portCount    = static_cast<uint32_t>(k),
+                                .unpackCopies = false,
+                                .scope        = roundScope});
+                        for (size_t j = 0; j < k; ++j) {
+                            std::vector<Use> condUses;
+                            bool condUsesOk = true;
+                            scanStatePort(
+                                condPortNode[j],
+                                loop.begin + 1,
+                                loop.testAt,
+                                condUses,
+                                condUsesOk);
+                            if (!condUsesOk) {
+                                refuseDeliver("loop-deliver-state-use");
+                                return;
+                            }
+                            for (const Use &use : condUses) {
+                                if (use.install) {
+                                    copiesAt[use.position].push_back(
+                                        Row{.kind  = Kind::Copy,
+                                            .from  = slotRef(condState[j]),
+                                            .to    = use.target,
+                                            .scope = roundScope});
+                                } else {
+                                    readsAt[use.position].push_back(
+                                        Row{.kind  = Kind::Read,
+                                            .from  = slotRef(condState[j]),
+                                            .scope = roundScope});
+                                }
+                            }
+                            if (condState[j] != bodyState[j]) {
+                                movesAt[loop.testAt].push_back(
+                                    Row{.kind  = Kind::Move,
+                                        .from  = slotRef(condState[j]),
+                                        .to    = slotRef(bodyState[j]),
+                                        .scope = roundScope});
+                            }
+                        }
+                    } else {
+                        const uint32_t portsAt =
+                            static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                        for (size_t j = 0; j < k; ++j) {
+                            plan.slotRowUnpackPorts.push_back(slotRef(bodyState[j]));
+                        }
+                        unpacksAt[loop.testAt].push_back(
+                            Row{.kind         = Kind::Unpack,
+                                .from         = slotRef(home),
+                                .portsOffset  = portsAt,
+                                .portCount    = static_cast<uint32_t>(k),
+                                .unpackCopies = false,
+                                .scope        = roundScope});
+                    }
+                    for (size_t j = 0; j < k; ++j) {
+                        std::vector<Use> stateUses;
+                        bool stateUsesOk = true;
+                        scanStatePort(
+                            bodyPortNode[j],
+                            loop.testAt + 1,
+                            loop.position,
+                            stateUses,
+                            stateUsesOk);
+                        if (!stateUsesOk) {
+                            refuseDeliver("loop-deliver-state-use");
+                            return;
+                        }
+                        uint32_t stateLast    = loop.testAt;
+                        bool stateLastRead    = false;
+                        bool stateLastInstall = false;
+                        for (const Use &use : stateUses) {
+                            if (use.position > stateLast) {
+                                stateLast        = use.position;
+                                stateLastRead    = false;
+                                stateLastInstall = false;
+                            }
+                            if (use.position == stateLast) {
+                                if (use.install) {
+                                    stateLastInstall = true;
+                                } else {
+                                    stateLastRead = true;
+                                }
+                            }
+                        }
+                        if (stateUses.empty()) {
+                            dropsAt[loop.testAt].push_back(
+                                Row{.kind  = Kind::Drop,
+                                    .from  = slotRef(bodyState[j]),
+                                    .scope = roundScope});
+                        } else {
+                            const bool stateMoveLast   = stateLastInstall && !stateLastRead;
+                            size_t stateInstallsAtLast = 0;
+                            for (const Use &use : stateUses) {
+                                if (use.position == stateLast && use.install) {
+                                    ++stateInstallsAtLast;
+                                }
+                            }
+                            size_t stateInstallsSeen = 0;
+                            for (const Use &use : stateUses) {
+                                if (use.install) {
+                                    if (stateMoveLast && use.position == stateLast &&
+                                        ++stateInstallsSeen == stateInstallsAtLast) {
+                                        movesAt[stateLast].push_back(
+                                            Row{.kind  = Kind::Move,
+                                                .from  = slotRef(bodyState[j]),
+                                                .to    = use.target,
+                                                .scope = roundScope});
+                                    } else {
+                                        copiesAt[use.position].push_back(
+                                            Row{.kind  = Kind::Copy,
+                                                .from  = slotRef(bodyState[j]),
+                                                .to    = use.target,
+                                                .scope = roundScope});
+                                    }
+                                } else {
+                                    readsAt[use.position].push_back(
+                                        Row{.kind  = Kind::Read,
+                                            .from  = slotRef(bodyState[j]),
+                                            .scope = roundScope});
+                                }
+                            }
+                            if (!stateMoveLast) {
+                                dropsAt[stateLast].push_back(
+                                    Row{.kind  = Kind::Drop,
+                                        .from  = slotRef(bodyState[j]),
+                                        .scope = roundScope});
+                            }
+                        }
+                    }
+                    // The round's end: the body's result is the next state tuple, made in the
+                    // round's value slot -- the slot the next round starts from.
+                    makesAt[resultPos].push_back(
+                        Row{.kind = Kind::Make, .to = slotRef(home), .scope = roundScope});
+                    // The path that leaves: the tuple the rounds left comes back to the frame.
+                    if (loopIterableOf[loopNode] == 0) {
+                        dropsAt[loop.position].push_back(
+                            Row{.kind = Kind::Drop, .from = slotRef(home), .scope = exitScope});
+                    }
+                    for (size_t j = 0; j < k; ++j) {
+                        loopPortMark[bodyPortNode[j]] = 1;
+                        loopOwnedValues.push_back(bodyPortNode[j]);
+                        if (condPortNode[j] != kInvalidNodeRef) {
+                            loopPortMark[condPortNode[j]] = 1;
+                            loopOwnedValues.push_back(condPortNode[j]);
+                        }
+                    }
+                    loopPortMark[resultNode] = 1;
+                    loopOwnedValues.push_back(resultNode);
+                }
+                for (size_t j = 0; j < loop.stateCount && !stateTuple; ++j) {
                     const gc_node_ref_t initial = valueBehindGates(graph, norm[lead + bound + j]);
                     if (!valueIsCounted(graph.view(), initial)) {
                         continue;
@@ -5418,114 +5900,6 @@ void planSlotRows(
                             return;
                         }
                     }
-                    // The operands a region hands the state port: an operand of the region's fill
-                    // installs the state into that member, an in-place operand of an operator
-                    // installs it into the operator, and any other operand is a read. A call or a
-                    // `with` argument that takes the state port hands it to someone else.
-                    const auto scanStatePort = [&](gc_node_ref_t portNode,
-                                                   uint32_t from,
-                                                   uint32_t to,
-                                                   std::vector<Use> &found,
-                                                   bool &ok) {
-                        for (uint32_t pos = from; pos < to && ok; ++pos) {
-                            const gc_node_ref_t at = plan.topo[pos];
-                            if (at >= nodeCount) {
-                                continue;
-                            }
-                            const camel::graph::NodeKind kind = graph.view().kindOf(at);
-                            if (kind == camel::graph::NodeKind::Data ||
-                                kind == camel::graph::NodeKind::Gate ||
-                                kind == camel::graph::NodeKind::Port ||
-                                kind == camel::graph::NodeKind::Bind) {
-                                continue;
-                            }
-                            const auto operands = graph.normInputsOf(at);
-                            if (kind == camel::graph::NodeKind::Call ||
-                                kind == camel::graph::NodeKind::Func) {
-                                // A call hands its arguments to the callee's formals, as the rows
-                                // of any counted value do; the function value of an indirect call
-                                // is only read.
-                                const auto with        = graph.withInputsOf(at);
-                                uint32_t ordinal       = 0;
-                                const auto noteInstall = [&](gc_node_ref_t arg) {
-                                    if (arg < nodeCount &&
-                                        valueBehindGates(graph, arg) == portNode) {
-                                        found.push_back(
-                                            Use{.position = pos,
-                                                .install  = true,
-                                                .target =
-                                                    holderRef(Holder::CalleeFormal, ordinal)});
-                                    }
-                                    ++ordinal;
-                                };
-                                const auto noteRead = [&](gc_node_ref_t arg) {
-                                    if (arg < nodeCount &&
-                                        valueBehindGates(graph, arg) == portNode) {
-                                        Use use{.position = pos};
-                                        found.push_back(use);
-                                    }
-                                };
-                                for (const gc_node_ref_t pred : operands) {
-                                    noteInstall(pred);
-                                }
-                                for (size_t at1 = 0; at1 < with.size(); ++at1) {
-                                    if (kind == camel::graph::NodeKind::Call && at1 == 0) {
-                                        noteRead(with[at1]);
-                                    } else {
-                                        noteInstall(with[at1]);
-                                    }
-                                }
-                                continue;
-                            }
-                            for (const gc_node_ref_t arg : graph.withInputsOf(at)) {
-                                if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
-                                    ok = false;
-                                }
-                            }
-                            if (ok && kind != camel::graph::NodeKind::Oper) {
-                                for (const gc_node_ref_t pred : operands) {
-                                    if (pred < nodeCount &&
-                                        valueBehindGates(graph, pred) == portNode) {
-                                        ok = false;
-                                    }
-                                }
-                                continue;
-                            }
-                            const bool isFill =
-                                ok && nodeOperatorOf(graph, at) == NodeOperator::Fill;
-                            std::optional<runtime::FillPayload> payload;
-                            if (isFill) {
-                                payload = runtime::fillPayloadOf(graph, at);
-                            }
-                            const bool transfers =
-                                pos < plan.refTransfersOperandAt.size() &&
-                                plan.refTransfersOperandAt[pos] != 0 &&
-                                !(pos < plan.storageReuseAt.size() &&
-                                  plan.storageReuseAt[pos] == camel::runtime::StorageReuse::Copy);
-                            for (size_t at1 = 0; at1 < operands.size() && ok; ++at1) {
-                                const gc_node_ref_t pred = operands[at1];
-                                if (pred >= nodeCount ||
-                                    valueBehindGates(graph, pred) != portNode) {
-                                    continue;
-                                }
-                                Use use{.position = pos};
-                                if (isFill) {
-                                    if (!payload.has_value() || at1 == 0) {
-                                        ok = false;
-                                        break;
-                                    }
-                                    use.install = true;
-                                    use.target =
-                                        holderRef(Holder::Aggregate, payload->slotOf(at1 - 1));
-                                } else if (transfers && at1 == 0) {
-                                    use.install = true;
-                                    use.target =
-                                        holderRef(Holder::Operator, static_cast<uint32_t>(at));
-                                }
-                                found.push_back(use);
-                            }
-                        }
-                    };
                     // The state's first value: a constant is copied out of the holder the recipe
                     // names; a frame value is made where its node runs (when the count makes it),
                     // copied out of the recipe's capture, and given back to the recipe on the
