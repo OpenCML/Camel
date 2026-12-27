@@ -811,6 +811,46 @@ std::string renderUnitRecord(const UnitRecord &record) {
     for (const std::string &warning : record.warnings) {
         text << "warning " << escapeField(warning) << '\n';
     }
+    {
+        // One `tag` line per tag the unit declares, in the order their names sort: a record built
+        // two ways writes the same bytes. Every field is hex (or `-` for empty), so a written
+        // condition or parameter type with spaces in it stays one token.
+        std::vector<const UnitRecord::TagDecl *> tags;
+        tags.reserve(record.tags.size());
+        for (const UnitRecord::TagDecl &tag : record.tags) {
+            tags.push_back(&tag);
+        }
+        std::sort(tags.begin(), tags.end(), [](const auto *a, const auto *b) {
+            return a->ident < b->ident;
+        });
+        const auto hexField = [](const std::string &bytes) {
+            const std::string hex = hexOfBytes(bytes);
+            return hex.empty() ? std::string("-") : hex;
+        };
+        for (const UnitRecord::TagDecl *tag : tags) {
+            text << "tag " << hexField(tag->ident) << ' ' << static_cast<unsigned>(tag->on);
+            text << ' ' << (tag->exported ? 1 : 0);
+            text << ' ' << tag->typeParams.size();
+            for (const std::string &name : tag->typeParams) {
+                text << ' ' << hexField(name);
+            }
+            text << ' ' << tag->functionTypeParams.size();
+            for (const std::string &name : tag->functionTypeParams) {
+                text << ' ' << hexField(name);
+            }
+            text << ' ' << hexField(tag->when);
+            text << ' ' << tag->aliases.size();
+            for (const std::string &alias : tag->aliases) {
+                text << ' ' << hexField(alias);
+            }
+            text << ' ' << tag->params.size();
+            for (const UnitRecord::TagParam &param : tag->params) {
+                text << ' ' << hexField(param.name) << ' ' << hexField(param.type) << ' '
+                     << static_cast<unsigned>(param.kind) << ' ' << hexField(param.valueType);
+            }
+            text << '\n';
+        }
+    }
     return text.str();
 }
 
@@ -953,6 +993,115 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
                 return false;
             }
             parsed.warnings.push_back(std::move(field));
+        } else if (name == "tag") {
+            // `tag <ident> <on> <exported> <type-param count> <name...> <function-type-param
+            //  count> <name...> <when> <alias count> <alias...> <param count>
+            //  <name> <type> <kind> <value type>` per parameter. Every field but the four counts,
+            // the position, the exported flag and the kind is hex, `-` for empty; a token the line
+            // lacks, a count the line cannot hold, or an exported flag other than 0 or 1 makes the
+            // line not one this format writes.
+            std::istringstream stream(value);
+            const auto hexToken = [](const std::string &token, std::string &out) {
+                if (token == "-") {
+                    out.clear();
+                    return true;
+                }
+                return bytesOfHex(token, out);
+            };
+            const auto countToken = [](const std::string &token, std::size_t &count) {
+                std::int64_t number = 0;
+                if (!parseNumber(token, number) || number < 0) {
+                    return false;
+                }
+                count = static_cast<std::size_t>(number);
+                return true;
+            };
+            const auto readCount = [&stream, &countToken](std::size_t &count) {
+                std::string token;
+                return static_cast<bool>(stream >> token) && countToken(token, count);
+            };
+            const auto readHex = [&stream, &hexToken](std::string &out) {
+                std::string token;
+                return static_cast<bool>(stream >> token) && hexToken(token, out);
+            };
+            UnitRecord::TagDecl tag;
+            std::string token;
+            std::size_t count = 0;
+            if (!(stream >> token) || !hexToken(token, tag.ident) || tag.ident.empty()) {
+                return false;
+            }
+            if (!(stream >> token) || !countToken(token, count) || count > 255) {
+                return false;
+            }
+            tag.on = static_cast<std::uint8_t>(count);
+            if (!(stream >> token) || (token != "0" && token != "1")) {
+                return false;
+            }
+            tag.exported = token == "1";
+            // A count is read as a number and its items are read one by one: a count the line
+            // cannot hold runs out of tokens at the first item a token is missing, and no
+            // allocation is made from the count alone.
+            const auto readName = [&readHex](std::string &out) {
+                return readHex(out) && !out.empty();
+            };
+            if (!readCount(count)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < count; ++i) {
+                std::string entry;
+                if (!readName(entry)) {
+                    return false;
+                }
+                tag.typeParams.push_back(std::move(entry));
+            }
+            if (!readCount(count)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < count; ++i) {
+                std::string entry;
+                if (!readName(entry)) {
+                    return false;
+                }
+                tag.functionTypeParams.push_back(std::move(entry));
+            }
+            if (!readHex(tag.when)) {
+                return false;
+            }
+            if (!readCount(count)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < count; ++i) {
+                std::string entry;
+                if (!readName(entry)) {
+                    return false;
+                }
+                tag.aliases.push_back(std::move(entry));
+            }
+            if (!readCount(count)) {
+                return false;
+            }
+            for (std::size_t i = 0; i < count; ++i) {
+                UnitRecord::TagParam param;
+                if (!readName(param.name) || !readHex(param.type)) {
+                    return false;
+                }
+                std::size_t kind = 0;
+                if (!(stream >> token) || !countToken(token, kind) || kind > 3) {
+                    return false;
+                }
+                param.kind = static_cast<std::uint8_t>(kind);
+                if (!readHex(param.valueType)) {
+                    return false;
+                }
+                if ((param.kind == 0) != !param.valueType.empty()) {
+                    return false;
+                }
+                tag.params.push_back(std::move(param));
+            }
+            if (static_cast<bool>(stream >> token)) {
+                return false;
+            }
+            parsed.tags.push_back(std::move(tag));
         } else {
             return false;
         }

@@ -534,10 +534,12 @@ class Builder {
     void noteSourceRead(const camel::core::module::Module &module);
     /// Reads the record of a unit whose source has not been read yet and declares its module
     /// from the declarations the record carries, before any source is parsed: a unit whose
-    /// declarations are a catalogue of keys is declared as those keys describe, and a unit with
-    /// no declarations at all is declared as the empty module. True when the module is declared
-    /// this way (`tree` is the tree its declarations were made from); false leaves the module to
-    /// the source path, with nothing of the module changed.
+    /// declarations are a catalogue of keys is declared as those keys describe, a unit whose
+    /// declarations are its tags alone is declared as the empty module with the record's tag
+    /// declarations on it, and a unit with no declarations at all is declared as the empty
+    /// module. True when the module is declared this way (`tree` is the tree its declarations
+    /// were made from); false leaves the module to the source path, with nothing of the module
+    /// changed.
     bool declareUnitBeforeParse(
         const camel::core::module::module_ptr_t &module,
         std::unique_ptr<camel::compile::gct::Tree> &tree);
