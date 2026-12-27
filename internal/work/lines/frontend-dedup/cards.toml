@@ -16,5 +16,5 @@ done = "两种情形同一条诊断；src 里 old binder 字样清零；-Changed
 
 [[card]]
 id = "C-1216-855"
-do = "794 之后（D-1227-68）：编译器自造的调用也写选中算子——造节点处把算子身份写在节点上，建图器只读不重选；靠类型定的（__add__、to_range）由检查器走到该节点时按普通调用选一次、写进同一份记录；不给内生调用另设表。归零后删建图器重选与 callTypeBindings，未命中改内部错误。"
+do = "794 后：编译器自造调用写选中算子——造节点处写算子身份，建图器只读不重选；靠类型的（__add__、to_range）由检查器按普通调用选一次写进同一记录；不另设表。余 60 分四笔交：LINK 45→DATA4+PICK1→FUNC2→TMTCH6+SCOMP2（细目见 history）。全零后删重选与 callTypeBindings，未命中改内部错误。"
 done = "未命中 0；src 里重选代码与 callTypeBindings 为 0；-Changed NEW 0；净行数为负并报出；guards/AST/traces；规则 29/30；树净；交回。"

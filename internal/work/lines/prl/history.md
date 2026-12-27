@@ -332,3 +332,7 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - **586（lane-frontend-typing，枝 C-1216-586-prl-thread-times @ d18083d2e2）随批落（is-ancestor rc=0）；卡关**：P4 L430 每线程报自己的/帮别人的/停着的时间与 CPU 时间（原 `[prl] threads:` 只 busy_ms/idle_ms）+ `-t16` merge_sort 的 CPU ≤1.1×(own+help) 读数；-Changed 4605/4567/10/28 NEW 0、TREE clean。
 
 ## 2026-12-27T06:01+08:00 关卡 C-1216-586（ec4161990e）：随 104 落 ec4161990e5b（is-ancestor d18083d2e2 rc=0）；三时间与 CPU 逐线程报出、-t16 merge_sort 满足 ≤1.1×(own+help)。
+
+## 2026-12-27T08:20+08:00 C-1216-845 关：落 c2ea9c0c1ccf（845+852 批 08:11:04）
+- 845（lane/C-1216-845-host-array-view-shared @ 0882af953c 合入 fa32edc0024f）随 845+852 批落 c2ea9c0c1ccf857088f90c2396c020fe1ad88f38（08:11:04，EXIT=0；p1=f54c4a3b45b8、p2=d3f3a4b44c25；编译 2/7 文件 array.cpp/h，builds 1 1004.2 s）；371 已起 job 20261227-001142-c2ea9c0c，钉 c2ea9c0c（08:11:43，将发布 develop）。845 车读数（枝底 0882af953c）：-Changed 1511/1497/5 NEW 0、mm 24/24、two_arms 4/4、TSan 0（run 070503_56764_6xwn 28/28 无报告）、entry.error_json 四后端红旧（363 表）。
+## 2026-12-27T08:12+08:00 关卡 C-1216-845（c2ea9c0c1c）：845 落 c2ea9c0c1ccf（08:11:04，845@fa32edc0024f）；mm.host_array_access::shape_and_shared_views.prl 随批落；TSan 28/28 无报告；371 钉 c2ea9c0c 起（job 20261227-001142-c2ea9c0c）；-Changed NEW 0 于枝底 0882af953c。
