@@ -125,14 +125,17 @@ void collectOperators(
             d.isPrivate = isPrivate;
             d.signature = resolver ? resolver->signature() : "";
             if (auto *fixed = dynamic_cast<type::StaticFuncTypeResolver *>(resolver.get())) {
+                d.resolver  = "static";
                 d.withCount = static_cast<int>(fixed->funcType()->withTypesCount());
                 d.normCount = static_cast<int>(fixed->funcType()->normTypesCount());
             } else if (
                 auto *dynamic = dynamic_cast<type::DynamicFuncTypeResolver *>(resolver.get())) {
+                d.resolver  = "dynamic";
                 d.withCount = dynamic->withCount();
                 d.normCount = dynamic->normCount();
             } else if (
                 auto *declared = dynamic_cast<type::DeclaredFuncTypeResolver *>(resolver.get())) {
+                d.resolver = "declared";
                 // A body-less declaration: the written signature says the parameter counts.
                 // A list that ends in a pack follows its arguments: -1, as a computed rule's does.
                 d.withCount = declared->funcType()->hasWithRest()
@@ -140,6 +143,10 @@ void collectOperators(
                                   : static_cast<int>(declared->withCount());
                 d.normCount =
                     declared->funcType()->hasRest() ? -1 : static_cast<int>(declared->normCount());
+            } else if (resolver != nullptr) {
+                // A helper rule: a resolver assembled around another kind (the checked subscript,
+                // the slice, the extent query), which is none of the three kinds above.
+                d.resolver = "helper";
             }
             if (const auto id = traits.lookup(uri)) {
                 d.semantics = traits.semantics(*id);
@@ -251,7 +258,8 @@ void dumpOperators(const std::vector<module_ptr_t> &modules, std::ostream &os) {
                << ",\"name\":" << jsonString(d.name) << ",\"uri\":" << jsonString(d.uri)
                << ",\"with\":" << d.withCount << ",\"norm\":" << d.normCount
                << ",\"purity\":" << jsonString(sem::effectName(d.effect))
-               << ",\"signature\":" << jsonString(d.signature);
+               << ",\"signature\":" << jsonString(d.signature)
+               << ",\"resolver\":" << jsonString(d.resolver);
             // The operand a function the operator runs is handed in: the declaration's `uses f`
             // names that function parameter, so the reference checker needs the binding itself.
             if (d.semantics != nullptr && d.semantics->resources &&

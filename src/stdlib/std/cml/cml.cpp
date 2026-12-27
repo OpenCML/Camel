@@ -3817,10 +3817,10 @@ class CmlPrinter {
 
     // The assignment operator is a node of its own: `a += 5` and `a = 5` have the same shape
     // but different payloads, so the spelling must carry the operation. The declaration answers
-    // which operation it is: a compound assignment's group is the one the language holds that
-    // operation's built-in overloads in (`__assn_add__`), the language fixes the plain operator it
-    // follows (`plainGroupOfCompoundAssignment`, design principles 4.2: `a += b` is `a = a + b`),
-    // and `operatorSymbolOf` reads the sign a program writes for that group out of it
+    // which operation it is: a compound assignment's group is the one the language names the
+    // compound form with (`__assn_add__`), the language fixes the plain operator it follows
+    // (`plainGroupOfCompoundAssignment`, design principles 4.2: `a += b` is `a = a + b`), and
+    // `operatorSymbolOf` reads the sign a program writes for that group out of it
     // (`operator_names.h`). A write is that sign and the `=` it is. A group with no compound form
     // is the plain write (`__assn__`) or an owned one (`:op/assn_owned`), and both are `=`.
     static std::string assignmentOperator(std::string_view uri) {

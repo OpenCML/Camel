@@ -27,6 +27,12 @@ struct OperatorDescription {
     /// One overload of the group.
     std::string uri;
     std::string signature;
+    /// Where the rule's signature comes from: "static" (a rule that keeps its own function type),
+    /// "dynamic" (a rule that computes the signature from the operand types), "declared" (the
+    /// signature is the declaration the module wrote, the C++ side registering only the
+    /// implementation), or "helper" (a resolver assembled around another kind: the checked
+    /// subscript, the slice, the extent query). Empty when the group holds no resolver.
+    std::string resolver;
     /// Parameter counts; -1 for any number, -2 when the resolver does not tell.
     int withCount = -2;
     int normCount = -2;
@@ -48,7 +54,10 @@ struct OperatorDescription {
 /// the purity of its operators when it is loaded at the latest.
 std::vector<OperatorDescription> describeOperators(const Module &module);
 
-/// One line `OPERATOR {json}` per overload. An operator with declared semantics has a member
+/// One line `OPERATOR {json}` per overload. Every line names the "resolver" the rule's signature
+/// comes from ("static", "dynamic", "declared" or "helper"; see OperatorDescription::resolver), so
+/// a reader can tell a rule whose signature the C++ side keeps from one whose signature is the
+/// module's declaration. An operator with declared semantics has a member
 /// "semantics": {"key", "numeric", "compute", "ulp" (bounded only), "sensitive_to" (a
 /// list of permission names, finite_math for its four together), "not_ieee" (the special
 /// values it does not treat as IEEE does, when there are any), "faults" (when declared),

@@ -408,6 +408,17 @@ expect_exit = 0
 expect_stdout_contains = ["PASS"]
 timeout_ms = 120000
 
+[[tests]]
+name = "native.signature_one_place"
+desc = "A built-in operator's signature is written once, in the prelude's declaration: changing `~`'s declaration in a scratch copy of the standard library changes the type checker's reading, the static resolution `~a + 1` takes on the graph and the `inspect --ops` listing together, while the real library still says `int` and declares the rule itself."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/native/signature_one_place.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+timeout_ms = 180000
+
 #  ---- The `.cml` and the `.cmo` are one module ----
 
 [[tests]]

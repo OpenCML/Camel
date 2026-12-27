@@ -563,9 +563,8 @@ class OperatorTable {
         return entries_[id].arrivalHook.load(std::memory_order_acquire);
     }
 
-    /// An assignment (`:op/assn`, `:op/assn_l`, `:op/assn_add_i`, ...): `=` or a compound
-    /// assignment, storing its second operand (or the result of the operation) into the
-    /// variable cell that is its first. Lock-free.
+    /// An assignment (`:op/assn`, `:op/assn_l`, `:op/assn_f`, ...): a store of its second
+    /// operand into the variable cell that is its first. Lock-free.
     bool isAssignment(OperId id) const { return (entries_[id].family & kFamilyAssignment) != 0; }
 
     // ---- Declarations (module load time) --------------------------------------------------

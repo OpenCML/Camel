@@ -44,8 +44,8 @@ constexpr std::array<OverloadableForm, 23> kForms = {{
     {"edit", 1, 1, "__edit__"}, {"commit", 2, 2, "__commit__"},
 }};
 
-/// A compound assignment `x op= y`: the group that holds its built-in overloads and the plain
-/// operator it follows (design principles 4.2: `a += b` is `a = a + b`).
+/// A compound assignment `x op= y`: the group the language names the compound form with and the
+/// plain operator it follows (design principles 4.2: `a += b` is `a = a + b`).
 struct CompoundForm {
     std::string_view plainSymbol;
     std::string_view assignGroup;

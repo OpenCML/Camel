@@ -87,101 +87,6 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
     return resolver;
 }
 
-/// The two entries a group adds for the reduced-precision floating types, written where the
-/// group's other entries are (a group is a braced list, and a `std::vector` cannot be one of its
-/// elements, so a function call cannot stand in for the two entries). The URI suffix is `bf` for
-/// bf16 and `f6` for f16 (`b` is already bool).
-///
-/// A binary operator of a group whose result is the operand type; both operands are the type.
-#define CAMEL_HALF_BINARY(STEM)                                                                    \
-    {"std:op/" STEM "_bf",                                                                         \
-     StaticFuncTypeResolver::create(                                                               \
-         {},                                                                                       \
-         {{Type::BFloat16(), false}, {Type::BFloat16(), false}},                                   \
-         Type::BFloat16())},                                                                       \
-    {                                                                                              \
-        "std:op/" STEM "_f6", StaticFuncTypeResolver::create(                                      \
-                                  {},                                                              \
-                                  {{Type::Float16(), false}, {Type::Float16(), false}},            \
-                                  Type::Float16())                                                 \
-    }
-
-/// A comparing operator of a group: the operands are the type, the result is bool.
-#define CAMEL_HALF_COMPARE(STEM)                                                                   \
-    {"std:op/" STEM "_bf",                                                                         \
-     StaticFuncTypeResolver::create(                                                               \
-         {},                                                                                       \
-         {{Type::BFloat16(), false}, {Type::BFloat16(), false}},                                   \
-         Type::Bool())},                                                                           \
-    {                                                                                              \
-        "std:op/" STEM "_f6", StaticFuncTypeResolver::create(                                      \
-                                  {},                                                              \
-                                  {{Type::Float16(), false}, {Type::Float16(), false}},            \
-                                  Type::Bool())                                                    \
-    }
-
-/// A compound assignment of a group: the target is the type and keeps it, the value is the type,
-/// and what the write gives is the version of the variable: the cell itself.
-///
-/// These arms are the group's fallback, and no program reaches them today: `a op= b` is written as
-/// `a = a op b` before an operator is resolved (design principles 4.2,
-/// `Builder::compoundAssignmentByRebinding`), so a narrow `+=` follows `:op/add_bf` and the plain
-/// operator's own arm, and the five `:op/assn_*` arms of each type exist beside the f32 group's for
-/// the same reason that group has them. Removing `:op/assn_pow_bf` leaves
-/// test/plans/feat/modules/stdlib_reduced.plan.toml green, and removing `:op/add_bf` turns its
-/// compound case red, which is the measurement behind that statement. They stay because the group
-/// is structured per operator and the assignment operators of every other type are declared here;
-/// they are not a gap and not an untested path that a program could take.
-#define CAMEL_HALF_ASSIGN(STEM)                                                                    \
-    {"std:op/" STEM "_bf",                                                                         \
-     StaticFuncTypeResolver::create(                                                               \
-         {},                                                                                       \
-         {{Type::BFloat16(), true}, {Type::BFloat16(), false}},                                    \
-         TupleType::cell(Type::BFloat16()))},                                                      \
-    {                                                                                              \
-        "std:op/" STEM "_f6", StaticFuncTypeResolver::create(                                      \
-                                  {},                                                              \
-                                  {{Type::Float16(), true}, {Type::Float16(), false}},             \
-                                  TupleType::cell(Type::Float16()))                                \
-    }
-
-/// A unary operator of a group (`-x`): the operand is the type and so is the result.
-#define CAMEL_HALF_UNARY(STEM)                                                                     \
-    {"std:op/" STEM "_bf",                                                                         \
-     StaticFuncTypeResolver::create({}, {{Type::BFloat16(), false}}, Type::BFloat16())},           \
-    {                                                                                              \
-        "std:op/" STEM "_f6",                                                                      \
-            StaticFuncTypeResolver::create({}, {{Type::Float16(), false}}, Type::Float16())        \
-    }
-
-/// The six added integer widths, each with the rule of the operator group (`operators/integers`
-/// section 2): one type list, so the groups below cannot give one width an arm another lacks.
-#define CAMEL_SMALL_INT_TYPES(X, STEM)                                                             \
-    X(STEM, "i8", Type::Int8()), X(STEM, "i16", Type::Int16()), X(STEM, "u8", Type::UInt8()),      \
-        X(STEM, "u16", Type::UInt16()), X(STEM, "u32", Type::UInt32()),                            \
-        X(STEM, "u64", Type::UInt64())
-
-/// A binary operator of a group: both operands are the type and so is the result.
-#define CAMEL_SMALL_INT_BINARY_ONE(STEM, TOKEN, TYPE)                                              \
-    {"std:op/" STEM "_" TOKEN,                                                                     \
-     StaticFuncTypeResolver::create({}, {{TYPE, false}, {TYPE, false}}, TYPE)}
-#define CAMEL_SMALL_INT_BINARY(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_BINARY_ONE, STEM)
-/// A comparing operator of a group: the operands are the type, the result is bool.
-#define CAMEL_SMALL_INT_COMPARE_ONE(STEM, TOKEN, TYPE)                                             \
-    {"std:op/" STEM "_" TOKEN,                                                                     \
-     StaticFuncTypeResolver::create({}, {{TYPE, false}, {TYPE, false}}, Type::Bool())}
-#define CAMEL_SMALL_INT_COMPARE(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_COMPARE_ONE, STEM)
-/// A compound assignment of a group: the target is the type and keeps it, the value is the type,
-/// and what the write gives is the version of the variable: the cell itself.
-#define CAMEL_SMALL_INT_ASSIGN_ONE(STEM, TOKEN, TYPE)                                              \
-    {"std:op/" STEM "_" TOKEN,                                                                     \
-     StaticFuncTypeResolver::create({}, {{TYPE, true}, {TYPE, false}}, TupleType::cell(TYPE))}
-#define CAMEL_SMALL_INT_ASSIGN(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_ASSIGN_ONE, STEM)
-/// A unary operator of a group (`-x`): the operand is the type and so is the result.
-#define CAMEL_SMALL_INT_UNARY_ONE(STEM, TOKEN, TYPE)                                               \
-    {"std:op/" STEM "_" TOKEN, StaticFuncTypeResolver::create({}, {{TYPE, false}}, TYPE)}
-#define CAMEL_SMALL_INT_UNARY(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_UNARY_ONE, STEM)
-
 /**
  * The static checks of a subscript on an array (design principles 3.9 and 5.4; the "越界" rule of
  * docs/design-principles.cn.md: where the compiler can know the length — a fixed-length type is
@@ -866,8 +771,11 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             }),
 
         // ======= Assignment operators =======
-        // `=` takes any type. A compound assignment takes exactly the types listed for it: a
-        // combination without an implementation is rejected when the program is compiled.
+        // `=` takes any type: a write to a name that is not an SSA value of the program's own
+        // (a `var` formal, a captured name) is a `__assn__` call on the target's type, and these
+        // are the rules it resolves to. They are the one group here whose signature C++ keeps:
+        // a write gives the version of the variable, the cell itself (`TupleType::cell`), which
+        // no declaration writes.
         OperatorGroup::create(
             "__assn__",
             {
@@ -927,415 +835,31 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         }),
                 },
             }),
-        OperatorGroup::create(
-            "__assn_add__",
-            {
-                {
-                    "std:op/assn_add_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Int32())),
-                },
-                {
-                    "std:op/assn_add_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Int64())),
-                },
-                {
-                    "std:op/assn_add_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), true}, {Type::Float32(), false}},
-                        TupleType::cell(Type::Float32())),
-                },
-                {
-                    "std:op/assn_add_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), true}, {Type::Float64(), false}},
-                        TupleType::cell(Type::Float64())),
-                },
-                {
-                    "std:op/assn_add_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), true}, {Type::String(), false}},
-                        TupleType::cell(Type::String())),
-                },
-                {
-                    "std:op/assn_add_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Complex64(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_add_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Complex128(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                // bf16 and f16: `acc += x` on one of them (design principles 7.3).
-                CAMEL_SMALL_INT_ASSIGN("assn_add"),
-                CAMEL_HALF_ASSIGN("assn_add"),
-            }),
-        OperatorGroup::create(
-            "__assn_sub__",
-            {
-                {
-                    "std:op/assn_sub_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Int32())),
-                },
-                {
-                    "std:op/assn_sub_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Int64())),
-                },
-                {
-                    "std:op/assn_sub_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), true}, {Type::Float32(), false}},
-                        TupleType::cell(Type::Float32())),
-                },
-                {
-                    "std:op/assn_sub_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), true}, {Type::Float64(), false}},
-                        TupleType::cell(Type::Float64())),
-                },
-                {
-                    "std:op/assn_sub_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Complex64(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_sub_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Complex128(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                CAMEL_SMALL_INT_ASSIGN("assn_sub"),
-                CAMEL_HALF_ASSIGN("assn_sub"),
-            }),
-        OperatorGroup::create(
-            "__assn_mul__",
-            {
-                {
-                    "std:op/assn_mul_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Int32())),
-                },
-                {
-                    "std:op/assn_mul_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Int64())),
-                },
-                {
-                    "std:op/assn_mul_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), true}, {Type::Float32(), false}},
-                        TupleType::cell(Type::Float32())),
-                },
-                {
-                    "std:op/assn_mul_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), true}, {Type::Float64(), false}},
-                        TupleType::cell(Type::Float64())),
-                },
-                {
-                    "std:op/assn_mul_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Complex64(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_mul_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Complex128(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                CAMEL_SMALL_INT_ASSIGN("assn_mul"),
-                CAMEL_HALF_ASSIGN("assn_mul"),
-            }),
-        OperatorGroup::create(
-            "__assn_div__",
-            {
-                {
-                    "std:op/assn_div_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Int32())),
-                },
-                {
-                    "std:op/assn_div_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Int64())),
-                },
-                {
-                    "std:op/assn_div_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), true}, {Type::Float32(), false}},
-                        TupleType::cell(Type::Float32())),
-                },
-                {
-                    "std:op/assn_div_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), true}, {Type::Float64(), false}},
-                        TupleType::cell(Type::Float64())),
-                },
-                {
-                    "std:op/assn_div_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Complex64(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_div_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Complex128(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                CAMEL_SMALL_INT_ASSIGN("assn_div"),
-                CAMEL_HALF_ASSIGN("assn_div"),
-            }),
-        OperatorGroup::create(
-            "__assn_mod__",
-            {
-                {
-                    "std:op/assn_mod_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Int32())),
-                },
-                {
-                    "std:op/assn_mod_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Int64())),
-                },
-                CAMEL_SMALL_INT_ASSIGN("assn_mod"),
-            }),
+        // ======= Compound assignment groups =======
+        // `a op= b` is rewritten as the plain operator and a write before an operator is
+        // resolved (`Builder::compoundAssignmentByRebinding`), and the type checker resolves
+        // the plain group's rule for a target a write can rebuild; no built-in compound arm is
+        // reachable, so none is registered here. The plain operators' rules are the
+        // declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__assn_add__", {}),
+        OperatorGroup::create("__assn_sub__", {}),
+        OperatorGroup::create("__assn_mul__", {}),
+        OperatorGroup::create("__assn_div__", {}),
+        OperatorGroup::create("__assn_mod__", {}),
         // No built-in type has `@`; a module that has it (tensor) provides `@=` or it is rejected.
         OperatorGroup::create("__assn_mat__", {}),
-        OperatorGroup::create(
-            "__assn_pow__",
-            {
-                {
-                    "std:op/assn_pow_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Int32())),
-                },
-                {
-                    "std:op/assn_pow_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Int64())),
-                },
-                {
-                    "std:op/assn_pow_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), true}, {Type::Float32(), false}},
-                        TupleType::cell(Type::Float32())),
-                },
-                {
-                    "std:op/assn_pow_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), true}, {Type::Float64(), false}},
-                        TupleType::cell(Type::Float64())),
-                },
-                {
-                    "std:op/assn_pow_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Complex64(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_pow_c_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_pow_c_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Complex64())),
-                },
-                {
-                    "std:op/assn_pow_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Complex128(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                {
-                    "std:op/assn_pow_z_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Int32(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                {
-                    "std:op/assn_pow_z_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), true}, {Type::Int64(), false}},
-                        TupleType::cell(Type::Complex128())),
-                },
-                CAMEL_SMALL_INT_ASSIGN("assn_pow"),
-                CAMEL_HALF_ASSIGN("assn_pow"),
-            }),
-        OperatorGroup::create(
-            "__assn_and__",
-            {
-                {
-                    "std:op/assn_and",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Bool(), true}, {Type::Bool(), false}},
-                        TupleType::cell(Type::Bool())),
-                },
-            }),
-        OperatorGroup::create(
-            "__assn_or__",
-            {
-                {
-                    "std:op/assn_or",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Bool(), true}, {Type::Bool(), false}},
-                        TupleType::cell(Type::Bool())),
-                },
-            }),
+        OperatorGroup::create("__assn_pow__", {}),
+        OperatorGroup::create("__assn_and__", {}),
+        OperatorGroup::create("__assn_or__", {}),
         // ======= Logical operators =======
-        OperatorGroup::create(
-            "__and__",
-            {
-                {
-                    "std:op/and",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Bool(), false}, {Type::Bool(), false}},
-                        Type::Bool()),
-                },
-            }),
-        OperatorGroup::create(
-            "__or__",
-            {
-                {
-                    "std:op/or",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Bool(), false}, {Type::Bool(), false}},
-                        Type::Bool()),
-                },
-            }),
+        // The rules of `__and__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__and__", {}),
+        // The rules of `__or__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__or__", {}),
         // ======= Comparison operators =======
         OperatorGroup::create(
             "__eq__",
             {
-                {
-                    "std:op/eq_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_b",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Bool(), false}, {Type::Bool(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), false}, {Type::String(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_bytes",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{BytesType::get(), false}, {BytesType::get(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Complex64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/eq_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Complex128(), false}},
-                        Type::Bool()),
-                },
                 {
                     "std:op/eq",
                     DynamicFuncTypeResolver::create(
@@ -1344,9 +868,9 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         [](const type_vec_t &with, const type_vec_t &norm) -> optional<Type *> {
                             // By content (design principles 4.2): both sides of one type,
                             // an array, a tuple or a struct, every part of which is itself
-                            // comparable (no function value). A primitive has its own entry above,
-                            // so it is not this one's business; anything else has no overload,
-                            // which is a located compile-time error.
+                            // comparable (no function value). A primitive has its own rule, the
+                            // prelude's declaration of `==` for it, which joins this group;
+                            // anything else has no overload, which is a located compile-time error.
                             const TypeCode code  = norm[0]->code();
                             const bool composite = code == TypeCode::Array ||
                                                    code == TypeCode::Struct ||
@@ -1362,8 +886,6 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                             return Type::Bool();
                         }),
                 },
-                CAMEL_SMALL_INT_COMPARE("eq"),
-                CAMEL_HALF_COMPARE("eq"),
             }),
         OperatorGroup::create(
             "__neq__",
@@ -1406,481 +928,34 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // not here: their groups are `__strict_eq__` and `__strict_neq__`, and the tensor module
         // adds the array entry to them. `==` and `!=` do not name them: the whole comparison is
         // the reduction of the elementwise one, and a program gets it from this group alone.
-        // `__strict_eq__` still takes its scalar entries from `==`'s group below, because on a
-        // scalar `===` is `==`; `__neq__` keeps none, so `__strict_neq__` comes out empty of
-        // them and `!==` does not name it at all -- it is built as `!(===)` (gct/builder.cpp),
-        // which is why the negation of an elementwise comparison had to exist on `bool[]` too
-        // (`__not__`'s tensor entry).
+        // On a scalar `===` is `==`, so `__strict_eq__` takes the fixed rules of this group:
+        // the prelude's `==` declarations, copied into it when they join the built-in group
+        // (`builder_modules.cpp`, `Builder::exportNativeOperators`). `__neq__` keeps no scalar
+        // entries, so `__strict_neq__` takes none and `!==` does not name it at all -- it is
+        // built as `!(===)` (gct/builder.cpp), which is why the negation of an elementwise
+        // comparison had to exist on `bool[]` too (`__not__`'s tensor entry).
         // <、<=、>、>=
-        OperatorGroup::create(
-            "__lt__",
-            {
-                {
-                    "std:op/lt_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/lt_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/lt_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/lt_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/lt_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), false}, {Type::String(), false}},
-                        Type::Bool()),
-                },
-                CAMEL_SMALL_INT_COMPARE("lt"),
-                CAMEL_HALF_COMPARE("lt"),
-            }),
-        OperatorGroup::create(
-            "__le__",
-            {
-                {
-                    "std:op/le_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/le_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/le_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/le_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/le_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), false}, {Type::String(), false}},
-                        Type::Bool()),
-                },
-                CAMEL_SMALL_INT_COMPARE("le"),
-                CAMEL_HALF_COMPARE("le"),
-            }),
-        OperatorGroup::create(
-            "__gt__",
-            {
-                {
-                    "std:op/gt_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/gt_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/gt_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/gt_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/gt_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), false}, {Type::String(), false}},
-                        Type::Bool()),
-                },
-                CAMEL_SMALL_INT_COMPARE("gt"),
-                CAMEL_HALF_COMPARE("gt"),
-            }),
-        OperatorGroup::create(
-            "__ge__",
-            {
-                {
-                    "std:op/ge_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/ge_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/ge_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/ge_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Bool()),
-                },
-                {
-                    "std:op/ge_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), false}, {Type::String(), false}},
-                        Type::Bool()),
-                },
-                CAMEL_SMALL_INT_COMPARE("ge"),
-                CAMEL_HALF_COMPARE("ge"),
-            }),
+        // The rules of `__lt__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__lt__", {}),
+        // The rules of `__le__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__le__", {}),
+        // The rules of `__gt__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__gt__", {}),
+        // The rules of `__ge__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__ge__", {}),
         // ======= Arithmetic operators =======
-        OperatorGroup::create(
-            "__add__",
-            {
-                {
-                    "std:op/add_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Int32()),
-                },
-                {
-                    "std:op/add_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Int64()),
-                },
-                {
-                    "std:op/add_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Float32()),
-                },
-                {
-                    "std:op/add_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Float64()),
-                },
-                {
-                    "std:op/add_s",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::String(), false}, {Type::String(), false}},
-                        Type::String()),
-                },
-                {
-                    "std:op/add_bytes",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{BytesType::get(), false}, {BytesType::get(), false}},
-                        BytesType::get()),
-                },
-                {
-                    "std:op/add_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Complex64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/add_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Complex128(), false}},
-                        Type::Complex128()),
-                },
-                CAMEL_SMALL_INT_BINARY("add"),
-                CAMEL_HALF_BINARY("add"),
-            }),
-        OperatorGroup::create(
-            "__sub__",
-            {
-                {
-                    "std:op/sub_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Int32()),
-                },
-                {
-                    "std:op/sub_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Int64()),
-                },
-                {
-                    "std:op/sub_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Float32()),
-                },
-                {
-                    "std:op/sub_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Float64()),
-                },
-                {
-                    "std:op/sub_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Complex64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/sub_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Complex128(), false}},
-                        Type::Complex128()),
-                },
-                CAMEL_SMALL_INT_BINARY("sub"),
-                CAMEL_HALF_BINARY("sub"),
-            }),
-        OperatorGroup::create(
-            "__mul__",
-            {
-                {
-                    "std:op/mul_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Int32()),
-                },
-                {
-                    "std:op/mul_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Int64()),
-                },
-                {
-                    "std:op/mul_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Float32()),
-                },
-                {
-                    "std:op/mul_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Float64()),
-                },
-                {
-                    "std:op/mul_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Complex64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/mul_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Complex128(), false}},
-                        Type::Complex128()),
-                },
-                CAMEL_SMALL_INT_BINARY("mul"),
-                CAMEL_HALF_BINARY("mul"),
-            }),
-        OperatorGroup::create(
-            "__div__",
-            {
-                {
-                    "std:op/div_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Int32()),
-                },
-                {
-                    "std:op/div_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Int64()),
-                },
-                {
-                    "std:op/div_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Float32()),
-                },
-                {
-                    "std:op/div_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Float64()),
-                },
-                {
-                    "std:op/div_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Complex64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/div_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Complex128(), false}},
-                        Type::Complex128()),
-                },
-                CAMEL_SMALL_INT_BINARY("div"),
-                CAMEL_HALF_BINARY("div"),
-            }),
-        OperatorGroup::create(
-            "__mod__",
-            {
-                {
-                    "std:op/mod_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Int32()),
-                },
-                {
-                    "std:op/mod_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Int64()),
-                },
-                CAMEL_SMALL_INT_BINARY("mod"),
-            }),
-        OperatorGroup::create(
-            "__pow__",
-            {
-                {
-                    "std:op/pow_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int32(), false}, {Type::Int32(), false}},
-                        Type::Int32()),
-                },
-                {
-                    "std:op/pow_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Int64(), false}, {Type::Int64(), false}},
-                        Type::Int64()),
-                },
-                {
-                    "std:op/pow_f",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float32(), false}, {Type::Float32(), false}},
-                        Type::Float32()),
-                },
-                {
-                    "std:op/pow_d",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Float64(), false}, {Type::Float64(), false}},
-                        Type::Float64()),
-                },
-                // A complex exponent is a complex number; an integer exponent is the repeated
-                // squaring form (an integer literal exponent becomes a complex literal, and
-                // the two give the same bits — see the runtime's complexPower).
-                {
-                    "std:op/pow_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Complex64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/pow_c_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Int32(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/pow_c_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}, {Type::Int64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/pow_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Complex128(), false}},
-                        Type::Complex128()),
-                },
-                {
-                    "std:op/pow_z_i",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Int32(), false}},
-                        Type::Complex128()),
-                },
-                {
-                    "std:op/pow_z_l",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}, {Type::Int64(), false}},
-                        Type::Complex128()),
-                },
-                CAMEL_SMALL_INT_BINARY("pow"),
-                CAMEL_HALF_BINARY("pow"),
-            }),
+        // The rules of `__add__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__add__", {}),
+        // The rules of `__sub__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__sub__", {}),
+        // The rules of `__mul__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__mul__", {}),
+        // The rules of `__div__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__div__", {}),
+        // The rules of `__mod__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__mod__", {}),
+        // The rules of `__pow__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__pow__", {}),
         OperatorGroup::create("__mat__", {}),
         OperatorGroup::create(
             "__idx__",
@@ -1960,63 +1035,12 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                 },
             }),
         // ======= Unary operators =======
-        OperatorGroup::create(
-            "__not__",
-            {
-                {
-                    "std:op/not",
-                    StaticFuncTypeResolver::create({}, {{Type::Bool(), false}}, Type::Bool()),
-                },
-            }),
-        OperatorGroup::create(
-            "__neg__",
-            {
-                {
-                    "std:op/neg_i",
-                    StaticFuncTypeResolver::create({}, {{Type::Int32(), false}}, Type::Int32()),
-                },
-                {
-                    "std:op/neg_l",
-                    StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64()),
-                },
-                {
-                    "std:op/neg_f",
-                    StaticFuncTypeResolver::create({}, {{Type::Float32(), false}}, Type::Float32()),
-                },
-                {
-                    "std:op/neg_d",
-                    StaticFuncTypeResolver::create({}, {{Type::Float64(), false}}, Type::Float64()),
-                },
-                {
-                    "std:op/neg_c",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex64(), false}},
-                        Type::Complex64()),
-                },
-                {
-                    "std:op/neg_z",
-                    StaticFuncTypeResolver::create(
-                        {},
-                        {{Type::Complex128(), false}},
-                        Type::Complex128()),
-                },
-                CAMEL_SMALL_INT_UNARY("neg"),
-                CAMEL_HALF_UNARY("neg"),
-            }),
-        OperatorGroup::create(
-            "__inv__",
-            {
-                {
-                    "std:op/inv_i",
-                    StaticFuncTypeResolver::create({}, {{Type::Int32(), false}}, Type::Int32()),
-                },
-                {
-                    "std:op/inv_l",
-                    StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64()),
-                },
-                CAMEL_SMALL_INT_UNARY("inv"),
-            }),
+        // The rules of `__not__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__not__", {}),
+        // The rules of `__neg__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__neg__", {}),
+        // The rules of `__inv__` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("__inv__", {}),
         // ======= IO (built-in input/print/println/eprintln) ======
         // The rules of `print` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("print", {}),
@@ -2250,16 +1274,13 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // `std::mem::blocks()`: the block counters as a struct, readable between two
         // operations (docs/design-principles 10.5; the allocation-count assertions). Declared
         // with effects below: the counters are not a function of the arguments.
-        OperatorGroup::create(
-            "std::mem::blocks",
-            {{"std:op/mem_blocks", StaticFuncTypeResolver::create({}, {}, memBlocksStructType())}}),
+        // The rules of `std::mem::blocks` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("std::mem::blocks", {}),
         // `std::mem::collect()`: one full collection, run where the program asks for it, so the
         // reading `blocks()` gives next is the one of a collected heap. A measurement entry
         // beside the counters, with no result of its own.
-        OperatorGroup::create(
-            "std::mem::collect",
-            {{camel::core::kMemCollectOperatorUri,
-              StaticFuncTypeResolver::create({}, {}, Type::Void())}}),
+        // The rules of `std::mem::collect` are the declarations of stdlib/prelude.cml.
+        OperatorGroup::create("std::mem::collect", {}),
         // ======= Macros =======
         OperatorGroup::create(
             "__cmp__",
@@ -2333,34 +1354,16 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
     for (const auto &group : collectionGroups) {
         exportEntity(group->name(), group);
     }
-    // `===` and `!==` (design principles 4.2): on a scalar `===` is `==`, and on an array the
-    // tensor module exports an elementwise entry of its own into these groups. `===`'s scalar
-    // entries are taken from the group that compares as a whole rather than written a second
-    // time, so a scalar type in one is in both; what is left out is the one entry that compares
-    // a composite as a whole, which is `==`'s alone. `__neq__` keeps no scalar entries now, so
-    // `__strict_neq__` comes out empty of them -- and `!==` does not resolve in it: what is left
-    // there is only the tensor module's array entry, and the negation of the comparison is built
-    // by the construction tree (`!(===)`, gct/builder.cpp). The pair stays because the array
-    // entry needs a group of that name to be exported into, and because emptying the copy is
-    // what makes the cut visible rather than implied.
-    for (const auto &[strict, whole] :
-         {std::pair<const char *, const char *>{"__strict_eq__", "__eq__"},
-          std::pair<const char *, const char *>{"__strict_neq__", "__neq__"}}) {
-        const auto &groups = globalGroups;
-        const auto from    = std::find_if(groups.begin(), groups.end(), [&](const auto &group) {
-            return group->name() == whole;
-        });
-        std::vector<std::pair<std::string, resolver_ptr_t>> resolvers;
-        for (const auto &[uri, resolver] : (*from)->resolvers()) {
-            // A scalar entry has one fixed signature; the entry that compares a composite as a
-            // whole resolves per type and is not one of them.
-            if (resolver->fixedSignature() != nullptr) {
-                resolvers.push_back({uri, resolver});
-            }
-        }
-        exportEntity(
-            std::string(strict),
-            OperatorGroup::create(std::string(strict), std::move(resolvers)));
+    // `===` and `!==` (design principles 4.2): their groups are exported here empty. On a
+    // scalar `===` is `==`, so `__strict_eq__` takes the fixed rules of `__eq__` when the
+    // prelude's `==` declarations join the built-in group (`builder_modules.cpp`,
+    // `Builder::exportNativeOperators`); on an array the tensor module exports an elementwise
+    // entry of its own into these groups. `__neq__` keeps no scalar entries, so
+    // `__strict_neq__` takes none and `!==` does not resolve in it: the negation of the
+    // comparison is built by the construction tree (`!(===)`, gct/builder.cpp). The pair stays
+    // because the array entry needs a group of that name to be exported into.
+    for (const char *strict : {"__strict_eq__", "__strict_neq__"}) {
+        exportEntity(std::string(strict), OperatorGroup::create(std::string(strict), {}));
     }
     // The operators over T? and T! (design principles 3.8).
     for (const auto &group : getTaggedOperatorGroups()) {

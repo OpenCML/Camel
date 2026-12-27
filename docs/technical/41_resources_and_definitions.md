@@ -66,7 +66,6 @@ column because a row says what one operator touches, not what the resource's own
 | Operators | Resources |
 |---|---|
 | `:op/assn`, `:op/assn_<t>` | write the cell; the result is the value stored |
-| `:op/assn_<op>_<t>` | read-modify-write of the cell |
 | `:op/set_index_in_place` | read-modify-write of operand 0; the result is that object |
 | `array:*_in_place` | read-modify-write of an object (operand 0); the result is that object |
 | `:io/print`, `:io/println`, `tensor:show` | write `stdout`, external |

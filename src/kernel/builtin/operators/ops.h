@@ -9,49 +9,6 @@
 
 slot_t __builtin__assn__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
-slot_t __builtin__assn_add_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_add_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_add_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_add_d__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_add_s__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-slot_t __builtin__assn_sub_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_d__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-slot_t __builtin__assn_mul_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_d__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-slot_t __builtin__assn_div_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_d__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-slot_t __builtin__assn_mod_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mod_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__assn_add_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__assn_sub_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__assn_mul_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__assn_div_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__assn_mod_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t
-__builtin__assn_pow_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_d__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-slot_t __builtin__assn_and__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_or__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
 template <typename T>
 slot_t __builtin__lt__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
     T lhs = norm.get<T>(0);
@@ -115,18 +72,8 @@ slot_t __builtin__div_zz__(ArgsView &with, ArgsView &norm, camel::core::context:
 slot_t __builtin__neg_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__neg_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
-slot_t __builtin__assn_add_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_add_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_sub_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_mul_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_div_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__pow_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__pow_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_c__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-slot_t __builtin__assn_pow_z__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
