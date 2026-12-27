@@ -70,3 +70,13 @@ done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces�
 id = "C-1216-990"
 do = "split 侧旧墙 C-734/D-1225-172：nested.hessian 的 backward 闭包被放进前一半、读到参数切向端口；按 nested-transforms §2.5 按捕获定归属、在线性一半造；同做 P111（先内联再切）。授权动 split.cpp/split_internal.h；不按构造名/图名分支；先交半页；2h。"
 done = "nested.hessian 四后端绿、摘 known_fail；modules.autodiff 全组、transforms、nested、jvp、split 计划四后端；P111 完成；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-998"
+do = "known_fail 无卡（原 866 已关）：compositions.vmap_grad_f 现四后端 XFAIL，墙已是 prelude::map 的 EACH 转置缺臂（964 换墙）；EACH 转置落地后复测：绿则摘 known_fail，仍红查归因改墙。"
+done = "有卡（即本卡）；EACH 转置落地后复测结果写明；绿摘 known_fail 或改归因；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-999"
+do = "known_fail 无卡（原 668 已落）：nested.confusion 在 nvm/fvm 仍 XFAIL；核归因（嵌套/混淆）并修或按名拒；绿则摘 known_fail。"
+done = "nested.confusion 转绿并摘 known_fail，或按名拒写明；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
