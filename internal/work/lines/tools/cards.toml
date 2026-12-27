@@ -7,3 +7,8 @@ done = "换构建种类不再污染 test-modules（TSan→release 直跑 0 假�
 id = "C-1216-867"
 do = "test/tools/parsecheck/check.py 重记快照（窄重记与整批重记）时，对新增和变动的行所指的文件跑一次 format 检查：changed、unstable、dropped、duplicated、unplaced 任一非 0 就拒绝写入，逐个点名文件。自测：会被格式器改掉语法树的小文件被拒、正常文件照写；820a3f09a3 两例在旧格式器安装上必须被拒；不改快慢层条目。"
 done = "重记时查 format 往返：任一非 0 拒写并逐个点名；自测（坏文件拒、好文件照写、旧格式器安装上 820a3f09a3 两例被拒）；快慢层条目未改；guards/AST/traces；规则 29/30；树净；交回。"
+
+[[card]]
+id = "C-1216-874"
+do = "磁盘清理：/tmp 自家探针逐个对卡（关、无进程、>1 天、无唯一读数→删；有读数先归档；c827 等活跃不动）；/tmp 一天以上旧条目同口径只删属主我们的（pointcore、duckview 不碰）；$HOME 旧探针只列清单；四槽 debug/ASan 先留（<80GB 空闲再删最久未用）；git 包九检出各拉一份→列出九个与原因；报删前删后 df+hostname；空车道顺手做不占构建。"
+done = "删前删后 df 与 hostname；删了/留了各列（含清单）；九检出与不共用的原因列出；不碰 docker/别人。"

@@ -341,3 +341,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **删了（四条核过：zjwei 所有、卡已关、无进程用、>1 天、专用根）**：`/tmp/c726-base-sanitize-thread` 709M（C-1216-726 done=并入 C-727，12-25 树，ps 无引用）、`/tmp/camel-remote-test-447` 4K；共 709M（df 152→153G）。**留**：.slots/.readings/retained/.cache/检出 全留；342 个 <1 天暂存 3.6G（四条要 >1 天）；c827/f741survey 活跃探针、c739h/c624 未满 1 天；/tmp 下 29,362 个 >1 天的 zjwei 旧条目（大者 h303-m 222M、torchinductor_zjwei 187M、h303-step 153M、srC.tar 80M、h49a 67M，共 ~0.7G，无清单）；$HOME 旧探针 ~5G（无清单）；docker/别人的 home/root 不碰。
 - **若要再省（待决策者定）**：①四槽 out/ 的 debug+sanitize 安装 26.6G 是否每槽都留；②$HOME 旧探针 ~5G 与 /tmp 旧探针 ~0.7G 可开清理卡；③docker build cache 85G/reclaimable 114.6G 共享非我们；④/var/log 6.8G 要 root。**871 关**（读数报决策者）。
 ## 2026-12-27T11:40+08:00 关卡 C-1216-871（89a82a0c3f）：871：构建机 tangshan88/88zjwei 无持续 20G/h，是构建尖峰涨落（free 146–154G）；增长=自家构建：.slots 32G（26.6G 是 debug/sanitize 安装）、git pack 8.6G、ccache 34G、.readings 19G、/tmp 49.6G；别人/docker 静态；删 709M、其余留。
+
+## 2026-12-27T17:30+08:00 D-1227-135：磁盘清理 → 新卡 C-1216-874（tools），空车道顺手做不占构建
+- 派工（决策者 11:56）：① **/tmp 自家探针目录逐个对卡**（c624、c739h、f741survey 这类）：卡已关、没有进程在用、超过一天、里面没有唯一一份读数的，删；有读数的先收进归档再删；c827 等活跃的不动；/tmp 一天以上旧条目**同一口径、只删属主是我们的**，`pointcore` 开头与 `duckview` 不碰。② **$HOME 旧探针只列清单、不删**；docker、/var/log、别的用户一律不动。③ 四个构建槽 debug 与 ASan 安装先留着，空闲低于 80 GB 时再删最久没用的那份（下次用会重建）。④ git 包一天 530 个、同一批对象九个检出各拉一份：检出已共用一个对象库的话不该如此 → **列出是哪九个、为什么没有共用，先不改**。经 camel-remote 在构建机上做，**报删前删后的 df 与 hostname**。**空了的车道顺手做，不占构建。**
+- 派 **lane-nvm-residual**（871 手熟；869 在做，874 在其读数等待时顺手做、不打断 869）。
