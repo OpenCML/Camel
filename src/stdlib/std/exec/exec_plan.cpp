@@ -4377,6 +4377,76 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
     }
     return nullptr;
 }
+/// A repetition whose rounds join their results into the node's own value, one result per round
+/// at the round's place: the value's slot is the array the rounds write. Written when the space
+/// is one sequence, the body is straight at the top level, there is no condition, key, filter,
+/// delivery or spread, and the value is counted (a walk whose body gives nothing fills nothing).
+/// Anything else is refused by name, so the reading says which shape the graphs wait for.
+const char *eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop) {
+    const size_t count = plan.topo.size();
+    if (loop.keyed) {
+        return "each-keyed";
+    }
+    if (loop.hasCond) {
+        return "each-position-cond";
+    }
+    if (loop.hasFilter) {
+        return "each-position-filter";
+    }
+    if (loop.terminalRecord) {
+        return "each-position-terminal";
+    }
+    if (!loop.iterates) {
+        return "each-position-nonfor";
+    }
+    if (loop.guard) {
+        return "each-position-guard";
+    }
+    if (loop.handsOutARun) {
+        return "each-position-run";
+    }
+    if (loop.hasSpaceCap) {
+        return "each-position-spacecap";
+    }
+    if (loop.position >= count || loop.testAt != loop.begin || loop.begin > loop.testAt ||
+        loop.testAt >= loop.position || plan.topo[loop.position] >= graph.nodeCount()) {
+        return "each-position-order";
+    }
+    const auto norm = graph.normInputsOf(plan.topo[loop.position]);
+    if (norm.empty()) {
+        return "each-position-order";
+    }
+    const camel::core::type::Type *spaceType =
+        graph.view().typeOf(valueBehindGates(graph, norm[0]));
+    if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Tuple) {
+        return "each-position-space";
+    }
+    if (graph.view().regionParameters(loop.bodyRegion).size() != 1) {
+        return "each-position-ports";
+    }
+    for (const ExecBranch &branch : plan.branches) {
+        if ((branch.head >= loop.begin && branch.head <= loop.position) ||
+            (branch.merge >= loop.begin && branch.merge <= loop.position)) {
+            return "each-position-bodybranch";
+        }
+        for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+            const uint32_t entry = plan.branchArmEntries[branch.armBegin + arm];
+            const uint32_t tail  = plan.branchArmTails[branch.armBegin + arm];
+            if (entry < branch.merge && entry <= loop.begin && loop.begin <= tail) {
+                return "each-position-inarm";
+            }
+        }
+    }
+    for (const ExecLoop &other : plan.loops) {
+        if (&other == &loop) {
+            continue;
+        }
+        if (other.begin <= loop.position && loop.begin <= other.position) {
+            return "each-position-nested";
+        }
+    }
+    return nullptr;
+}
 /// ---- The slot rows (docs/design/release/internals/slot-ownership.cn.md)
 /// ---------------------------
 ///
@@ -4448,9 +4518,20 @@ const char *slotRowsRefusalOf(
         // one that delivers, one that collects, and a plain one the table cannot write yet.
         for (const ExecLoop &loop : plan.loops) {
             if (loop.join != ExecLoop::Join::Loop) {
+                if (loop.delivers) {
+                    // A repetition whose own value is a stream hands each round's result to its
+                    // consumer as the round ends: those rows are not written yet.
+                    return "each-delivers";
+                }
                 switch (loop.join) {
-                case ExecLoop::Join::Position:
-                    return "each-position";
+                case ExecLoop::Join::Position: {
+                    // An `each` whose rounds fill the node's own value by position is answered;
+                    // its rows are written below with the other repetitions'.
+                    if (const char *why = eachPositionRefusal(graph, plan, loop)) {
+                        return why;
+                    }
+                    continue;
+                }
                 case ExecLoop::Join::Keep:
                     return "each-keep";
                 case ExecLoop::Join::Arrived:
@@ -4602,10 +4683,10 @@ const char *slotRowsRefusalOf(
             // branch's rows, so the node itself asks for no row of its own.
             break;
         case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
             // The repetition's own node: its rows are written from the loop table, and the node
             // itself asks for no row of its own.
             break;
-        case camel::graph::NodeKind::Each:
         case camel::graph::NodeKind::Join:
             return "structured";
         }
@@ -5037,6 +5118,22 @@ void planSlotRows(
     // keep no place in `slotOf`.
     std::vector<uint8_t> loopPortMark(nodeCount, 0);
     std::vector<uint8_t> bodyOuterHeld(nodeCount, 0);
+    // The values some repetition reads as its space: the repetition's own rows read the space
+    // and give it back, so what makes the value hands it over and puts no row of its own.
+    std::vector<uint8_t> loopIterableOf(nodeCount, 0);
+    for (const ExecLoop &other : plan.loops) {
+        if (other.iterableSlot <= 0 || other.position >= count) {
+            continue;
+        }
+        const auto otherNorm = graph.normInputsOf(plan.topo[other.position]);
+        if (otherNorm.empty()) {
+            continue;
+        }
+        const gc_node_ref_t space = valueBehindGates(graph, otherNorm.front());
+        if (space < nodeCount && valueIsCounted(graph.view(), space)) {
+            loopIterableOf[space] = 1;
+        }
+    }
     std::vector<gc_node_ref_t> loopOwnedValues;
     {
         const uint32_t armCount = static_cast<uint32_t>(plan.branchArmEntries.size());
@@ -5090,6 +5187,21 @@ void planSlotRows(
             if (ports.empty()) {
                 continue;
             }
+            if (loop.join != ExecLoop::Join::Loop) {
+                // An EACH installs the round's result into the value's elements at the round's
+                // end: a use of the body's result the general walk places, under the round's
+                // scope. Noted before the outer values are collected, because the result may be a
+                // value the body does not make.
+                if (valueIsCounted(graph.view(), loopNode) && loop.stateSlot > 0 &&
+                    loop.bodyResultNode < nodeCount) {
+                    noteAt(
+                        loop.bodyResultNode,
+                        true,
+                        holderRef(Holder::Element, static_cast<uint32_t>(loop.stateSlot)),
+                        loop.position,
+                        roundScope);
+                }
+            }
             // A counted value the body reads that the body does not make there -- a formal, a
             // capture, a value of the enclosing function or one of the repetition's own inputs:
             // every round reads it, so the slot stays full through the rounds. Every use of it
@@ -5110,8 +5222,8 @@ void planSlotRows(
                     return 0;
                 };
                 for (gc_node_ref_t v = 0; v < nodeCount; ++v) {
-                    if (v == element || v == statePort || v == loop.bodyResultNode ||
-                        v == plan.tailValueRef || !valueIsCounted(graph.view(), v)) {
+                    if (v == element || v == statePort || v == plan.tailValueRef ||
+                        !valueIsCounted(graph.view(), v)) {
                         continue;
                     }
                     const uint32_t madeAt =
@@ -5160,7 +5272,45 @@ void planSlotRows(
                         Row{.kind = Kind::Drop, .from = slotRef(vSlot), .scope = exitScope});
                 }
             }
-            if (loop.collectionCount != 0) {
+            if (loop.join != ExecLoop::Join::Loop) {
+                // An EACH whose rounds fill the node's own value: the value's slot is the array
+                // the rounds write. It is made on the entry path before the test, and every
+                // round's result is installed into its elements at the round's end -- the use the
+                // walk places. When the last round ends the slot is full: the value never left
+                // it, so the path that leaves moves nothing. A value nothing reads comes back on
+                // the path that leaves the repetition.
+                if (valueIsCounted(graph.view(), loopNode)) {
+                    const bool bodyConstant =
+                        loop.bodyResultNode < nodeCount &&
+                        constantBehind(constantBehind, loop.bodyResultNode) != kInvalidNodeRef;
+                    if (loop.stateSlot <= 0 || (loop.bodyResultSlot <= 0 && !bodyConstant)) {
+                        plan.slotRowRefusal = "each-position-slots";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    if (testPos == 0) {
+                        plan.slotRowRefusal = "each-position-entry";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    makesAt[testPos - 1].push_back(
+                        Row{.kind = Kind::Make, .to = slotRef(loop.stateSlot)});
+                    if (usesOf[loopNode].empty()) {
+                        if (loopIterableOf[loopNode] == 0) {
+                            dropsAt[loop.position].push_back(
+                                Row{.kind  = Kind::Drop,
+                                    .from  = slotRef(loop.stateSlot),
+                                    .scope = exitScope});
+                        }
+                        loopPortMark[loopNode] = 1;
+                        loopOwnedValues.push_back(loopNode);
+                    } else {
+                        arrivesFull[loopNode] = 1;
+                    }
+                }
+            } else if (loop.collectionCount != 0) {
                 // A repetition that collects: the body's result is the tuple (next state, the
                 // values this round collects) and every collection array is one of the
                 // repetition's own frame-tail slots. The state is one value in the state slot
@@ -5698,10 +5848,12 @@ void planSlotRows(
                     // leaves: an unused value comes back on the exit path, a used one is placed
                     // by the walk below from the state slot.
                     if (usesOf[loopNode].empty()) {
-                        dropsAt[loop.position].push_back(
-                            Row{.kind  = Kind::Drop,
-                                .from  = slotRef(stateSlot),
-                                .scope = exitScope});
+                        if (loopIterableOf[loopNode] == 0) {
+                            dropsAt[loop.position].push_back(
+                                Row{.kind  = Kind::Drop,
+                                    .from  = slotRef(stateSlot),
+                                    .scope = exitScope});
+                        }
                         loopPortMark[loopNode] = 1;
                         loopOwnedValues.push_back(loopNode);
                     } else {
@@ -5720,12 +5872,16 @@ void planSlotRows(
                 continue;
             }
             // The element is made into the port at the test and emptied at its last use in the
-            // round; every use of it is in the body, on the round path.
+            // round; every use of it is in the body, on the round path. An EACH's round ends by
+            // installing the element into the value's array, so its last use is the round's end.
             uint32_t lastPos       = testPos;
             bool lastPosHasRead    = false;
             bool lastPosHasInstall = false;
             for (const Use &use : usesOf[element]) {
-                if (use.release || use.position < testPos || use.position >= loop.position) {
+                const bool roundEnd = loop.join != ExecLoop::Join::Loop &&
+                                      use.position == loop.position && use.install;
+                if (use.release || use.position < testPos ||
+                    (use.position >= loop.position && !roundEnd)) {
                     plan.slotRowRefusal = "loop-plain-bodyuse";
                     plan.slotRows.clear();
                     plan.slotRowOffsets.assign(count + 2, 0);
@@ -5840,11 +5996,14 @@ void planSlotRows(
         }
     }
     // A branch's value is full at the merge: each arm installs its result there on its own path.
-    // It makes nothing at either of its two positions.
+    // It makes nothing at either of its two positions. A repetition's space takes the value over
+    // (the repetition's own rows read it and give it back), so that branch's value is not the
+    // walk's to place.
     for (const ExecBranch &branch : plan.branches) {
         const gc_node_ref_t pick = branch.value;
-        if (pick < nodeCount && valueIsCounted(graph.view(), pick) &&
-            pick < plan.dataIndexByRef.size() && plan.dataIndexByRef[pick] != 0) {
+        if (pick < nodeCount && !loopPortMark[pick] && loopIterableOf[pick] == 0 &&
+            valueIsCounted(graph.view(), pick) && pick < plan.dataIndexByRef.size() &&
+            plan.dataIndexByRef[pick] != 0) {
             slotOf[pick]     = plan.dataIndexByRef[pick];
             producePos[pick] = branch.merge;
         }
@@ -6078,7 +6237,17 @@ void planSlotRows(
         }
         const Item &last = items[static_cast<size_t>(lastItem)];
         if (!last.branch) {
-            lastUsesAt(list, slot, last.first, 0);
+            // A use recorded with a scope of its own runs on that scope's path, and so do the
+            // rows of the last use at that position: a repetition's round installs its result at
+            // the round's end, under the round's scope, and the position is not on the path that
+            // takes no round.
+            uint32_t scopeAtLast = 0;
+            for (const Use &use : list) {
+                if (use.position == last.first && use.scope != 0) {
+                    scopeAtLast = use.scope;
+                }
+            }
+            lastUsesAt(list, slot, last.first, scopeAtLast);
             return;
         }
         const ExecBranch &branch = plan.branches[last.branchIndex];
