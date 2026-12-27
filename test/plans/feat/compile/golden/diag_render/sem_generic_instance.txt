@@ -9,22 +9,22 @@ note: in the instance 'twice<int[1]>' of the generic function 'twice' with T = i
  8 |     println(twice([1]))
    |                  -----
 help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
-          <std:op/add_i>: (i32, i32) => i32
-          <std:op/add_l>: (int, int) => int
-          <std:op/add_f>: (f32, f32) => f32
-          <std:op/add_d>: (float, float) => float
-          <std:op/add_s>: (string, string) => string
-          <std:op/add_bytes>: (Bytes, Bytes) => Bytes
-          <std:op/add_c>: (c64, c64) => c64
-          <std:op/add_z>: (c128, c128) => c128
-          <std:op/add_i8>: (i8, i8) => i8
-          <std:op/add_i16>: (i16, i16) => i16
-          <std:op/add_u8>: (u8, u8) => u8
-          <std:op/add_u16>: (u16, u16) => u16
-          <std:op/add_u32>: (u32, u32) => u32
-          <std:op/add_u64>: (u64, u64) => u64
-          <std:op/add_bf>: (bf16, bf16) => bf16
-          <std:op/add_f6>: (f16, f16) => f16
+          <std:op/add_f>: (x: f32, y: f32) => f32 pure
+          <std:op/add_d>: (x: float, y: float) => float pure
+          <std:op/add_i>: (x: i32, y: i32) => i32 pure
+          <std:op/add_l>: (x: int, y: int) => int pure
+          <std:op/add_i8>: (x: i8, y: i8) => i8 pure
+          <std:op/add_i16>: (x: i16, y: i16) => i16 pure
+          <std:op/add_u8>: (x: u8, y: u8) => u8 pure
+          <std:op/add_u16>: (x: u16, y: u16) => u16 pure
+          <std:op/add_u32>: (x: u32, y: u32) => u32 pure
+          <std:op/add_u64>: (x: u64, y: u64) => u64 pure
+          <std:op/add_f6>: (x: f16, y: f16) => f16 pure
+          <std:op/add_bf>: (x: bf16, y: bf16) => bf16 pure
+          <std:op/add_c>: (x: c64, y: c64) => c64 pure
+          <std:op/add_z>: (x: c128, y: c128) => c128 pure
+          <std:op/add_s>: (x: string, y: string) => string pure
+          <std:op/add_bytes>: (x: Bytes, y: Bytes) => Bytes pure
 
 error[SemanticDiag::NoMatchingFunction]: No matching function found for argument types: <> (bool, bool); operator '+' is not defined for these operand types.
   --> <ROOT>/test/cases/compile/diag_render/sem_generic_instance.cml:2:17
@@ -37,21 +37,21 @@ note: in the instance 'twice<bool>' of the generic function 'twice' with T = boo
  9 |     println(twice(true))
    |                  ------
 help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
-          <std:op/add_i>: (i32, i32) => i32
-          <std:op/add_l>: (int, int) => int
-          <std:op/add_f>: (f32, f32) => f32
-          <std:op/add_d>: (float, float) => float
-          <std:op/add_s>: (string, string) => string
-          <std:op/add_bytes>: (Bytes, Bytes) => Bytes
-          <std:op/add_c>: (c64, c64) => c64
-          <std:op/add_z>: (c128, c128) => c128
-          <std:op/add_i8>: (i8, i8) => i8
-          <std:op/add_i16>: (i16, i16) => i16
-          <std:op/add_u8>: (u8, u8) => u8
-          <std:op/add_u16>: (u16, u16) => u16
-          <std:op/add_u32>: (u32, u32) => u32
-          <std:op/add_u64>: (u64, u64) => u64
-          <std:op/add_bf>: (bf16, bf16) => bf16
-          <std:op/add_f6>: (f16, f16) => f16
+          <std:op/add_f>: (x: f32, y: f32) => f32 pure
+          <std:op/add_d>: (x: float, y: float) => float pure
+          <std:op/add_i>: (x: i32, y: i32) => i32 pure
+          <std:op/add_l>: (x: int, y: int) => int pure
+          <std:op/add_i8>: (x: i8, y: i8) => i8 pure
+          <std:op/add_i16>: (x: i16, y: i16) => i16 pure
+          <std:op/add_u8>: (x: u8, y: u8) => u8 pure
+          <std:op/add_u16>: (x: u16, y: u16) => u16 pure
+          <std:op/add_u32>: (x: u32, y: u32) => u32 pure
+          <std:op/add_u64>: (x: u64, y: u64) => u64 pure
+          <std:op/add_f6>: (x: f16, y: f16) => f16 pure
+          <std:op/add_bf>: (x: bf16, y: bf16) => bf16 pure
+          <std:op/add_c>: (x: c64, y: c64) => c64 pure
+          <std:op/add_z>: (x: c128, y: c128) => c128 pure
+          <std:op/add_s>: (x: string, y: string) => string pure
+          <std:op/add_bytes>: (x: Bytes, y: Bytes) => Bytes pure
 
 camel: 2 errors

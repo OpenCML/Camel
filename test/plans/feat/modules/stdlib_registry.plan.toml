@@ -59,6 +59,32 @@ for (const uri of pure) {
 for (const uri of ['std:op/assn']) {
   assert(purity[uri] === 'state', `${uri} is declared ${purity[uri]}, expected state`)
 }
+// Where each operator's signature comes from: the prelude declaration itself (`declared`), the
+// C++ rule (`static`, `dynamic`, or `helper` for a resolver that wraps a computed rule). Every
+// line names one of the four, a fixed built-in operator is its declaration, and the rules the
+// core still computes stay marked as such.
+const known = new Set(['declared', 'dynamic', 'static', 'helper'])
+const odd = ops.filter((o) => !known.has(o.resolver)).map((o) => `${o.uri} (${o.name}): ${o.resolver}`)
+assert(odd.length === 0, `operators whose signature source is not one of the four: ${odd.join(', ')}`)
+for (const uri of ['std:op/add_l', 'std:op/inv_l', 'str:to_upper', 'array:sort_i', 'math:sin_d']) {
+  assert(ops.some((o) => o.uri === uri && o.resolver === 'declared'),
+    `${uri} is not listed as declared: ${ops.filter((o) => o.uri === uri).map((o) => o.resolver).join(', ')}`)
+}
+for (const uri of ['std:op/assn_i', 'std:op/assn_l', 'std:op/assn_b']) {
+  assert(ops.some((o) => o.uri === uri && o.resolver === 'static'),
+    `${uri} is not listed as a static C++ rule: ${ops.filter((o) => o.uri === uri).map((o) => o.resolver).join(', ')}`)
+}
+for (const uri of ['std:op/eq', 'std:op/ne', 'std:op/atos', 'std:op/assn', 'std:op/idx_str']) {
+  assert(ops.some((o) => o.uri === uri && o.resolver === 'dynamic'),
+    `${uri} is not listed as a dynamic rule: ${ops.filter((o) => o.uri === uri).map((o) => o.resolver).join(', ')}`)
+}
+for (const uri of ['std:op/extent_of', 'std:op/slice_sub']) {
+  const resolvers = ops.filter((o) => o.uri === uri).map((o) => o.resolver)
+  // A URI may be declared more than once and also carry a computed rule (slice's three are
+  // helper rules beside the declarations that name them); one helper rule of that URI is the reading.
+  assert(resolvers.includes('helper'),
+    `${uri} is not listed as a helper rule: ${resolvers.join(', ')}`)
+}
 }
 """
 timeout_ms = 20000
@@ -124,18 +150,31 @@ const compared = /the declared result type agrees with the operator's own for ([
 assert(compared !== null, 'the run did not say how many result types it compared')
 const comparedCount = compared === null ? 0 : Number(compared[1])
 // The number moves with the library; the floor is what keeps "compared nothing, or compared
-// almost nothing" from passing as agreement. 517 of 558 overloads are compared today. The exact
-// count of each exception class is not here: EXCEPTIONS in the script holds it, and the run
-// refuses a class it does not record.
+// almost nothing" from passing as agreement. 549 of 871 overloads are compared today: the 273
+// built-in overloads whose rule is the prelude's declaration itself (`inspect --ops` prints
+// `"resolver":"declared"`) have no second signature to compare and are counted on their own line.
+// The exact count of each exception class is not here: EXCEPTIONS in the script holds it, and the
+// run refuses a class it does not record.
 assert(comparedCount > 400, `only ${comparedCount} operator(s) had their result type compared`)
 const excused = /the declared result type was not compared for ([0-9]+) operator[(]s[)]/.exec(stdout)
 const excusedCount = excused === null ? 0 : Number(excused[1])
 assert(excusedCount < 60, `${excusedCount} operators have a result type the two sides cannot compare`)
-// Every overload is either compared or named, the same invariant the parameter half asserts.
+const declared = /the signature of ([0-9]+) built-in operator overload[(]s[)] is the declaration itself/.exec(stdout)
+assert(declared !== null, 'the run did not say how many built-in overloads have the declaration as their signature')
+const declaredCount = declared === null ? 0 : Number(declared[1])
+assert(declaredCount > 0, 'no built-in overload is listed as its declaration\'s own signature')
+// Every overload is counted once: compared, an exception member, or the declaration itself. The
+// exception members are the number EXCEPTIONS records (one per stopping operator and piece), which
+// is what the checked overloads balance against; a name that stops at more than one piece is one
+// operator and several members.
+const members = /the exception lists are the ones EXCEPTIONS records: result ([0-9]+) in [0-9]+ class[(]es[)], parameter ([0-9]+) in [0-9]+ class[(]es[)]/.exec(stdout)
+assert(members !== null, 'the run did not print the totals it compared its own exception lists with')
+const resultMembers = members === null ? 0 : Number(members[1])
 const checked = /the declarations agree with the ([0-9]+) registered operator overloads/.exec(stdout)
-if (checked !== null && comparedCount < Number(checked[1])) {
-    assert(excused !== null, `${Number(checked[1]) - comparedCount} overload(s) were neither compared nor named`)
-}
+assert(checked !== null, 'the run did not say how many registered overloads it checked')
+const total = comparedCount + resultMembers + declaredCount
+assert(total === Number(checked[1]),
+    `${Number(checked[1])} overload(s) checked, but ${comparedCount} compared + ${resultMembers} exception member(s) + ${declaredCount} declared = ${total}`)
 }
 """
 timeout_ms = 30000
@@ -163,7 +202,9 @@ const stdout = input.normalized.stdout
 const compared = /the declared parameter types fit what the operator takes for ([0-9]+) of them/.exec(stdout)
 assert(compared !== null, 'the run did not say how many parameter lists it compared')
 const comparedCount = compared === null ? 0 : Number(compared[1])
-// 524 of 558 overloads are compared today. The floor keeps "compared nothing, or compared almost
+// 578 of 871 overloads are compared today: the 273 built-in overloads whose rule is the prelude's
+// declaration itself (`resolver` "declared") have no second signature to compare, and `upload`'s
+// one position is compared by count only. The floor keeps "compared nothing, or compared almost
 // nothing" from passing as agreement, the same floor the result half carries.
 assert(comparedCount > 400, `only ${comparedCount} operator(s) had their parameter types compared`)
 // The classes and their counts are `EXCEPTIONS.parameter` in the script, which the run itself
@@ -172,17 +213,25 @@ assert(comparedCount > 400, `only ${comparedCount} operator(s) had their paramet
 const excused = /the declared parameter types was not compared for ([0-9]+) operator[(]s[)]/.exec(stdout)
 const excusedCount = excused === null ? 0 : Number(excused[1])
 assert(excusedCount < 60, `${excusedCount} operators have parameter types the two sides cannot compare`)
-// Every overload is either compared or named: a run that compared fewer lists than it checked and
-// said nothing about the rest has skipped silently, which is the hole this half closes.
+const counted = /the declared parameter types were compared by count only for ([0-9]+) operator[(]s[)]/.exec(stdout)
+const countedCount = counted === null ? 0 : Number(counted[1])
+const declared = /the signature of ([0-9]+) built-in operator overload[(]s[)] is the declaration itself/.exec(stdout)
+assert(declared !== null, 'the run did not say how many built-in overloads have the declaration as their signature')
+const declaredCount = declared === null ? 0 : Number(declared[1])
+assert(declaredCount > 0, 'no built-in overload is listed as its declaration\'s own signature')
+// Every overload is counted once: compared, an exception member, compared by count only, or the
+// declaration itself -- a run that compared fewer lists than it checked and said nothing about the
+// rest has skipped silently, which is the hole this half closes. The exception members are the
+// number EXCEPTIONS records (one per stopping operator and piece), which is what the checked
+// overloads balance against.
+const members = /the exception lists are the ones EXCEPTIONS records: result ([0-9]+) in [0-9]+ class[(]es[)], parameter ([0-9]+) in [0-9]+ class[(]es[)]/.exec(stdout)
+assert(members !== null, 'the run did not print the totals it compared its own exception lists with')
+const paramMembers = members === null ? 0 : Number(members[2])
 const checked = /the declarations agree with the ([0-9]+) registered operator overloads/.exec(stdout)
-if (checked !== null && comparedCount < Number(checked[1])) {
-    assert(excused !== null, `${Number(checked[1]) - comparedCount} overload(s) were neither compared nor named`)
-}
-// The run prints the totals it compared its own exception lists with: a class that took an entry the
-// table does not hold (an operator a merge brings in, say) has to appear in that number, so the line
-// is what a green run is read from.
-assert(/the exception lists are the ones EXCEPTIONS records: result [0-9]+ in [0-9]+ class[(]es[)], parameter [0-9]+ in [0-9]+ class[(]es[)]/.test(stdout),
-    'the run did not print the totals it compared its own exception lists with')
+assert(checked !== null, 'the run did not say how many registered overloads it checked')
+const total = comparedCount + paramMembers + countedCount + declaredCount
+assert(total === Number(checked[1]),
+    `${Number(checked[1])} overload(s) checked, but ${comparedCount} compared + ${paramMembers} exception member(s) + ${countedCount} count-only + ${declaredCount} declared = ${total}`)
 }
 """
 timeout_ms = 30000
@@ -510,7 +559,7 @@ tool = "node"
 case = "../../../../scripts/stdlib-reference.mjs"
 args = ["${case}", "--verify-ops"]
 expect_exit = 0
-expect_stdout_matches = ["the declarations agree with the [1-9][0-9]* registered operator overloads", "stdlib-reference: 0 problem\\(s\\) in all", "guard-count: stdlib-reference 0"]
+expect_stdout_matches = ["the declarations agree with the [1-9][0-9]* registered operator overloads", "the signature of [1-9][0-9]* built-in operator overload\\(s\\) is the declaration itself", "stdlib-reference: 0 problem\\(s\\) in all", "guard-count: stdlib-reference 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 tier = "fast"

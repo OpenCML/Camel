@@ -434,15 +434,6 @@ void declareBuiltinOperatorFaults() {
         {"std:op/div_f6", false},
         {"std:op/div_c", false},
         {"std:op/div_z", false},
-        // A compound assignment on a float or a complex value: the divisor is that type's own
-        // division, so a zero one is an infinity or a NaN and there is no fault path (design
-        // principles 7.1). Only the integer forms can fault, and they state that below.
-        {"std:op/assn_div_f", false},
-        {"std:op/assn_div_d", false},
-        {"std:op/assn_div_c", false},
-        {"std:op/assn_div_z", false},
-        {"std:op/assn_div_bf", false},
-        {"std:op/assn_div_f6", false},
         // Logic, and the two operators whose answer is a property of a value rather than a
         // computation over one.
         {"std:op/and", false},
@@ -669,37 +660,16 @@ void declareBuiltinOperatorFaults() {
         camel::ops::Registry::instance().registerOperator(registration);
     }
     // The same statement for the operators that can fault and that no Camel declaration names: the
-    // core's own syntax forms (the compound assignments, the generic divisor forms, the two index
-    // writes), the enum tag, and the tangent arrays autodiff inserts. The C++ entrance is the only
-    // one they have, so `panic` is written here; the fault table is not, because `declare` above
-    // states the arithmetic ones and the rest are left at the conservative default. The read-back
-    // is the same one the list above takes: the table and the record must answer alike, and a
-    // faulting operator whose fault table says otherwise refuses the load instead of loading with
-    // two answers.
+    // core's own syntax forms (the generic divisor forms, the two index writes), the enum tag, and
+    // the tangent arrays autodiff inserts. The C++ entrance is the only one they have, so `panic`
+    // is written here; the fault table is not, because `declare` above states the arithmetic ones
+    // and the rest are left at the conservative default. The read-back is the same one the list
+    // above takes: the table and the record must answer alike, and a faulting operator whose
+    // fault table says otherwise refuses the load instead of loading with two answers.
     static constexpr CppPanicStatement kCppPanicStatementsFaulting[] = {
         // `enum:tag` refuses a value of another tag (operators/enum.h).
         {"std:enum/tag", true},
-        // A compound assignment on an integer divides or takes a remainder: a divisor of zero is a
-        // fault, as it is for integer `/` and `%`. The float and complex forms are stated as
-        // never-faulting in the list above, a zero divisor there being the IEEE infinity or NaN.
-        {"std:op/assn_div_i", true},
-        {"std:op/assn_div_l", true},
-        {"std:op/assn_div_i8", true},
-        {"std:op/assn_div_i16", true},
-        {"std:op/assn_div_u8", true},
-        {"std:op/assn_div_u16", true},
-        {"std:op/assn_div_u32", true},
-        {"std:op/assn_div_u64", true},
-        {"std:op/assn_mod_i", true},
-        {"std:op/assn_mod_l", true},
-        {"std:op/assn_mod_i8", true},
-        {"std:op/assn_mod_i16", true},
-        {"std:op/assn_mod_u8", true},
-        {"std:op/assn_mod_u16", true},
-        {"std:op/assn_mod_u32", true},
-        {"std:op/assn_mod_u64", true},
-        // A power on an integer width can fault at `0 ^ -n` (operators/integers section 2); the
-        // compound form follows the power it is written as.
+        // A power on an integer width can fault at `0 ^ -n` (operators/integers section 2).
         {"std:op/pow_i", true},
         {"std:op/pow_l", true},
         {"std:op/pow_i8", true},
@@ -708,14 +678,6 @@ void declareBuiltinOperatorFaults() {
         {"std:op/pow_u16", true},
         {"std:op/pow_u32", true},
         {"std:op/pow_u64", true},
-        {"std:op/assn_pow_i", true},
-        {"std:op/assn_pow_l", true},
-        {"std:op/assn_pow_i8", true},
-        {"std:op/assn_pow_i16", true},
-        {"std:op/assn_pow_u8", true},
-        {"std:op/assn_pow_u16", true},
-        {"std:op/assn_pow_u32", true},
-        {"std:op/assn_pow_u64", true},
         // The generic forms the compiler emits before the numeric type is known.
         {"std:op/div", true},
         {"std:op/mod", true},
@@ -979,14 +941,13 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     const auto cell = [](AccessMode mode) {
         return operandAccess(ResourceClass::Variable, 0, mode);
     };
-    // The assignments: `=` stores its second operand into the cell, and a compound assignment
-    // reads the cell, combines and stores. What either gives is the version of the variable --
-    // the cell itself (design principles 2.1: a write produces this version's cell,
-    // and the value it wrote is its second operand, where a position that wants the value takes
-    // it) -- so the result names operand 0, the cell, and never the value written or an object
-    // that value holds. The cell is the resource: two writes of one variable are one resource
-    // and two variables are two (design principles 3.3 and 10.5), which is what lets a read of
-    // one variable be told from a read of another.
+    // The assignments: `=` stores its second operand into the cell. What a store gives is the
+    // version of the variable -- the cell itself (design principles 2.1: a write produces this
+    // version's cell, and the value it wrote is its second operand, where a position that wants
+    // the value takes it) -- so the result names operand 0, the cell, and never the value written
+    // or an object that value holds. The cell is the resource: two writes of one variable are one
+    // resource and two variables are two (design principles 3.3 and 10.5), which is what lets a
+    // read of one variable be told from a read of another.
     const auto cellResult = [] {
         return ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0};
     };
@@ -996,7 +957,6 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
         }
         const std::string uri =
             std::string(camel::core::kCoreOperatorProtocol) + ":" + std::string(name);
-        const std::string_view rest = name.substr(std::string_view("op/assn").size());
         // Writing a variable is not an effect (design principles 3.1 and 3.5):
         // the cell is one of the program's own variables, so an assignment is
         // state-only -- it changes what the program keeps and nothing outside it. The access list
@@ -1004,15 +964,9 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
         // from falling back to "an effect was declared and nothing itemized, so it reaches
         // everything".
         table.set(uri, {.stateOnly = true});
-        ResourceSpec spec;
-        if (rest.empty() || (rest.size() == 2 && rest[0] == '_')) {
-            spec = ResourceSpec{.accesses = {cell(AccessMode::Write)}, .result = cellResult()};
-        } else {
-            spec = ResourceSpec{
-                .accesses = {cell(AccessMode::ReadModifyWrite)},
-                .result   = cellResult()};
-        }
-        table.declareResources(uri, std::move(spec));
+        table.declareResources(
+            uri,
+            ResourceSpec{.accesses = {cell(AccessMode::Write)}, .result = cellResult()});
     }
     // The in-place element set of a path assignment: it changes the array it was given
     // and returns it, whole.

@@ -628,7 +628,7 @@ namespace {
 /// The answer is the operator's own declaration, not a list here and not the letters of its name:
 /// the scalar `*` declares `distributesOver` for every width it has (so a width the language adds
 /// is a product without a list here changing), the elementwise `tensor:multiply` declares it over
-/// `tensor:add`, and a compound assignment (`:op/assn_mul_*`, not a term) declares no binary law at
+/// `tensor:add`, and a store (`:op/assn_*`, not a term) declares no binary law at
 /// all. A product the table does not state is simply not collapsed -- no rule is made wrong by
 /// being absent here, the term is just computed the way it was before.
 bool isProduct(camel::core::OperId oper) {

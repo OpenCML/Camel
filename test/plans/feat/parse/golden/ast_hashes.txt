@@ -5214,7 +5214,7 @@ f9e91374047a8d15 ok test/cases/modules/stdlib/math_numbers.cml
 2944bbf6686ff339 ok test/cases/modules/stdlib/not_reduced.cml
 0b33a15bdf3249d5 ok test/cases/modules/stdlib/reduced_arithmetic_refused.cml
 5d6227e57bc88b85 ok test/cases/modules/stdlib/reduced_arithmetic_refused_f16.cml
-dd75f0f95698a802 ok test/cases/modules/stdlib/reduced_compound_assign.cml
+ed4968cbaddd82bd ok test/cases/modules/stdlib/reduced_compound_assign.cml
 3a47e3ac07a79ea1 ok test/cases/modules/stdlib/reduced_minmax.cml
 811c1152394b2854 ok test/cases/modules/stdlib/reduced_narrowing_as_converts.cml
 3e098a0bc3d9eb52 ok test/cases/modules/stdlib/reduced_negate.cml
