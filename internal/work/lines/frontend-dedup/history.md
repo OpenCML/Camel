@@ -453,3 +453,7 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-27T67:00+08:00 939 派 lane-kernel-tidy；923 退回 builder_static 两处归 924
 - **939 派 lane-kernel-tidy**：从当时尖起新枝 `lane/C-1216-939-wide-graph-linear`（worktree debug-assertions），bind dev/939/frontend-dedup；先判线性 vs 平方（N/2N/4N）再定位到一处；基准 913 修后 wide30k nvm 18.56 s CPU、残余线性 b 2.0e-5→1.03e-4（×5）；936 的 gdb 六样本全落 camel::compile::。**931 落点后先做完/交回 939 再起 934**（或按我届时消息）。
 - **923（lane-rule-engine-b）**：D-221① 已做：`builder_static` 两处"没有记录就自己拼元组"从句中退回、文件还原到 HEAD，归 924；923 保留：rest 展开按实例表走 + rest.tuple.type 改读实例副本签名 + 删副本缺失回退。**"7 处"口径**：D-199 未带名单，按语义在建图器 rest 展开里数以实参值推类型共 7 处（bindings、restPack、expandedArgs、restCallSignature、exitType、when 求值 bindings、rest.tuple.type），其中"没记录用实参值拼"的兜底只有 rest.tuple.type 1 处（+副本缺失回退到声明体 1 处，同删），其余 5 处是键/请求签名/结果类型必需、非兜底。**已答**：按此语义清单做，别硬凑 D-199 的"7"；正在本地复测→提交→远端 -Changed→交回；**923 换底到含 855 的当前尖**。
+## 2026-12-27T70:00+08:00 931 落 076e63b27a33、卡关；939 采样误伤已改；932 commit 2 落
+- **931 随 931+856 批落 `076e63b27a33`**（22:31:38；builder_generics.cpp +73）；卡已关（点名 46/46 PASS；-Changed NEW 0 27 红全 366 表；规则 30 两处一处；guards/AST/traces）。**lane-kernel-tidy 转 939**（完工后起 934，从含 931 的尖）。
+- **939 采样误伤**（已报 seat-1）：`pgrep -n -x camel` 打错别车道两趟（rc=130 SIGINT 非真红）；已改只对 gdb 子进程。E 仍在采样归因。
+- **932 commit 2 `dbca359125` 落枝**（读回按规则表在否切 claim/ownRule、同种规则对象、overlap/一致性读回不再查、addCachedRule；冷/暖五程序与流预热 rc=0、输出一致、prelude decls=146/546；自测 204/65/3/103、guards 过、树净）；commit 3 做签名懒解码中。
