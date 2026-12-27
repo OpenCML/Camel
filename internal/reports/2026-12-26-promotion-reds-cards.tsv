@@ -22,7 +22,6 @@ fork_mirror	prl.fork_mirror.second_call_at_first_call_head	C-1216-793
 # blocks	modules.rules_quant	rules.quant_int8_needs_the_precision_permission	C-1216-827
 # blocks	modules.rules_quant	rules.quant_int8_weight_by_name	C-1216-827
 # blocks	modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared	C-1216-827
-# blocks	modules.tiles_comparison_literal	f32_threshold_embedded_comparison	C-1216-828
 # blocks	modules.rules	rules.with_parameters_bound	C-1216-830
 # blocks	modules.rules	rules.with_parameters_the_condition_reads	C-1216-830
 

@@ -52,13 +52,3 @@ done = "nested.nest_lambda 转绿摘 known_fail；with 实参方向（值+方向
 id = "C-1216-826"
 do = "缓存命中不再解析和检查（program.cpp:2515）：① 读数页（52 单位阶段 ms、五程序热编译 vs 关缓存、导入方需求页）；② 主目标 gct 969 ms、parse+declare 115 ms 省掉：命中从接口块建模块，源码只在实例化/诊断时解析；③ encode 热跑 229→728 ms 查多在哪（全装函数体？试装后重装？），装载线性只换编号；规则身份按模块+名。"
 done = "热跑 parsed/typechecked 不含命中单位；五程序热编译 ms 明显低于关缓存（每次报都带）；encode 热跑不高于冷跑、多出处查清并修；交回同一口径再报表；开关输出逐字同；读数页与导入方页；规则 29/30；guards/AST/traces；树净。"
-
-[[card]]
-id = "C-1216-828"
-do = "369 新红 C：f32_threshold_embedded_comparison（modules.tiles_comparison_literal）verify 报 Error: each static threshold must be an immediate；先报第一处判断错的代码行再改。"
-done = "该条转绿；-Changed（基=修成时尖）对 369 表 NEW=0（828 名单除）；guards/AST/traces；规则 29/30；树净；新尖 sha。"
-
-[[card]]
-id = "C-1216-852"
-do = "105 落点带上的基上红 autodiff.refuses_nested_grad：783 步2（split.cpp:825）拒句改成 a call through a function member of a lifted answer…，期望还在 1bfe656669 旧句；按新句补规则 29 期望或改码，单条 -Entry 绿。"
-done = "该条在当尖转绿；规则 29 单列（文件:条目 原文→新文+规格行）；-Changed 选该计划对基表 NEW 0、无改名；树净；交回。"
