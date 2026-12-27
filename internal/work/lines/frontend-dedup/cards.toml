@@ -4,11 +4,6 @@ do = "第一笔：别的树节点记进私有 overlay，若也按节点 id 作�
 done = "未命中 0；resolveUnrecordedGroupedCall 与 callTypeBindings 保留为待删项（读数入 history，删法见 924）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
-id = "C-1216-904"
-do = "构建期求值合成一份：const_eval_call.cpp evaluateCall 与 builder_when.cpp evaluateCallAtBuildTime 两套（按名字/算子/体）可能折出不同答案。留一套，名字与目标由调用处给；删 builder_when.cpp 那份；880 查出的缺记录先在其处修。判据：同一表达式在常量/数组长度/when 条件三处答案与拒绝理由一致，各一例。"
-done = "两套合一（evaluateCall 唯一）；三处同答案同理由各一例四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"
-
-[[card]]
 id = "C-1216-923"
 do = "rest 与 with-rest 调用按实例表走（键含展开后的参数类型表）：checkRestCall 不再自己走一遍、向实例表要副本，捕获标记与诊断去处照泛型；删建图器 7 处用轮值推包类型的兜底与 checkRestCall 的 CaptureOnlyGuard（规则一侧的留）；855 后同车道做。"
 done = "rest 调用走副本与记录（键含展开参数类型表）；7 处兜底与 CaptureOnlyGuard 删；30 个 Undecided 中 rest 造成的在本卡；点名前后读数；四后端；规则 29/30；guards/AST/traces；树净 sha。"
