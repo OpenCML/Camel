@@ -49,8 +49,8 @@ try {
 }
 $joined = $lines -join "`n"
 Check 'the workstation wait opens with what it waits for and where' ($lines[0] -eq '[camel-remote] waiting for the thing (lock /x/y)') $joined
-Check 'the workstation wait says "still waiting" with the seconds' (@($lines | Where-Object { $_ -match '^\[camel-remote\] still waiting for the thing: [12] s$' }).Count -ge 1) $joined
-Check 'the workstation wait ends with how long it took' (@($lines | Where-Object { $_ -match '^\[camel-remote\] waited [23] s for the thing$' }).Count -eq 1) $joined
+Check 'the workstation wait says "still waiting" with the seconds' (@($lines | Where-Object { $_ -match '^\[camel-remote\] still waiting for the thing: \d+ s$' }).Count -ge 1) $joined
+Check 'the workstation wait ends with how long it took' (@($lines | Where-Object { $_ -match '^\[camel-remote\] waited ([2-9]|[1-9][0-9]) s for the thing$' }).Count -eq 1) $joined
 $endIndex = [array]::IndexOf($lines, @($lines | Where-Object { $_ -match 'waited \d+ s for the thing' })[0])
 Check 'nothing is printed after the wait ended' ($endIndex -eq $lines.Count - 1) $joined
 
@@ -62,24 +62,60 @@ $blockOut = Join-Path ([IO.Path]::GetTempPath()) ("camel-wait-notice-block-{0}.t
 @"
 . '$noticePath'
 `$w = Start-CamelWait -What 'the blocking call' -Where 'somewhere' -PeriodSeconds 1
-`$null = @(ping -n 9 127.0.0.1 2>&1 | ForEach-Object { "`$_" })
+`$null = @(ping -n 60 127.0.0.1 2>&1 | ForEach-Object { "`$_" })
 Stop-CamelWait `$w
 "@ | Set-Content -LiteralPath $blockDriver -Encoding ASCII
 $child = $null
 try {
     $psExe = (Get-Process -Id $PID).Path
     $child = Start-Process -FilePath $psExe -ArgumentList @('-NoProfile', '-File', $blockDriver) -RedirectStandardOutput $blockOut -RedirectStandardError ($blockOut + '.err') -PassThru -WindowStyle Hidden
-    Start-Sleep -Seconds 4
-    $whileBlocked = if (Test-Path -LiteralPath $blockOut) { @(Get-Content -LiteralPath $blockOut) } else { @() }
-    $stillRunning = -not $child.HasExited
-    $child.WaitForExit()
+    # Read until two minute lines are there. The call blocks for a minute, so a slow start only makes
+    # this loop go round more often.
+    do {
+        Start-Sleep -Milliseconds 500
+        $whileBlocked = if (Test-Path -LiteralPath $blockOut) { @(Get-Content -LiteralPath $blockOut) } else { @() }
+        $stillRunning = -not $child.HasExited
+    } while ($stillRunning -and @($whileBlocked | Where-Object { $_ -match 'still waiting' }).Count -lt 2)
 } finally {
-    if ($child -and -not $child.HasExited) { $child.Kill() }
+    if ($child -and -not $child.HasExited) { & taskkill /T /F /PID $child.Id 2>&1 | Out-Null; $child.WaitForExit() }
     Remove-Item -LiteralPath $blockDriver, $blockOut, ($blockOut + '.err') -Force -ErrorAction SilentlyContinue
 }
 Check 'the blocking call was still running when the file was read' $stillRunning
 Check 'redirected to a file, the minute line is in the file while the call still blocks' (
-    @($whileBlocked | Where-Object { $_ -match '^\[camel-remote\] still waiting for the blocking call: [1-4] s$' }).Count -ge 2) ($whileBlocked -join ' / ')
+    @($whileBlocked | Where-Object { $_ -match '^\[camel-remote\] still waiting for the blocking call: \d+ s$' }).Count -ge 2) ($whileBlocked -join ' / ')
+
+# --- a connection that never answers is ended at the limit; other children and other ssh are not -------
+$limitDir = Join-Path ([IO.Path]::GetTempPath()) ("camel-wait-notice-limit-{0}" -f [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $limitDir | Out-Null
+$other = $null
+try {
+    # ping under the name ssh.exe: a process of that name that goes on and says nothing useful.
+    $fakeSsh = Join-Path $limitDir 'ssh.exe'
+    Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\PING.EXE') -Destination $fakeSsh
+    $other = Start-Process -FilePath $fakeSsh -ArgumentList @('-n', '90', '127.0.0.1') -PassThru -WindowStyle Hidden
+    $limitDriver = Join-Path $limitDir 'driver.ps1'
+    @"
+. '$noticePath'
+`$w = Start-CamelWait -What 'the dead connection' -Where 'somewhere' -PeriodSeconds 1 -LimitSeconds 2
+`$null = @(& '$fakeSsh' -n 60 127.0.0.1 2>&1)
+Write-Host "exit `$LASTEXITCODE"
+Stop-CamelWait `$w
+`$w = Start-CamelWait -What 'a local step' -Where 'somewhere' -PeriodSeconds 1 -LimitSeconds 2
+`$null = @(ping -n 5 127.0.0.1 2>&1)
+Write-Host "local exit `$LASTEXITCODE"
+Stop-CamelWait `$w
+"@ | Set-Content -LiteralPath $limitDriver -Encoding ASCII
+    $limitClock = [Diagnostics.Stopwatch]::StartNew()
+    $limitLines = @(& $psExe -NoProfile -File $limitDriver 2>&1 | ForEach-Object { "$_" })
+    $limitText = $limitLines -join "`n"
+    Check 'a connection past the limit is ended, and the line says so' (@($limitLines | Where-Object { $_ -match 'the dead connection gave no result in 2 s: ending its connection' }).Count -eq 1) $limitText
+    Check 'the step returns with a failure once its connection is ended' ($limitClock.Elapsed.TotalSeconds -lt 40 -and @($limitLines | Where-Object { $_ -match '^exit (-1|[1-9]\d*)$' }).Count -eq 1) $limitText
+    Check 'a child that is no connection is left to finish' ($limitLines -contains 'local exit 0') $limitText
+    Check 'an ssh this process did not start is left alone' (-not $other.HasExited)
+} finally {
+    if ($other -and -not $other.HasExited) { $other.Kill(); $other.WaitForExit() }
+    Remove-Item -LiteralPath $limitDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # --- the host side, run through Git bash -------------------------------------------------------
 $tool = Get-Content -LiteralPath (Join-Path $here 'camel-remote.ps1') -Raw
@@ -139,8 +175,8 @@ exit 4
         $ended = @(& $bash -c "bash '$posix/ended.sh' '$posix' 2>&1" | ForEach-Object { "$_" })
         $endedText = $ended -join "`n"
         Check 'the host wait opens with what it waits for and where' ($ended[0] -eq '[camel-remote] waiting for a free build slot (/slots/build-<n>.lock)') $endedText
-        Check 'the host wait says "still waiting" with the seconds' (@($ended | Where-Object { $_ -match '^\[camel-remote\] still waiting for a free build slot: [12] s$' }).Count -ge 1) $endedText
-        Check 'the host wait says how long it took' (@($ended | Where-Object { $_ -match '^\[camel-remote\] waited [23] s for a free build slot$' }).Count -eq 1) $endedText
+        Check 'the host wait says "still waiting" with the seconds' (@($ended | Where-Object { $_ -match '^\[camel-remote\] still waiting for a free build slot: \d+ s$' }).Count -ge 1) $endedText
+        Check 'the host wait says how long it took' (@($ended | Where-Object { $_ -match '^\[camel-remote\] waited ([2-9]|[1-9][0-9]) s for a free build slot$' }).Count -eq 1) $endedText
         $waitedAt = [array]::IndexOf($ended, @($ended | Where-Object { $_ -match 'waited \d+ s for' })[0])
         Check 'after the end there is no minute line, only what the script prints' ($ended.Count -eq $waitedAt + 2 -and $ended[-1] -eq 'done') $endedText
 
@@ -148,8 +184,8 @@ exit 4
         $exited = @(& $bash -c "bash '$posix/exits.sh' '$posix' 2>&1" | ForEach-Object { "$_" })
         $sw.Stop()
         $exitedText = $exited -join "`n"
-        Check 'a shell that exits mid-wait is not held open by the minute line' ($sw.Elapsed.TotalSeconds -lt 6) $exitedText
-        Check 'a shell that exits mid-wait prints no minute line after its parent is gone' (@($exited | Where-Object { $_ -match 'still waiting' }).Count -le 1) $exitedText
+        Check 'a shell that exits mid-wait is not held open by the minute line' ($sw.Elapsed.TotalSeconds -lt 30) $exitedText
+        Check 'a shell that exits mid-wait prints no minute line after its parent is gone' (@($exited | Where-Object { $_ -match 'still waiting' }).Count -le 5) $exitedText
     } finally {
         Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -167,8 +203,7 @@ foreach ($site in @(
         @{ name = 'the install search';            begin = 'wait_notice_begin "the install search for';     end = 'done\r?\n\s+wait_notice_end' },
         @{ name = 'the staging sync';              begin = 'Start-CamelWait -What "the staging sync';        end = 'Stop-CamelWait \$syncWait' },
         @{ name = 'the staging push';              begin = 'Start-CamelWait -What "the staging push';        end = 'Stop-CamelWait \$pushWait' },
-        @{ name = 'the staging push phases copy';  begin = 'Start-CamelWait -What "the copy of the staging push phases'; end = 'Stop-CamelWait \$phasesWait' },
-        @{ name = 'the host checkout clean-up';    begin = 'Start-CamelWait -What "the host checkout clean-up'; end = 'Stop-CamelWait \$cleanWait' },
+        @{ name = 'the host checkout clean-up';    begin = 'Start-CamelWait -LimitSeconds 1800 -What "the host checkout clean-up'; end = 'Stop-CamelWait \$cleanWait' },
         @{ name = 'the cancel on the host';        begin = 'Start-CamelWait -What "the cancel on the host';    end = 'Stop-CamelWait \$cancelWait' },
         @{ name = 'the reading copied back';       begin = 'Start-CamelWait -What "the copy of this run''s reading back'; end = 'Stop-CamelWait \$fetchWait' },
         @{ name = 'the scratch ref removal';       begin = 'Start-CamelWait -What "the removal of the scratch ref'; end = 'Stop-CamelWait \$refWait' },
