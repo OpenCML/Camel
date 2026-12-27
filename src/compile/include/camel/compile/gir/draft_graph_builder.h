@@ -184,6 +184,11 @@ class DraftGraphBuilder {
     const std::string &cachedPlaceholderUnit() const { return cachedPlaceholderUnit_; }
     void markCachedPlaceholder(std::string unit) { cachedPlaceholderUnit_ = std::move(unit); }
     void setName(std::string name) { name_ = std::move(name); }
+    /// The module whose environment table this graph's body reads its names in, stated when the
+    /// graph is made; empty when the graph has no such table. The program the graph is encoded into
+    /// takes this record with the graph.
+    const std::string &tableModule() const { return tableModule_; }
+    void setTableModule(std::string module) { tableModule_ = std::move(module); }
     void setOuterGraph(const graph_ptr_t &graph) { outerGraph_ = graph; }
     /// The enclosing graph while it is alive, empty when there is none or it is gone. The outer
     /// graph owns its subgraphs; this link does not own it back.
@@ -430,6 +435,7 @@ class DraftGraphBuilder {
     /// it and registers there for its whole life; the registry outlives every builder.
     DraftOwners *owners_ = nullptr;
     std::string name_;
+    std::string tableModule_;
     bool nameComesFromSource_ = true;
     /// The enclosing graph holds its subgraphs through `subGraphs_`; keeping this link weak is
     /// what lets the enclosing graph go once the builder that built them is gone.

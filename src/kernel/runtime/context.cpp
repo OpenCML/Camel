@@ -46,6 +46,7 @@
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/str.h"
+#include "closure_programs.h"
 #include "core/module/userdef_internal.h"
 
 namespace camel::runtime {
@@ -531,7 +532,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                     return nullptr;
                 }
                 return static_cast<const camel::graph::Graph *>(program->calleeOf(
-                    program->tableForGraph(graph),
+                    program->recordedTable(dynamic_cast<const camel::runtime::GCGraph *>(&graph)),
                     graph,
                     static_cast<camel::runtime::gc_node_ref_t>(node)));
             },
@@ -548,7 +549,12 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
             // token; the facts layer only hands it to the computations the owner registers.
             [context =
                  ctx.get()](const camel::graph::Graph &graph) -> camel::facts::FunctionBinding {
-                return camel::facts::FunctionBinding{context->programOfRuntimeGraphForFacts(graph)};
+                const camel::runtime::Program *program =
+                    context->programOfRuntimeGraphForFacts(graph);
+                const auto *frozen = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
+                return camel::facts::FunctionBinding{
+                    program,
+                    program != nullptr ? program->recordedTable(frozen) : nullptr};
             },
             // The graphs this graph's reference table names, resolved by the program that holds
             // it: a function value, a nested body, a declaration tag. The closure of a
@@ -580,8 +586,9 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 if (!found) {
                     return nullptr;
                 }
-                return static_cast<const camel::graph::Graph *>(
-                    program->calleeOfName(program->tableForGraph(graph), *found));
+                return static_cast<const camel::graph::Graph *>(program->calleeOfName(
+                    program->recordedTable(dynamic_cast<const camel::runtime::GCGraph *>(&graph)),
+                    *found));
             },
             // The generation of those answers: a program version that becomes readable can bind a
             // name to another graph version (a commit), and a closure a fact walked under the
@@ -1489,22 +1496,28 @@ Context::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
 }
 
 const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
-    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable, bool buildClosure,
-    bool skipClosurePrograms) const {
+    const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable,
+    bool buildClosure) const {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     if (const camel::runtime::Program *program =
-            runtimeGraphMgr_->programForFacts(graph, valueTable, skipClosurePrograms);
+            runtimeGraphMgr_->programForFacts(graph, valueTable);
         program != nullptr || !buildClosure) {
         return program;
     }
     // No program holds this graph: the value's program is the closure of its graph version and
     // table. A transform's value outlives the group program its graph was made in -- the value
     // keeps the graph and the table, and the pair names its closure program -- so the names it
-    // reads and the facts about it stay answerable. The closure is cached on the graph version;
-    // the value made here only asks for it.
+    // reads and the facts about it stay answerable. The context's closure cache keeps the program;
+    // the value made here only names the pair for the lookup.
     const auto *runtimeGraph = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
     if (runtimeGraph == nullptr || !camel::core::mm::graphSpace().isAllocated(
                                        const_cast<camel::runtime::GCGraph *>(runtimeGraph))) {
+        return nullptr;
+    }
+    // A closure program is determined by the pair (graph version, table). Without the table the
+    // value carries, the answer is unknown -- null -- and no table is guessed. The value made
+    // below only names the pair for the lookup.
+    if (valueTable == nullptr) {
         return nullptr;
     }
     static const camel::core::type::TupleType *emptyClosure =
@@ -1518,6 +1531,15 @@ const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
         camel::runtime::closureProgramFor(const_cast<Context &>(*this), value);
     value->releaseCount();
     return closure;
+}
+
+camel::runtime::ClosureProgramCache &Context::closureProgramCache() {
+    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
+    if (closureProgramCache_ == nullptr) {
+        closureProgramCache_ =
+            std::make_unique<camel::runtime::ClosureProgramCache>(*runtimeGraphMgr_);
+    }
+    return *closureProgramCache_;
 }
 
 void Context::noteFactsRuntimeProgram(const camel::runtime::Program *program) {

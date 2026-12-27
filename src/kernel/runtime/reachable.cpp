@@ -16,8 +16,11 @@
 #include "camel/core/symbol.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <format>
 #include <queue>
 #include <set>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -97,42 +100,17 @@ const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph) {
     return nullptr;
 }
 
-const EnvTable *tableReachedByGraph(const Program &program, const GCGraph *graph) {
-    if (graph == nullptr) {
-        return nullptr;
-    }
-    if (const EnvTable *table = enclosingTableOf(program, graph); table != nullptr) {
-        return table;
-    }
-    // A lift's primal is no business of this lookup: the value's closure walk reaches it from the
-    // value's own tables and gives it that table (`walkFunctionGraphs`), so no graph is taken out
-    // of the program by a lineage id here.
-    // A transform's graph copies a direct call by name; the table that owns the named entry is
-    // the table the call resolves in.
-    const EnvTableSet *tables = program.envTables();
-    if (tables != nullptr && graph->hasNodePayload()) {
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const camel::core::SymId name = graph->calleeNameOf(it.ref());
-            if (name == camel::core::kEmptySym) {
-                continue;
-            }
-            if (const EnvTable *table = tables->tableForEntry(camel::core::symbolText(name));
-                table != nullptr) {
-                return table;
-            }
-        }
-    }
-    return nullptr;
-}
-
-const EnvTable *closureRootTable(const Function &function, const Program *owner) {
-    if (const EnvTable *table = function.envTable(); table != nullptr) {
-        return table;
-    }
-    if (owner == nullptr) {
-        return nullptr;
-    }
-    return tableReachedByGraph(*owner, function.graph());
+const EnvTable *holderTableOf(const Program &program, const GCGraph *graph) {
+    GUARD(graph != nullptr, "Internal error: the table of no graph was asked for.");
+    const EnvTable *recorded = program.recordedTable(graph);
+    GUARD(
+        recorded != nullptr,
+        std::format(
+            "Internal error: graph '{}' (#{}) has no table recorded in the program that holds "
+            "it; the table is recorded when the graph is taken in.",
+            graph->name(),
+            toValue(graph->id())));
+    return recorded;
 }
 
 namespace {
@@ -151,11 +129,9 @@ struct FunctionGraphWalk {
 
 FunctionGraphWalk walkFunctionGraphs(
     const Program *program, GCGraph *root, const EnvTable *envTable, bool wholeTable) {
-    // The table the walk reads the value's names in: the one the value carries, else the table its
-    // graph's names reach (what `closureRootTable` answers for a function value).
-    const EnvTable *rootTable =
-        envTable != nullptr ? envTable
-                            : (program != nullptr ? tableReachedByGraph(*program, root) : nullptr);
+    // The table the walk reads the value's names in: the one the value carries. No program table
+    // is guessed for a value that carries none.
+    const EnvTable *rootTable = envTable;
 
     // Every table the value reaches: its own module's table and the tables that one imports. A
     // table keeps the graphs its entries name, so those graphs are part of the value's closure
@@ -228,7 +204,7 @@ FunctionGraphWalk walkFunctionGraphs(
         if (home == nullptr) {
             const Program *owner = program;
             if (owner != nullptr) {
-                home = tableReachedByGraph(*owner, graph);
+                home = enclosingTableOf(*owner, graph);
             }
             if (home != nullptr) {
                 addTable(home);
@@ -291,7 +267,8 @@ FunctionGraphWalk walkFunctionGraphs(
             }
             return callee;
         };
-        for (const GraphEdge &edge : graphEdges(program, *graph, {kEdgeCall}, resolveCall)) {
+        for (const GraphEdge &edge :
+             graphEdges(program, *graph, {kEdgeCall, kEdgeCallValue}, resolveCall)) {
             add(edge.target);
         }
     }
@@ -346,6 +323,21 @@ reachableGraphTables(const Function &function, const Program *owner) {
         return tables;
     }
     const FunctionGraphWalk walk = walkFunctionGraphs(owner, root, function.envTable(), true);
+    tables.reserve(walk.graphs.size());
+    for (GCGraph *graph : walk.graphs) {
+        const auto home = walk.home.find(graph);
+        tables.emplace_back(graph, home != walk.home.end() ? home->second : nullptr);
+    }
+    return tables;
+}
+
+std::vector<std::pair<GCGraph *, const EnvTable *>>
+reachableGraphTables(const Program &program, GCGraph *root, const EnvTable *table) {
+    std::vector<std::pair<GCGraph *, const EnvTable *>> tables;
+    if (root == nullptr) {
+        return tables;
+    }
+    const FunctionGraphWalk walk = walkFunctionGraphs(&program, root, table, true);
     tables.reserve(walk.graphs.size());
     for (GCGraph *graph : walk.graphs) {
         const auto home = walk.home.find(graph);

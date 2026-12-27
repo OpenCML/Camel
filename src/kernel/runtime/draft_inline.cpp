@@ -724,7 +724,7 @@ GCGraph *encodeSpecializedGraph(
     // does: a specialization of a named function is named, one of a compiler-named graph is not.
     draft.setNameComesFromSource(baseGraph->nameComesFromSource());
     auto *encoded = draft.encode(mangledName, name);
-    session.adoptGraph(encoded);
+    session.adoptGraph(encoded, baseGraph);
     return encoded;
 }
 

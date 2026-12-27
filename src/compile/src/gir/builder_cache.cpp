@@ -3653,7 +3653,7 @@ bool Builder::loadHitUnitBodiesForProgram(
 bool Builder::encodeOwnProgramRoots(
     camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
     const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
-    std::string &why, std::string *failedUnit) {
+    std::string &why, std::string *failedUnit, std::unique_ptr<DeferredFunctionValues> *deferred) {
     encoded.clear();
     // The one place a program of its own is encoded from graphs that may reach a cache hit's
     // declaration placeholder: the bodies of the hit units the roots reach are loaded into the
@@ -3666,6 +3666,18 @@ bool Builder::encodeOwnProgramRoots(
         return false;
     }
     camel::runtime::GraphIdAllocator &ids = context_->graphIds();
+    if (deferred != nullptr) {
+        *deferred = encodeToRuntimeProgramDeferringFunctionValues(
+            roots,
+            program,
+            &ids,
+            nullptr,
+            &preloaded,
+            table,
+            false,
+            &encoded);
+        return true;
+    }
     for (const compile_graph_ptr_t &root : roots) {
         if (root == nullptr) {
             continue;

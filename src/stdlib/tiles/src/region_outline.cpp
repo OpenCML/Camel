@@ -1334,19 +1334,11 @@ static const runtime::Program *outlineRegionsAttempt(
             // way that graph does.
             extracted.graph->edit().setNameComesFromSource(graph->nameComesFromSource());
             auto *callee = extracted.graph->edit().encode(name, name);
-            // The outlined program is published for the region graph (568: a function value holds
-            // its graph and table, not a Program). The table the value carries is 649's rule: the
-            // outlined program's `valueTable(callee)` answers for a region graph only through the
-            // graphs it declares, and the table the region's names resolve in is the one that
-            // reaches the graph the region was taken out of (861 unifies the two).
+            // The outlined program is published for the region graph (a function value holds its
+            // graph and table, not a Program). The region graph is made beside the graph it was
+            // taken out of and takes the table the region's names resolve in.
             (void)rt::makeProgram(context, program, std::span(&callee, 1));
-            const rt::EnvTable *homeTable = rt::tableReachedByGraph(*program, graph);
-            if (homeTable == nullptr) {
-                // The region graph is made beside the graph it was taken out of, and a graph a
-                // transform made has no table of its own: the program's root table is the table
-                // the kernel gives a generated graph whose holder no module table names.
-                homeTable = program->rootTable();
-            }
+            const rt::EnvTable *homeTable = rt::holderTableOf(*program, graph);
             auto *fn = ::Function::createAt(
                 std::source_location::current(),
                 callee,

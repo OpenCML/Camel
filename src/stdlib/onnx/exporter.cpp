@@ -5642,7 +5642,7 @@ Value Evaluator::evalBind(Activation &act, gc_node_ref_t ref) {
             target,
             target->closureTupleType(),
             core::mm::permSpace(),
-            program.valueTable(target));
+            camel::runtime::holderTableOf(program, target));
         Value closure = Value::closure(Value::ClosureKind::Plain, targetType);
         closure.slot  = rtdata::toSlot<::Function *>(fn);
         closure.fields.resize(target->closureNodes().size());
@@ -6432,7 +6432,7 @@ Model exportBound(
             owner != nullptr && owner->owns(graph->id()) && owner->graph(graph->id()) == graph;
         camel::runtime::RuntimeGraphDraftSession session =
             ownerHoldsGraph ? camel::runtime::RuntimeGraphDraftSession(context, owner, graph)
-                            : camel::runtime::RuntimeGraphDraftSession(context, *fn, owner);
+                            : camel::runtime::RuntimeGraphDraftSession(context, *fn);
         if (!captures.empty()) {
             bindCaptures(session.rootDraft(), captures);
         }

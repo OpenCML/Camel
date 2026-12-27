@@ -166,44 +166,52 @@ std::pair<slot_t, core::type::Type *> constantOf(const sem::DefinitionDefault &v
     return {core::rtdata::toSlot(std::get<bool>(value)), Type::Bool()};
 }
 
+const camel::runtime::EnvTable *
+entryModuleTable(const camel::core::context::Context &context, const std::string &moduleKey) {
+    const Program *entry = context.entryProgramIfLoaded();
+    return entry != nullptr && entry->envTables() != nullptr ? entry->envTables()->table(moduleKey)
+                                                             : nullptr;
+}
+
 } // namespace
 
 void attachModuleTable(
-    camel::core::context::Context &context, const Program *program, const std::string &moduleKey) {
-    if (program == nullptr || moduleKey.empty()) {
+    camel::core::context::Context &context, const Program *program, const std::string &moduleKey,
+    const camel::runtime::EnvTable *table) {
+    if (program == nullptr || moduleKey.empty() || table == nullptr) {
         return;
     }
     Program &target = *const_cast<Program *>(program);
     // A program encoded from a module already carries its table and graph index; only one without
-    // them takes the entry program's table for this module.
+    // them takes the table that names this module.
     if (target.envTables() == nullptr && target.graphEnvTables().empty()) {
-        const Program *source                 = context.entryProgramIfLoaded();
-        const camel::runtime::EnvTable *table = source != nullptr && source->envTables() != nullptr
-                                                    ? source->envTables()->table(moduleKey)
-                                                    : nullptr;
-        if (table != nullptr) {
-            // A table set belongs to one program: the target takes a set of its own with the same
-            // modules, entries and import links, and its graphs resolve in this module's table of
-            // that set. No collection may run between the rebuild and the attach.
-            camel::core::mm::NoCollectionScope noCollection;
-            camel::runtime::EnvTableSet *own =
-                camel::runtime::copyEnvTableSet(*source->envTables());
-            if (own == nullptr) {
-                throw std::runtime_error(
-                    "the definition program's environment tables could not be rebuilt");
-            }
-            const camel::runtime::EnvTable *ownTable = own->table(moduleKey);
-            std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *>
-                graphTables;
-            for (camel::runtime::GCGraph *graph : target.graphs()) {
-                if (graph != nullptr && ownTable != nullptr) {
-                    graphTables.emplace(graph->id(), ownTable);
-                }
-            }
-            target.setEnvTables(own);
-            target.setGraphEnvTables(std::move(graphTables));
-            rebindProgramFunctionValues(target);
+        // A table set belongs to one program: the target takes a set of its own with the same
+        // modules, entries and import links, and its graphs resolve in this module's table of
+        // that set. No collection may run between the rebuild and the attach.
+        const Program *source = table->owner();
+        if (source == nullptr || source->envTables() == nullptr) {
+            throw std::runtime_error(
+                "the environment table a rule instance was built with has no program");
         }
+        camel::core::mm::NoCollectionScope noCollection;
+        camel::runtime::EnvTableSet *own = camel::runtime::copyEnvTableSet(*source->envTables());
+        if (own == nullptr) {
+            throw std::runtime_error(
+                "the definition program's environment tables could not be rebuilt");
+        }
+        const camel::runtime::EnvTable *ownTable = own->table(moduleKey);
+        std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
+        for (camel::runtime::GCGraph *graph : target.graphs()) {
+            if (graph != nullptr && ownTable != nullptr) {
+                graphTables.emplace(graph->id(), ownTable);
+            }
+        }
+        if (target.root() != nullptr && ownTable != nullptr) {
+            graphTables.emplace(target.root()->id(), ownTable);
+        }
+        target.setEnvTables(own);
+        target.setGraphEnvTables(std::move(graphTables));
+        rebindProgramFunctionValues(target);
     }
     // The graph index, the table (when its module has one) and the root are all in place: the
     // program is finished and becomes an answer to `programOf`, once. A program whose root is
@@ -445,7 +453,11 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         return remember(std::nullopt, false, std::nullopt, what);
     }
     service->loader->encodeProgram(rootGraph, *module, *program, true);
-    attachModuleTable(context_, program, context_.moduleIdentity(*module));
+    attachModuleTable(
+        context_,
+        program,
+        context_.moduleIdentity(*module),
+        entryModuleTable(context_, context_.moduleIdentity(*module)));
     context_.pinRuntimeProgram(program);
     if (program->root() == nullptr) {
         problem = std::format("'{}::{}' could not be encoded", moduleName, functionName);
@@ -650,7 +662,11 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::hostFunction(
         return remember(std::move(entry));
     }
     service->loader->encodeProgram(rootGraph, *module, *program, true);
-    attachModuleTable(context_, program, context_.moduleIdentity(*module));
+    attachModuleTable(
+        context_,
+        program,
+        context_.moduleIdentity(*module),
+        entryModuleTable(context_, context_.moduleIdentity(*module)));
     context_.pinRuntimeProgram(program);
     if (program->root() == nullptr) {
         FunctionEntry entry;
@@ -740,7 +756,11 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     Program *program = context_.reserveProgram();
     program->setContext(context_.handle());
     definitionLoader->encodeProgram(function, *module, *program, true);
-    attachModuleTable(context_, program, context_.moduleIdentity(*module));
+    attachModuleTable(
+        context_,
+        program,
+        context_.moduleIdentity(*module),
+        entryModuleTable(context_, context_.moduleIdentity(*module)));
     context_.pinRuntimeProgram(program);
     auto *graph = program->root();
     if (graph == nullptr) {

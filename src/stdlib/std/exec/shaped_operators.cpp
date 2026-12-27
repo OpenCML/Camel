@@ -198,13 +198,7 @@ slot_t runBind(
     const camel::runtime::ExecNode &node, Frame &frame) {
     GCGraph *target = program.graph(graph.calleeIdOf(node.ref));
     GUARD(target != nullptr, "a bind names a graph that is not in the program.");
-    const camel::runtime::EnvTable *table = program.tableForGraph(target);
-    if (table == nullptr) {
-        table = camel::runtime::tableReachedByGraph(program, target);
-    }
-    if (table == nullptr && target == program.root()) {
-        table = program.rootTable();
-    }
+    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(program, target);
     auto *function = ::Function::create(
         target,
         target->closureTupleType(),

@@ -1375,12 +1375,9 @@ uint64_t sampleStreamOf(uint64_t seed, std::string_view identity) {
     if (target == nullptr) {
         target = committed->root();
     }
-    // A root graph is no entry of the module table: a value rebound to the committed root
-    // carries the committed program's root table.
-    const camel::runtime::EnvTable *table = committed->tableForGraph(target);
-    if (table == nullptr && target == committed->root()) {
-        table = committed->rootTable();
-    }
+    // The value keeps the table its module has in the committed program; a root graph carries the
+    // committed program's root table.
+    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*committed, target);
     function->rebind(target, table);
     return function;
 }
@@ -1436,13 +1433,7 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
     mm::NoCollectionScope noCollection;
     auto *target   = committed->graph(id);
     auto *named                           = target != nullptr ? target : committed->root();
-    const camel::runtime::EnvTable *table = committed->tableForGraph(named);
-    if (table == nullptr) {
-        table = camel::runtime::tableReachedByGraph(*committed, named);
-    }
-    if (table == nullptr && named == committed->root()) {
-        table = committed->rootTable();
-    }
+    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*committed, named);
     auto *function = ::Function::create(named, TupleType::create(), mm::autoSpace(), table);
     return function;
 }
@@ -1712,13 +1703,7 @@ MetricMatchArg matchValueOf(
         if (graph == nullptr) {
             return nodeOf(node);
         }
-        const camel::runtime::EnvTable *table = base->tableForGraph(graph);
-        if (table == nullptr) {
-            table = camel::runtime::tableReachedByGraph(*base, graph);
-        }
-        if (table == nullptr && graph == base->root()) {
-            table = base->rootTable();
-        }
+        const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*base, graph);
         ::Function *function =
             ::Function::create(graph, graph->closureTupleType(), mm::autoSpace(), table);
         out.roots.push_back(

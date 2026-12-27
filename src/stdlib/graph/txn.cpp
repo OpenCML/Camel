@@ -99,10 +99,8 @@ struct TxnState {
     /// the transaction's base: the session's program is a satellite over the value's closure (its
     /// graph and the tables its names resolve in), and another function value may be adopted later
     /// through its own closure.
-    TxnState(
-        const context_ptr_t &context, ::Function *function, Type *functionType,
-        const Program *owner)
-        : session(context, *function, owner, function->graph()), base(session.program()),
+    TxnState(const context_ptr_t &context, ::Function *function, Type *functionType)
+        : session(context, *function, function->graph()), base(session.program()),
           function(function), functionType(functionType), roots(session) {}
 
     // The session comes first: a transaction over a function value takes its base program from
@@ -275,12 +273,9 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
                                              : nullptr);
     auto *function =
         static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
-    // A root graph is no entry of the module table: a value rebound to the committed root
-    // carries the committed program's root table.
-    const camel::runtime::EnvTable *table = program->tableForGraph(graph);
-    if (table == nullptr && graph == program->root()) {
-        table = program->rootTable();
-    }
+    // The value keeps the table its module has in the committed program; a root graph carries the
+    // committed program's root table.
+    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*program, graph);
     function->rebind(graph, table);
     return makeOkAt(std::source_location::current(), toSlot(function), resultType);
 }
@@ -291,13 +286,9 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
 /// through it carries the session the edits are written in.
 slot_t openKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
-    const Program *owner =
-        function->graph() != nullptr
-            ? ctx.programOfRuntimeGraphForFacts(*function->graph(), function->envTable())
-            : nullptr;
-    auto *state   = new TxnState(ctx.shared_from_this(), function, norm.type(0), owner);
-    auto *wrapper = ForeignResourceObject::create(mm::autoSpace(), txnDescriptor(), state);
-    auto *root    = function->graph();
+    auto *state    = new TxnState(ctx.shared_from_this(), function, norm.type(0));
+    auto *wrapper  = ForeignResourceObject::create(mm::autoSpace(), txnDescriptor(), state);
+    auto *root     = function->graph();
     if (root == nullptr) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
@@ -1608,7 +1599,7 @@ slot_t graphOfKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     const camel::runtime::Program *program = owner;
     if (function->envTable() != nullptr) {
         closure = camel::runtime::ProgramHold(ctx, ctx.reserveProgram());
-        closure->holdClosureOf(*function, ownerHold.get());
+        closure->holdClosureOf(*function);
         closure->setContext(ctx.handle());
         program = closure.get();
     }

@@ -149,17 +149,14 @@ class RuntimeGraphDraftSession {
     /// A session over the closure of a function value: the graphs the value reaches and the
     /// tables its names resolve in. The session's program is a satellite built from the value's
     /// graph and table (`Program::holdClosureOf`), with the value's graph as the runtime root.
-    /// `owner` is the program the value's graph belongs to, passed explicitly so the closure base
-    /// does not ask the value for its program; it may be null when the caller has none.
     RuntimeGraphDraftSession(
         const camel::core::context::context_ptr_t &context, const Function &function,
-        const Program *owner, std::source_location location = std::source_location::current());
-    /// A session over the graphs the function value reaches from `runtimeRoot`, a graph of the
-    /// value's closure. `owner` is the program the value's graph belongs to.
-    RuntimeGraphDraftSession(
-        const camel::core::context::context_ptr_t &context, const Function &function,
-        const Program *owner, GCGraph *runtimeRoot,
         std::source_location location = std::source_location::current());
+    /// A session over the graphs the function value reaches from `runtimeRoot`, a graph of the
+    /// value's closure.
+    RuntimeGraphDraftSession(
+        const camel::core::context::context_ptr_t &context, const Function &function,
+        GCGraph *runtimeRoot, std::source_location location = std::source_location::current());
 
     /// The program the session rewrites; after a commit, the program it produced.
     const Program *program() const { return program_.get(); }
@@ -180,7 +177,10 @@ class RuntimeGraphDraftSession {
     /// makes no function value to carry them. A carrier value would be a heap value outside the
     /// pools after the adoption, which the graph-space root rule reads as a holder of the program.
     void adoptProgram(const Program &program, GCGraph *graph, const EnvTable *table) const;
-    void adoptGraph(GCGraph *graph) const;
+    /// Takes `graph`, made by this session, into the work table. A specialization or lifted
+    /// version names `base` (the graph it was made from) and reads its names in `base`'s recorded
+    /// table; a graph made with no base reads its names in the table of the session's root.
+    void adoptGraph(GCGraph *graph, const GCGraph *base = nullptr) const;
     /// A graph this transaction **made**, not one of the program's edited: the function value
     /// `outline` hands out names one, and so does anything that builds a graph in a draft instead
     /// of editing an existing one. What a commit delivers is the draft: the graphs the root

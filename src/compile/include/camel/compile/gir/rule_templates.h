@@ -46,6 +46,7 @@ class FunctionType;
 } // namespace camel::core::type
 
 namespace camel::runtime {
+class EnvTable;
 class Program;
 }
 
@@ -86,6 +87,10 @@ struct GenericRuleInstance {
     const camel::runtime::Program *program = nullptr;
     const camel::runtime::GCGraph *lhs   = nullptr;
     const camel::runtime::GCGraph *rhs   = nullptr;
+    /// The function values of the instance's static areas, when the instance was published
+    /// before its program had tables: the program's tables are attached when it takes them in,
+    /// and `materializeDeferredRuleInstances` then makes the values with the table of each graph.
+    std::shared_ptr<void> deferredFunctionValues;
     /// The condition graph, null when the rule has none.
     const camel::runtime::GCGraph *when  = nullptr;
     /// The number of parameters of the condition, which is the arity of its node list.
@@ -231,6 +236,10 @@ struct GenericRuleEntry {
     /// The module that declares the rule, as the program's table set keys it: the home table of
     /// the function values an instance of the rule makes.
     std::string moduleKey;
+    /// The table of the program that built this rule's sides, recorded when that program took in
+    /// its tables: the home table an instance's function values resolve names in. Null only before
+    /// that program has built them.
+    const camel::runtime::EnvTable *homeTable = nullptr;
     /// The head the declaration wrote and the program resolved, or the empty head when the program
     /// that builds the module did not record one. A generic rule's engine instance is filed at the
     /// match site by this head, so a reader that needs a root bucket or a call root needs it known.
@@ -335,6 +344,13 @@ genericRuleTable(camel::core::context::Context &context);
 /// The rule registered under `ruleId`, or null when nothing is registered under it. An ordinary
 /// rule's value keeps 0, so no rule is ever registered under it.
 GenericRuleEntry *genericRuleEntry(camel::core::context::Context &context, uint64_t ruleId);
+
+/// Gives the instances `entry` published before its program had tables their program's tables,
+/// then makes their function values: each value takes the table of the graph that holds its graph,
+/// and the instance's deferred set is released. `entry.homeTable` must be the program's table for
+/// the rule's module.
+void materializeDeferredRuleInstances(
+    camel::core::context::Context &context, GenericRuleEntry &entry);
 
 /// The types a rule declaration compiled to, read off the sides the compiler registered for it:
 /// `parameterTypes` is the type of each of the rule's parameters, in the order the declaration

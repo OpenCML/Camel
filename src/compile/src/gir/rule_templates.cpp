@@ -133,15 +133,11 @@ std::string withArgumentsText(
 void publish(
     camel::core::context::Context &context, const compile_graph_ptr_t &lhs,
     const compile_graph_ptr_t &rhs, const compile_graph_ptr_t &when, GenericRuleInstance &instance,
-    const std::string &moduleKey, Builder *owner) {
+    const std::string &moduleKey, Builder *owner, const camel::runtime::EnvTable *homeTable) {
     camel::runtime::Program *program = context.reserveProgram();
     GUARD(program != nullptr, "The context reserves the program an instance is published in.");
     program->setContext(context.handle());
-    const camel::runtime::Program *source = context.entryProgramIfLoaded();
-    const camel::runtime::EnvTable *table =
-        source != nullptr && source->envTables() != nullptr && !moduleKey.empty()
-            ? source->envTables()->table(moduleKey)
-            : nullptr;
+    const camel::runtime::EnvTable *table = homeTable;
     if (owner != nullptr) {
         // A side that reaches a declaration graph of a unit the cache served reaches a
         // placeholder the hit left without a body: the load of the hit units' bodies and the
@@ -160,10 +156,26 @@ void publish(
             roots.push_back(when);
         }
         std::vector<camel::runtime::GCGraph *> encoded;
+        std::unique_ptr<DeferredFunctionValues> deferred;
         std::string why;
-        if (!owner->encodeOwnProgramRoots(*program, roots, table, encoded, why)) {
+        const bool encodedRoots =
+            table != nullptr ? owner->encodeOwnProgramRoots(*program, roots, table, encoded, why)
+                             : owner->encodeOwnProgramRoots(
+                                   *program,
+                                   roots,
+                                   table,
+                                   encoded,
+                                   why,
+                                   nullptr,
+                                   &deferred);
+        if (!encodedRoots) {
             instance.why = why;
             return;
+        }
+        if (deferred != nullptr) {
+            // The rule was published before its program had tables: the static function values
+            // wait for the tables the program takes in, then take the table of their graphs.
+            instance.deferredFunctionValues = std::shared_ptr<void>(std::move(deferred));
         }
         instance.program = program;
         std::size_t at   = 0;
@@ -195,7 +207,7 @@ void publish(
         // The graphs an instance is made of are the context's from here on, like the definition
         // graphs of an operator: nothing of the pass that asked for them is left in them.
         context.pinRuntimeProgram(program);
-        camel::runtime::attachModuleTable(context, instance.program, moduleKey);
+        camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
         return;
     }
     // Without the builder that declared the rule there is no hit body to load here: the encode
@@ -217,7 +229,7 @@ void publish(
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
     }
     context.pinRuntimeProgram(program);
-    camel::runtime::attachModuleTable(context, instance.program, moduleKey);
+    camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
 }
 
 } // namespace
@@ -317,7 +329,8 @@ uint64_t registerMonomorphicRule(
         std::static_pointer_cast<DraftGraphBuilder>(when),
         instance,
         entry->moduleKey,
-        static_cast<Builder *>(owner));
+        static_cast<Builder *>(owner),
+        entry->homeTable);
     instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
     if (!instance.made && instance.why.empty()) {
         instance.why = "its graphs could not be published in the program it runs in";
@@ -735,7 +748,11 @@ size_t instanceAt(
             // One instance per type tuple, set of `with` values and set of bound values: the second
             // ask for a combination is the first instance, and the combination is remembered even
             // when it did not come about, so it is tried once.
-            camel::runtime::attachModuleTable(context, entry.instances[i].program, entry.moduleKey);
+            camel::runtime::attachModuleTable(
+                context,
+                entry.instances[i].program,
+                entry.moduleKey,
+                entry.homeTable);
             return i;
         }
     }
@@ -792,7 +809,7 @@ size_t instanceAt(
         // for these types has its own reason, and that reason is the one the attempt is kept by.
         instance.why = std::format("its condition does not hold at {}", tupleText(types));
     } else {
-        publish(context, lhs, rhs, when, instance, entry.moduleKey, owner);
+        publish(context, lhs, rhs, when, instance, entry.moduleKey, owner, entry.homeTable);
         instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
         if (!instance.made && instance.why.empty()) {
             instance.why = "its graphs could not be published in the program it runs in";
@@ -837,6 +854,27 @@ const GenericRuleInstance *genericRuleInstanceById(
 
 } // namespace
 
+void materializeDeferredRuleInstances(
+    camel::core::context::Context &context, GenericRuleEntry &entry) {
+    for (GenericRuleInstance &instance : entry.instances) {
+        if (instance.deferredFunctionValues == nullptr || instance.program == nullptr) {
+            continue;
+        }
+        // The instance was encoded before its program had tables and was not published. Give it
+        // its own table set from the rule's module table, then make the deferred values with the
+        // table of each graph; the attach publishes the program once its root is readable.
+        camel::runtime::attachModuleTable(
+            context,
+            instance.program,
+            entry.moduleKey,
+            entry.homeTable);
+        auto *deferred =
+            static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
+        materializeDeferredFunctionValues(*instance.program, *deferred);
+        instance.deferredFunctionValues.reset();
+    }
+}
+
 size_t genericRuleInstance(
     camel::core::context::Context &context, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with) {
@@ -851,7 +889,11 @@ size_t genericRuleInstance(
         // so every ask answers the same instance. (`registerMonomorphicRule`; the entry has exactly
         // one instance from the moment it exists.)
         if (!entry.instances.empty()) {
-            camel::runtime::attachModuleTable(context, entry.instances[0].program, entry.moduleKey);
+            camel::runtime::attachModuleTable(
+                context,
+                entry.instances[0].program,
+                entry.moduleKey,
+                entry.homeTable);
         }
         return 0;
     }

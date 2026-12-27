@@ -35,6 +35,7 @@ namespace camel::runtime {
 class GCGraph;
 class GCGraphManager;
 class BlockPrograms;
+class ClosureProgramCache;
 class FreedGraphWatch;
 class Program;
 class EnvTable;
@@ -150,6 +151,8 @@ class Context : public std::enable_shared_from_this<Context> {
 
     std::unique_ptr<ExecutorManager> exeMgr_;
     std::unique_ptr<camel::runtime::GCGraphManager> runtimeGraphMgr_;
+    /// The closure programs, by graph version and table; see closureProgramCache().
+    std::unique_ptr<camel::runtime::ClosureProgramCache> closureProgramCache_;
     /// The facts of this context's frozen graphs (camel/facts/facts.h). The destructor gives the
     /// graphs back before this member is destroyed, so a graph's end is announced to a live store;
     /// a store that went first would leave the announcement with nothing to find, which is what
@@ -423,9 +426,14 @@ class Context : public std::enable_shared_from_this<Context> {
     /// A new, empty Program owned by the context, for whoever builds one.
     camel::runtime::Program *reserveProgram();
     /// A new, empty Program for the closure of one function value: not rooted by the context or
-    /// the manager, kept by the graph version that is the closure's root (program.h,
+    /// the manager. The graph version that is the closure's root traces it, and the context's
+    /// closure cache keeps the pair (graph version, table) that names it (program.h,
     /// closureProgramFor).
     camel::runtime::Program *reserveClosureProgram();
+    /// The closure programs of this context, one per (graph version, table) pair. The cache and
+    /// its lock belong to the context; it holds a watch over the graphs this context frees so an
+    /// entry keyed by a graph's address ends with that graph.
+    camel::runtime::ClosureProgramCache &closureProgramCache();
     /// See GCGraphManager::trackDetached / releaseDetached.
     void trackDetachedRuntimeProgram(const camel::runtime::Program *program);
     void releaseDetachedRuntimeGraphs();
@@ -466,7 +474,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /// second closure for the pair it is building.
     const camel::runtime::Program *programOfRuntimeGraphForFacts(
         const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable = nullptr,
-        bool buildClosure = true, bool skipClosurePrograms = false) const;
+        bool buildClosure = true) const;
     /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
     /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
     void noteFactsRuntimeProgram(const camel::runtime::Program *program);
