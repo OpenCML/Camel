@@ -133,3 +133,5 @@
 
 ## 2026-12-27T70:00+08:00 812 卡关；919-B 落 9c8d98a80f30
 - **812 卡关**（落 9d312df79290，21:33）：result 记「单位内嵌套图收进单位体（或按名拒绝）；8 单位冷热命中；开关缓存逐字同；热命中 CPU 前后；失效表；-Changed NEW 0；规则 29/30；guards/AST/traces；树净。」（该批与 911 同落）。
+## 2026-12-27T72:00+08:00 932 commit 3 落（懒解码）；换底新尖（含 926/919-B）重测，再 commit 4 测试
+- **932（lane-fmt）commit 3 `0098f287dd8`**：懒解码——`DeclaredSignatureSource` + `call_once`，`DeclaredFuncTypeResolver` 收来源、graft 收来源、`cache.claims.decoded` 计数。**实测**：空程序 0 解码；`var x=1+2` 16（`__add__` 行 15）、`3*4` 14、`println(1)` 1；warm 五程序 p_empty 0、p_autodiff 0、p_opt 147、p_rules 90（第五个待报）；冷/暖输出一致；prelude hit `decls=146/546`；自测 204/65/3/103 + guards 全绿，树净。**下一步**：rebase 到新尖（integration 已到 9c8d98a80f，**926 已落** 2af5260ad5 等、含 `__eq__` 特例改动）处理冲突、重编重测；**commit 4 测试**；量五程序（冷/暖 + 关缓存对照）。交回带 D-223① 全项 + 计划写交回 + 解码数 + 规则 29/30、guards/AST/traces、树净/枝尖/merge-tree。**排 940 之后、视读数插队。**
