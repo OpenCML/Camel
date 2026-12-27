@@ -10336,6 +10336,9 @@ struct TypeChecker::Impl {
     /// an omitted function result whose body is this value can be read from the checked copy.
     void walkTypeMatch(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         // A `typeof` written in the subject type is answered here, under the static expansion
         // round path (or the empty path of a match type outside one), so the builder reads the
         // checker's type instead of inferring it. The case patterns below are walked as before.
@@ -10367,7 +10370,15 @@ struct TypeChecker::Impl {
                     ++typeMatchUnselected_;
                 }
                 TypeOfRoundScope armRound(*this, node, arm);
-                walk(caseNode->at(0), place);
+                // An arm's body stands at the position of the match (Builder::visitBodyNode gives
+                // the arm the match's position as its tail): an expression body takes that
+                // expectation through walk, a block's tail statement through walkExec.
+                if (caseNode->at(0) != nullptr && caseNode->at(0)->type() == gct::NodeKind::EXEC) {
+                    ++visited;
+                    walkExec(caseNode->at(0), place, place.expected);
+                } else {
+                    walk(caseNode->at(0), place);
+                }
                 if (caseNode == selected) {
                     // The selected arm's value is its body's recorded type, read in the arm's
                     // own round, and it is the type of the match the builder reads.
@@ -10657,6 +10668,9 @@ struct TypeChecker::Impl {
 
     void walkStaticLoop(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         StaticTypeWalkScope staticWalk(*this);
         const bool byIndices    = node->staticLoopIndices();
         const bool bySequence   = node->staticLoopSequence();
@@ -10888,6 +10902,9 @@ struct TypeChecker::Impl {
     /// tuple's positions, where the entry's type is the position's.
     void walkStaticFor(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         StaticTypeWalkScope staticWalk(*this);
         const bool byIndices          = node->staticForIndices();
         const gct::node_ptr_t operand = node->staticForOperand();
@@ -10985,6 +11002,9 @@ struct TypeChecker::Impl {
     /// A comprehension wraps its `static for`; the generator is the value-producing part.
     void walkStaticComprehension(const gct::node_ptr_t &node, const Place &place) {
         PrivateBodyGuard guard(*this);
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
         StaticTypeWalkScope staticWalk(*this);
         if (node->comprehensionSameShape()) {
             const gct::node_ptr_t shape = node->comprehensionShapeType();
