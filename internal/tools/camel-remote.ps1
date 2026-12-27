@@ -7182,7 +7182,9 @@ slot_tree_is_mine() {   # the slot lock is still held and its holder record name
     [ -n "`${slot_lock_file:-}" ] && [ -r "`$slot_lock_file" ] || return 1
     # A fresh non-blocking lock succeeds only when nobody holds this slot; this run's own
     # descriptor is still on it, so success means the lock was lost.
-    exec 8<"`$slot_lock_file" 2>/dev/null || return 1
+    # Braces hold the redirection to this one command: on the exec itself it would close the
+    # standard error of the rest of the run.
+    { exec 8<"`$slot_lock_file"; } 2>/dev/null || return 1
     if flock -n 8; then
         exec 8<&-
         return 1
@@ -7848,6 +7850,17 @@ if [ -n "`$build_here" ]; then
     # were made for whatever tree was there last, so a different tree removes the cache and the
     # generator and the build reconfigures. The object files stay -- the times above decide which of
     # them a compile replaces.
+    # Removes trees whole. A case that takes the write permission from a directory and is ended before
+    # it gives it back leaves one 'rm -rf' cannot empty, so directories are made writable first. Only
+    # directories: a file under .git can be a hard link into another repository.
+    remove_trees() {
+        for _tree in "`$@"; do
+            if [ -d "`$_tree" ] && [ ! -L "`$_tree" ]; then
+                find "`$_tree" -type d ! -perm -u+rwx -exec chmod u+rwx {} \;
+            fi
+        done
+        rm -rf -- "`$@"
+    }
     slot_tree_sync() {
         if ! slot_tree_is_mine; then
             echo '[camel-remote] refusing to write the slot tree: this run does not hold its slot, or the holder record names another run' >&2
@@ -7857,11 +7870,11 @@ if [ -n "`$build_here" ]; then
         sync_to="`$2"
         sync_id="`$3"
         came_in="`$sync_to.come-in"
-        rm -rf "`$came_in"
+        remove_trees "`$came_in"
         mkdir -p "`$came_in" || return 2
         tar -C "`$sync_from" -cf - --exclude=./build --exclude=./out . | tar -C "`$came_in" -xf - || {
             echo '[camel-remote] the slot tree could not be copied from the checkout; nothing was built or planned' >&2
-            rm -rf "`$came_in"
+            remove_trees "`$came_in"
             return 2
         }
         ( cd "`$came_in" && find . -type f -print0 ) | while IFS= read -r -d '' one; do
@@ -7871,10 +7884,10 @@ if [ -n "`$build_here" ]; then
         done
         tar -C "`$came_in" -cf - . | tar -C "`$sync_to" -xf - --touch || {
             echo '[camel-remote] the slot tree could not be given the checkout; nothing was built or planned' >&2
-            rm -rf "`$came_in"
+            remove_trees "`$came_in"
             return 2
         }
-        rm -rf "`$came_in"
+        remove_trees "`$came_in"
         # Inner record: the fingerprint above already decided build/ is kept; this only says which commit it serves.
         built_id=''
         if [ -f "`$sync_to/build/.camel-slot-tree" ]; then
@@ -7921,7 +7934,9 @@ if [ -n "`$build_here" ]; then
         slot_note="`$restored_note"
     fi
     if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
-    find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -exec rm -rf {} + ||
+    find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -print0 |
+        while IFS= read -r -d '' one; do remove_trees "`$one"; done
+    [ -z "`$(find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -print -quit)" ] ||
         { echo "[camel-remote] the slot tree `$slot_tree could not be emptied; nothing was built or planned" >&2; exit 2; }
     stage_end slot-tree-clear
     # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
