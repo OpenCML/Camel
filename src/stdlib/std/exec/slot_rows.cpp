@@ -151,11 +151,6 @@ const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const E
     if (loop.handsOutARun) {
         return "loop-plain-run";
     }
-    if (loop.cursorSlot != UINT32_MAX && loop.collectionCount == 0) {
-        // A repetition that collects writes the rows of a space it consumes from a stream with
-        // the ones it writes for an array; the plain rows below read only an array.
-        return "loop-plain-cursor";
-    }
     if (loop.hasSpaceCap) {
         return "loop-plain-spacecap";
     }
@@ -1187,86 +1182,96 @@ void planSlotRows(
             }
             if (iterableNode < nodeCount && valueIsCounted(graph.view(), iterableNode) &&
                 loop.iterableSlot > 0) {
-                if (!usesOf[iterableNode].empty() || iterableNode == plan.tailValueRef) {
-                    // the space is read outside the repetition too, or is the graph's result: those
-                    // rows are not written yet
-                    plan.slotRowRefusal = "loop-plain-spaceuse";
-                    plan.slotRows.clear();
-                    plan.slotRowOffsets.assign(count + 2, 0);
-                    return;
-                }
                 readsAt[testPos].push_back(
                     Row{.kind  = Kind::Read,
                         .from  = slotRef(loop.iterableSlot),
                         .scope = roundScope});
-                // The space comes back on the path that leaves the repetition that reads it
-                // last: a second repetition over the same array still reads it after the first
-                // one has left, so the first one's leaving path keeps it full.
-                bool lastReader = true;
-                for (size_t other = 0; other < plan.loops.size(); ++other) {
-                    if (other == li || plan.loops[other].position <= loop.position) {
-                        continue;
+                const bool spaceHeld =
+                    !usesOf[iterableNode].empty() || iterableNode == plan.tailValueRef;
+                if (spaceHeld) {
+                    // The space is read outside the repetition too, or is the graph's result: its
+                    // reference belongs to that value's place, so the walk places its other uses
+                    // and the repetition's read at the test keeps it full through the rounds. A
+                    // read the body does is a use of the outer value at loop.position: the
+                    // reference comes back where the last use on the leaving path stands, at the
+                    // repetition's end when that is the body's last read.
+                    if (iterableNode != plan.tailValueRef) {
+                        usesOf[iterableNode].push_back(
+                            Use{.position      = loop.position,
+                                .bodyScope     = roundScope,
+                                .bodyDropAt    = loop.position,
+                                .bodyDropScope = exitScope});
                     }
-                    const gc_node_ref_t otherNode = plan.topo[plan.loops[other].position];
-                    const auto otherNorm          = graph.normInputsOf(otherNode);
-                    if (!otherNorm.empty() &&
-                        valueBehindGates(graph, otherNorm.front()) == iterableNode) {
-                        lastReader = false;
-                        break;
+                } else {
+                    // The space comes back on the path that leaves the repetition that reads it
+                    // last: a second repetition over the same array still reads it after the first
+                    // one has left, so the first one's leaving path keeps it full.
+                    bool lastReader = true;
+                    for (size_t other = 0; other < plan.loops.size(); ++other) {
+                        if (other == li || plan.loops[other].position <= loop.position) {
+                            continue;
+                        }
+                        const gc_node_ref_t otherNode = plan.topo[plan.loops[other].position];
+                        const auto otherNorm          = graph.normInputsOf(otherNode);
+                        if (!otherNorm.empty() &&
+                            valueBehindGates(graph, otherNorm.front()) == iterableNode) {
+                            lastReader = false;
+                            break;
+                        }
                     }
-                }
-                if (lastReader) {
-                    // A repetition inside an arm whose space is full where the arms begin gives the
-                    // space back where the arms meet, on each arm's path: the arm that runs the
-                    // repetition would otherwise empty it on its leaving path while the other arms
-                    // still hold it, and the arms would meet on different states. The branch that
-                    // stands outermost around the repetition with the space already held at its
-                    // head is where that happens; a space the arm itself makes is held on that
-                    // arm's path alone and comes back on the repetition's leaving path, as at the
-                    // top of a path.
-                    uint32_t armMergeAt = 0;
-                    if (inArm) {
-                        const uint32_t spacePos = iterableNode < plan.topoIndexByRef.size()
-                                                      ? plan.topoIndexByRef[iterableNode]
-                                                      : UINT32_MAX;
-                        if (spacePos != UINT32_MAX) {
-                            for (const ExecBranch &branch : plan.branches) {
-                                if (spacePos > branch.head || branch.merge <= loop.position) {
-                                    continue;
-                                }
-                                bool holds = false;
-                                for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
-                                    const uint32_t entry =
-                                        plan.branchArmEntries[branch.armBegin + arm];
-                                    const uint32_t tail =
-                                        plan.branchArmTails[branch.armBegin + arm];
-                                    if (entry < branch.merge && entry <= loop.begin &&
-                                        loop.begin <= tail) {
-                                        holds = true;
-                                        break;
+                    if (lastReader) {
+                        // A repetition inside an arm whose space is full where the arms begin gives
+                        // the space back where the arms meet, on each arm's path: the arm that runs
+                        // the repetition would otherwise empty it on its leaving path while the
+                        // other arms still hold it, and the arms would meet on different states.
+                        // The branch that stands outermost around the repetition with the space
+                        // already held at its head is where that happens; a space the arm itself
+                        // makes is held on that arm's path alone and comes back on the repetition's
+                        // leaving path, as at the top of a path.
+                        uint32_t armMergeAt = 0;
+                        if (inArm) {
+                            const uint32_t spacePos = iterableNode < plan.topoIndexByRef.size()
+                                                          ? plan.topoIndexByRef[iterableNode]
+                                                          : UINT32_MAX;
+                            if (spacePos != UINT32_MAX) {
+                                for (const ExecBranch &branch : plan.branches) {
+                                    if (spacePos > branch.head || branch.merge <= loop.position) {
+                                        continue;
                                     }
-                                }
-                                if (holds && branch.merge > armMergeAt) {
-                                    armMergeAt = branch.merge;
+                                    bool holds = false;
+                                    for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                                        const uint32_t entry =
+                                            plan.branchArmEntries[branch.armBegin + arm];
+                                        const uint32_t tail =
+                                            plan.branchArmTails[branch.armBegin + arm];
+                                        if (entry < branch.merge && entry <= loop.begin &&
+                                            loop.begin <= tail) {
+                                            holds = true;
+                                            break;
+                                        }
+                                    }
+                                    if (holds && branch.merge > armMergeAt) {
+                                        armMergeAt = branch.merge;
+                                    }
                                 }
                             }
                         }
+                        if (armMergeAt > 0) {
+                            dropsAt[armMergeAt].push_back(
+                                Row{.kind = Kind::Drop, .from = slotRef(loop.iterableSlot)});
+                        } else {
+                            // The path that leaves runs the repetition's first position and then
+                            // the positions before the test: the row that gives the space back
+                            // stands on the first position, so the leaving path gives it back
+                            // whichever region the test follows.
+                            dropsAt[loop.begin].push_back(
+                                Row{.kind  = Kind::Drop,
+                                    .from  = slotRef(loop.iterableSlot),
+                                    .scope = exitScope});
+                        }
                     }
-                    if (armMergeAt > 0) {
-                        dropsAt[armMergeAt].push_back(
-                            Row{.kind = Kind::Drop, .from = slotRef(loop.iterableSlot)});
-                    } else {
-                        // The path that leaves runs the repetition's first position and then the
-                        // positions before the test: the row that gives the space back stands on
-                        // the first position, so the leaving path gives it back whichever region
-                        // the test follows.
-                        dropsAt[loop.begin].push_back(
-                            Row{.kind  = Kind::Drop,
-                                .from  = slotRef(loop.iterableSlot),
-                                .scope = exitScope});
-                    }
+                    loopOwnedValues.push_back(iterableNode);
                 }
-                loopOwnedValues.push_back(iterableNode);
             }
             if (loop.delivers) {
                 // A repetition that delivers its rounds hands a run to the consumer: the frame
@@ -1389,6 +1394,14 @@ void planSlotRows(
                         bodyPorts.size() != bodyLead + k || loop.slots == nullptr ||
                         loop.bodyPortsOffset < k) {
                         refuseDeliver("loop-deliver-state-slots");
+                        return;
+                    }
+                    if (loopIterableOf[loopNode] != 0) {
+                        // The value is some repetition's space: the rounds run when that consumer
+                        // asks, and the state the rounds carry is kept for them. The rows that hold
+                        // and give that state back where the consumer runs the rounds are not
+                        // written yet.
+                        refuseDeliver("loop-deliver-consumed");
                         return;
                     }
                     // The tuple's own slots: the round's value slot and the ports the states move
@@ -1729,6 +1742,12 @@ void planSlotRows(
                         initPos >= loop.begin || loop.testAt < loop.begin ||
                         loop.testAt > loop.position) {
                         refuseDeliver("loop-deliver-state-slots");
+                        return;
+                    }
+                    if (loopIterableOf[loopNode] != 0) {
+                        // As with the tuple state: the rounds the consumer runs keep the state in
+                        // the round's value slot, and the rows for that path are not written yet.
+                        refuseDeliver("loop-deliver-consumed");
                         return;
                     }
                     const bool constantInitial = graph.view().constantOf(initial).has_value();
@@ -2375,7 +2394,24 @@ void planSlotRows(
                             resultUsesOk = false;
                         }
                     }
-                    if (resultPos <= testPos || resultPos >= loop.position || !resultMade) {
+                    // A round's result that is a branch's own value: the arms install what they
+                    // give into the branch's slot where they meet -- that slot is the body's result
+                    // slot -- and no node makes a value there.
+                    bool resultBranch = false;
+                    for (const ExecBranch &branch : plan.branches) {
+                        if (branch.value == loop.bodyResultNode && branch.merge > testPos &&
+                            branch.merge < loop.position) {
+                            resultBranch = true;
+                            break;
+                        }
+                    }
+                    if (resultBranch && loop.bodyResultSlot == stateSlot &&
+                        statePortSlot == stateSlot) {
+                        resultBranch =
+                            false; // the arm handing the state on would move a slot onto itself
+                    }
+                    if (resultPos <= testPos || resultPos >= loop.position ||
+                        (!resultMade && !resultBranch)) {
                         plan.slotRowRefusal = "loop-plain-state-result";
                         plan.slotRows.clear();
                         plan.slotRowOffsets.assign(count + 2, 0);
@@ -2548,10 +2584,12 @@ void planSlotRows(
                             .dropScope = roundScope,
                             .usedScope = roundScope,
                         });
-                    makesAt[resultPos].push_back(
-                        Row{.kind  = Kind::Make,
-                            .to    = slotRef(loop.bodyResultSlot),
-                            .scope = roundScope});
+                    if (resultMade) {
+                        makesAt[resultPos].push_back(
+                            Row{.kind  = Kind::Make,
+                                .to    = slotRef(loop.bodyResultSlot),
+                                .scope = roundScope});
+                    }
                     if (loop.bodyResultSlot != stateSlot) {
                         movesAt[loop.position].push_back(
                             Row{.kind  = Kind::Move,
