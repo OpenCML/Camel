@@ -1228,3 +1228,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **开 925**（defects）：jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）收一处（走图记本层做出或源码拷来，不按类型名）；split 侧同类；先量每处谁用、删后谁变。派 lane-nvm-residual（空闲，902 之后）。
 - **887 批起 19:16:4x**（尖 48b1bcb54da6）：pin 39cf6ec9805c == 枝尖（3 笔：b5e1742846、0e0c9cdde5、39cf6ec980；mb 6c89747373，behind 41）；28 文件 +888/−2186；对 48b1bcb54da6 merge-tree rc=0（树 5d412f2179f4）；日志 `D:\Temp\merge-seat-1\b887.log`。**897 未交回**（173cc27783，18:12）。
 - **369 19:16**：仍 measure/gpu 段（18:58 起，host run ~18 min 无新行；GPU 锁 holder 从 gpu.tiles/label_loss_and_faults 换成 gpu.range_metadata/array_computation_for_print_still_refused，队列 31 个 flock 进程 → 在走非卡死；366 该段约 15 min，这次更慢）。
+## 2026-12-27T32:05+08:00 925 派 lane-nvm-residual（902 遗留八处类型名收拢）
+- **925** 派 lane-nvm-residual（空出的车道）：jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）收一处；先量每处谁读它、删后谁变；probe 与 4 用例仍绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净。开新枝 `lane/C-1216-925-…` 从当时尖，绑 dev/925/loop-effects。
