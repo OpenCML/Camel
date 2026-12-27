@@ -187,13 +187,12 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
  * docs/design-principles.cn.md: where the compiler can know the length — a fixed-length type is
  * the case it names — an index or a slice bound outside it is a compile-time error, not a silent
  * truncation and not something left to the run). An array whose type states a constant extent for a
- * dimension has a length the compiler knows, so `t[i]` with a constant `i` past the extent of
- * the dimension the call names, and `t[a..b]` with constant bounds outside it, are refused where
- * they are written. A negative position is the kernel's fault in every case (`IndexOutOfRange`),
- * not a rejection here: the reference gives the compile-time error to a position past the extent
- * and keeps a negative index a fault whether or not the extent is known (expressions 7.1). An
+ * dimension has a length the compiler knows, so `t[i]` with a constant `i` outside the extent of
+ * the dimension the call names — below 0 or at or past the extent — and `t[a..b]` with constant
+ * bounds outside it, are refused where they are written (types 5.3; expressions 7.1: a constant
+ * index or slice endpoint outside a known length is a compile-time error, on either side). An
  * array whose type states no extent (`int[]`) keeps the run-time fault: its length is not part of
- * its type, which is the case `feat.consistency.faults`' `fault.array_index_constant` records.
+ * its type, which the run-time case `feat.consistency.faults`' `fault.negative_index` records.
  *
  * The same static extent makes the slice a view sharing the block (5.4), so its first dimension
  * must be the only one and its step the constant 1: a slice of a rank-2 or deeper array, and a
@@ -255,10 +254,10 @@ std::optional<int64_t> indexCallAxis(const type_vec_t &norm, static_args_t stati
 }
 
 /// Why `t[i]` cannot be this call: the index and the extent of the axis the call names are both
-/// constants and the index is past the extent. A negative index is not refused here: it is a fault
-/// of the kernel (`IndexOutOfRange`) whether or not the extent is known, and the reference gives
-/// the compile-time error only to a position past the extent (expressions 7.1; arrays 4.2). The
-/// wording is the tensor module's own wording for `t[i]`, so the report a program gets does not
+/// constants and the index lies outside the extent, below 0 or at or past it. A position is
+/// counted from 0, so the two sides are one rule (types 5.3; expressions 7.1). The sentence is the
+/// one `rtdata/axis.h`'s `indexRefusal` gives, the same words the tensor module's own index
+/// inference and take's constant index list refuse with, so the report a program gets does not
 /// depend on which module declared the array, and it names the axis the call wrote.
 std::optional<std::string> staticIndexRejection(const type_vec_t &norm, static_args_t statics) {
     if (norm.size() < 2 || norm.size() > 3 || norm[1] == nullptr ||
@@ -268,10 +267,10 @@ std::optional<std::string> staticIndexRejection(const type_vec_t &norm, static_a
     const std::optional<int64_t> axis   = indexCallAxis(norm, statics);
     const std::optional<int64_t> extent = axis ? staticAxisExtent(norm[0], *axis) : std::nullopt;
     const std::optional<int64_t> index  = constantArg(statics, 1);
-    if (!extent || !index || *index < *extent) {
+    if (!extent || !index || (*index >= 0 && *index < *extent)) {
         return std::nullopt;
     }
-    return std::format("index {} is outside axis {} of extent {}", *index, *axis, *extent);
+    return indexRefusal(*index, *axis, *extent);
 }
 
 /// The type `t[i]` gives (design principles 5.4): the value's type with the dimension the axis

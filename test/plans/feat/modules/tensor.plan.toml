@@ -1092,21 +1092,20 @@ kind = "behavior"
 case = "../../../cases/modules/tensor/take_oob.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_stderr_contains = ["index 4 is out of range for the first dimension of extent 4"]
+expect_stderr_contains = ["index 4 is outside axis 0 of extent 4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "take_negative_faults"
-desc = "A constant negative row index faults at the take call with a located IndexOutOfRange, the same as one known only at run time: a negative index is a fault, not Python-style wrap-around, and the extent being known does not make it a compile-time error (design principles 3.9, 5.4)."
+name = "take_negative_is_compile_time"
+desc = "A constant negative row index lies outside the extent the first dimension states, so it is rejected at the call as one at or past the extent is: an index takes a position counted from 0, not a count from the end (design principles 3.9, 5.4; types 5.3; expressions 7.1)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/take_negative.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
-expect_stdout_contains = ["take negative ok=[[3, 4, 5]]"]
-expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "Index -1 is out of range for the first dimension of the input tensor of length 4"]
+expect_stderr_contains = ["index -1 is outside axis 0 of extent 4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

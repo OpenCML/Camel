@@ -1,7 +1,7 @@
 /**
- * A negative index of an array whose length is in its type: a negative position is a fault, not a
- * count from the end, so the program compiles and faults at the bracket on every back end. The
- * compile-time error is for a position past the extent, not for a negative one.
+ * A constant negative index of an array whose length is in its type is outside the extent: an
+ * index takes a position counted from 0, so a position below 0 is refused where it is written, as
+ * one at or past the extent is (types 5.3; expressions 7.1).
  */
 
 func main() sync {

@@ -5063,13 +5063,6 @@
           "plan": "test/plans/feat/consistency/generic_values.plan.toml",
           "split": false,
           "derived": true
-        },
-        {
-          "old": "modules.tensor/take_negative_is_compile_time",
-          "new": "modules.tensor/take_negative_faults",
-          "plan": "test/plans/feat/modules/tensor.plan.toml",
-          "split": false,
-          "derived": true
         }
       ]
 }
