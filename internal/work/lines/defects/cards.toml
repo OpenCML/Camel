@@ -34,11 +34,6 @@ do = "jvp 前向规则：array:elements（transforms: jvp has no rule for array:
 done = "array:elements 有前向规则；两条转绿摘 known_fail；不靠放宽期望；规则 29/30；四后端；-Changed NEW 0；guards/AST/traces；树净。"
 
 [[card]]
-id = "C-1216-877"
-do = "while 形态循环条件在 catch 后停循环（观察）：外层 producer 用 loop n=0 while n<3、内层 try 边界 catch 了 producer 的 fault 后，外层 while 下一次 loopTest 就停（该帧留了 fault 记录、条件测试读帧不读本轮值）；外层改 each 则正常。定是不是缺陷并修，或写明非缺陷依据。"
-done = "最小例（while 外层+内层 catch）行为给出：修好则四后端一致预期（round 0/1/2 继续、count 3、外层第 3 轮 fault 收成失败元素）；非缺陷则写明依据；-Changed NEW 0；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-880"
 do = "晋级 365（8826c7d331）6 新红查因修：any_typing.placeholders、when.plain_nested、defun.struct_field_entry*.refused、modules.checkpoints.*（名单见 release history）；疑 858/809 交互/860/109/844；bisect 定因、转绿或写明理由。"
 done = "6 条转绿或写明非缺陷依据（逐条）；-Changed 对 364 表 NEW 0；规则 29/30；guards/AST/traces；树净。"
