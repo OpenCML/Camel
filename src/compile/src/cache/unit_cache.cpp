@@ -851,6 +851,49 @@ std::string renderUnitRecord(const UnitRecord &record) {
             text << '\n';
         }
     }
+    {
+        // One `rule` line per rule the unit registers, by identity: the module key, the rule's
+        // name in it, the head as written, whether that head is an operator token, the operand
+        // count and the operator URIs the head resolved to. Written in a fixed order, so two
+        // records of one unit's rules write the same bytes, and never as a rule table number: the
+        // number a program gives a rule is its own order, not a fact another program reads.
+        std::vector<const UnitRecord::RuleRow *> rows;
+        rows.reserve(record.rules.size());
+        for (const UnitRecord::RuleRow &row : record.rules) {
+            rows.push_back(&row);
+        }
+        std::sort(rows.begin(), rows.end(), [](const auto *a, const auto *b) {
+            if (a->module != b->module) {
+                return a->module < b->module;
+            }
+            if (a->name != b->name) {
+                return a->name < b->name;
+            }
+            if (a->arity != b->arity) {
+                return a->arity < b->arity;
+            }
+            if (a->operatorUris != b->operatorUris) {
+                return a->operatorUris < b->operatorUris;
+            }
+            if (a->head != b->head) {
+                return a->head < b->head;
+            }
+            return a->operatorHead < b->operatorHead;
+        });
+        const auto hexField = [](const std::string &bytes) {
+            const std::string hex = hexOfBytes(bytes);
+            return hex.empty() ? std::string("-") : hex;
+        };
+        for (const UnitRecord::RuleRow *row : rows) {
+            text << "rule " << hexField(row->module) << ' ' << hexField(row->name) << ' '
+                 << hexField(row->head) << ' ' << (row->operatorHead ? 1 : 0) << ' ' << row->arity
+                 << ' ' << row->operatorUris.size();
+            for (const std::string &uri : row->operatorUris) {
+                text << ' ' << hexField(uri);
+            }
+            text << '\n';
+        }
+    }
     return text.str();
 }
 
@@ -1102,6 +1145,63 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
                 return false;
             }
             parsed.tags.push_back(std::move(tag));
+        } else if (name == "rule") {
+            // `rule <module> <name> <head> <operator head> <arity> <URI count> <hex URI...>`
+            // carries one rule the unit registers, by identity and never by a rule table number.
+            // Every text field is hex (or `-` for an empty one); the operator-head flag is 0 or 1;
+            // the operand count and the URI count are decimal; a token the line lacks, a flag
+            // other than 0 or 1, or a trailing token makes the line not one this format writes.
+            std::istringstream stream(value);
+            std::string token;
+            const auto hexToken = [](const std::string &text, std::string &out) {
+                if (text == "-") {
+                    out.clear();
+                    return true;
+                }
+                return bytesOfHex(text, out);
+            };
+            const auto countToken = [](const std::string &text, std::uint32_t &out) {
+                if (text.empty() || text.size() > 10) {
+                    return false;
+                }
+                std::uint64_t number = 0;
+                for (const char c : text) {
+                    if (c < '0' || c > '9') {
+                        return false;
+                    }
+                    number = number * 10 + static_cast<std::uint64_t>(c - '0');
+                }
+                if (number > 0xFFFFFFFFull) {
+                    return false;
+                }
+                out = static_cast<std::uint32_t>(number);
+                return true;
+            };
+            UnitRecord::RuleRow row;
+            std::uint32_t count = 0;
+            std::string flag;
+            if (!(stream >> token) || !hexToken(token, row.module) || row.module.empty() ||
+                !(stream >> token) || !hexToken(token, row.name) || row.name.empty() ||
+                !(stream >> token) || !hexToken(token, row.head) || !(stream >> flag) ||
+                (flag != "0" && flag != "1") || !(stream >> token) ||
+                !countToken(token, row.arity) || !(stream >> token) || !countToken(token, count)) {
+                return false;
+            }
+            row.operatorHead = flag == "1";
+            // The operator-head flag is read above before the tokens that follow it; the count is
+            // `count` and the loop below reads exactly that many URIs, never allocating from the
+            // count alone.
+            for (std::uint32_t i = 0; i < count; ++i) {
+                std::string uri;
+                if (!(stream >> token) || !hexToken(token, uri)) {
+                    return false;
+                }
+                row.operatorUris.push_back(std::move(uri));
+            }
+            if (static_cast<bool>(stream >> token)) {
+                return false;
+            }
+            parsed.rules.push_back(std::move(row));
         } else {
             return false;
         }

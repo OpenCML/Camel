@@ -710,27 +710,117 @@ bool Builder::unitRegistersRules(const ModuleUnit &unit) const {
 }
 
 std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
-    // A rule identifier a body carries names an entry of the rule table of the program that
-    // registered the rule; another program numbers its rules otherwise, and a cached body would
-    // name the wrong rule (or none). A unit that declares or registers a rule is not cached.
-    const std::string clause =
-        "a rule identifier names an entry of the rule table of the program that registered the "
-        "rule, and another program numbers its rules otherwise";
+    // A rule is written down by the module its declaration names and the name that module declares,
+    // never by the number the program that registered it gave it. A rule a body makes has no
+    // declared name to write: its maker is in the body, not in a declaration the record could carry
+    // a rule row from. So the one unit still not cached is one that registers a rule its module
+    // does not declare.
+    if (unit.ruleNames.empty() && !unit.holdsRuleId) {
+        return {};
+    }
+    std::vector<std::string> declared;
     if (unit.module != nullptr) {
-        if (const std::vector<camel::core::RuleObject> heads =
-                camel::core::ruleHeads(unit.module->name());
-            !heads.empty()) {
-            return std::format("its module declares the rule '{}': {}", heads.front().name, clause);
+        for (const camel::core::RuleObject &rule : camel::core::ruleHeads(unit.module->name())) {
+            declared.push_back(rule.name);
         }
     }
-    if (!unit.ruleNames.empty()) {
-        return std::format("its body registers the rule '{}': {}", unit.ruleNames.front(), clause);
+    for (const std::string &name : unit.ruleNames) {
+        if (std::find(declared.begin(), declared.end(), name) == declared.end()) {
+            return std::format(
+                "its body registers the rule '{}', which its module does not declare: the record "
+                "writes a rule by the module and the name that module declares, and a rule this "
+                "body makes has none",
+                name);
+        }
     }
-    if (unit.declaresRuleSet) {
-        return std::format("its module declares a rule set: {}", clause);
+    if (unit.holdsRuleId && unit.ruleNames.empty()) {
+        return "its body registers a rule its module does not declare: the record writes a rule by "
+               "the module and the name that module declares, and a rule this body makes has none";
     }
-    if (unit.holdsRuleId) {
-        return std::format("its body registers a rule: {}", clause);
+    return {};
+}
+
+namespace {
+
+/// The rule row's identity, in the order a record writes it: the module key first, then the name,
+/// the operand count, the operator head URIs, the head as written and whether it is an operator
+/// token. Two rows are one rule when every field agrees; a rule table number is in none of them.
+bool sameRuleRow(
+    const camel::compile::cache::UnitRecord::RuleRow &a,
+    const camel::compile::cache::UnitRecord::RuleRow &b) {
+    return a.module == b.module && a.name == b.name && a.arity == b.arity &&
+           a.operatorUris == b.operatorUris && a.head == b.head && a.operatorHead == b.operatorHead;
+}
+
+} // namespace
+
+std::vector<camel::compile::cache::UnitRecord::RuleRow>
+Builder::ruleRowsOf(const ModuleUnit &unit) {
+    std::vector<camel::compile::cache::UnitRecord::RuleRow> rows;
+    if (unit.module == nullptr || context_ == nullptr) {
+        return rows;
+    }
+    const std::string moduleKey = context_->moduleIdentity(*unit.module);
+    for (const camel::core::RuleObject &rule : resolvedRuleHeads(unit)) {
+        camel::compile::cache::UnitRecord::RuleRow row;
+        row.module = moduleKey;
+        row.name   = rule.name;
+        row.head   = rule.head;
+        row.operatorHead =
+            camel::core::overloadableOperatorGroup(rule.head, rule.arity).has_value();
+        row.arity        = rule.arity;
+        row.operatorUris = rule.lhsOperatorUris;
+        rows.push_back(std::move(row));
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {
+        if (a.module != b.module) {
+            return a.module < b.module;
+        }
+        if (a.name != b.name) {
+            return a.name < b.name;
+        }
+        if (a.arity != b.arity) {
+            return a.arity < b.arity;
+        }
+        if (a.operatorUris != b.operatorUris) {
+            return a.operatorUris < b.operatorUris;
+        }
+        if (a.head != b.head) {
+            return a.head < b.head;
+        }
+        return a.operatorHead < b.operatorHead;
+    });
+    return rows;
+}
+
+std::string
+Builder::ruleRecordDetail(const ModuleUnit &unit, const camel::compile::cache::UnitRecord &record) {
+    const std::vector<camel::compile::cache::UnitRecord::RuleRow> expected  = ruleRowsOf(unit);
+    const std::vector<camel::compile::cache::UnitRecord::RuleRow> &recorded = record.rules;
+    for (const camel::compile::cache::UnitRecord::RuleRow &row : expected) {
+        const bool found = std::any_of(recorded.begin(), recorded.end(), [&](const auto &one) {
+            return sameRuleRow(one, row);
+        });
+        if (!found) {
+            return std::format(
+                "the record lists no rule '{}', which the module declares (module key '{}', {} "
+                "operand(s), operator head URIs {})",
+                row.name,
+                row.module,
+                row.arity,
+                row.operatorUris.empty() ? std::string("none") : row.operatorUris.front());
+        }
+    }
+    for (const camel::compile::cache::UnitRecord::RuleRow &row : recorded) {
+        const bool found = std::any_of(expected.begin(), expected.end(), [&](const auto &one) {
+            return sameRuleRow(one, row);
+        });
+        if (!found) {
+            return std::format(
+                "the record lists the rule '{}', which the module does not declare as the record "
+                "describes it",
+                row.name);
+        }
     }
     return {};
 }
@@ -753,13 +843,16 @@ void Builder::canonicalizeCacheableGraphs() {
             !found->second.arrangementReady) {
             continue;
         }
-        if (context_->mainModule() == unit->module || unitRegistersRules(*unit)) {
+        if (context_->mainModule() == unit->module) {
             continue;
         }
         // The graphs the unit's body carries that capture values get the one shape a cache body
         // takes: the captures are With parameters, the shape a direct call gives a function graph.
         // Whether the program that writes the unit called a function or not does not show in the
-        // body then. A graph a function value was made of keeps the closure shape the value needs
+        // body then. A rule-declaring unit is no exception: its body is cached like any other's
+        // (its rules are the top-level values the hit rebuilds, not identifiers in the body), and a
+        // hit's placeholders take the With shape, so the body it loads must have taken it too. A
+        // graph a function value was made of keeps the closure shape the value needs
         // (`valueHoldsClosureShape`); the writer refuses that unit (writeUnitsToCache), so no body
         // carries the other shape.
         for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
@@ -988,8 +1081,10 @@ namespace {
 /// unit is not written at all. `kRecordCarries` is indexed by this enum and its size is compared
 /// with `Count`: a kind added here without a row in the table does not compile, so every kind of
 /// declaration has a decided place in the record -- the bodies payload or the declaration-only
-/// body, the declared interface, the record's import rows, the record's tag rows -- or a refusal
-/// of the whole unit.
+/// body, the declared interface, the record's import rows, the record's rule rows, the record's tag
+/// rows -- or a refusal of the whole unit. The one kind whose rows are an identity and not a number
+/// is Rules: a rule is written by its module, its name, its operand count and its operator head
+/// URIs, and the hit re-registers it from the same declarations under the program's own numbers.
 enum class DeclaredKind : std::uint8_t {
     /// The declared function graphs and their bodies (the payload, or the declaration-only body
     /// that says the record carries none).
@@ -1002,7 +1097,8 @@ enum class DeclaredKind : std::uint8_t {
     Values,
     /// Import facts (the record's import and import-unit rows).
     Imports,
-    /// Rule declarations and registrations: no record carries them.
+    /// Rule declarations and registrations (the record's rule rows: each rule by identity, never
+    /// by the entry of the rule table this program registered it in).
     Rules,
     /// Tag declarations (the record's tag rows).
     Tags,
@@ -1010,13 +1106,13 @@ enum class DeclaredKind : std::uint8_t {
 };
 
 constexpr bool kRecordCarries[] = {
-    true,  // Bodies
-    true,  // Templates
-    true,  // Types
-    true,  // Values
-    true,  // Imports
-    false, // Rules
-    true,  // Tags
+    true, // Bodies
+    true, // Templates
+    true, // Types
+    true, // Values
+    true, // Imports
+    true, // Rules
+    true, // Tags
 };
 static_assert(
     std::size(kRecordCarries) == static_cast<std::size_t>(DeclaredKind::Count),
@@ -1288,6 +1384,9 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         return false;
     }
     if (unitDeclaresRules(unit)) {
+        // The rule heads and the operator URIs they resolve to are read from the declarations, not
+        // from a record: a rule-declaring unit is declared from its source, and only its body is
+        // what the cache answers (`readUnitFromTheCache`).
         return false;
     }
     if (!info.declaredReady || info.declaredInterfaceBytes.empty()) {
@@ -1445,15 +1544,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         record();
         return false;
     }
-    // A unit that declares rules is not read from the cache: its body's rule identifiers name
-    // entries of the rule table of the program that registered them, and another program numbers
-    // its rules otherwise. The unit compiles from source, and the writer does not write it.
-    if (unitDeclaresRules(unit)) {
-        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
-        reading.detail  = ruleCacheReason(unit);
-        record();
-        return false;
-    }
+    // A unit that declares rules is read like any other: the record carries its rules by identity
+    // (module key, name, operand count, operator head URIs), the hit checks that identity against
+    // the rules the declarations state and then re-registers them from those same declarations
+    // under this program's numbers. No rule table number is read from, or written to, the record.
     if (unit.module->path().empty()) {
         reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
         reading.detail  = "the unit has no source path to cache beside";
@@ -1589,6 +1683,13 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         } else if (bodyDeclared != declared.size()) {
             why = "the body holds " + std::to_string(bodyDeclared) +
                   " declared graph(s) and the unit declares " + std::to_string(declared.size());
+        } else if (
+            const std::string ruleWhy = ruleRecordDetail(unit, reading.record); !ruleWhy.empty()) {
+            // The rules the record carries, read against the rules the module declares in this
+            // program: a record whose rule identity is not this module's is a miss, so a hit never
+            // runs a body under rule numbers that belong to other rules. Nothing has been moved or
+            // marked yet, and the source build repeats the declaration and files the rules again.
+            why = "the record's rules are not the rules the module declares: " + ruleWhy;
         } else if (!info.declaredReady) {
             why = info.declaredDetail;
         } else if (!same || !contiguous) {
@@ -3159,6 +3260,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // What the unit's record carries, decided in one place below; the tag rows and whether
         // the record is declaration-only are filled there and read by `baseRecord`.
         std::vector<camel::compile::cache::UnitRecord::TagDecl> tagRows;
+        std::vector<camel::compile::cache::UnitRecord::RuleRow> ruleRows;
         bool declarationOnly  = false;
         const auto baseRecord = [&]() {
             camel::compile::cache::UnitRecord record;
@@ -3168,6 +3270,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             record.effects                      = info.effects;
             record.imports                      = importFactLines(*unit->module);
             record.tags                         = tagRows;
+            record.rules                        = ruleRows;
             {
                 std::vector<ImportClosureRow> closureRows;
                 if (importsClosureOf(*unit, closureRows)) {
@@ -3194,18 +3297,22 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         };
         // The one place that decides what a unit's record carries: every kind of declaration the
         // unit makes is looked at, and the record is written only when it carries every kind the
-        // unit makes. A kind no record carries (a rule declaration or registration, whose
-        // identifiers name entries of this program's rule table) leaves the whole unit unwritten
-        // with the reason naming it. The kinds the record carries are read here too: the tags are
-        // rendered into rows first, so a tag whose declaration cannot be written leaves the unit
-        // unwritten instead of a record that loses it, and a unit whose declared function graphs
-        // were only partly built has no record of either kind -- its declarations' facts and its
-        // bodies' facts are both facts of this program, and a declaration-only record would not
-        // be the declarations its source makes. A unit whose declared function graphs were all
-        // built leaves a body record (a unit that declares no function graph leaves one with an
-        // empty body); one whose declared function graphs were not built here at all (the ambient
+        // unit makes. The kinds the record carries are read here too: the tags are rendered into
+        // rows first, so a tag whose declaration cannot be written leaves the unit unwritten
+        // instead of a record that loses it, and a unit whose declared function graphs were only
+        // partly built has no record of either kind -- its declarations' facts and its bodies'
+        // facts are both facts of this program, and a declaration-only record would not be the
+        // declarations its source makes. A unit whose declared function graphs were all built
+        // leaves a body record (a unit that declares no function graph leaves one with an empty
+        // body); one whose declared function graphs were not built here at all (the ambient
         // prelude, a module that is only declared) leaves a declaration-only record, whose
         // `bodies` flag says no body is carried and which no read that needs a body takes.
+        //
+        // Rules are carried: one `rule` row per rule the unit registers, by the identity its
+        // declaration gives it and never by this program's rule table number. What is still not
+        // written is a unit whose body registers a rule its module does not declare: a rule a body
+        // makes has no declared name to write down, and the record refuses the whole unit with the
+        // reason naming the rule (`ruleCacheReason`).
         std::size_t declaredFunctions = 0;
         std::size_t builtFunctions    = 0;
         for (const auto &declaration : unit->declarations) {
@@ -3244,12 +3351,16 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 if (!present || kRecordCarries[static_cast<std::size_t>(kind)]) {
                     continue;
                 }
-                reason = kind == DeclaredKind::Rules
-                             ? ruleCacheReason(*unit)
-                             : std::string(
-                                   "its record cannot carry the declarations of this "
-                                   "unit");
+                reason = "its record cannot carry the declarations of this unit";
                 break;
+            }
+            if (reason.empty()) {
+                // A rule row is the rule's declared identity: a rule the body makes has none, and
+                // the writer leaves the whole unit unwritten naming it.
+                reason = ruleCacheReason(*unit);
+            }
+            if (reason.empty()) {
+                ruleRows = ruleRowsOf(*unit);
             }
             if (reason.empty() && builtFunctions != declaredFunctions && builtFunctions != 0) {
                 reason = "its declared function graphs have bodies the unit did not build here";
