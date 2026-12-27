@@ -224,7 +224,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-
 [[tests]]
 name = "combined.inline_nvm"
 tier = "slow"
@@ -346,7 +345,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 12000
 
-
 [[tests]]
 name = "pipeline.fallible"
 tier = "slow"
@@ -443,11 +441,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 12000
-
-
-
-
-
 
 [[tests]]
 name = "pipeline.opt"
@@ -740,7 +733,6 @@ assert(count('label="std:op/tag_is_null"') === 1, 'one tag read')
 assert(count('label="std:op/tag_null_value"') === 1, 'one value read')
 const pick = idOf('PICK'), tag = idOf('std:op/tag_is_null')
 assert(out.includes(tag + ' -> ' + pick + ' [label="0|0", type="NORM"]'), 'the tag is the condition')
-// The branch reads the result of each arm after the condition.
 const arms = lines.filter((l) => l.includes(' -> ' + pick + ' ') && /label="0\|[1-9]"/.test(l) && l.includes('type="NORM"')).map((l) => l.trim().split(' ')[0])
 assert(arms.length === 2, 'the PICK has two arms')
 // The arm that takes the value out has code; the other gives `b`, which is computed outside the
@@ -1132,7 +1124,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "nullable_positions"
-desc = "`null` is a compile-time constant of the nullable type it stands in (design principles 4.4, 5.1): a `let` whose declared type is a `T?` gives the literal that type, a `return` under a declared `T?` does the same, and the default of a `with` parameter of a nullable type takes this constant. The graph of the declaration is what says the value is a constant of the type: the node of the default is a DATA node labelled `null` of type `int?`, not a CAST of a `void` one."
+desc = "`null` is a compile-time constant of the nullable type it stands in: a `let` whose declared type is a `T?` gives the literal that type, a `return` under a declared `T?` does the same, and the default of a `with` parameter of a nullable type takes this constant. The graph says so: the node of the default is a DATA node labelled `null` of type `int?`, not a CAST of a `void` one."
 kind = "behavior"
 case = "../../../cases/compile/tagged/nullable_positions.cml"
 args = ["${case}"]
@@ -1162,13 +1154,6 @@ assert(out.split(id + ' ->').length - 1 === 2, 'both calls that leave the parame
 }
 """
 timeout_ms = 12000
-
-# ---- the checked unwrap (`__unwrap__`, `:op/tag_unwrap`) ----
-#
-# The one operator of the tagged forms that reads the tag itself. It is placed where the compiler
-# has already read the tag, so a null is the compiler's own defect and is reported as one
-# (`RuntimeDiag::NullSlotUnwrapped`, an internal error that `attempt` cannot isolate) instead of
-# being handed on as the zero slot of the payload type (the rule;
 
 [[tests]]
 name = "unwrap.null_is_an_internal_error"
@@ -1206,13 +1191,6 @@ expect_diagnostic_name = "RuntimeDiag::NullSlotUnwrapped"
 expect_output_not_contains = ["-12345"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-
-# ---- Entering is not a conversion (design principles 5.1) ----
-# The step the compiler inserts to make two types meet is `:op/enter`, it always succeeds, and a
-# conversion the program writes is still `:op/cast`. The four tests below pin the three halves of
-# that ruling: the graph says which operator each step is (twice, once per side), the entry that
-# used to end in a conversion fault now runs to its end, and the one step that would have had to
-# fail is a compile-time type error naming both types.
 
 [[tests]]
 name = "entering.never_fails"
@@ -1278,12 +1256,6 @@ expect_output_not_contains = ["UnknownInternalError", "Invalid argument of 'cast
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# The two roads that judge a declared signature against its arguments answer one thing, and this
-# pair is what keeps them doing so: the same call, once on a declaration whose
-# parameter is written plainly and once on a declaration with a type parameter in its head -- the
-# first is decided by `assignableFrom`, the second by `unifyTypeVars`. A `T?` is not a `T` on
-# either road (docs/technical/29, "`T?` is assignable from `T?` only"), and a change that teaches
-# one of them to take the payload of a tagged argument turns exactly one of these red.
 [[tests]]
 name = "nullable_argument_not_plain"
 desc = "A `Node?` standing where a declared parameter is written `Node` is refused (`SemanticDiag::NoMatchingFunction`): a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload (design principles 3.8)."
@@ -1352,9 +1324,6 @@ expect_output_not_contains = ["[Error]", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# The same program on the parallel scheduler: the boundary is a graph's exit, and the scheduler
-# opens the fault domain where it calls such a graph (`GraphExitBehavior::FaultsBecomeErrors`), so
-# a block that fails answers with the block's error value and the lines after it still print.
 [[tests]]
 name = "try_block_value.on_prl"
 desc = "`try { ... }` on std::prl: the block's body is a graph whose exit turns a fault into the error of the value the block gives, and the scheduler opens that fault domain at the call of the graph. The fault becomes the block's error value, the program goes on, and a block whose value is already `int!` gives `int!` and not `int!!`."
@@ -1379,16 +1348,6 @@ expect_stdout_exact = "0\n7\n0\nfalse\ntrue\n"
 expect_diagnostic_name = "SemanticDiag::KnownNotNull"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
-# ---- The gate on a call whose input carries a failure ----
-
-# `docs/design/release/internals/exec-relation.cn.md`: every node asks about its inputs before it executes; an input that
-# carries a failure is written into the node's own slot and the node does not run -- unless the
-# position it arrives at declares `T!`, where the consumer reads the failure itself. For a call the
-# consumer is its callee, so the gate asks the callee's parameter at that input position: the
-# callee below prints a line and answers a value of its own, and its parameter `x` is `int!`, so
-# the callee runs -- both halves show in the output: the line and the value it answers. The four
-# back ends run the same program and agree on exit code and normalized stdout.
 
 [[tests]]
 name = "failed_argument"
@@ -1431,7 +1390,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "failed_argument_consumed"
-desc = "The callee's parameter declares `int!` and its result is an ordinary `int`; the argument is the failure the producer hands back. The gate on the call asks the callee's parameter at that input position (`faultAmongInputs`): it declares `int!`, so the call runs and consumes the failed input -- the callee runs and prints `the callee ran`, and the call's value is the 42 it answers, on all four back ends. Under `std::jit` the graph is compiled (the blocker holds back only a call whose failure the callee does not take). Four back ends, agreeing on exit code and normalized stdout."
+desc = "The callee's parameter declares `int!` and its result is an `int`; the argument is the failure the producer hands back. The gate asks the callee's parameter at that input position (`faultAmongInputs`): it declares `int!`, so the call runs and consumes it -- the callee runs and prints `the callee ran`, and the call's value is the 42 it answers. Under `std::jit` the graph is compiled."
 kind = "behavior"
 case = "../../../cases/compile/tagged/failed_argument_consumed.cml"
 args = ["${case}", "${backend}"]

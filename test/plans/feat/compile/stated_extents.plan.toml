@@ -1,15 +1,7 @@
-# Copyright (c) the OpenCML Organization
-# SPDX-License-Identifier: MIT
 
-# The three reverse laws that need the extents their forward half consumed: a sum, a take and a lane
-# mean. Each forward rule (`stdlib/rulesets/jvp.cml`) passes the extents to the **stated** spelling of
-# the operator -- `sum_stated`, `take_stated`, `mean_axis_stated` -- as a named argument, and
-# each reverse law (`stdlib/rulesets/transpose.cml`, `sum_stated_t` and its two neighbours) reads that
-# argument and nothing of the operand the cotangent comes back through. These three cases are what
-# says the laws answer the number on paper, and not merely that the walk stopped refusing.
 [[tests]]
 name = "stated_sum_gradient"
-desc = "The gradient of `sum(x)` over `[1.0, 2.0, 3.0]`: `jvp_sum` states `shape(xs)` in the linear call and `sum_stated_t` spreads the cotangent of 1.0 over those extents, so every element gets one -- value 6.0, `dL/dx=[1.0, 1.0, 1.0]`. The reading also names the reverse law the walk applied (`rhs=sum_stated_t`), which is what says the stated operator was reached and not the operand-reading one it replaced."
+desc = "The gradient of `sum(x)` over `[1.0, 2.0, 3.0]`: `jvp_sum` states `shape(xs)` in the linear call and `sum_stated_t` spreads the cotangent of 1.0 over those extents, so every element gets one -- value 6.0, `dL/dx=[1.0, 1.0, 1.0]`. The reading also names the reverse law the walk applied (`rhs=sum_stated_t`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_sum_gradient.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -24,7 +16,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_take_gradient"
-desc = "The gradient of `sum(take(x, [0, 2]))` over `[1.0, 2.0, 3.0, 4.0]`: value 4.0, and `dL/dx=[1.0, 0.0, 1.0, 0.0]`, because the rows read are positions 0 and 2 and the row nobody read gets nothing. The zeros are the point: an adjoint that spread a row's cotangent everywhere, or put it at the wrong position, answers a different array, and the extents it scatters into are `at`'s rather than the cotangent's (which knows only the rows)."
+desc = "The gradient of `sum(take(x, [0, 2]))` over `[1.0, 2.0, 3.0, 4.0]`: value 4.0, and `dL/dx=[1.0, 0.0, 1.0, 0.0]`, because the rows read are positions 0 and 2 and the row nobody read gets nothing. The zeros are the point: the extents it scatters into are `at`'s rather than the cotangent's."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_take_gradient.cml"
 args = ["${case}", "${backend}"]
@@ -39,7 +31,7 @@ timeout_ms = 20000
 [[tests]]
 name = "stated_mean_axis_gradient"
 tier = "slow"
-desc = "The gradient of `mean<0, false>(x)` over `[1.0, 2.0, 3.0, 4.0]`: the value is the mean of the four, 2.5, and every position gets a quarter, `dL/dx=[0.25, 0.25, 0.25, 0.25]` -- the lane length `numel(t) / numel(ct)` the reverse law reads off the stated extents. A law that spread the whole cotangent over the lane (the sum's answer) would read 1.0 here, and one that divided by the cotangent's count would read 0.5. The answer is the element itself -- one axis, no `keepdims`, design principles 5.4 -- so the cotangent the law works from has no shape while its port says `T[...]`, and the compiler's rank-zero conversion is what makes `numel(ct)` answer 1 (`camel/core/type/composite/array.h#isRankZeroEdge`, `Array::createRankZero` through `ArrayType::castSlotFrom`). The case wrote `keepdims = true` until the rule turned it back, so this reading is the one that says the conversion did not change the derivative."
+desc = "The gradient of `mean<0, false>(x)` over `[1.0, 2.0, 3.0, 4.0]`: the value is the mean of the four, 2.5, and every position gets a quarter, `dL/dx=[0.25, 0.25, 0.25, 0.25]` -- the lane length `numel(t) / numel(ct)` read off the stated extents. The answer is the element itself, so the cotangent has no shape while its port says `T[...]`, and the rank-zero conversion makes `numel(ct)` answer 1."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_gradient.cml"
 args = ["${case}", "${backend}"]
@@ -51,18 +43,10 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The law with the mean's answer an element instead of an array: `keepdims = false` on a rank-one
-# operand, which the entry above cannot be. It was eight SIGSEGVs in `numelKernel` while
-# `mean_axis_stated_t` stated its cotangent as `float[...]`
-# a port that
-# looks like it already has a rank is a slot nothing converts, so `numel(ct)` read the number's bits
-# as a pointer. That reading is what the port's `T` was for; the rule has the
-# port say `T[...]` again and the conversion happen in the compiler, once, where a value's type goes
-# from `T` to `T[...]` -- so this entry's own red is now the next boundary, not this one.
 [[tests]]
 name = "stated_mean_axis_element_gradient"
 tier = "slow"
-desc = "The gradient of a lane mean whose answer is the element itself: `mean<0, false>(x)` over `[1.0, 2.0, 3.0, 4.0]` is 2.5, and the adjoint gives every position a quarter, `dL/dx=[0.25, 0.25, 0.25, 0.25]`. The lane length `numel(t) / numel(ct)` divides by three extents' product over `numel(ct)`, so a cotangent read as a pointer is a SIGSEGV and one spread over the lane answers 1.0 -- the number, not just the exit, is what says the conversion happened."
+desc = "The gradient of a lane mean whose answer is the element itself: `mean<0, false>(x)` over `[1.0, 2.0, 3.0, 4.0]` is 2.5, and the adjoint gives every position a quarter, `dL/dx=[0.25, 0.25, 0.25, 0.25]`. The lane length `numel(t) / numel(ct)` divides by three extents' product over `numel(ct)`, so a cotangent read as a pointer is a SIGSEGV and one spread over the lane answers 1.0."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_element_gradient.cml"
 args = ["${case}", "${backend}"]
@@ -74,12 +58,9 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The signature, where it can be stated: `at` written in the call is a compile-time constant, so
-# `mean_axis_stated` answers the extents the list names instead of `T[...]`. The number is the same
-# either way; the *type* is what this pins, because that is what the reverse law reads.
 [[tests]]
 name = "stated_mean_axis_declares_the_extents"
-desc = "`mean_axis_stated(x, [0, 0, 4])` over `[1.0, 2.0, 3.0, 4.0]` states the result's extents: axis 0, no `keepdims`, four elements, so the answer is the element 2.5 and the graph's node is a `float` rather than a `float[...]` under a conversion. The value alone does not say which of the two types was read -- a rank-zero array is its element (design principles 5.4) -- so the case reads the graph: the node's `value_type` and the absence of the `CAST` a declared `T[...]` forced."
+desc = "`mean_axis_stated(x, [0, 0, 4])` over `[1.0, 2.0, 3.0, 4.0]` states the result's extents: axis 0, no `keepdims`, four elements, so the answer is the element 2.5 and the graph's node is a `float` rather than a `float[...]` under a conversion. The graph reads the node's `value_type` and the absence of the `CAST` a declared `T[...]` forced."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_declares_the_extents.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -113,10 +94,9 @@ expect_output_contains = ["stated lane mean=2.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-
 [[tests]]
 name = "stated_sum_axis_gradient"
-desc = "The gradient of `pick_at(sum<0, false>(x), 1, 3)` over a `[2, 3]` tensor, through the engine and through the library in one program: `jvp_sum_axis` states the axis, the flag and `shape(xs)` in the linear call and `sum_axis_stated_t` spreads each column's cotangent back down the column. The reading is `value=7.0` -- the middle column's lane, picked -- and `same=true`: the two legs answer the same numbers bit for bit. Picking one lane rather than summing the lanes is what makes the reading name the axis the cotangent went back along: the answer is `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`, and an all-ones gradient would have said nothing about where it went."
+desc = "The gradient of `pick_at(sum<0, false>(x), 1, 3)` over a `[2, 3]` tensor, through the engine and the library: the linear half states the axis, the flag and `shape(xs)`, and the reverse law spreads each column's cotangent back down the column. `value=7.0` is the middle column's lane, picked, and `same=true`; the gradient is `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_sum_axis_gradient.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -131,7 +111,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_sum_axis_gradient_negative_axis"
-desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `sum<-1, false>(x)` over a `[2, 3]` operand used to sum each row, and an axis is a position counted from 0 now, so the run refuses the axis and names it. The reading is taken where the tangent path runs, because the axis is written in the body `grad` differentiates; the row sum the old spelling meant is `sum<1, false>` and is not what this case reads. It runs in the fast layer: the run stops at the refusal, so it costs one refusal and not the two gradient legs the reading it replaced cost."
+desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `sum<-1, false>(x)` over a `[2, 3]` operand is refused and the axis named, because an axis is a position counted from 0. The reading is taken where the tangent path runs, since the axis is written in the body `grad` differentiates; the row sum is `sum<1, false>`."
 kind = "negative"
 case = "../../../cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml"
 args = ["${case}", "${backend}"]
@@ -143,7 +123,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_mean_gradient"
-desc = "The gradient of `mean(x) * 2.0` over a `[2, 3]` tensor, both legs: the mean of `[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]` is `3.5`, the value is `7.0`, and every one of the six positions gets `2.0 / 6`, `0.3333333333333333`. `jvp_mean` states `shape(xs)` and `mean_stated_t` divides the cotangent by the product of those extents and spreads it, which is the engine's `dy / count` broadcast element for element; the reading is `same=true`. The multiplier is what makes the cotangent `2.0` instead of the `1.0` a bare sum ends in: with `1.0` a law that divided and one that multiplied would be hard to tell apart."
+desc = "The gradient of `mean(x) * 2.0` over a `[2, 3]` tensor, both legs: the mean is `3.5`, the value is `7.0`, and every one of the six positions gets `2.0 / 6`, `0.3333333333333333`. The linear half states `shape(xs)` and the reverse law divides the cotangent by their product and spreads it; `same=true`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_gradient.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -156,10 +136,9 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-
 [[tests]]
 name = "stated_max_axis_gradient_tie"
-desc = "The gradient of `sum(max<1, false>(x))` where one row holds its maximum twice: the lanes are `[3.0, 2.0]`, the value is `5.0`, and the gradient is `[[0.0, 1.0, 1.0], [0.0, 0.0, 1.0]]` -- both tied positions get the whole cotangent. The tie is what discriminates the law: taking the first tied position answers `[[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]` and sharing the cotangent answers `[[0.0, 0.5, 0.5], [0.0, 0.0, 1.0]]`, and only the first reading is what the engine's `extremumAxisVjp` answers, which the `same=true` on the two legs says."
+desc = "The gradient of `sum(max<1, false>(x))` where one row holds its maximum twice: the value is `5.0`, and the gradient is `[[0.0, 1.0, 1.0], [0.0, 0.0, 1.0]]` -- both tied positions get the whole cotangent. Taking the first tied position would answer `[[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]` and sharing the cotangent `[[0.0, 0.5, 0.5], [0.0, 0.0, 1.0]]`; `same=true` says the two legs agree."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_max_axis_gradient_tie.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -174,7 +153,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_min_axis_gradient_negative_axis"
-desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `min<-1, false>(x)` over a `[2, 3]` operand used to take each row's minimum, and an axis is a position counted from 0 now, so the run refuses the axis and names it. The reading is taken where the tangent path runs, because the axis is written in the body `grad` differentiates; the lane minimum the old spelling meant is `min<1, false>`, which is not what this case reads -- the tie's gradient along that axis is `stated_min_axis_gradient_tie`."
+desc = "A negative axis inside a differentiated body is a fault of kind InvalidArgument: `min<-1, false>(x)` over a `[2, 3]` operand is refused and the axis named, because an axis is a position counted from 0. The reading is taken where the tangent path runs, since the axis is written in the body `grad` differentiates; the lane minimum is `min<1, false>`."
 kind = "negative"
 case = "../../../cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml"
 args = ["${case}", "${backend}"]
@@ -186,7 +165,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_min_axis_gradient_tie"
-desc = "The gradient of `sum(min<1, false>(x))` with a tie in one row: the lanes are `[1.0, 4.0]`, the value is `5.0`, and the gradient is `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- both 1.0s in row 0 hold their lane's minimum, so each of them gets the whole cotangent, and in row 1 only the 4.0 does. A law that kept the first tied position would answer `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`, and one that shared the cotangent out would answer `[[1.0, 1.0, 1.0], [0.0, 1.0, 0.0]]`; `tie=true` is the engine's answer against the first of the three and `same=true` is the library's answer against the engine's, so the number is read, not only agreed on."
+desc = "The gradient of `sum(min<1, false>(x))` on a tied row: the lanes are `[1.0, 4.0]`, the value is `5.0`, and the gradient is `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- both 1.0s in row 0 hold their lane's minimum, so each gets the whole cotangent; in row 1 only the 4.0 does. A first-tie law would answer `[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]`; `tie=true` and `same=true` read the numbers."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_min_axis_gradient_tie.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -199,10 +178,9 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-
 [[tests]]
 name = "stated_mean_axis_gradient_square_axis"
-desc = "The gradient of `sum(take(mean<1, false>(x), [1]))` over a `[2, 2]` tensor: the lanes are `[1.5, 3.5]`, the value is `3.5`, and the gradient is `[[0.0, 0.0], [0.5, 0.5]]`. The reading exists to pin the number a trailing broadcast answers instead: `[[0.0, 0.5], [0.0, 0.5]]`, the same two halves spread down the columns rather than along the row, with a square tensor's shapes agreeing so that nothing objects. Both legs `same=true` -- before the reverse law put the reduced axis back, this one printed `same=false` and the library leg answered the column array."
+desc = "The gradient of `sum(take(mean<1, false>(x), [1]))` over a `[2, 2]` tensor: the lanes are `[1.5, 3.5]`, the value is `3.5`, and the gradient is `[[0.0, 0.0], [0.5, 0.5]]`. The reading pins the number a trailing broadcast answers instead: `[[0.0, 0.5], [0.0, 0.5]]`, the same two halves spread down the columns rather than along the row."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_gradient_square_axis.cml"
 args = ["${case}", "${backend}"]
@@ -216,7 +194,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_mean_axis_gradient_nonsquare_axis"
-desc = "The same reading on `[2, 3]`: the lanes are `[2.0, 5.0]`, the value is `5.0`, and the gradient is `[[0.0, 0.0, 0.0], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]`. On this shape the old broadcast could not stay quiet -- a `[2]` cotangent against `[2, 3]` extents matches nothing, so the library leg stopped with a dimension mismatch while the engine answered -- and the pair with the square case is the point: this one says the law refused, that one says it answered the wrong array."
+desc = "The same reading on `[2, 3]`: the lanes are `[2.0, 5.0]`, the value is `5.0`, and the gradient is `[[0.0, 0.0, 0.0], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]`. On this shape a `[2]` cotangent against `[2, 3]` extents matches nothing, so a law that broadcast instead of putting the reduced axis back stops with a dimension mismatch."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_gradient_nonsquare_axis.cml"
 args = ["${case}", "${backend}"]
@@ -228,19 +206,9 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The same three operators asked of the **engine's** table, which is a second registry written
-# separately from these laws (`src/kernel/core/derivative.cpp`, keyed by the operator's URI, against
-# `stdlib/rulesets/transpose.cml`, keyed by the rule's left-hand head). Each of these three names is
-# declared and exported (`stdlib/tensor.cml`), so a program writes the stated spelling itself; until
-# `modules/tensor/ops/reduction_ops.cpp#sumStatedVjp` and its two neighbours existed, `grad` refused
-# that program with `no derivative rule for operator 'tensor:<name>'` while the library's `vjp`
-# answered the same number through the law above. Every entry now runs BOTH legs in one program and
-# pins one line holding both arrays, so the equality of the two registries is a reading and not a
-# citation. `scripts/vjp-parity.mjs` is the guard that says no fourth name appears in this state.
-
 [[tests]]
 name = "stated_sum_answered_by_the_engine"
-desc = "`sum_stated(x, [3])` over `[1.0, 2.0, 3.0]` differentiated by `autodiff:grad`: value 6.0, `dL/dw=[1.0, 1.0, 1.0]`, and the library's `vjp` of `sum(x)` -- whose linear half is the same `sum_stated` node -- answers the same array in the same line. Before the engine row existed the program exited 1 with `no derivative rule for operator 'tensor:sum_stated'`: the law was filed, the reverse pass could not read it, and that is the difference this case pins. An engine rule that spread the cotangent by the cotangent (instead of over the operand) would read a scalar here, and one that spread it over a shape read off the list rather than off the operand would answer the wrong rank."
+desc = "`sum_stated(x, [3])` over `[1.0, 2.0, 3.0]` differentiated by `autodiff:grad`: value 6.0, `dL/dw=[1.0, 1.0, 1.0]`, and the library's `vjp` of `sum(x)` -- whose linear half is the same `sum_stated` node -- answers the same array in the same line. An engine rule that spread over a shape read off the list rather than off the operand would answer the wrong rank."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_sum_answered_by_the_engine.cml"
 args = ["${case}", "${backend}"]
@@ -254,7 +222,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_take_answered_by_the_engine"
-desc = "`take_stated(x, [0, 2], [4])` over `[1.0, 2.0, 3.0, 4.0]` differentiated by `autodiff:grad`: rows 0 and 2 are read, so both legs answer `[1.0, 0.0, 1.0, 0.0]` -- the engine by running `tensor:take_grad` against the indices operand, the library by scattering into the stated extents. The two arrays are separate parameters, and that is the point: the indices are what the take reads and the extents are the shape the adjoint spreads into, so a rule that read the cotangent's shape would answer a two-element array and a rule that took the first list for the extents would spread over the indices."
+desc = "`take_stated(x, [0, 2], [4])` over `[1.0, 2.0, 3.0, 4.0]` differentiated by `autodiff:grad`: rows 0 and 2 are read, so both legs answer `[1.0, 0.0, 1.0, 0.0]` -- the engine by running `tensor:take_grad` against the indices operand, the library by scattering into the stated extents. The indices are what the take reads, the extents what the adjoint spreads into."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_take_answered_by_the_engine.cml"
 args = ["${case}", "${backend}"]
@@ -268,7 +236,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_mean_axis_answered_by_the_engine"
-desc = "`mean_axis_stated(x, [0, 1, 4])` over `[1.0, 2.0, 3.0, 4.0]` differentiated by `autodiff:grad`: value 2.5 and `dL/dw=[0.25, 0.25, 0.25, 0.25]`, the same array the library's law answers, because both divide by the lane's length rather than by the number of cotangents. The flag is the second thing pinned: `at[1]` is an integer where the list holds one element type, so the engine's rule has to turn it into the `bool` `tensor:expand_axis` reads (`:op/gt_l(at[1], 0)`); a rule that passed the integer straight through would read a lane count of nonsense and answer a gradient that is silently wrong instead of refused, which is why this case exists in this shape."
+desc = "`mean_axis_stated(x, [0, 1, 4])` over `[1.0, 2.0, 3.0, 4.0]` differentiated by `autodiff:grad`: value 2.5 and `dL/dw=[0.25, 0.25, 0.25, 0.25]`, the same array the library's law answers. The flag is the second thing pinned: `at[1]` is an integer where the list holds one element type, so the engine's rule has to turn it into the `bool` `tensor:expand_axis` reads (`:op/gt_l(at[1], 0)`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_answered_by_the_engine.cml"
 args = ["${case}", "${backend}"]
@@ -280,10 +248,9 @@ expect_output_not_contains = ["skip=", "no derivative rule"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-
 [[tests]]
 name = "stated_sum_extents_refused"
-desc = "A stated extent the tensor does not have is a fault: `sum_stated(x, [2])` over four elements stops on the operator's own line with `states extent 2 at dimension 0 and the tensor has 4`, and the program never prints its reading. This is the check the forward half's `shape(xs)` makes unnecessary and no less necessary: the value does not read the list, so nothing but this comparison can say it is wrong, and an extent nobody compared is a gradient of the wrong shape."
+desc = "A stated extent the tensor does not have is a fault: `sum_stated(x, [2])` over four elements stops on the operator's own line with `states extent 2 at dimension 0 and the tensor has 4`, and the program never prints its reading. The value does not read the list, so nothing but this comparison can say it is wrong, and an extent nobody compared is a gradient of the wrong shape."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_sum_extents_refused.cml"
 args = ["${case}", "${backend}"]
@@ -309,18 +276,9 @@ expect_output_not_contains = ["stated take="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The declaration decides, read on one linear operator whose reverse law is written: `sum`, whose
-# transpose is `stdlib/rulesets/transpose.cml#sum_from_type_t` -- the adjoint of a reduction, with the
-# extents the reduction consumed as one more port than the operator has.
-#
-# the rule splits the two readings this plan now carries: a bare
-# `transpose` requires every parameter's shape to come from its type, so the stated shape answers and
-# the open one is refused by name; a program that wants an open shape reaches the transposition
-# through `vjp`, where the jvp rule carries the shape as a residual. Both writings are measured here,
-# one case each, because a rule that only refuses teaches nobody the writing that works.
 [[tests]]
 name = "transpose_of_a_stated_shape_answers"
-desc = "`transpose(total)` with `total(x: float[2, 3]) = sum(x)`: the cotangent of the one number is that number at every one of the six positions, `([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]])`, and the walk line names the law it applied (`rhs=sum_from_type_t`) -- the one that is handed the extents `extent_of` reads off the parameter's type. That line is what separates this reading from a law reading a value: no array in this program holds `[2, 3]`, so an answer that came out at the wrong rank would say the extents were guessed, and `skip=parameter-shape` appearing here would say the stated type was not read at all."
+desc = "`transpose(total)` with `total(x: float[2, 3]) = sum(x)`: the cotangent of the one number is that number at every one of the six positions, `([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]])`, and the walk line names the law it applied (`rhs=sum_from_type_t`) -- the one that is handed the extents `extent_of` reads off the parameter's type."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_of_a_stated_shape_answers.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -333,14 +291,9 @@ expect_output_not_contains = ["skip=parameter-shape", "does not state it"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The other half of the rule: the same body declared `x: float[...]`, refused by name -- and the
-# repair that works measured first in the same run, so the case says both what is not allowed and
-# what to write instead. The five help needles are one per thing a reader can act on: the rule about
-# what a type states, the rule about a bare transposition, the edit, the answer that edit produces,
-# and the `vjp` route that keeps the open declaration.
 [[tests]]
 name = "transpose_of_an_open_shape_is_refused"
-desc = "`total(x: float[...]) = sum(x)` reached two ways in one program. Through `vjp` it answers -- `value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]`, with `rhs=sum_stated_t`, the law the residual's stated extents are handed -- because there the shape travels as a value the jvp rule wrote. Through a bare `transpose` it is refused, with `RuntimeDiag::TransposeNeedsParameterShape` naming `total`, the parameter `x` and the type `float[...]`: the transposed function is handed the cotangent alone, the type states neither a rank nor a length, and no residual carries the shape, so there is nowhere for it to come from. The help is the other thing pinned: it says what a type states (`float[?]` is one dimension and no length, `float[...]` neither), that a bare transposition requires the shape from the type, and the two measured writings that supply it -- the stated declaration, and the `vjp` route this program just demonstrated."
+desc = "`total(x: float[...]) = sum(x)` reached two ways: through `vjp` it answers -- `value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]` -- the shape being a value. Through a bare `transpose` it is refused, with `RuntimeDiag::TransposeNeedsParameterShape` naming `total`, the parameter `x` and `float[...]`: it is handed the cotangent alone, and the type states neither rank nor length."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_of_an_open_shape_is_refused.cml"
 args = ["${case}", "${backend}"]
@@ -354,17 +307,9 @@ expect_output_not_contains = ["open through transpose answered", "Nothing is mis
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The smallest reading of the lane sum's derivative, and the only case in this plan that asks for
-# the derivative of `sum<axis, keepdims>` and nothing else: the value is the reduction's, the
-# tangent is `sum_axis_stated`'s (`jvp_sum_axis`), the gradient is `sum_axis_stated_t`'s
-# (`lane_spread`, `keepdims=false`, so the reduced extent is put back before the broadcast).
-#
-# `[[1, 2], [3, 4]]` summed down the leading axis is `[4.0, 6.0]`; every element of the operand
-# lands in exactly one lane, so a cotangent of ones gives `[[1.0, 1.0], [1.0, 1.0]]`, and a tangent
-# of ones gives `[2.0, 2.0]` (two elements per lane, each contributing 1).
 [[tests]]
 name = "sum_axis_lane_derivative"
-desc = "The derivative of `sum<0, false>` on `[[1.0, 2.0], [3.0, 4.0]]`, both directions on one value: the forward is `[4.0, 6.0]`, the tangent of a ones seed is `[2.0, 2.0]`, and the pullback of a ones cotangent is `[[1.0, 1.0], [1.0, 1.0]]`. The three numbers are pinned as literals because they are the whole point of the case: the forward half and the derivative half are different laws (`jvp_sum_axis` against `sum_axis_stated_t`), and the `keepdims=false` half is the one whose adjoint has to put the dropped extent back before it broadcasts. A repeated wrong number reads as a plausible answer here -- every element of a lane holds the same value -- so the case pins the exact digits rather than a magnitude or a shape."
+desc = "The derivative of `sum<0, false>` on `[[1.0, 2.0], [3.0, 4.0]]`: the forward is `[4.0, 6.0]`, the tangent of a ones seed is `[2.0, 2.0]`, and the pullback of a ones cotangent is `[[1.0, 1.0], [1.0, 1.0]]`. The forward and derivative halves differ (`jvp_sum_axis` against `sum_axis_stated_t`), and the `keepdims=false` half's adjoint must put the dropped extent back before broadcasting."
 kind = "behavior"
 case = "../../../cases/compile/transforms/sum_axis_lane_derivative.cml"
 args = ["${case}", "${backend}"]
@@ -375,13 +320,9 @@ expect_output_contains = ["sum<0> forward=[4.0, 6.0]", "sum<0> tangent=[2.0, 2.0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The lane sum in the shape a real step reads it: a bias shared by both rows of a batch, whose
-# gradient is the sum down the batch axis. Both legs are pinned, and the numbers are hand-derived in
-# the case's header, so a lane sum that answered a repeated wrong value would be caught by the digits
-# and not by the shape.
 [[tests]]
 name = "sum_axis_in_a_training_step"
-desc = "A two-row MLP whose bias gradient is `sum<0, false>` of the hidden gradient, with every number hand-derived in the case's header: the engine's step answers `loss=180.0`, `dL/db=[24.0, 24.0]` and `dL/dw=[[78.0, 78.0], [102.0, 102.0], [126.0, 126.0]]`, and the library's forward transform reads four of those positions back one seed at a time -- `dL/dw[0][0]=78.0`, `dL/dw[1][0]=102.0`, `dL/dw[2][0]=126.0`, `dL/db[0]=24.0`. The four numbers are distinct on purpose: an all-ones gradient, which is what a lane sum that spread one number over the whole tensor would answer here, matches none of them. The library's reverse leg is not asked, and the case's header says why: `dy * dy` stops the transposition at `skip=law-reads-a-value uri=tensor:multiply position=1`, the wall `broadcast_product_gradient_of_an_open_rank.cml` already records, and that refusal is not the lane sum's."
+desc = "A two-row MLP whose bias gradient is `sum<0, false>` of the hidden gradient: the engine's step answers `loss=180.0`, `dL/db=[24.0, 24.0]` and `dL/dw=[[78.0, 78.0], [102.0, 102.0], [126.0, 126.0]]`. The numbers are distinct: an all-ones gradient matches none. The reverse leg is not asked: `dy * dy` stops the transposition at `skip=law-reads-a-value uri=tensor:multiply position=1`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/sum_axis_in_a_training_step.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -394,16 +335,9 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The forward half of a lane extremum, which the two cases above do not read: they take the gradient
-# (`vjp`), and the mask rides through that leg's stated operator, so a wrong forward value is
-# invisible to them. Here the tangent is read one element at a time -- a seed that is one at
-# `x[i][j]` answers that element's column of the per-element gradient -- on a lane whose extremum is
-# unique and on one where it is held twice. The tie is the discriminating reading: it is worth
-# `[2.0, 1.0]` from a seed of ones and `[1.0, 1.0]` from a law that selects the extremum of the
-# tangents instead of the tangent of the extremum.
 [[tests]]
 name = "max_min_axis_lane_tangent"
-desc = "The tangent of `max<1, false>` and `min<1, false>` on `[[1.0, 2.0], [3.0, 4.0]]` and on `[[2.0, 2.0], [1.0, 3.0]]`, seeded one element at a time: the per-element gradient is `[[0.0, 1.0], [0.0, 1.0]]` for the max and `[[1.0, 0.0], [1.0, 0.0]]` for the min, because both maxima sit in column 1 and both minima in column 0. On the tied lane row 0 holds its extremum twice, and a seed of ones reads `[2.0, 1.0]` for both operators -- the two tied tangents add, as the adjoint of `max_axis_stated_t`'s whole-cotangent-to-every-tied-position requires. `[1.0, 1.0]` is the value of a law that reduces the tangents with the extremum instead of selecting them, and it is a number, which is why the digits are pinned rather than a shape or a magnitude."
+desc = "The tangent of `max<1, false>` and `min<1, false>` on `[[1.0, 2.0], [3.0, 4.0]]` and on `[[2.0, 2.0], [1.0, 3.0]]`: the per-element gradient is `[[0.0, 1.0], [0.0, 1.0]]` for the max and `[[1.0, 0.0], [1.0, 0.0]]` for the min. On the tied lane row 0 holds its extremum twice, and a seed of ones reads `[2.0, 1.0]` for both -- the two tied tangents add, where a reducing law reads `[1.0, 1.0]`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/max_min_axis_lane_tangent.cml"
 args = ["${case}", "${backend}"]
@@ -416,7 +350,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_extents.transpose_of_an_open_element_read_is_refused"
-desc = "A bare `transpose` of `xs[1]`: with `xs: float[3]` it answers `[0.0, 1.0, 0.0]`, with `xs: float[...]` it is refused with `RuntimeDiag::TransposeNeedsParameterShape` naming `read_open`, the parameter `xs` and the type `float[...]`. The read's reverse law takes the extents of the operand's type as its last port, and a type that states none has nothing to hand it. The walk finds the step by what the law's declaration says (a parameter its left side does not bind, for every law filed under the key), not by the operator's name, and a step reached through a branch's arm is asked the same question by the same function."
+desc = "A bare `transpose` of `xs[1]`: with `xs: float[3]` it answers `[0.0, 1.0, 0.0]`, with `xs: float[...]` it is refused with `RuntimeDiag::TransposeNeedsParameterShape` naming `read_open`, the parameter `xs` and the type `float[...]`. The read's reverse law takes the extents of the operand's type as its last port, and a type that states none has nothing to hand it."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_of_an_open_element_read_is_refused.cml"
 args = ["${case}", "${backend}"]
@@ -430,14 +364,10 @@ expect_output_not_contains = ["open answered", "compiler defect"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The refusal the samples above pin from inside a differentiated body, taken directly: a `sum` call
-# whose axis is written `-1` is a fault of the operator itself, so the reading does not need `jvp`
-# to see it. The design (5.4) makes an axis a position counted from 0; the last dimension is written
-# `len(shape(x)) - 1` and nothing converts a negative axis on the way in.
 [[tests]]
 name = "stated_sum_axis_negative_axis_refused"
 tier = "slow"
-desc = "A negative axis is refused at the operator, not resolved to one counted from the last: `sum<-1, false>(x)` on a `[2, 3]` value raises `InvalidArgument` and names the operator, and the run stops instead of summing the last row. An axis is a position counted from 0 (design principles 5.4), so a call that means the last dimension writes the position -- `len(shape(x)) - 1` -- and nothing converts a negative one on the way in."
+desc = "A negative axis is refused at the operator, not resolved to one counted from the last: `sum<-1, false>(x)` on a `[2, 3]` value raises `InvalidArgument` and names the operator, and the run stops instead of summing the last row. An axis is a position counted from 0, so a call that means the last dimension writes `len(shape(x)) - 1`."
 kind = "negative"
 case = "../../../cases/compile/transforms/stated_sum_axis_negative_axis_refused.cml"
 args = ["${case}"]
@@ -448,13 +378,9 @@ expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The direct transpose of a slice and of an index-take, where the parent extents are in the operand's
-# type. Each reverse law names one port more than its operator, and the walk hands it `extent_of`
-# from the type; the arrays below are the non-uniform seeds scattered back into zeros, with the
-# repeated position of `x[[3, 1, 1]]` summed and the positions nobody read left zero.
 [[tests]]
 name = "transpose_slice_and_index_take_from_type"
-desc = "Three direct transposes on a float[4, 3] whose parent extents are stated only in the type: the five-word `slice(x, 0, 0, 4, 2)` (rows 0 and 2), the four-word `slice(x, 1, 0, 2)` (columns 0 and 1, step 1), and `x[[3, 1, 1]]` (rows 3, 1 and 1). The seeds are not uniform, so the printed answers pin order, values and zeros: `slice five=([[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [4.0, 5.0, 6.0], [0.0, 0.0, 0.0]])`, `slice four=([[1.0, 2.0, 0.0], [3.0, 4.0, 0.0], [5.0, 6.0, 0.0], [7.0, 8.0, 0.0]])`, and `index take=([[0.0, 0.0, 0.0], [11.0, 13.0, 15.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])` -- row 1 sums the second and third seed rows because position 1 repeats. The trace names the laws the walk applied (`rhs=slice_t`, `rhs=slice_four_t`, `rhs=index_take_t`), so an answer that came through a value-reading route or an older law would not satisfy the entry. No array in the program holds the parent's shape, and the two slice answers are different arrays from each other, so a guessed extent or a shared scatter cannot pass both."
+desc = "Three direct transposes on a `float[4, 3]` whose parent extents live only in the type: the five-word `slice(x, 0, 0, 4, 2)`, the four-word `slice(x, 1, 0, 2)`, and `x[[3, 1, 1]]`. Non-uniform seeds pin order, values and zeros: `slice five=([[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [4.0, 5.0, 6.0], [0.0, 0.0, 0.0]])`, `index take=([[0.0, 0.0, 0.0], [11.0, 13.0, 15.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_slice_and_index_take_from_type.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -466,12 +392,9 @@ expect_stderr_contains = ["rhs=slice_t", "rhs=slice_four_t", "rhs=index_take_t"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The same three laws when the parent's declaration leaves its extents open: the extra port the law
-# needs has nothing to be materialized from, so a bare transpose is refused by name while `vjp` still
-# answers through the stated forward call. These two cases are the open-shape half of the pair.
 [[tests]]
 name = "transpose_of_an_open_slice_is_refused"
-desc = "A direct `transpose` of `sliced(x: float[...]) = slice(x, 0, 0, 2, 1)` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, naming `sliced`, its parameter `x` and `float[...]`; the law's extra port is the extents of the parent and an open type states none. The same body through `vjp` answers first in the same run (`value=[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]`, `dL/dx=[[1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [0.0, 0.0, 0.0]]`), because the stated forward call carries the shape, so the refusal is the direct law's and not the open shape's."
+desc = "A direct `transpose` of `sliced(x: float[...]) = slice(x, 0, 0, 2, 1)` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, naming `sliced`, its parameter `x` and `float[...]`; the law's extra port is the extents of the parent and an open type states none. The same body through `vjp` answers first in the same run (`dL/dx=[[1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [0.0, 0.0, 0.0]]`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_of_an_open_slice_is_refused.cml"
 args = ["${case}", "${backend}"]
@@ -487,7 +410,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_of_an_open_index_take_is_refused"
-desc = "A direct `transpose` of `gathered(xs: float[...]) = xs[[2, 0]]` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, naming `gathered`, its parameter `xs` and `float[...]`; `index_take_t`'s extra port is the extents of the parent and an open type states none. The same body through `vjp` answers first in the same run (`value=[[7.0, 8.0, 9.0], [1.0, 2.0, 3.0]]`, `dL/dx=[[4.0, 5.0, 6.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]`), because `jvp_idx_take` states the shape as a value, so the refusal is the direct law's and not the open shape's."
+desc = "A direct `transpose` of `gathered(xs: float[...]) = xs[[2, 0]]` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, naming `gathered`, its parameter `xs` and `float[...]`; the law's extra port is the extents of the parent and an open type states none. The same body through `vjp` answers first in the same run (`dL/dx=[[4.0, 5.0, 6.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_of_an_open_index_take_is_refused.cml"
 args = ["${case}", "${backend}"]
@@ -500,5 +423,3 @@ expect_output_contains = ["The transpose of 'gathered' needs the shape of the pa
 expect_output_not_contains = ["open index take transpose answered", "compiler defect"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-
-

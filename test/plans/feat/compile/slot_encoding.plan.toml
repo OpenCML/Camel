@@ -1,9 +1,3 @@
-# One value, one code: every back end writes a formal slot in the encoding the declaration names.
-#
-# `narrowSlotByType` (camel/core/rtdata/base.h) is that rule, and this page pins it at the back ends
-# rather than inside one of them: a negative `int` handed to a parameter must read the same under the
-# node VM, the bytecode VM and the JIT, and a call the declaration cannot take must be refused by the
-# same diagnostic on both back ends (design principles 3.5).
 
 id = "compile.slot_encoding"
 order = 372
