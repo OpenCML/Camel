@@ -6,7 +6,7 @@ done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30
 [[card]]
 id = "C-1216-900"
 do = "慢红 pass_written.inventory.nvm：区间 (12-04 d68a519cbdc, e5a620e03c 12-21 08:02]；PassEffectOrder effect_place_after_inline_plain.cml:13；12-22/25/26 与 b41e 批已排除；重点 opt 管线 85033d2bb32、a3ee2be4565；窗口内二分后定位修。"
-done = "定位到提交并修（或按依据改期望，规则 29）；点名该条绿；guards/AST/traces；树净、枝尖 sha。"
+done = "定位到提交并修（或按依据改期望，规则 29）；点名条目在本因上绿，被 909（defun 效果）与 947（commit 闭包）挡的余因逐条点名，随其落点后转绿；guards/AST/traces；树净、枝尖 sha。"
 
 [[card]]
 id = "C-1216-906"
