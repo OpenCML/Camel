@@ -1,6 +1,6 @@
 id = "compile.literal_context"
 order = 328
-tier = "feat"
+tier = "fast"
 tags = ["feat", "compile", "literals"]
 desc = "A literal takes its type from the context: the expected type (a declaration, a parameter, a return, an array element, a struct field, a match pattern, a `return` in an arm), the other operand, then the default type (design principles 5.1)."
 

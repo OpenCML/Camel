@@ -1,6 +1,6 @@
 id = "linear.loop_terminal_record"
 order = 350
-tier = "feat"
+tier = "fast"
 tags = ["feat", "linear", "loops", "repetition"]
 desc = "The optional terminal-record form of a state LOOP and of an EACH (ExecLoop::terminalRecord, kGCNodeFlagTerminalRecord): the node's value is (terminal, delivered rounds), with no delivery sequence. A LOOP's terminal is its final state (the tuple of them when it has several); an EACH's is the last result it delivered. The rounds count the elements actually delivered, so a filtered-out round, a condition that keeps nothing, and an EACH whose body kept nothing are not counted; a spread round counts its run's elements. No source syntax asks for this form yet and the standard library's terminal readers are the P4a work, so the test-only pass `test::loop_terminal_record` builds such loops and the cases print their value."
 

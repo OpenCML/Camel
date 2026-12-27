@@ -1,6 +1,6 @@
 id = "compile.integer_widths"
 order = 1019
-tier = "feat"
+tier = "fast"
 tags = ["feat", "compile", "integers"]
 desc = "The eight integer widths (design `operators/integers` 1, 2, 4, 5, 7): literals take the expected type, conversion functions and `as` are one conversion and one range check, arithmetic wraps at its width and power takes a negative exponent, and the bit, shift, floor and absolute-value operations answer for every width."
 
