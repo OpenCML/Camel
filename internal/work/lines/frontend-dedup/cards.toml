@@ -7,3 +7,8 @@ done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）
 id = "C-1216-933"
 do = "855 余项：检查器给实例副本补记录——constas、enum value key、type_packs rest、generic function values、used_arm_exit、native rewrite、static-for-in-lambda 等路径，建图器/求值器读的节点副本里没记录（7 例 30 次 miss）；补记录或改读法使 miss 到 0，与 924 一起删兜底。"
 done = "上述 7 例 miss 0；13 目录仍 0；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-956"
+do = "with-rule 的 binding function 体 checker 从未走查（探针 ck=0），builder 从模板 body 直接建 → `__rule_generic` 17 条无记录、15 个 with-rule 案；让该函数体被走查并落记录（rule-binding 值使用时请求实例或建 checked copy）；不改语义。"
+done = "with-rule 15 案 ck=2×p、`__rule_generic` 无记录 0；四后端 exit/输出不变；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
