@@ -1125,22 +1125,42 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (record.declaredInterface != info.declaredInterfaceBytes) {
         return trace("declared bytes differ");
     }
-    if (owned.size() != declared.size() || record.effects.size() != declared.size()) {
+    std::vector<compile_graph_ptr_t> declaredGraphs;
+    declaredGraphs.reserve(declared.size());
+    for (const auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            declaredGraphs.push_back(declaration->graph);
+        }
+    }
+    std::sort(
+        declaredGraphs.begin(),
+        declaredGraphs.end(),
+        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    declaredGraphs.erase(
+        std::unique(
+            declaredGraphs.begin(),
+            declaredGraphs.end(),
+            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                return graphNumber(a->graphId()) == graphNumber(b->graphId());
+            }),
+        declaredGraphs.end());
+    // The ambient prelude's graphs are opened by no body at its declaration, so what it owns is
+    // nothing there; a unit that declares graphs of its own and is built owns each of them.
+    const bool countsMatch = declaredGraphs.size() == declared.size() &&
+                             record.effects.size() == declared.size() &&
+                             (ambientPrelude ? owned.empty() : owned.size() == declared.size());
+    if (!countsMatch) {
         return trace("graph counts differ");
     }
     // The effect each declared graph has now, from its declaration alone, is the one the record
     // holds for it: a unit whose declared graphs its body built would differ, and its record is
     // an answer for its build.
     for (std::size_t i = 0; i < declared.size(); ++i) {
-        const DraftGraphBuilder *graph = nullptr;
-        for (const DraftGraphBuilder *candidate : owned) {
-            if (candidate != nullptr &&
-                graphNumber(candidate->graphId()) == graphNumber(declared[i])) {
-                graph = candidate;
-                break;
-            }
-        }
-        if (graph == nullptr) {
+        const DraftGraphBuilder *graph = declaredGraphs[i].get();
+        if (graph == nullptr || graphNumber(graph->graphId()) != graphNumber(declared[i])) {
             return trace("declared graph not owned");
         }
         const camel::core::type::FunctionType *type = graph->funcType();
