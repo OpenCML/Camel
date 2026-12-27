@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-992"
-do = "check-cuda-visibility 在 clean 尖（16f3、3695e1902f、76cf91a11d 与 984 枝）均 exit 1：pin 53 vs 54，第 54 条 ort_loop_state_unknown_extent（feat/modules/onnx.plan.toml，2de4814084e 加入）；判归因并修例外表/计划。"
-done = "check-cuda-visibility 在当尖回 0（53/53）或按例外交代清；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
