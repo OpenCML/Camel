@@ -364,10 +364,10 @@ faultEntryAtPc(FastVMHostImage *hostImage, const camel::runtime::GCGraph *graph,
 /// A node whose value a fault took does not run; the instructions of that node are skipped up to
 /// the first instruction that is not its own. `pc` is moved there and true answered. A branch head
 /// that has no selector is prepared and still runs, so its arms' control jumps are walked.
-bool faultSkipAtPc(size_t &pc, Frame *frame, FastVMHostImage *hostImage) {
-    if (frame == nullptr || !camel::execute::frameHasFaults(*frame)) {
-        return false;
-    }
+///
+/// The dispatch asks this at every instruction; the question is the inline test of `faultSkipAtPc`
+/// below, and the walk is reached here only on a frame that holds a fault.
+[[gnu::noinline]] bool faultSkipAtPcFrom(size_t &pc, Frame *frame, FastVMHostImage *hostImage) {
     const auto *graph = frame->runtimeGraph();
     if (graph == nullptr) {
         return false;
@@ -402,6 +402,17 @@ bool faultSkipAtPc(size_t &pc, Frame *frame, FastVMHostImage *hostImage) {
     }
     pc = entry->countedEntryPc + end;
     return true;
+}
+
+/// Whether the instruction at `pc` belongs to a node whose value a fault took; `pc` is moved past
+/// it when it does. The fault state is null until the frame's first fault, so an instruction of a
+/// run that never faults pays the load of the state and no call: the walk above is a function the
+/// dispatch reaches only on a frame that holds a fault.
+CAMEL_ALWAYS_INLINE bool faultSkipAtPc(size_t &pc, Frame *frame, FastVMHostImage *hostImage) {
+    if (frame == nullptr || !camel::execute::frameHasFaults(*frame)) {
+        return false;
+    }
+    return faultSkipAtPcFrom(pc, frame, hostImage);
 }
 
 /// The node whose instruction is at `pc`, and the pc just after that node's instructions. The
@@ -480,6 +491,22 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     // by a fork group keep its reference in the slot to the frame's end only when the chains run on
     // other threads. Asked once per activation, then handed to the rows as their argument.
     const bool parallelChains = fastVmChainHook().fork != nullptr;
+    // The plan a loop's own events read: the loop frame and the plan its Begin read, good for as
+    // long as the environment table's generation has not moved (a version's record answers planOf
+    // with the plan of the current generation, operator_call.h). A test or a round end of a loop
+    // that began in this run reaches it without asking the version again; a walk that starts at
+    // one of them (a producer's run, a round a host resumes) has no loop begun here and asks
+    // planOf as before.
+    Frame *loopPlanFrame                     = nullptr;
+    const camel::runtime::ExecPlan *loopPlan = nullptr;
+    std::uint64_t loopPlanEpoch              = 0;
+    const auto loopPlanOf = [&](Frame *frame) -> const camel::runtime::ExecPlan & {
+        if (frame == loopPlanFrame && loopPlan != nullptr &&
+            loopPlanEpoch == camel::runtime::environmentTableEpoch()) {
+            return *loopPlan;
+        }
+        return camel::execute::planOf(*frame);
+    };
 #if ENABLE_FASTVM_JIT
     const bool useJit = jitEnabled();
     if (useJit) {
@@ -1127,10 +1154,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // A region consumption is opened by the back end that opens it: this run opens one
                 // with the interpreter that runs the producer (`openRegion`).
                 camel::core::exec::setRegionOpener(&openRegionOnFastVm);
-                camel::execute::loopBegin(
-                    *currFrame,
-                    *bc->loopPayload(),
-                    camel::execute::planOf(*currFrame));
+                loopPlanEpoch = camel::runtime::environmentTableEpoch();
+                loopPlanFrame = currFrame;
+                loopPlan      = &camel::execute::planOf(*currFrame);
+                camel::execute::loopBegin(*currFrame, *bc->loopPayload(), *loopPlan);
                 // A repetition the plan can arrange freely is offered to the host's pool: the host
                 // runs its rounds by ranges and leaves the value in the frame. The range frames
                 // are copies, so the loop's own frame keeps its round at zero until the host says
@@ -1138,7 +1165,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 if ((bc->flags & BytecodeHeader::kLoopCuttable) != 0 &&
                     eachHook_.begin != nullptr) {
                     const camel::runtime::ExecLoop &loop = *bc->loopPayload();
-                    const camel::runtime::ExecPlan &plan = camel::execute::planOf(*currFrame);
+                    const camel::runtime::ExecPlan &plan = *loopPlan;
                     const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
                     const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph(), pc);
                     GUARD(
@@ -1182,7 +1209,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         : camel::execute::loopTest(
                               *currFrame,
                               *bc->loopPayload(),
-                              camel::execute::planOf(*currFrame));
+                              loopPlanOf(currFrame));
                 if (refused) {
                     pc = getJumpTargetPc(bc);
                     JUMP();
@@ -1209,7 +1236,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                             *producing,
                             camel::execute::loopRoundSafepoint(
                                 [&] { fastVmCallBoundarySafepoint(); }),
-                            camel::execute::planOf(*currFrame),
+                            loopPlanOf(currFrame),
                             parallelChains)) {
                         // A ranged run returns at every round, kept or not: the host owns the
                         // range's progress and must see the round boundary before the next round
@@ -1237,17 +1264,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 }
 
                 {
-                    const bool nextRound = camel::execute::loopEnd(
+                    const camel::runtime::ExecPlan &plan = loopPlanOf(currFrame);
+                    const bool nextRound                 = camel::execute::loopEnd(
                         *currFrame,
                         *bc->loopPayload(),
                         camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }),
-                        camel::execute::planOf(*currFrame),
+                        plan,
                         parallelChains);
                     // The loop node has no instruction of its own; LEND is where its value is
                     // decided. A round that ended because a value it reads has no value leaves the
                     // node with a fault, so its readers see a block and no stale value.
-                    const camel::runtime::ExecLoop &loop = *bc->loopPayload();
-                    const auto &plan                     = camel::execute::planOf(*currFrame);
+                    const camel::runtime::ExecLoop &loop         = *bc->loopPayload();
                     const camel::runtime::gc_node_ref_t loopNode = plan.topo[loop.position];
                     if (camel::execute::nodeBlockedByFault(
                             *currFrame,
