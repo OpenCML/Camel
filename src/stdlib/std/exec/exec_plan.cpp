@@ -4269,7 +4269,9 @@ const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const E
     if (loop.handsOutARun) {
         return "loop-plain-run";
     }
-    if (loop.cursorSlot != UINT32_MAX) {
+    if (loop.cursorSlot != UINT32_MAX && loop.collectionCount == 0) {
+        // A repetition that collects writes the rows of a space it consumes from a stream with
+        // the ones it writes for an array; the plain rows below read only an array.
         return "loop-plain-cursor";
     }
     if (loop.hasSpaceCap) {
@@ -4314,7 +4316,7 @@ const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const E
 }
 /// A repetition that collects with a state: the body's result is the tuple (next state, the values
 /// of this round) and each collection array is the repetition's own frame-tail slot. The table
-/// writes its rows when the state is one value, the space is counted (an array, not a stream or a
+/// writes its rows when the state is one value, the space is counted (an array or a stream, not a
 /// space of several sequences), the body is straight at the top level, and the body's result is
 /// the construction of exactly those members. Anything else is refused by name, so the reading says
 /// which shape the graphs wait for.
@@ -4331,9 +4333,6 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
     }
     if (loop.handsOutARun) {
         return "loop-collect-run";
-    }
-    if (loop.cursorSlot != UINT32_MAX) {
-        return "loop-collect-cursor";
     }
     if (loop.hasSpaceCap) {
         return "loop-collect-spacecap";
