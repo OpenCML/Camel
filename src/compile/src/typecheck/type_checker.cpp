@@ -138,6 +138,22 @@ bool isConcrete(Type *type) {
            !camel::core::type::containsTypeCall(type) && !gct::hasTypeOfPlaceholder(type);
 }
 
+/// Whether two ordered binding lists name the same type variables with the same types.
+bool sameTypeBindings(
+    const camel::core::type::type_bindings_t &left,
+    const camel::core::type::type_bindings_t &right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < left.size(); ++i) {
+        if (left[i].first != right[i].first ||
+            !camel::core::type::typeEquals(left[i].second, right[i].second)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// The type a `try` block's exit has (`Builder`'s `tryBlockExitType`, builder_helpers.h): a stream
 /// body's fallible result, an already-fallible tuple, or the body's value boxed as fallible.
 Type *tryBlockExitType(Type *bodyResult) {
@@ -2404,18 +2420,29 @@ struct TypeChecker::Impl {
                             : selectedCandidate->node;
                 }
             }
+            // The same node is walked once per round of a static loop and each round's answer
+            // replaces the site's record: the answer of each round stays on the record by its
+            // round path (the bindings the round checked with and the copy it selected), so a
+            // reader in a round finds that round's answer and a reader outside the round path
+            // finds the last round's in `bindings` and `checkedBody`.
+            if (!typeOfRounds_.empty()) {
+                facts->rounds[typeOfRounds_] = gct::TypedTree::ResolutionRecord::RoundAnswer{
+                    resolution.instanceBindings,
+                    facts->checkedBody};
+            }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
                 gct::Tree *recordTree = gct::Tree::of(node);
-                // The same node is walked once per round of a static loop, and each round's
-                // answer replaces the site's record: the checked copies the earlier rounds
-                // selected stay on the record for the evaluation of those rounds. A reader
-                // outside the round path (a build-time evaluation that answers a call there)
-                // finds the tree record; the round's own record is read by the walk in the
-                // round, so it carries the copies the tree record already holds beside the
-                // ones this round's walks made, and a read for any round finds the body its
-                // type arguments checked.
+                const auto keepRounds = [&](const gct::TypedTree::ResolutionRecord &older) {
+                    for (const auto &[path, answer] : older.rounds) {
+                        auto [kept, inserted] = facts->rounds.try_emplace(path, answer);
+                        if (!inserted && kept->second.checkedBody == nullptr &&
+                            sameTypeBindings(kept->second.bindings, answer.bindings)) {
+                            kept->second.checkedBody = answer.checkedBody;
+                        }
+                    }
+                };
                 if (record->resolution != nullptr) {
-                    facts->instanceCopies = record->resolution->instanceCopies;
+                    keepRounds(*record->resolution);
                 }
                 if (recordTree != nullptr) {
                     const gct::TypedTree &target =
@@ -2424,18 +2451,7 @@ struct TypeChecker::Impl {
                         target.find(recordTree->idOf(node));
                     if (published != nullptr && published->resolution != nullptr &&
                         published->resolution != facts) {
-                        for (const auto &kept : published->resolution->instanceCopies) {
-                            bool known = false;
-                            for (const auto &copy : facts->instanceCopies) {
-                                if (copy.body == kept.body) {
-                                    known = true;
-                                    break;
-                                }
-                            }
-                            if (!known) {
-                                facts->instanceCopies.push_back(kept);
-                            }
-                        }
+                        keepRounds(*published->resolution);
                     }
                 }
                 record->resolution = facts;
@@ -3241,22 +3257,15 @@ struct TypeChecker::Impl {
                 record->resolution->instanceType = instanceType;
                 record->resolution->constas      = constas;
                 record->resolution->checkedBody  = checked;
-                // One node walked once per round of a static loop selects its own instance in
-                // each round: the copy made for the round's bindings is kept beside the last
-                // one, so an evaluation of that round runs the copy its types made.
-                auto &copies = record->resolution->instanceCopies;
-                bool known   = false;
-                for (const auto &copy : copies) {
-                    if (copy.body == checked) {
-                        known = true;
-                        break;
+                // The round the walk is in gets the copy its bindings selected: a body walked
+                // once per round on the same node selects its own instance each round, and an
+                // evaluation of a round runs the copy that round's answer names.
+                if (!typeOfRounds_.empty()) {
+                    auto &answer = record->resolution->rounds[typeOfRounds_];
+                    if (answer.bindings.empty()) {
+                        answer.bindings = resolution.instanceBindings;
                     }
-                }
-                if (!known) {
-                    copies.push_back(
-                        gct::TypedTree::ResolutionRecord::InstanceCopy{
-                            resolution.instanceBindings,
-                            checked});
+                    answer.checkedBody = checked;
                 }
                 for (const ConstasFrame &frame : constasFrames_) {
                     for (const auto &[name, value] : frame.values) {

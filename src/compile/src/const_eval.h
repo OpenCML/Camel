@@ -117,15 +117,18 @@ class ClosureData : public Data {
     ClosureData(
         GCT::node_ptr_t func, type_bindings_t vars, std::unordered_map<std::string, data_ptr_t> env,
         std::unordered_map<std::string, Type *> typeEnv,
-        std::shared_ptr<const ConstEvalScope> scope, ConstEvalRuntime runtime, size_t depth)
+        std::shared_ptr<const ConstEvalScope> scope,
+        const GCT::TypedTree::TypeOfRoundPath &roundPath, ConstEvalRuntime runtime, size_t depth)
         : Data(func != nullptr && func->size() > 0 ? func->at(0)->dataType() : nullptr),
           func(std::move(func)), vars(std::move(vars)), env(std::move(env)),
-          typeEnv(std::move(typeEnv)), scope(std::move(scope)), runtime(std::move(runtime)),
-          depth(depth) {}
+          typeEnv(std::move(typeEnv)), scope(std::move(scope)), roundPath(roundPath),
+          runtime(std::move(runtime)), depth(depth) {}
 
     bool equals(const data_ptr_t &other) const override { return other.get() == this; }
     data_ptr_t clone(bool) const override {
-        return std::make_shared<ClosureData>(func, vars, env, typeEnv, scope, runtime, depth);
+        auto copied = std::make_shared<
+            ClosureData>(func, vars, env, typeEnv, scope, roundPath, runtime, depth);
+        return copied;
     }
     const std::string toString() const override { return "<closure>"; }
     data_ptr_t convertTo(Type *type) override {
@@ -138,6 +141,9 @@ class ClosureData : public Data {
     std::unordered_map<std::string, Type *> typeEnv;
     /// The stage's scope: the records, names and local constants the closure's body reads.
     std::shared_ptr<const ConstEvalScope> scope;
+    /// The round path the lambda was written in: a call in its body reads the record of that
+    /// round.
+    GCT::TypedTree::TypeOfRoundPath roundPath;
     ConstEvalRuntime runtime;
     size_t depth = 0;
 };
@@ -245,6 +251,8 @@ class ConstantEvaluator {
         const ConstEvalScope &scope, size_t depth, const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(func->at(1), vars);
         evaluator.scope_       = std::make_shared<ConstEvalScope>(scope);
+        evaluator.roundPath_ =
+            scope.round != nullptr ? *scope.round : GCT::TypedTree::TypeOfRoundPath{};
         evaluator.runtime_     = runtime != nullptr ? *runtime : ConstEvalRuntime{};
         evaluator.depth_       = depth;
         FunctionType *type     = asFunctionType(func->at(0)->dataType());
@@ -289,6 +297,7 @@ class ConstantEvaluator {
         evaluator.env_              = closure->env;
         evaluator.typeEnv_          = closure->typeEnv;
         evaluator.scope_            = closure->scope;
+        evaluator.roundPath_        = closure->roundPath;
         evaluator.runtime_          = closure->runtime;
         evaluator.depth_            = closure->depth + 1;
         FunctionType *type          = asFunctionType(closure->func->at(0)->dataType());
@@ -327,7 +336,9 @@ class ConstantEvaluator {
         const GCT::node_ptr_t &expression, const camel::core::type::type_bindings_t &vars,
         const ConstEvalScope &scope, size_t depth, const ConstEvalRuntime *runtime = nullptr) {
         ConstantEvaluator evaluator(expression, vars);
-        evaluator.scope_   = std::make_shared<ConstEvalScope>(scope);
+        evaluator.scope_ = std::make_shared<ConstEvalScope>(scope);
+        evaluator.roundPath_ =
+            scope.round != nullptr ? *scope.round : GCT::TypedTree::TypeOfRoundPath{};
         evaluator.runtime_ = runtime != nullptr ? *runtime : ConstEvalRuntime{};
         evaluator.depth_   = depth;
         return evaluator.run();
@@ -800,14 +811,8 @@ class ConstantEvaluator {
                 {},
                 "it applies type arguments to a function outside a call");
         case Kind::FUNC: {
-            auto closure = std::make_shared<ClosureData>(
-                node,
-                vars_,
-                env_,
-                typeEnv_,
-                scope_,
-                runtime_,
-                depth_);
+            auto closure = std::make_shared<
+                ClosureData>(node, vars_, env_, typeEnv_, scope_, roundPath_, runtime_, depth_);
             return closure;
         }
         default:
@@ -852,8 +857,13 @@ class ConstantEvaluator {
         }
         const uint16_t wildcard = GCT::typeCaseBit(GCT::TypeCaseKind::Wildcard);
         const uint16_t extra    = extraTypeShapes(subject);
+        uint32_t armIndex       = 0;
         for (size_t i = 1; i < node->size(); ++i) {
             const GCT::node_ptr_t &arm = node->at(i);
+            if (arm == nullptr || arm->type() != GCT::NodeKind::TCASE) {
+                continue;
+            }
+            const uint32_t armRound    = armIndex++;
             const uint16_t patterns    = arm->typeCasePatterns();
             bool definitely            = (patterns & wildcard) != 0;
             bool maybe                 = false;
@@ -885,6 +895,7 @@ class ConstantEvaluator {
                 // variables are.
             }
             if (definitely) {
+                RoundGuard round(*this, node, armRound);
                 return eval(arm->size() > 0 ? arm->at(0) : nullptr);
             }
             if (maybe) {
@@ -1058,6 +1069,7 @@ class ConstantEvaluator {
                 if (!typeName.empty() && type != nullptr) {
                     typeEnv_[typeName] = type;
                 }
+                RoundGuard round(*this, node, index);
                 eval(node->staticForBody());
             });
         env_     = saved;
@@ -1103,6 +1115,7 @@ class ConstantEvaluator {
                 if (!typeName.empty() && type != nullptr) {
                     typeEnv_[typeName] = type;
                 }
+                RoundGuard round(*this, node, index);
                 state = eval(node->staticLoopBody());
             });
         env_     = saved;
@@ -1228,12 +1241,12 @@ class ConstantEvaluator {
             // evaluator selects nothing itself and runs the checked body that record names.
             return evaluateCall(
                 node,
-                callee,
                 name,
                 recordOf(*scope_, node),
                 args,
                 withArgs,
                 *scope_,
+                roundPath_,
                 effectiveBindings(),
                 depth_,
                 runtime_,
@@ -1562,6 +1575,7 @@ class ConstantEvaluator {
                     typeEnv_[typeName] = type;
                 }
                 built.names.push_back(name);
+                RoundGuard round(*this, generator, index);
                 built.values.push_back(eval(generator->staticForBody()));
             });
         env_              = saved;
@@ -1576,11 +1590,24 @@ class ConstantEvaluator {
     std::unordered_map<std::string, Type *> typeEnv_;
     /// The stage's scope: the names, local constants and records the stage already holds.
     std::shared_ptr<const ConstEvalScope> scope_;
-    /// The round path the stage that made this scope is in; empty when it named none.
-    const GCT::TypedTree::TypeOfRoundPath &round() const {
-        static const GCT::TypedTree::TypeOfRoundPath none;
-        return scope_ != nullptr && scope_->round != nullptr ? *scope_->round : none;
-    }
+    /// Stands the evaluator in one round of a static expansion while it evaluates that round's
+    /// body: the round path a call inside it reads its record by, and the path a nested
+    /// evaluation starts from.
+    struct RoundGuard {
+        ConstantEvaluator &self;
+        RoundGuard(ConstantEvaluator &evaluator, const GCT::Node *owner, size_t index)
+            : self(evaluator) {
+            self.roundPath_.push_back(
+                GCT::TypedTree::TypeOfRound{owner, static_cast<uint32_t>(index)});
+        }
+        ~RoundGuard() { self.roundPath_.pop_back(); }
+        RoundGuard(const RoundGuard &)            = delete;
+        RoundGuard &operator=(const RoundGuard &) = delete;
+    };
+    /// The round path the evaluation stands in: the stage's path when it started, with each
+    /// static round the evaluator itself enters, and each arm of a `match type` it takes.
+    GCT::TypedTree::TypeOfRoundPath roundPath_;
+    const GCT::TypedTree::TypeOfRoundPath &round() const { return roundPath_; }
     /// The runtime context whose executor holds an operator's kernel; null when this evaluation
     /// has no runtime context, and then an operator call is not read.
     ConstEvalRuntime runtime_;
