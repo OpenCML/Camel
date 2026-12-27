@@ -12,3 +12,8 @@ done = "rest 调用走副本与记录（键含展开参数类型表）；7 处�
 id = "C-1216-924"
 do = "删 src 两处重选兜底：resolveUnrecordedGroupedCall 与 callTypeBindings（先让求值器记录读轮感知，反例 plain_struct_false）；__rule*、when 原生、NoMatch/null 运算符、规则引擎算子四类制造处与检查器落 Selected；rest 声明归 923。读数见 855 history。"
 done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-931"
+do = "C-481/C-482 续：泛型调用点仍自选（visitLinkNode 逐个 genericCandidateBinds、genericValueFor 按 expected 选、instantiateForCallBinding、settleGenericOperatorArguments）；核 selected.signature 等够读后改读检查器、删旧路。"
+done = "泛型调用点只读检查器记录（signature/instanceBindings/constas）；旧自选路删净；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha、枝尖、merge-tree。"
