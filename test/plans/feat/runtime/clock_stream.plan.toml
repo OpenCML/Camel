@@ -8,11 +8,11 @@ tags = ["runtime", "time"]
 
 [[tests]]
 name = "clock_stream.planned_instants"
-desc = "three pulls of `ticks(0.01)` answer moments one period apart from the first pull; a consumer that slept past five periods sees the next planned instant, not the ones it missed; `ticks(0)` and `ticks(-1)` are refused as `InvalidArgument`; one pull answers one moment"
+desc = "on `std::nvm`, `std::fvm` and `std::prl` with `clock=virtual`: three pulls of `ticks(0.01)` answer moments one period apart from the first pull; a consumer that slept past five periods sees the next planned instant, not the ones it missed; `ticks(0)` and `ticks(-1)` are refused as `InvalidArgument`; one pull answers one moment"
 kind = "behavior"
 case = "../../../cases/runtime/ticks/planned_instants.cml"
-args = ["${case}", "std::nvm", "clock=virtual"]
-backends = ["nvm"]
+args = ["${case}", "${backend}", "clock=virtual"]
+backends = ["nvm", "fvm", "prl"]
 expect_exit = 0
 expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
 timeout_ms = 30000
@@ -30,34 +30,12 @@ timeout_ms = 30000
 
 [[tests]]
 name = "clock_stream.planned_instants"
-desc = "the fast VM plans and waits on the clock stream the same way"
-kind = "behavior"
-case = "../../../cases/runtime/ticks/planned_instants.cml"
-args = ["${case}", "std::fvm", "clock=virtual"]
-backends = ["fvm"]
-expect_exit = 0
-expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
-timeout_ms = 30000
-
-[[tests]]
-name = "clock_stream.planned_instants"
 desc = "the JIT-ing fast VM plans and waits on the clock stream: its compiled path and its interpreted path agree"
 kind = "behavior"
 case = "../../../cases/runtime/ticks/planned_instants.cml"
 args = ["${case}", "std::jit", "clock=virtual"]
 backends = ["jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
-expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
-timeout_ms = 30000
-
-[[tests]]
-name = "clock_stream.planned_instants"
-desc = "the parallel scheduler plans and waits on the clock stream through the run's clock"
-kind = "behavior"
-case = "../../../cases/runtime/ticks/planned_instants.cml"
-args = ["${case}", "std::prl", "clock=virtual"]
-backends = ["prl"]
 expect_exit = 0
 expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
 timeout_ms = 30000
