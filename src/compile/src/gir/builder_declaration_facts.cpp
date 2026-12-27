@@ -11,9 +11,22 @@
 
 #include "builder.h"
 
+#include "camel/core/type/stable.h"
+
 namespace camel::compile::gir {
 
 namespace {
+
+std::string hexOfBytes(std::string_view bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    out.resize(bytes.size() * 2);
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        out[2 * i]     = digits[static_cast<unsigned char>(bytes[i]) >> 4];
+        out[2 * i + 1] = digits[static_cast<unsigned char>(bytes[i]) & 0x0f];
+    }
+    return out;
+}
 
 const char *nameKindWord(camel::compile::NameKind kind) {
     using camel::compile::NameKind;
@@ -132,9 +145,19 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit) const {
             declarable = false;
             continue;
         }
+        // The declared graph is built with this signature: the facts carry the type itself (stable
+        // bytes) so the read before the source is parsed declares the function without it. A type
+        // the stable grammar cannot describe (an open function type) is not a closed signature.
+        std::string typeBytes;
+        std::string typeDetail;
+        if (!camel::core::type::encodeStableType(declaration->signature, typeBytes, typeDetail)) {
+            declarable = false;
+            continue;
+        }
         std::string function = "function " + declaration->name;
-        function += " sig=" + declaration->signature->toString();
         function += exported ? " exported=1" : " exported=0";
+        function += " type=" + hexOfBytes(typeBytes);
+        function += " sig=" + declaration->signature->toString();
         facts.functions.push_back(std::move(function));
     }
     for (const camel::compile::name::ExportEntry &entry : names->exports) {

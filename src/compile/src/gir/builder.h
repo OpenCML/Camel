@@ -519,6 +519,17 @@ class Builder {
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
+    /// Declares a module from the unit its cache holds before its source is parsed. The record is
+    /// read with every key except the imports one; the import statements it carries are resolved
+    /// and their modules compiled to their declarations; the closure the record names is checked
+    /// against the records of the units it reaches; the declaration facts become the declaration
+    /// tree the name phase reads; and the imports are replayed from the statements before the
+    /// module is declared. False when any of that is not there or does not agree: the caller then
+    /// reads the source as before, and nothing of the module was changed. True means the module's
+    /// names, exports and declarations exist and `tree` is the tree they were made from.
+    bool declareUnitBeforeParse(
+        const std::shared_ptr<camel::core::module::Module> &module,
+        std::unique_ptr<camel::compile::gct::Tree> &tree);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit

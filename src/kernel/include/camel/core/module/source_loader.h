@@ -67,6 +67,14 @@ class SourceModuleLoader {
     /// become known there, and its exports readable, before any function body is built.
     virtual bool declare(UserDefinedModule &module) = 0;
 
+    /// Whether `readSource` already declared the module from facts its interface carries: the
+    /// construction tree and the declaration then have nothing left to do, and the loading opens
+    /// no phase row for either.
+    virtual bool declaredBeforeParse(const UserDefinedModule &module) const {
+        (void)module;
+        return false;
+    }
+
     /// Builds and links the program the module is the entry of; the module is done when this
     /// returns true, having been handed that program's root graph through `setProgramGraph`.
     virtual bool buildProgram(UserDefinedModule &module) = 0;
