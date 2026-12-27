@@ -247,3 +247,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-27T16:40+08:00 864 落 `e8b9eee7f175`（随 864+854 批；关）
 - 两笔顺序车道合并同推 `63388562fab..e8b9eee7f175`（无 "Merge the batch" 包装；起尖 63388562fab3，一次推成无推挤）：`975e08650607` Merge 864（p1=63388562fab3 p2=d497064125，12 文件 +67/−71）；`e8b9eee7f175` Merge 854（p1=975e086506 p2=e6e860bad35f，11 文件 +303/−49）；is-ancestor 两枝 rc=0；merged 2 skipped 0；compile 10/22 → builds 1 680.5 s；host 生成 exit 0；total 1029.3 s；moved 9066→9069（+4/−1/0：+loop_over_faulting/infinite_stream、loop_over_stream_and_array、take_negative_is_compile_time；−take_negative_faults——864 把 115 改的命名收回到 is_compile_time）；traces 4 commit 2 read/2 merge not read；日志 D:\Temp\merge-seat-1\b864-854.log。**864 关。**
 - **868（新语言卡）** 已开：docs 06_expressions.md:74(en:74)、03_data_model.md:114(en:114)、release/principles.cn.md:284 概述句 + onnx lowerTake 自写消息/注释改用同一处 indexRefusal；派 lane-p6-audit（860 交回腾出）。
+## 2026-12-27T17:30+08:00 D-1227-114：847 抽查 → 新卡 C-1216-873（language）
+- 派工：**[language] 类型函数应用的文字只写一份**。847 抽查：类型函数的一次应用写成文字有两份——`typecall.cpp` 的 `writtenApplicationText`，与 `builder_type.cpp` `visitSpecType` 里手拼的 display（长度参数带 const、静态值不带，各写一遍）。
+- 改：合成一份——`visitSpecType` 把类型实参与值实参整理好后调 `writtenApplicationText`；还没有值的长度参数按形参名写，由同一个函数处理；加一例：静态值参数（`Match<[rules]>` 一类）的失败链文字，两条路给出同样的字。
+- 判据：**src 净行数为负**；`type_position_error` 各条不变；-Changed NEW 0；规则 29/30；guards/AST/traces；四后端；树净。
+- 派 **lane-frontend-typing**（794 换底交回空出；已绑 dev/card=C-1216-873/树 debug-assertions；新枝以卡号开头 `lane/C-1216-873-…`）；**不停下在做的活**（855 仍在 109 落之后）。
