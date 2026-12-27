@@ -1401,3 +1401,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T05:39+08:00 关卡 C-1216-976（f6b6822ab3）：快车道落 f6b6822ab3a6：删 editview.check_view_head 死映射；refuses_nested_grad 假缺例归 981
 
 ## 2026-12-28T05:45+08:00 关卡 C-1216-962（0b8ea8b29b）：批九落点 0b8ea8b29bc4：ckpt 用例转绿，368 红表不含它；旧期望未动
+
+## 2026-12-28T05:49+08:00 关卡 C-1216-917（977d8a785f）：落 977d8a785f6d：last 单遍（N 平）；三例 N/2N 峰值与归因；146/136/10 对 368 NEW 0
