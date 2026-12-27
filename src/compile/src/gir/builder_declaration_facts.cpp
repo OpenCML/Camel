@@ -414,8 +414,6 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         if (text.empty()) {
             continue;
         }
-        const std::string textHash = canonicalTextHash(text);
-
         std::string kind = nameKindWord(first->kind);
         bool ruleRow     = false;
         if (first->pass) {
@@ -426,6 +424,14 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             kind    = "rule";
             ruleRow = true;
         }
+        // A template and a rule are hashed by their raw source text: the positions a template's
+        // instance records and a rule's sides have are relative to their declaration, and a row
+        // hash that dropped spacing would let a cached instance keep an offset the source no
+        // longer has (units.cn.md 4.2). Every other declaration's positions are
+        // absolute, so its text is hashed by its token sequence, without comments or spacing.
+        const bool rawText = kind == "generic" || ruleRow;
+        const std::string textHash =
+            rawText ? camel::utils::sha256Hex(text) : canonicalTextHash(text);
 
         // A top-level value's fingerprint text is its type, unless its initializer is a
         // compile-time constant a caller folds in; the text a reader parses is the whole

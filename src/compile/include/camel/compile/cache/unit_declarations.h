@@ -16,10 +16,13 @@
  * parses for it (`text`), the namespace path it stands in (`ns`), the `using` bindings in effect
  * there (`using`), and whether a load has to parse it (`load`).
  *
- * A text hash is taken over the declaration's tokens in order, each followed by a newline: the
- * comments and the white space between them are no part of it (units.cn.md 4.2: positions and
- * comments are not part of the interface fingerprint). `text` and `hash` are the same for every
- * declaration except a value whose fingerprint is its type.
+ * A plain declaration's text hash is taken over its tokens in order, each followed by a newline:
+ * the comments and the white space between them are no part of it (units.cn.md 4.2: positions and
+ * comments are not part of the interface fingerprint). A template (a generic function) and a rule
+ * are the exception: their text hash is taken over the raw source text of the declaration, because
+ * the positions a template's instance records and a rule's sides have are relative to their
+ * declaration, and a newline added to it moves every such position (units.cn.md 4.2). `text` and
+ * `hash` are the same for every declaration except a value whose fingerprint is its type.
  *
  * What is the declaration text: for a non-generic function its head only (`func`, name, type
  * parameters, parameters with their defaults, the result and the `when` condition: the text before
@@ -29,11 +32,10 @@
  * is its type (or its whole text when it is a compile-time constant a caller folds in), while the
  * text a reader parses is always the whole declaration.
  *
- * The `text` hash of a row whose declaration a generic reaches is the hash of the declaration's
- * tokens; the row's span and the parsed text's hash are carried by the interface but are no part
- * of the fingerprint (they are grouped with the parser's other inputs, the namespace and the
- * `using` bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`,
- * and every inferred fact.
+ * The row's span and its parsed text's hash are carried by the interface but are no part of the
+ * fingerprint (they are grouped with the parser's other inputs, the namespace and the `using`
+ * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, and every
+ * inferred fact.
  *
  * The inferred facts (`inferred`) are what a declaration does not write and a consumer reads:
  * the result type a body inferred, the effect summary, the arrangement fact, the top-level values a
