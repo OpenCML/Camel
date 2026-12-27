@@ -2965,6 +2965,36 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
             halves.why = "the pair a lifted function answers with has a component without a type";
             return halves;
         }
+    } else if (function->exitType()->code() == TypeCode::Function) {
+        // The answer is a lifted function itself: `Lift<F>` is `liftSignature(F)`, the lifted
+        // closure -- one function component, no tangent (a function is not a vector space). The
+        // forward half answers the un-lifted function `F`, which is the source exit the `Jvp`
+        // application on the function names; a lifted closure read without that application is
+        // named by its own label. The exit is a **function**, not a tuple of member lifts, so it
+        // is not read member by member.
+        Type *unlifted = sourceExit != nullptr && sourceExit->code() == TypeCode::Function
+                             ? const_cast<Type *>(sourceExit)
+                             : nullptr;
+        if (unlifted == nullptr) {
+            const auto *liftedFunction = tt::as_ptr<FunctionType>(function->exitType());
+            if (liftedFunction != nullptr && isLiftedCalleeType(liftedFunction)) {
+                if (const auto exitLayout =
+                        liftedCallLayoutOf(liftedFunction, liftedFunction->normTypesCount());
+                    exitLayout.has_value() && exitLayout->valuesFunction != nullptr &&
+                    exitLayout->valuesFunction->code() == TypeCode::Function) {
+                    unlifted = const_cast<FunctionType *>(exitLayout->valuesFunction);
+                }
+            }
+        }
+        if (unlifted == nullptr) {
+            halves.why =
+                "`split` takes a lifted function whose result is itself a lifted function, and "
+                "the un-lifted function it was lifted from is not stated by the `Jvp` "
+                "application the result carries";
+            return halves;
+        }
+        result  = unlifted;
+        tangent = TupleType::create(std::vector<Type *>{});
     } else if (liftedExit.type != nullptr) {
         const auto *lifted = tt::as_ptr<TupleType>(function->exitType());
         // The answer's **source** members: `Lift<R>` is the tuple of the lifts of `R`'s members,
