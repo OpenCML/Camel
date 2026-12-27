@@ -729,7 +729,7 @@ a15d9d0fed2c0860 ok src/stdlib/ckpt.cml
 b410581e9dcbce59 ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 f26e6b05f311f803 ok src/stdlib/fs.cml
-2b2afffae046d4ca ok src/stdlib/graph.cml
+af457c63cf943c4b ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 eb8f3309aa610713 ok src/stdlib/io.cml
@@ -6120,6 +6120,7 @@ b69dcf03c4edb35c ok test/cases/tools/debugger/fixtures/tail_steps.cml
 2289b82e9f3411d3 ok test/cases/tools/debugger/fixtures/values.cml
 89050972ba119a3f ok test/cases/tools/facts/a_body_exit_gate_reads_its_writes.cml
 b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
+6314d51b2bbeaf07 ok test/cases/tools/facts/arrangeable_loop_space.cml
 0c6ac8f57a2a34de ok test/cases/tools/facts/conversions.cml
 9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
 530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
