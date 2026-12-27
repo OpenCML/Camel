@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-926"
+do = "严格相等签名在 prelude 自己声明：__strict_eq__/__strict_ne__ 各写自己的声明走普通收声明路；删 builder_modules.cpp 里 group.name==\"__eq__\" 抄写特例；若两者规则本相同，在声明上说明一处引用另一处、不在建图器里抄。"
+done = "stdlib 参考页能查到严格相等签名；建图器无算子名字面量；净行数负；点名前后读数；规则 29/30；guards/AST/traces；树净 sha。"
