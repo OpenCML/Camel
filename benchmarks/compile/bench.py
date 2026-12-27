@@ -245,7 +245,11 @@ def camel_env(home: Path, extra: dict) -> dict:
 def run_camel(home: Path, source: str, passes: List[str], env: dict, cpu: Optional[int], report: Path,
               preload: Optional[Path] = None, timeout: float = 600.0) -> Tuple[float, int, dict]:
     """One run. Returns (wall seconds of the child, exit code, phase report)."""
-    command = [str(tool_path(home, "camel")), f"--time-phases={report}", source] + passes
+    # The plan runner names the case's scratch directory in CAMEL_TEST_TMPDIR; the command line
+    # names it as the cache root, so a run started by a plan leaves no module cache in the checkout.
+    cache_root = os.environ.get("CAMEL_TEST_TMPDIR")
+    cache = ["--cache-dir", cache_root] if cache_root else []
+    command = [str(tool_path(home, "camel")), *cache, f"--time-phases={report}", source] + passes
     if cpu is not None and shutil.which("taskset"):
         command = ["taskset", "-c", str(cpu)] + command
     if preload is not None:
