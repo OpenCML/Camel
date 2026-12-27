@@ -42,27 +42,18 @@ args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nest_named x=2.0 d1=12.0 d2=12.0"]
-known_fail = ["nvm"]
-known_fail_owner = "the jvp lift's rule for a call that hands a tangent to a `with` parameter (`src/stdlib/transforms/jvp.cpp#JvpLift::refuseMovingWith`)"
-known_fail_reason = "the outer `jvp` refuses the call of `dcube` -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter` (the reading names `dcube`, cause `callee`). `dcube`'s code is known at the call, so nested-transforms 2.2 has the transform recurse into it, and the call hands the moved value to its `with` parameter."
-known_fail_ends_when = { passes = "nested.nest_named" }
 timeout_ms = 30000
 
 [[tests]]
 name = "nested.nest_lambda"
 tier = "slow"
-desc = "criterion ①: the same nest with the inner transform written in the lambda's body rather than reached as a value. f(x)=x^3 at x=2, second derivative 12. The two writings differ in where the inner transform sits, and the plan keeps both because the first wall differs: a value reached as a function is the case `second_order_refused_captured.cml` pins for the engine's `grad`."
+desc = "criterion ①: the same nest with the inner transform written in the lambda's body rather than reached as a value. f(x)=x^3 at x=2, second derivative 12. The two writings differ in where the inner transform sits, and the plan keeps both because the first wall differed: a value reached as a function is the case `second_order_refused_captured.cml` pins for the engine's `grad`."
 kind = "behavior"
 case = "../../../cases/trans/nested/nest_lambda.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["nest_lambda x=2.0 d2=12.0"]
-known_fail = ["nvm"]
-known_fail_owner = "the cut's forward half for a call through a function member of a lifted answer (`src/stdlib/transforms/split_internal.h`, the call shaped by `src/stdlib/transforms/split.cpp#liftedMemberCallAt`)"
-known_fail_reason = "the outer `jvp`'s lift gets past the inner transform, and the cut's forward half refuses a call through a function member of a lifted answer -- `READING_REFUSAL {\"transform\":\"split\",\"function\":\"jvp_of___g_803__\",\"cause\":\"forward\",\"construct\":\"a call through a function member of a lifted answer\"}`, `transforms: split does not build this function` (the reading names `jvp_of___g_803__`, cause `forward`). The lifted answer holds the function as a lifted closure, and the forward half has no forward half of the call to read: the closure's primal function and the tangents of its captures have not crossed the cut yet. The wall moves when 861's program table records the lifted closure's graph so the forward half can read its code and capture ports, and when the forward half derives the primal function from the lifted closure."
-known_fail_msg = "the tangents of the captures the answer's closure closes over have not crossed the cut yet"
-known_fail_ends_when = { passes = "nested.nest_lambda" }
 timeout_ms = 30000
 
 [[tests]]
