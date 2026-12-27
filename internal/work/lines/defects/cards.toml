@@ -20,8 +20,8 @@ done = "三例 N/2N 峰值与归因（读者/行/引入提交）；判丢处修�
 
 [[card]]
 id = "C-1216-946"
-do = "870 余墙 + split 侧家族（D-1227-109(a)）：nest_lambda 的闭包捕获切线越切口（Lift<F> 闭包自拆；删拒句）；grad_vmap_f 的 vmap 无批量（vmapSignature 放行 lifted）；两条摘 known_fail；grad_vjp_g_linear 的 pick_at 墙归 958；quartic 归 951。"
-done = "两条正例四后端转绿摘 known_fail（backends 扩四后端列规则 29）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
+do = "870 余墙 + split 侧家族（D-1227-109(a)）：nest_lambda 的闭包捕获切线越切口（Lift<F> 闭包自拆；删拒句；Port 支 + fvm ACCS handler）；摘 known_fail；grad_vmap_f 的 transpose 墙归 964、grad_vjp_g_linear 的 pick_at 墙归 958、quartic 归 951。"
+done = "nest_lambda 四后端转绿摘 known_fail（backends 扩四后端列规则 29）；fvm 那处核清图合法性（造的一方 or 后端没认）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
 id = "C-1216-950"
@@ -48,3 +48,9 @@ after = ["C-1216-946"]
 id = "C-1216-962"
 do = "晋级 02:36 新红（无卡）：modules.ckpt type_directed_map_unzip_and_ordered_fold，tree_map 泛型 rest 调用报 GenericArgumentsMismatch（tree_operations.cml:19/20/45）；9e65 尖红、pin/939 绿 → 先判 923 与 849 谁带入，同处修。"
 done = "名条四后端绿、其余不变；-Changed 对 367 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-964"
+do = "grad_vmap_f 收尾（946 换墙后）：vmap 批提升过，transpose 拒 component（vjp.cml:192；被批提升的值里有函数成员，函数成员没有余切空间）。方向先核：函数作成员无余切时其余切位是空元组 ()，同函数作参数切向写 () 的规则（nested-transforms 2.5）；该按此给「没有东西要传」。"
+done = "核准方向并修：grad_vmap_f 四后端绿摘 known_fail（原负例→正例）；不靠放宽期望；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+after = ["C-1216-951", "C-1216-958"]
