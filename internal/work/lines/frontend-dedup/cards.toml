@@ -9,11 +9,6 @@ do = "构建期求值合成一份：const_eval_call.cpp evaluateCall 与 builder
 done = "两套合一（evaluateCall 唯一）；三处同答案同理由各一例四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"
 
 [[card]]
-id = "C-1216-916"
-do = "898 遗留用例：同签名 when 分叉作函数值（两个同签名函数以 when 区分，按名字作值选到 Selected 的那个）与未选中/无记录时回退报\"无单一函数值\"的负例；先在无修树上证明会红。"
-done = "新用例点名前后读数（无修红、有修绿）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-923"
 do = "rest 与 with-rest 调用按实例表走（键含展开后的参数类型表）：checkRestCall 不再自己走一遍、向实例表要副本，捕获标记与诊断去处照泛型；删建图器 7 处用轮值推包类型的兜底与 checkRestCall 的 CaptureOnlyGuard（规则一侧的留）；855 后同车道做。"
 done = "rest 调用走副本与记录（键含展开参数类型表）；7 处兜底与 CaptureOnlyGuard 删；30 个 Undecided 中 rest 造成的在本卡；点名前后读数；四后端；规则 29/30；guards/AST/traces；树净 sha。"
