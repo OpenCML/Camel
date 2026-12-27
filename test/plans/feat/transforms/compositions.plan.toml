@@ -19,9 +19,9 @@ timeout_ms = 30000
 name = "compositions.grad_vmap_f"
 desc = "grad(vmap(f)) with f(x) = x*x at x = [1, 2, 3]: the gradient of sum_j x_j^2 is [2, 4, 6]."
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "the vmap lift of a function lifted by `jvp` (`src/stdlib/transforms/vmap.cpp#vmapSignature`)"
-known_fail_reason = "the outer `jvp` now lifts through `array::flatten<f32>` (`jvp_elements` in `src/stdlib/rulesets/jvp.cml` answers the `elements(xs)` call of `some_elements`) and reaches `vmap(sq)`; lifting that function value recurses into the code of the lifted callee `jvp_of_sq` -- a `jvp` lift writes a value and its tangent as two ordinary parameters, while the vmap lift takes a function of one ordinary parameter -- so the vmap lift refuses with `vmap has no batching for this function` (the reading names `jvp_of_sq`, cause `signature`). A batch of a jvp-lifted function is the composition `vmap` of `jvp`, which is not built; the forward lift recurses into the code the body calls (nested-transforms 2.2)."
-known_fail_msg = "vmap has no batching for this function"
+known_fail_owner = "the transpose of an `EACH` node (the transpose row for `EACH` in `skeleton.cn.md`; the arm is absent from `src/stdlib/transforms/transpose/walk.cpp#nodeCaseOf`)"
+known_fail_reason = "`vmap` batches the jvp-lifted function and the transpose reads the batched rule callees (`rulesets.vmap::vmap_add<f32>`, `vmap_mul<f32>`), then stops at their elementwise array arithmetic: `a + b` on `f32[]` is `prelude::map<f32, pure>`, whose body is `each for x in xs do f(x)`. The transpose has no `EACH` arm, so the walk refuses that body at `skip=kind node=11` and every call above it is `call-no-transpose` (`TRANSPOSE function=prelude::map<f32, pure> skip=kind node=11`). `skeleton.cn.md`'s transpose row for `EACH` says each round is transposed and a value the rounds read is accumulated by a merge tree; that arm is not built."
+known_fail_msg = "TRANSPOSE function=prelude::map<f32, pure> skip=kind node=11"
 known_fail_ends_when = { prints = "2.0" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/grad_vmap_f.cml"

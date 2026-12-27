@@ -1,0 +1,34 @@
+/**
+ * A loop's delivered stream read by `->fold` directly, under `grad`: the fold's function value is
+ * called in each round of the fold's own loop, so the derivative graph has the fold body spliced
+ * into the caller and an inner loop whose body calls that function value.
+ *
+ * `fold` over a stream is the reader `src/stdlib/prelude.cml#fold` defines for `T..`: `loop for x
+ * in s do { acc = f(acc, x) }`, answering the final state. `p6` folds the states `[1, 2, 3]` of
+ * the loop to 6 and returns `w * x + float(total)`, so the gradient with respect to `w` at
+ * `w = 2.0` and `x = 3.0` is 3.0. `q` returns `w * float(total) + x` on the same fold, so its
+ * gradient is the folded sum 6.0 and the answer cannot come from `x` alone. Both run on every
+ * back end.
+ *
+ * The incoming order of the statement that held the call belongs on the node that owns the body's
+ * loop, not on a node inside the loop body (docs/design/effects/edges.cn.md 4.6 and 5.7).
+ */
+import { grad } from autodiff
+
+with <w: float>
+func p6(x: float) => float {
+    let total = (loop i = 0 while i < 3 do i + 1)->fold<func (acc: int, y: int) => int { acc + y }, 0>
+    return w * x + float(total)
+}
+
+with <w: float>
+func q(x: float) => float {
+    let total = (loop i = 0 while i < 3 do i + 1)->fold<func (acc: int, y: int) => int { acc + y }, 0>
+    return w * float(total) + x
+}
+
+func main() sync {
+    let d = grad(p6)<2.0>(3.0)
+    let e = grad(q)<2.0>(3.0)
+    println(`[grad] ${d} ${e}`)
+}

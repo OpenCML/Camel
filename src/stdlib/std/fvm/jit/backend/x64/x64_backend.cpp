@@ -1117,6 +1117,110 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
     }
 
+    // Whether anything of this graph's bytecode other than the PICK at `pickPc` reads `slot`.
+    // The fused compare-branch of LCMP_HANDLER does not write the comparison's result slot (it
+    // only sets the flags the PICK branches on), so a comparison keeps that form only when the
+    // branch is its result's single reader (07_jit_architecture.md, "比较结果仅被后继 PICK
+    // 消费时"). A slot is read as a positive operand; a non-positive operand is a static-area
+    // slot or not a slot at all. The operand lists below are the ones each instruction reads
+    // from the frame. An instruction whose operands this does not name answers "reads", so the
+    // caller leaves the value written. A loop's test and filter events read their slot through
+    // the loop record, not through an operand, but a comparison a loop tests is followed by
+    // that event and never by a PICK, so it does not reach the fusion. The value read is a
+    // Bool, which is not a counted type: no plan row (arm release, reference action) reads it.
+    const auto slotReadOutside = [&](data_idx_t slot, size_t pickPc) {
+        const auto inSlots = [slot](const data_arr_t slots) {
+            for (const data_idx_t one : slots)
+                if (one == slot)
+                    return true;
+            return false;
+        };
+        for (size_t p = entryPc; p < pcEnd;) {
+            const Bytecode &b = base[p];
+            const size_t next = p + b.opsize;
+            if (p != pickPc) {
+                bool reads = true;
+                switch (b.opcode) {
+                case OpCode::JUMP:
+                case OpCode::LBEG:
+                case OpCode::LTST:
+                case OpCode::LEND:
+                    reads = false;
+                    break;
+                case OpCode::ACCS: // the source slot; fastop[1] is the member index
+                case OpCode::CAST:
+                case OpCode::COPY:
+                case OpCode::RETN:
+                case OpCode::LEN:
+                    reads = b.fastop[0] == slot;
+                    break;
+                case OpCode::PICK:
+                case OpCode::JOIN:
+                case OpCode::CONSTRUCT:
+                case OpCode::OPER:
+                case OpCode::SCHD:
+                    reads = inSlots(b.nargs()) || inSlots(b.wargs());
+                    break;
+                case OpCode::FUNC:
+                case OpCode::TAIL:
+                case OpCode::CALL: // the with operands are the destination slots
+                    reads = inSlots(b.nargs());
+                    break;
+                case OpCode::IADD:
+                case OpCode::LADD:
+                case OpCode::FADD:
+                case OpCode::DADD:
+                case OpCode::ISUB:
+                case OpCode::LSUB:
+                case OpCode::FSUB:
+                case OpCode::DSUB:
+                case OpCode::IMUL:
+                case OpCode::LMUL:
+                case OpCode::FMUL:
+                case OpCode::DMUL:
+                case OpCode::IDIV:
+                case OpCode::LDIV:
+                case OpCode::FDIV:
+                case OpCode::DDIV:
+                case OpCode::IMOD:
+                case OpCode::LMOD:
+                case OpCode::ILT:
+                case OpCode::LLT:
+                case OpCode::FLT:
+                case OpCode::DLT:
+                case OpCode::IGT:
+                case OpCode::LGT:
+                case OpCode::FGT:
+                case OpCode::DGT:
+                case OpCode::IEQ:
+                case OpCode::LEQ:
+                case OpCode::FEQ:
+                case OpCode::DEQ:
+                case OpCode::INE:
+                case OpCode::LNE:
+                case OpCode::FNE:
+                case OpCode::DNE:
+                case OpCode::ILE:
+                case OpCode::LLE:
+                case OpCode::FLE:
+                case OpCode::DLE:
+                case OpCode::IGE:
+                case OpCode::LGE:
+                case OpCode::FGE:
+                case OpCode::DGE:
+                    reads = b.fastop[0] == slot || b.fastop[1] == slot;
+                    break;
+                default:
+                    break;
+                }
+                if (reads)
+                    return true;
+            }
+            p = next;
+        }
+        return false;
+    };
+
     // `cacheable` is false for a load whose code does not run on every path through the
     // current block (see the fused JOIN).
     auto loadSlot = [&](data_idx_t slotIdx, int disp, x64::VRegId v, bool cacheable = true) {
@@ -1532,7 +1636,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         }
         // --- L-comparison handlers with PICK fusion ---
-        // Look ahead: if the next BC is PICK using our result, emit bare cmp + flags only.
+        // Look ahead: if the next BC is PICK using our result, and nothing else reads that
+        // result, emit bare cmp + flags only; with another reader the boolean is materialized.
 #define LCMP_HANDLER(OPCODE, CmpSetImm, CmpSetReg)                                                 \
     case OpCode::OPCODE: {                                                                         \
         int dr        = slotDisp(bc.result);                                                       \
@@ -1541,7 +1646,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         int32_t imm;                                                                               \
         if (nextPc < pcEnd && base[nextPc].opcode == OpCode::PICK &&                               \
             base[nextPc].withCnt() == 0 && base[nextPc].nargs()[0] == bc.result &&                 \
-            !pickHasArmRelease(base[nextPc]) && tryGetStaticImm32(bc, 1, staticBase, imm)) {       \
+            !pickHasArmRelease(base[nextPc]) && tryGetStaticImm32(bc, 1, staticBase, imm) &&       \
+            !slotReadOutside(bc.result, nextPc)) {                                                 \
             fuse           = true;                                                                 \
             x64::VRegId v0 = nextVReg++;                                                           \
             loadOperandToVReg(bc, 0, slotDisp(bc.fastop[0]), staticBase, v0, build);               \

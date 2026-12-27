@@ -13,6 +13,7 @@
 #include "vmap_operator.h"
 
 #include "closure_table.h"
+#include "lift.h"
 #include "readings.h"
 #include "refusal_text.h"
 #include "reinterp_operator.h"
@@ -59,7 +60,10 @@ FunctionType *vmapOperatorSignature(FunctionType *function) {
     if (function == nullptr) {
         return nullptr;
     }
-    if (function->withTypesCount() != 0 || function->normTypesCount() != 1) {
+    // What the operator answers is the batched signature: `vmapSignature` says which functions
+    // batch (one ordinary parameter, or the ports of a function a forward transform lifted), and
+    // the lifted one batches to the batch of its lifted signature.
+    if (function->withTypesCount() != 0 || function->normTypesCount() == 0) {
         return nullptr;
     }
     FunctionType *lifted = vmapSignature(function);
@@ -105,7 +109,7 @@ class VmapResolver final : public FuncTypeResolver {
                 "value the call site would have to pass in has no port to enter it by (a value the "
                 "function *captured* is part of the function value and is copied in as a constant)");
         }
-        if (function->normTypesCount() != 1) {
+        if (function->normTypesCount() != 1 && !isLiftedCalleeType(function)) {
             return std::string("`vmap` takes a function of exactly one parameter");
         }
         return std::nullopt;

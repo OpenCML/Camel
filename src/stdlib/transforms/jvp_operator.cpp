@@ -187,44 +187,6 @@ class JvpResolver final : public FuncTypeResolver {
     }
 };
 
-/// The code of the function a lifted value was lifted from: the graph its lineage names.
-///
-/// A source a table of the value names is reached by the closure walk (`reachableGraphTables`):
-/// the lift of a module function, or of a graph the library built before the lift. A lift the run
-/// time made of a graph the run time made -- `jvp` of a lifted answer, `split_transpose` of one --
-/// has a source no table names: the group that made the lift was opened over the primal value's
-/// program and holds the primal's closure, so the program the lifted value was made in holds the
-/// source under the lineage's id. The walk is asked first; the program that holds the value is
-/// asked second, and only for the graph it keeps under that id.
-struct LiftedSource {
-    camel::runtime::GCGraph *code              = nullptr;
-    const camel::runtime::EnvTable *namedTable = nullptr;
-};
-
-LiftedSource liftedSourceOf(const ::Function &lifted, camel::core::context::Context &ctx) {
-    LiftedSource answer;
-    if (lifted.graph() == nullptr || !camel::runtime::isValid(lifted.graph()->lineage())) {
-        return answer;
-    }
-    const camel::runtime::GraphId from = lifted.graph()->lineage();
-    const camel::runtime::Program *owner =
-        ctx.programOfRuntimeGraphForFacts(*lifted.graph(), lifted.envTable());
-    for (const auto &[graph, home] : camel::runtime::reachableGraphTables(lifted, owner)) {
-        if (graph != nullptr && graph->id() == from) {
-            answer.code       = graph;
-            answer.namedTable = home;
-            return answer;
-        }
-    }
-    if (owner != nullptr) {
-        camel::runtime::GCGraph *held = owner->graph(from);
-        if (held != nullptr && held->id() == from) {
-            answer.code = held;
-        }
-    }
-    return answer;
-}
-
 /// The program the primal closure is opened on. A source the walk named is held by the value's
 /// own closure, and the group is the value's (its tables and the captures the lift carries). A
 /// source only the program holds is not among the graphs the walk binds: the group is that
