@@ -5,13 +5,13 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/module/userdef.h"
-#include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/members.h"
 #include "camel/core/type/typevar.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 
 #include <algorithm>
@@ -175,12 +175,18 @@ class Outward {
         }
         if (code == TypeCode::Array) {
             const Type *elem = static_cast<const ArrayType *>(t)->elemType();
+            // The outward expression is a call of the host's: it is read once, into a local, before
+            // the array's size and its items are read from it (a call with side effects repeats if
+            // its expression is written twice).
+            const std::string value = nextValue();
             return std::format(
-                "([&] {{ {} out; out.reserve(({}).size()); for (const auto &item : ({})) {{ "
-                "out.push({}); }} return out; }}())",
+                "([&] {{ const auto &{} = ({}); {} out; out.reserve({}.size()); for (const auto "
+                "&item : {}) {{ out.push({}); }} return out; }}())",
+                value,
+                e,
                 internal(t),
-                e,
-                e,
+                value,
+                value,
                 fromHost(elem, "item"));
         }
         if (code == TypeCode::Function) {
@@ -218,34 +224,49 @@ class Outward {
         }
         if (const auto *tuple = asTuple(t); tuple != nullptr) {
             if (tuple->isNullable()) {
+                const std::string value = nextValue();
                 return std::format(
-                    "(({}) ? {}({}) : {}{{}})",
+                    "([&] {{ const auto &{} = ({}); return {} ? {}({}) : {}{{}}; }}())",
+                    value,
                     e,
+                    value,
                     internal(t),
-                    fromHost(tuple->payloadType(), std::format("(*({}))", e)),
+                    fromHost(tuple->payloadType(), std::format("(*{})", value)),
                     internal(t));
             }
-            std::string out = std::format("({}{{", internal(t));
+            const std::string value = nextValue();
+            std::string fields;
             for (size_t i = 0; i < tuple->size(); ++i) {
-                out += std::format(
+                fields += std::format(
                     "{}{}",
                     i == 0 ? "" : ", ",
-                    fromHost(tuple->typeAt(i), std::format("std::get<{}>({})", i, e)));
+                    fromHost(tuple->typeAt(i), std::format("std::get<{}>({})", i, value)));
             }
-            return out + "})";
+            return std::format(
+                "([&] {{ const auto &{} = ({}); return {}{{{}}}; }}())",
+                value,
+                e,
+                internal(t),
+                fields);
         }
         if (code == TypeCode::Struct) {
-            const auto *record = static_cast<const StructType *>(t);
-            std::string out    = std::format("({}{{", internal(t));
+            const auto *record      = static_cast<const StructType *>(t);
+            const std::string value = nextValue();
+            std::string fields;
             for (size_t i = 0; i < record->size(); ++i) {
-                out += std::format(
+                fields += std::format(
                     "{}{}",
                     i == 0 ? "" : ", ",
                     fromHost(
                         record->typeAt(i),
-                        std::format("({}).{}", e, parts_.values.fieldName(t, i))));
+                        std::format("{}.{}", value, parts_.values.fieldName(t, i))));
             }
-            return out + "})";
+            return std::format(
+                "([&] {{ const auto &{} = ({}); return {}{{{}}}; }}())",
+                value,
+                e,
+                internal(t),
+                fields);
         }
         throw Unsupported{std::format("the type '{}' has no outward form", t->toString())};
     }
@@ -261,12 +282,17 @@ class Outward {
         }
         if (code == TypeCode::Array) {
             const Type *elem = static_cast<const ArrayType *>(t)->elemType();
+            // The internal expression is a call of a Camel function (a callback's call, or the
+            // function value's): it is read once, into a local.
+            const std::string value = nextValue();
             return std::format(
-                "([&] {{ std::vector<{}> out; out.reserve(({}).size()); for (const auto &item : "
-                "({})) {{ out.push_back({}); }} return out; }}())",
+                "([&] {{ const auto &{} = ({}); std::vector<{}> out; out.reserve({}.size()); for "
+                "(const auto &item : {}) {{ out.push_back({}); }} return out; }}())",
+                value,
+                e,
                 type(elem),
-                e,
-                e,
+                value,
+                value,
                 toHost(elem, "item"));
         }
         if (code == TypeCode::Function) {
@@ -304,14 +330,19 @@ class Outward {
         if (const auto *tuple = asTuple(t); tuple != nullptr) {
             if (tuple->isNullable()) {
                 const std::string payload = type(tuple->payloadType());
+                const std::string value   = nextValue();
                 return std::format(
-                    "(({}).hasValue() ? std::optional<{}>({}) : std::optional<{}>{{}})",
+                    "([&] {{ const auto &{} = ({}); return {}.hasValue() ? "
+                    "std::optional<{}>({}) : std::optional<{}>{{}}; }}())",
+                    value,
                     e,
+                    value,
                     payload,
-                    toHost(tuple->payloadType(), std::format("({}).value()", e)),
+                    toHost(tuple->payloadType(), std::format("{}.value()", value)),
                     payload);
             }
-            std::string out = "std::tuple<";
+            const std::string value = nextValue();
+            std::string out         = "std::tuple<";
             for (size_t i = 0; i < tuple->size(); ++i) {
                 out += (i == 0 ? "" : ", ") + type(tuple->typeAt(i));
             }
@@ -322,22 +353,25 @@ class Outward {
                     i == 0 ? "" : ", ",
                     toHost(
                         tuple->typeAt(i),
-                        std::format("({}).{}", e, parts_.values.fieldName(t, i))));
+                        std::format("{}.{}", value, parts_.values.fieldName(t, i))));
             }
-            return out + "}";
+            out += "}";
+            return std::format("([&] {{ const auto &{} = ({}); return {}; }}())", value, e, out);
         }
         if (code == TypeCode::Struct) {
-            const auto *record = static_cast<const StructType *>(t);
-            std::string out    = structType(t) + "{";
+            const auto *record      = static_cast<const StructType *>(t);
+            const std::string value = nextValue();
+            std::string out         = structType(t) + "{";
             for (size_t i = 0; i < record->size(); ++i) {
                 out += std::format(
                     "{}{}",
                     i == 0 ? "" : ", ",
                     toHost(
                         record->typeAt(i),
-                        std::format("({}).{}", e, parts_.values.fieldName(t, i))));
+                        std::format("{}.{}", value, parts_.values.fieldName(t, i))));
             }
-            return out + "}";
+            out += "}";
+            return std::format("([&] {{ const auto &{} = ({}); return {}; }}())", value, e, out);
         }
         throw Unsupported{std::format("the type '{}' has no outward form", t->toString())};
     }
@@ -353,47 +387,22 @@ class Outward {
         ~PathGuard() { path.erase(type); }
     };
 
-    /// The C++ type the generated functions give a value of `type`. A struct or tuple of the
-    /// module is written with the module's namespace: the wrapper is inside `program::host`,
-    /// where an outward struct of the same name would hide the module's own.
+    /// A local name for a bound expression: each binding gets one of its own, so a conversion
+    /// written inside another binding's expression never names the local being declared.
+    std::string nextValue() { return std::format("value{}", ++bindings_); }
+
+    /// The C++ type the generated functions give a value of `type`. A struct, tuple or enum the
+    /// module declares is written with the module's namespace: the wrapper is inside
+    /// `program::host`, where an outward struct of the same name would hide the module's own.
     std::string internal(const Type *t) {
         if (t == nullptr) {
             throw Unsupported{"the type 'void' has no C++ form in a generated function"};
         }
-        const TypeCode code = t->code();
-        if (code == TypeCode::Array) {
-            return std::format(
-                "rt::Array<{}>",
-                internal(static_cast<const ArrayType *>(t)->elemType()));
-        }
-        if (const auto *tuple = asTuple(t); tuple != nullptr) {
-            if (tuple->isNullable()) {
-                return std::format("rt::Opt<{}>", internal(tuple->payloadType()));
-            }
-            if (tuple->isFallible()) {
-                return std::format("rt::Fallible<{}>", internal(tuple->payloadType()));
-            }
-        }
-        if (code == TypeCode::Function) {
-            const auto *fn   = static_cast<const FunctionType *>(t);
-            const Type *exit = fn->loweredExitType();
-            std::string args;
-            for (Type *p : fn->normTypesSpan()) {
-                args += std::format("{}{}", args.empty() ? "" : ", ", internal(p));
-            }
-            for (Type *p : fn->withTypesSpan()) {
-                args += std::format("{}{}", args.empty() ? "" : ", ", internal(p));
-            }
-            return std::format("rt::Fn<{}({})>", isVoidType(exit) ? "void" : internal(exit), args);
-        }
-        auto cpp = parts_.values.type(t);
+        auto cpp = parts_.values.type(t, "::program::");
         if (!cpp) {
             throw Unsupported{std::format(
                 "the type '{}' has no C++ form in a generated function",
                 t->toString())};
-        }
-        if ((code == TypeCode::Struct || code == TypeCode::Tuple) && !cpp->starts_with("rt::")) {
-            return "::program::" + *cpp;
         }
         return *cpp;
     }
@@ -434,6 +443,7 @@ class Outward {
     std::set<const Type *> path_;
     std::map<std::string, std::string> hostStructs_;
     std::string declarations_;
+    size_t bindings_ = 0;
 };
 
 /// One exported function, as the wrapper that calls it.
@@ -515,45 +525,6 @@ std::string wrapperOf(
         body);
 }
 
-/// Whether a graph is the instance the host fills of an exported resource-generic function: the
-/// host cannot inspect a callback it hands over, so every open resource position of the
-/// declaration is filled with every class of resource the host can hand over
-/// (`ensureGlobalResourceTemplateInstance` in the compiler builds it), and nothing else of the
-/// signature differs.
-bool isHostInstanceOf(const FunctionType *instance, const FunctionType *declared) {
-    camel::core::sem::ResourceSignature global;
-    global.mode  = camel::core::sem::ResourceSignature::Mode::Concrete;
-    global.anyOf = {
-        camel::core::sem::ResourceClass::Object,
-        camel::core::sem::ResourceClass::Foreign,
-        camel::core::sem::ResourceClass::Ambient,
-        camel::core::sem::ResourceClass::Handle};
-    global.external = true;
-    const auto same = [&global](const Type *got, const Type *wanted) {
-        if (got == nullptr || wanted == nullptr) {
-            return got == wanted;
-        }
-        const Type *filled =
-            camel::core::type::fillOpenResourcesWith(const_cast<Type *>(wanted), global);
-        return got->mangle() == filled->mangle();
-    };
-    if (instance->normTypesCount() != declared->normTypesCount() ||
-        instance->withTypesCount() != declared->withTypesCount()) {
-        return false;
-    }
-    for (size_t i = 0; i < declared->normTypesCount(); ++i) {
-        if (!same(instance->normTypeAt(i), declared->normTypeAt(i))) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < declared->withTypesCount(); ++i) {
-        if (!same(instance->withTypeAt(i), declared->withTypeAt(i))) {
-            return false;
-        }
-    }
-    return same(instance->loweredExitType(), declared->loweredExitType());
-}
-
 } // namespace
 
 std::vector<ModuleExport> moduleExports(
@@ -565,6 +536,16 @@ std::vector<ModuleExport> moduleExports(
     if (!main) {
         return exports;
     }
+    // The entry module's table of the load: the top-level functions it declares and the
+    // instances of its templates, by the key the module's names resolve through. A plain export
+    // is one plain entry of it, under the name its declaration has. A resource-generic export's
+    // host instance has an entry of its own (one per resource set, named by the template), so
+    // that table does not say which one the export stands for: the export table records the
+    // graph under the export's name when it makes the instance (`exportGraph`), and that record
+    // is the export's graph here.
+    const camel::runtime::EnvTable *table =
+        program.envTables() != nullptr ? program.envTables()->table(context->moduleIdentity(*main))
+                                       : nullptr;
     for (const auto &declared : main->exportedFunctions()) {
         if (declared.type == nullptr ||
             camel::core::type::containsTypeVar(const_cast<FunctionType *>(declared.type))) {
@@ -572,56 +553,40 @@ std::vector<ModuleExport> moduleExports(
             // each with a wrapper of its own; the template has no runtime function.
             continue;
         }
-        // The graph of the declaration: the source-named graph of the function, when the module
-        // built one, and otherwise the graph of a resource-generic export's global instance (the
-        // wrapper a host can call with a callback of its own). That instance is named after the
-        // template with its resource clause (`apply_twice<uses [...]>`), and the one the host
-        // fills is the instance whose function type is the declaration's with every open position
-        // filled the host's way.
-        std::vector<GCGraph *> named, sourceNamed, hostInstances, instances;
-        const std::string instancePrefix = declared.name + "<";
-        for (GCGraph *graph : program.graphs()) {
-            if (graph == program.root() || graph->view().funcType() == nullptr) {
-                continue;
-            }
-            if (graph->name() == declared.name) {
-                named.push_back(graph);
-                if (graph->nameComesFromSource()) {
-                    sourceNamed.push_back(graph);
+        const Reference ref(declared.name);
+        GCGraph *graph = nullptr;
+        size_t graphs  = 0;
+        if (const auto recorded = context->programExports().exportedGraph(*main, ref);
+            recorded.has_value()) {
+            graph  = program.graph(*recorded);
+            graphs = graph != nullptr ? 1 : 0;
+        }
+        if (graph == nullptr && table != nullptr) {
+            std::vector<GCGraph *> plain;
+            const std::string qualified = main->qualifiedName(ref);
+            for (const camel::runtime::EnvEntry &entry : table->entries()) {
+                if (entry.key.kind == camel::runtime::EnvEntryKind::Plain &&
+                    entry.key.qualifiedName == qualified && entry.graph != nullptr) {
+                    plain.push_back(entry.graph);
                 }
-                continue;
             }
-            if (graph->name().rfind(instancePrefix, 0) == 0) {
-                instances.push_back(graph);
-                if (isHostInstanceOf(graph->view().funcType(), declared.type)) {
-                    hostInstances.push_back(graph);
-                }
+            graphs = plain.size();
+            if (graphs == 1) {
+                graph = plain.front();
             }
         }
-        const auto &candidates =
-            !sourceNamed.empty() ? sourceNamed : (!named.empty() ? named : hostInstances);
-        if (candidates.size() != 1) {
-            std::string detail;
-            if (candidates.empty() && !instances.empty()) {
-                detail = "; the instances of the name built in this program are for other "
-                         "resource sets:";
-                for (GCGraph *instance : instances) {
-                    detail += std::format(" '{}'", instance->name());
-                }
-            }
+        if (graph == nullptr) {
             throw Refusal{
-                candidates.empty() ? nullptr : candidates.front(),
+                nullptr,
                 camel::runtime::kInvalidNodeRef,
                 std::format(
                     "the exported function '{}' has {} graphs in this program; "
                     "std::cpp::module_file writes one wrapper per exported function, so a name "
-                    "with several overloads or instances is not wrapped yet{}",
+                    "with several overloads or instances is not wrapped yet",
                     declared.name,
-                    candidates.size(),
-                    detail),
+                    graphs),
                 true};
         }
-        GCGraph *graph = candidates.front();
         if (std::find(roots.begin(), roots.end(), graph) == roots.end()) {
             roots.push_back(graph);
         }

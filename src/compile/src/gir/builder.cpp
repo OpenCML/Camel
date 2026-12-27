@@ -116,11 +116,65 @@ void Builder::buildEntryCall() {
     const std::string entryName =
         libraryEntryFunction_.empty() ? std::string("main") : libraryEntryFunction_;
     compile_graph_ptr_t entryGraph = nullptr;
-    if (auto decoratedMain = decoratedGraphAt(entryName)) {
-        entryGraph = *decoratedMain;
-    } else if (auto gv = graphsAt(entryName); gv.has_value() && !gv.value()->empty()) {
-        entryGraph = gv.value()->front();
-    } else if (libraryEntryExpected_ != nullptr) {
+    if (libraryEntryFunction_.empty()) {
+        if (auto decoratedMain = decoratedGraphAt(entryName)) {
+            entryGraph = *decoratedMain;
+        } else if (auto gv = graphsAt(entryName); gv.has_value() && !gv.value()->empty()) {
+            entryGraph = gv.value()->front();
+        }
+    } else {
+        // A program entered at a library function reads the graph from the export table under
+        // the export's name: a plain export's entity holds its graph, and an export whose entity
+        // holds no single graph (a resource-generic export's host instance, a decorated one) is
+        // recorded on the same table when the export is made. The entry of a generic function of
+        // an expected type is the one instance made for the call, which no table holds.
+        const camel::core::module::Module *module =
+            currentUnit() != nullptr && currentUnit()->module != nullptr
+                ? currentUnit()->module.get()
+                : module_.get();
+        if (module != nullptr) {
+            const Reference entryRef(libraryEntryFunction_);
+            using Access = camel::core::module::detail::EntityAccess;
+            if (auto entity = exports().exportedEntity(*module, entryRef);
+                entity.has_value() && Access::isGraphSet(*entity)) {
+                const auto &set = Access::graphSet(*entity);
+                if (set != nullptr && set->size() == 1) {
+                    entryGraph = asCompileGraph((*set)[0]);
+                }
+            }
+            if (entryGraph == nullptr && libraryEntryExpected_ == nullptr) {
+                entryGraph = asCompileGraph(exports().exportedGraphHandle(*module, entryRef));
+                if (entryGraph == nullptr) {
+                    // A resource-generic export of a program of its own: the entity the table
+                    // holds is its template, and the one real instance whose open callbacks reach
+                    // every resource is made here for the program's entry. Binding it under the
+                    // export's name leaves the table the one place a reader of the entry graph
+                    // looks, as the entry program's export list leaves it.
+                    if (auto group = genericAt(entryName); group.has_value()) {
+                        if (GenericGroup *templates = genericGroupOf(group.value());
+                            templates != nullptr) {
+                            for (const generic_template_ptr_t &tmpl : *templates) {
+                                if (tmpl != nullptr && tmpl->decl != nullptr &&
+                                    camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                                    if (compile_graph_ptr_t instance =
+                                            ensureGlobalResourceTemplateInstance(tmpl)) {
+                                        exports().exportGraph(
+                                            *module,
+                                            entryRef,
+                                            eraseCompileGraph(instance),
+                                            instance->graphId());
+                                        entryGraph = instance;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (entryGraph == nullptr && libraryEntryExpected_ != nullptr) {
         // A pass is a generic function of the function it transforms (`(f: F) => F!`, design
         // principles 9.1): the entry is its instance that is a function of the expected type.
         if (auto group = genericAt(entryName); group.has_value()) {
@@ -133,23 +187,6 @@ void Builder::buildEntryCall() {
                         break;
                     }
                     libraryEntryProblem_ = why;
-                }
-            }
-        }
-    } else if (libraryEntryExpected_ == nullptr) {
-        // A resource-generic entry is called by the host: the program's own `main` or a library
-        // function exported to a host. It has one instance whose callbacks may reach any resource;
-        // the host supplies the callback value and the entry calls that instance.
-        if (auto group = genericAt(entryName); group.has_value()) {
-            if (GenericGroup *templates = genericGroupOf(group.value()); templates != nullptr) {
-                for (const generic_template_ptr_t &tmpl : *templates) {
-                    if (tmpl != nullptr && tmpl->decl != nullptr &&
-                        camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
-                        entryGraph = ensureGlobalResourceTemplateInstance(tmpl);
-                        if (entryGraph) {
-                            break;
-                        }
-                    }
                 }
             }
         }

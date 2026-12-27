@@ -46,3 +46,51 @@ export func safe_div(a: int, b: int) => int! {
 export func pick(xs: int[], i: int) => int {
     return xs[i]
 }
+
+// A callback of the host whose result is a composite: the host counts the calls of its callback,
+// and one call of the wrapper is one call of it (module_exports.mjs).
+export func callback_array(tick: (x: int) => int[], n: int) => int {
+    let got = tick(n)
+    return got[0] + got[1]
+}
+
+export func callback_nullable(tick: (x: int) => int?, n: int) => int {
+    return (tick(n) ?? 0) + 1
+}
+
+export func callback_tuple(tick: (x: int) => (int, int), n: int) => int {
+    let got = tick(n)
+    return got.0 + got.1
+}
+
+export func callback_point(tick: (x: int) => Point, n: int) => int {
+    let got = tick(n)
+    return got.x + got.y
+}
+
+// A function value the module hands the host, whose result is a composite too: the host counts
+// the calls of the callback the closure carries, and one call of the returned C++ function is one
+// call of the Camel closure.
+export func closure_array(tick: (x: int) => int, n: int) => (x: int) => int[] {
+    return func (x: int) => int[] {
+        return [tick(x), n]
+    }
+}
+
+export func closure_nullable(tick: (x: int) => int, n: int) => (x: int) => int? {
+    return func (x: int) => int? {
+        return if x > 0 then tick(x) else null
+    }
+}
+
+export func closure_tuple(tick: (x: int) => int, n: int) => (x: int) => (int, int) {
+    return func (x: int) => (int, int) {
+        return (tick(x), n)
+    }
+}
+
+export func closure_point(tick: (x: int) => int, n: int) => (x: int) => Point {
+    return func (x: int) => Point {
+        return { x: tick(x), y: n }
+    }
+}

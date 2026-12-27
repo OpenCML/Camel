@@ -18,6 +18,7 @@
 #include "camel/common/ns.h"
 #include "camel/core/context/context.h"
 #include "camel/core/data/base.h"
+#include "camel/core/graph_id.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_semantics.h"
@@ -560,6 +561,25 @@ class ProgramExports {
     /// of that name, the module's own (native) entity of that name.
     std::optional<entity> exportedEntity(const Module &module, const Reference &ref) const;
 
+    /// Records the graph a name exported under `ref` denotes when its entity does not name one
+    /// graph of this program: the instance the host fills of a resource-generic export, and a
+    /// decorated export. `graph` is the compile graph the builder made (a handle the compiler
+    /// reads it by) and `runtimeGraph` is its runtime graph. A name recorded here is an export
+    /// of this program like any other; a caller holding the table reads the graph from it rather
+    /// than finding a graph of the program by name.
+    void exportGraph(
+        const Module &module, const Reference &ref, std::shared_ptr<void> graph,
+        camel::runtime::GraphId runtimeGraph);
+
+    /// The compile graph recorded for the exported name `ref`, or null when this table records
+    /// none for it.
+    std::shared_ptr<void> exportedGraphHandle(const Module &module, const Reference &ref) const;
+
+    /// The runtime graph recorded for the exported name `ref`, or nothing when this table
+    /// records none for it.
+    std::optional<camel::runtime::GraphId>
+    exportedGraph(const Module &module, const Reference &ref) const;
+
     /// Calls `visit` for every name `module` brings to this program: the ones this program
     /// declared, then the module's own (native) names that no program name hides.
     void forEachExportedEntity(
@@ -592,6 +612,11 @@ class ProgramExports {
   private:
     struct ModuleExports {
         entity_ns_ptr_t entities = std::make_shared<Namespace<std::string, entity>>();
+        struct Graph {
+            std::shared_ptr<void> compile;
+            camel::runtime::GraphId runtime = camel::runtime::GraphId::Invalid;
+        };
+        std::unordered_map<Reference, Graph> graphs;
     };
     struct ImportedEntities {
         std::unordered_map<Reference, entity> merged[3];

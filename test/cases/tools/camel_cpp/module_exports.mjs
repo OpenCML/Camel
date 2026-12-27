@@ -12,8 +12,10 @@
  *     cases note);
  *   * the generated source is compiled together with a host `main` written beside it in the
  *     scratch directory, which calls the wrappers: scalars, strings, arrays, an optional, a
- *     tuple, a struct, a successful and a failed `T!`, a fault, and a callback of the host, which
- *     the module fills with its global instance of the resource-generic export;
+ *     tuple, a struct, a successful and a failed `T!`, a fault, a callback of the host, which
+ *     the module fills with its global instance of the resource-generic export, and a function
+ *     value the module hands the host; the last two with arrays, optionals, tuples and structs
+ *     as their results, each host callback counting its calls so that one call is one call;
  *   * the host prints exactly `PASS module exports`, and every check inside it holds.
  *
  * Usage: node module_exports.mjs [--camel <path>] (`--camel` is passed by the plan; without it the
@@ -169,6 +171,93 @@ int main() {
     check(
         apply_twice([](int64_t x) { return x * 2; }, 5) == 20,
         "a callback of the host called twice");
+
+    // A composite result of the host's callback: the wrapper reads the callback's one call once
+    // and converts that one value, however many fields the result has.
+    int ticks = 0;
+    check(
+        callback_array(
+                [&ticks](int64_t x) {
+                    ++ticks;
+                    return std::vector<int64_t>{x, x + 1};
+                },
+                7) == 15 &&
+            ticks == 1,
+        "an array from the host callback: one call, one value");
+    ticks = 0;
+    check(
+        callback_nullable(
+                [&ticks](int64_t x) {
+                    ++ticks;
+                    return std::optional<int64_t>(x * 2);
+                },
+                7) == 15 &&
+            ticks == 1,
+        "an optional from the host callback: one call, one value");
+    ticks = 0;
+    check(
+        callback_tuple(
+                [&ticks](int64_t x) {
+                    ++ticks;
+                    return std::tuple<int64_t, int64_t>{x, x + 1};
+                },
+                7) == 15 &&
+            ticks == 1,
+        "a tuple from the host callback: one call, one value");
+    ticks = 0;
+    check(
+        callback_point(
+                [&ticks](int64_t x) {
+                    ++ticks;
+                    return Point{x, x + 3};
+                },
+                7) == 17 &&
+            ticks == 1,
+        "a struct from the host callback: one call, one value");
+
+    // A function value the module hands the host: the wrapper of the returned value reads the
+    // Camel closure's one call once and converts that one value, however many fields the result
+    // has.
+    ticks = 0;
+    const auto arrays = closure_array(
+        [&ticks](int64_t x) {
+            ++ticks;
+            return x + 1;
+        },
+        2);
+    check(
+        arrays(5) == std::vector<int64_t>({6, 2}) && ticks == 1,
+        "an array from a returned function: one call, one value");
+    ticks = 0;
+    const auto nullables = closure_nullable(
+        [&ticks](int64_t x) {
+            ++ticks;
+            return x + 1;
+        },
+        2);
+    check(
+        nullables(5) == std::optional<int64_t>(6) && ticks == 1,
+        "an optional from a returned function: one call, one value");
+    ticks = 0;
+    const auto tuples = closure_tuple(
+        [&ticks](int64_t x) {
+            ++ticks;
+            return x + 1;
+        },
+        2);
+    check(
+        tuples(5) == std::tuple<int64_t, int64_t>(6, 2) && ticks == 1,
+        "a tuple from a returned function: one call, one value");
+    ticks = 0;
+    const auto points = closure_point(
+        [&ticks](int64_t x) {
+            ++ticks;
+            return x + 1;
+        },
+        2);
+    check(
+        points(5) == Point{6, 2} && ticks == 1,
+        "a struct from a returned function: one call, one value");
 
     // A failed T!: the payload is the result and the error is the exception.
     try {
