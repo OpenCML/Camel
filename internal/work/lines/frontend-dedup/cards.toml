@@ -1,10 +1,4 @@
 [[card]]
-id = "C-1216-794"
-do = "C-619 序 2 第三段：私有层记录（generic 模板、规则 when/body、with 形参、match type、static 展开体、when 条件）归本实例 InstanceRecord，键=实例键+路径，建图时同键读；先接读、未命中归零后删重选与 callTypeBindings；单位图建完释放；并收 799 的 from_bytes/__add__ 两处 C-pick。"
-done = "按 D-1227-16 六点：一表到底、已有正式记录不覆盖、builder 一个读入口、单位图建完释放、未命中先计数后改内部错误；分笔 static/match→规则/when→rest 各报编译耗时与峰值内存；新例（同泛型两实例、static 每轮选不同重载、四后端对）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
-after = ["C-1216-791"]
-
-[[card]]
 id = "C-1216-836"
 do = "type_checker.cpp 的 completeLambdaSignature 把 (...xs) => body 按位置类型补成逐个参数、起名 <pack>_0、<pack>_1，建图器照同样形状又补一遍（两份各自判可补情形，改一处就分歧）。做法：检查器补好的签名与包绑定写进记录，建图器只读；删建图器那份。排 C-1216-791 之后。"
 done = "建图器里不再有按位置类型补 lambda 参数的代码（只读记录）；-Changed 无新红；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
