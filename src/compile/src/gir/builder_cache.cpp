@@ -38,11 +38,14 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/symbol.h"
+#include "camel/core/tag_param_type.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
+#include "core/module/entity_internal.h"
 namespace camel::compile::gct {
 /// The namespace an import of the module at `path` binds when it writes no `as`: the GCT
 /// builder derives it from the path and the read before the source is parsed replays that rule.
@@ -64,6 +67,7 @@ Reference defaultImportNamespace(const std::string &path);
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -968,6 +972,207 @@ void Builder::noteSourceRead(const camel::core::module::Module &module) {
     cacheEntryCompiling_ = true;
 }
 
+namespace {
+
+/// The kinds of declaration a unit can make. A record must carry every kind a unit makes or the
+/// unit is not written at all. `kRecordCarries` is indexed by this enum and its size is compared
+/// with `Count`: a kind added here without a row in the table does not compile, so every kind of
+/// declaration has a decided place in the record -- the bodies payload or the declaration-only
+/// body, the declared interface, the record's import rows, the record's tag rows -- or a refusal
+/// of the whole unit.
+enum class DeclaredKind : std::uint8_t {
+    /// The declared function graphs and their bodies (the payload, or the declaration-only body
+    /// that says the record carries none).
+    Bodies,
+    /// Generic functions (the declared interface's template facts).
+    Templates,
+    /// Type declarations (the declared interface).
+    Types,
+    /// Top-level values (the declared interface; a hit rebuilds them from their declarations).
+    Values,
+    /// Import facts (the record's import and import-unit rows).
+    Imports,
+    /// Rule declarations and registrations: no record carries them.
+    Rules,
+    /// Tag declarations (the record's tag rows).
+    Tags,
+    Count,
+};
+
+constexpr bool kRecordCarries[] = {
+    true,  // Bodies
+    true,  // Templates
+    true,  // Types
+    true,  // Values
+    true,  // Imports
+    false, // Rules
+    true,  // Tags
+};
+static_assert(
+    std::size(kRecordCarries) == static_cast<std::size_t>(DeclaredKind::Count),
+    "every kind of declaration a unit can make says in kRecordCarries whether a record carries it; "
+    "a kind without a row does not compile");
+
+/// The tag declarations `module` makes, written as the record carries them: the name it writes,
+/// where the tag may be written, whether the module exports it (`names` says which names the
+/// module exports), its parameters' names and written types, the type parameters and the function
+/// type parameters its condition selects, the condition as written, a group's members, and each
+/// parameter's resolved kind and -- for a value parameter -- the stable description of its
+/// resolved type. False with `detail` when a declared tag is not one a record can carry (a C++ tag
+/// with a callback or a permission, one whose resolved parameter types are not stored, or a tag
+/// whose exports are not known); the caller leaves the whole unit unwritten rather than write a
+/// record without it.
+bool tagDeclsOf(
+    const camel::core::module::Module &module, const camel::compile::name::ModuleNames *names,
+    std::vector<camel::compile::cache::UnitRecord::TagDecl> &rows, std::string &detail) {
+    rows.clear();
+    if (!module.declaredTags().empty() && names == nullptr) {
+        detail = "the module's exports are not known, so which of its tags it exports is not";
+        return false;
+    }
+    for (const auto &[ident, id] : module.declaredTags()) {
+        const camel::core::tag::Decl *decl = camel::core::tag::get(id);
+        if (decl == nullptr) {
+            detail = "tag '" + ident + "' has no declaration";
+            return false;
+        }
+        if (decl->names || !decl->namesAreTags || decl->variadic || decl->permission != 0 ||
+            decl->value != nullptr) {
+            detail = "tag '" + ident +
+                     "' is a tag a C++ declaration makes, which the record "
+                     "cannot state";
+            return false;
+        }
+        if (decl->module != module.name() || decl->ident != ident) {
+            detail = "tag '" + ident + "' is not declared by its own module";
+            return false;
+        }
+        camel::compile::cache::UnitRecord::TagDecl row;
+        row.ident              = ident;
+        row.on                 = static_cast<std::uint8_t>(decl->on);
+        row.exported           = names != nullptr && names->isExported(ident);
+        row.when               = decl->when;
+        row.typeParams         = decl->typeParams;
+        row.functionTypeParams = decl->functionTypeParams;
+        for (const Reference &alias : decl->aliases) {
+            row.aliases.push_back(alias.toString());
+        }
+        const std::vector<camel::core::tag::ParamType> *resolved =
+            decl->params.empty() ? nullptr : module.tagParameterTypes(id);
+        if (!decl->params.empty() &&
+            (resolved == nullptr || resolved->size() != decl->params.size())) {
+            detail = "the resolved parameter types of tag '" + ident + "' are not stored";
+            return false;
+        }
+        for (std::size_t i = 0; i < decl->params.size(); ++i) {
+            camel::compile::cache::UnitRecord::TagParam param;
+            param.name                              = decl->params[i].name;
+            param.type                              = decl->params[i].type;
+            const camel::core::tag::ParamType &type = (*resolved)[i];
+            param.kind                              = static_cast<std::uint8_t>(type.kind);
+            if (type.kind == camel::core::tag::ParamTypeKind::Value) {
+                std::string why;
+                if (type.type == nullptr ||
+                    !camel::core::type::encodeStableType(type.type, param.valueType, why)) {
+                    detail = "the value type of parameter '" + param.name + "' of tag '" + ident +
+                             "' cannot be described: " + why;
+                    return false;
+                }
+            }
+            row.params.push_back(std::move(param));
+        }
+        rows.push_back(std::move(row));
+    }
+    return true;
+}
+
+/// Declares on `module` the tags a record carries: each row's declaration into the tag registry
+/// and the module's own tag list, and each parameter's resolved kind and value type onto the
+/// module, so a reader of the tag reads what a module declared from source would have resolved.
+/// False with `detail` when a row is not one this build can restore: the caller treats the record
+/// as no answer and lets the source declare the module. Every row is checked and its declaration
+/// prepared before the first is registered, so a false answer registers no tag. A tag the row
+/// says the module exports is exported as the module's own name in `exports`, the table an
+/// importer reaches a qualified tag through: a source-built module's export phase writes it
+/// there, and a module declared from its record has no export phase to write it.
+bool restoreTagDecls(
+    camel::core::module::Module &module,
+    const std::vector<camel::compile::cache::UnitRecord::TagDecl> &rows,
+    camel::core::module::ProgramExports &exports, std::string &detail) {
+    struct Prepared {
+        camel::core::tag::Decl decl;
+        std::string ident;
+        std::vector<camel::core::tag::ParamType> types;
+        bool exported = false;
+    };
+    std::vector<Prepared> prepared;
+    prepared.reserve(rows.size());
+    std::set<std::string> idents;
+    for (const camel::compile::cache::UnitRecord::TagDecl &row : rows) {
+        if (row.ident.empty() || !idents.insert(row.ident).second ||
+            module.declaredTag(row.ident).has_value()) {
+            detail = "tag '" + row.ident + "' is declared twice or has no name";
+            return false;
+        }
+        Prepared one;
+        one.ident                   = row.ident;
+        one.exported                = row.exported;
+        one.decl.module             = module.name();
+        one.decl.ident              = row.ident;
+        one.decl.on                 = static_cast<camel::core::tag::Positions>(row.on);
+        one.decl.typeParams         = row.typeParams;
+        one.decl.functionTypeParams = row.functionTypeParams;
+        one.decl.when               = row.when;
+        for (const std::string &alias : row.aliases) {
+            one.decl.aliases.emplace_back(alias);
+        }
+        for (const camel::compile::cache::UnitRecord::TagParam &param : row.params) {
+            if (param.name.empty() || param.kind > 3) {
+                detail = "a parameter of tag '" + row.ident + "' is not one this format writes";
+                return false;
+            }
+            one.decl.params.push_back(camel::core::tag::TagParam{param.name, param.type});
+            camel::core::tag::ParamType type;
+            type.kind = static_cast<camel::core::tag::ParamTypeKind>(param.kind);
+            if (type.kind == camel::core::tag::ParamTypeKind::Value) {
+                std::string why;
+                if (param.valueType.empty() || !camel::core::type::decodeStableType(
+                                                   param.valueType,
+                                                   type.type,
+                                                   why,
+                                                   nullptr)) {
+                    detail = "the value type of parameter '" + param.name + "' of tag '" +
+                             row.ident + "' cannot be resolved: " + why;
+                    return false;
+                }
+            } else if (!param.valueType.empty()) {
+                detail = "a non-value parameter of tag '" + row.ident + "' carries a value type";
+                return false;
+            }
+            one.types.push_back(type);
+        }
+        prepared.push_back(std::move(one));
+    }
+    for (Prepared &one : prepared) {
+        const camel::core::tag::TagId id = camel::core::tag::declare(std::move(one.decl));
+        if (id == camel::core::tag::kNoTag) {
+            detail = "tag '" + one.ident + "' cannot be declared";
+            return false;
+        }
+        module.addDeclaredTag(one.ident, id);
+        module.setTagParameterTypes(id, std::move(one.types));
+        if (one.exported) {
+            exports.exportEntity(
+                module,
+                Reference(one.ident),
+                camel::core::module::detail::EntityAccess::makeTag(id));
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 bool Builder::declareUnitBeforeParse(
     const camel::core::module::module_ptr_t &module,
     std::unique_ptr<camel::compile::gct::Tree> &tree) {
@@ -997,8 +1202,11 @@ bool Builder::declareUnitBeforeParse(
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
-    // The empty module: a record whose catalogue is empty, whose imports reach no unit, and
-    // whose body holds no graph. Its declaration is the empty one, and no source is read for it.
+    // A module whose declarations are no more than its tags (or nothing at all): a record whose
+    // catalogue is empty, whose imports reach no unit, and whose body holds no graph. Its
+    // declaration is the empty one plus the tags the record's rows declare, and no source is
+    // read for it. A record whose catalogue is not empty is answered after its source is read
+    // for its declarations.
     if (!record.imports.empty() || !record.importUnits.empty() ||
         !record.genericInstances.empty() || !record.effects.empty() ||
         record.topLevelSegments != 0 || record.functionGraphs != 0 ||
@@ -1020,6 +1228,22 @@ bool Builder::declareUnitBeforeParse(
     auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
     if (user == nullptr) {
         return false;
+    }
+    // The record's tag declarations are declared on the module before its declaration tree is
+    // built: a module whose declarations are its tags alone has no source read to declare them
+    // from, and its interface is empty, so the record's tag rows are its only declaration. A tag
+    // row this build cannot restore leaves the record no answer, and the source declares the
+    // module, tags and all.
+    if (!record.tags.empty()) {
+        std::string tagDetail;
+        if (!restoreTagDecls(*module, record.tags, *program_->exports_, tagDetail)) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' was not declared from its record: {}.",
+                module->name(),
+                tagDetail);
+            return false;
+        }
     }
     // The declaration tree of a module with no declaration: a root with no child. The name
     // phase, the declaration and the declared interface are made by the same declaration the
@@ -2678,22 +2902,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (isEntry) {
             continue;
         }
-        // A unit that declares or registers rules is not written: its body's rule identifiers
-        // name entries of the rule table of the program that registered them, and the next
-        // program numbers its rules otherwise. The reason names the rule.
-        if (unitRegistersRules(*unit)) {
-            const std::string reason = ruleCacheReason(*unit);
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: {}.",
-                unit->module->name(),
-                reason);
-            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-            continue;
-        }
-        // A unit that declares tags is handled after its declarations are known: see the tag
-        // guard below, which refuses the record exactly when the record would carry no declaration
-        // for those tags.
         // A type's nominal key is its module's name. Two units of one program sharing a name leave
         // a description of that module's type with no one declaration to name, so no unit of such
         // a program is written: the next run compiles from source instead of guessing which unit a
@@ -2761,32 +2969,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
         const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(*unit);
-        // A unit whose declarations are tags alone is not written: a tag declaration is an entity
-        // of the module that declares it and is no part of the record (the declared interface
-        // carries the functions, types and values, and no tag), so a record of such a unit reads
-        // as a module with no declaration at all, and a later run declaring it from that record
-        // takes the exported tags away from every unit that imports them. The record is refused
-        // with the tag named. A unit that declares tags beside other declarations keeps its
-        // record: its source is still read for those declarations, and the tags are declared
-        // with them.
-        if (unit->module != nullptr && !unit->module->declaredTags().empty() && declared.empty() &&
-            unit->typeDecls.empty() && unit->values.empty() &&
-            importFactLines(*unit->module).empty()) {
-            std::vector<ImportClosureRow> tagClosure;
-            if (importsClosureOf(*unit, tagClosure) && tagClosure.empty()) {
-                const std::string reason =
-                    "it declares only the tag '" + unit->module->declaredTags().begin()->first +
-                    "', which no record carries; a record of it would declare a module with no "
-                    "declaration and take the tag away";
-                CAMEL_LOG_INFO_S(
-                    "Module",
-                    "Module '{}' is not cached: {}.",
-                    unit->module->name(),
-                    reason);
-                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-                continue;
-            }
-        }
         // A function value holds the captures its graph had when the value was made: a function
         // graph of a capturing function that has a value keeps closure ports, the other shape a
         // body can give a graph. The writer writes only the With shape, so the unit is not
@@ -2964,6 +3146,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
             continue;
         }
+        // What the unit's record carries, decided in one place below; the tag rows and whether
+        // the record is declaration-only are filled there and read by `baseRecord`.
+        std::vector<camel::compile::cache::UnitRecord::TagDecl> tagRows;
+        bool declarationOnly  = false;
         const auto baseRecord = [&]() {
             camel::compile::cache::UnitRecord record;
             record.unit                         = unit->module->name();
@@ -2971,6 +3157,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             record.declaredInterfaceFingerprint = info.declaredInterfaceFingerprint;
             record.effects                      = info.effects;
             record.imports                      = importFactLines(*unit->module);
+            record.tags                         = tagRows;
             {
                 std::vector<ImportClosureRow> closureRows;
                 if (importsClosureOf(*unit, closureRows)) {
@@ -2995,13 +3182,20 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             }
             return record;
         };
-        // A unit whose declared function graphs this compile built no body for -- the ambient
-        // prelude, a module that is only declared -- has declarations to record and no body: it
-        // leaves a declaration-only record, whose `bodies` flag says no body is carried and which
-        // no read that needs a body takes. A unit whose bodies were only partly built has no
-        // record of either kind: its declarations' facts and its bodies' facts are both facts of
-        // this program, and a declaration-only record would not be the declarations its source
-        // makes.
+        // The one place that decides what a unit's record carries: every kind of declaration the
+        // unit makes is looked at, and the record is written only when it carries every kind the
+        // unit makes. A kind no record carries (a rule declaration or registration, whose
+        // identifiers name entries of this program's rule table) leaves the whole unit unwritten
+        // with the reason naming it. The kinds the record carries are read here too: the tags are
+        // rendered into rows first, so a tag whose declaration cannot be written leaves the unit
+        // unwritten instead of a record that loses it, and a unit whose declared function graphs
+        // were only partly built has no record of either kind -- its declarations' facts and its
+        // bodies' facts are both facts of this program, and a declaration-only record would not
+        // be the declarations its source makes. A unit whose declared function graphs were all
+        // built leaves a body record (a unit that declares no function graph leaves one with an
+        // empty body); one whose declared function graphs were not built here at all (the ambient
+        // prelude, a module that is only declared) leaves a declaration-only record, whose
+        // `bodies` flag says no body is carried and which no read that needs a body takes.
         std::size_t declaredFunctions = 0;
         std::size_t builtFunctions    = 0;
         for (const auto &declaration : unit->declarations) {
@@ -3014,18 +3208,57 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 ++builtFunctions;
             }
         }
-        if (builtFunctions != declaredFunctions && builtFunctions != 0) {
-            const std::string reason =
-                "its declared function graphs have bodies the unit did not build here";
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: {}.",
-                unit->module->name(),
-                reason);
-            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-            continue;
+        {
+            std::string tagDetail;
+            bool tagRowsReady = true;
+            if (unit->module != nullptr && !unit->module->declaredTags().empty()) {
+                tagRowsReady = tagDeclsOf(
+                    *unit->module,
+                    program_->nameTable_.find(unit->module.get()),
+                    tagRows,
+                    tagDetail);
+            }
+            const std::pair<DeclaredKind, bool> kinds[] = {
+                {DeclaredKind::Bodies, !declared.empty()},
+                {DeclaredKind::Templates, !templateInterfaceFacts(*unit).empty()},
+                {DeclaredKind::Types, !unit->typeDecls.empty()},
+                {DeclaredKind::Values, !unit->values.empty()},
+                {DeclaredKind::Imports,
+                 unit->module != nullptr && !importFactLines(*unit->module).empty()},
+                {DeclaredKind::Rules, unitRegistersRules(*unit)},
+                {DeclaredKind::Tags,
+                 unit->module != nullptr && !unit->module->declaredTags().empty()},
+            };
+            std::string reason;
+            for (const auto &[kind, present] : kinds) {
+                if (!present || kRecordCarries[static_cast<std::size_t>(kind)]) {
+                    continue;
+                }
+                reason = kind == DeclaredKind::Rules
+                             ? ruleCacheReason(*unit)
+                             : std::string(
+                                   "its record cannot carry the declarations of this "
+                                   "unit");
+                break;
+            }
+            if (reason.empty() && builtFunctions != declaredFunctions && builtFunctions != 0) {
+                reason = "its declared function graphs have bodies the unit did not build here";
+            }
+            if (reason.empty() && !tagRowsReady) {
+                reason = "its tag declaration is not one a record can carry: " + tagDetail;
+            }
+            if (!reason.empty()) {
+                CAMEL_LOG_INFO_S(
+                    "Module",
+                    "Module '{}' is not cached: {}.",
+                    unit->module->name(),
+                    reason);
+                camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
+                continue;
+            }
+            declarationOnly = builtFunctions != declaredFunctions;
         }
-        if (builtFunctions != declaredFunctions) {
+        if (declarationOnly) {
             // The body of a declaration-only record carries no graph, so its own interface names
             // no graph either: the interface of a body (`unit_body.h`) is the unit's exported
             // names bound to the graphs of that body, and there are none. What the unit declares

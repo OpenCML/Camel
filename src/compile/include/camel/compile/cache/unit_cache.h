@@ -161,6 +161,36 @@ struct UnitRecord {
     /// its declaration -- its declarations, its interface -- and no read that needs a function
     /// body may take it; such a read is a miss and compiles the unit from its source.
     bool hasBody = false;
+    /// One compile-time parameter of a tag a unit declares, as the module declared it and as the
+    /// declaring module resolved it: `name` and `type` are the declaration's text; `kind` is
+    /// `camel::core::tag::ParamTypeKind` (0 Value, 1 Function, 2 TypeParameter, 3 Unresolved), and
+    /// `valueType` is the stable description of the resolved type when `kind` is Value (empty
+    /// otherwise). A reader of the tag reads the resolved kind and type from the declaring module,
+    /// so a tag declared from a record carries both.
+    struct TagParam {
+        std::string name;
+        std::string type;
+        std::uint8_t kind = 3;
+        std::string valueType;
+    };
+    /// One tag a unit declares (`camel::core::tag::Decl`): its name as the module writes it, where
+    /// it may be written (`Positions`), whether the module exports it, the type parameters and the
+    /// function type parameters its condition selects, the condition as written, the members of a
+    /// group tag, and its compile-time parameters. A record carries the tag declarations because a
+    /// module whose declarations are its tags alone has no interface to declare them from: the
+    /// record is its only declaration. A record is written only when every declared tag is
+    /// carried.
+    struct TagDecl {
+        std::string ident;
+        std::uint8_t on = 0;
+        bool exported   = false;
+        std::vector<std::string> typeParams;
+        std::vector<std::string> functionTypeParams;
+        std::string when;
+        std::vector<std::string> aliases;
+        std::vector<TagParam> params;
+    };
+    std::vector<TagDecl> tags;
     /// The generic instances the unit asked for, each named "template entity + type arguments",
     /// as that page defines the key. Sorted and without repeats when rendered, so that two records
     /// of the same unit compare equal.
@@ -197,7 +227,13 @@ struct UnitRecord {
 /// effect line's sixth field is the freely-arranged flag, 0 or 1; a record written before that
 /// field has none and reads as 0, since its compiler key cannot be this build's. The `bodies` line
 /// says whether the payload carries the unit's bodies (`1`) or the record stands for the declared
-/// unit alone (`0`); it is required, and a record without it is not one this format writes.
+/// unit alone (`0`); it is required, and a record without it is not one this format writes. One
+/// `tag` line carries one tag declaration the unit makes: every field of it is hex (or `-` for an
+/// empty one) so a tag's written condition or parameter type, which may hold spaces, is one token;
+/// the line is `tag <ident> <on> <exported> <type-param count> <hex...> <function-type-param
+/// count> <hex...> <when> <alias count> <hex...> <param count> <name> <type> <kind> <value type>`
+/// per parameter; the exported flag says whether the module exports the tag (`1`) or keeps it to
+/// itself (`0`).
 std::string renderUnitRecord(const UnitRecord &record);
 
 /// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller

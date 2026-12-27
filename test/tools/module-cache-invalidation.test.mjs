@@ -68,11 +68,12 @@
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
  * record says it holds none, and a warm run reads it back and builds the value from its declaration.
  *
- * The tag-and-function check is the round trip a record carrying no tag declaration has to survive:
- * a module declares an exported tag and a function beside it, a program imports the module and
- * uses both, and the cold and the warm run print the same answer. The cold run misses the module;
- * the warm run takes its body back as a hit and declares the tag from the source it reads for the
- * function's declaration.
+ * Two checks hold what a record does with tags. A module that declares an exported tag and a
+ * function beside it round-trips: the cold run misses the module, the warm run takes its body back
+ * as a hit, the record carries the tag declaration, and both print the same answer. A module whose
+ * declarations are tags alone has no body and no function to read: its record carries the tag
+ * declarations, and the warm run declares the module from the record alone, with no source row
+ * opened for it, resolves the parameterized tag as the cold run did, and prints the same answer.
  *
  * Run with `node test/tools/module-cache-invalidation.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -1408,9 +1409,9 @@ check(
 
 // A module that declares a tag and a function beside it, and a program that imports the module
 // and uses both: the cold run compiles the module and misses it, the warm run reads its body back
-// as a hit and still resolves the tag and calls the function. A record carries no tag declaration,
-// so the warm run declares the tag from the source it reads for the function's declaration; a
-// record of a unit whose declarations are tags alone is not written at all.
+// as a hit and still resolves the tag and calls the function. The record carries the tag
+// declaration, and the warm run declares the tag from the source it reads for the function's
+// declaration: the body comes from the record, the declaration from the source.
 const TAG_MODULE = `export tag marked on func
 
 export func markedv(x: int) => int {
@@ -1455,6 +1456,82 @@ check(
     'a module declaring a tag and a function writes a record that carries its bodies',
     tagRecord !== null && tagRecord.record.bodies === '1',
     `record ${JSON.stringify(tagRecord?.record?.bodies)}`
+)
+const tagRecordRows =
+    tagRecord === null
+        ? []
+        : containerOf(cacheText(tagDir, 'marked'))
+              .record.split('\n')
+              .filter((line) => line.startsWith('tag '))
+check(
+    'a module declaring a tag and a function writes the tag declaration into its record',
+    tagRecordRows.length === 1,
+    `tag rows ${JSON.stringify(tagRecordRows)}`
+)
+
+// A module whose declarations are tags alone: the tag of a function declaration and a
+// parameterized tag of nodes. Its record carries both tag declarations and no function graph. The
+// warm run declares the module from that record before any source is read for it: no
+// parse, gct or declare row names the module, the tags resolve as the cold run resolved them, and
+// the parameterized tag's argument is checked against the type the record carried. A module that
+// lost either tag would read as a declaration with no tag (the tag would be undeclared at its
+// use), so the printed answer and the rows are the check.
+const TAG_ONLY_MODULE = `export tag marked on func
+export tag stepped(n: int) on nodes
+`
+const TAG_ONLY_MAIN = `import tagsonly
+
+#tagsonly::marked
+func picked(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    var acc = 0
+    #tagsonly::stepped(3)
+    {
+        acc = acc + 1
+    }
+    println(picked(41))
+    println(acc)
+}
+`
+const onlyDir = path.join(work, 'tag_only')
+writeFiles(onlyDir, { tagsonly: TAG_ONLY_MODULE, main: TAG_ONLY_MAIN })
+const onlyWarmRows = (stderr) =>
+    phaseRows(stderr).filter(
+        (row) => row.detail === 'tagsonly' || row.detail.startsWith('tagsonly ')
+    )
+const onlyTagRows = (dir) => {
+    if (!fs.existsSync(cacheFileOf(dir, 'tagsonly'))) return []
+    return containerOf(cacheText(dir, 'tagsonly'))
+        .record.split('\n')
+        .filter((line) => line.startsWith('tag '))
+}
+const onlyCold = runIn(onlyDir, ['--time-phases'])
+const onlyColdRecord = fs.existsSync(cacheFileOf(onlyDir, 'tagsonly'))
+    ? recordOf(cacheText(onlyDir, 'tagsonly'))
+    : null
+check(
+    'a module declaring tags alone: cold run writes the record with both tag rows and no function graph',
+    onlyCold.status === 0 &&
+        onlyCold.stdout === '42\n1\n' &&
+        onlyColdRecord !== null &&
+        onlyColdRecord.record['function-graphs'] === '0' &&
+        onlyTagRows(onlyDir).length === 2,
+    `exit ${onlyCold.status}, stdout ${JSON.stringify(onlyCold.stdout)}, record ${JSON.stringify(onlyColdRecord?.record)}, tag rows ${JSON.stringify(onlyTagRows(onlyDir))}, rows ${describe(cacheRows(onlyCold.stderr))}, stderr ${JSON.stringify(onlyCold.stderr).slice(-600)}`
+)
+const onlyWarm = runIn(onlyDir, ['--time-phases'])
+check(
+    'a module declaring tags alone: warm run declares it from the record alone and resolves both tags again',
+    onlyWarm.status === 0 &&
+        onlyWarm.stdout === '42\n1\n' &&
+        fateOf(onlyWarm.stderr, 'tagsonly') === 'cache.hit' &&
+        !onlyWarm.stderr.includes('TagUndeclared') &&
+        !onlyWarmRows(onlyWarm.stderr).some(
+            (row) => row.name === 'parse' || row.name === 'gct' || row.name === 'declare'
+        ),
+    `exit ${onlyWarm.status}, stdout ${JSON.stringify(onlyWarm.stdout)}, rows ${describe(onlyWarmRows(onlyWarm.stderr))}, stderr ${JSON.stringify(onlyWarm.stderr).slice(-600)}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })
