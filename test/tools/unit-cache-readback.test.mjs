@@ -917,7 +917,7 @@ check(
     `exit ${notContainers.status}, stdout ${JSON.stringify(notContainers.stdout)}, rows ${describe(cacheRows(notContainers.stderr))}`
 )
 
-putCache(real.replace('CAMELCMC 2', 'CAMELCMC 1'))
+putCache(real.replace('CAMELCMC 3', 'CAMELCMC 2'))
 const otherVersion = run(['--time-phases'])
 check(
     'a container of another version is a miss',
