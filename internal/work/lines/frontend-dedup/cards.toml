@@ -7,3 +7,8 @@ done = "建图器里不再有按位置类型补 lambda 参数的代码（只读�
 id = "C-1216-855"
 do = "第一笔：别的树节点记进私有 overlay，若也按节点 id 作键两棵外来树会撞→键改（所属树,id）、写入查找同键、covers 随之不需要（不是则写明为何不撞）。然后：自造调用在造节点处写选中算子身份、建图器只读；靠类型的由检查器选一次写进同记录；不另设表；余 25 分四笔（细目 history）；全零删重选与 callTypeBindings、未命中改内部错误。"
 done = "未命中 0；src 里重选代码与 callTypeBindings 为 0；-Changed NEW 0；净行数为负并报出；guards/AST/traces；规则 29/30；树净；交回。"
+
+[[card]]
+id = "C-1216-898"
+do = "名字作函数值/函数类型实参位置的重载选择（builder_operators.cpp#overloadValueFor）改读检查器已写的 Value 位记录：.selected（kind/declaration/nativeUri/signature）选定哪一个，建图器不再按 expected 重选；建值图、settledAnswerOf 问规则答案保留；删旧选路循环。"
+done = "overloadValueFor 不再遍历候选按 expected 选；-Changed 无新红；净行数为负；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
