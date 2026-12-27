@@ -1,29 +1,3 @@
-# The rule of a captured value (design principles 3.5): a closure captures a name by value wherever it
-# is written, so a capture port is a value and reads inside the body are the port.
-#
-# `decideCaptureByValue` keeps the CELL in four shapes only, each for a reason of its own: a `var`
-# parameter (the caller's cell), a module-level `var` (a value of the top level is captured by value
-# only where the function is used as a value, so a capture of a name the program writes keeps the
-# cell), the generator machine's own step function and a decorated block -- the last two because the
-# write they make has to land in the cell (`requireCapturedNameWritable` exempts both). A
-# by-reference capture's write would land in the cell the closure was handed, and a closure does not
-# get one: assigning an outer name from inside a closure is refused, and the `err.*` entries below pin
-# that refusal. The `byref` cases and the `stream` packer are written the way the rule allows -- the
-# packer holds four `Ref`s.
-#
-# The other half of the rule: a closure may not assign an outer name, and a captured `var` may not be
-# assigned between the making of the closure and its last use. Both are reported, and the `err.*`
-# entries below are the ways that write is written. a stream buffer written that way holds four `Ref`s and no cells, so its five
-# outputs do not depend on this choice.
-#
-# The entries are of two kinds, and each says which it is:
-#   - `ok.*` -- legal under the rule as it stands (the regression guards);
-#   - `err.*` -- refused. The first one is refused by a rule that does not depend on the capture's kind:
-#     an assignment to a `let` captured from the graph around it has no cell to write even where the
-#     capture is of a cell, which is the general assignment rule (`ImmutablePassedToVarParam`,
-#     `0x0300001D`). A closure assigning a captured name is `ClosureAssignsCapturedName`
-#     (`0x03000213`). A write of the name in the body that declares it, after the closure was made, is
-#     allowed: it binds the name and the closure keeps the value it took.
 
 [[tests]]
 name = "ok.update_reads_a_captured_var"
@@ -45,7 +19,7 @@ expect_stdout_exact = "60\n"
 
 [[tests]]
 name = "err.assignment_to_a_captured_let_is_refused"
-desc = "A closure assigns a `let` bound outside it, and the program is refused -- by the general assignment rule, not by the closure rule: the write goes through `__assn__`'s `var` parameter, and a `let` has no cell to be written through, in a closure or outside one. The code pinned here is `ImmutablePassedToVarParam` (`0x0300001D`); the closure rule's own code is `ClosureAssignsCapturedName` (`0x03000213`), which does not fire here because the write is refused before the capture is asked about. `desc` says "refused at the assignment" for the reason that still holds: the refusal is about the write, not about the capture."
+desc = "A closure assigns an outer `let` and the program is refused by the general assignment rule, not the closure rule: the write goes through `__assn__`'s `var` parameter, and a `let` has no cell, in a closure or outside one. Pinned code is `ImmutablePassedToVarParam` (`0x0300001D`); `ClosureAssignsCapturedName` (`0x03000213`) does not fire, the write being refused first."
 kind = "negative"
 case = "../../../cases/compile/var_closure/err_closure_assigns_let.cml"
 args = ["${case}"]
@@ -53,26 +27,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ImmutablePassedToVarParam"
 expect_diagnostic_code = "0x0300001D"
 expect_output_contains = ["'k' is immutable and cannot be passed to a var parameter"]
-# ---- The rule's remaining half ---------------------------------------------------------------
-# Design principles 3.5: a closure may not write a name it captured. The entries below are the three
-# ways that write is written.
-#
-# A write of the name in the body that declares it, after the closure was made, is allowed (the rule
-# that refused it was retired): the closure keeps the value it took. The entries
-# `ok.a_captured_var_assigned_after_the_closure` and
-# `ok.a_captured_var_written_after_its_closure_is_put_into_an_array` below read that answer, and so
-# does the shape a closure written at a call's argument position gives:
-#
-#         func take(f: () => int): () => int { return f }
-#         func probe(): int {
-#             var c = 0
-#             let h = (): int => c
-#             let kept = take(h)
-#             c = 41
-#             return kept()
-#         }
-#
-# It exits 0 and prints `0`: the closure holds the value `c` had when it was made.
 
 [[tests]]
 name = "err.a_closure_assigns_a_captured_var"
@@ -86,7 +40,7 @@ expect_diagnostic_code = "0x03000213"
 
 [[tests]]
 name = "ok.a_captured_var_assigned_after_the_closure"
-desc = "A closure is bound to a name, the `var` it read is assigned, and the closure is used after that write: allowed. The closure holds the value the name had when it was made (design principles 3.5, '闭包捕获的是值'), so the write binds the name to a new value and does not reach the closure -- `show()` prints 0, the value the capture took, and not 5. The rule that refused this write was retired (the design principles' log, 3.5); what the program does is the promise that rule kept."
+desc = "A closure is bound to a name, the `var` it read is assigned, and the closure is used after that write: allowed. The closure holds the value the name had when made, so the write binds the name to a new value and does not reach it -- `show()` prints 0, the captured value, not 5. The rule that refused this write was retired, and the program keeps its promise."
 kind = "behavior"
 case = "../../../cases/compile/var_closure/err_captured_var_written_after_the_closure.cml"
 args = ["${case}"]
@@ -95,23 +49,12 @@ expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "ok.a_captured_var_handed_to_a_var_parameter"
-desc = "The same window, with the write written by a callee: a `var` parameter is the caller's cell and its write-back is the assignment written at the call (design principles 3.5, 192) -- an assignment that binds the name to a new value. The closure holds the value `x` had when it was made, so the write-back does not reach it: `g()` reads 1. `ok.update_reads_a_captured_var` above is the other side of this line -- there the closure is written at the call's argument position, so its last use is that call."
+desc = "The same window, written by a callee: a `var` parameter is the caller's cell and its write-back is the assignment written at the call -- an assignment that binds the name to a new value. The closure holds the value `x` had when it was made, so the write-back does not reach it: `g()` reads 1. `ok.update_reads_a_captured_var` is the other side: there the closure is written at the call's argument."
 kind = "behavior"
 case = "../../../cases/compile/var_closure/err_captured_var_handed_to_var_parameter.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "1\n"
-
-# ---- The four call sites a capture PORT turns into a value -------------------------------
-# The step that removed the by-reference capture port left four places where a
-# captured name stops being a variable, so the general rule that answers "not a variable" fired
-# before the capture rule was asked. Three of them had no case at all: they do not turn red, they
-# only stop saying what they used to say. The four entries below are those places, one each, and
-# the rule makes fixing them the step before `gate5` goes.
-#
-# The fourth is the BENIGN direction (`mutableName`, builder_control.cpp): it answers the same
-# before and after the gate goes, so its entry pins the refusal that stands, and names the stale
-# reason the message gives as a thing reported apart.
 
 [[tests]]
 name = "err.a_captured_name_handed_to_a_var_parameter_inside_the_closure"
@@ -145,7 +88,7 @@ expect_output_contains = ["to change the variable 'xs', bind it to the result: '
 
 [[tests]]
 name = "err.a_captured_nullable_var_is_not_narrowed"
-desc = "builder_control.cpp#Builder::mutableName: the null test on a name a closure captured still does not narrow the arm. BENIGN for this change -- deleting the cell gate moves the capture to a value, and this site's answer is the same either way -- but the reason the diagnostic gives is stale: it still says a `var` may be rewritten between the test and the use, and a capture port cannot be rewritten at all. Pinned by name, code and place only; the wording is reported apart, so rewording it leaves this entry alone."
+desc = "builder_control.cpp#Builder::mutableName: the null test on a name a closure captured still does not narrow the arm. The answer is the same either way, but the reason the diagnostic gives is stale: it still says a `var` may be rewritten between the test and the use, and a capture port cannot be rewritten at all. Pinned by name, code and place only."
 kind = "negative"
 case = "../../../cases/compile/var_closure/err_a_captured_nullable_var_is_not_narrowed.cml"
 args = ["${case}"]
@@ -153,15 +96,9 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_code = "0x0300000F"
 
-# ---- A closure put into another value, and the name it read written after it ----------------
-# The entries above read a closure the program binds to a name. This one reads the other shape: the
-# name the closure was bound to is never named again, because the program put the closure's value
-# into another value -- an array. The rule that refused a write after such a placement was retired
-# (design principles 3.5, and its log); what the program does is what the design says a capture is:
-# the value the name had when the closure was made.
 [[tests]]
 name = "ok.a_captured_var_written_after_its_closure_is_put_into_an_array"
-desc = "The name a closure read is assigned after the closure's value is put into another value -- the array `many` -- and the write does not reach the closure: `many[0]()` reads 0, the value `c` had when `h` was made, and not 41. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'); the tuple shape in `test/cases/opt/effects/dead_write_dropped_closure.cml` reads the same answer."
+desc = "The name a closure read is assigned after the closure's value is put into another value -- the array `many` -- and the write does not reach the closure: `many[0]()` reads 0, the value `c` had when `h` was made, and not 41. Allowed since the rule that refused this write was retired; the tuple shape in `dead_write_dropped_closure.cml` reads the same."
 kind = "behavior"
 case = "../../../cases/compile/var_closure/err_captured_var_put_into_an_array.cml"
 args = ["${case}"]

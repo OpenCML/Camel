@@ -3,11 +3,6 @@ order = 140
 tier = "fast"
 tags = ["feat", "compile", "diagnostics", "any"]
 
-# `any` (design principles 5.10). It is not a type today:
-# writing it is an ordinary unknown name. The remaining cases are reproducers of defects of the
-# study (appendix B) from when a slot could be typed `any` — it recorded nothing about what
-# entered it, so reading it as a type of its own crashed or retyped a value silently.
-
 [[tests]]
 name = "any_typing.cast_out"
 desc = "Nothing reads a decoded value as another type unchecked. `decode(text) as string` was `any` read as a string: the decoded 12345 was followed as an address (segmentation fault; `12345 as any as string` alike). decode gives a `Json` now, which converts to nothing."
@@ -55,7 +50,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.array_literal"
-desc = "A computed element whose type is not the one the literal elements fixed is an element type mismatch, reported at the element (defect D2: `[wrap_s('ab'), 5]` was an `int[]` whose first element was the string's address; the same held for a `string` element). The literal is built in the declaration position by the place it stands in, so the diagnostic names the element the literal computed, not the port the parameter it is read from carries."
+desc = "A computed element whose type is not the one the literal elements fixed is an element type mismatch, reported at the element (defect D2: `[wrap_s('ab'), 5]` was an `int[]` holding a string's address). The literal is built in the declaration position by the place it stands in, so the diagnostic names the element the literal computed, not the port the parameter it is read from carries."
 kind = "negative"
 case = "../../../cases/compile/any_typing/array_literal.cml"
 args = ["${case}"]

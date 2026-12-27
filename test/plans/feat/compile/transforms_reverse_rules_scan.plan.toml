@@ -1,9 +1,3 @@
-# The reverse rules of the tangent library, read at shapes and seeds that would hide a wrong spread:
-# one entry prints a table row per rule and shape (the case itself prints it), the other reads the
-# row-operand law at the shapes and widths the older cases do not use.
-#
-# `slow` because a scan over eleven rules is a survey rather than one behaviour: the fast layer does
-# not run it, `--tier all` does.
 tier = "slow"
 
 [[tests]]

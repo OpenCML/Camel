@@ -2,11 +2,6 @@ id = "compile.var_param_function"
 order = 61
 tier = "fast"
 tags = ["compile", "function-values"]
-# A `var` parameter is how a call passes its value back (design principles 3.5): a writing convention
-# of the call, not a shape of the function value. So whether a function with a `var` parameter may be
-# handed to an operator depends on what the operator does with it -- an operator that runs it with
-# values has no variable to give, and one that only reads the graphs it names has nothing to pass.
-# The two cases below are that pair: `graphs_of` reads, `map` calls.
 
 [[tests]]
 name = "var_param.read_graphs_is_not_a_call"
@@ -28,7 +23,7 @@ expect_stderr_contains = ["must be given a variable", "calls a function argument
 
 [[tests]]
 name = "var_param.passed_on_as_value_is_not_a_call"
-desc = "A function with a `var` parameter given to `timed` as the value `timed` passes on to the function it calls (`timed(stages, place)`): the operator calls `stages` and never calls the argument, so no variable is owed and the call is accepted. The parameter counts as called only where the chosen rule declares it a function type; a type-variable parameter just carries a value. The `map` case above is the other half: an argument at a function-typed parameter is still called, and still refused."
+desc = "A `var`-parameter function given to `timed` as the value `timed` passes on (`timed(stages, place)`): the operator calls `stages`, never the argument, so no variable is owed. A parameter counts as called only where the rule declares it a function type; type variables only carry a value. The `map` case is the other half: a function-typed parameter's argument is still called, refused."
 kind = "behavior"
 case = "../../../cases/compile/var_param_function/passed_on_as_value.cml"
 args = ["${case}", "std::fvm"]

@@ -1,15 +1,12 @@
 id = "compile.type_text"
 order = 924
-# Slow layer: every case of this plan costs more than the 2 s the fast layer allows.
-# The plan is slow as a whole,
-# so the line goes on the plan and not on each entry.
 tier = "slow"
 tags = ["feat", "compile", "types", "print"]
 desc = "A printed type is a spelling a program can write, and it reads back as the same type (design principles 5.1)."
 
 [[tests]]
 name = "type_text.roundtrip"
-desc = "Every type constructor (scalars, arrays of each extent form with names and packs, tuples including the one-tuple, structs, enums, generic structs, `T?`/`T!`, streams, functions with `with` parameters, modifiers and `pure`/`uses` clauses, Map and Set) is built from its source spelling, printed with `graph.type_name`, and the printed text is written back in a program that also holds the original: it must compile and have the same type."
+desc = "Every type constructor (scalars, arrays of each extent form, tuples including the one-tuple, structs, enums, generic structs, `T?`/`T!`, streams, functions with `with` parameters, modifiers, `pure`/`uses`, Map and Set) is built from source, printed with `graph.type_name`, and written back in a program that also holds the original: it compiles to the same type."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/type_text/roundtrip.mjs"

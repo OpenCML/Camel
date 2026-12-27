@@ -2,7 +2,7 @@ id = "compile.type_packs"
 order = 1006
 tier = "fast"
 tags = ["feat", "compile", "types", "packs"]
-desc = "Type packs (design principles 5.6): `ParamsOf<F>`, `WithOf<F>` and `ResultOf<F>` take a function type apart, `...E` in a tuple type is one member for each member of the packs it uses, a rest parameter typed `...xs: ...A` binds the pack `A` to the types of its arguments, and `when ...pred::<A>()` asks every member; `zip` is a declaration of the prelude written with them. `Tangent<T>` (9.9) is the fourth type function: a float and a tensor of floats are their own tangent space, a tuple and a struct take it member by member, and an integer, a `bool` and a `string` take the empty tuple. `FirstOf<P>` takes the head of a pack, and `Gradient<F>` (9.9) is a function's derivative computed from `F` -- the parameters of `F` and the cotangent of its first `with` parameter, in one declaration for every shape"
+desc = "`ParamsOf<F>`, `WithOf<F>`, `ResultOf<F>` take a function type apart; `...xs: ...A` binds `A` to the arguments' types, and `when ...pred::<A>()` asks every member. `Tangent<T>`: float/tensor is its own tangent space, tuple/struct member by member, integer/`bool`/`string` the empty tuple. `Gradient<F>` is a function's derivative from `F`'s parameters and first `with` cotangent."
 
 [[tests]]
 name = "type_packs.function_parts"
@@ -120,7 +120,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.gradient_type"
-desc = "`Gradient<F>` is the derivative of a function type, and it is a type and not a name that prints: it is computed from `F` (`ParamsOf<F>`, `WithOf<F>`, and `FirstOf<WithOf<F>>` for the result, the pack's head), so `FirstOf<WithOf<Loss>>` is the weight's type, `Gradient<Loss>` is the same type as the one written out in full, two instances of it are one type, and it is not `Loss` itself -- the derivative of a function is not the function. The value the case annotates with it is the engine's `grad`, so the annotation and the engine's answer are one type: if they were two, the program would not compile. The number at the end is what taking the derivative answered before the type had a name."
+desc = "`Gradient<F>` is the derivative of a function type, computed from `F` (`ParamsOf`, `WithOf`, `FirstOf<WithOf<F>>` for the result), so `FirstOf<WithOf<Loss>>` is the weight's type, `Gradient<Loss>` is the same type as the one written out in full, and it is not `Loss` itself. The annotated value is the engine's `grad`, so annotation and answer are one type."
 kind = "behavior"
 case = "../../../cases/compile/type_packs/gradient_type.cml"
 args = ["${case}", "${backend}"]
@@ -133,7 +133,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.gradient_type.printed"
-desc = "The same program under `std::gir`: the node `autodiff:grad` states in its `value_type` the type the call answers, `<w: float[2]> (x: float) => float[2] pure` -- the weight's type in the `with` list, the parameter, and a cotangent of the weight's type as the result, with the names the signature carries (`w`, `x`) and its resource clause (`pure`) written out beside them: a function's parameters' names and its resources are part of its type (design principles 3.3), so the printed type states them where it states the type. That is the type `Gradient<Loss>` computes, printed by the compiler rather than by the case, and the judgments of the entry above are about the same type: the print and the equality are two readings of one thing."
+desc = "The same program under `std::gir`: the node `autodiff:grad` states its `value_type`, `<w: float[2]> (x: float) => float[2] pure` -- weight type in the `with` list, parameter, and a cotangent of the weight's type as result, with the signature's names (`w`, `x`) and resource clause (`pure`), part of a function's type. `Gradient<Loss>` computes the same type."
 kind = "behavior"
 case = "../../../cases/compile/type_packs/gradient_type.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -144,7 +144,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.taken_apart_in_a_program"
-desc = "A program takes a type pack apart itself (design principles 5.6): `type Head<P> = match type P { case (W, ...Rest) => W }` is the language's pattern, and the case writes it without importing anything that takes a pack apart -- `WithOf<F>` and `ParamsOf<F>` only compute one. `Head<WithOf<Loss>>` is the weight's type, `Head<ParamsOf<Loss>>` the first parameter's, `Second<P>` reaches the member after the head by writing two names out before the rest, `RestOf<P>` gives the rest itself and `...RestOf<...>` writes it back -- the members after the ones written out, and the empty tuple when there are none -- and `FirstWithOf<F>` is a function type computed from `F` in the file: the shape `Gradient<F>` has, from the pattern alone."
+desc = "A program takes a pack apart itself: `type Head<P> = match type P { case (W, ...Rest) => W }` is the pattern, unimported. `Head<WithOf<Loss>>` is the weight's type, `Head<ParamsOf<Loss>>` the parameter's; `RestOf<P>` gives the rest and `...RestOf<...>` writes it back (empty when none); `FirstWithOf<F>` is a function type from `F`, `Gradient<F>`'s shape from the pattern alone."
 kind = "behavior"
 case = "../../../cases/compile/type_packs/pack_taken_apart.cml"
 args = ["${case}", "${backend}"]
@@ -157,7 +157,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.taken_apart_from_an_empty_pack"
-desc = "The empty pack selects no case that writes its first member, and the type computed from it is refused where the program uses it, naming the pack that was empty -- with the program's own pattern, so the refusal states the rule of the case: `Head<WithOf<Plain>>` for a function with no `with` parameter is `SemanticDiag::TypeFunctionNotApplicable` over `pack<>`. The same pack written where a type stands is refused with the same sentence, and so is `Gradient<Plain>`."
+desc = "The empty pack selects no case that writes its first member, and the type computed from it is refused where the program uses it, naming the pack that was empty -- with the program's own pattern: `Head<WithOf<Plain>>` for a function with no `with` parameter is `SemanticDiag::TypeFunctionNotApplicable` over `pack<>`. A type standing there, and `Gradient<Plain>`, are refused alike."
 kind = "negative"
 case = "../../../cases/compile/type_packs/pack_taken_apart_empty.cml"
 args = ["${case}"]

@@ -12,7 +12,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "type_identity.selftest"
-desc = "Over a corpus of every type constructor: equality is reflexive and symmetric, equal types are assignable both ways and share a canonical id, nothing is assignable from an unknown source, `void` takes only `void` outside a function result, a `with` parameter that records a value tells two signatures apart, the least common type of two arms exists for tuples, structs, `T?`, `T!` and functions, and `as` between two different primitive types is refused."
+desc = "Over every constructor: equality is reflexive and symmetric, equal types are assignable both ways with one canonical id, nothing is assignable from an unknown source, `void` takes only `void` outside a function result, a `with` parameter recording a value separates signatures, the least common type exists for tuples, structs, `T?`, `T!`, functions, and `as` between different primitives is refused."
 case = "../../../cases/compile/type_array/selftest.cml"
 args = ["${case}", "std::identitytype", "std::nvm"]
 expect_stdout_contains = ["TYPE_IDENTITY_SELFTEST ok"]
@@ -27,8 +27,6 @@ args = ["${case}", "--camel", "${camel}"]
 expect_stdout_contains = ["0 that fail"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 600000
-# Slow layer: over the 2 s the fast layer allows -- 11.68 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
