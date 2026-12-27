@@ -43,3 +43,8 @@ done = "21 条逐条归因并记账（既有/新红、来源提交）；能修�
 id = "C-1216-978"
 do = "当尖 std::opt std::jgir std::nop 跑 nested_signature.cml 内部错：函数常量图 twice 不在引用表（graph.cpp:3314）；defun.nested_signature.lowered.nvm 仍红（962 起）；900 的 pass_written.inventory.nvm 余项、909 修后新墙。"
 done = "定因是哪笔（951/962/909）并修：nested_signature 不再内部错、defun.nested_signature.lowered 转绿、pass_written.inventory.nvm 绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-979"
+do = "identity each 带梯度的其它拒绝面仍绕开 rewriteEach：keyed、spread、多序列 identity each 带梯度（971 同家族、不在 971 卡面）——按 9.9 核哪些该拒、哪些该补规则，补上同句点名或规则。"
+done = "逐形态有读数（四后端）；该拒的同句、该补的正确梯度；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
