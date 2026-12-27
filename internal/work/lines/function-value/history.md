@@ -302,3 +302,9 @@ lane-nvm-residual 交回 `lane/C-1216-198-s5b` @ **`8dbe803e03`**（基 `bc37444
 ## 04:22 568：旧枝 closure-tail 存档删；loops.hof_compact_element_view.fvm 超时=真回归
 - lane/C-1216-568-closure-tail @ ce96cec6d5（单笔，基 8cd087f19d，39 文件）已确认被活枝 lane/C-1216-568-s5-wrap @ 22e4b9a103（同一题在新基 9c63bc5693 重做，63 文件）取代：逐文件比仅两处无对应——keepfn.h 注释（HEAD 是旧注释、无代码差；568 修里顺手改）、两个用例改名+moved-entries（s5-wrap 有意不改名、只改 desc、不动 343 表）。→ 按"不再做"存档：本机 wip/C-1216-568-closure-tail 留档，lane/ 旧枝删；不合。
 - loops.hof_compact_element_view.fvm 超时是真回归（非负载）：基 9c63 现装 fvm 0.15/0.16 s，568 枝 42.0/40.4 s。根因：closureProgramFor 每次调用新建闭包程序（n=200 compileLate/closureAdd=1003 vs 基 8）——入口程序编码时自有函数值（lambda 等，表未挂）table=null，重新绑定的 rebind 只认 moduleGraphValue；closureRootTable 对 null 表回落 tableReachedByGraph(owner)，owner 取最新 facts-visible=上次新建闭包程序 → O(n²)。修：closureProgramFor 的 owner 查询排除闭包程序（新标记），无非闭包持有者再回落原查询；随后 perf 例 + with_grad 带缓存验证。
+## 2026-12-27T08:45+08:00 D-1227-73：function-value 两张新卡 C-1216-856（根图函数值改指）与 C-1216-857（闭包程序的键漏制造者，排在 568 前）
+- **D-1227-73（taken）**：
+  - **C-1216-856 核实根图里的函数值会不会被改指到别的程序**：program.cpp 的 rebind：ootEntry 一支只看"持有者是根图"，不看值原来指向哪个程序；而 program.h 的说明写"指向别的程序的值保持不变"。根图里若有一个指向第三个程序、图号恰好在本程序也有的值，会被改指本程序。**先核实**：能否构造出这种根图（写成最小用例）。能，就把条件收到 
+amed.program 为本程序或 previous；不能，就在说明里写清为什么根图不会有第三方的值。不改别的。
+  - **C-1216-857 闭包程序的键漏了制造它的程序（排在 C-1216-568 之前）**：C-1216-675 落地后 closureProgramFor（program.cpp）按（图版本，环境表）查，注释也说由这一对唯一确定；但 holdClosureOf 还读 unction.program()：表属于制造者时用它整套表、值没有表时直接用它的表、eachable.cpp 把它的所有表当种子。两个程序共用同一图版本、表相同或都为空而其余表不同时，后来的值会拿到先来者的闭包，按名调用可能落到旧版本。**先写一例**：提交前后两个程序共用一张未改的图，图里按名调用的函数在提交里变了，两个值先后各调一次。能重现就修：闭包只由值自己带的图与表定出，变换产生的图在产出处带上自己的表，不靠制造者兜底，也不要把程序加进键。不能重现就写明哪一处保证了一致。**顺带核一件**：建闭包时持进程级锁并会分配，别的工作线程在等这把锁时若触发回收会不会互等，附 prl 下的证据。
+- 车道 = lane-nvm-residual（function-value 常驻线）：854（循环走流）交回后接 **857（先）→ 856**；两张卡都从当尖起、各一树一枝、绑定 dev/<卡号>。
