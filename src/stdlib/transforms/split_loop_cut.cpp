@@ -2380,7 +2380,7 @@ std::vector<gc_node_ref_t> LoopSubCut::tangentValues(
 /// backward half walks the tape, so the condition of a `while` is read by the forward half alone.
 SplitGraph cutLoopGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
-    rt::GCGraph *function, std::ostream &os, LoopCut &cut) {
+    rt::GCGraph *function, std::ostream &os, LoopCut &cut, const ClosureLayerCut *layer) {
     SplitGraph built;
     if (!readLoopCut(function, program, cut.loop, os, cut)) {
         built.stop.why = cut.stop.why;
@@ -2561,7 +2561,7 @@ SplitGraph cutLoopGraph(
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
             return SplitGraph{};
         }
-        if (!addCapturePorts(forward, function)) {
+        if (!addCapturePorts(forward, function, layer)) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
                << " (the closure of the source does not name its captured values)\n";

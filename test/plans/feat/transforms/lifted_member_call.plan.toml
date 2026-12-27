@@ -1,8 +1,9 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# A call through a function member of a lifted answer: the x*x shapes print their two numbers,
-# while the others stop at the cut and pin the sentence and reason the second half refuses by.
+# A call through a function member of a lifted answer: the square, cube, quartic and `grad`-through-
+# a-binding shapes print their numbers, while `hessian` stops one step later at the outer `jvp` and
+# pins the sentence it refuses by.
 
 [[tests]]
 name = "lifted_member_call.nest_square"
@@ -18,25 +19,23 @@ timeout_ms = 30000
 [[tests]]
 name = "lifted_member_call.nest_cube"
 tier = "fast"
-desc = "`grad(grad(cube))<2.0>()` calls a function member of a lifted answer: the cut of the member's code has a capture the lifted forward body computed (the value of t = x*x), so the answer call does not carry the capture the member's code needs"
-kind = "negative"
+desc = "`grad(grad(cube))<2.0>()` calls a function member of a lifted answer and reads the value and the second derivative at 2"
+kind = "behavior"
 case = "../../../cases/trans/nested/nest_cube.cml"
 args = ["${case}", "nvm"]
-expect_exit = 1
-expect_output_contains = ["a call through a function member of a lifted answer", "the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it"]
-expect_output_not_contains = ["a call through a lifted function value whose code is not evident"]
+expect_exit = 0
+expect_stdout_exact = "nested_cube x=2.0 d1=12.0 d2=12.0\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.nest_quartic"
 tier = "fast"
-desc = "`grad(grad(quartic))<2.0>()` calls a function member of a lifted answer: the member's lifted code has captures the lifted forward body computed, so the answer call does not carry them"
-kind = "negative"
+desc = "`grad(grad(quartic))<2.0>()` calls a function member of a lifted answer and reads the second derivative at 2"
+kind = "behavior"
 case = "../../../cases/trans/nested/nest_quartic.cml"
 args = ["${case}", "nvm"]
-expect_exit = 1
-expect_output_contains = ["a call through a function member of a lifted answer", "the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it"]
-expect_output_not_contains = ["a call through a lifted function value whose code is not evident"]
+expect_exit = 0
+expect_stdout_exact = "nested_quartic d2=48.0\n"
 timeout_ms = 30000
 
 [[tests]]
@@ -53,23 +52,22 @@ timeout_ms = 30000
 [[tests]]
 name = "lifted_member_call.nested_grad_through_a_binding"
 tier = "fast"
-desc = "the nest of the library's `grad` built through the `let` bindings of the inner function calls a function member of a lifted answer: the member's lifted code has captures the lifted forward body computed, so the answer call does not carry them"
-kind = "negative"
+desc = "the nest of the library's `grad` built through the `let` bindings of the inner function calls a function member of a lifted answer and reads the second derivative at 2"
+kind = "behavior"
 case = "../../../cases/trans/compositions/nested_grad_through_a_binding.cml"
 args = ["${case}", "nvm"]
-expect_exit = 1
-expect_output_contains = ["a call through a function member of a lifted answer", "the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it"]
-expect_output_not_contains = ["a call through a lifted function value whose code is not evident"]
+expect_exit = 0
+expect_stdout_exact = "nested_grad_through_a_binding second=12.0\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.hessian_of_a_quadratic"
 tier = "fast"
-desc = "the library's `hessian` over a two-argument quadratic calls a function member of a lifted answer: the cut of the member's code reads the tangent of a parameter the forward half does not take, and refuses on that tangent port"
+desc = "the library's `hessian` over a two-argument quadratic: the split cut of the lifted answer is built now, and the outer `jvp` stops on `df_da_of_b`'s call `grad(quadratic)<a, b>()`, which hands the direction of the second `with` parameter, not a leading one"
 kind = "negative"
 case = "../../../cases/trans/compositions/hessian_of_a_quadratic.cml"
 args = ["${case}", "nvm"]
 expect_exit = 1
-expect_output_contains = ["a tangent port", "the value half reads the tangent of parameter 0, which the forward half does not take"]
-expect_output_not_contains = ["a call through a lifted function value whose code is not evident"]
+expect_output_contains = ["jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter that is not one of the leading ones", "a lift of a callee names how many of its leading `with` parameters move"]
+expect_output_not_contains = ["a tangent port", "transforms: split does not build this function"]
 timeout_ms = 30000
