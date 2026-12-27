@@ -67,3 +67,8 @@ done = "点名前后读数；归因提交与依据行；规则 29 单列（或�
 id = "C-1216-922"
 do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
 done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
+
+[[card]]
+id = "C-1216-936"
+do = "913 边界：graph_space.function_value_keeps_program 慢与 4dba 无关（4dba^ 9.14 s、修后 49.8–73.7 s > 30 s 墙）；涨窗 (12-25 12:28, 12-26 17:05] 54 笔（b49c0b53d29 等）；二分定位并修；时限不动。"
+done = "定位到引入并修（或按依据改期望/时限，规则 29）；keepfn 点名在 30 s 内完成且不靠放宽；guards/AST/traces；树净 sha。"
