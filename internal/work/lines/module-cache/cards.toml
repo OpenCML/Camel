@@ -19,11 +19,6 @@ do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述
 done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
 
 [[card]]
-id = "C-1216-882"
-do = "826 续（切 B）：剩余 6 个非模板命中跳过 parse/gct/declare、prelude×3 真命中、rule 步；目录只载名字、声明按首次引用再解析；热五程序都不慢于关缓存才合（空程序 546 行逐条解析要逐项毫秒答清）；-Changed NEW 0；最终规则 29/30。"
-done = "切 B 清单 1–5 做完；命中=跳过 parse 的口径覆盖；空程序与热五程序 15 中位 hot/off 不更慢（逐项毫秒答清）；-Changed NEW 0；规则 29/30；树净；枝尖 sha；merge-tree。"
-
-[[card]]
 id = "C-1216-883"
 do = "882 下一步（D-1227-156①）：带模板的单位（含 types）也要能从缓存读回——templates/generic 声明的记录与读回、跳过 parse/gct/declare、types 提前声明。"
 done = "带模板单位（含 types）读回与整源解析等价；-Changed -Build release NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
