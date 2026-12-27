@@ -28,3 +28,8 @@ done = "类型位置的 static error 报 SemanticDiag::StaticError（带所在�
 id = "C-1216-848"
 do = "规则右边的 static error / static 做不了的路径（principles.cn.md:414、rules.cn.md:30）：这次应用作废、当作没匹配上（apply 交回 false），不是编译错；现路径未动未测。"
 done = "规则右边 static error / static 失败按这次应用作废处理（apply false、why_not 说明）；正反例；-Changed NEW 0；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-858"
+do = "575 抽查三处：① 先修：fromHost/toHost 把 e 原样写多次致回调重复调用→先绑局部名再转换；四返回类型+交给 C++ 的函数值各一例。② moduleExports 按名找导出图→读编译单位导出表，删整段与 isHostInstanceOf。③ internal() 与 ProgramValues::type 重复→::program:: 做 type 参数，删分支。"
+done = "三处改完；新用例绿（回调各只执行一次）；camel_cpp 计划无新红；-Changed NEW 0；②③ 净行数为负并报出；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
