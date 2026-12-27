@@ -39,11 +39,6 @@ do = "G13/G14 jgir：jgir_loop_state_port 环体区域期望 1 实得 2；sync_b
 done = "两组二分到引入提交或同一因；修法或期望依据；点名前后读数。"
 
 [[card]]
-id = "C-1216-911"
-do = "G15：examples/case-study train edits::break_rate 运行时报 GraphInvalid（train 拿到 Linear、要 float；候选 05399e25026 12-22 编辑块、f62e67b90b 12-27 layer 读法）；点名复现、二分到引入提交，判编辑语义还是类型/标签读法。"
-done = "G15 二分到引入提交；修法或规则29 依据；点名前后读数。"
-
-[[card]]
 id = "C-1216-912"
 do = "G16：debugger vjp_div_neg 融合组停点不报（dap_fusion_group 30 项 9 败；候选 e9fc2badd3 12-25 loop 流微分、debugger 融合组读法）；点名复现、二分到引入提交，判 VJP 标签还是 debugger 读法。"
 done = "G16 二分到引入提交；修法或期望依据；点名前后读数。"

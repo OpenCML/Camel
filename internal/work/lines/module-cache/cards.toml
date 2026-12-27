@@ -14,11 +14,6 @@ do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not
 done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
 
 [[card]]
-id = "C-1216-812"
-do = "741 第三段：单位里嵌套图引用不在声明函数图内（refers to graph N, which is not one of the unit's graphs）；挡 analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap（52 单位探针，见 810）；把嵌套图收进单位体或按名拒绝。"
-done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓存逐字同；热命中编译 CPU ms 前→后；失效表补行；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-816"
 do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述符 cold↔warm 不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 条图引用），单位图 0 差异；根被 801 自测排除；查是规则索引重建/静态区/占位遗留，修或钉口径。"
 done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
