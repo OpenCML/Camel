@@ -168,11 +168,20 @@ void makeLoopRegions(
         }
         const uint32_t made =
             draft.addRegion(kind, 0, target, kind == rt::GCRegionKind::LoopCond ? 0 : 1);
+        const rt::GCRegion &origin = *source.region(from);
+        require(
+            origin.result < sourceToNode.size() &&
+                sourceToNode[origin.result] != rt::kInvalidNodeRef,
+            "a loop part results in a node the region does not hold");
+        draft.setRegionResult(made, sourceToNode[origin.result]);
+        draft.setRegionExit(made, origin.exit);
+        draft.setRegionOrigin(made, origin.origin);
+        draft.setRegionAttrs(made, origin.attrs);
         std::vector<rt::gc_node_ref_t> ports;
         for (auto port : source.regionPorts(from))
             ports.push_back(sourceToNode[port]);
         draft.setRegionPorts(made, ports);
-        draft.setRegionParams(made, source.region(from)->params);
+        draft.setRegionParams(made, origin.params);
         for (auto ref : loopInternals(source, loop)) {
             for (uint32_t at = source.nodeRegion(ref); at != 0; at = source.region(at)->parent) {
                 if (at == from) {

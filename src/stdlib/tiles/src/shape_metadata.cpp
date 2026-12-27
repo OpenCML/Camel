@@ -10,6 +10,7 @@
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/resources.h"
+#include "tiles/internal/host_side.h"
 #include "tiles/internal/lowering.h"
 #include "tiles/internal/regions.h"
 
@@ -89,8 +90,9 @@ bool hostExtent(const rt::GCGraph &graph, Node value) {
 
 class MetadataProof {
   public:
-    MetadataProof(const rt::ResourceOwner &graphs, const rt::GCGraph &graph)
-        : graphs_(graphs), graph_(graph), values_(graph.nodeCount()) {}
+    MetadataProof(
+        const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const HostValues *host = nullptr)
+        : graphs_(graphs), graph_(graph), host_(host), values_(graph.nodeCount()) {}
 
     bool list(Node value) {
         const auto *type = graph_.node(value)->dataType();
@@ -101,6 +103,13 @@ class MetadataProof {
             return false;
         if (query(value, "shape"))
             return true;
+        if (host_ && host_->source(graph_, value) != ValueSource::Unknown) {
+            // The host has this list before the segment runs: constants, shape facts and
+            // host-effect results combined by host computations (`host_side.cpp`).
+            if (graph_.node(value)->kind == Kind::Oper)
+                nodes.push_back(value);
+            return true;
+        }
         const auto payload = transforms::fillPayloadOf(graph_, value);
         if (!payload || payload->fillKind != rt::GCFillKind::Array ||
             payload->slots.size() != payload->values.size() ||
@@ -156,6 +165,16 @@ class MetadataProof {
         const auto *header = graph_.node(node);
         if (header->dataType() != ty::Type::Int64() && header->dataType() != ty::Type::Bool())
             return Provenance::Unknown;
+        if (host_) {
+            switch (host_->source(graph_, node)) {
+            case ValueSource::Host:
+                return Provenance::Extents;
+            case ValueSource::Constant:
+                return Provenance::Constant;
+            default:
+                break;
+            }
+        }
         if (graph_.view().constantOf(node) ||
             (header->kind == Kind::Port &&
              everyArgument(graphs_, graph_, node, [](const rt::GCGraph &caller, Node value) {
@@ -181,6 +200,7 @@ class MetadataProof {
 
     const rt::ResourceOwner &graphs_;
     const rt::GCGraph &graph_;
+    const HostValues *host_;
     std::vector<std::optional<Provenance>> values_;
 };
 
@@ -250,8 +270,9 @@ std::optional<Node> planRange(const rt::ResourceOwner &graphs, const rt::GCGraph
 }
 
 void appendShapeGuards(
-    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, std::vector<Node> &metadata) {
-    MetadataProof proof(graphs, graph);
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, std::vector<Node> &metadata,
+    const HostValues *host) {
+    MetadataProof proof(graphs, graph, host);
     std::vector<bool> guards(graph.nodeCount());
     const auto live = rt::liveNodesOf(graph);
     bool any        = false;
@@ -323,9 +344,9 @@ void appendShapeGuards(
     }
 }
 
-std::optional<std::vector<Node>>
-shapeMetadataNodes(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node node) {
-    MetadataProof proof(graphs, graph);
+std::optional<std::vector<Node>> shapeMetadataNodes(
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node node, const HostValues *host) {
+    MetadataProof proof(graphs, graph, host);
     if (!proof.list(node))
         return std::nullopt;
     return std::move(proof.nodes);

@@ -13,6 +13,8 @@ struct ResourceOwner;
 
 namespace camel::tiles {
 
+class HostValues;
+
 /// Every direct call supplies the formal with a tensor's shape.
 bool extentListPort(
     const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
@@ -25,10 +27,11 @@ planRange(const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph);
 /// Include shape-only branch predicates and their constant, non-returning error arms.
 void appendShapeGuards(
     const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
-    std::vector<runtime::gc_node_ref_t> &metadata);
+    std::vector<runtime::gc_node_ref_t> &metadata, const HostValues *host = nullptr);
 
+/// The nodes that prove `node` is an integer-list plan value the host has before the segment runs.
 std::optional<std::vector<runtime::gc_node_ref_t>> shapeMetadataNodes(
     const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
-    runtime::gc_node_ref_t node);
+    runtime::gc_node_ref_t node, const HostValues *host = nullptr);
 
 } // namespace camel::tiles

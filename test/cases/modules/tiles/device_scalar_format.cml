@@ -1,0 +1,24 @@
+/// A host effect that prints a scalar the device computed formats it on the host: `format` has no
+/// device program, its result is a string and what the print reads is that string, so it stays on
+/// the host beside the effect and the scalar it formats is downloaded once at the observation
+/// point (docs/design/release/targets/gpu/placement.cn.md 4). The value formatted comes from the
+/// device, and formatting is still host-side work: it is not held to the "reads a host-side value"
+/// condition the shape, plan and control operators are.
+///
+/// Red when: the scope is refused for the formatting operator, or the loss is not printed.
+
+import tiles
+
+import { reshape, sum } from tensor
+
+#on(tiles::gpu(0))
+func observed(x: f32[3]) => f32[3] sync {
+    let y = x * 2.0
+    println('loss {}'->format<sum(y)>)
+    return y + 1.0
+}
+
+func main() sync {
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+    println(observed(x))
+}

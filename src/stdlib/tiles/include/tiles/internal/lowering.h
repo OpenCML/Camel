@@ -112,6 +112,10 @@ bool supportsAdamParameter(core::type::Type *type);
 std::optional<runtime::gc_node_ref_t>
 shapeQueryForPlanAttribute(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);
 
+/// Whether kernel argument `index` of `oper` fixes the plan of its lowering rather than a value the
+/// computation reads: a declared static operand, or an integer, integer-list or boolean parameter.
+bool planAttribute(core::OperId oper, size_t index);
+
 /// The second argument when the operator declares it as an integer-list plan attribute.
 std::optional<runtime::gc_node_ref_t>
 integerListPlanInput(const runtime::GCGraph &graph, runtime::gc_node_ref_t node);

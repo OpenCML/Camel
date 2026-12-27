@@ -16,6 +16,8 @@ Environment provided to the Camel process:
   CAMEL_BENCH_REPS      number of timed iterations
   CAMEL_BENCH_THREADS   thread budget (OMP_NUM_THREADS etc. are also set)
   CAMEL_BENCH_HEADS     attention head count for a program shared between models
+  CAMEL_TEST_TMPDIR     inherited: the plan runner's scratch directory for the case; when set, the
+                        command line names it as the cache root (`--cache-dir`)
 
 Stdout lines starting with ``CAMEL_BENCH`` carry ``key=value`` pairs:
   CAMEL_BENCH latency_ms=<float>        one line per timed rep (preferred), or a
@@ -87,6 +89,24 @@ def _camel_env(model: str, extra: Dict[str, str]) -> Dict[str, str]:
     return child_env
 
 
+def _camel_command(cml: Path, passes: Sequence[str] = ()) -> List[str]:
+    """The Camel command line for `cml`: the binary, the cache root, the program, the passes.
+
+    The plan runner gives every case a scratch directory under `tmp/test` and names it
+    `--cache-dir` for a `camel` entry, so no case leaves a module cache beside a source in the
+    checkout. A benchmark case starts Camel itself, and the runner names the same scratch directory
+    in `CAMEL_TEST_TMPDIR`; the command line built here names it as the cache root too. A run by
+    hand has no such variable and keeps the cache beside the source, and a pass list that already
+    names `--cache-dir` or `--no-cache` keeps that choice.
+    """
+    root = os.environ.get("CAMEL_TEST_TMPDIR")
+    names_cache = any(
+        word == "--cache-dir" or word.startswith("--cache-dir=") or word == "--no-cache" for word in passes
+    )
+    cache = ["--cache-dir", root] if root and not names_cache else []
+    return [str(camel_binary()), *cache, str(cml), *passes]
+
+
 def export_onnx(model: str, path: Path) -> float:
     """Export the model's forward function to ONNX via ``onnx.export_model``.
 
@@ -97,7 +117,7 @@ def export_onnx(model: str, path: Path) -> float:
         path.unlink()
     env = _camel_env(model, {"CAMEL_BENCH_EXPORT": str(path)})
     cml = camel_model(model)
-    returncode, stdout, stderr, _ = run_with_peak_rss([str(camel_binary()), str(cml)], cwd=cml.parent, env=env)
+    returncode, stdout, stderr, _ = run_with_peak_rss(_camel_command(cml), cwd=cml.parent, env=env)
     if returncode != 0 or not path.exists():
         raise RuntimeError(f"camel export exited with {returncode}: {stderr.strip()[-2000:]}")
     res = parse_bench_lines(stdout)
@@ -121,7 +141,7 @@ def run_camel(model: str, passes: Sequence[str], threads: int, warmup: int, reps
     )
     child_env.pop("CAMEL_BENCH_EXPORT", None)
     cml = camel_model(model)
-    cmd = [str(camel_binary()), str(cml), *passes]
+    cmd = _camel_command(cml, passes)
     t0 = time.perf_counter()
     returncode, stdout, stderr, peak_kb = run_with_peak_rss(cmd, cwd=cml.parent, env=child_env)
     wall = time.perf_counter() - t0
