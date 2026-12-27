@@ -1,0 +1,34 @@
+[[card]]
+id = "C-1216-801"
+do = "规则实例 pinned program 里命中单位的占位图被编成 0 节点空壳：主程序实例指向命中图编号不克隆；pinned program 编码前由同一装载器从容器装它用到的图连同被调图（按单位键+序号）；占位谓词记账；编码处断言仍是占位且不属后装组→报编译器错（单位+图）；when 调命中函数再调同单位函数的用例，冷写/热读。"
+done = "4 条崩溃转绿（开/关缓存）、-Changed 对 362 NEW=0、guards/AST/traces、规则 29/30、树净、新尖 sha。"
+
+
+[[card]]
+id = "C-1216-808"
+do = "静态区函数值常量真命中（需 742 落点 + 741③）：graph_block 加 Function 常量 tag、supportedStaticConstantType 收 Function、appendStaticConstant 写图引用与捕获元组、loadGraphBlock 重建；引用的图不在单位体内则按名拒绝；52 单位探针：挡 hot、random 两单位。"
+done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命中、换图编号仍对；体外图按名 miss 且不写坏体；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
+
+
+[[card]]
+id = "C-1216-810"
+do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not declared function graphs）已被 741② 关掉——math/tensor 命中，transpose/vmap 改报 refers to graph N（741③ 族）；本卡余 prelude、str（region's form port）2 单位待核。"
+done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
+
+
+[[card]]
+id = "C-1216-812"
+do = "741 第三段：单位里嵌套图引用不在声明函数图内（refers to graph N, which is not one of the unit's graphs）；挡 analysis/fs/optim/perf/re/statistics 6 单位与 rulesets.transpose/vmap（52 单位探针，见 810）；把嵌套图收进单位体或按名拒绝。"
+done = "上述 8 单位冷热都命中（或按名拒绝并写明）；开关缓存逐字同；热命中编译 CPU ms 前→后；失效表补行；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
+
+
+[[card]]
+id = "C-1216-816"
+do = "801/742 观察：命中单位声明规则的单元，__root__ 壳图描述符 cold↔warm 不同（hot/opt/rules 静态区少 40 字节；perf/time 少 1 条图引用），单位图 0 差异；根被 801 自测排除；查是规则索引重建/静态区/占位遗留，修或钉口径。"
+done = "归因→修或钉口径；52 单位逐图比含根后一致；读数/规则 29/30；树净。"
+
+
+[[card]]
+id = "C-1216-826"
+do = "缓存命中不再解析和检查（program.cpp:2515）：① 读数页（52 单位阶段 ms、五程序热编译 vs 关缓存、导入方需求页）；② 主目标 gct 969 ms、parse+declare 115 ms 省掉：命中从接口块建模块，源码只在实例化/诊断时解析；③ encode 热跑 229→728 ms 查多在哪（全装函数体？试装后重装？），装载线性只换编号；规则身份按模块+名。"
+done = "热跑 parsed/typechecked 不含命中单位；五程序热编译 ms 明显低于关缓存（每次报都带）；encode 热跑不高于冷跑、多出处查清并修；交回同一口径再报表；开关输出逐字同；读数页与导入方页；规则 29/30；guards/AST/traces；树净。"
