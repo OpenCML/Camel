@@ -7,3 +7,8 @@ done = "三例绿（无限流、流+数组、会故障的有限流，各钉两�
 id = "C-1216-863"
 do = "838 路径判定仍同资源访问两两配：按程序次序走一遍只留前沿（一次写或自上次写以来的读，可交换写同读；新访只比冲突前沿、全有路径即取代）；无序且两边不归本次提交管不报错、不移旧前沿；通配访问进所属各组前沿；位图只为前沿会问到的站点建、无对不建；unorderedOrderPairs 留测试侧；200/400/800 访问图对数与指令数线性；already/derived 照原定；src 净行负。"
 done = "前沿法取代两两配：200/400/800 访问图对数与指令数线性；新旧逐图同；无序/通配不误报漏判；already/derived 照原定；unorderedOrderPairs 只在测试侧；src 净行负；-Changed NEW 0；四后端；guards/AST/traces；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-869"
+do = "loopFormEffect 口径剩一处：facts.cpp:2047-2062 core.arrangeable 的 Loop 仍写 for / for…while 取有穷序列；改为同 854 规则（流可无端、多空间有计数取最短），旧句删净。"
+done = "core.arrangeable 与 loopFormEffect 同规则；正反例；旧句 0 命中；-Changed NEW 0；规则 29/30；guards/AST/traces；树净。"
