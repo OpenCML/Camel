@@ -500,13 +500,14 @@ void registerEntryResultSaver(TypeCode code, EntryResultSaver saver) {
 }
 
 /// An error value nobody handled reached the exit of the run (design principles 3.9): the value
-/// an entry graph returned, or the value a pass ended with (9.1). It is reported on standard
-/// error as a diagnostic, in the format the command line chose, located where the error value
-/// says it was made (`file:line:column`, the file name without its directory; an error made by an
-/// operator names the operator instead and has no position).
+/// an entry graph returned, or the value a pass ended with (9.1). It is reported on the diagnostic
+/// stream -- `diagnosticsOut` when the caller gives one, standard error otherwise -- as a
+/// diagnostic, in the format the command line chose, located where the error value says it was
+/// made (`file:line:column`, the file name without its directory; an error made by an operator
+/// names the operator instead and has no position).
 void reportUnhandledError(
     core::context::Context &ctx, slot_t fallible, bool json,
-    std::shared_ptr<const core::error::Diagnostic> cause) {
+    std::shared_ptr<const core::error::Diagnostic> cause, std::ostream *diagnosticsOut) {
     const auto *info = rtdata::fromSlot<const ::Struct *>(rtdata::fallibleError(fallible));
     const auto text  = [&](std::string_view field) {
         const auto *str = info->get<const ::String *>(type::errorFieldIndex(field));
@@ -575,33 +576,37 @@ void reportUnhandledError(
     // message above.
     diagnostic.cause = std::move(cause);
 
+    std::ostream &out = diagnosticsOut != nullptr ? *diagnosticsOut : std::cerr;
     std::cout.flush();
     if (json) {
-        std::cerr << "[\n" << diagnostic.toJson() << "\n]\n";
+        out << "[\n" << diagnostic.toJson() << "\n]\n";
     } else {
         const bool rich = core::error::diagnosticFormat() == core::error::DiagFormat::Rich;
-        std::cerr << diagnostic.toText(std::cerr) << (rich ? "\n\n" : "\n");
+        out << diagnostic.toText(out) << (rich ? "\n\n" : "\n");
     }
-    std::cerr.flush();
+    out.flush();
 }
 
 int reportPassErrorValue(
     const core::context::context_ptr_t &ctx, slot_t error, bool json,
-    std::shared_ptr<const core::error::Diagnostic> cause) {
+    std::shared_ptr<const core::error::Diagnostic> cause, std::ostream *diagnosticsOut) {
     // A pass that failed is an error value nobody handled arriving at the exit of the pipeline
     // (design principles 9.1, 3.9): the same report, the same non-zero exit code -- the one a
     // failed result of `main` gets (deriveProcessExitCode).
     ctx->setProcessExitCode(1);
-    reportUnhandledError(*ctx, error, json, std::move(cause));
+    reportUnhandledError(*ctx, error, json, std::move(cause), diagnosticsOut);
     return ctx->processExitCodeOr(1);
 }
 
 void writeEntryResultTo(
-    const core::context::context_ptr_t &context, std::string path, bool jsonDiagnostics) {
+    const core::context::context_ptr_t &context, std::string path, bool jsonDiagnostics,
+    std::ostream *diagnosticsOut) {
     // The context owns the handler: it must not own the context in turn.
     core::context::Context *ctx = context.get();
     context->setEntryResultHandler(
-        [ctx, path = std::move(path), jsonDiagnostics](GCGraph *graph, slot_t value) {
+        [ctx, path = std::move(path), jsonDiagnostics, diagnosticsOut](
+            GCGraph *graph,
+            slot_t value) {
             std::string why;
             try {
                 // The value of `main` is the value of an ordinary function, not a result of the
@@ -621,7 +626,7 @@ void writeEntryResultTo(
                 if (type::TupleType *fallible = type::asFallible(resultType)) {
                     if (rtdata::isErrorValue(value)) {
                         // The exit code is non-zero (Context::captureProcessExitCode).
-                        reportUnhandledError(*ctx, value, jsonDiagnostics);
+                        reportUnhandledError(*ctx, value, jsonDiagnostics, nullptr, diagnosticsOut);
                         return;
                     }
                     value      = rtdata::falliblePayload(value);

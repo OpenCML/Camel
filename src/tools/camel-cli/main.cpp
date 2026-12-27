@@ -405,7 +405,7 @@ int runCommand(int argc, char *argv[]) {
     }
 
     if (selectedCommand == Command::Run && Run::timeitEnabled) {
-        return runTimeitMode(os, useJsonFormat);
+        return runTimeitMode(os, useJsonFormat, &diagOut);
     }
 
     fs::path entryPath = camel::utils::pathFromUtf8(targetFile);
@@ -1138,7 +1138,8 @@ int runCommand(int argc, char *argv[]) {
                         ctx,
                         Run::outputFile.empty() || Run::outputFile == "stdout" ? std::string()
                                                                                : Run::outputFile,
-                        useJsonFormat);
+                        useJsonFormat,
+                        &diagOut);
                     static PassDumpState passDump;
                     if (!Run::dumpAfterEachPassDir.empty()) {
                         passDump.dir = camel::utils::pathFromUtf8(Run::dumpAfterEachPassDir);
@@ -1202,7 +1203,8 @@ int runCommand(int argc, char *argv[]) {
                             ctx,
                             result.errorValue,
                             useJsonFormat,
-                            result.errorCause);
+                            result.errorCause,
+                            &diagOut);
                     }
                     if (result.failed()) {
                         const auto &diags = ctx->runtimeDiagSink();
@@ -1224,7 +1226,8 @@ int runCommand(int argc, char *argv[]) {
                                 ctx,
                                 fallbackResult.errorValue,
                                 useJsonFormat,
-                                fallbackResult.errorCause);
+                                fallbackResult.errorCause,
+                                &diagOut);
                         }
                         if (fallbackResult.failed()) {
                             const auto &diags = ctx->runtimeDiagSink();

@@ -60,6 +60,7 @@
 #include "camel/runtime/program.h"
 
 #include <functional>
+#include <iosfwd>
 #include <memory>
 #include <optional>
 #include <span>
@@ -147,10 +148,13 @@ void registerEntryResultSaver(core::type::TypeCode code, EntryResultSaver saver)
  *
  * Under a declared `T!`: a value that has not failed is treated as its `T`. A failed one is an
  * error nobody handled: RuntimeDiag::UnhandledError on standard error (as JSON when
- * `jsonDiagnostics`), located where the error value was made, and a non-zero exit code.
+ * `jsonDiagnostics`), located where the error value was made, and a non-zero exit code. The
+ * report goes to `diagnosticsOut` when one is given -- the command line passes the stream its one
+ * report is written to, so the report joins that stream -- and to standard error otherwise.
  */
 void writeEntryResultTo(
-    const core::context::context_ptr_t &context, std::string path, bool jsonDiagnostics = false);
+    const core::context::context_ptr_t &context, std::string path, bool jsonDiagnostics = false,
+    std::ostream *diagnosticsOut = nullptr);
 
 /// The type of the value an entry writes out, or nullptr when there is nothing to write:
 /// nullptr when the entry's result is not declared (a body whose return type is not written
@@ -184,8 +188,11 @@ struct BoundEntryArgument {
 std::vector<BoundEntryArgument> boundEntryArguments();
 
 /**
- * Reports an error value nobody handled (design principles 3.9): standard error, in the format
- * the command line chose (`json`), located where the error value says it was made.
+ * Reports an error value nobody handled (design principles 3.9): the diagnostic stream, in the
+ * format the command line chose (`json`), located where the error value says it was made. The
+ * stream is `diagnosticsOut` when one is given, standard error otherwise; the command line's
+ * JSON report is one stream, so a report written into it stays part of the one array the run
+ * writes.
  *
  * Two things reach it. The value an entry graph returns, when `main` declares a fallible result
  * (writeEntryResultTo), and the value a pass ends with (`(f: F) => F!`, design principles 9.1):
@@ -194,18 +201,21 @@ std::vector<BoundEntryArgument> boundEntryArguments();
  */
 void reportUnhandledError(
     core::context::Context &ctx, slot_t fallible, bool json,
-    std::shared_ptr<const core::error::Diagnostic> cause = nullptr);
+    std::shared_ptr<const core::error::Diagnostic> cause = nullptr,
+    std::ostream *diagnosticsOut                         = nullptr);
 
 /**
  * Reports the error value a pass ended with and returns the exit code the run ends with (design
  * principles 9.1: a pass is `(f: F) => F!`). The driver that ran the pass list calls this, with
  * the diagnostic format the command line chose, as soon as it sees PassApplyStatus::Errored and
  * before anything else runs: the value is alive in the frame the pass made it in. The exit code
- * is non-zero, the same one a failed result of `main` gets.
+ * is non-zero, the same one a failed result of `main` gets. The report goes where
+ * reportUnhandledError puts it: `diagnosticsOut` when given, standard error otherwise.
  */
 int reportPassErrorValue(
     const core::context::context_ptr_t &ctx, slot_t error, bool json,
-    std::shared_ptr<const core::error::Diagnostic> cause = nullptr);
+    std::shared_ptr<const core::error::Diagnostic> cause = nullptr,
+    std::ostream *diagnosticsOut                         = nullptr);
 
 /// Where diagnostics about the entry function are located: the definition of `main`.
 uint64_t entryFunctionOrigin(const core::context::Context &context);

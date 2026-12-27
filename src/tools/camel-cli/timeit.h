@@ -9,8 +9,10 @@
 #include <iosfwd>
 
 /**
- * Timeit mode runs a single named pass repeatedly from a freshly rebuilt graph.
+ * Timeit mode runs a single named pass repeatedly from a freshly rebuilt graph. A pass that ends
+ * with an error value is reported through `diagnosticsOut` when one is given (the command line's
+ * one report), and on standard error otherwise.
  */
-int runTimeitMode(std::ostream &os, bool useJsonFormat);
+int runTimeitMode(std::ostream &os, bool useJsonFormat, std::ostream *diagnosticsOut = nullptr);
 
 #endif
