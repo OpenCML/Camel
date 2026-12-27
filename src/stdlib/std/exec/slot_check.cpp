@@ -263,13 +263,23 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             if (loopHere != nullptr && loopHere->position <= to) {
                 const ExecLoop &loop  = *loopHere;
                 const uint32_t loopAt = static_cast<uint32_t>(loopHere - loops.data());
-                const uint32_t roundScope =
-                    1u + static_cast<uint32_t>(branchArmEntries.size()) + 2u * loopAt;
-                const uint32_t exitScope         = roundScope + 1u;
-                const std::vector<uint8_t> entry = state;
-                std::vector<uint8_t> roundState  = state;
-                bool ok                          = true;
-                bool roundLeft                   = false;
+                const uint32_t entryScope =
+                    1u + static_cast<uint32_t>(branchArmEntries.size()) + 3u * loopAt;
+                const uint32_t roundScope = entryScope + 1u;
+                const uint32_t exitScope  = roundScope + 1u;
+                // The rows of the entry moment run once, where the repetition is entered, on the
+                // entry scope alone: the first values and the fresh arrays are in place before
+                // either path starts and every round begins from the state they leave.
+                std::vector<uint8_t> entry = state;
+                bool ok                    = true;
+                armPath.push_back(entryScope);
+                ok = runRows(loop.begin, entry, 2);
+                armPath.pop_back();
+                if (!ok) {
+                    return false;
+                }
+                std::vector<uint8_t> roundState = entry;
+                bool roundLeft                  = false;
                 armPath.push_back(roundScope);
                 if (ok) {
                     ok = self(self, loop.begin, loop.position, roundState, roundLeft, &loop);
@@ -304,13 +314,19 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
                 bool exitLeft                  = false;
                 armPath.push_back(exitScope);
                 if (ok) {
-                    ok = runRows(position, exitState, 1);
-                }
-                for (size_t at = loop.begin + 1; ok && !exitLeft && at < loop.testAt; ++at) {
-                    ok = runRows(at, exitState, 1);
-                    if (at < step.size() && step[at] == ExecStep::Leave) {
-                        exitLeft = true;
+                    // The exit path walks the same walk: the condition's positions -- a
+                    // repetition's first position when it has no condition -- are the path's
+                    // own, a branch among them is walked as a branch and another repetition in
+                    // them is not met. The test's position and the repetition's own position
+                    // then run on the exit scope.
+                    if (loop.testAt > loop.begin) {
+                        ok = self(self, loop.begin, loop.testAt - 1, exitState, exitLeft, &loop);
+                    } else {
+                        ok = runRows(loop.begin, exitState, 1);
                     }
+                }
+                if (ok && !exitLeft && loop.testAt > loop.begin) {
+                    ok = runRows(loop.testAt, exitState, 1);
                 }
                 if (ok && !exitLeft) {
                     ok = runRows(loop.position, exitState, 1);
