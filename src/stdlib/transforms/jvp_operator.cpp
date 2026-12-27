@@ -187,6 +187,70 @@ class JvpResolver final : public FuncTypeResolver {
     }
 };
 
+/// The code of the function a lifted value was lifted from: the graph its lineage names.
+///
+/// A source a table of the value names is reached by the closure walk (`reachableGraphTables`):
+/// the lift of a module function, or of a graph the library built before the lift. A lift the run
+/// time made of a graph the run time made -- `jvp` of a lifted answer, `split_transpose` of one --
+/// has a source no table names: the group that made the lift was opened over the primal value's
+/// program and holds the primal's closure, so the program the lifted value was made in holds the
+/// source under the lineage's id. The walk is asked first; the program that holds the value is
+/// asked second, and only for the graph it keeps under that id.
+struct LiftedSource {
+    camel::runtime::GCGraph *code              = nullptr;
+    const camel::runtime::EnvTable *namedTable = nullptr;
+};
+
+LiftedSource liftedSourceOf(const ::Function &lifted, camel::core::context::Context &ctx) {
+    LiftedSource answer;
+    if (lifted.graph() == nullptr || !camel::runtime::isValid(lifted.graph()->lineage())) {
+        return answer;
+    }
+    const camel::runtime::GraphId from = lifted.graph()->lineage();
+    const camel::runtime::Program *owner =
+        ctx.programOfRuntimeGraphForFacts(*lifted.graph(), lifted.envTable());
+    for (const auto &[graph, home] : camel::runtime::reachableGraphTables(lifted, owner)) {
+        if (graph != nullptr && graph->id() == from) {
+            answer.code       = graph;
+            answer.namedTable = home;
+            return answer;
+        }
+    }
+    if (owner != nullptr) {
+        camel::runtime::GCGraph *held = owner->graph(from);
+        if (held != nullptr && held->id() == from) {
+            answer.code = held;
+        }
+    }
+    return answer;
+}
+
+/// The program the primal closure is opened on. A source the walk named is held by the value's
+/// own closure, and the group is the value's (its tables and the captures the lift carries). A
+/// source only the program holds is not among the graphs the walk binds: the group is that
+/// program's, which holds the source, and the table the source reads its names in is the one that
+/// program keeps for it.
+struct PrimalClosure {
+    std::optional<camel::runtime::GraphDraftGroup> overValue;
+    std::optional<camel::runtime::GraphDraftGroup> overProgram;
+    const camel::runtime::Program *program = nullptr;
+    const camel::runtime::EnvTable *table  = nullptr;
+};
+
+void openPrimalClosure(
+    PrimalClosure &answer, const ::Function &lifted, camel::core::context::Context &ctx,
+    const LiftedSource &source, const camel::runtime::Program *owner) {
+    if (source.namedTable == nullptr && owner != nullptr) {
+        answer.overProgram.emplace(ctx.shared_from_this(), owner);
+        answer.program = answer.overProgram->program();
+        answer.table   = answer.program->tableForGraph(source.code);
+        return;
+    }
+    answer.overValue.emplace(ctx.shared_from_this(), &lifted, owner);
+    answer.program = answer.overValue->program();
+    answer.table   = source.namedTable;
+}
+
 /// jvp(f) at run time: the new graph, as a function value. Nothing of `f`'s graph is changed --
 /// `buildJvpGraph` reads it and reserves a member of its own group -- and the value keeps `f`'s
 /// closure, because the nodes copied out of the body may read it.
@@ -256,6 +320,87 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             movingWith = (1U << static_cast<uint32_t>(moved)) - 1U;
         }
     }
+    // The operand may itself be a lift: the lift of a call whose callee is a value the lifted body
+    // already holds as its own lift (`Lift<F>`, the closure the lifted computation made over its
+    // lifted captures and their directions) writes `jvp` of that value, typed `Jvp<F, m>` with the
+    // moved count in the label (`liftSignature` of the **source** `F`; `jvp.cpp#liftCall`). The
+    // answer names the code the value was lifted from (`GCGraph::lineage`) lifted with those
+    // leading `with` parameters moving, closed over the captures the value carries -- not the lift
+    // of the lift, which answers `Jvp<Lift<F>, m>`, a function of twice the arity whose direction
+    // is the direction of the captures the closure already holds and not of the `with` this call
+    // hands a value to. The closure carries the lifted captures followed by their directions, so
+    // those directions move in this lift too; `liftTransposeKernel` reads a lifted value's source
+    // the same way. A value that is not a lift, or whose source's lift is not the signature this
+    // call was resolved to answer (`jvp` of a lifted value in a source program), is lifted as the
+    // value it is, below.
+    if (answered != nullptr && movingWith != 0) {
+        auto *const operand                         = function->graph();
+        const LiftedSource source                   = liftedSourceOf(*function, ctx);
+        camel::runtime::GCGraph *code               = source.code;
+        const camel::runtime::EnvTable *sourceTable = source.namedTable;
+        const size_t captures =
+            code != nullptr ? code->view().ports(camel::graph::PortGroup::Capture).size() : 0;
+        const camel::core::type::TupleType *carriedType = function->tupleType();
+        ::Tuple *carried                                = function->tuple();
+        const bool carries             = carried != nullptr && carried->size() > captures;
+        FunctionType *const sourceLift = code != nullptr && code->funcType() != nullptr
+                                             ? liftSignature(code->funcType(), movingWith)
+                                             : nullptr;
+        const camel::runtime::Program *owner =
+            ctx.programOfRuntimeGraphForFacts(*operand, function->envTable());
+        PrimalClosure opened;
+        if (code != nullptr && (sourceTable != nullptr || owner != nullptr)) {
+            openPrimalClosure(opened, *function, ctx, source, owner);
+        }
+        if (opened.table != nullptr && sourceLift != nullptr && sourceLift->equals(answered) &&
+            (carried == nullptr ? captures == 0 : carried->size() >= captures)) {
+            // `w`: the code the lift was made from, closed over the captures the value carries.
+            const camel::core::type::TupleType *capturedType = carriedType;
+            if (carriedType != nullptr && carriedType->size() > captures) {
+                std::vector<camel::core::type::Type *> members;
+                for (size_t i = 0; i < captures; ++i) {
+                    members.push_back(carriedType->typeAt(i));
+                }
+                capturedType = camel::core::type::TupleType::create(members);
+            }
+            ::Function *original = ::Function::create(
+                code, capturedType, mm::autoSpace(), opened.table);
+            for (size_t i = 0; carried != nullptr && i < captures; ++i) {
+                original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
+            }
+            mm::RootHandle originalRoot(
+                mm::autoSpace(),
+                original,
+                original->graph()->funcType(),
+                "transforms.jvp.source");
+            const JvpGraph liftedAgainst = buildJvpGraph(
+                ctx.shared_from_this(),
+                originalRoot.getAs<::Function>(),
+                readings(),
+                family,
+                carries,
+                movingWith);
+            originalRoot.getAs<::Function>()->releaseCount();
+            if (liftedAgainst.graph == nullptr) {
+                raiseRefusal(TransformName::Jvp, liftedAgainst.stop);
+            }
+            auto *sourceAnswer = ::Function::create(
+                liftedAgainst.graph,
+                function->tupleType(),
+                mm::autoSpace(),
+                closureTableFor(
+                    liftedAgainst.program,
+                    function,
+                    "the lifted jvp value has no module table in the program it was made in"));
+            for (size_t i = 0; carried != nullptr && i < carried->size(); ++i) {
+                sourceAnswer->tuple()->set<slot_t>(
+                    i,
+                    carried->get<slot_t>(i),
+                    function->tupleType());
+            }
+            return toSlot<::Function *>(sourceAnswer);
+        }
+    }
 
     // The reading is part of the interface (jvp.h): a graph the caller cannot name yet is a graph
     // nobody can check. It goes to the diagnostic side (`readings.h`), not to the program's output:
@@ -310,22 +455,8 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             RuntimeDiag::RuntimeError,
             "transforms: the lift of a transpose needs the lifted function value");
     }
-    const camel::runtime::GraphId from = lifted->graph()->lineage();
-    camel::runtime::GCGraph *code      = nullptr;
-    const camel::runtime::EnvTable *sourceTable = nullptr;
-    if (camel::runtime::isValid(from)) {
-        // The lifted value reaches the source graph and its table through its own closure of
-        // graphs and tables; the program a value names is not read here.
-        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(
-                 *lifted,
-                 ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable()))) {
-            if (graph != nullptr && graph->id() == from) {
-                code        = graph;
-                sourceTable = home;
-                break;
-            }
-        }
-    }
+    const LiftedSource source     = liftedSourceOf(*lifted, ctx);
+    camel::runtime::GCGraph *code = source.code;
     if (code == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -353,20 +484,24 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
         capturedType = camel::core::type::TupleType::create(members);
     }
-    camel::runtime::GraphDraftGroup closure(
-        ctx.shared_from_this(),
-        lifted,
+    PrimalClosure opened;
+    openPrimalClosure(
+        opened,
+        *lifted,
+        ctx,
+        source,
         lifted->graph() != nullptr
             ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
             : nullptr);
-    const camel::runtime::Program *closureProgram = closure.program();
-    // The source graph and the table it is read in both come from the one walk over the value's
-    // closure: a graph a transform made has no module entry of its own, and no default table is
-    // guessed for it.
+    const camel::runtime::Program *closureProgram = opened.program;
+    // The source graph and the table it is read in come from the one walk over the value's
+    // closure, or, for a source only the value's program holds, from that program and the table it
+    // keeps for the source: a graph a transform made has no module entry of its own, and no
+    // default table is guessed for it.
     GUARD(
-        sourceTable != nullptr,
+        opened.table != nullptr,
         "the lifted transpose's source graph has no module table in the value's closure");
-    ::Function *original = ::Function::create(code, capturedType, mm::autoSpace(), sourceTable);
+    ::Function *original = ::Function::create(code, capturedType, mm::autoSpace(), opened.table);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -457,22 +592,8 @@ slot_t liftFunctionOperatorKernel(
             RuntimeDiag::RuntimeError,
             std::format("transforms: the lifted {} needs the lifted function value", what));
     }
-    const camel::runtime::GraphId from          = lifted->graph()->lineage();
-    camel::runtime::GCGraph *code               = nullptr;
-    const camel::runtime::EnvTable *sourceTable = nullptr;
-    if (camel::runtime::isValid(from)) {
-        // The lifted value reaches the source graph and its table through its own closure of
-        // graphs and tables; the program a value names is not read here.
-        for (const auto &[graph, home] : camel::runtime::reachableGraphTables(
-                 *lifted,
-                 ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable()))) {
-            if (graph != nullptr && graph->id() == from) {
-                code        = graph;
-                sourceTable = home;
-                break;
-            }
-        }
-    }
+    const LiftedSource source     = liftedSourceOf(*lifted, ctx);
+    camel::runtime::GCGraph *code = source.code;
     if (code == nullptr) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
@@ -504,21 +625,23 @@ slot_t liftFunctionOperatorKernel(
         }
         capturedType = camel::core::type::TupleType::create(members);
     }
-    camel::runtime::GraphDraftGroup closure(
-        ctx.shared_from_this(),
-        lifted,
+    PrimalClosure opened;
+    openPrimalClosure(
+        opened,
+        *lifted,
+        ctx,
+        source,
         lifted->graph() != nullptr
             ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
             : nullptr);
-    const camel::runtime::Program *closureProgram = closure.program();
-    // The source graph and the table it is read in both come from the one walk over the value's
-    // closure: a graph a transform made has no module entry of its own, and no default table is
-    // guessed for it.
+    // The source graph and the table it is read in come from the one walk over the value's
+    // closure, or, for a source only the value's program holds, from that program and the table it
+    // keeps for the source: a graph a transform made has no module entry of its own, and no
+    // default table is guessed for it.
     GUARD(
-        sourceTable != nullptr,
+        opened.table != nullptr,
         "the lifted transform's source graph has no module table in the value's closure");
-    ::Function *original =
-        ::Function::create(closureProgram, code, capturedType, mm::autoSpace(), sourceTable);
+    ::Function *original = ::Function::create(code, capturedType, mm::autoSpace(), opened.table);
     for (size_t i = 0; i < captures; ++i) {
         original->tuple()->set<slot_t>(i, carried->get<slot_t>(i), capturedType);
     }
@@ -556,7 +679,6 @@ slot_t liftFunctionOperatorKernel(
     }
     (void)readingsText;
     auto *result = ::Function::create(
-        built.program,
         built.graph,
         lifted->tupleType(),
         mm::autoSpace(),
