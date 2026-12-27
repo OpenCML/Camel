@@ -151,7 +151,17 @@ camel::core::type::Type *sourceValueTypeAt(camel::core::type::FunctionType *lift
 /// `int`), so its slot holds `int`, where a zero has a place to be written. Giving a value with no
 /// gradient no slot at all is the alternative, and it is refused: that makes the halves two lists
 /// of different lengths and leaves the pairing to arithmetic. The slot is the rule.
-FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
+namespace {
+/// The lifted signature's layout for `function`. `liftedPlaces` selects how a **value** place is
+/// typed: `true` writes the value's lifted self (`liftedValueTypeOf`), which is the one form a
+/// lifted closure holds, so lifted code, a lifted graph's own signature and a closure the lifted
+/// computation made are all read from here; `false` writes the source's own value type, the
+/// reading `Jvp<F>` has at the boundary a source program writes (`jvpSignature`). The tangent
+/// half is the value's tangent in either world, and a `with` position is the source's own type in
+/// both. The label names the world: a label with neither a moved prefix nor the captures bit
+/// expands the boundary form, and a label with a moved prefix or the captures bit expands the
+/// lifted form (`lift.h`).
+FunctionType *buildLiftSignature(FunctionType *function, uint32_t movingWith, bool liftedPlaces) {
     if (function == nullptr) {
         return nullptr;
     }
@@ -179,13 +189,16 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     // caller passes (a `Call` to a lifted value, a capture that moves, a member read of an answer),
     // so the port names the type that value has, not the type the source's closure parameter had. A
     // function the law answers nothing for keeps its own type; a parameter of any other type is its
-    // own value.
+    // own value. At the boundary (`liftedPlaces` false) a value place is the source's own type: the
+    // caller of `jvp(f)` is source code and holds the function the source holds.
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        values.push_back(liftedValueTypeOf(function->normTypeAt(i)));
+        Type *const place = function->normTypeAt(i);
+        values.push_back(liftedPlaces ? liftedValueTypeOf(place) : place);
     }
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
         if ((movingWith >> i & 1U) != 0) {
-            values.push_back(liftedValueTypeOf(function->withTypeAt(i)));
+            Type *const place = function->withTypeAt(i);
+            values.push_back(liftedPlaces ? liftedValueTypeOf(place) : place);
         }
     }
     // Every value becomes two parameters, the value and its tangent, in the two halves described
@@ -236,38 +249,67 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     FunctionType *const liftedType =
         FunctionType::create(withs, params, lifted)->withResources(function->resources());
     // The lift is an instance of the `Jvp` type function; the application is part of the type's
-    // identity, not of its structure. An open signature has no identity to attach yet. The
-    // application names the original function and the moving set: the count of leading `with`
-    // parameters that move in the low bits, and `kCapturesMoveLabel` when the captures move too
-    // (`lift.h`). The label itself then states the expansion its readers take
-    // (`liftSignature(F, the moving set)`), with no difference of `with` lists to reconstruct the
-    // count; a closure whose captures move and whose code has no ordinary parameter is labelled
-    // this way and is the one closure of that shape with a lift. An unmoved lift is `Jvp<F>` and
-    // keeps the bytes it had before constant arguments existed.
+    // identity, not of its structure. An open signature has no identity to attach yet. The label
+    // names the original function and the moving set: the count of leading `with` parameters that
+    // move in the low bits, and `kCapturesMoveLabel` when the value places are the lifted form --
+    // the captures move, as they do for a closure the lifted computation made, or a value place is
+    // itself a function and its lifted self differs from the source's function, so a lifted form
+    // must not read as the boundary's `Jvp<F>` (`lift.h`, the `Jvp` type function). An unmoved
+    // signature whose value places are each the source's own is `Jvp<F>` with no argument.
     if (function->isOpen()) {
         return liftedType;
-    }
-    Type *argument = function;
-    if (movingWith == 0) {
-        return liftedType->withNominalApplication("Jvp", std::span<Type *const>(&argument, 1));
     }
     size_t moved = 0;
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
         moved += (movingWith >> i & 1U) != 0 ? 1 : 0;
     }
-    const int64_t labelled = static_cast<int64_t>(moved) |
-                             ((movingWith & kMovingCaptures) != 0 ? kCapturesMoveLabel : 0);
-    const TypeValue value  = TypeValue::ofInt(labelled);
+    bool functionPlace = false;
+    for (const Type *place : values) {
+        functionPlace = functionPlace || (place != nullptr && place->code() == TypeCode::Function);
+    }
+    const int64_t captures =
+        ((movingWith & kMovingCaptures) != 0 || (liftedPlaces && functionPlace))
+            ? kCapturesMoveLabel
+            : 0;
+    Type *argument = function;
+    if (moved == 0 && captures == 0) {
+        return liftedType->withNominalApplication("Jvp", std::span<Type *const>(&argument, 1));
+    }
+    const TypeValue value = TypeValue::ofInt(static_cast<int64_t>(moved) | captures);
     return liftedType->withNominalApplication(
         "Jvp",
         std::span<Type *const>(&argument, 1),
         std::span<const TypeValue>(&value, 1));
 }
+} // namespace
+
+FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
+    return buildLiftSignature(function, movingWith, true);
+}
+
+FunctionType *jvpBoundarySignature(FunctionType *function) {
+    return buildLiftSignature(function, 0, false);
+}
+
+bool liftValuesAreFunctions(FunctionType *function) {
+    if (function == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < function->normTypesCount(); ++i) {
+        const Type *place = function->normTypeAt(i);
+        if (place != nullptr && place->code() == TypeCode::Function) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// The signature `jvp(f)` has: `f`'s `with` list stays `f`'s own, so this answer and the declared
 /// `Jvp<F>` (`stdlib/types.cml`) are one type -- which is what `vjp(f)` forwards to
-/// `split(jvp(f))<..ws>(..xs)`.
-FunctionType *jvpSignature(FunctionType *function) { return liftSignature(function); }
+/// `split(jvp(f))<..ws>(..xs)`. Its value places are the source's own: `jvp(f)` is called from
+/// source code, which holds the functions the source holds. A lifted closure holds its functions
+/// as their lifted selves (`liftSignature`, `liftedValueTypeOf`).
+FunctionType *jvpSignature(FunctionType *function) { return jvpBoundarySignature(function); }
 
 /// A helper variant's signature: the value projection's ordinary parameters, then the linear
 /// arguments whose types are the members of `tangentArgs`, and the helper's result out. `function`
@@ -595,12 +637,15 @@ LiftedMember liftedMemberOf(Type *member) {
     return read;
 }
 
-/// The operator's own signature, `(f: F) => Lift<F>`; null when `F` has no forward transform. It is
-/// the **one** spelling of that type: the lift writes its `jvp(v)` node with it, and a cut writes
-/// its `jvp(lin)` node with it, so neither can drift from the other or from the resolver
-/// (`jvp_operator.cpp#jvpOperatorSignature` builds the same shape from the same law).
+/// The operator's own signature as lifted code writes it, `(f: F) => Lift<F>`; null when `F` has no
+/// forward transform. Its answer is the value's **lifted self** (`liftedValueTypeOf`), which is
+/// what lifted code asks for and holds: lifted code passes lifted closures directly. It is the
+/// **one** spelling of that type: the lift writes its `jvp(v)` node with it, and a cut writes its
+/// `jvp(lin)` node with it, so neither can drift from the other. The resolver
+/// (`jvp_operator.cpp#jvpOperatorSignature`) writes the boundary form instead, whose value places
+/// are the source's own (`jvpSignature`).
 FunctionType *liftedOperatorType(FunctionType *function) {
-    FunctionType *lifted = jvpSignature(function);
+    FunctionType *lifted = tt::as_ptr<FunctionType>(liftedValueTypeOf(function));
     if (lifted == nullptr) {
         return nullptr;
     }

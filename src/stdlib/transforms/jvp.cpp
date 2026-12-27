@@ -564,6 +564,76 @@ bool liftDeclaredReverse(
 
 } // namespace
 
+namespace {
+
+/// Whether `jvp(f)`'s answer at the boundary a source program writes is a layer of its own: `f` has
+/// a function parameter, so the lifted code's value place for it is the lifted closure while a
+/// source call hands a plain function, and the layer is needed to lift that argument once. A
+/// function of no function parameter needs no layer: its lifted code is its answer as it stands.
+/// A function with a `with` or a capture is not answered by a layer (the layer carries neither).
+bool boundaryLayerNeeded(const camel::runtime::GCGraph &function) {
+    const FunctionType *const type = function.funcType();
+    return type != nullptr && liftValuesAreFunctions(const_cast<FunctionType *>(type)) &&
+           type->withTypesCount() == 0 &&
+           function.view().ports(camel::graph::PortGroup::Capture).empty();
+}
+
+/// The boundary layer of `jvp(f)` (nested-transforms 2.5): a graph typed `Jvp<F>` whose value
+/// places are the source's own, so a source program calls it with the values it holds. Each
+/// function argument is lifted once at the entry (`jvp` of the port, typed the lifted closure the
+/// lifted code's value place names), and the lifted graph `member` -- a member of the same group --
+/// is called with the lifted values and the tangents; the layer answers that call's answer. The
+/// layer is the one place a function is lifted on its way into lifted code: lifted code passes
+/// lifted closures directly and has no judgement about a value it is handed.
+camel::runtime::GraphId buildBoundaryLayer(
+    camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
+    camel::runtime::GraphId member, std::string_view name) {
+    FunctionType *const sourceType   = function.funcType();
+    FunctionType *const boundaryType = jvpBoundarySignature(sourceType);
+    FunctionType *const liftedType   = liftSignature(sourceType);
+    const std::string layerName      = "jvp_boundary_of_" + std::string(name);
+    const camel::runtime::GraphId layer =
+        group.reserve(layerName, layerName, function.nameComesFromSource());
+    auto &draft = group.transaction(layer).edit();
+    draft.setFuncType(boundaryType);
+    draft.setDeclarationFacts(function.declarationFacts());
+    const size_t places = liftedType->normTypesCount() / 2;
+    std::vector<gc_node_ref_t> ports;
+    ports.reserve(boundaryType->normTypesCount());
+    for (size_t i = 0; i < boundaryType->normTypesCount(); ++i) {
+        Type *const type         = const_cast<Type *>(boundaryType->normTypeAt(i));
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendNormPort(port);
+        ports.push_back(port);
+    }
+    std::vector<gc_node_ref_t> arguments;
+    arguments.reserve(liftedType->normTypesCount());
+    for (size_t i = 0; i < places; ++i) {
+        const Type *const placeType = boundaryType->normTypeAt(i);
+        if (placeType != nullptr && placeType->code() == TypeCode::Function) {
+            Type *const liftedPlaceType = const_cast<Type *>(liftedType->normTypeAt(i));
+            const gc_node_ref_t lifted =
+                draft.addOperNode(liftedPlaceType, nullptr, "transforms:jvp");
+            draft.setNormInputs(lifted, std::span<const gc_node_ref_t>(&ports[i], 1));
+            arguments.push_back(lifted);
+        } else {
+            arguments.push_back(ports[i]);
+        }
+    }
+    for (size_t i = places; i < liftedType->normTypesCount(); ++i) {
+        arguments.push_back(ports[i]);
+    }
+    const gc_node_ref_t liftedCode =
+        draft.addFuncNode(member, liftedType, 0, draft.allocateRuntimeSlot(liftedType));
+    const gc_node_ref_t call = draft.addCallNode(liftedType->exitType());
+    draft.setNormInputs(call, arguments);
+    draft.setWithInputs(call, std::vector<gc_node_ref_t>{liftedCode});
+    draft.setExitNode(call);
+    return layer;
+}
+
+} // namespace
+
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
 /// the draft group's. `program` is the program the callee graphs of a body are looked up in (the
 /// frozen graph's own for a run-time lift, nothing for one of the lift's own), `group` is where the
@@ -572,7 +642,8 @@ JvpGraph buildJvpGraphInGroup(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
     std::string_view name, camel::runtime::GraphId self, std::ostream &os, uint32_t movingWith,
-    const camel::core::RuleFamily &family, const ::Function *closure = nullptr) {
+    const camel::core::RuleFamily &family, const ::Function *closure = nullptr,
+    bool boundary = false) {
     // The shapes the forward transform refuses by name before the walk reaches a primitive it has
     // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
     // still delivered by its own construct, or a loop/EACH whose iteration space is a stream, is
@@ -650,8 +721,14 @@ JvpGraph buildJvpGraphInGroup(
     // The count the "one graph per callee" rule is read from: the callee graphs this lift made, in
     // the order they were first called. A function called twice is one entry.
     os << "REINTERP jvp callees=" << (state.callees.size() - (filedSelf ? 1 : 0)) << '\n';
+    // A boundary `jvp(f)` of a function with a function parameter answers a layer that lifts each
+    // function argument once; the lifted graph stays a member of this group, and the layer calls
+    // it.
+    const GraphId answer = boundary && boundaryLayerNeeded(function)
+                               ? buildBoundaryLayer(group, function, member, name)
+                               : member;
     group.encode();
-    const auto *made = group.encoded(member);
+    const auto *made = group.encoded(answer);
     return JvpGraph{
         camel::runtime::ProgramHold(*context, group.program()),
         const_cast<camel::runtime::GCGraph *>(made),
@@ -1435,9 +1512,11 @@ struct JvpLift {
         const LiftedShape shape = type != nullptr ? liftedShapeOf(type) : LiftedShape{};
         // The node the walk holds for a function-typed value is the value's lifted self when its
         // own type is the lift law's (`shape.type`, a `Jvp` application) -- a lifted parameter's
-        // port, a lifted call's answer, a lifted operator's answer. A node the lift copied at the
-        // **source** type (a port of the source code, a closure the body made, a constant) is not,
-        // and the lift the law answers for it is made below.
+        // port, a lifted call's answer, a lifted operator's answer, a closure the lifted
+        // computation made. A node the lift copied at the **source** type (a port of the source
+        // code, a constant) is not, and the lift the law answers for it is made below. The label
+        // alone does not decide it: the boundary `Jvp<F>` is the source's reading, not the lifted
+        // closure's, so only the type the law answers for the value counts.
         const auto isLiftedSelf = [&](gc_node_ref_t held) {
             if (held == rt::kInvalidNodeRef || shape.type == nullptr || type == nullptr ||
                 type->code() != TypeCode::Function) {
@@ -1445,10 +1524,7 @@ struct JvpLift {
             }
             const rt::DraftNodeHeader *header = transaction.edit().header(held);
             Type *heldType = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
-            return heldType != nullptr &&
-                   (heldType->equals(shape.type) ||
-                    (heldType->code() == TypeCode::Function &&
-                     tt::as_ptr<FunctionType>(heldType)->isInstanceOfTypeFunction("Jvp")));
+            return heldType != nullptr && heldType->equals(shape.type);
         };
         if (valueOf[ref] != rt::kInvalidNodeRef && !shape.pair) {
             if (type != nullptr && type->code() == TypeCode::Function) {
@@ -3964,13 +4040,13 @@ std::optional<bool> JvpLift::liftFunc(
     }
     // A **call** is filled in against the callee's own lifted signature -- the one its
     // lift declared (`liftSignature`) -- so that signature is what says how long the
-    // value half is. A function **value** keeps the declared `Jvp<F>`: a value is
-    // carried, not called, and the type a body sees for it is the type the declaration
-    // writes.
+    // value half is. A function **value** a lifted body holds is the lifted closure:
+    // the one form a function has in lifted code, typed by its lifted self (`Lift<F>`,
+    // `liftedValueTypeOf`), and carried, not called.
     FunctionType *calleeLifted    = nullptr;
     FunctionType *calleeSignature = nullptr;
     if (isValue) {
-        calleeSignature = jvpSignature(callee->funcType());
+        calleeSignature = tt::as_ptr<FunctionType>(liftedValueTypeOf(callee->funcType()));
         if (calleeSignature == nullptr) {
             discardBranches();
             return std::optional<bool>(fail(refusal));
@@ -7594,6 +7670,30 @@ JvpGraph buildJvpGraph(
         movingWith | (movingCaptures ? kMovingCaptures : 0U),
         family,
         function);
+}
+
+JvpGraph buildJvpBoundaryGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family) {
+    if (function == nullptr || function->graph() == nullptr) {
+        return JvpGraph{};
+    }
+    camel::runtime::GraphDraftGroup group(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+    return buildJvpGraphInGroup(
+        context,
+        group.program(),
+        group,
+        *function->graph(),
+        function->graph()->name(),
+        function->graph()->id(),
+        os,
+        0,
+        family,
+        function,
+        true);
 }
 
 } // namespace camel::transforms

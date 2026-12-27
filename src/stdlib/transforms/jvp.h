@@ -113,5 +113,12 @@ JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures = false,
     uint32_t movingWith = 0);
+/// Builds the graph `jvp(f)` answers at the boundary a source program writes. A function of no
+/// function parameter answers its lifted graph as it stands; a function with a function parameter
+/// answers a boundary layer that lifts each function argument once and calls the lifted graph
+/// (nested-transforms 2.5). The layer and the lifted graph are members of one group.
+JvpGraph buildJvpBoundaryGraph(
+    const camel::core::context::context_ptr_t &context, const ::Function *function,
+    std::ostream &os, const camel::core::RuleFamily &family);
 
 } // namespace camel::transforms

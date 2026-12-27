@@ -267,49 +267,18 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     camel::runtime::requireSingleWriting(*function, ctx, "jvp");
 
-    // `jvp(v)` where `v` already **is** the lift this call promises.
-    //
-    // A function value an enclosing pass hands on is read here as a value to lift, and the graph
-    // behind it may be the very lift this call names: the value's static type is the *unlifted* `F`
-    // (the closure's own signature), while the graph it names already reads `Jvp<F>` -- the pass
-    // that paired the captures wrote it that way. Lifting that a second time answers `Jvp<Jvp<F>>`,
-    // a function of twice the arity, and every call site of this node was typed against `Jvp<F>`:
-    // it hands in one value and one direction, the run time opens the twice-lifted graph and finds
-    // four norm ports for two arguments (`Runtime indirect call norm-arity mismatch`,
-    // `graph_runtime_support.cpp`).
-    //
-    // Two readings decide it, and both are readable *here* -- this kernel holds the operand's
-    // graph, and that graph's source is a graph of the same program:
-    //   * `GCGraph::lineage` says the operand is itself a lift (`graph.h`; the same reading
-    //     `liftTransposeKernel` below already takes of its operand), and
-    //   * the operand graph's signature **is** the signature this call was resolved to answer
-    //     (`ArgsView::resultType`), so the value already has the type the node promises.
-    // The walk that lifts bodies cannot ask this question: the two lifts belong to two different
-    // builds, so no table of one build can see the other. The property is about the graph, and this
-    // is the place that holds one.
-    //
-    // `jvp∘jvp`, a legitimate program, is untouched: there the operand's static type is already
-    // `Jvp<F>`, so the call answers `Jvp<Jvp<F>>` and the operand's graph does not have that
-    // signature. Only a value that already *is* the answer is answered as it stands.
     FunctionType *const answered = tt::as_ptr<FunctionType>(norm.resultType());
-    {
-        auto *operand = function->graph();
-        if (answered != nullptr && operand->lineage() != camel::runtime::kInvalidGraphId &&
-            operand->funcType() != nullptr && operand->funcType()->equals(answered)) {
-            printJvpCallReading(readings(), operand->funcType(), answered);
-            return toSlot<::Function *>(function);
-        }
-    }
     // The label of the answer names how many of the function's **leading** `with` parameters
     // move (`Jvp<F, m>`, `liftSignature`): a lifted closure called with that parameter's value and
     // direction as ordinary arguments carries the count here, and the run time lifts its code with
-    // those parameters moving. `Jvp<F>` (no value argument) is the reading a function of none of
-    // its `with` parameters moving has, and the one a source `jvp(f)` has. Bit 31 of the constant
-    // (`kCapturesMoveLabel`) names the lift a closure the lifted computation made carries, whose
-    // captures move as well; it is not a `with` position, so the count the runtime lift reads is
-    // the low 31 bits. The flag is not handed to `buildJvpGraph`: the check above has already
-    // answered a closure that is the captures-moving lift itself, and what reaches the lift here
-    // is an operand whose captures are values it carries, so they take no direction.
+    // those parameters moving. `Jvp<F>` (no value argument) is the reading a source `jvp(f)` has,
+    // the boundary form whose value places are the source's own; the lifted form carries bit 31 of
+    // the constant (`kCapturesMoveLabel`) -- the captures move, or a value place is a function
+    // whose lifted self differs from the source's function. It is not a `with` position, so the
+    // count the runtime lift reads is the low 31 bits. A value that already is the lift its call
+    // names is not recognised here by label or lineage: lifted code holds functions only as lifted
+    // closures and passes them directly, so a `jvp(v)` the lift writes over a value the body
+    // carries is the lift of that value, and nothing else reaches this kernel with a lifted form.
     uint32_t movingWith = 0;
     if (answered != nullptr && answered->isInstanceOfTypeFunction("Jvp") &&
         !answered->nominalValueArguments().empty() &&
@@ -408,8 +377,24 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Every derivative reads only fused streams (streams note 2.10/R7). Running the library pass
     // is the caller's step (`opt::fuse` or `std::opt`): the entry does not run it, and
     // `buildJvpGraph` refuses an unfused stream construct with the pass to run first.
+    // The boundary `Jvp<F>` a source program writes: no moved prefix and no captures bit. A
+    // function with a function value place answers a layer over its lifted graph
+    // (`buildJvpBoundaryGraph`); the lifted form -- a lifted closure's own `jvp(v)`, a `split`
+    // half's call of a lifted member -- answers the lifted graph directly.
+    const bool boundary = answered != nullptr && answered->isInstanceOfTypeFunction("Jvp") &&
+                          movingWith == 0 &&
+                          (answered->nominalValueArguments().empty() ||
+                           (answered->nominalValueArguments().front().isInt() &&
+                            answered->nominalValueArguments().front().number == 0));
     const JvpGraph built =
-        buildJvpGraph(ctx.shared_from_this(), function, readings(), family, false, movingWith);
+        boundary ? buildJvpBoundaryGraph(ctx.shared_from_this(), function, readings(), family)
+                 : buildJvpGraph(
+                       ctx.shared_from_this(),
+                       function,
+                       readings(),
+                       family,
+                       false,
+                       movingWith);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);
     }
@@ -791,8 +776,10 @@ void registerOperatorMetadata() {
             }
             auto *function = tt::as_ptr<FunctionType>(arguments[0]);
             // The label's constant is the moving count in the low 31 bits and
-            // `kCapturesMoveLabel` in bit 31 when the captures move too; the expansion is read
-            // from the whole of it, and any other bit is no label this law writes.
+            // `kCapturesMoveLabel` in bit 31 when the value places are the lifted form; the
+            // expansion is read from the whole of it, and any other bit is no label this law
+            // writes. A label with neither says the boundary form (`jvpBoundarySignature`), whose
+            // value places are the source's own.
             if ((values[0].number & ~(int64_t(0x7FFFFFFF) | kCapturesMoveLabel)) != 0) {
                 error = "it carries a bit no lift label has";
                 return nullptr;
@@ -802,10 +789,12 @@ void registerOperatorMetadata() {
                 error = "it moves more captures than the function has";
                 return nullptr;
             }
+            const bool lifted = moved != 0 || (values[0].number & kCapturesMoveLabel) != 0;
             const uint32_t moving =
                 (moved >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << moved) - 1U)) |
                 ((values[0].number & kCapturesMoveLabel) != 0 ? kMovingCaptures : 0U);
-            FunctionType *answer = liftSignature(function, moving);
+            FunctionType *answer =
+                lifted ? liftSignature(function, moving) : jvpBoundarySignature(function);
             if (answer == nullptr) {
                 error = function->toString() + " has no lift";
                 return nullptr;
