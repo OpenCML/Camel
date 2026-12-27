@@ -16,14 +16,15 @@
  *
  * The eight standard-library units the gate blocks -- `analysis`, `fs`, `optim`, `perf`, `re`,
  * `statistics`, `rulesets.transpose`, `rulesets.vmap` -- are each imported by a small entry
- * program: the row of each names its own function graph and its nested graph, or the rule a
- * unit's module declares (the rule-declaration gate runs before a body's graphs are read, so the
- * two modules that declare a rule are refused there, naming the rule), and the cold and warm rows
- * agree, the unit is not written, and the output and diagnostics are the same bytes in the cold,
- * warm and `--no-cache` runs. The nested graph's generated `__g_N__` name follows the program's
- * numbering, and a warm run reads other units' containers, so the two rows are compared with that
- * number masked; the function graph, the words and the container holding no entry for the unit are
- * the same.
+ * program: the row of each names its own function graph and its nested graph, and the cold and
+ * warm rows agree, the unit is not written, and the output and diagnostics are the same bytes in
+ * the cold, warm and `--no-cache` runs. A module that declares rules is cached: its record writes
+ * its rules by identity and a hit registers them again (module-cache-rule-identifiers.test.mjs), so
+ * the two rule-declaring units here -- `rulesets.transpose` and `rulesets.vmap` -- are refused by
+ * the nested graph their declared function graph holds, like the other six. The nested graph's
+ * generated `__g_N__` name follows the program's numbering, and a warm run reads other units'
+ * containers, so the two rows are compared with that number masked; the function graph, the words
+ * and the container holding no entry for the unit are the same.
  *
  * Run with `node test/tools/module-cache-nested-graphs.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -132,24 +133,11 @@ function withoutGeneratedNumber(detail) {
     return detail.replace(/__g_\d+__/g, '__g_#__')
 }
 
-// A unit whose module declares a rule is refused through the rule-declaration gate before its
-// function graphs are read: a rule identifier names an entry of the rule table of the program that
-// registered the rule, and another program numbers its rules otherwise. Such a row names the rule
-// the module declares; the nested-graph gate is not reached for that unit.
-const RULE_DECLARATION_REFUSAL =
-    /its module declares the rule '([^']+)': a rule identifier names an entry of the rule table of the program that registered the rule, and another program numbers its rules otherwise\)$/
-
-/** Which refusal a run reports for a unit: the named nested one, the rule-declaration one, or none. */
-function refusalState(stderr, unit, unitGraph, rule) {
-    if (rule !== null) {
-        return rowsOf(stderr, unit).some(
-            (row) =>
-                row.name === 'cache.miss' &&
-                RULE_DECLARATION_REFUSAL.exec(row.detail)?.[1] === rule
-        )
-            ? 'rule'
-            : null
-    }
+// A unit whose module declares a rule is cached: the rule is written to its record by the module and
+// the name that module declares, and the hit registers it again. Such a unit is refused only for a
+// graph a unit body cannot carry -- here the nested graph two of the standard-library units hold --
+// and the row that refuses it names that graph.
+function refusalState(stderr, unit, unitGraph) {
     return namesNested(stderr, unit, unitGraph) ? 'nested' : null
 }
 
@@ -237,22 +225,19 @@ check(
 
 // The function graph each unit's miss names: the declared function that writes the lambda the
 // program holds in its graph list that is not one of the unit's. The nested graph's name is the
-// generated `__g_N__` of the reading source, so it is matched by shape and not pinned. The third
-// column is the rule a unit's module declares, for the two modules the rule-declaration gate
-// refuses before the nested-graph gate is reached; their row names that rule and no function
-// graph.
+// generated `__g_N__` of the reading source, so it is matched by shape and not pinned.
 const STDLIB_UNITS = [
-    ['analysis', 'analysis::ports_of', null],
-    ['fs', 'fs::read_lines', null],
-    ['optim', 'optim::constant', null],
-    ['perf', 'perf::timeit', null],
-    ['re', 're::replace', null],
-    ['statistics', 'statistics::variance_of', null],
-    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs', 'add_t'],
-    ['rulesets.vmap', 'rulesets.vmap::vmap_f32', 'vmap_rule_add'],
+    ['analysis', 'analysis::ports_of'],
+    ['fs', 'fs::read_lines'],
+    ['optim', 'optim::constant'],
+    ['perf', 'perf::timeit'],
+    ['re', 're::replace'],
+    ['statistics', 'statistics::variance_of'],
+    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs'],
+    ['rulesets.vmap', 'rulesets.vmap::vmap_f32'],
 ]
 
-for (const [unit, unitGraph, rule] of STDLIB_UNITS) {
+for (const [unit, unitGraph] of STDLIB_UNITS) {
     const dir = path.join(work, `stdlib-${unit}`)
     writeFiles(dir, { main: `import ${unit}\n\nfunc main() sync {\n    println(1)\n}\n` })
     const phaseArgs = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc'), '--time-phases']
@@ -262,12 +247,9 @@ for (const [unit, unitGraph, rule] of STDLIB_UNITS) {
     const warmRows = rowsOf(warm.stderr, unit)
     const coldReason = coldRows.find((row) => !row.detail.includes('no cache file'))
     const warmReason = warmRows.find((row) => !row.detail.includes('no cache file'))
-    const coldState = refusalState(cold.stderr, unit, unitGraph, rule)
-    const warmState = refusalState(warm.stderr, unit, unitGraph, rule)
-    const named =
-        rule === null
-            ? `${unitGraph} 与嵌套图`
-            : `规则声明门（模块声明的规则 '${rule}'，先于嵌套图门）`
+    const coldState = refusalState(cold.stderr, unit, unitGraph)
+    const warmState = refusalState(warm.stderr, unit, unitGraph)
+    const named = `${unitGraph} 与嵌套图`
     check(
         `${unit}：冷运行输出对，cache 行按名拒绝（${named}），不写容器`,
         cold.status === 0 &&

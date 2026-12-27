@@ -22,6 +22,7 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
 #include "camel/compile/template.h"
+#include "camel/core/rule_index.h"
 #include "camel/core/type/members.h"
 #include "camel/runtime/resources.h"
 #include "const_eval_scope.h"
@@ -595,19 +596,39 @@ class Builder {
     /// The graphs the unit owns under the root, sorted by id.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
     /// True when the unit's module declares rules at its name phase: a rule set (`declaresRuleSet`)
-    /// or a rule head the declarations collected. A unit's rule identifiers name entries of the
-    /// rule table of the program that registered them, so a cache body that carried them would be
-    /// read against another program's table; a unit that declares rules is neither written nor
-    /// read from the cache.
+    /// or a rule head the declarations collected. A rule-declaring unit is cacheable: the record
+    /// carries its rules by identity, and a hit re-registers those rules from the same declarations
+    /// under the program's own numbers. What the cache still does not answer for such a unit is its
+    /// declarations: the rule heads and the operator URIs they resolve to are read from the
+    /// declarations, so it is declared from its source (`readDeclarationRecord` refuses it) and its
+    /// body is the part the cache carries.
     bool unitDeclaresRules(const ModuleUnit &unit) const;
-    /// True when the unit's module declares rules or its body registered one (`holdsRuleId`).
-    /// The write side asks this one: the body is built by then, and a rule the body registered
-    /// leaves an identifier in it.
+    /// True when the unit's module declares rules or its body registered one (`holdsRuleId`). The
+    /// write side asks this one: the body is built by then, and a rule the body registered leaves
+    /// an identifier in it.
     bool unitRegistersRules(const ModuleUnit &unit) const;
-    /// Why a unit that declares or registers rules is not cached, naming the rule; empty when the
-    /// unit does neither. The one sentence the read side, the write side and the writer's
-    /// canonicalization all give.
+    /// Why a unit that registers a rule its module does not declare is not cached, naming the rule;
+    /// empty otherwise. Such a rule has no identity the record could carry: a rule is written down
+    /// by the module key, the name its module declares, its operand count and its operator head
+    /// URIs, none of which a rule a body makes has. The one sentence the write side gives.
     std::string ruleCacheReason(const ModuleUnit &unit) const;
+    /// The rules the unit's module declares, as the name phase collected them, each with the
+    /// operator URIs its head resolves to now: one per operator for a single operator, the group's
+    /// entries for a spelling that names several, `uriOfCallForm`'s operator for a call-form head,
+    /// and the head as written when nothing places it. This is the resolution `fileRuleHeads` files
+    /// the index under and the record writes the rule's identity from, so a cold build, a hit and
+    /// a record's check all read the same answer.
+    std::vector<camel::core::RuleObject> resolvedRuleHeads(const ModuleUnit &unit);
+    /// The rule rows a record of this unit carries: one per declared rule, by identity (module key,
+    /// name, head, operator-head flag, operand count, operator head URIs), sorted so two records of
+    /// the same rules write the same bytes. Empty for a unit that declares none.
+    std::vector<camel::compile::cache::UnitRecord::RuleRow> ruleRowsOf(const ModuleUnit &unit);
+    /// Empty when the rules the record lists are the rules the module declares in this program;
+    /// otherwise the sentence saying which rule the record lacks or lists that the module does not
+    /// declare. The hit path asks this before it moves any state: a record whose rules are not the
+    /// module's is a miss, never a hit whose body would run under another program's rule numbers.
+    std::string
+    ruleRecordDetail(const ModuleUnit &unit, const camel::compile::cache::UnitRecord &record);
     /// One unit a unit's imports reach: its module's name and source path, and the fingerprints
     /// of the interface and of the arrangement facts its program entry holds.
     struct ImportClosureRow {

@@ -2262,10 +2262,122 @@ bool Builder::pruneToTheProgram() {
     return true;
 }
 
-/// Files the rule index a unit's module declares: the rules the declarations state, the head
-/// each compiled to and the types it compiled to. `buildFrom` calls this after the body is
-/// built and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a
-/// hit ask the same table.
+/// The rules a unit's module declares, with the operator URIs each head resolves to in this
+/// program: the resolution `fileRuleHeads` files the index under, the writer writes a record's
+/// rule rows from and the hit checks the record's rows against, so all three read one answer.
+std::vector<camel::core::RuleObject> Builder::resolvedRuleHeads(const ModuleUnit &unit) {
+    // What each rule's left side names, resolved here: this is the phase where the module's names
+    // are in scope and its operator groups exist, and the answer is a fact about the declaration,
+    // not about an instance. The head is a token or a callee as the declaration wrote it
+    // (`parse/ast/rule_head.cpp`); the token names one of the language's overloadable forms
+    // (`overloadableOperatorGroup`, the table the compiler's own `+`/`-`/`*` come from) and the
+    // callee names an entity of the module. An entity that is an operator group names every
+    // operator the spelling can mean: `*` is the group `__mul__`, whose rules are `mul_d`, `mul_f`,
+    // `mul_i32`, and a generic rule is one law over them all. An entity that is a function names no
+    // operator -- the rule states its left side with a function of the ruleset, and the index has
+    // nothing to file it under, which the reading of the index reports.
+    std::vector<camel::core::RuleObject> rules;
+    if (unit.failed || unit.module == nullptr) {
+        return rules;
+    }
+    // The module's name is the name its diagnostics carry: a module's diagnostics are made with the
+    // module's own name and nothing renames them afterwards, so the pool the reader filed its heads
+    // in is this module's.
+    rules = camel::core::ruleHeads(unit.module->name());
+    if (rules.empty()) {
+        return rules;
+    }
+    const auto groupNamed = [&](const std::string &name) -> oper_group_ptr_t {
+        // The answer a call of that name gets, asked of the same table a call's target is
+        // read from: the program's exports for this module (its own declarations and the
+        // names its imports bring, `ProgramExports::exportedEntity`), and then the built-in
+        // module, which is where the language's own operators are declared.
+        if (const auto entity = program_->exports_->exportedEntity(*unit.module, Reference(name));
+            entity.has_value() && entity->isOperGroup()) {
+            return entity->operGroup();
+        }
+        // A name the module imports by name stands for the exporting module's own
+        // declaration: the sources its `import { name } from ...` bind, each asked for
+        // the name it exports under.
+        for (const auto &source : unit.module->namedImportSourcesOf(Reference(name))) {
+            if (source == nullptr) {
+                continue;
+            }
+            if (const auto entity = program_->exports_->exportedEntity(*source, Reference(name));
+                entity.has_value() && entity->isOperGroup()) {
+                return entity->operGroup();
+            }
+        }
+        if (const auto builtins = context_->importModule(""); builtins != nullptr) {
+            if (const auto entity = builtins->getNativeEntity(Reference(name));
+                entity.has_value() && entity->isOperGroup()) {
+                return entity->operGroup();
+            }
+        }
+        return nullptr;
+    };
+    // A head that is not a name (`a.b`, an empty one) names no entity, and the rule is
+    // refused where its left side is read; asking the exports for it would be a question
+    // no table can answer.
+    const auto isReferenceName = [](const std::string &name) {
+        if (name.empty() ||
+            !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_')) {
+            return false;
+        }
+        for (const char c : name) {
+            if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (camel::core::RuleObject &rule : rules) {
+        std::string groupName = rule.head;
+        bool token            = false;
+        if (const auto byToken = camel::core::overloadableOperatorGroup(rule.head, rule.arity)) {
+            groupName = std::string(*byToken);
+            token     = true;
+        } else if (!isReferenceName(rule.head)) {
+            // Not a token and not a name: the left side is refused where it is read,
+            // and no entity table has an answer for it.
+            continue;
+        }
+        const oper_group_ptr_t group = groupNamed(groupName);
+        if (group != nullptr) {
+            for (const auto &entry : group->resolvers()) {
+                if (entry.second == nullptr) {
+                    continue;
+                }
+                rule.lhsOperatorUris.push_back(entry.first);
+            }
+            if (!token) {
+                // The left side is written as a call, and the name it wrote is the word a
+                // node answers by when the operator's URI ends in it (`tensor:add` is
+                // `add`; `forward.cpp#ruleKeyOf`). A token names no such word.
+                rule.lhsOperatorUris.push_back(rule.head);
+            }
+            continue;
+        }
+        // The name resolved to no group, but a declaration of the name may say which
+        // operator it belongs to: `from 'std:op/idx_arr'` on `index_into_axis` makes that
+        // function the operator whose own spelling is a bracket form a rule's left side
+        // cannot be written with, so a call named `index_into_axis` at three operands is
+        // that operator. The name, its operand count and the operator are the declaration's
+        // own statement, kept where declarations are kept; this is the one place that
+        // reading is used, and the count is the law's own -- not the operator's fewest.
+        if (const auto named =
+                camel::core::OperatorTable::instance().uriOfCallForm(rule.head, rule.arity);
+            named.has_value()) {
+            rule.lhsOperatorUris.push_back(*named);
+        }
+        // A head the tables place nothing for is filed under the name it was written with:
+        // that is the key the operators whose law states them as a function are answered by
+        // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
+        rule.lhsOperatorUris.push_back(rule.head);
+    }
+    return rules;
+}
+
 void Builder::fileRuleHeads(ModuleUnit &unit) {
     // The unit is in error when it failed or carries errors, the reading `buildFrom` makes; the
     // filing below sets the flag it reads.
@@ -2287,10 +2399,10 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
     std::vector<camel::core::RuleObject> rules;
     bool family = false;
     if (!unit.failed && unit.module) {
-        // The module's name is the name its diagnostics carry: a module's diagnostics are made
-        // with the module's own name and nothing renames them afterwards, so the pool the
-        // reader filed its heads in is this module's.
-        rules = camel::core::ruleHeads(unit.module->name());
+        // The rules the module declares, with the operator URIs their heads resolve to: the same
+        // resolution the record writes a rule's identity from and the hit checks the record
+        // against (`resolvedRuleHeads`).
+        rules = resolvedRuleHeads(unit);
         // The mark a module writes to say that these rules are one rule set: the standard
         // `#ruleset` tag on a type it declares (`stdlib/rewrite.cml`), read on the unit before its
         // body was built. Nothing here reads the module's name or the shape of a type, so a module
@@ -2300,108 +2412,6 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
     }
     if (!rules.empty()) {
         const std::string ruleset = unit.module->name();
-        // What each rule's left side names, resolved here: this is the phase where the
-        // module's names are in scope and its operator groups exist, and the answer is a fact
-        // about the declaration, not about an instance. The head is a token or a callee as the
-        // declaration wrote it (`parse/ast/rule_head.cpp`); the token names one of the
-        // language's overloadable forms (`overloadableOperatorGroup`, the table the compiler's
-        // own `+`/`-`/`*` come from) and the callee names an entity of the module. An entity
-        // that is an operator group names every operator the spelling can mean: `*` is the
-        // group `__mul__`, whose rules are `mul_d`, `mul_f`, `mul_i32`, and a generic rule is
-        // one law over them all. An entity that is a function names no operator -- the rule
-        // states its left side with a function of the ruleset, and the index has nothing to
-        // file it under, which the reading of the index reports.
-        const auto groupNamed = [&](const std::string &name) -> oper_group_ptr_t {
-            // The answer a call of that name gets, asked of the same table a call's target is
-            // read from: the program's exports for this module (its own declarations and the
-            // names its imports bring, `ProgramExports::exportedEntity`), and then the built-in
-            // module, which is where the language's own operators are declared.
-            if (const auto entity =
-                    program_->exports_->exportedEntity(*unit.module, Reference(name));
-                entity.has_value() && entity->isOperGroup()) {
-                return entity->operGroup();
-            }
-            // A name the module imports by name stands for the exporting module's own
-            // declaration: the sources its `import { name } from ...` bind, each asked for
-            // the name it exports under.
-            for (const auto &source : unit.module->namedImportSourcesOf(Reference(name))) {
-                if (source == nullptr) {
-                    continue;
-                }
-                if (const auto entity =
-                        program_->exports_->exportedEntity(*source, Reference(name));
-                    entity.has_value() && entity->isOperGroup()) {
-                    return entity->operGroup();
-                }
-            }
-            if (const auto builtins = context_->importModule(""); builtins != nullptr) {
-                if (const auto entity = builtins->getNativeEntity(Reference(name));
-                    entity.has_value() && entity->isOperGroup()) {
-                    return entity->operGroup();
-                }
-            }
-            return nullptr;
-        };
-        // A head that is not a name (`a.b`, an empty one) names no entity, and the rule is
-        // refused where its left side is read; asking the exports for it would be a question
-        // no table can answer.
-        const auto isReferenceName = [](const std::string &name) {
-            if (name.empty() ||
-                !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_')) {
-                return false;
-            }
-            for (const char c : name) {
-                if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
-                    return false;
-                }
-            }
-            return true;
-        };
-        for (camel::core::RuleObject &rule : rules) {
-            std::string groupName = rule.head;
-            bool token            = false;
-            if (const auto byToken =
-                    camel::core::overloadableOperatorGroup(rule.head, rule.arity)) {
-                groupName = std::string(*byToken);
-                token     = true;
-            } else if (!isReferenceName(rule.head)) {
-                // Not a token and not a name: the left side is refused where it is read,
-                // and no entity table has an answer for it.
-                continue;
-            }
-            const oper_group_ptr_t group = groupNamed(groupName);
-            if (group != nullptr) {
-                for (const auto &entry : group->resolvers()) {
-                    if (entry.second == nullptr) {
-                        continue;
-                    }
-                    rule.lhsOperatorUris.push_back(entry.first);
-                }
-                if (!token) {
-                    // The left side is written as a call, and the name it wrote is the word a
-                    // node answers by when the operator's URI ends in it (`tensor:add` is
-                    // `add`; `forward.cpp#ruleKeyOf`). A token names no such word.
-                    rule.lhsOperatorUris.push_back(rule.head);
-                }
-                continue;
-            }
-            // The name resolved to no group, but a declaration of the name may say which
-            // operator it belongs to: `from 'std:op/idx_arr'` on `index_into_axis` makes that
-            // function the operator whose own spelling is a bracket form a rule's left side
-            // cannot be written with, so a call named `index_into_axis` at three operands is
-            // that operator. The name, its operand count and the operator are the declaration's
-            // own statement, kept where declarations are kept; this is the one place that
-            // reading is used, and the count is the law's own -- not the operator's fewest.
-            if (const auto named =
-                    camel::core::OperatorTable::instance().uriOfCallForm(rule.head, rule.arity);
-                named.has_value()) {
-                rule.lhsOperatorUris.push_back(*named);
-            }
-            // A head the tables place nothing for is filed under the name it was written with:
-            // that is the key the operators whose law states them as a function are answered by
-            // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
-            rule.lhsOperatorUris.push_back(rule.head);
-        }
         // The head a declaration wrote, recorded beside the templates it compiled to: the match
         // site files an engine instance at the node it is matched at, and the node's root is its
         // operator or its call. For an operator token the head names the operator group's URIs;

@@ -55,8 +55,12 @@ inline constexpr std::string_view kMagic = "CAMELCMC";
 /// miss. Version 3 has the record say whether the container carries the unit's bodies: a
 /// version-2 record said nothing of it, and a container whose record stood for a unit the compile
 /// only declared was read as a hit whose functions had no body. A version-2 container is a miss
-/// whatever it holds.
-inline constexpr std::uint32_t kFormatVersion = 3;
+/// whatever it holds. Version 4 has the record carry the rules a unit registers, each by its
+/// module, its name in that module, its operand count and the operator head URIs the declaration
+/// resolved to, never by a rule table number: another program numbers its rules otherwise. A
+/// version-3 record carries none of them and is a miss, since a rule-declaring unit was never
+/// written under it.
+inline constexpr std::uint32_t kFormatVersion = 4;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -191,6 +195,24 @@ struct UnitRecord {
         std::vector<TagParam> params;
     };
     std::vector<TagDecl> tags;
+    /// One rule a unit registers, carried by its identity and never by its rule table number: the
+    /// unit's module key (`Context::moduleIdentity` of the module that declares it), the rule's
+    /// name in that module, the head the declaration writes, whether that head is an operator
+    /// token, how many operands it takes, and the operator URIs the head resolved to (one for a
+    /// single operator, the group's entries for a spelling that names several). A rule's number is
+    /// the order the program that registers it gives its rules, so it is not a fact another program
+    /// can read: the reader checks each row against the rules the unit declares in this program,
+    /// and the hit registers those rules again from their declarations under this program's
+    /// numbers. A record whose rows are not the rules the module declares is not a hit.
+    struct RuleRow {
+        std::string module;
+        std::string name;
+        std::string head;
+        bool operatorHead   = false;
+        std::uint32_t arity = 0;
+        std::vector<std::string> operatorUris;
+    };
+    std::vector<RuleRow> rules;
     /// The generic instances the unit asked for, each named "template entity + type arguments",
     /// as that page defines the key. Sorted and without repeats when rendered, so that two records
     /// of the same unit compare equal.
@@ -233,7 +255,10 @@ struct UnitRecord {
 /// the line is `tag <ident> <on> <exported> <type-param count> <hex...> <function-type-param
 /// count> <hex...> <when> <alias count> <hex...> <param count> <name> <type> <kind> <value type>`
 /// per parameter; the exported flag says whether the module exports the tag (`1`) or keeps it to
-/// itself (`0`).
+/// itself (`0`). One `rule` line carries one rule the unit registers, by identity: `rule <module>
+/// <name> <head> <operator head> <arity> <URI count> <URI...>`, every text field hex (or `-` for
+/// an empty one), sorted by module, name, operand count, head URIs, head and operator-head flag, so
+/// that two records of the same unit's rules are one line each and no rule table number appears.
 std::string renderUnitRecord(const UnitRecord &record);
 
 /// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller

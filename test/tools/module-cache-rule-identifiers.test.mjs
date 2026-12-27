@@ -2,16 +2,19 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A module that declares a generic rule is neither written to nor read from the cache: the rule
- * identifiers its body carries name entries of the rule table of the program that registered
- * them, and another program numbers its rules otherwise.
+ * A module that declares a generic rule is cached: its record writes each rule by the module that
+ * declares it, its name in that module, its operand count and the operator head URIs its
+ * declaration resolved to -- never by the entry of the rule table of the program that registered
+ * it. The hit registers the rules again from the same declarations, under the numbers this run
+ * gives them; which numbers those are depends on which program reads the record.
  *
  * Two modules each declare a generic rule that rewrites `x + 0` differently, and each exports a
  * function that applies its own rule. One program imports them in the order A then B, another in
  * the order B then A. Both programs run with the cache off, then the first writes and the second
- * reads with one shared cache root (`--cache-root-only --cache-dir`). Each run compiles both
- * units from source, the rule it names was not read from a container, and the cache-off runs,
- * the first run and the second run print the same bytes in both import orders.
+ * reads with one shared cache root (`--cache-root-only --cache-dir`), and the first reads once
+ * more. The cold run compiles both units from source and writes their records; each later run
+ * takes both bodies back as hits and prints the same bytes as the cache-off runs do in both
+ * import orders -- the rule each body refers to is renumbered, and the answer follows the rule.
  *
  * Run with `node test/tools/module-cache-rule-identifiers.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -149,30 +152,108 @@ const cold = run(dir, cache, ['--time-phases'], 'main_ab.cml')
 const warm = run(dir, cache, ['--time-phases'], 'main_ba.cml')
 const again = run(dir, cache, ['--time-phases'], 'main_ab.cml')
 
-for (const [label, run, expected] of [
-    ['A then B', cold, offAB.stdout],
-    ['B then A', warm, offBA.stdout],
-    ['A then B again', again, offAB.stdout],
+for (const [label, run, expected, phase] of [
+    ['A then B', cold, offAB.stdout, 'cold'],
+    ['B then A', warm, offBA.stdout, 'warm'],
+    ['A then B again', again, offAB.stdout, 'warm'],
 ]) {
     const liba = rowsOf(run.stderr, 'liba')
     const libb = rowsOf(run.stderr, 'libb')
-    check(
-        `two-rules (${label}): both rule-declaring units compile from source, no hit, and the answer matches the cache off`,
-        run.status === 0 &&
-            run.stdout === expected &&
-            !/RuleInvalid|internal error/.test(run.stderr) &&
-            [liba, libb].every((rows) => namesOf(rows).includes('gir') && !namesOf(rows).includes('cache.hit')),
-        `exit ${run.status} stdout ${JSON.stringify(run.stdout)}, liba rows ${describe(
-            liba
-        )}, libb rows ${describe(libb)} stderr ${run.stderr}`
-    )
-    check(
-        `two-rules (${label}): each refusal names the rule the unit declares`,
-        liba.some((row) => row.name === 'cache.miss' && row.detail.includes("rule 'add_one'")) &&
-            libb.some((row) => row.name === 'cache.miss' && row.detail.includes("rule 'add_two'")),
-        `liba rows ${describe(liba)}, libb rows ${describe(libb)}`
-    )
+    if (phase === 'cold') {
+        check(
+            `two-rules (${label}): both rule-declaring units compile from source and write their records, and the answer matches the cache off`,
+            run.status === 0 &&
+                run.stdout === expected &&
+                !/RuleInvalid|internal error/.test(run.stderr) &&
+                [liba, libb].every(
+                    (rows) =>
+                        namesOf(rows).includes('gir') &&
+                        !namesOf(rows).includes('cache.hit') &&
+                        rows.some(
+                            (row) => row.name === 'cache.miss' && row.detail.includes('no cache file')
+                        )
+                ),
+            `exit ${run.status} stdout ${JSON.stringify(run.stdout)}, liba rows ${describe(
+                liba
+            )}, libb rows ${describe(libb)} stderr ${run.stderr}`
+        )
+    } else {
+        check(
+            `two-rules (${label}): both rule-declaring units are read back from their records with no body built, and the answer matches the cache off`,
+            run.status === 0 &&
+                run.stdout === expected &&
+                !/RuleInvalid|internal error/.test(run.stderr) &&
+                [liba, libb].every(
+                    (rows) => namesOf(rows).includes('cache.hit') && !namesOf(rows).includes('gir')
+                ),
+            `exit ${run.status} stdout ${JSON.stringify(run.stdout)}, liba rows ${describe(
+                liba
+            )}, libb rows ${describe(libb)} stderr ${run.stderr}`
+        )
+    }
 }
+
+/** The record text of the one container a run wrote for a unit under the cache root. */
+function recordTextOf(cacheDir, unit) {
+    const names = fs.existsSync(cacheDir)
+        ? fs.readdirSync(cacheDir).filter((one) => one.startsWith(`${unit}-`) && one.endsWith('.cmc'))
+        : []
+    if (names.length !== 1) return null
+    const text = fs.readFileSync(path.join(cacheDir, names[0]), 'latin1')
+    const headerEnd = text.indexOf('\n\n')
+    const fields = {}
+    for (const line of text.slice(0, headerEnd).split('\n')) {
+        if (!line || line.startsWith('CAMELCMC ')) continue
+        const space = line.indexOf(' ')
+        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
+    }
+    return text.slice(headerEnd + 2, headerEnd + 2 + Number(fields.record ?? 0))
+}
+
+/** The rule rows of a record, each with its text fields decoded and its count fields as numbers. */
+function ruleRowsOfRecord(text) {
+    const decode = (token) => (token === '-' ? '' : Buffer.from(token, 'hex').toString('utf8'))
+    return (text ?? '')
+        .split('\n')
+        .filter((line) => line.startsWith('rule '))
+        .map((line) => {
+            const [, module, name, head, operatorHead, arity, uriCount, ...uris] = line.split(' ')
+            return {
+                module: decode(module),
+                name: decode(name),
+                head: decode(head),
+                operatorHead,
+                arity: Number(arity),
+                uriCount: Number(uriCount),
+                uris: uris.map(decode),
+            }
+        })
+}
+
+const libaRules = ruleRowsOfRecord(recordTextOf(cache, 'liba'))
+const libbRules = ruleRowsOfRecord(recordTextOf(cache, 'libb'))
+check(
+    'two-rules record: each record writes its own rule by the module that declares it and the name declared there, with its operand count and the operator URIs of its head',
+    libaRules.length === 1 &&
+        libbRules.length === 1 &&
+        libaRules[0].name === 'add_one' &&
+        libbRules[0].name === 'add_two' &&
+        libaRules[0].module.length > 0 &&
+        libbRules[0].module.length > 0 &&
+        libaRules[0].module !== libbRules[0].module &&
+        [libaRules[0], libbRules[0]].every(
+            (row) =>
+                row.head === '+' &&
+                row.operatorHead === '1' &&
+                row.arity === 2 &&
+                row.uriCount >= 1 &&
+                row.uris.length === row.uriCount &&
+                row.uris.every((uri) => uri.length > 0)
+        ),
+    `liba rules ${JSON.stringify(libaRules)}, libb rules ${JSON.stringify(libbRules)}, liba record ${JSON.stringify(
+        (recordTextOf(cache, 'liba') ?? '').split('\n').filter((line) => line.startsWith('rule '))
+    )}`
+)
 
 let failed = 0
 for (const { name, holds, detail } of checks) {
