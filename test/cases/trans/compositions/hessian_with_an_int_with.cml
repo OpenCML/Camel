@@ -1,0 +1,30 @@
+// A Hessian read whose inner function has an integer `with` parameter in front of the one a
+// direction is handed to. `grad` differentiates the first `with` parameter (design principles
+// 9.9), so `q` declares `<a: float, n: int, b: float>` -- `a`, the first, is the one the inner
+// step differentiates -- and `dq_da_of_b` declares `<b: float, a: float, n: int>` so that the
+// outer step differentiates `b`. Its body calls `grad(q)<a, n, b>()`: `a` and `n` are the
+// enclosing function's own `with` values and `b` is the value the outer step moves.
+//
+// The call hands its direction to the third `with` parameter of the closure `grad(q)`, and a
+// lift's label names a leading prefix of `with` parameters moving: `a` and `n` would have to move
+// with it, `a` with the zero direction (its value does not move) and `n` with one too. `n` is an
+// `int`, which has no tangent space, so no zero direction can stand in for it, and the call is
+// refused with a sentence naming the parameter before the moving one and the moving one (`with`
+// parameter `#1` and `#2`, counted over the callee's `with` parameters), before any number is
+// printed.
+import { grad } from vjp
+
+with <a: float, n: int, b: float>
+func q() => float {
+    return a * a + 3.0 * a * b + 2.0 * b * b
+}
+
+with <b: float, a: float, n: int>
+func dq_da_of_b() => float {
+    return grad(q)<a, n, b>()
+}
+
+func main() sync {
+    let h = grad(dq_da_of_b)<2.0, 1.0, 3>()
+    println('hessian_int_with h_ab={}'->format<h>)
+}
