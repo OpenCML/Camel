@@ -322,3 +322,10 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-27T09:42+08:00 D-1227-90：109 照 01ee6aadd3 或 794 交回尖合；overlay 键改写进 855 卡面第一笔
 - 决策者：他也够不到 a297dd6d，不再试；**109 照  1ee6aadd3 或它交回的尖合**；**overlay 的键那一点改由接 C-1216-855 的车道第一笔做，写进 855 卡面**。
 - 855 卡 do 已改：第一笔 = 别的树节点记进私有 overlay 若也按节点 id 作键、两棵外来树会撞 → 键改（所属树,id）、写入查找同键、covers 随之不需要（不是则写明为何不撞）；其后照原 855（造节点处写选中算子身份/建图器只读、靠类型的由检查器选一次写进同记录、不另设表、余 60 分四笔细目见 history、全零删重选与 callTypeBindings/未命中改内部错误）。
+## 2026-12-27T13:20+08:00 794 交回（lane/C-1216-794-written-bodies@`ef06f2b9db`）；109 点名；855 余数改 25
+- 枝 `lane/C-1216-794-written-bodies` @ `ef06f2b9db0802e22806ad6be3f2e5b3b594a84d`（14 笔，基 `84734f1ea1`，树净，未推；01ee6aadd3 仍是尖的祖先）。交回页 `D:\Temp\c794-handback.md`、笔记 `D:\Temp\c794-notes.md`。
+- 最终远程 `-Changed`（build release、kind lane，run `20261227_101139_26096_33oc`，tip `ef06f2b9db`，sha256 `91b7d9c4438c`，tier fast）：**total 4688 / pass 4669 / fail 7 / skip 12（by build 12）**；**`[NEW] 0` 对 364 表**；`[TREE] clean 0/0`；7 红全是 364 表既有（transpose_loop_condition_reads_state、open_shape_loop_round_counts.nvm/.fvm、entry.error_json.nvm/.fvm、narrow_argmax、camel_inline.fs_copies_order）；build 46.3 s / test 190.4 s / total 236.7 s；门里用当尖 5302ff1045 的工具副本。
+- 新底两修（type_checker.cpp 各一 hunk）：`01ee6aadd3` 单位私有记录只对记录的节点有效（修 8 条 NEW：检查器按需读别树体与本单位调用撞节点 id 369、建图器读到错重载记录）；`ef06f2b9db` 实例记录的拷贝范围在克隆时就写（否则 guard 把拷贝的私有记录送进 overlay：hit 83566→944、miss 60→41099，测试靠树回退仍绿）。
+- 502 例编译聚合（tip）：read.hit 83566（type 83540、operator 26）、read.tree 54221、**miss 25**（LINK 10、TMTCH 6、DATA 4、PICK 1、SCOMP 2、FUNC 2；LINK 45→10）→ **855 卡 do 的"余 60"改"余 25"**（聚合数；-Changed 覆盖更多）。794 机制对本聚合已完整（命中路在用、未命中计数并分类）；删 `resolveUnrecordedGroupedCall`/`callTypeBindings` 仍留 855（先零未命中后删旧）。
+- 门：guards 0 above；traces 14 笔 0 命中；AST 2 moved / 0 stale；plan-debt red 0 / unmeasured 5；plan-refs 5688 balanced；anchor bads 既有。规则 29：无既有期望改（4 新增 entry、2 新例、2 ast 行）。规则 30：未加第二处判定；旧路未删照卡序；逐例图/诊断快照未跑、列开。
+- **109 点名**：794@`ef06f2b9db`（对 5302ff1045 merge-tree 无冲突；起前 seat 对当尖重核、编译批）。**855 由哪条车道接**：794 车道已交回空闲——855 是其后继（frontend-dedup 线，零未命中→删旧路），待 109 落点后接。
