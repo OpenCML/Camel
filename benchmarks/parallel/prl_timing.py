@@ -45,7 +45,9 @@ What one run does, in order:
 
 `--stats` adds `stats=true` to the `std::prl` configurations and keeps the lines that carry the
 scheduler's own count (a profile build has them): the number of task graphs and the join
-bookkeeping, next to the time, without a second run.
+bookkeeping, and the work pool's `WORK_POOL_STATS` counters (tokens pushed, popped and taken, the
+taken-to-started wait, and the sums of the own, help and stopped time columns), next to the time,
+without a second run.
 
 `--camel-flag WORDS` gives camel words before the program -- an option and its value, e.g.
 `--camel-flag "--spaces block_mb=8192"` -- on every run, the equivalence check's `std::nvm`
@@ -98,7 +100,12 @@ if IS_WIN:
     # the Windows-only parts, each used under its own `if IS_WIN` test below.
     import ctypes.wintypes as wintypes
 DURATION_LINE = re.compile(r"(?i)second|duration|elapsed|\btook\b|\bms\b|: *[0-9.]+ *s\b")
-STATS_LINE = re.compile(r"^\[(prl|prl-join)")
+# The scheduler's own readings, and the work pool's counters beside them: every line a `stats=true`
+# run can add to the stream is kept out of the output's digest (the numbers move from run to run)
+# and, when `--stats` asked for them, shown next to the time. `WORK_POOL_STATS` is the pool's
+# line: tokens pushed, popped and taken, the time a taken token waited to start, the joins'
+# wait, and the sums of the own, help and stopped time columns.
+STATS_LINE = re.compile(r"^(\[(prl|prl-join)|WORK_POOL_STATS )")
 # The one diagnostic a build can leak into a run's stream: `[camel] live-version-holders: ...` is
 # the tool reporting its own version-holder counts, not the program's output, and it can appear in
 # one run and not the next (it is printed by the process at exit). One class, named as it is written,

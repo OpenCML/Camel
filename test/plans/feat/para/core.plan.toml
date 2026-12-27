@@ -554,6 +554,24 @@ assert(Math.abs(callerTotal - wallMs) <= 0.5, `the calling thread's own, help an
 const run = /\[prl\] run: task_graphs=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
 assert(run !== null, `the statistics line does not say what the pool was: ${input.normalized.stderr}`)
 assert(Number(run[1]) === 4, `four workers were given, the run says ${run[1]}`)
+// The pool's own counters, one reading of the pool: `forks` is the tokens pushed, `selfPops` the
+// tokens popped at the bottom by their own worker, `stolen` the tokens taken at the top by another
+// worker, `takeToStartNs` the sum over taken tokens of "taken" to "started", and `joinWaitNs` the
+// sum over joins of the time they waited. `ownNs`, `helpNs` and `idleNs` are the nanosecond sums of
+// the three time columns above over the same participants. A token is popped once by its own
+// worker or taken once, so selfPops + stolen never exceeds forks; the help and stopped sums are
+// those of the rows, and the own sum is the pool's own plus whatever a row adds before the pool
+// opened (the calling thread's, so the rows' sum is the larger one).
+const poolStats = /WORK_POOL_STATS pool=prl threads=([0-9]+) forks=([0-9]+) selfPops=([0-9]+) stolen=([0-9]+) takeToStartNs=([0-9]+) joinWaitNs=([0-9]+) ownNs=([0-9]+) helpNs=([0-9]+) idleNs=([0-9]+)/.exec(input.normalized.stderr)
+assert(poolStats !== null, `the build counted task graphs but printed no work-pool counter line: ${input.normalized.stderr}`)
+const pool = poolStats.slice(1).map(Number)
+assert(pool[0] === count, `the work-pool line counts ${pool[0]} thread(s), the thread line ${count}`)
+assert(pool[2] + pool[3] <= pool[1], `selfPops=${pool[2]} + stolen=${pool[3]} exceeds forks=${pool[1]}: a token was taken more than once`)
+const summed = [own, help, stop].map((values) => values.reduce((a, b) => a + b, 0))
+const slackMs = 0.5 * count + 1
+assert(Math.abs(summed[1] - pool[7] / 1e6) <= slackMs, `helpNs=${pool[7]} ns is not the help_ms rows' ${summed[1].toFixed(1)} ms`)
+assert(Math.abs(summed[2] - pool[8] / 1e6) <= slackMs, `idleNs=${pool[8]} ns is not the stop_ms rows' ${summed[2].toFixed(1)} ms`)
+assert(summed[0] + slackMs >= pool[6] / 1e6, `ownNs=${pool[6]} ns is more than the own_ms rows' ${summed[0].toFixed(1)} ms`)
 }
 """
 timeout_ms = 30000
@@ -666,6 +684,17 @@ assert(asked === 0 && taken === 0 && inPlace === 0 && forced === 0, `the bytecod
 assert(taken + inPlace + forced === asked, `taken=${taken} in_place=${inPlace} forced=${forced} asked=${asked}: the three answers to one question do not add up`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}`)
+// The work pool's own counters: `forks` tokens pushed, `selfPops` popped at the bottom by their own
+// worker, `stolen` taken at the top by another worker, `takeToStartNs` the taken-to-started sum of
+// the taken ones, `joinWaitNs` the joins' wait, and `ownNs`, `helpNs`, `idleNs` the sums of the
+// three time columns over the participants. The two calls fork chain tokens, so a profile build
+// pushes at least one; a token is popped or taken once, so selfPops + stolen <= forks.
+const poolStats = /WORK_POOL_STATS pool=prl threads=([0-9]+) forks=([0-9]+) selfPops=([0-9]+) stolen=([0-9]+) takeToStartNs=([0-9]+) joinWaitNs=([0-9]+) ownNs=([0-9]+) helpNs=([0-9]+) idleNs=([0-9]+)/.exec(stderr)
+assert(poolStats !== null, `no work-pool counter line in stderr: ${stderr}`)
+const pool = poolStats.slice(1).map(Number)
+assert(pool[0] === Number(m[5]), `the work-pool line counts ${pool[0]} thread(s), the grain line ${m[5]}`)
+assert(pool[1] >= 1, `forks=${pool[1]}: the two independent calls forked no chain token`)
+assert(pool[2] + pool[3] <= pool[1], `selfPops=${pool[2]} + stolen=${pool[3]} exceeds forks=${pool[1]}: a token was taken more than once`)
 }
 """
 timeout_ms = 30000
@@ -699,6 +728,9 @@ assert(Number(m[5]) === 1, `one worker was given, the grain line says ${m[5]}`)
 assert(taken === 0, `taken=${taken}: one worker cannot hand work to itself`)
 assert(inPlace === asked, `in_place=${inPlace} but asked=${asked}`)
 assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
+// One worker has no work pool: the run says so on the line where a pool would print its counters,
+// instead of a `WORK_POOL_STATS` line of zeros.
+assert(/WORK_POOL_STATS pool=prl none: /.test(stderr), `no line saying there was no work pool: ${stderr}`)
 }
 """
 timeout_ms = 30000
