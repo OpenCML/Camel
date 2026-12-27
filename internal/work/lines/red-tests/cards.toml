@@ -67,3 +67,8 @@ done = "System.Collections.Hashtable.done"
 id = "C-1216-913"
 do = "System.Collections.Hashtable.do"
 done = "System.Collections.Hashtable.done"
+
+[[card]]
+id = "C-1216-914"
+do = "ref.boxes_are_counted 贴界：886 整层 run 里 CPU 4.28–4.37 s、margin 1.14–1.17（与 901 同族、未动）。按 D-187③：先看能否减迭代（仍守同一事），否则把 timeout_ms 留足 4×margin；点名 4 条读数。"
+done = "4 条不再贴界；减迭代或抬时限写清依据；点名读数绿；规则 29 单列放宽；guards/AST/traces；树净 sha。"
