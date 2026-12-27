@@ -3,8 +3,3 @@ id = "C-1216-584"
 do = "P4/P5 速度（工作站统一读，等 C-461 落地后读一次、不提前读）：L426 全表、fib -t16≥6、merge_sort≥2、mc_pi≥2.23、asian_mc≥4.05、map_heavy T_S/T_P≥8、merge_sort 1e8≥5× fvm -t1、map_light -t1≤1.10、各段成本与三类时间。"
 done = "上述各格在工作站读一次报数；不达标定根因；读数落 history。"
 after = ["C-1216-461"]
-
-[[card]]
-id = "C-1216-844"
-do = "584 ⑤：WorkPoolStats（forks/selfPops/stolen/takeToStartNs/ownNs/helpNs/idleNs，work_pool.h:58-60）有值但 printStats 全树无调用 → 接到 stats 输出，让 merge_sort 区间外 58–63 s/743 s worker CPU 有计数。"
-done = "8e6/1e8 区间外 worker CPU 有计数可查（printStats 有调用、字段与口径写明）；-Changed NEW=0；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
