@@ -279,6 +279,7 @@ class Builder {
     Value visitPackType(syntax::cst::PackType context);
     Value visitMatchTypeType(syntax::cst::MatchTypeType context);
     Value visitTypeArm(syntax::cst::TypeArm context);
+    Value visitStaticErrorType(syntax::cst::StaticErrorType context);
     Value visitStructType(syntax::cst::StructType context);
     Value visitEnumType(syntax::cst::EnumType context);
     Value visitEnumPattern(syntax::cst::Pattern context, syntax::cst::IdentRef ref);

@@ -1205,6 +1205,8 @@ Value Builder::visitType(syn::Node context) {
         return visitTypeOfExpr(cst::TypeOfExpr(context));
     case NK::MatchTypeType:
         return visitMatchTypeType(cst::MatchTypeType(context));
+    case NK::StaticErrorType:
+        return visitStaticErrorType(cst::StaticErrorType(context));
     case NK::EnumType:
         return visitEnumType(cst::EnumType(context));
     default:

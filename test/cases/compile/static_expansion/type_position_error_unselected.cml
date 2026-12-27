@@ -1,0 +1,16 @@
+/**
+ * `static error "…"` written in a type function's body is the type the case gives: a case the
+ * subject does not select is never reached, so the application selects the other case and the
+ * program compiles and runs. The `case bool` failure is never built where `Leaf<int>` stands.
+ */
+
+type Leaf<T> = match type T {
+    case bool => static error "leaves are numbers and arrays of numbers"
+    case _ => int
+}
+
+func main() {
+    let a: Leaf<int> = 1
+    let b: Leaf<string> = 2
+    println(a + b)
+}

@@ -1,0 +1,25 @@
+/**
+ * A type function's body that gives `static error "…"` reports the application whose evaluation
+ * reached the failure (`Leaf<bool>`), and then the value-level instances the build is in, with the
+ * call that started the chain.
+ */
+
+type Leaf<T> = match type T {
+    case bool => static error "leaves are numbers and arrays of numbers"
+    case _ => int
+}
+
+type Leaves<T> = Leaf<T>
+
+func leaf_of::<T>(x: T) => int {
+    let y: Leaves<T> = 1
+    return 1
+}
+
+func check::<T>(x: T) => int {
+    return leaf_of(x)
+}
+
+func main() {
+    println(check(true))
+}

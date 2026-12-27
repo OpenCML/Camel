@@ -181,6 +181,23 @@ class Builder {
     // the function itself, the higher-order type the design allows (`MapLeaves<RowsOf, Params>`,
     // design principles 5.6).
     bool typeFunctionArgument_ = false;
+    // How many type expressions being lowered are bodies whose evaluation waits for an application
+    // (a type function's body, a `match type` case's result): a `static error` reached inside one
+    // is kept as the type it is and reported where the application that selects it is written
+    // (reference/types.cn.md 8.3).
+    size_t staticErrorDeferral_ = 0;
+    /// Keeps `staticErrorDeferral_` raised for as long as it lives.
+    struct StaticErrorDeferralScope {
+        explicit StaticErrorDeferralScope(Builder &builder) : builder_(builder) {
+            ++builder_.staticErrorDeferral_;
+        }
+        ~StaticErrorDeferralScope() { --builder_.staticErrorDeferral_; }
+        StaticErrorDeferralScope(const StaticErrorDeferralScope &)            = delete;
+        StaticErrorDeferralScope &operator=(const StaticErrorDeferralScope &) = delete;
+
+      private:
+        Builder &builder_;
+    };
     std::vector<std::string> declaredTypeVars_;
     // The head parameters of the declaration being visited that were written with `..`: they are
     // packs, not one type each (`func zip::<..A>`, design principles 5.6). A pack has no
@@ -590,6 +607,7 @@ class Builder {
     /// record made here; the module that names the match type builds it for itself.
     void buildRuleMatchTypes(const AST::node_ptr_t &ast);
     Type *visitMatchTypeType(const AST::node_ptr_t &ast);
+    Type *visitStaticErrorType(const AST::node_ptr_t &ast);
     /// Whether a `match type` case pattern writes the rest of a pack (`case (W, ...Rest)`), which
     /// is how a case takes the subject pack apart (design principles 5.6): a tuple type whose last
     /// member is `...Name`.

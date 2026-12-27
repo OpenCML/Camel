@@ -152,6 +152,7 @@ CAMEL_NODE(TupleType, Type)            // '(' typeList? ','? ')'
 CAMEL_NODE(FuncType, Type)             // modifiers? angledParams? parentParams '=>' typeExpr resourceClause?
 CAMEL_NODE(TypeOfExpr, Type)           // 'typeof' dataExpr
 CAMEL_NODE(MatchTypeType, Type)        // 'match' 'type' typeExpr '{' typeArm* '}'
+CAMEL_NODE(StaticErrorType, Type)      // staticErrorType : 'static' 'error' (STRING | MULTI_STR)
 CAMEL_NODE(EnumType, Type)             // 'enum' '{' (enumVariant (',' enumVariant)*)? ','? '}'
 CAMEL_NODE(EnumVariant, Other)         // identDef ('(' typeList? ','? ')' | '{' (enumField (',' enumField)*)? ','? '}')?
 CAMEL_NODE(EnumField, Other)           // identDef ':' typeExpr

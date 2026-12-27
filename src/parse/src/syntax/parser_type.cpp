@@ -341,8 +341,29 @@ void ParserImpl::parseTypeArm() {
     close(m, NK::TypeArm);
 }
 
+/// staticErrorType : 'static' 'error' (STRING | MULTI_STR)
+/// `static error "…"` in a type position is the failure a type function's body gives the
+/// application that selects it (reference/types.cn.md 8.3): the text is the library's own
+/// message, the literal is child [0], and the build reports it at the application that reached
+/// it. `error` is an ordinary name everywhere else, so only a string literal after `static error`
+/// is this form; `static error(x)` is no type expression.
+void ParserImpl::parseStaticErrorType() {
+    const size_t m = mark();
+    bump(); // static
+    bump(); // error
+    if (!panic_) {
+        if (cur_ == TK::String || cur_ == TK::RawString || cur_ == TK::MultiStr) {
+            parseLiteral();
+        } else {
+            unexpected({e(TK::String)});
+        }
+    }
+    close(m, NK::StaticErrorType);
+}
+
 /// primaryType : structType | enumType | identRef | '(' typeExpr ')' | tupleType | funcType
 ///             | matchTypeType
+///             | staticErrorType
 ///             | 'typeof' dataExpr
 /// tupleType   : '(' typeList? ','? ')'
 /// A `(` opens a function type when its head is that of a parameter list (`(name:`, `(var`, or
@@ -369,6 +390,14 @@ void ParserImpl::parsePrimaryType() {
         return parseFuncType();
     case TK::KwSync:
         // A function type has no modifiers: `sync` belongs to a block (design principles 3.3).
+        return unexpected({SyntaxError::TypeExpression});
+    case TK::KwStatic:
+        // `static error` followed by a string literal is the failure a body gives where a type
+        // stands; every other `static` is no type expression.
+        if (atWord(1, "error") &&
+            (peek(2) == TK::String || peek(2) == TK::RawString || peek(2) == TK::MultiStr)) {
+            return parseStaticErrorType();
+        }
         return unexpected({SyntaxError::TypeExpression});
     case TK::KwTypeof: {
         // The operand stops before an assignment: `let v: typeof a = b` declares `v`.
