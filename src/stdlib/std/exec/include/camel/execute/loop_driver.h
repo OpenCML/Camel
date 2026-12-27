@@ -396,24 +396,16 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
         auto *produced       = camel::core::rtdata::fromSlot<::Tuple *>(result);
         auto *state          = camel::core::rtdata::fromSlot<::Tuple *>(host.stateValue());
         for (size_t j = 0; j < k; ++j) {
-            const size_t index = shape.layout.stateValueIndex(j);
-            const slot_t next =
-                produced->template get<slot_t>(shape.layout.bodyStateResultIndex(j));
-            const slot_t was = state->template get<slot_t>(index);
-            state->set(index, next, shape.valueType);
-            // A round that hands the state back as the object the state already holds has given
-            // the value's reference to its result: the state's old slot was not replaced, so the
-            // state keeps its own reference here. The result tuple is returned after this, and
-            // without the state's reference that return would drop the last hold on the value
-            // the next round still reads.
-            if (was == next) {
-                const auto *fieldType = shape.valueType->typeAt(index);
-                auto *value = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(next);
-                if (value != nullptr && fieldType != nullptr &&
-                    camel::core::type::isGCTraced(fieldType->code())) {
-                    state->retainChild(value, fieldType);
-                }
-            }
+            // The state's field holds its own reference to the value, and the round's result
+            // tuple holds one of its own. `Tuple::set` leaves the field's reference in place when
+            // the round hands back the object the field already names, and returns the old one
+            // and takes the new one when it hands back another; the result's reference is the one
+            // the clearing below returns. A second reference for the state on the unchanged case
+            // would leave the value with one holder more than there is at the end of the round.
+            state->set(
+                shape.layout.stateValueIndex(j),
+                produced->template get<slot_t>(shape.layout.bodyStateResultIndex(j)),
+                shape.valueType);
         }
         for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
             // The masks speak about the first `kMarkedCollections` slots and nothing else: a loop
