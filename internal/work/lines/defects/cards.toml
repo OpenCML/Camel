@@ -47,3 +47,8 @@ done = "两例四后端点名输出绿（[2,3,4] / [1,2,3]），或给出规格�
 id = "C-1216-925"
 do = "jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）收一处：走图记本层做出或源码拷来，不按类型名；split 侧同类一并看；先量每处谁用、删后谁变。"
 done = "八处收一处且无按类型名判提升；probe 与 4 用例仍绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-927"
+do = "367 新红九条全在嵌套求导族（grad_of_grad_quartic fvm/nvm、lifted_member_call 六条、autodiff.refuses_nested_grad），基 b88dfd1f77 上已红、366 尖 4f0de4c7 绿：在 902/884/887 三笔源码提交里找因，恢复 366 行为。"
+done = "九条逐名恢复为 366 的 pass/xfail（或规则 29 改期望并写依据）；-Changed 对照 367 红表 NEW 0；点名哪笔是因；规则 29/30；guards/AST/traces；树净 sha。"
