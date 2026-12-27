@@ -17,7 +17,6 @@ verify_script = """
 }
 """
 
-
 [[tests]]
 name = "closure.bound_closures"
 desc = "Calls let-bound function literals directly, with and without captures, and with call-site with-arguments."
@@ -53,7 +52,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pow.twelve_rows"
-desc = "`^` is `__pow__`, and the graph of one function that writes it on every pair of types the arithmetic answers for holds twelve distinct operator nodes: the two integers, the two floats, the two reduced floats, the two complexes, and the two complexes against an integer exponent of either width. The rows are different algorithms, not spellings of one -- integer repeated squaring, the float power, that power rounded through f32 for the reduced types, and the complex power -- so the case pins the twelve rather than the answer. Every operand is a parameter, so no `^` folds."
+desc = "`^` is `__pow__`: the graph of one function writing it on every pair of types holds twelve distinct operator nodes (two integers, two floats, two reduced floats, two complexes, and two complexes against an integer exponent of either width) -- different algorithms, not spellings; every operand is a parameter, so nothing folds."
 kind = "behavior"
 case = "../../../cases/compile/gir/pow_rows.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -61,17 +60,6 @@ expect_exit = 0
 expect_stdout_contains = ["label=\"std:op/pow_i\"", "label=\"std:op/pow_l\"", "label=\"std:op/pow_f\"", "label=\"std:op/pow_d\"", "label=\"std:op/pow_bf\"", "label=\"std:op/pow_f6\"", "label=\"std:op/pow_c\"", "label=\"std:op/pow_c_i\"", "label=\"std:op/pow_c_l\"", "label=\"std:op/pow_z\"", "label=\"std:op/pow_z_i\"", "label=\"std:op/pow_z_l\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
-# A canonical document of a program whose graph calls itself. The keys that number the graphs are
-# refined by their callees' keys, and a self-calling graph put the key of the round before into the
-# key of this round whole -- doubling it every round, sixteen rounds, a string that never stopped
-# growing. `std::jgir canonical=true` on `benchmarks/rq1/binary-trees` ran past 25 s with no output at
-# all (its stack was inside `std::string`'s append under `CanonicalDocument::graphKeyOf`); the keys
-# fold a callee's key to a digest now, so the round ends.
-#
-# The reading is what a hang cannot give: the run comes back, exits 0, and the whole document is
-# there. The count is a floor and not the number of lines this program has today: a floor says "the
-# document was written", while an exact count would turn every later change of the document into a
-# red that has nothing to do with this.
 [[tests]]
 name = "canonical.recursive_program_terminates"
 desc = "`std::opt std::jgir canonical=true` on a program whose graph calls itself (`benchmarks/rq1/binary-trees`, `max_depth=2`) comes back inside the timeout with the canonical document itself -- 3000+ lines and `\"canonical\": true` -- instead of the walk that never returned."

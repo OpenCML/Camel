@@ -4,8 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "warnings", "branches"]
 desc = "The warning for a return in an arm of an if / match whose value nothing uses."
 
-# An arm is a graph of its own: `return` in an arm ends it and gives the branch's value, so in an unused branch the exit has no effect; the warning names it and changes nothing the program does.
-
 [[tests]]
 name = "unused_arm_exit"
 desc = "Every return in an arm of an unused if / match is warned about at the statement, with the branch as the second location, `return null` too; the program runs as before, alike on the four back ends."

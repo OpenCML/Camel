@@ -4,10 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "equality", "types"]
 desc = "`==` and `!=` by content on arrays, tuples and structs, and `contains` on strings (design principles 4.2): the four back ends, the optimisation pipelines, and what is refused at compile time"
 
-# The values themselves are checked on the four back ends by consistency.values
-# (value.content_equality). Here: the pipelines give the same output (the operator is pure and
-# may be folded), and the operand types `==` is not defined for are located compile-time errors.
-
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000

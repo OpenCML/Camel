@@ -65,7 +65,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "extent_expressions.conv2d_shape"
-desc = "The output shape of a convolution written in the signature (the stride and the padding are `constas` parameters of the `with` list, with defaults), `f32[b, o, (h + 2 * p - k) / s + 1, (w + 2 * p - k) / s + 1]`, with the dimensions from the arguments and the stride and padding from the `constas` parameters of the call: the result is `f32[2, 4, 4, 4]` for stride 2 and `f32[2, 4, 8, 8]` for stride 1 and `f32[2, 4, 6, 6]` for the defaults, each assigned to a position that states it. Four schedulers."
+desc = "A convolution's output shape written in the signature: `f32[b, o, (h + 2 * p - k) / s + 1, (w + 2 * p - k) / s + 1]` with stride and padding from `constas` parameters; the result is `f32[2, 4, 4, 4]` for stride 2, `f32[2, 4, 8, 8]` for stride 1 and `f32[2, 4, 6, 6]` for the defaults, on four schedulers."
 kind = "behavior"
 case = "../../../cases/compile/extents/conv2d_shape.cml"
 args = ["${case}", "${backend}"]

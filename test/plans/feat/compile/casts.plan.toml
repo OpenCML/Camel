@@ -87,7 +87,6 @@ expect_stdout_exact = "(1.0, 0)\n(2.0, 3.0)\n(4.0, 5.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# A rank-one position that states its extent is a shape, and a literal in it is built into that shape: it fits, it does not fit (a length, named), and the rank-two case.
 [[tests]]
 name = "array_literal_as_stated_shape.nvm"
 desc = "`[1.5, 2.5, 3.5] as float[3]` is built into the shape the position states: the value is an `f32[3]`, which `take3(x: f32[3])` takes, so the program compiling is the reading (nvm)."
@@ -121,7 +120,6 @@ expect_stdout_contains = ["4.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The rank-one shape read on positions that are not a cast and not a declaration: the empty literal (a length of zero against three), computed elements (the shape comes from the position), and a return type.
 [[tests]]
 name = "array_literal_empty_into_stated_shape.nvm"
 desc = "`[]` in a `float[3]` position is a length of zero against a stated three, and is reported at the position: 'The array literal written here has extent 0, but the position states the shape 'f32[3]''. It is not the empty array of the element type reshaped to fit (nvm)"
@@ -144,7 +142,6 @@ expect_stdout_contains = ["2.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The `return` slot: a literal written in it takes the shape the return type states, and one of another length is reported as a length.
 [[tests]]
 name = "array_literal_in_return_shape.nvm"
 desc = "`func three(): float[3] { return [1.5, 2.5, 3.5] }` gives an `f32[3]`, and `take3(x: f32[3])` takes it, so this compiling is the reading; the rank-two return in the same program keeps its own shape (nvm)."

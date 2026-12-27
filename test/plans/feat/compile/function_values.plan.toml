@@ -31,7 +31,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-
 [[tests]]
 name = "nested_function_value"
 tier = "slow"
@@ -60,7 +59,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-
 [[tests]]
 name = "return_named_function"
 desc = "A function named after return is returned as its function value; it used to be an internal error without a position (progen F31) (nvm)"
@@ -82,7 +80,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 8000
-
 
 [[tests]]
 name = "return_named_function"
@@ -106,7 +103,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 8000
-
 
 [[tests]]
 name = "let_named_function"
@@ -132,7 +128,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-
 [[tests]]
 name = "let_named_function"
 tier = "slow"
@@ -157,7 +152,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 8000
-
 
 [[tests]]
 name = "return_operator_name"
@@ -193,7 +187,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "function_values.a_value_that_is_not_a_function"
-desc = "A call of a value whose type is not a function -- `let t = (1.0, 2.0)` then `t(1.0)` -- is a diagnostic at the call, not an invariant violation. Before, `visitLinkNode`'s assertion (`dataType->code() == TypeCode::Function`, 'Target node of LINK must be a function or operator node') stopped the process with exit 134 for a program the compiler was given: measured on 34b659107 with a tuple, a number, a one-element tuple, a tuple a function answered and `vjp(f)(3.0)(1.0)`, five shapes, all `Camel Invariant Violation`. The target of a LINK being a function or an operator is the builder's contract, and refusing the call is what keeps it. The report names the value's type, which is the fact the writer needs: a call runs the function a value holds, and this type holds none."
+desc = "A call of a value whose type is not a function (`let t = (1.0, 2.0)` then `t(1.0)`) is a diagnostic at the call, not an invariant violation: five shapes (tuple, number, one-element tuple, tuple a function answered, `vjp(f)(3.0)(1.0)`) each report the call naming the value's type."
 kind = "negative"
 case = "../../../cases/compile/function_values/called_value_is_not_a_function.cml"
 args = ["${case}"]
@@ -209,7 +203,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "function_values.two_arguments_to_a_one_port_member"
-desc = "The reported program: `let back = transpose(read_outer)` then `back(1.0, 1.0)`, and the same call written inline as `transpose(read_outer)(1.0, 1.0)`. `read_outer` reads `k` from outside its loop, so the transposed member promises one port today -- the type it answers is `(ct: float) => (float,)`, as the `Transpose` alias spells it -- and two arguments do not fit it: both writings are refused, at the two calls, as `ArgumentsMismatch`. Neither is an abort. `read_outer`'s loop hands the sequence of the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so the value it returns is that sequence's last entry, three rounds being three entries. What a member that also takes the values its body reads needs is a two-parameter type, and then the call is the one `jvp(sq)(2.0, 1.0)` already builds: one `CALL` node, the value on a `WITH` edge, the arguments on `NORM` edges."
+desc = "`transpose(read_outer)` then `back(1.0, 1.0)` (and the inline spelling) is refused at both calls as `ArgumentsMismatch`: the transposed member promises one port `(ct: float) => (float,)`; `read_outer`'s loop returns the sequence's last entry (three rounds, three entries), and a two-parameter type would build one CALL node with the value on a WITH edge."
 kind = "negative"
 case = "../../../cases/compile/function_values/two_arguments_to_a_one_port_member.cml"
 args = ["${case}"]
@@ -233,9 +227,5 @@ kind = "behavior"
 case = "../../../cases/compile/function_values/operator_name_has_a_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
-# The binding is folded to the operator it names: `p('abc')` is one `std:struct/len_str` inside
-# `main`, and the graph's only CALL is the entry's own call of `main`, whose result is void. The
-# value the binding holds is still what the value path built and the call through it is still a
-# call -- it is the operator that answers it now, so the call leaves no CALL node of its own.
 expect_stdout_contains = ["label=\"std:struct/len_str\", type=\"OPER\"", "type=\"CALL\", value_type=\"void\""]
 timeout_ms = 20000

@@ -21,10 +21,6 @@ expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
 expect_stdout_exact = "-128 127 -32768 32767 255 65535 4294967295 18446744073709551615\n-128 32767 255 65535 4294967295 18446744073709551615\n127 32767 255 65535 4294967295 18446744073709551615\n-128 -32768\n-128 255 65535 65535\n255 32767 255 -128\n127 255 255\n3 -3 2 42\n1 0 1 1 1 0\n127 65535 4294967295 18446744073709551615 -32768\n5.0 7.0 255.0 -3.0 1.0 0.0\n1.0 0.0 2.0 -1.0\n[1, 255, 3] [-32768, 32767, 0] [18446744073709551615, 1, 2]\n[1, 255, 3] [-128, 127, 0] [65535, 1] [1, 2, 3]\n[1, 2] [255, 0]\n42 42 42 42.0 42\n300\n"
 
-# A conversion call with a constant argument is not folded when it necessarily faults: the
-# warning at the written place of `operators/integers` 6 leaves it to run time, where the
-# fault is located at the call. Each runs on every back end and must agree on the fault.
-
 [[tests]]
 name = "integers.conversion_u8_out_of_range"
 desc = "`u8(300)`: an integer beyond u8 is a `ConversionOutOfRange` fault at run time, after the output written before it (design `operators/integers` 4, 5, 6)."
@@ -105,10 +101,6 @@ expect_diagnostic_column = 13
 expect_stdout_starts_with = "before\n"
 expect_output_contains = ["Cannot convert the string '12abc' to i8", "whole string"]
 
-# A literal written in an integer position that cannot hold it is a compile error at the literal
-# (design `operators/integers` 3); it is not folded, warned about and left to run time, which is
-# the rule for a written conversion call.
-
 [[tests]]
 name = "integers.literal_i8_out_of_range"
 desc = "`let x: i8 = 128`: a literal in a declared position that the type cannot hold is `LiteralNotRepresentable`, quoting the spelling and the range (design `operators/integers` 3)."
@@ -133,10 +125,6 @@ expect_diagnostic_line = 4
 expect_diagnostic_column = 18
 expect_output_contains = ["'18446744073709551616'", "out of range (-9223372036854775808 to 9223372036854775807)"]
 
-# Arithmetic at every width (design `operators/integers` 2): wrapping, truncating division and
-# remainder, power with a negative exponent, integer bit operations, comparisons, and the compound
-# assignments. Every back end must agree.
-
 [[tests]]
 name = "integers.arithmetic_wrap"
 desc = "The eight widths wrap on `+`, `-`, `*`, unary `-` and `^`; `/` and `%` truncate toward zero, and the smallest signed value negated, multiplied by -1 or divided by -1 is itself; a negative exponent of a power is the truncated quotient, so `2 ^ -1` is the constant 0; `~` and comparisons keep the width; `+=`, `-=`, `*=`, `/=`, `%=` and `^=` have the same wrapping (design `operators/integers` 2)."
@@ -152,7 +140,7 @@ expect_stdout_exact = "-128 127 -128 -128 0 -128\n-32768 32767 -32768 -32768 0 -
 
 [[tests]]
 name = "integers.math_widths"
-desc = "The integer bit operations, shifts, `floor_div` and `floor_mod`, `abs`, `sign`, `min` and `max` answer for the six added widths: signed right shift fills with the sign, unsigned shifts fill with zero and use the width's count bound, the floor pair rounds toward negative infinity, an unsigned absolute value is itself and its sign is 0 or 1, and gcd works at the added widths (design `operators/integers` 2)."
+desc = "The integer bit operations, shifts, `floor_div`/`floor_mod`, `abs`, `sign`, `min` and `max` at the six added widths: signed right shift fills with the sign, unsigned shifts with zero and use the width's count bound, the floor pair rounds toward negative infinity, unsigned `abs` is itself with sign 0 or 1, and gcd works."
 kind = "behavior"
 case = "../../../cases/compile/integers/math_widths.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -175,9 +163,6 @@ backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
 expect_stdout_exact = "-1 -1\n-1 -1\n-1 -1\n-1 -1\n7 7\n7 7\n7 7\n7 7\n"
-
-# A zero base with a negative exponent is a DivisionByZero at the operator (design
-# `operators/integers` 2); it is not folded.
 
 [[tests]]
 name = "integers.pow_zero_negative"
@@ -273,9 +258,6 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
 expect_stdout_starts_with = "before\n"
 expect_output_contains = ["Invalid argument of 'math.shl': the shift count 16 is not in 0..15 for a 16-bit integer"]
-
-# A constant expression that can only fault is warned about and left to the run (design principles
-# 3.9); `0 ^ -1` is such an expression.
 
 [[tests]]
 name = "integers.constant_pow_zero_negative"

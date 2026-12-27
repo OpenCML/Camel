@@ -18,7 +18,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "catalog.failure_paths"
-desc = "The registry's failure paths on a scratch copy: a duplicate number, a number outside its section's range, a duplicate name, a generated header that disagrees with the registry, an empty registry, a declaration that does not say whether it carries a machine-applicable edit (or says it in a way the vocabulary does not know, or promises an edit without the help that says what it does), and a message or help whose braces are not the substitution's fields (a literal brace, a field with a format specifier, or one pattern mixing `{}` with `{1}`, while an escaped `{{` is accepted) all exit 1; one appended line takes the next free number and changes only the registry and that section's generated files."
+desc = "The registry's failure paths on a scratch copy (duplicate number, out-of-range number, duplicate name, stale generated header, empty registry, a declaration without its machine-applicable-edit fact, bad brace fields) all exit 1; one appended line takes the next free number and changes only the registry and its generated files."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/cases/compile/diag_catalog/registry_proof.mjs"
@@ -27,8 +27,6 @@ expect_exit = 0
 expect_stdout_contains = ["diagnostics registry proof:", "checks passed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
-# Slow layer: over the 2 s the fast layer allows -- 4.38 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -41,15 +39,7 @@ args = ["${case}", "--verify-doc"]
 expect_exit = 0
 expect_stdout_contains = ["docs/diagnostics.md is up to date"]
 normalizers = ["normalize_newlines"]
-# 150 s: --verify-doc regenerates the document and compares it, reading every plan and case to
-# collect the mentions. Measured 6.9-8.8 s alone on the shared host at load 70-90, 11.4 s with
-# three copies at once, and 16.6 s inside the parallel gate at -Jobs 8; the old 20 s was the
-# loaded wall time, not a bound. (--coverage and --coverage-check read the same script and run
-# in 0.15 s.) The CI runner reads the whole tree slower than this host and measured 30920 ms of
-# CPU, which 120 s was 3.9x -- under the 4x the margin rule asks for. 150 s is 4.85x that figure.
 timeout_ms = 150000
-# Slow layer: over the 2 s the fast layer allows -- 14.95 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -63,14 +53,12 @@ expect_exit = 0
 expect_stdout_contains = ["diagnostic codes mentioned by no test:"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
-# Slow layer: over the 2 s the fast layer allows -- 2.27 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "catalog.coverage_zero"
 tier = "slow"
-desc = "Every diagnostic code the registry declares is mentioned by a test, and every code a test cites is one the registry declares: a bijection, asserted in both directions. The corpus on both sides is the whole test tree `test/tools/corpora.txt` names, plus every file under `test/plans` -- so a snapshot's golden and the cpp harness's `expect.txt` are read -- and the citations are the assertion surface, not the prose: a `desc`, a comment and an `expect_..._not_contains` list (whose name must be absent) are left out. An error value's kind, which the bridge renders as `RuntimeDiag::<kind>`, is not a code the registry declares and is counted on its own line instead of being demanded of the registry."
+desc = "Every diagnostic code the registry declares is mentioned by a test and every code a test cites is declared: a bijection asserted both ways over the test tree `test/tools/corpora.txt` names plus all of `test/plans`; citations are the assertion surface (desc, comments and `expect_..._not_contains` are left out), and error-value kinds are counted on their own line."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"
@@ -83,7 +71,7 @@ timeout_ms = 20000
 [[tests]]
 name = "catalog.pinned_coverage"
 tier = "slow"
-desc = "The gate that replaced the name counter (P2-19): the set is every entry in `diagnostics/registry.tsv`, enumerated the way `--check` and the generated document enumerate it, and a code counts when a case asserts *it*. What is read is the assertion surface: a plan entry's `expect_diagnostic_name` and `expect_diagnostic_code`, a string a `verify_script` reads, the `expect_output_contains` / `expect_stderr_contains` / `expect_stdout_contains` needles, the golden a snapshot entry names (and only a named one), the cpp harness's `test/tools/cppexec/expect.txt`, and the case scripts under `test/cases`, where a registry name written bare still asserts the report's name. What is not read is prose: a `desc`, a comment, and an `expect_..._not_contains` list, whose name must be absent. A code no program can provoke is a named exception in the script, printed with its reason; the recorded floor is the count this tree stands at, and it may be lowered in the commit that adds a case or teaches this counter a form, never raised."
+desc = "The gate: every entry of `diagnostics/registry.tsv`, and a code counts when a case asserts it -- `expect_diagnostic_name`/`expect_diagnostic_code`, a string a `verify_script` reads, `expect_*_contains` needles, a named golden and scripts under `test/cases`; desc, comments and `expect_..._not_contains` are not read. A code no program can provoke is a named exception; the recorded floor only falls."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"
@@ -109,7 +97,7 @@ timeout_ms = 20000
 [[tests]]
 name = "catalog.name_coverage"
 tier = "slow"
-desc = "A measurement, not a target (P2-19, retired as a gate): the semantic codes no case asserts by name, counted the way this counter has always counted them -- free text included. It stays because the number is worth watching and because the two denominators are not the same thing (`5 of 239` of the semantic section, with prose read, against `279 of 307` of the registry, by code); it no longer decides whether a commit passes. The gate is `catalog.pinned_coverage`."
+desc = "A measurement, not a gate: the semantic codes no case asserts by name, counted with free text included (`5 of 239` of the semantic section against `279 of 307` of the registry by code); the gate is `catalog.pinned_coverage`."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"
@@ -122,7 +110,7 @@ timeout_ms = 20000
 [[tests]]
 name = "catalog.text_coverage"
 tier = "slow"
-desc = "The fifth question: does any case read the sentence a code prints? Each code's message is compared with the expected output of the tests that pin it, placeholder text as separator, and a run of at least twelve characters of fixed text has to appear there. A ratchet, like the other counts: the numbers this file records are the floor, so a case that stops quoting a message it used to quote fails here. What it cannot see is the arguments -- a template whose slots are filled with the wrong words still matches the fixed text -- and that class is what the plan cases that run the program are for."
+desc = "Does any case read the sentence a code prints? Each code's message is compared with the expected output of the tests that pin it, placeholder text as separator, and a run of at least twelve characters of fixed text has to appear; the recorded numbers are a floor (a case that stops quoting a message fails), while wrong template arguments are what the program-running cases cover."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"
@@ -135,7 +123,7 @@ timeout_ms = 20000
 [[tests]]
 name = "catalog.no_producer"
 tier = "slow"
-desc = "Every registered semantic code is constructed somewhere in src, include or modules. A row nothing raises is either a path that should refuse and does not, or a row that outlived its last use -- `FeatureNotSupported` was the second kind for a month, and no case could see it, because a code with no producer is also a code no case can pin. Comments and the message table do not count as producers; a ternary inside the call and a helper that returns the code do."
+desc = "Every registered semantic code is constructed somewhere in src, include or modules; comments and the message table do not count. A row nothing raises is either a path that should refuse and does not, or a row outlived by its last use."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/diagnostics-catalog.mjs"

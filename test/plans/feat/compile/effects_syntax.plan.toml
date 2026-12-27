@@ -4,21 +4,14 @@ tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "syntax"]
 desc = "The surface of the resource model (design effects plan 3.1): `resource` and `unordered`, a named reference type as a handle (`type X& = T`), and `uses`/`pure` on a function declaration or a function type; the signature a declaration publishes is the one a call touches, and a body-less declaration must carry the signature its operator declares"
 
-# Design effects plan step 3: the syntax the resource model reads. A clause is lowered to the
-# function type's ResourceSignature, so a call's footprint comes from the declaration and not from
-# the body it happens to have; a named reference type's values are handles, one resource per
-# value; a body-less declaration is checked against the C++ operator's own declaration.
-
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
 
-# ---- A source program: the clause is what a call touches ----
-
 [[tests]]
 name = "pass_boundary.resources_kept"
-desc = "The optimizer explicitly checks resource support internally; this program passes its preserving transformations unchanged. The other half of the pass boundary, and a diagnostic of its own (`RuntimeDiag::PassBoundaryNodes`, 0x0400000F): after every pass the program's root graph still has an entry node it can start at and an exit node whose value it returns, or the pass that returned it is named. Kept apart from `PassBoundaryResources` on purpose -- two invariants that can go red separately are two invariants, and one red then says which of them broke. No pass in the tree breaks this one today, which is what this pins: the check is silent on a program put through two rewriting passes. The third boundary, a diagnostic of its own (`RuntimeDiag::PassBoundaryPorts`, 0x04000013): after every pass, every operator node still names an operator the table knows and every ordinary port of it is a live node with a type. A pass may rewrite the graph, but it may not leave a call nothing can run. Measured on the whole tree when it was written: no pass breaks it, so what this pins is the silence."
+desc = "The pass boundary after every rewriting pass: the program's root graph keeps an entry and an exit node (`RuntimeDiag::PassBoundaryNodes`, 0x0400000F), every operator port of an operator node is a live typed node (`PassBoundaryPorts`, 0x04000013), and a program put through two rewriting passes reports neither."
 kind = "behavior"
 case = "../../../cases/effects/declared.cml"
 args = ["${case}", "std::cxx::inline", "std::opt"]
@@ -48,7 +41,7 @@ expect_output_not_contains = ["PassBoundaryResources", "PassBoundaryNodes", "Pas
 
 [[tests]]
 name = "source.declared_resources"
-desc = "Two calls of `consume` touch the same handle (the value they are given) and are ordered by control, two calls of `tick` touch the group's `db` and the console and are visible outside the program -- naming an ambient resource in a clause promises the effect that comes with it -- and two calls of `bump` pass a `var` argument: the body writes the parameter its list declares and hands the value back, so they reach no resource, and the second call takes the first one's result, which is the order between them. The program's own output is the handle and the cell after both calls."
+desc = "Two calls of `consume` on the same handle are ordered by control, two of `tick` touch the group's `db` and the console as the clause declares, two of `bump` pass a `var` argument and reach no resource (the second takes the first's result); the program prints the handle and the cell after both calls."
 kind = "behavior"
 case = "../../../cases/effects/declared.cml"
 args = ["${case}", "test::resources"]
@@ -82,13 +75,6 @@ assert(lines.includes('2'), `the cell after both calls was not printed: ${lines.
 }
 """
 
-# ---- A resource is an exported name of the module that declares it ----
-#
-# A resource is identified by the module that declares it together with its name (design principles
-# 10.2), so another module reaches it the way it reaches any other exported name: through the
-# module (`m::r`), or by importing it by name and writing it bare. A name that is neither declared
-# here, nor standard, nor imported stays unknown (the case below).
-
 [[tests]]
 name = "resource.through_module"
 desc = "A clause writes `test_support::rendezvous_point`, the exported resource of an imported module: accepted, and the program runs."
@@ -107,15 +93,6 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "0\n"
 
-# ---- A body-less native declaration carries the operator's signature ----
-#
-# The declaration of an operator of a C++ module is the module's own: with the module's name
-# coming from the file name, only the module's own file may declare its operators, and the
-# standard library's declaration of `fs:exists` is that declaration (the acceptance side is
-# covered by test/cases/compile/native/fs_declaration_import.cml, which reaches the operator).
-# What a case file can still write is a declaration that names an operator through its `from` clause and
-# disagrees with it: the clause is compared with the operator's own resources.
-
 [[tests]]
 name = "native.wrong_signature"
 desc = "The declaration written `pure` names the operator `fs:exists`, which reads the file system, so the declaration promises what the operator does not keep. One diagnostic at the declaration, naming both sides."
@@ -126,16 +103,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeResourceMismatch"
 expect_diagnostic_code = "0x030001A4"
 expect_output_contains = ["native_clause_wrong.cml:", "exists", "fs:exists", "pure", "uses [fs, external]"]
-
-# ---- Step 5, the other half: what a clause-less declaration publishes ----
-#
-# A function that writes no clause has no promise to read, so what it promises is what its body
-# was measured to reach, and that measurement is written onto its own signature -- the open one,
-# which no other function shares (only a function-typed *parameter*
-# that writes no resources stays Generic, because it is determined per instantiation). A value of
-# the function is therefore judged by the same set the declaration is, and the two cases below
-# pin both halves: a resource-generic parameter takes whatever instantiates it, and a clause-less
-# function that reaches `console` does not fit a `pure` parameter.
 
 [[tests]]
 name = "inferred.parameter_is_resource_generic"
@@ -148,7 +115,7 @@ expect_stdout_exact = "4\n8\n"
 
 [[tests]]
 name = "effect.through_parameter"
-desc = "The effect of a call through a function-typed parameter is the resource set of the value it is instantiated with: `add` writes the module's `total`, so a call through the parameter is an effectful call -- and an effectful call written as a statement runs wherever it is written (design principles 3.1: a call is one of the nodes a region's `GATE` reads). Outside a sync block the body's GATE reads it, inside one the chain carries it, so both writes land and all four numbers count them. Nothing is reported: a statement a GATE reads is a statement that runs. Classified as borrowing the retired shape: the state moved from a `var` context parameter, which a value cannot assign, to a `Ref` a module `let` holds -- a handle is a value, and a module's top level holds no `var` (design principles 205)."
+desc = "The effect of a call through a function-typed parameter is the resource set of the value it is instantiated with: `add` writes the module's `total` through a `Ref` a module `let` holds, so the call is effectful and runs wherever written, outside and inside a `sync` block; all four numbers count both writes."
 kind = "behavior"
 case = "../../../cases/effects/effect_through_parameter.cml"
 args = ["${case}"]
@@ -199,8 +166,6 @@ assert(!step.includes('(n: int) => int"'), `step's value is not read as a signat
 }
 """
 
-# ---- Refusals ----
-
 [[tests]]
 name = "err.inferred_not_pure"
 desc = "A clause-less function promises what its body was measured to reach: `noisy` prints, so the value it is known by says `uses console`, and the `pure` parameter does not take it. The refusal is at the call and names the signature that would have matched."
@@ -214,7 +179,7 @@ expect_output_contains = ["err_inferred_not_pure.cml:18:", "uses var console", "
 
 [[tests]]
 name = "err.pure_parameter_write"
-desc = "A parameter written `pure` takes only a value that promises no write: `add` writes the module's `total` and its type says so, so the call is refused where the two meet. The type the value is known by is where the argument meets the parameter, and the signature the parameter asked for is the one the error names. Classified as borrowing the retired shape: the state is a `Ref` a module `let` holds now instead of a `var` context parameter, because a value that carries a cell cannot assign it (0x03000213) and a module's top level holds no `var` (205); the refusal and the signature it names are unchanged."
+desc = "A `pure` parameter takes only a value promising no write: `add` writes the module's `total` through a `Ref` and its type says so, so the call is refused where the two meet, with the signature the parameter asked for."
 kind = "negative"
 case = "../../../cases/effects/err_pure_parameter_write.cml"
 args = ["${case}"]
@@ -288,7 +253,7 @@ expect_output_contains = ["err_pure_body.cml:6:", "pure", "console"]
 
 [[tests]]
 name = "err.pure_body2"
-desc = "The same refusal where the function is only passed as a value: the error is at the declaration whose body reaches past `pure`, not at the call site that reads the declaration, and the note names the first use the signature does not name -- the print, at 13:5. The print is not also reported as an effect nobody runs: a write to `console` is a root of the region it is written in (design principles 3.1), so the refusal is the only report."
+desc = "The refusal where the function is only passed as a value: the error stands at the declaration whose body reaches past `pure`, not at the call site, and the note names the first use the signature does not name (the print at 13:5), which is not also reported as an unattached effect."
 kind = "negative"
 case = "../../../cases/effects/err_pure_body2.cml"
 args = ["${case}"]
@@ -354,7 +319,7 @@ expect_output_contains = ["err_promise_note.cml:7:", "console", "at 9:5]"]
 
 [[tests]]
 name = "err.pure_recursive"
-desc = "A recursive `pure` function is held to its clause like any other: the body prints, and the call to itself is a use like any other call, so the declaration is refused and the note names the first use the signature does not name -- the print, at 9:5. The print is not also reported as an effect nobody runs: a write to `console` is a root of the region it is written in (design principles 3.1), so the refusal is the only report."
+desc = "A recursive `pure` function is held to its clause: the body prints and the call to itself is a use like any other, so the declaration is refused and the note names the first use (the print at 9:5), not also reported as unattached."
 kind = "negative"
 case = "../../../cases/effects/err_pure_recursive.cml"
 args = ["${case}"]
@@ -365,7 +330,7 @@ expect_output_contains = ["err_pure_recursive.cml:8:", "(n: int) => int pure", "
 
 [[tests]]
 name = "err.wide_parameters"
-desc = "A use through a parameter the signature cannot number (the 257th) is not dropped: the measurement gives up on the body and records it as reaching something unknown, so a declaration whose clause cannot be shown to cover it is refused rather than passing on a use nobody recorded. The refusal stands at the declaration (9:1), because the use it cannot place is the unknown one. The use is `state::set` through the 257th parameter, a handle: a `var` parameter is a value passed in and handed back, not a use of anything outside the program (design principles 3.1 and 3.5), so the handle is what the case writes through that parameter."
+desc = "A use through a parameter the signature cannot number (the 257th) is not dropped: the body is recorded as reaching something unknown and a clause that cannot cover it is refused at the declaration (9:1); the use is `state::set` through a handle parameter."
 kind = "negative"
 case = "../../../cases/effects/err_wide_parameters.cml"
 args = ["${case}"]
@@ -373,8 +338,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
 expect_output_contains = ["err_wide_parameters.cml:9:", "does not keep its resource promise"]
-
-# ---- The measurement is a fixed point, and a use it cannot place is never dropped ----
 
 [[tests]]
 name = "err.recursive_pure"
@@ -400,7 +363,7 @@ expect_output_contains = ["err_mutual_recursive_pure.cml:5:", "pure", "console"]
 
 [[tests]]
 name = "err.closure_capture_pure"
-desc = "A function declared inside another one writes state the module owns, and the `pure` it wrote is refused at its clause. Classified as borrowing the retired shape: `bump` used to assign a `var` of the function that declares it, which `ClosureAssignsCapturedName` (0x03000213) now refuses before this rule is reached, so the state moved to a `Ref` a module `let` holds, once a module's top level held no `var` either. The declaration inside a body and the refusal of the clause are what the case is about and both are unchanged; what it loses is the \"the capture cannot be placed\" reading, which `err.wide_parameters` and `err.many_parameters_pure` pin through a parameter index instead."
+desc = "A function declared inside another one writes state the module owns through a `Ref` a module `let` holds, and its `pure` clause is refused; the declaration inside a body and the refusal of the clause are the case."
 kind = "negative"
 case = "../../../cases/effects/err_closure_capture_pure.cml"
 args = ["${case}"]
@@ -429,20 +392,6 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["120 true true"]
 
-# ---- Effect masking: a body's own variable is not its resource ----
-#
-# A `pure` function promises none of its caller's resources, and a variable the function itself
-# makes is not one of them: the cell dies with the call and the caller cannot read it, so reads and
-# writes of it are not this function's effects (design principles 3.3, effect masking). A closure
-# over such a variable is not an exception, because a closure captures a VALUE: it holds what the
-# name had when it was made, and nothing it does reaches a resource (design principles 3.5, the
-# the rule).
-#
-# What a closure may no longer do is write that name: `ClosureAssignsCapturedName` (0x03000213)
-# refuses the assignment, so the two cases below write the name where it lives and let the closure
-# read it. `err.capture_escapes` was written the other way round (the escape made the capture a
-# resource); the escape is not a fault any more and the program is refused at the write.
-
 [[tests]]
 name = "ok.capture_local_var"
 desc = "A function writes a `var` of its own frame and a closure reads it; the function writes nothing its caller can see, so the program compiles and runs and the answer is the sum the name holds. The closure only reads it: an assignment to a captured name is `ClosureAssignsCapturedName` now (design principles 3.5, 197), which is why the write is written where the name lives."
@@ -463,7 +412,7 @@ expect_stdout_exact = "3\n"
 
 [[tests]]
 name = "err.capture_escapes"
-desc = "The program that used to pin the other side of effect masking: the closure leaves the call, so the cell it captured outlived the call and writing it was a resource of the function that handed it out, which broke the `pure` `make` promises. That reading went with rule two (design principles 3.5): leaving with a value is not a resource, and the program is refused at the assignment instead -- `ClosureAssignsCapturedName` (0x03000213). Classified as testing the withdrawn semantics, so the expectation was changed and not the carrier: the `pure` half of this case has no legal program left to stand on."
+desc = "The program refused at the assignment instead of the clause: the closure only reads `v37` and the write is the line before the closure is made, so `ClosureAssignsCapturedName` (0x03000213) is the pinned outcome (expectation changed, not the carrier)."
 kind = "negative"
 case = "../../../cases/effects/err_capture_escapes.cml"
 args = ["${case}"]
@@ -472,22 +421,9 @@ expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_output_contains = ["err_capture_escapes.cml:", "is assigned inside a closure", "return the new value", "carried state", "a `Ref`"]
 
-# ---- A callback that writes state its caller can read ----
-#
-# A parameter of function type that writes no resource clause is resource-generic: what a call
-# through it reaches is the set the value handed to it reaches at this instantiation (design
-# principles 3.3). So the write a callback makes is a write at the call, as a direct call writes the
-# captures of its callee. Both shapes are held below: the accepted one, where the read written
-# before the call keeps the value from before it, and the one that is reported, where the call is
-# not in a sync block.
-#
-# What a callback may write is a handle or a module `var`: a closure captures a value, so it cannot
-# assign a `var` of the call that made it (design principles 3.5, 197),
-# which is the shape these cases were written with.
-
 [[tests]]
 name = "callback.write_through_parameter"
-desc = "A callback that writes state its caller can read is passed to a parameter of function type, and the call that runs it is a statement of a sync block: a read written before the call keeps the value from before it and a read written after it takes the value the call made, for a `Ref` that `main`'s body made and for one a module `let` holds. Both are handles: the shape this case used to borrow -- a `var` the closure captured -- is retired twice over (a closure cannot assign a name of its caller, design principles 3.5/197, and a module's top level holds no `var`, 205), and a handle is a value, so writing what it points at is legal. The same output on all four back ends."
+desc = "A callback that writes state its caller can read is passed to a function-typed parameter and called as a statement of a `sync` block: a read before the call keeps the pre-call value and a read after takes the written one, for a `Ref` `main`'s body made and one a module `let` holds; same output on four back ends."
 kind = "behavior"
 case = "../../../cases/effects/callback_write_through_parameter.cml"
 args = ["${case}", "${backend}"]
@@ -521,13 +457,6 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 30000
 
-# A capture that is a handle, not a cell: `std::defunctionalize` (which `std::opt` runs) makes the
-# captures of a function a value into its trailing parameters, and the type the call site reads has
-# to move the `uses capture N` it wrote onto the parameter that capture became. It stayed at
-# `capture 0`, which describes a capture the lowered body no longer has, while the body reached
-# `write state::Ref` through the parameter -- so the effect-containment check (analysis 4.1)
-# refused a program that was right, and this entry is the reading that finds it: no case captured a
-# handle through the optimizer before, so the shape was green because it never ran.
 [[tests]]
 name = "callback.captured_handle_through_the_optimizer"
 desc = "A closure that captures a handle (a `Ref`) is handed to a parameter of function type and run through `std::opt`: the write the call makes stays a write of the value the caller holds, so the read after the call takes it, and the defunctionalizer's own containment check accepts the program it lowered -- the type names the parameter the capture became. Same output as the unoptimized back ends."
@@ -539,12 +468,6 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "1 5\n"
 timeout_ms = 30000
-
-# ---- Two references write one mutable object ----
-#
-# `counter` is written by the body, and written again by a function value handed to a parameter of
-# function type: at the call the second writer is invisible. The write still happens, so the read
-# after the call takes the value of that second write (design principles 3.1, 3.5).
 
 [[tests]]
 name = "callback.two_references_write_one_object"
@@ -602,7 +525,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_calls_through_values_keep_both_writes"
-desc = "Two calls through function values in a row are two writes of the box `counter`, and the second call's before-version is the first call's version: both writes run and the read after them takes `12`. Before the chain was made this printed `10`, with the write before the calls lost. The sequential schedulers only: nothing orders the two calls against each other, so a parallel one may interleave them, and then the number is the interleaving's (a run of `std::prl` printed `2`)."
+desc = "Two calls through function values in a row are two writes of the box `counter`, and the second call's before-version is the first call's: both writes run and the read after them is 12, on the sequential schedulers (a parallel one may interleave)."
 kind = "behavior"
 case = "../../../cases/effects/two_calls_through_values_keep_both_writes.cml"
 args = ["${case}", "std::nvm"]
@@ -612,7 +535,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.writer_table_through_callee"
-desc = "A value written by a call through a function value, read after the call: the call is the write, so the read written before it keeps 0 and the read written after it takes 41. Same output on the node VM and the bytecode VM. The value is a `Ref` and not a `var` of `main`, because a closure captures a value and cannot assign a captured name (design principles 3.5, 197; 0x03000213) -- borrowed carrier, same reading."
+desc = "A value written by a call through a function value and read after the call: the read before keeps 0 and the read after takes 41, on the node VM and the bytecode VM (the value is a `Ref`, not a `var` of `main`)."
 kind = "behavior"
 case = "../../../cases/effects/writer_table_through_callee.cml"
 args = ["${case}", "${backend}"]
@@ -627,16 +550,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 30000
-
-# ---- The read/write spelling of a clause entry (design principles 3.3) ----
-#
-# An entry without `var` reads its resource and one with `var` writes it, the way a parameter is
-# written. A resource a module declares and one every program has are both external state, so a
-# clause reads one with a bare entry and writes it with `var`: a statement about which is written,
-# not a rule that one of the two spellings is the only one. A variable is never written in a clause
-# -- a `var` parameter is declared by the `var` in the parameter list, a module `var` by its
-# declaration -- so an entry that names one is refused. The mode is part of the promise a signature
-# publishes and is printed with it, so two clauses are told apart wherever a signature is shown.
 
 [[tests]]
 name = "entries.read_and_write"
@@ -709,13 +622,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["err_write_entry_reaches.cml:5:", "() => int uses var fs"]
 
-# ---- A resource declared `readonly` is only ever read ----
-#
-# Design principles 9.12 and 15.5: `graph` (the graph a function is) and `spelling` (how a name is
-# written) are read-only, so a clause reads one with a bare entry and a write of one is a type
-# error. The pair below is what says the modifier reaches the effect check and not only the parser:
-# the read compiles, the write is refused, and the two programs read differently.
-
 [[tests]]
 name = "readonly.entry_is_a_read"
 desc = "A clause reads a resource its module declares `readonly`: `uses graph` on `twice`, not `uses var graph`. The declaration reaches the clause through the module, so the entry is a read of an external resource like `clock`'s, and a promise wider than the body is not a violation -- the program compiles and prints 42."
@@ -736,14 +642,9 @@ expect_diagnostic_name = "SemanticDiag::ReadonlyResourceWritten"
 expect_diagnostic_code = "0x03000217"
 expect_output_contains = ["err_write_readonly_resource.cml:8:", "'graph'", "'readonly'", "uses var graph"]
 
-# ---- The write a body leaves in a `var` parameter is a result of the function ----
-#
-# Came from the retired `hold/varexit-cases` branch, where the same property was built as a source
-# change; the main line has it , so only the measurement is kept.
-
 [[tests]]
 name = "var_parameter.write_outside_sync"
-desc = "The write a body leaves in a `var` parameter is a result of the function like the returned value: a `var` parameter is passed in by value and passed back by value (design principles 3.5), so the body's exit uses the last write and the caller's name is written when the call returns, with a `sync` body and without one alike (design principles 3.1, no effect vanishing in silence). The lambda body that is not `sync` used to drop the write -- `0 0` at the start -- and now runs it like the `sync` body. Four back ends, one reading. The first line is 0 and not 1: the closure reads the value `x` had where it was made (3.5, 197), and the write-back counts after the call."
+desc = "The write a body leaves in a `var` parameter is a result like the returned value, with a `sync` body and without one: the lambda body runs its write, the first line is 0 and the write-back counts after the call; four back ends."
 kind = "behavior"
 case = "../../../cases/effects/var_parameter_write_outside_sync.cml"
 args = ["${case}", "${backend}"]
@@ -759,16 +660,6 @@ assert(out === want, `unexpected output: ${out}`)
 }
 """
 timeout_ms = 30000
-
-# ---- A wait on the clock is a write of it ----
-#
-# The clock is the resource whose value moves on without the program, so taking a moment from it or
-# waiting on it is a write of it rather than a read (design principles 3.3). Each place states that
-# where its own declaration lives: `now` and `until` in `src/stdlib/time.cml` (`uses var clock`), and
-# `time:until` in `externalAmbient("clock", AccessMode::Write)` at src/stdlib/time/module.cpp.
-# `sleep` is a library function over `until`, so a call of it is a statement whose wait is a write.
-# Two readings follow: a clause that promises a read alone is not kept, and a statement of a wait
-# runs even though no value is read.
 
 [[tests]]
 name = "clock.clause_promises_the_write"
@@ -817,7 +708,7 @@ verify_script = '''
 
 [[tests]]
 name = "clock.until_waits_for_its_moment"
-desc = "`until(t)` answers a moment no earlier than `t`, and the wait is held by the runtime rather than spun through by the program: while the wall clock passes the deadline the process's own CPU time barely moves (design principles 3.3, \"a wait is the clock's arrival\"). The case prints `early` -- the deadline minus the arrival, zero or below -- and `cpu`, the CPU seconds the wait took; a wait the program spun through would spend the deadline's whole 0.2 s of CPU."
+desc = "`until(t)` answers a moment no earlier than `t` and the runtime holds the wait: while the wall clock passes the deadline the process's CPU time barely moves; the case prints `early` (deadline minus arrival, zero or below) and `cpu`, the CPU seconds the wait took."
 kind = "behavior"
 case = "../../../cases/effects/until_waits_for_the_clock.cml"
 args = ["${case}", "std::nvm"]
@@ -956,7 +847,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "clock.arrival_table_api"
-desc = "The run's arrival table read through the API a stopping scheduler will use: a virtual run starts at zero, `registerWait(2.0)` holds a wait and answers its callback only when the table takes the earliest deadline, `forget` takes a later wait back so it is never called and never advances the clock, and `waitFor(3.25)` answers its deadline. A second context's table is empty while the first holds a wait and its own clock starts at zero; after the run the clock is real again. `time:until`'s arrival hook is registered."
+desc = "The arrival table read through the API a stopping scheduler uses: a virtual run starts at zero, `registerWait(2.0)` holds a wait, `forget` takes a later one back, `waitFor(3.25)` answers its deadline, a second context's table is empty and starts at zero, and after the run the clock is real again."
 kind = "behavior"
 case = "../../../cases/effects/used_wait_is_silent.cml"
 args = ["${case}", "test::arrival_table", "std::nvm"]
@@ -964,15 +855,6 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_exact = "ARRIVAL held0=0 held1=1 advanced=1 arrived_c=200 held2=0 advanced2=0 waited_c=325 now2_c=325 waits=3 arrivals=2 hook=1 other_held=0 other_now_c=0 held_before_end=1 held3=0 reset=1 calls=1 forgotten=0 pending=0\nafter the wait\ntrue\n"
 timeout_ms = 30000
-
-# ---- What `pure` promises: no write ----
-#
-# `pure` promises no write and not an empty set (design principles 3.3: an effect is a write, and a
-# read is a dependency): a body that reads a handle's box or an external resource keeps the promise,
-# and those reads are the function's hidden inputs. `sem::covers` asks a `pure` target's source what
-# it writes (`writesSomething`), so the two readings of the promise -- a declaration kept by its
-# body, and a value standing where a `pure` parameter is asked for -- agree. What breaks it is a
-# write, and the report names the write.
 
 [[tests]]
 name = "pure.reads_a_ref"
@@ -998,7 +880,7 @@ expect_stdout_exact = "true\n"
 
 [[tests]]
 name = "pure.reads_an_external_resource.graph"
-desc = "The same program handed back as a graph instead of run (`std::gir std::nop`): that is the road the pass-commit check sits in, and the `fs:exists` read stays a reach a `pure` promise allows, so the pass that returns this program reports nothing. The entry above cannot see this check -- it runs the program, and a program that runs leaves no graph for `RuntimeDiag::PassEffectContainment` to weigh. Measured by putting back the wider clause in `src/kernel/runtime/resources.cpp` (an effect outside the program counted as beyond the declaration whatever it wrote): this entry is the one that goes red, and the one above stays green."
+desc = "The same program handed back as a graph (`std::gir std::nop`): the `fs:exists` read stays a reach a `pure` promise allows and the pass-commit check reports nothing; the run-only entry above cannot see `RuntimeDiag::PassEffectContainment`."
 kind = "behavior"
 case = "../../../cases/effects/pure_reads_an_external_resource.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1049,9 +931,6 @@ expect_diagnostic_name = "SemanticDiag::ObservedReadonlyResource"
 expect_diagnostic_code = "0x0300021D"
 expect_output_contains = ["err_resource_observed_readonly.cml:", "'trace'"]
 
-# A closure that holds a box: calling it is a read of that box (design principles 158 -- the type of
-# a closure says what it holds, and a handle it carries is read in it), so the call is ordered with the
-# writes made to the box before it, whichever back end runs the program.
 [[tests]]
 name = "handle.read_after_a_call_through_a_closure"
 desc = "A call through a function value writes the box `counter`, and the read after it takes the write (`5`). The same call followed by a read inside a closure made after it also takes the write (`5`): the closure holds the box, so calling it is a read of the box and is ordered after the write. Both shapes print the same value on the four back ends."
@@ -1062,9 +941,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "5\n5\n"
-# A `var` on a handle says the call writes the box, not that it reads nothing before that write:
-# the body with the clause writes the box and still counts as a read-modify-write at the call, so
-# a write that faults before the call reaches both calls through the read.
 [[tests]]
 name = "handle.uses_var_keeps_the_read"
 desc = "The body without a clause reads the box, adds one and writes it back; the body with `uses var c` only writes it. A write whose value faults comes before either call; both calls count a read after that write, so the fault reaches both calls and neither box is bumped. The boxes keep `10` and `20` on the four back ends."
@@ -1075,10 +951,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "inferred 10\ndeclared 20\n"
-# A wait the program cannot use (design principles 3.3, and the timing section of the execution
-# model): a wait is used by the moment it gives -- a value reads it -- or by standing in a `sync`
-# block, whose statements run after it. A wait that is neither is not executed, and the compiler
-# says so (`SemanticDiag::UnusedWait`).
 [[tests]]
 name = "clock.unused_wait_warns"
 desc = "`until(t)` written where nothing uses it: no value reads the moment it gives, and it is not a statement of a `sync` block, so the wait is not executed (design principles 3.3). The body gives `void`, so what it ends with is not the program's result either. The warning is on stderr and the program still builds (exit 0)."
@@ -1332,7 +1204,7 @@ expect_stdout_exact = "3\nitem 1\nitem 2\n3\ncheck 0\ncheck 1\ncheck 2\n2\n"
 
 [[tests]]
 name = "err.loop_stream_resources"
-desc = "`unnamed_console` promises `fs` while its loop body prints: the delivered stream names the console, so the refusal names only the console and no unnamed class. `read_lines_under_console` promises the console while only the upstream `read_lines` stream uses fs, and `write_lines_under_console` promises the console while the whole `read_lines`/`map`/`write_lines` pipeline uses fs: the upstream stream and the writes are counted toward the caller, so each refusal names fs. All three are refused with the promise diagnostic. `declared_pure_later` writes `float.. pure` on a loop whose body calls `prints_later`, defined after it, so the resources that settle later must still meet the written clause; the annotation's written resources disagree with the delivered stream's resources and the refusal is a type mismatch."
+desc = "Promises over streams: `unnamed_console` promises `fs` while its loop body prints (the refusal names the console only), `read_lines_under_console` and `write_lines_under_console` promise the console while the pipeline uses fs (refusals name fs), and `declared_pure_later` writes `pure` on a loop calling `prints_later` (refused as a type mismatch)."
 kind = "negative"
 case = "../../../cases/effects/err_loop_stream_resources.cml"
 args = ["${case}"]
@@ -1344,7 +1216,7 @@ expect_output_not_contains = ["any ambient, any foreign, any handle, any object"
 
 [[tests]]
 name = "clause.uses_bracket_entries_run"
-desc = "A clause with two resources is one bracket list and the function keeps its promise: `work` reads `fs` and writes `console` while printing, and `single` writes a one-entry bracket list that is accepted as the bare form. The bare entry inside the function type of `g(f: () => int uses fs, n: int)` ends at the comma of `g`'s parameter list; it is not read as a second resource. `takes` accepts the two-resource function type of `work` and does not call it."
+desc = "A clause with two resources is one bracket list: `work` reads `fs` and writes `console` and keeps its promise; a one-entry bracket list is accepted as the bare form; the bare entry inside `g(f: () => int uses fs, n: int)` ends at the comma of `g`'s parameter list."
 kind = "behavior"
 case = "../../../cases/effects/uses_bracket_entries.cml"
 args = ["${case}", "std::nvm"]

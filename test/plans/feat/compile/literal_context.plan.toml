@@ -4,7 +4,6 @@ tier = "feat"
 tags = ["feat", "compile", "literals"]
 desc = "A literal takes its type from the context: the expected type (a declaration, a parameter, a return, an array element, a struct field, a match pattern, a `return` in an arm), the other operand, then the default type (design principles 5.1)."
 
-# The rule, its order and its arithmetic, printed on every scheduler.
 [[tests]]
 name = "context.order"
 desc = "A literal takes the type of the position it is written in (declaration, parameter, return, the other operand of an operator), else its default type; an expression of literals only is computed with its exact value (0.1 + 0.2 is 0.3, 2 ^ 63 - 1 has no room to overflow); integer and real stay apart (1 / 3 is 0)."
@@ -38,14 +37,9 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-# The empty array literal is the one whose type the position decides entirely (design principles
-# 5.1, 5.2): it holds nothing, so `[]` in a `T[]` position is the empty array of `T`. A loop
-# state that starts as `[]` is not such a position: an empty array has no type of its own, so the
-# state writes its type at the head.
-
 [[tests]]
 name = "context.empty_array"
-desc = "`[]` in a position of type `T[]` is that type: a cast (`[] as int[]`), a declaration, an array of arrays, a struct field, and a parameter. A loop state that starts as `[]` writes its type at the head (`loop acc: int[] = []`), in a function and under an annotated `let`; the loop's value goes to its declared position and the last round is the `int[]` read. An empty loop state left without a written type is refused."
+desc = "`[]` in a position of type `T[]` is that type: a cast, a declaration, an array of arrays, a struct field and a parameter; a loop state starting as `[]` writes its type at the head (`loop acc: int[] = []`), in a function and under an annotated `let`, and one left without a type is refused."
 kind = "behavior"
 case = "../../../cases/compile/literals/empty_array_context.cml"
 args = ["${case}", "${backend}"]
@@ -55,12 +49,6 @@ expect_exit = 0
 expect_stdout_exact = "0\n[0, 1, 4, 9]\n[0.5, 1.0, 1.5]\n[0, 1, 4, 9]\n0\n[[]]\n0\n0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-
-# A comprehension is not the empty literal. `[e for x in s]` writes no element list either, so a
-# position that stated an array type used to build it as `[]` and drop every round without a word:
-# the name held an empty array and the rounds were never counted (design principles 4.2, 5.1).
-# A comprehension is a value of its own, and the position's type reaches it the way it reaches the
-# same comprehension returned from a function with that declared type.
 
 [[tests]]
 name = "context.comprehension_position"
@@ -74,9 +62,6 @@ expect_exit = 0
 expect_stdout_exact = "[0.0, 1.0, 2.0, 3.0] 4\n[1, 2, 3, 4] 4\n4 7\n[0.0, 0.5, 1.0, 1.5] 4\n[0, 1, 4, 9] 4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-
-# The rule is a compile-time rule: a value that does not fit the type it is given is an error at
-# the position that gave it the type, not a fault at run time (and not a wrap-around).
 
 [[tests]]
 name = "context.fold_out_of_range"
@@ -119,9 +104,6 @@ expect_diagnostic_line = 7
 expect_diagnostic_column = 17
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-
-# The other positions with an expected type: the elements of an array literal, the
-# fields of a struct literal, the pattern of a `match` case, and a `return` written in an arm.
 
 [[tests]]
 name = "context.data_literal"
@@ -176,17 +158,9 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-# The value of a `loop` is a position with an expected type as well, and it reaches the literals
-# written in the loop at last: a loop of one state gives the sequence of its rounds, so its
-# position is an array or a stream and the state's first value stands at the sequence element; a
-# loop of several states gives a sequence of tuples, whose elements are the states' positions.
-# Before this, only the empty array literal took that position (`loop acc = []`, in
-# context.empty_array), and a literal state kept its default type, so the loop was a `float`
-# wherever an `f32` was declared.
-
 [[tests]]
 name = "context.loop_state"
-desc = "The state's first value takes the loop's own position: a loop of one state gives the sequence of its rounds, which a `for` space hands out as an array and a `while` form as a stream (design/release streams 1.1), so a declaration and a declared return type state that delivery (`f32..` for the `while` forms and `i32[]` for the `for` form) and its element makes `loop s = 0.0 while s < 3.0 do s + 1.0` a loop of `f32` (body and condition literals follow from the state's type), a `for` loop of `i32`, an expression of literals only (`1.0 + 2.0`) takes the position as well, and a loop of several states takes the type of the sequence element, whose tuple components are the states' types. A composite or empty-array state is not this rule and keeps its own shape (cases/linear/loops/zero_leaf_state.cml, context.empty_array)."
+desc = "A state's first value takes the loop's own position: a one-state loop gives the sequence of its rounds (`f32..` for `while`, `i32[]` for `for`), so `loop s = 0.0 while s < 3.0 do s + 1.0` is an `f32` loop, literals-only expressions take the position too, and a loop of several states takes the sequence element's tuple type."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_loop_state.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -421,8 +395,6 @@ expect_diagnostic_column = 25
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# What the rule must not do: convert a variable.
-
 [[tests]]
 name = "context.variable_declaration"
 desc = "`let y: float = n` with `n` an int is still an error: the expected type moves a literal, never a variable."
@@ -480,13 +452,10 @@ expect_diagnostic_column = 17
 expect_diagnostic_file = "context_literal_operand_mismatch.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-# A composite literal is a position with an expected type too (design principles
-# 5.1): an array or struct literal argument enters its parameter's type, as a numeric literal
-# does, and its elements (fields) are converted once from the values written.
 
 [[tests]]
 name = "context.composite_argument"
-desc = "An array or struct literal argument takes the parameter's type: `pick([1.0])` with `xs: f32[]` is an `f32[]` (integer elements too), `[]` is the empty one, `norm({ x: 3.0, y: 4.0 })` is the struct parameter's type, and so are an array of arrays, a method-style call, a `with` argument, an operator of the program (exact and generic) and a generic parameter another argument fixes. The decimals just above the f32 midpoint print 1.00000012, not 1.0: elements are converted from the values written."
+desc = "An array or struct literal argument takes the parameter's type: `pick([1.0])` with `xs: f32[]` is an `f32[]`, `[]` the empty one, `norm({x: 3.0, y: 4.0})` the struct's type, as do arrays of arrays, method-style calls, `with` arguments, operators and generic parameters another argument fixes; values just above the f32 midpoint print 1.00000012."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_composite_argument.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -514,16 +483,9 @@ assert(out === want, `unexpected output: ${out}`)
 """
 timeout_ms = 8000
 
-# A position that takes a value by putting it into the form (`T?`, `T!`) takes the value itself
-# and the payload, so it does not determine which of the two the value is (design principles 3.8,
-# 5.2): a call standing there keeps the type its own arguments give it, and the form is put on at
-# the position. Before the position's `int?` solved the call's result type variable, the
-# deferred initial value of the reduction was given `int?` with it, and the call was refused as a
-# whole -- the 82 cells of `opt.progen` (seeds 19 and 23), and every position below.
-
 [[tests]]
 name = "context.boxed_position"
-desc = "A `T?` position does not make the call standing in it a `T?`: `let v: int? = xs->fold<(a: int, b: int): int => a + b, 0>` is an `int` reduction with the form put on at the declaration, at the arm of an `if` under a declared `T?` return, at a struct field and at an `int?` parameter. A lambda with unwritten parameter types takes them at the call, and the accumulator is the position's payload (`f64` when the initial `0` takes it there). A `with` parameter of the concrete type `int?` and the literal `5` in an `int?` declaration still take the form. Before this every construct but the last two was `NoMatchingFunction` (`<(a: int, b: int) => int, int?> (int[])`)."
+desc = "A `T?` position does not make the call standing in it a `T?`: `fold` under `int?` is an `int` reduction put on at the declaration, at an `if` arm under a `T?` return, at a struct field and at an `int?` parameter; lambdas take their parameter types at the call, the accumulator is the position's payload (`f64`), and a `with` `int?` and a `5` in an `int?` declaration take the form."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_boxed_position.cml"
 args = ["${case}", "${backend}"]
@@ -534,15 +496,9 @@ expect_stdout_exact = "10 10 10\nabc 10\n10 4.0\n5 0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# `x->f` is `f(x, ...)`, so a composite literal in the receiver of the arrow is the first
-# ordinary argument and takes the parameter's type by the same rule (design principles 4.4, 5.1):
-# `[1.0, 2.0]->total` with `total(xs: f32[])` is an `f32[]`, an integer element takes the element
-# type, a struct and a tuple receiver become the parameter's type, and the elements are converted
-# once from the values as they were written (1.00000012, not the 1 the double prints).
-
 [[tests]]
 name = "context.arrow_receiver"
-desc = "A composite literal in the receiver of `->` takes the parameter's type: `[1.0, 2.0]->total` with `xs: f32[]` is an `f32[]` (an integer element too), `[]` is the empty one, a nested array, a struct literal and a struct literal with an array field become the parameter's type, and so does a tuple. The receiver enters the first call of a chain, an argument written after the receiver is an argument like any other, and the element just above the f32 midpoint prints 1.00000012 where the same array written in a declared `f32[]` position prints 1 (that one is a `float[]` rounded through the double)."
+desc = "A composite literal in the receiver of `->` takes the parameter's type: `[1.0, 2.0]->total` with `xs: f32[]` is an `f32[]`, `[]` the empty one, as are nested arrays, struct literals and tuples; the receiver enters the first call of the chain and the element just above the f32 midpoint prints 1.00000012."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_arrow_receiver.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -641,9 +597,6 @@ expect_diagnostic_file = "context_struct_argument_shape.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# Underflow: a nonzero real whose nearest value in the declared type is zero is refused
-# with that reason, not rounded to zero. read the first as 0.0.
-
 [[tests]]
 name = "context.underflow_float"
 desc = "`let x: float = 1e-9999` is LiteralNotRepresentable with the reason that the nearest value is zero; it is not read as 0.0."
@@ -674,14 +627,9 @@ expect_output_not_contains = ["out of range"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# A text where a field expects a number. The field is the position that cannot take the
-# value, so the mismatch is reported there in each shape a composite literal has: a struct field
-# by name, a positional tuple element, a field of a nested literal, a field of an argument, and a
-# field of a returned value.
-
 [[tests]]
 name = "context.struct_field_text"
-desc = "A text written as a field of a struct literal is DeclaredTypeMismatch at that field: the field's position expects a float and nothing converts a text to a number (design principles 5.1); the message names `string` and `float`, not a literal the whole struct cannot become. The fields are written out of name order, so the position proves an element's origin follows the field, not its slot in the data."
+desc = "A text written as a struct-literal field is `DeclaredTypeMismatch` at that field: the position expects a float and nothing converts a text to a number; the message names `string` and `float`, and fields are out of name order so the origin follows the field."
 kind = "negative"
 case = "../../../cases/compile/literals/context_struct_field_text.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -769,9 +717,6 @@ expect_output_not_contains = ["ReturnTypeMismatch", "LiteralNotRepresentable"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The other direction: a number where a text is declared is a type mismatch too, and the
-# help names `string(n)`, the conversion that writes a number as text.
-
 [[tests]]
 name = "context.declared_string_int"
 desc = "`let x: string = 42` is DeclaredTypeMismatch saying an `int` is not a `string` (design principles 5.1: no implicit conversion either way), not a literal that cannot be represented; the help names `string(n)`."
@@ -817,11 +762,6 @@ expect_output_not_contains = ["LiteralNotRepresentable", "cannot be represented"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The other operand of a binary operator may be a tensor: the value the operation is about is an
-# element of it, so the literal takes the tensor's element type (design principles 5.1). Before
-# it kept its own type (f64 for a decimal form), which no device program can take, and the
-# element type was applied by narrowing the value instead.
-
 [[tests]]
 name = "context.tensor_literal_element_type"
 desc = "A literal operand beside a tensor takes the tensor's element type: `x * 1.0e40` with an `f32` tensor is a literal the element type cannot hold, an error at the expression (the f64 literal used to be narrowed into every element and the product read as `inf`)."
@@ -849,13 +789,6 @@ expect_diagnostic_line = 9
 expect_diagnostic_column = 16
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
-
-# The kind of a literal, not only its range. gave the literal beside a tensor the element
-# type; a value the element type has no form of then kept the type it was written with and was
-# narrowed into every element without a word, because a real literal beside an integer operand had
-# always been left to the operator. Beside an array or a tensor the operand gives its *element*
-# type, so the literal is refused at the expression; beside a numeric scalar it gives its own type
-# and the operator is still the report (`context.literal_operand_mismatch` above is unchanged).
 
 [[tests]]
 name = "context.tensor_literal_element_kind"
@@ -899,18 +832,9 @@ expect_diagnostic_column = 16
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# A literal that holds a computed element is a FILL, not one constant. The position it stands in
-# still gives the literals written in it their types (design principles 5.1): a tuple field, an
-# array field of stated length, an array field of open rank and an array written inside a tuple
-# field take the declared field's element type, converted once from the value written. The element
-# just above the f32 midpoint prints 1.00000012 — not the 1.0 of a rounding through the double it
-# was lowered to, and not the 1.00000006 a float64 element would print. A computed element
-# is a value of its own type: a position the type it has does not enter is not taken, and the
-# mismatch is reported as it was.
-
 [[tests]]
 name = "context.composite_holes"
-desc = "A literal whose sibling element is computed takes the types its position gives its written elements: a tuple field of `(f32, f32)`, an array field of `f32[2]`, an array field of `f32[]`, an array written inside a tuple field, and a tuple in a declared position. The value just above the f32 midpoint prints 1.00000012 — not 1.0 through a double, not 1.00000006 as a float64. Before this the elements written beside the computed one kept their default types and the whole literal was a return type mismatch: `Return type '{ n: int, t: (float, float) }' does not match the function's declared return type 'MA'`."
+desc = "A literal whose sibling element is computed takes the types its position gives its written elements (tuple field of `(f32, f32)`, array field of `f32[2]` or `f32[]`, array in a tuple field, tuple in a declared position): the value just above the f32 midpoint prints 1.00000012."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_composite_holes.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -937,7 +861,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.composite_holes_mismatch"
-desc = "A field of a struct literal is a position with an expected type like an array or a tuple element (design principles 5.1): a computed field is a value of its own type and takes no type from the position, so `float` where the field is `int`, and a computed `f64[]` where the field is an `f32[2]`, are each reported at the field itself as `ElementTypeMismatch`, naming the field and the type the position gives it."
+desc = "A struct-literal field is a position with an expected type: a computed field is a value of its own type and takes none from the position, so `float` where the field is `int` and a computed `f64[]` where the field is `f32[2]` are each `ElementTypeMismatch` at the field, naming it and the position's type."
 kind = "negative"
 case = "../../../cases/compile/literals/context_composite_holes_mismatch.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -959,16 +883,9 @@ assert(input.diagnostics.every((d) => d.name === 'SemanticDiag::ElementTypeMisma
 """
 timeout_ms = 8000
 
-# The expected type of a position reaches the elements of a literal with a computed element by
-# one path, in all three positions alike (design principles 5.1): the elements the literal wrote
-# take the position's element type, and the computed element is checked against that type rather
-# than converted. `f32(n)` already is the element type of `f32[]`, so all three pass; `float(n)`
-# is a `float` and is not one, so all three report the element type mismatch at the computed
-# element -- none of them reports "no matching function".
-
 [[tests]]
 name = "context.composite_holes_positions"
-desc = "The expected type of a position reaches a literal with a computed element in the argument position, the declaration position and the receiver of `->` alike: `[1.0000000596046447753906251, f32(n)]` in an `f32[]` is an `f32[]` in each of the three, and the element written just above the f32 midpoint prints 1.00000012 -- the computed element `f32(n)` is checked against the element type, not converted."
+desc = "The expected type reaches a literal with a computed element in argument, declaration and `->` receiver positions alike: `[1.0000000596046447753906251, f32(n)]` in an `f32[]` is an `f32[]` in each of the three and the written element prints 1.00000012; the computed `f32(n)` is checked against the element type, not converted."
 kind = "behavior"
 case = "../../../cases/compile/literals/context_composite_holes_positions.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

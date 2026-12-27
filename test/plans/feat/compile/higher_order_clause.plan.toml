@@ -1,31 +1,11 @@
 id = "compile.higher_order_clause"
 order = 344
 tier = "fast"
-# `higher_order` is the spelling the plan inventory reads among a plan's tags: a source plan whose tags name one of them keeps
-# three sampled copies in the fast layer, every other plan keeps one. This plan said `hof` alone --
-# the same subject in another word, matching none of those tags -- so it was sampled at one copy, and
-# a plan sampled at one copy loses the copy it had the moment the file grows a test above it: the
-# sample takes the eligible tests in declaration order. Both words stay, because `hof` is what people
-# call the subject and `higher_order` is what the sweep counts.
 tags = ["feat", "compile", "effects", "hof", "higher_order"]
 
-# The two sources of a node's effect, and the union they make (design principles 3.3; author
-# 2026-11-19): what a higher-order operator touches is what the function the program hands it
-# touches, read off the values' types at the operands the declaration names
-# (`sem::ResourceSpec::functionSlots`), *plus* whatever the operator declares for itself.
-# `checkResources` allows the two beside each other -- it refuses only an access bound to an
-# operand that carries a function -- and every reader states the union: the builder's ordering
-# (`Builder::nodeReachOf`, `Builder::isEffectNode`), the effect summary (`EffectWalk::ofNodes`) and
-# the runtime's resource footprint (`Resolver::oper`). The node-role registry does not state it a
-# fourth time: it reads the footprint fact for the node (`core.resources`,
-# `fact::nodeResourcesOf`), so the role a dump prints is that one answer.
-#   * a call of the library `map` over a function that writes no clause touches nothing; over one
-#     that writes `stdout` it touches the console, and the runtime footprint carries the write: the
-#     instance of `map` is made for the callback it is given, so the clause the callback writes is
-#     the instance's own.
 [[tests]]
 name = "map.runtime_footprint"
-desc = "The runtime's resource footprint reads the same clause: the call of `map` over a callback that writes `stdout` carries that write and the one over a callback that writes nothing carries no access; both call nodes also name the callback's possible allocation, so the one over the pure callback is listed now, while its footprint line still prints `none` because the footprint printer does not show allocation yet. Neither call is read as touching nothing."
+desc = "The runtime's resource footprint reads the clause: a `map` over a callback that writes `stdout` carries that write, one over a pure callback carries no access; both also name the callback's possible allocation, and the pure one's footprint line still prints `none`."
 case = "../../../cases/effects/hof_callback_effect_footprint.cml"
 kind = "behavior"
 args = ["${case}", "test::resources"]
@@ -94,7 +74,7 @@ verify_script = """
 
 [[tests]]
 name = "node_role_reads_the_fact"
-desc = "Both directions of the union, read at the node: `state:set` carries the `effect` role because it writes the reference, and the call of `map` over a function that writes nothing carries no access, because the instance made for that function touches nothing. The role registry reads the fact layer's answer for the node (`core.resources`) rather than a predicate of its own, so a reader that spelled the union out a fourth time would have to disagree with this case to be noticed."
+desc = "Both directions of the union at the node: `state:set` carries the `effect` role because it writes the reference, and a `map` over a function that writes nothing carries no access; the role registry reads `core.resources` rather than a predicate of its own."
 case = "../../../cases/trans/annotated/effect_union.cml"
 kind = "behavior"
 args = ["${case}", "std::agir", "std::nop"]

@@ -20,7 +20,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.stream_collect"
-desc = "A comprehension over a finite stream is an array: `[x for x in s]` reads the stream to its end and `len` takes the result. `collect` is the ordinary library function with that body, so `stream([...])->collect` is the same call and `last`/`last_or` read a stream through it. An `each` takes the delivery its position asks for: a stream source collected into an array, a range collected through `as int[]`, and an array delivered as a stream."
+desc = "A comprehension over a finite stream is an array: `[x for x in s]` reads the stream to its end and `len` takes the result; `collect` is the library function with that body, and an `each` takes the delivery its position asks for (stream source into an array, range through `as int[]`, array delivered as a stream)."
 kind = "behavior"
 case = "../../../cases/compile/comprehension_context/stream_collect.cml"
 args = ["${case}", "${backend}"]
@@ -71,7 +71,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "comprehension_context.iter_stream"
-desc = "A type whose own `operator for` answers a stream is a stream-shaped space: an `each` over it with no position and a `loop`, with and without a state, hand their rounds out as a stream, and an `each` in an `int[]` position collects them. A space of several sequences one of which is a stream is stream shaped the same way, so its `each` with no position hands its rounds out as a stream too. The values are the rounds and states, so the reading says what was walked and delivered."
+desc = "A type whose own `operator for` answers a stream is stream-shaped: an `each` over it with no position and a `loop` (with and without a state) hand their rounds out as a stream, and an `each` in an `int[]` position collects them; a space of several sequences one of which is a stream is stream-shaped the same way."
 kind = "behavior"
 case = "../../../cases/compile/comprehension_context/iter_stream.cml"
 args = ["${case}", "${backend}"]

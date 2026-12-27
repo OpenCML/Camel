@@ -14,14 +14,10 @@ the graph -- after `std::cxx::inline`, whose copies gave the pruning that shape;
 alone and `std::cxx::inline` alone were both green. `pruneBranch` now takes the tail from the arm's
 own region (`GraphDraft::armRegionOf`), so the place is handed to a node that runs with the arm.
 """
-# The case is the minimal program of a progen finding (seed 8, reduced 157 -> 30 -> 21 -> 16 lines),
-# with the value it computes printed: the assertion is that the graph is accepted *and* that the
-# number is the one the program means, so a fix that keeps the structure by dropping the arm's code
-# would still be red.
 
 [[tests]]
 name = "fold_arms.after_inline_gate"
-desc = "The reported pipeline: `std::cxx::inline` then `std::cxx::fold` on the minimal program. Before, the fold's pruning handed the place of the outer branch to a GATE of the loop's condition region, which lies in the taken arm but is not of it, and the commit refused the graph: `Runtime graph 'main' breaks the branch-arm invariant: GATE 30 reads GATE 35 ... arm of PICK 25 that may not be taken when GATE 30 runs`. The folded program is accepted here and prints the value it computed, so a graph that keeps the shape by not running the arm's code is red too."
+desc = "`std::cxx::inline` then `std::cxx::fold` on the minimal program: the fold's pruning keeps the outer branch's place from a GATE of the loop's condition region (which lies in the taken arm but is not of it), so the commit accepts the graph and the program prints its value; a graph that keeps shape by not running the arm's code is red too."
 kind = "behavior"
 case = "../../../cases/compile/fold_arms/after_inline_arm_gate.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${run_nvm}"]
@@ -30,17 +26,6 @@ expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "inte
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "pair 1.0\n"
 timeout_ms = 20000
-
-# `rc05_seed104` of the reduced programs of that result (CC2027 eval, `test/cases/opt/
-# adb67e081/`): the same arm-tail choice, reached without `inline` -- the loop is written in the arm
-# and its body is a lambda call, so `std::cxx::fold` alone refused the graph with `GATE 28 reads
-# OPER 21 (mark/filter_arr), which lies in an arm of PICK 24`. The loop writes no round at all
-# (`while false`), and the program reads its value the way a repetition's value is read now: the
-# sequence of the states the rounds leave, here empty, whose first component the arm answers -- the
-# read is `len`-guarded, so a loop that wrote no round hands out the empty sequence instead of
-# asking for the last state of nothing. The program prints nothing, so the output of a run with the
-# folding must be the output of a run without it: the three entries below are that comparison, the
-# first one being the reference the other two must equal.
 
 [[tests]]
 name = "fold_arms.adb67e081_reference"

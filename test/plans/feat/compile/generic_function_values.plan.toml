@@ -2,7 +2,7 @@ id = "compile.generic_function_values"
 order = 330
 tier = "fast"
 tags = ["feat", "compile", "generics", "function-values"]
-desc = "Generic functions as values and arguments: a name bound directly, one value applied at several types, a generic function type (`<F>(f: F) => F!`), explicit type application, bound `with` arguments, and a generic receiver whose parameter is a generic function type. Instances are made where the value is applied, the template's `when` is checked there and not where the value is bound, and the graph holds only the concrete instances; an undetermined template is a compile error (design principles 5.5; docs/design/release/types/generics 5.2-5.5)."
+desc = "Generic functions as values and arguments: a name bound directly, one value applied at several types, a generic function type, explicit type application, bound `with` arguments, and a generic receiver; instances are made where the value is applied, the template's `when` is checked there, the graph holds only concrete instances, and an undetermined template is a compile error."
 
 [[tests]]
 name = "generic_function_values.nvm"
@@ -78,7 +78,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.container"
-desc = "A container of generic function values (`[id, keep]`, also under a declared `Id[]`): a constant index takes the template itself (`passes[0]` is `id`, `passes[1]` is `keep`, `ops[0]` and `ops[1]` are two other templates), so a name bound to it applies the template at the type of each argument later, and the same element is applied through the rounds `static for` and `static loop` walk over `indices`. Read once on nvm and once on fvm."
+desc = "A container of generic function values (`[id, keep]`, also under `Id[]`): a constant index takes the template itself, a name bound to it applies the template at each argument's type later, and the same element is applied through `static for` and `static loop` over `indices`; read once on nvm and once on fvm."
 kind = "behavior"
 case = "../../../cases/compile/generic_function_values/container.cml"
 args = ["${case}", "${backend}"]
@@ -128,7 +128,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.err_runtime_index"
-desc = "A container of generic function values selected at an index the program computes: which template the element is only becomes known while the program runs, so the place that applies it cannot be given its types; the refusal is a compile error naming the container, not a guess or a crash. The element at a constant index, or through `static for`/`static loop`, is a template and is applied (generics 5.4; design principles 5.5)."
+desc = "A container of generic function values selected at a computed index: which template the element is is known only at run time, so the place that applies it cannot be given its types and the refusal is a compile error naming the container; a constant index or `static for`/`static loop` is a template and is applied."
 kind = "negative"
 case = "../../../cases/compile/generic_function_values/err_runtime_index.cml"
 args = ["${case}"]
