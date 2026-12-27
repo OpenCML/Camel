@@ -206,13 +206,14 @@ std::vector<std::string> warningDocumentsOfTheUnit() {
 
 /// The record a compile of that source would hand the writer: two top-level segments, three
 /// function graphs, two generic instances named the way the page names their key, and the two
-/// warnings above.
+/// warnings above. The bodies it stands for are written with it.
 UnitRecord recordOfTheUnit() {
     UnitRecord record;
     record.unit                 = "unit_check";
     record.interfaceFingerprint = "sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0";
     record.topLevelSegments     = 2;
     record.functionGraphs       = 3;
+    record.hasBody              = true;
     record.genericInstances     = {"sum<float>", "sum<int>"};
     record.warnings             = warningDocumentsOfTheUnit();
     return record;
@@ -1806,13 +1807,64 @@ int checkBody() {
         check(!oldBody.bodyPresent, "a body of version 1 is not handed back");
     }
 
-    // And the container written with no body still reads as a record, with no body to hand back.
+    // And the container written with no body is a declaration-only record: the record says it
+    // carries no body, it reads as its record with no body to hand back, and no read that needs a
+    // body may take it.
+    UnitRecord declarationOnly                = recordOfTheUnit();
+    declarationOnly.hasBody                   = false;
+    declarationOnly.topLevelSegments          = 0;
+    declarationOnly.functionGraphs            = 0;
     const camel::compile::cache::UnitCacheWrite bare =
-        camel::compile::cache::writeUnitCache(keys, recordOfTheUnit());
-    check(bare.written, "a container with no body was written over it");
+        camel::compile::cache::writeUnitCache(keys, declarationOnly);
+    check(bare.written, "a declaration-only record was written over it");
     const camel::compile::cache::UnitCacheReading bareRead = camel::compile::cache::readUnitCache(keys);
     check(!bareRead.bodyPresent, "a container written with no body carries none");
     check(bareRead.outcome == UnitCacheOutcome::RecordOnly, "and still reads as its record");
+    check(!bareRead.record.hasBody, "the record says it carries no body");
+
+    // A version-2 container is a miss whatever it holds: a record of that version said nothing of
+    // whether it carried bodies and a declaration-only unit's record could be taken as a body
+    // with a declared function left without one, so the whole container is refused and the next
+    // compile writes it again.
+    {
+        std::string text;
+        {
+            std::ifstream in(containerPath, std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const std::string current = std::string(camel::compile::cache::kMagic) + " " +
+                                    std::to_string(camel::compile::cache::kFormatVersion);
+        const std::size_t at = text.find(current);
+        check(at != std::string::npos, "the container names the current format version");
+        if (at != std::string::npos) {
+            const std::string previous = std::string(camel::compile::cache::kMagic) + " " +
+                                         std::to_string(camel::compile::cache::kFormatVersion - 1);
+            text.replace(at, current.size(), previous);
+            std::ofstream out(containerPath, std::ios::binary | std::ios::trunc);
+            out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        }
+        const camel::compile::cache::UnitCacheReading oldContainer =
+            camel::compile::cache::readUnitCache(keys);
+        std::cout << "version 2 container read: "
+                  << camel::compile::cache::outcomeName(oldContainer.outcome) << " ("
+                  << oldContainer.detail << ")\n";
+        check(
+            oldContainer.outcome == UnitCacheOutcome::BadVersion,
+            "a version-2 container is refused as another version");
+    }
+
+    // A record that says it carries the unit's bodies is not written without them, and a
+    // declaration-only record is not written with a body that holds graphs.
+    const camel::compile::cache::UnitCacheWrite noBody =
+        camel::compile::cache::writeUnitCache(keys, recordOfTheUnit());
+    check(!noBody.written, "a record that carries bodies is not written with no body");
+    std::cout << "     write said: " << noBody.detail << '\n';
+    const camel::compile::cache::UnitCacheWrite graphsInDeclarationOnly =
+        camel::compile::cache::writeUnitCache(keys, declarationOnly, once.bytes);
+    check(
+        !graphsInDeclarationOnly.written,
+        "a declaration-only record is not written with a body that holds graphs");
+    std::cout << "     write said: " << graphsInDeclarationOnly.detail << '\n';
 
     // A body that is not this format is refused rather than written: a reader that could not parse
     // it would answer a miss, and the bytes would be worse than no body at all.
@@ -1938,9 +1990,15 @@ int main(int argc, char **argv) {
         std::cout << "unitcache: the scratch directory is " << camel::utils::pathToUtf8(root) << '\n';
         std::filesystem::create_directories(root);
 
-        const std::string source           = writeSource(root);
-        const UnitRecord written           = recordOfTheUnit();
-        UnitCacheKeys keys                 = camel::compile::cache::keysForUnit(source);
+        const std::string source = writeSource(root);
+        // The container written here carries a record and no body: the record is a declaration-only
+        // one (`bodies 0`), the only record a container without a body can hold.
+        UnitRecord written       = recordOfTheUnit();
+        written.hasBody          = false;
+        written.topLevelSegments = 0;
+        written.functionGraphs   = 0;
+        written.genericInstances.clear();
+        UnitCacheKeys keys       = camel::compile::cache::keysForUnit(source);
         keys.importsFingerprint            = "imports:no-unit-imported-yet";
         keys.compilerFingerprint           = "compiler:the-build-that-wrote-it";
         keys.graphFormatVersion            = 3;
