@@ -5,5 +5,5 @@ done = "改一处签名，检查器、静态解析、inspect 三处同时变（�
 
 [[card]]
 id = "C-1216-888"
-do = "程序会跑到哪些图两个问题各留一处答案：graph_walk.h runGraphs/forEachRunTarget=会跑到的图，Program::reachableFrom/collectReachableGraphs=要保留的图，不硬并；图引用另一张图的边只在一处列举（调用、函数值、静态引用、规则两侧、声明），两问题各写明取哪几种；九个调用点逐个写明问哪个、问错的改正；先交清单。"
-done = "边列举只剩一处（写明位置）；两问题各写明取哪些边；九个调用点逐个注明；打印/统计若变逐条说明原因；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
+do = "图引用另一张图的边只在一处列举（调用、函数值、静态引用、规则两侧、声明；来历单列只给现用那处），两问题各写明取哪几种；九个调用点逐个注明、集合都不改（gir.cpp:277 依赖对齐打印集合；pass.cpp:1502 不改、改 reachableFrom 注释；pass_applier 写结论）；编译期两处不并入列出。"
+done = "七处换统一列举后，每个调用点得到的图集合与次序逐一不变（唯 gir.cpp:277 可变并说明）；净行数为负；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
