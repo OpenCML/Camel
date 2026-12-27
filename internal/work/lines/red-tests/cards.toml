@@ -54,16 +54,6 @@ do = "keepfn 慢（12-25→12-26 涨窗）与 4dba 无关：属主查询扫 prog
 done = "定位到引入并修（或按依据改期望/时限，规则 29）；keepfn 点名在 30 s 内完成且不靠放宽；guards/AST/traces；树净 sha。"
 
 [[card]]
-id = "C-1216-942"
-do = "076e63b27a33 新崩：opt.camel_optimize 6 例 SIGABRT + 2 例 exit 1、opt.analysis hot_functions/hot_only_example nvm SIGABRT；371 时绿；点名、二分、修回。"
-done = "点名例四后端绿；二分到引入提交或证明无退步；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
-id = "C-1216-943"
-do = "076e63b27a33 新红：opt.generic specialize_dim_name_grow.no_instance（assertion \"verification exited 1\"）；371 时绿；点名复现、二分到引入提交、修回（或按依据改）。重开：940 落点 deab064116 仍红（856 revert 已在内，此前关错）。"
-done = "该例多后端绿或按依据改期望（规则 29 逐条）；二分到引入提交；规则 30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-947"
 do = "899 重做（D-1227-232；899 已关不可重开）：提交闭包与计数闭包分开。collectCommitClosure（536d5ba2cd）把 ruleGraphs 与模块根声明 subGraphs 收进闭包→drafts_.at、specialize 数 2；修\"声明还在、调用已去\"时旧被调图留闭包外：编码器写引用处解析到交付版本，不把全部声明图算可达。"
 done = "提交闭包不再含全部声明图：编码器写引用处解析到交付版本；camel_optimize/analysis/generic 13 条 + limits 四后端绿（pass_word、specialize 转绿）；规则 29/30；guards/AST/traces；树净。"
