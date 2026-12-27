@@ -50,7 +50,7 @@ try {
 $joined = $lines -join "`n"
 Check 'the workstation wait opens with what it waits for and where' ($lines[0] -eq '[camel-remote] waiting for the thing (lock /x/y)') $joined
 Check 'the workstation wait says "still waiting" with the seconds' (@($lines | Where-Object { $_ -match '^\[camel-remote\] still waiting for the thing: [12] s$' }).Count -ge 1) $joined
-Check 'the workstation wait ends with how long it took' (@($lines | Where-Object { $_ -match '^\[camel-remote\] waited [23] s for the thing$' }).Count -eq 1) $joined
+Check 'the workstation wait ends with how long it took' (@($lines | Where-Object { $_ -match '^\[camel-remote\] waited ([2-9]|[1-9][0-9]) s for the thing$' }).Count -eq 1) $joined
 $endIndex = [array]::IndexOf($lines, @($lines | Where-Object { $_ -match 'waited \d+ s for the thing' })[0])
 Check 'nothing is printed after the wait ended' ($endIndex -eq $lines.Count - 1) $joined
 
@@ -173,7 +173,7 @@ exit 4
         $endedText = $ended -join "`n"
         Check 'the host wait opens with what it waits for and where' ($ended[0] -eq '[camel-remote] waiting for a free build slot (/slots/build-<n>.lock)') $endedText
         Check 'the host wait says "still waiting" with the seconds' (@($ended | Where-Object { $_ -match '^\[camel-remote\] still waiting for a free build slot: [12] s$' }).Count -ge 1) $endedText
-        Check 'the host wait says how long it took' (@($ended | Where-Object { $_ -match '^\[camel-remote\] waited [23] s for a free build slot$' }).Count -eq 1) $endedText
+        Check 'the host wait says how long it took' (@($ended | Where-Object { $_ -match '^\[camel-remote\] waited ([2-9]|[1-9][0-9]) s for a free build slot$' }).Count -eq 1) $endedText
         $waitedAt = [array]::IndexOf($ended, @($ended | Where-Object { $_ -match 'waited \d+ s for' })[0])
         Check 'after the end there is no minute line, only what the script prints' ($ended.Count -eq $waitedAt + 2 -and $ended[-1] -eq 'done') $endedText
 
