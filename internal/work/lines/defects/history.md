@@ -1099,3 +1099,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T20:40+08:00 D-1227-140②：855 待接（lane-kernel-tidy 上下文用尽、解绑；上限 16 不能新起会话）；③ 下一空车道取 arch/prl
 - 855 先绑 lane-kernel-tidy → 其回会话上下文已用尽（794 烧完）、接不了、未动树 → 已解绑；team member 上限 16 满、spawn 新会话被拒 → 855 交下一条交回的车道（候补 lane-graph-fuse，836 交回后接、lead 绑）。855 内容照 D-1227-140②（a：调用选择记录并进 794 按轮记录/按轮次路径取/删 instanceCopies+checkedBodyFor/取不到内部错误/加 static loop 各轮按类型选不同重载例；b：诊断计数只留命中未命中两总数不拼字符串、recordReadContext/ReadContextScope 删；c：roundPath 由检查上下文持有随调用传、与 typeOfRounds_ 合一份、InstanceRoundPathScope 简化；判据 25 条清 0 后删旧路、src 净行数为负、-Changed NEW 0、编译耗时不升）。
 - D-1227-140③：另一空车道从 architecture、prl 按次序取（缺陷名额满不排缺陷）；12:38 时点仅 lane-kernel-tidy 空；arch 863/869 在办、next=列两份实现的概念；prl 唯一开口卡 584（C-461 已关、可做）→ 下一空车道做 584/arch。
+## 2026-12-27T20:55+08:00 D-1227-141：模块缓存单独立线 module-cache；826/801/808/810/812/816 移出 defects；877 占腾出的名额
+- 新建普通线 **module-cache**（标题"模块缓存"，rank=0、同时最多 1 条车道、done 照决策者原文）；从 defects 移 826、801、808、810、812、816 过去（编号/卡面不改；P30/P64 将来归它）；826 由 lane-fmt 照旧在做（只随卡改线）。**defects 名额腾给 877**（while 少跑几轮）：842 车道（lane-rule-engine-b）若已交回就由它接，没交回派空着的车道、不等。**877 至此归 defects**（原卡已开在 defects；805 仍在 defects 排队）。
