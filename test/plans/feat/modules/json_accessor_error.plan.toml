@@ -1,6 +1,6 @@
 id = "modules.json_accessor_error"
 order = 362
-tier = "feat"
+tier = "fast"
 tags = ["feat", "modules", "std", "json", "errors"]
 
 # A Json accessor takes a `Json!` and passes the error of the document on unchanged, as the

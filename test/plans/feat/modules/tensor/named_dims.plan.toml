@@ -1,6 +1,6 @@
 id = "modules.tensor.named_dims"
 order = 366
-tier = "feat"
+tier = "fast"
 tags = ["feat", "modules", "tensor", "types", "dimensions"]
 desc = "Named dimensions `constas` in tensor shapes (design principles 5.4): a name binds where it first appears in a parameter type and later occurrences write it; extents are linear forms, other results unknown; an argument whose extent is unknown at compile time is checked where the call runs; a name only the return type writes is an error; the checking builds no new instance."
 

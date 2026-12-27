@@ -1,6 +1,6 @@
 id = "compile.expected_type_through_calls"
 order = 345
-tier = "feat"
+tier = "fast"
 tags = ["feat", "compile", "literals", "generics"]
 desc = "The expected type of a call reaches it through its type variables: the callee's result type aligned with the position solves the variables before literal arguments bind them, a literal argument whose parameter mentions a solved variable takes that type, a value argument keeps its type and is not converted, and every composite literal rounds once into the type of its position."
 
