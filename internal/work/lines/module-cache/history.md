@@ -85,3 +85,5 @@
 ## 2026-12-27T30:05+08:00 915 关；897 进行中
 - **915 关**（commit 3f4bcd88a4，remote origin）。lane-fmt 交回：枝 67370c56db（两笔；正则 + `oldVersion !== real` 断言）；本地 65 checks 0 failed；host 冷 run 20261227_174457_9896_4sqa（自有 build，清槽 build 143.2 s、plan 35.8 s）1/1 PASS、热 run 20261227_175612_8800_yx3m（build 1.5 s、plan 38.4 s）1/1 PASS；ast-hashes exit 0、doc-links exit 0、process-traces report-only 既有；guards 0 above baseline；merge-tree rc=0（树 2869347f5138）。规则 29 单列：原文写死 2→1，新文正则换 0 + 断言替换发生，依据 unit_cache.h kFormatVersion（3 起），非放宽。
 - 897 进行中（lane-fmt，`lane/C-1216-897-tag-in-record`）：写侧按声明种类列全、编译期穷尽、撤窄挡、tag 写进记录、roundtrip 回归。
+## 2026-12-27T33:00+08:00 D-207②：812 存档后删枝（wip@cdca422f2d）；按存档五笔在缓存线队尾重做
+- **812**（D-1227-207②）：旧枝 `lane/C-1216-812-741-graph-references`@cdca422f2d 已存档 `wip/C-1216-812-741-graph-references` 后删（12-27 19:29；工作树 fn-values 已 detach）；**活不丢：留在缓存线队尾，按存档里的五笔重做**（五笔为原枝 741 第三段工作；重做时按"只取需要的 hunk"、不整笔 cherry，并对照当时尖 895 后的 builder_cache.cpp）。
