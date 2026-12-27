@@ -65,3 +65,8 @@ done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces�
 id = "C-1216-987"
 do = "973 另见：程序内 opt::optimize 踩 InvalidArgument graph.nodes: the graph is not in its program（p7/p7_opt 等也踩）；判归因并修。"
 done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-990"
+do = "nested.hessian 的墙在 split 侧：split(jvp(transpose(split(jvp(f))))) 的 backward 闭包参数图读到参数切向端口（split_internal.h:1366-1379、split.cpp:3091-3107；cause=forward/a tangent port、cause=callee）。定因并修；825 jvp 侧已落集成。"
+done = "nested.hessian 四后端绿、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
