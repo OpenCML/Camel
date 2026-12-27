@@ -52,3 +52,8 @@ done = "被调方故障时 JOIN 段交出故障元素/正确收尾不 abort；�
 id = "C-1216-896"
 do = "count 模式 --gc-check counts 报 1 个 leak=1 的 2 槽空 tuple（type_ 空、0 轮也有、foreign 不见）：创建点 builder_control.cpp:6670 collectLoopAppends 模板占位（编译期 Tuple::create(2,autoSpace())）。定位该不该有，修或改记法。"
 done = "counts 模式不再漏报该 tuple（或说明非泄漏并改记法）；--gc-check counts,foreign 干净；guards/AST；规则29/30；树净、sha。"
+
+[[card]]
+id = "C-1216-902"
+do = "嵌套求导：jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）应删（规格2.5 提升后函数值只有一种形式）。先探针 jvp(jvp(f))（f 捕获函数、返回闭包各一例）对手算；错则先修，对则说明为何对。再收成一处：走图记本层做出/源码拷来，不按类型名。split 侧同类一并看。"
+done = "探针错则修、对则说明；判断收一处且无按类型名；split 侧同类处理或说明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"

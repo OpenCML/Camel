@@ -391,3 +391,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - LINK 笔 `262c3f2ff7`（7 文件 +75/−11），本地 506 聚合 hit=138420 miss=16（9 文件：comprehension_value_type 3、comprehensions_rebuild 3、static_for_wildcard 2、interleaved_commit 2、rule_side_marks 2、fold_library 1、array_sum 1、err_recursive_untyped 1、differential_equivalence 1），远端 -Changed 在等槽；FUNC 笔（walkFunction 匿名 lambda 在实例拷贝内 recordExpected）在构建。
 ## 2026-12-27T26:45+08:00 898 开卡（lane-kernel-tidy 提案，A 表第一项）
 - C-1216-898：`builder_operators.cpp#overloadValueFor` 改读检查器已写的 Value 位记录（`.selected` 的 kind/declaration/nativeUri/signature）定"选哪个"，删建图器按 `expected` 重选候选旧循环；建值图与 `settledAnswerOf` 问规则答案保留；done：不再遍历按 expected 选、-Changed 无新红、净行数为负、guards/AST/traces、规则 29/30、树净、sha。依据：619 九项现状（624 已删、分组算子 fallback 属 855、inferTypeOf 已删、序 4–8 仍在）；清单 A 表现存第一条 overloadValueFor（builder_expr.cpp:1755、builder_call.cpp:1587 两处仍按 expected 重选）；同签名两重载(when 不同)/带 when 算子规则时检查器选 1、builder 得 0 或 2 → nullptr 回退 functionValueOf 报错。
+## 2026-12-27T27:15+08:00 904 开卡（D-188 构建期求值合成）；881-10 落 d7fd83ce745f
+- C-1216-904：const_eval_call.cpp#evaluateCall 与 builder_when.cpp#evaluateCallAtBuildTime 两套构建期求值可能折出不同答案；留一套（名字与目标由调用处给）、删 builder_when.cpp 那份；880 查出的缺记录先在其处修；判据：同一表达式在常量/数组长度/when 条件三处答案与拒绝理由一致（各一例）。**派 lane-loop-delivery（836 交回后空位）**。
+- 881-10 快车道落 `d7fd83ce745f`（16:37:07；881→d0a810b0ded7；3 plan.toml + 5 docs 到站；builds 0；moved 9105→9105 0/0/0；traces 0）。

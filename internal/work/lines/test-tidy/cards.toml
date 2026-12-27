@@ -2,3 +2,8 @@
 id = "C-1216-881"
 do = "876 续（首批 feat/transforms 与 feat/modules/autodiff 已落）：按同口径铺其余 test/plans——desc/注释只留测什么/期望什么一两句；逐字重复 verify_script 改断言字段或共用脚本（16 条无法表达的留 inline）；逐目录一批。"
 done = "每批净行数为负；-Changed 选出的条目数与结果前后一致；moved 0；traces 0；规则 29/30；树净。"
+
+[[card]]
+id = "C-1216-903"
+do = "慢层最重几条瘦身（linear.backend_differential、cml.corpus_sweep、tools.arrangeable 全算子、trans.cpp 三条、opt.progen）：每条写清守什么；少样本能守住就减，重复编译改一次编译多次比，已覆盖的删。判据：慢层整趟 CPU 降一半以上，减掉的样本写明谁覆盖。"
+done = "每条守什么/减什么/谁覆盖写明；慢层整趟 CPU 时间降一半以上（前后读数）；点名绿；规则 29；树净、枝尖 sha。"

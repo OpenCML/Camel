@@ -2,13 +2,7 @@ id = "regress.extract_sync_fork"
 order = 377
 tier = "fast"
 tags = ["feat", "regress", "extract"]
-desc = """
-`rewrite::extract` on graphs with `sync` chains: the extraction folds several writings of one class
-into one, and it used to hand the same chain place to the replacement more than once (`sync chain
-forks`) and move a wait onto a representative that already read it (a cycle of inputs). The two
-cases are the shapes the defect was cut down to: two array materialisations in a `sync` block, and a
-function-level `sync` with a nested `sync` recursive function over tensor materialisations.
-"""
+desc = "`rewrite::extract` on graphs with `sync` chains: a function-level `sync` with a nested `sync` recursive function over tensor materialisations, and two array materialisations in a `sync` block, both complete on `cost=rules::nodes` and `cost=rules::default` without a forked chain place or a cycle of inputs; the nested-sync shape prints the reference's line."
 
 [[tests]]
 name = "extract.sync_fork_nested.plain"
@@ -37,7 +31,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "extract.sync_fork_nested.default_cost"
-desc = "The same shape on `cost=rules::default`: the cost function is not what the defect depended on, so both costs answer the reference's line."
+desc = "The same shape on `cost=rules::default`: the extraction also completes and prints the reference's line."
 kind = "differential"
 case = "../../../../cases/compile/ssa_residue/extract_sync_fork_nested.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::default", "std::fvm"]
@@ -51,7 +45,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "extract.sync_fork_map.nodes"
-desc = "Two array materialisations in a `sync` block through `saturate` + `rewrite::extract` on `cost=rules::nodes`: the extraction completes and the graph passes the edge invariants (it used to report `sync chain forks at node 6` and a cycle of inputs)."
+desc = "Two array materialisations in a `sync` block through `saturate` + `rewrite::extract` on `cost=rules::nodes`: the extraction completes and the output holds no error."
 kind = "behavior"
 case = "../../../../cases/compile/ssa_residue/extract_sync_fork_map.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::nodes", "std::nop"]
@@ -62,7 +56,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "extract.sync_fork_map.default_cost"
-desc = "The four-line shape on `cost=rules::default`: the same completion, because the cost function was never the reason it broke."
+desc = "The same four-line shape on `cost=rules::default`: the extraction also completes, with no error in the output."
 kind = "behavior"
 case = "../../../../cases/compile/ssa_residue/extract_sync_fork_map.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::default", "std::nop"]
