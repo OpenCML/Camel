@@ -714,7 +714,9 @@ ArrayType::withExtentValues(const ExtentValues &values, const ExtentPacks &packs
     forms.reserve(extents_.size());
     bool refined = false;
     for (const ExtentForm &form : extents_) {
-        if (form.hasNames()) {
+        // A computed extent evaluates when every name it uses is bound; one that names no
+        // dimension (a call of constants) waits only for the build that can run the call.
+        if (form.hasNames() || form.isComputed()) {
             if (auto value = form.evaluate(values)) {
                 // A bound form that comes out negative does not describe a dimension (a
                 // signature can state `2 * n - 10` and an argument can make it negative).

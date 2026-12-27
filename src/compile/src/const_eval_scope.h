@@ -45,6 +45,15 @@ struct ConstEvalRuntime {
     camel::core::context::Context *context = nullptr;
 };
 
+/// The engine's scope of one instance's records, in force while the evaluation runs the checked
+/// body of a call whose selection is an instance copy: the copy's nodes read their records through
+/// the instance table, and the stage that owns the tables puts that instance in force and takes it
+/// off again. Nothing is entered for a body that is not an instance copy.
+class ConstEvalInstanceScope {
+  public:
+    virtual ~ConstEvalInstanceScope() = default;
+};
+
 /// The constants and the records a stage already holds for the names and nodes an expression
 /// reads. It is the read-only half of that stage's own environment: the checker answers from its
 /// bindings and its private record overlay, the graph builder from its known graph values. The
@@ -63,25 +72,11 @@ class ConstEvalView {
     /// The record of a node: the checker's tree records and its private overlay, or the graph
     /// builder's tree records.
     virtual const GCT::TypedTree::TypedNode *recordOf(const GCT::node_ptr_t &node) const = 0;
-    /// A call whose selection the checker did not record (a call inside a builder-selected static
-    /// call body, or a call in a condition the checker reads as a predicate use). The stage that
-    /// already owns a selection path answers it; the shared evaluator itself still selects nothing.
-    /// Null when the stage has no answer, and then the evaluation refuses the call as before.
-    virtual camel::core::data::data_ptr_t callFallback(
-        const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
-        const std::vector<camel::core::data::data_ptr_t> &arguments,
-        const std::vector<camel::core::data::data_ptr_t> &withArguments,
-        const camel::core::type::type_bindings_t &vars, std::size_t depth, bool allowComposite,
-        const ConstEvalRuntime &runtime, std::string &callName) const {
-        (void)call;
-        (void)callee;
-        (void)arguments;
-        (void)withArguments;
-        (void)vars;
-        (void)depth;
-        (void)allowComposite;
-        (void)runtime;
-        (void)callName;
+    /// Puts the scope of the instance with `key` in force for the evaluation of a call whose
+    /// checked body is that instance's copy. Null when the stage holds no instance table (the
+    /// checker reads its own entry; a stage with no tables reads the declaration tree).
+    virtual std::unique_ptr<ConstEvalInstanceScope> enterInstance(const std::string &key) const {
+        (void)key;
         return nullptr;
     }
 };
@@ -102,11 +97,6 @@ struct ConstEvalScope {
     /// Whether a call result may be a composite compile-time value (a struct or a tuple of
     /// constants), as a tag argument's position accepts.
     bool allowComposite = false;
-    /// Whether a call the checker recorded no complete selection for may be answered by the
-    /// stage's own selection path through its view. A key evaluation the checker walks keeps this
-    /// off: its answer must be the checker's record alone; the builder's key path, for an access
-    /// the checker did not record, turns it on because that stage then selects the call.
-    bool allowCallFallback = false;
 };
 
 } // namespace camel::compile::const_eval
