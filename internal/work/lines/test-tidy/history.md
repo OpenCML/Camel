@@ -404,3 +404,9 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-28T04:54+08:00 关卡 C-1216-965（674887333f）：快车道落点（no compile）：clock_stream 三条单引擎展开并成一条 backends，名/命令逐字不变，5/5 与检查绿
 
 ## 2026-12-28T05:53+08:00 关卡 C-1216-980（aaabf1bcb3）：快车道落 aaabf1bcb3ef：fuse_bits.fvm+jit 并一条（128/128 同、-Changed NEW 0、moved 1 added 2 removed）
+## 2026-12-28T06:55+08:00 984 交回（lane-loop-delivery）：work_pool 案例搬到读它的计划下
+- 枝 `lane/C-1216-984-test-tidy-audit` @ `74b0058ebd`（基 3695e1902f，1 笔，3 文件 +2/−2，树净；旧基 16f3e9c67a→旧尖 d148395018 range-diff 1:1）。提交说明 "tests: the work pool case lives under the plan that reads it"。
+- 改动：`git mv test/cases/feat/exec/work_pool.cml → test/cases/para/work_pool/work_pool.cml`（100% rename，hash 1c767d0e0cb79ef7 不变）；`work_pool.plan.toml` case 一行；`ast_hashes.txt` 一行（-AstDrop、-UpdateAstHashes，1 added 1 removed）。
+- 读数：after（74b0058ebd，run 20261228_063219_3948_n6z4）：`[SUMMARY] total: 2, pass: 2, fail: 0`（checks 1.28s、prl_fib_t16 142.43ms）；coverage explain 新路径 `dir rule -> 10 case(s)`（frontend 8 + work_pool 2）；rules-only plansForChanges 命中 work_pool.plan.toml（before 找不到）；selection-cases plans=2 cases=9、case-digest f54f375a… 不变；moved-entries 9111→9111（0/0/0，无 row）；AST frontend.ast_record PASS + `-Check ast-hashes` exit 0（旧基重录 1 added 1 removed）；guards 0 above baseline（internal 300 files/81158 lines，cap 300）、doc-links 0 断（1205/1205）、traces exit 0、plan-inventory 640/6096、plan-fields 640/9111；merge-tree 对 76cf91a11d exit 0（tree 834aab1af0f0）。
+- 既有红（未碰，已开卡）：`consistency.runner :: runner.backend_matrix` 在 clean 16f3/3695e1902f/76cf91a11d 均只因 CUDA pin 53 vs 54（第 54 条 `ort_loop_state_unknown_extent`，feat/modules/onnx.plan.toml，2de4814084e 加入）失败 → C-1216-992；未铺清单项：known_fail 无卡 2（compositions.vmap_grad_f 866 已关、nested.confusion 668 已落）+ 8 个旧 tier="feat" 标签 → C-1216-993；coverage-table 滞后（622 vs 640）→ C-1216-994（984 落地后）。`internal/` 恰 300 文件到 cap。
+- 处置：测试-only 快车道（0 build input）→ 交 seat-2 立刻单独成批；规则 29：无期望/说明改动（feat.para.work_pool/checks 除 case 路径外逐字节同）。
