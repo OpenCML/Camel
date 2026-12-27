@@ -4,12 +4,6 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-900"
-do = "慢红 pass_written.inventory.nvm：区间 (12-04 d68a519cbdc, e5a620e03c 12-21 08:02]；PassEffectOrder effect_place_after_inline_plain.cml:13；12-22/25/26 与 b41e 批已排除；重点 opt 管线 85033d2bb32、a3ee2be4565；窗口内二分后定位修。"
-done = "定位到提交并修（或按依据改期望，规则 29）；点名条目在本因上绿，被 909（defun 效果）与 947（commit 闭包）挡的余因逐条点名，随其落点后转绿；guards/AST/traces；树净、枝尖 sha。"
-after = ["C-1216-909"]
-
-[[card]]
 id = "C-1216-906"
 do = "G2：linear/loops/zero_leaf_state 的 LOOP 状态值类型文本 `{}`、期望 `Nothing`（候选 ddfd53b2f5、dc4bc2e493、57800a5453，12-26 类型文本系列）；点名复现，二分 12-26 16:00..12-27 07:00 到引入提交，判是显示变更还是丢失别名。"
 done = "G2 归因到引入提交或证明期望陈旧；写明改哪边与规则29 依据；点名前后读数。"
@@ -53,8 +47,3 @@ done = "逐形态有读数（四后端）；该拒的同句、该补的正确梯
 id = "C-1216-985"
 do = "369 新红（无卡）：modules.autodiff_library_reverse :: autodiff.loop_branch.nvm（368 pass→369 fail exit 1；同组 loop_branch.fvm、two_loops.{nvm,fvm} 是旧红）；尖 ff70a0884a，窗口 0b8ea8b2..ff70a0884a。先复跑判稳否，稳则归因到笔，修或开卡放行。"
 done = "修则点名字例绿（四后端）；开卡放行则来源+证据齐、进卡表；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-989"
-do = "D-1228-41：989 是真退步、不等修——整笔撤 917（977d8a785f6d）单独一批。撤后先跑 18 条、modules.autodiff 全组、流与循环、fold、gc_pacing（回撤前预期）；绿即取撤后尖起 369 --publish。"
-done = "撤 917 单独批落；18 条 + modules.autodiff 全组 + 流与循环 + fold + gc_pacing 绿（四后端）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；随撤关 989。"
