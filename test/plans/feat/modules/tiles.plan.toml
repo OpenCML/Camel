@@ -560,64 +560,21 @@ timeout_ms = 10000
 # and hand Tiles the program's own graph (OperatorTraits::inspectsGraphs, op-semantics 11.4).
 # Static For loops emit one device recurrence, the same on all four backends.
 [[tests]]
-name = "loop_structure_nvm"
+name = "loop_structure"
 kind = "behavior"
 case = "../../../cases/modules/tiles/loop_source.cml"
-args = ["--devices", "cpu", "${case}", "std::nvm"]
+args = ["--devices", "cpu", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["[3.0, 6.0, 9.0]", "const long long constant_3[2]", "for(unsigned long long k_iteration=0ULL;k_iteration<2ULL", "k_loop_input0=k_next0;"]
 timeout_ms = 10000
 
 [[tests]]
-name = "loop_structure_fvm"
-kind = "behavior"
-case = "../../../cases/modules/tiles/loop_source.cml"
-args = ["--devices", "cpu", "${case}", "std::fvm"]
-expect_exit = 0
-expect_stdout_contains = ["[3.0, 6.0, 9.0]", "const long long constant_3[2]", "for(unsigned long long k_iteration=0ULL;k_iteration<2ULL", "k_loop_input0=k_next0;"]
-timeout_ms = 10000
-
-[[tests]]
-name = "loop_structure_jit"
-kind = "behavior"
-case = "../../../cases/modules/tiles/loop_source.cml"
-args = ["--devices", "cpu", "${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["[3.0, 6.0, 9.0]", "const long long constant_3[2]", "for(unsigned long long k_iteration=0ULL;k_iteration<2ULL", "k_loop_input0=k_next0;"]
-timeout_ms = 10000
-
-[[tests]]
-name = "loop_structure_prl"
-kind = "behavior"
-case = "../../../cases/modules/tiles/loop_source.cml"
-args = ["--devices", "cpu", "${case}", "std::prl"]
-expect_exit = 0
-expect_stdout_contains = ["[3.0, 6.0, 9.0]", "const long long constant_3[2]", "for(unsigned long long k_iteration=0ULL;k_iteration<2ULL", "k_loop_input0=k_next0;"]
-timeout_ms = 10000
-
-[[tests]]
-name = "loop_structure_closure_nvm"
+name = "loop_structure_closure"
 kind = "negative"
 case = "../../../cases/modules/tiles/loop_inspect_closure.cml"
-args = ["--devices", "cpu", "${case}", "std::nvm"]
-expect_exit = 1
-expect_output_contains = ["tiles requires a pure static For loop"]
-timeout_ms = 10000
-
-[[tests]]
-name = "loop_structure_closure_fvm"
-kind = "negative"
-case = "../../../cases/modules/tiles/loop_inspect_closure.cml"
-args = ["--devices", "cpu", "${case}", "std::fvm"]
-expect_exit = 1
-expect_output_contains = ["tiles requires a pure static For loop"]
-timeout_ms = 10000
-
-[[tests]]
-name = "loop_structure_closure_prl"
-kind = "negative"
-case = "../../../cases/modules/tiles/loop_inspect_closure.cml"
-args = ["--devices", "cpu", "${case}", "std::prl"]
+args = ["--devices", "cpu", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 expect_exit = 1
 expect_output_contains = ["tiles requires a pure static For loop"]
 timeout_ms = 10000
@@ -671,7 +628,6 @@ assert(plan.regions[0].members.length === 3, `matmul, add and relu must be one r
 }
 """
 timeout_ms = 10000
-
 
 
 [[tests]]
@@ -731,26 +687,6 @@ timeout_ms = 10000
 
 [[tests]]
 name = "native_parallel"
-tier = "slow"
-kind = "behavior"
-case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_native", "std::prl"]
-expect_exit = 0
-expect_stdout_exact = "TILES_OUTLINED 3\n23296.0\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "native_parallel.scheduler"
-tier = "slow"
-kind = "behavior"
-case = "../../../cases/modules/tiles/native_parallel.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_native", "std::prl"]
-expect_exit = 0
-expect_stdout_exact = "TILES_OUTLINED 3\n23296.0\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "native_parallel.linear"
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"

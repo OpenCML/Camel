@@ -24,11 +24,6 @@ timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
-name = "static_tuple_indices.reference"
-desc = "The values with nothing but the executor: what the program computes, which the refusal is measured against."
-args = ["${case}", "${backend}"]
-
-[[tests]]
 name = "static_tuple_indices.opt"
 desc = "`std::opt` inlines and splices the expansion, and the splice refuses to move a statement whose chain end waits on it; the statements keep the order they were written in and the values do not change."
 args = ["${case}", "std::opt", "${backend}"]

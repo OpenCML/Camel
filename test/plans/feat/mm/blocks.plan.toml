@@ -127,10 +127,11 @@ timeout_ms = 60000
 # plan's read holds are given back, so the run must finish with the same output as the tracing mode.
 [[tests]]
 name = "blocks.count_releases_on_zero"
-desc = "The program runs with `--gc kind=count`: a box stored in a tuple is held by the field's count while the plan's read holds come and go, and the run reads the same two values as the tracing mode."
+desc = "The program runs with `--gc kind=count`: a box stored in a tuple is held by the field's count while the plan's read holds come and go, and the run reads the same two values as the tracing mode. / The same tuple-held box under `--gc kind=count` on fvm: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode. / The same tuple-held box under `--gc kind=count` on jit: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
-args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
+args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["5\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -141,59 +142,11 @@ timeout_ms = 60000
 # against the marker: the report's summary reads zero premature and zero leaks.
 [[tests]]
 name = "blocks.check_counts_reports"
-desc = "`--gc-check counts` marks and sweeps as usual and prints the count/mark disagreement summary after marking; the node VM's frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
+desc = "`--gc-check counts` marks and sweeps as usual and prints the count/mark disagreement summary after marking; the node VM's frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`. / `--gc-check counts` on fvm: the fvm frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`. / `--gc-check counts` on jit: the jit frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
-args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["5\n5\n"]
-expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-# The same Count entry and check-mode reading for the two bytecode back ends whose frames hold
-# counts after this step: the count releases the box while the tuple's field keeps it, and the
-# check summary still balances against the marker.
-[[tests]]
-name = "blocks.count_releases_on_zero.fvm"
-desc = "The same tuple-held box under `--gc kind=count` on fvm: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
-args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
-expect_exit = 0
-expect_stdout_contains = ["5\n5\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "blocks.count_releases_on_zero.jit"
-desc = "The same tuple-held box under `--gc kind=count` on jit: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
-args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["5\n5\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "blocks.check_counts_reports.fvm"
-desc = "`--gc-check counts` on fvm: the fvm frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
-args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
-expect_exit = 0
-expect_stdout_contains = ["5\n5\n"]
-expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "blocks.check_counts_reports.jit"
-desc = "`--gc-check counts` on jit: the jit frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
-args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::jit"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["5\n5\n"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
@@ -245,37 +198,12 @@ timeout_ms = 60000
 # adds no hold drains the record's own hold and the count check names the value as premature at
 # every collection taken while the record lives. Every back end here holds counts in its frames.
 [[tests]]
-name = "blocks.counted_member_read.fvm"
-desc = "An optional read out of a record and a range's optional ends read by the prelude, each record living across a collection between two reads, under `--gc-check counts` on fvm: every read takes the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
+name = "blocks.counted_member_read"
+desc = "An optional read out of a record and a range's optional ends read by the prelude, each record living across a collection between two reads, under `--gc-check counts` on fvm: every read takes the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line). / The same reads on jit: the record member reads answer through the bytecode helpers and the element read through the compiled element read, each taking the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line). / The same reads on nvm, control: each read answers a value of its own through the operator hook, and the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_counted_member_read.cml"
-args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
-expect_exit = 0
-expect_stdout_contains = ["26\n31\n"]
-expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
-expect_output_not_contains = ["GC counts premature:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "blocks.counted_member_read.jit"
-desc = "The same reads on jit: the record member reads answer through the bytecode helpers and the element read through the compiled element read, each taking the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_counted_member_read.cml"
-args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::jit"]
-expect_exit = 0
-expect_stdout_contains = ["26\n31\n"]
-expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
-expect_output_not_contains = ["GC counts premature:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "blocks.counted_member_read.nvm"
-desc = "The same reads on nvm, control: each read answers a value of its own through the operator hook, and the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_counted_member_read.cml"
-args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+backends = ["fvm", "jit", "nvm"]
 expect_exit = 0
 expect_stdout_contains = ["26\n31\n"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
@@ -292,23 +220,11 @@ timeout_ms = 60000
 # print the two.
 [[tests]]
 name = "blocks.check_counts_in_count_mode"
-desc = "`--gc kind=count --gc-check counts` on nvm: the count collector checks its counts at every collection and at the end of the run, prints `premature=0 leak=0` and then how many objects it compared (`GC counts checked: 2 object(s)` inside the call, zero elsewhere), and the run reads the same value as the count-only entry."
+desc = "`--gc kind=count --gc-check counts` on nvm: the count collector checks its counts at every collection and at the end of the run, prints `premature=0 leak=0` and then how many objects it compared (`GC counts checked: 2 object(s)` inside the call, zero elsewhere), and the run reads the same value as the count-only entry. / The same count-mode check on fvm: the fvm frames hold counts too, so the check compares the array and its block inside the call (`GC counts checked: 2 object(s)`) and reports `premature=0 leak=0`, and the run reads the same value."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
-args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["seen 2 live 0"]
-expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts checked: 2 object(s)"]
-expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "blocks.check_counts_in_count_mode.fvm"
-desc = "The same count-mode check on fvm: the fvm frames hold counts too, so the check compares the array and its block inside the call (`GC counts checked: 2 object(s)`) and reports `premature=0 leak=0`, and the run reads the same value."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
-args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
+args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["seen 2 live 0"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts checked: 2 object(s)"]

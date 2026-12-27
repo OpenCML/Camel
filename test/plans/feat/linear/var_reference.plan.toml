@@ -141,24 +141,13 @@ expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "var_tensor.jit"
+name = "var_tensor"
 tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::jit."
+desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::jit. / A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.tf"
-tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::prl."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
@@ -369,72 +358,26 @@ expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "var_tensor.opt_fvm"
+name = "var_tensor.opt"
 tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::fvm."
+desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::fvm. / A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::jit. / A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt", "std::fvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "var_tensor.opt_jit"
+name = "var_tensor.inline"
 tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::jit."
+desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::fvm. / A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::jit. / A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.opt_tf"
-tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.inline_fvm"
-tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::fvm."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.inline_jit"
-tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::jit."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.inline_tf"
-tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::prl."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
@@ -453,24 +396,13 @@ expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "var_tensor.macro_opt_jit"
+name = "var_tensor.macro_opt"
 tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt std::jit."
+desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt std::jit. / A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.macro_opt_tf"
-tier = "slow"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::macro", "std::opt", "std::prl"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2.0\n10.0 10.0\n20.0 20.0\n"
@@ -499,24 +431,13 @@ expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "order_before_after.jit"
+name = "order_before_after"
 tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::jit."
+desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::jit. / A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.tf"
-tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
@@ -727,72 +648,26 @@ expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "order_before_after.opt_fvm"
+name = "order_before_after.opt"
 tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::fvm."
+desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::fvm. / A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::jit. / A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt", "std::fvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "order_before_after.opt_jit"
+name = "order_before_after.inline"
 tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::jit."
+desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::fvm. / A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::jit. / A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.opt_tf"
-tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.inline_fvm"
-tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::fvm."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.inline_jit"
-tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.inline_tf"
-tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
@@ -811,24 +686,13 @@ expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "order_before_after.macro_opt_jit"
+name = "order_before_after.macro_opt"
 tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt std::jit."
+desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt std::jit. / A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.macro_opt_tf"
-tier = "slow"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::macro", "std::opt", "std::prl"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "A 1\nmodify\nB 2\n10020\n"
@@ -956,23 +820,6 @@ expect_stdout_exact = "[9, 2, 3]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# A path assignment on a `var` array keeps the shape of a rebinding in place: the store is
-# `:op/assn_owned(arr, :op/set_index_in_place(var/take(arr), 0, 9))`, the shape
-# `src/kernel/builtin/operators/ops.cpp` documents for `xs = xs->sort`, and the copying form
-# (`:op/set_index`) is nowhere in the graph. Whether the update copies is decided for the update
-# node, once, when the execution plan is built (docs/design/arrays-memory/README.cn.md 4.3.1),
-# and the back end runs the operator the plan names: the plan marks the node to reuse the storage
-# of the value it is given when it proves that value is the variable's own and nothing has read it
-# since; to ask the array's own count when the cell is one this graph does not declare (a `var`
-# parameter, a captured cell) and every use the graph can see leaves the value alone; and to copy
-# otherwise -- after a read that may keep the value, on a value another party made, and for a
-# captured cell this graph reads, whose count the runtime decides. The count counts the names of
-# the value: the operators that hand out a name give the value one more holder
-# (retainArrayForSecondName, docs/technical/18_sync_control_semantics.md), so what the runtime
-# answers is what the plan would have answered had it seen the name.
-# `element_assigned_copy` and `path_assigned.allocs` show the copy that follows a read, counted
-# with `std::mem::blocks()`.
-
 [[tests]]
 name = "element_assigned.in_place_form"
 build = ["release"]
@@ -994,29 +841,6 @@ verify_script = """
 }
 """
 timeout_ms = 30000
-
-# The differential `test/cases/linear/byref/element_assigned_append.cml`: `v = v->append<4>` and
-# `arr[0] = 9` both reach the same three positions, and the two roads to it are not the same shape.
-# `v` is a same-region local `var`, so it is a name for the value it was given (design principles
-# 3.5) and there is no cell at all: no `:var/new`, no `:var/take`, no `:op/assn_owned`, and
-# `Builder::inPlaceRebindingOf` (src/compile/src/gir/builder_operator_writes.cpp) declines for want
-# of a cell.
-#
-# The guarantee is the *plan's* decision and not a graph shape (the rule: in-place is the execution
-# plan's reuse decision, not the front end claiming a statement by its shape). The reading, on this
-# tree:
-#
-#   camel inspect --copies test/cases/linear/byref/element_assigned_append.cml
-#     COPIES element_assigned_append.cml:11:18 append copied
-#     COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0
-#
-# The node names the copying form (`:struct/append_arr`) and the plan answers Copy: the array is
-# `[1, 2, 3]`, a static-area constant, and a constant read is not given a build-time copy, so the
-# update may only copy. The entry below therefore asks the ruler, not the dump: the shape it used
-# to assert is the cell era's and the mechanism that replaced it is a decision, so a dump
-# assertion would pin the loss of the cell rather than the guarantee. `element_assigned` keeps
-# its `:var/take` shape (it is still a cell) and reads the same verdict, which is why the pair is
-# still the differential.
 
 [[tests]]
 name = "element_assigned_append.in_place_form"
@@ -1060,11 +884,6 @@ expect_exit = 0
 expect_stdout_exact = "[1, 2, 3, 4]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
-# The same claim, counted rather than argued from the graph: `std::mem::blocks()` reads the
-# numeric array block counters (the pattern of `loops.state_in_place`), so the writes can be
-# asked what they allocate. The array is 40 ints — past the 256 bytes an array may keep in its
-# value — so a copy really does take a block.
 
 [[tests]]
 name = "path_assigned.allocs"
@@ -1135,24 +954,13 @@ expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param.jit"
+name = "var_param"
 tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::jit."
+desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::jit. / A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.tf"
-tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
@@ -1363,72 +1171,26 @@ expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param.opt_fvm"
+name = "var_param.opt"
 tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::fvm."
+desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::fvm. / A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::jit. / A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt", "std::fvm"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param.opt_jit"
+name = "var_param.inline"
 tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::jit."
+desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::fvm. / A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::jit. / A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.opt_tf"
-tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.inline_fvm"
-tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::fvm."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.inline_jit"
-tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.inline_tf"
-tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
@@ -1447,24 +1209,13 @@ expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param.macro_opt_jit"
+name = "var_param.macro_opt"
 tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt std::jit."
+desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt std::jit. / A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.macro_opt_tf"
-tier = "slow"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::macro", "std::opt", "std::prl"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n8\n10\n5000\n3\n1 10\n1\n9\n[1, 2, 3, 4] 4\n15\n2\n0\n0 1\n"
@@ -1493,24 +1244,13 @@ expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\n
 timeout_ms = 20000
 
 [[tests]]
-name = "var_grad.jit"
+name = "var_grad"
 tier = "slow"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::jit."
+desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::jit. / A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.tf"
-tier = "slow"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::prl."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
@@ -1759,42 +1499,17 @@ timeout_ms = 20000
 tier = "slow"
 
 [[tests]]
-name = "var_grad.inline_fvm"
+name = "var_grad.inline"
 tier = "slow"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::fvm."
+desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::fvm. / A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::jit."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::cxx::inline", "std::fvm"]
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
 timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.inline_jit"
-tier = "slow"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::jit."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.inline_tf"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::prl."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
-timeout_ms = 20000
-# Slow layer: over the 2 s the fast layer allows -- 2.10 s of
-# child wall clock.
-tier = "slow"
 
 [[tests]]
 name = "var_grad.specialize_jit"
@@ -1823,24 +1538,13 @@ timeout_ms = 20000
 tier = "slow"
 
 [[tests]]
-name = "var_grad.macro_opt_jit"
+name = "var_grad.macro_opt"
 tier = "slow"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::jit."
+desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::jit. / A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.macro_opt_tf"
-tier = "slow"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::macro", "std::opt", "std::prl"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
@@ -2016,16 +1720,6 @@ expect_stdout_contains = ["value 2.0 grad 6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# These two entries pin what the rule about reading a `var` of a differentiable type protects
-# against -- a gradient that would be silently wrong -- and the repair it names, binding the value
-# with `let`, is what the compiler builds where the name is not a cell. A same-region local `var` of
-# a body is the value it was given (design principles 3.5), so there is no cell here for a read to
-# be taken as a constant from: the gradient flows and is the true one, t = (p0 * x) * 2,
-# sum(t) = 2, d sum(t) / d p0 = 2 * x = [2, 4], sum = 6. The rule still stands where a cell really
-# is read, and the entries around this one (`var_tensor_read_after_write`,
-# `var_tensor_read_after_call`, `var_tensor_read_in_callee`) keep it on the wire. If this local ever
-# became a cell again, the run would be refused again and these two entries would say so.
-
 [[tests]]
 name = "var_tensor_local.run"
 desc = "Runs, and the gradient is the true one: a variable of a differentiable type declared inside the differentiated function is a same-region local, so it is the value it was given and not a cell (design principles 3.5), and the read carries the gradient instead of being a variable read taken as a constant. The diagnostic's own repair, binding the value with `let`, is what the compiler builds here. sum(t) is 2 and d sum(t) / d p0 is 2 * x = [2, 4], summed 6."
@@ -2115,24 +1809,13 @@ expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 count
 timeout_ms = 8000
 
 [[tests]]
-name = "var_writes_through_recursion.macro_simplify_fvm"
+name = "var_writes_through_recursion.macro_simplify"
 tier = "slow"
 desc = "Declared writes to a var made on the way down (and up) a recursion whose last call returns a constant are all made, on every pipeline. std::opt used to drop the write ordered before the innermost call once inlining had reduced that call to a body with no effect and no use of its argument (counters 2, 2, 4, 23 instead of 3, 3, 5, 33; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
-args = ["${case}", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "var_writes_through_recursion.macro_simplify_jit"
-tier = "slow"
-desc = "Declared writes to a var made on the way down (and up) a recursion whose last call returns a constant are all made, on every pipeline. std::opt used to drop the write ordered before the innermost call once inlining had reduced that call to a body with no effect and no use of its argument (counters 2, 2, 4, 23 instead of 3, 3, 5, 33; silent)."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
-args = ["${case}", "std::macro", "std::opt", "std::jit"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "use: 10 counter 3\nclimb 3: 0 counter 3\nclimb 5: 0 counter 5\naround 3: 7 counter 33\n"
@@ -2197,11 +1880,12 @@ expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
 timeout_ms = 8000
 
 [[tests]]
-name = "var_read_before_callee_write.macro_simplify_fvm"
+name = "var_read_before_callee_write.macro_simplify"
 desc = "A read of a var stays before later writes made by a callee, also when the only thing ordering the call after the read was an argument the callee does not use. After inlining, the callee's write used to be free to run before the read under std::opt (a snapshot came out as the variable's final value; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
-args = ["${case}", "std::macro", "std::opt", "std::fvm"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
@@ -2209,18 +1893,6 @@ timeout_ms = 8000
 # Slow layer: over the 2 s the fast layer allows -- 2.00 s of
 # child wall clock.
 tier = "slow"
-
-[[tests]]
-name = "var_read_before_callee_write.macro_simplify_jit"
-tier = "slow"
-desc = "A read of a var stays before later writes made by a callee, also when the only thing ordering the call after the read was an argument the callee does not use. After inlining, the callee's write used to be free to run before the read under std::opt (a snapshot came out as the variable's final value; silent)."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
-args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "f: 101 counter 6\ng: 101.0 counter 4\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "var_pipelines"
@@ -2261,36 +1933,13 @@ expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 1
 timeout_ms = 8000
 
 [[tests]]
-name = "var_rule_subpasses.fvm"
+name = "var_rule_subpasses"
 tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "var_rule_subpasses.jit"
-tier = "slow"
-desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_rule_subpasses.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
-timeout_ms = 8000
-
-[[tests]]
-name = "var_rule_subpasses.tf"
-tier = "slow"
-desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_rule_subpasses.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "fold 30510\ncse 20304 3\ndce 2 112\ncall 10203 8\nvalue 10305 5\nbranch 10801 80802 8\n"
@@ -2582,12 +2231,6 @@ assert(!edges.some((e) => e.kind === 'SYNC' && e.from === value.from && e.to ===
 }
 """
 timeout_ms = 8000
-
-# A value with two names is one storage both names can write: what a write in place may touch is
-# decided by the array's own count, so the count has to count the names. A name that appears for
-# a value -- a store into a `var` cell, a read that lets the value out of a variable -- makes the
-# storage counted, and a write through any of the names then needs the only one and copies
-# (docs/design-principles.cn.md 3.5, 6.11; docs/technical/18_sync_control_semantics.md).
 
 [[tests]]
 name = "var_alias_through_param"

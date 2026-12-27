@@ -292,24 +292,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "si_as_fails_jit"
+name = "si_as_fails"
 tier = "slow"
-desc = "A conversion that fails when it runs names the declared type, the shape the tensor has, and the position of the conversion (under std::jit)."
+desc = "A conversion that fails when it runs names the declared type, the shape the tensor has, and the position of the conversion (under std::jit). / A conversion that fails when it runs names the declared type, the shape the tensor has, and the position of the conversion (under std::prl)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 1
-expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:9:15"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-
-[[tests]]
-name = "si_as_fails_prl"
-tier = "slow"
-desc = "A conversion that fails when it runs names the declared type, the shape the tensor has, and the position of the conversion (under std::prl)."
-kind = "behavior"
-case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 1
 expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:9:15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

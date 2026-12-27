@@ -429,24 +429,13 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "arm_entry_after_inline.opt.nvm"
+name = "arm_entry_after_inline.opt"
 tier = "slow"
-desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on NodeVM (also got the nested-branch value wrong)."
+desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on NodeVM (also got the nested-branch value wrong). / Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on prl."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "arm_entry_after_inline.opt.tf"
-tier = "slow"
-desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on prl."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
-args = ["${case}", "std::opt", "std::prl"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"

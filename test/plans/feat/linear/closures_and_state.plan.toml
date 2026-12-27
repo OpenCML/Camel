@@ -81,24 +81,13 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "mutable_reference.jit"
+name = "mutable_reference"
 tier = "slow"
-desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: the JIT."
+desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: the JIT. / A write to a var parameter is read by the caller after the call (0 before, 1 after), on: prl."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "0\n1\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "mutable_reference.tf"
-tier = "slow"
-desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: prl."
-kind = "behavior"
-case = "../../../cases/linear/nvm/var.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n"
@@ -142,24 +131,13 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "var_params.jit"
+name = "var_params"
 tier = "slow"
-desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: the JIT."
+desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: the JIT. / var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: prl."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
-args = ["${case}", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "var_params.tf"
-tier = "slow"
-desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: prl."
-kind = "behavior"
-case = "../../../cases/linear/nvm/var_params.cml"
-args = ["${case}", "std::prl"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"

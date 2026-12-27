@@ -1349,23 +1349,12 @@ expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 [[tests]]
-name = "stream.loop_value_stream.nvm"
-desc = "A `while`-only repetition in a position that asks for a stream delivers one: collecting it reads the states after the rounds, 1, 2, 3, and no round of it runs where it stands."
+name = "stream.loop_value_stream"
+desc = "A `while`-only repetition in a position that asks for a stream delivers one: collecting it reads the states after the rounds, 1, 2, 3, and no round of it runs where it stands. / The same stream reading on the fast VM."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_stream.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "[1, 2, 3]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "stream.loop_value_stream.fvm"
-desc = "The same stream reading on the fast VM."
-kind = "behavior"
-case = "../../../cases/compile/stream/loop_value_stream.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
@@ -1498,23 +1487,12 @@ expect_stdout_contains = ["digraph GraphIR {", "label=\"std:op/add_l\"", "label=
 timeout_ms = 30000
 
 [[tests]]
-name = "stream.collect_a_stream.nvm"
-desc = "A stream's positions as a value: `s->collect` is the library function whose body is the comprehension `[x for x in s]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs, which is the element type that is not a scalar. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects."
+name = "stream.collect_a_stream"
+desc = "A stream's positions as a value: `s->collect` is the library function whose body is the comprehension `[x for x in s]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs, which is the element type that is not a scalar. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects. / The same two ways of consuming a stream on the fast VM: the conversion that fills an array and the walk that runs a round per element reach the same elements."
 kind = "behavior"
 case = "../../../cases/compile/stream/collect_a_stream.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "stream.collect_a_stream.fvm"
-desc = "The same two ways of consuming a stream on the fast VM: the conversion that fills an array and the walk that runs a round per element reach the same elements."
-kind = "behavior"
-case = "../../../cases/compile/stream/collect_a_stream.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
@@ -1576,11 +1554,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "stream.each_filter_over_a_stream.nvm"
-desc = "The same case on the node VM: the reference interpreter asks the guard for the round's element and goes on at the round after a skipped one, so it reaches the same elements."
+name = "stream.each_filter_over_a_stream"
+desc = "The same case on the node VM: the reference interpreter asks the guard for the round's element and goes on at the round after a skipped one, so it reaches the same elements. / The same case on the parallel back end: its walk hands an element out at the round's end the way the reference interpreter does, so a skipped round makes no element there either."
 kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "prl"]
 expect_exit = 0
 expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
@@ -1594,18 +1573,6 @@ kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
 args = ["${case}", "std::jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
-expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "stream.each_filter_over_a_stream.prl"
-desc = "The same case on the parallel back end: its walk hands an element out at the round's end the way the reference interpreter does, so a skipped round makes no element there either."
-kind = "behavior"
-case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
-args = ["${case}", "std::prl"]
 expect_exit = 0
 expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
