@@ -174,3 +174,14 @@ case = "../../../cases/opt/camel_optimize/rules_in_one_program.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["omitted", "empty", "extra"]
+
+[[tests]]
+name = "camel_optimize.in_program_fold"
+desc = "`opt::optimize` run inside the program over a function that calls `fold`: expanding the call makes the graphs the next round matches in, and the callee's `size` is read from the draft's program, so the pass completes and `q(3.0)` is 15.0 (3 * 3 + (1 + 2 + 3))."
+kind = "behavior"
+case = "../../../cases/opt/camel_optimize/program_fold.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "q=15.0\n"
