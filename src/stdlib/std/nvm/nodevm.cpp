@@ -618,7 +618,8 @@ slot_t NodeVMSchedPass::call(
                             fault.policy(),
                             fault.carried(),
                             fault.kind(),
-                            fault.notes());
+                            fault.notes(),
+                            fault.errorLocation());
                         if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
                             auto site = makeGraphExecutionSite(
                                 context_->sourceContext(),
@@ -2939,7 +2940,8 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     fault.policy(),
                     fault.carried(),
                     fault.kind(),
-                    fault.notes());
+                    fault.notes(),
+                    fault.errorLocation());
                 if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
                     // The consumer asked for the element inside a fault boundary: this is that
                     // boundary's fault, described at the producer's place without being recorded.
@@ -3293,7 +3295,8 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     fault.policy(),
                     fault.carried(),
                     fault.kind(),
-                    fault.notes());
+                    fault.notes(),
+                    fault.errorLocation());
                 if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
                     auto site = makeGraphExecutionSite(context_->sourceContext(), graph_, 0);
                     if (hint.cachedOrigin != camel::source::kInvalidOriginId) {

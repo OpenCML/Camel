@@ -7,7 +7,8 @@ desc = "The take `x!`: the value out of a `T?` or a `T!`, and the failure it car
 # `x!` is the inverse of `attempt` (design principles 3.9): it takes the value out of a `T!` and
 # raises the failure as a fault with the error's own kind and message, and takes `null` out of a
 # `T?` as the fault `NullValue`. The report is located at the `!`, where the program said the
-# take has to succeed. The back ends must agree on it.
+# take has to succeed; the error a `try` block hands back for a take records the place the error
+# was made, not the `!`. The back ends must agree on it.
 
 [[tests]]
 name = "unwrap.take_fallible"
@@ -62,6 +63,20 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["NotANumber", "the number is not 12", "true\n"]
 expect_output_not_contains = ["no error", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "unwrap.take_place"
+desc = "The take and try are inverses down to the place the error records: the error value the block hands back for take(7)! says where parse made the error, not the '!' in take where the fault was reported; an error a built-in operator made keeps the operator's name <parse_int>."
+kind = "behavior"
+case = "../../../cases/consistency/unwrap/take_place.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["NotANumber at take_place.cml:17:35\nNotANumber at take_place.cml:17:35\nno error\nParseError at <parse_int>\n"]
+expect_output_not_contains = ["Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
