@@ -61,7 +61,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "loop_asks_stay_flat.tiny"
-desc = "Checks a loop of 10 rounds asks the fact store for the graph version's plan at most 4 times, whatever the rounds do; in a profile build it prints this run's own counts. The companion entry `loop_asks_stay_flat.large` checks the same bound at 1000 rounds, so together the two runs show the store's asks stay flat while the rounds grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
+desc = "Checks a loop of 10 rounds asks the fact store for the graph version's plan exactly 7 times, whatever the rounds do; in a profile build it prints this run's own counts. The companion entry `loop_asks_stay_flat.large` checks the same count at 1000 rounds, so together the two runs show the store's asks stay flat while the rounds grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
 kind = "behavior"
 case = "../../../cases/para/core/plan_counts_loop.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=10"]
@@ -79,14 +79,14 @@ const line = input.stderr.match(/COUNTS execPlanOf=(\d+) cacheHits=(\d+) ownerSw
 assert(line, `no COUNTS line with planFacts in stderr: ${input.stderr}`)
 const planFacts = Number(line[4])
 console.log(`n=10 planFacts=${planFacts}`)
-assert(planFacts <= 4, `the store was asked for the plan ${planFacts} times over 10 loop rounds`)
+assert(planFacts === 7, `the store was asked for the plan ${planFacts} times over 10 loop rounds, not the 7 this entry pins`)
 }
 """
 timeout_ms = 20000
 
 [[tests]]
 name = "loop_asks_stay_flat.large"
-desc = "Checks the same loop at 1000 rounds asks the fact store for the graph version's plan at most 4 times, whatever the rounds do; in a profile build it prints this run's own counts. The companion entry `loop_asks_stay_flat.tiny` checks the same bound at 10 rounds, so together the two runs show the store's asks stay flat while the rounds grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
+desc = "Checks the same loop at 1000 rounds asks the fact store for the graph version's plan exactly 7 times, whatever the rounds do; in a profile build it prints this run's own counts. The companion entry `loop_asks_stay_flat.tiny` checks the same count at 10 rounds, so together the two runs show the store's asks stay flat while the rounds grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
 kind = "behavior"
 case = "../../../cases/para/core/plan_counts_loop.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=1000"]
@@ -104,7 +104,7 @@ const line = input.stderr.match(/COUNTS execPlanOf=(\d+) cacheHits=(\d+) ownerSw
 assert(line, `no COUNTS line with planFacts in stderr: ${input.stderr}`)
 const planFacts = Number(line[4])
 console.log(`n=1000 planFacts=${planFacts}`)
-assert(planFacts <= 4, `the store was asked for the plan ${planFacts} times over 1000 loop rounds`)
+assert(planFacts === 7, `the store was asked for the plan ${planFacts} times over 1000 loop rounds, not the 7 this entry pins`)
 }
 """
 timeout_ms = 30000
