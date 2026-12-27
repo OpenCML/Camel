@@ -252,3 +252,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 改：合成一份——`visitSpecType` 把类型实参与值实参整理好后调 `writtenApplicationText`；还没有值的长度参数按形参名写，由同一个函数处理；加一例：静态值参数（`Match<[rules]>` 一类）的失败链文字，两条路给出同样的字。
 - 判据：**src 净行数为负**；`type_position_error` 各条不变；-Changed NEW 0；规则 29/30；guards/AST/traces；四后端；树净。
 - 派 **lane-frontend-typing**（794 换底交回空出；已绑 dev/card=C-1216-873/树 debug-assertions；新枝以卡号开头 `lane/C-1216-873-…`）；**不停下在做的活**（855 仍在 109 落之后）。
+## 2026-12-27T17:45+08:00 D-1227-136②：842 limits 两条不论红绿交回、单独先落；仍红开归因卡（每层字节、裸底与现在）
+- 减帧一处做完即交回（`limit.raised.option.nvm/.fvm` 无论红绿）；交回须带 D-1227-122 前两点（`nodevm::call` 改后整段；外层开着的消费者帧为何不被 `giveBackOpenLoopsOfEveryFrame` 交还）；仍红 → 归因卡写明每层字节数、裸底（4000 过、4400 崩）与现在；不调用例深度。已转 lane-rule-engine-b。
