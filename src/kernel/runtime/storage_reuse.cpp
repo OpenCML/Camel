@@ -353,6 +353,11 @@ struct StateRead {
     /// when the reading asks for it (`dumpLoopStateReuse`'s `withWhy`), because a row is a shape
     /// other readings pin.
     const char *copyWhy = nullptr;
+    /// Whether the round hands the state back as its own value: the next value is the state's
+    /// port (through forwarders, or a copy of it) and no update sits on the chain. The round then
+    /// gives the state's own reference to its result instead of giving the result a reference of
+    /// its own, which the run time reads (`loopStatesReturningOwnValue`).
+    bool handedBack = false;
     /// The updates the round writes this state through, from its next value back to the state's
     /// port: the nodes the plan writes a storage decision at (`planLoopStateReuse`).
     std::vector<gc_node_ref_t> chain;
@@ -545,10 +550,13 @@ StateRead readLoopState(
     if (chain.empty()) {
         // The round hands the state back as the port itself, or through nodes that have no form to
         // write in place with (a call's result, say): nothing here writes the state, on either
-        // side.
-        read.plan    = StateAnswer::Copy;
-        read.form    = StateAnswer::Copy;
-        read.copyWhy = "chain";
+        // side. When the walk did reach the port the round's next value is the state's own value,
+        // which `loopStatesReturningOwnValue` reads as a round the state keeps its own reference
+        // for.
+        read.plan       = StateAnswer::Copy;
+        read.form       = StateAnswer::Copy;
+        read.copyWhy    = "chain";
+        read.handedBack = value == port;
         return read;
     }
     const GCUseIndex &users = graph.uses();
@@ -933,6 +941,32 @@ uint32_t loopStatesNeedingEntryCopy(const GCGraph &graph, gc_node_ref_t loopRef)
         }
     }
     return copies;
+}
+
+uint32_t loopStatesReturningOwnValue(const GCGraph &graph, gc_node_ref_t loopRef) {
+    // For the run time: a state's round may hand the state's own object back as the round's result
+    // instead of giving the result a reference of its own. That is the case when the plan answers
+    // the state `InPlace` (the update chain returns the state's own array) and when the round hands
+    // the state's value back unchanged as the state's own port (the state's next value is the port,
+    // nothing on the chain writes it); a state the reading cannot answer is kept here too, and the
+    // round then keeps the reference it does today. The state's value is the result's value only as
+    // an array: a state that is not an array carries no storage the round can write or hand back,
+    // and the result holds its own reference to it (the counted fold returns its box through the
+    // round's tuple and must not keep a second one per round).
+    const auto &table = camel::core::OperatorTable::instance();
+    const LoopView loop(graph, loopRef);
+    uint32_t rounds = 0;
+    for (size_t j = 0; j < loop.stateCount() && j < 32; ++j) {
+        const camel::core::type::Type *type = loop.stateType(j);
+        if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
+            continue;
+        }
+        const StateRead read = readLoopState(graph, loopRef, j, table, nullptr);
+        if (read.plan != StateAnswer::Copy || read.handedBack) {
+            rounds |= static_cast<uint32_t>(1u) << j;
+        }
+    }
+    return rounds;
 }
 
 void dumpLoopStateReuse(
