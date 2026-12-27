@@ -81,7 +81,7 @@
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
  *                           `--list-cases` prints it (default: the runner over test/plans and the perf and
  *                           stress directories the tree has); tells a case that left the layer from one that is gone
- *   --cleanup <command>     drops the remote run of {worktree}; used when a job ends abnormally
+ *   --cleanup <command>     ends and drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
  *   --tree-maker <command>  makes a missing tree ({repo}, {tree}, {sha}); the default is
@@ -177,7 +177,13 @@ const DEFAULT_COMPILE =
     'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -Kind merge -Build profile'
 // Its own file: the layer's run, host and plan count are read out of the worker log by what a run prints.
 const COMPILE_LOG = 'compile.log'
-const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
+// Two steps, in this order: the run on the host is ended and its checkout freed, then the checkout is
+// removed. Ending the local side alone leaves the host's run holding the checkout until its watchdog
+// notices, and a job started in between finds no place to run.
+export const DEFAULT_CLEANUP = [
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Cancel',
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean',
+]
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch'
 // What the record's `scope` says of a reading of the whole plan tree.
@@ -632,16 +638,17 @@ async function compileWithDebugInfo({ config, children, dir, repo, tree, tip }) 
 
 // ---------------------------------------------------------------- liveness, reaping, cleanup
 
-/** Runs the job's remote cleanup command, bounded, and logs what it said. */
+/** Runs the job's remote cleanup commands in order, each bounded, and logs what each said. */
 function cleanupRemote(dir, job) {
-    const command = job.config?.cleanup
-    if (!command) return
+    const commands = [job.config?.cleanup ?? []].flat().filter(Boolean)
     const compiled = job.paths.compileTree && fs.existsSync(job.paths.compileTree) ? [job.paths.compileTree] : []
     for (const worktree of [job.paths.tree, ...compiled]) {
-        const line = fill(command, { worktree })
-        appendLog(dir, `[cleanup] ${line}`)
-        const run = runLimitedSync(line, { timeoutMs: (job.config?.shortTimeout ?? 600) * 1000, stdio: 'ignore' })
-        appendLog(dir, `[cleanup] ${run.timedOut ? `ended after its limit of ${job.config?.shortTimeout ?? 600} s` : `exit ${run.code}`}`)
+        for (const command of commands) {
+            const line = fill(command, { worktree })
+            appendLog(dir, `[cleanup] ${line}`)
+            const run = runLimitedSync(line, { timeoutMs: (job.config?.shortTimeout ?? 600) * 1000, stdio: 'ignore' })
+            appendLog(dir, `[cleanup] ${run.timedOut ? `ended after its limit of ${job.config?.shortTimeout ?? 600} s` : `exit ${run.code}`}`)
+        }
     }
 }
 

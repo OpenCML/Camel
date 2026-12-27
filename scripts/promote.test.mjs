@@ -17,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { readingProblems } from './lib/promotion-reading.mjs'
+import { DEFAULT_CLEANUP } from './promote.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
@@ -91,6 +92,12 @@ const rows = [{ plan: 'smoke/core.plan.toml', name: 'a case', status: 'pass' }]
 {
     const problems = readingProblems({ file: 'summary.json', rows, tier: 'fast', build: 'release' })
     check(problems.length === 0, 'a release reading is accepted')
+}
+
+// A job that ends early frees the host's checkout before it removes it.
+{
+    const steps = DEFAULT_CLEANUP.map((line) => line.match(/ -(Cancel|Clean)$/)?.[1])
+    check(steps.join(' ') === 'Cancel Clean', 'the default cleanup ends the host run, then removes its checkout')
 }
 
 console.log(`\n${checks} checks, ${failed} failed`)
