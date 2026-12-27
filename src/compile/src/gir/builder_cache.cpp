@@ -951,21 +951,35 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
 void Builder::fileRulesOfCachedUnit(ModuleUnit &unit) { fileRuleHeads(unit); }
 
 void Builder::noteSourceRead(const camel::core::module::Module &module) {
+    const auto trace = [&](const char *why) {
+        if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+            std::fprintf(
+                stderr,
+                "[CACHEPROBE] noteSourceRead %s: %s\n",
+                module.name().c_str(),
+                why);
+        }
+    };
     if (program_ == nullptr || context_ == nullptr) {
+        trace("no builder state");
         return;
     }
     if (!camel::compile::cache::enabled()) {
+        trace("cache disabled");
         return;
     }
     if (context_->mainModule().get() != &module) {
+        trace("not the entry module");
         return;
     }
     if (program_->exports_ == nullptr || program_->exports_ != &context_->programExports()) {
+        trace("exports differ");
         return;
     }
     cacheReadEnabled_    = true;
     cacheProgram_        = true;
     cacheEntryCompiling_ = true;
+    trace("entry noted");
 }
 
 bool Builder::declareUnitBeforeParse(
@@ -1050,6 +1064,15 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     }
     if (!cacheEntryCompiling_ || !cacheAppliesToThisBuilder() ||
         !camel::compile::cache::enabled()) {
+        if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+            std::fprintf(
+                stderr,
+                "[CACHEPROBE] %s: gates entry=%d applies=%d enabled=%d\n",
+                unit.module->name().c_str(),
+                int(cacheEntryCompiling_),
+                int(cacheAppliesToThisBuilder()),
+                int(camel::compile::cache::enabled()));
+        }
         return trace("no entry build");
     }
     auto &info = program_->cacheUnits_[&unit];

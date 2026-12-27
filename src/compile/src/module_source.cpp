@@ -284,6 +284,14 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // source may already have been parsed by its reader, and a unit it imports is read with
         // the program's own builder: the state is noted for every read, not only for a parse here.
         camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+            std::fprintf(
+                stderr,
+                "[CACHEPROBE] readSource %s ast=%d cached=%d\n",
+                module.name().c_str(),
+                int(frontEnd->parser->ast() != nullptr),
+                int(frontEnd->declaredFromCache));
+        }
         builder.noteSourceRead(module);
         if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache) {
             // The cache is asked before the source is parsed: a unit whose record carries its
