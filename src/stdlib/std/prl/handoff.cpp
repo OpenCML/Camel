@@ -1292,12 +1292,8 @@ bool BytecodeHandoff::runEach(
     // range finalized its own frame is therefore not a reason to skip the parent's, and the take
     // is folded into the parent with `loopEnd`'s round < 0 branch exactly as the one-round path
     // does.
-    (void)camel::execute::loopEnd(
-        frame,
-        loop,
-        camel::execute::loopRoundSafepoint([] {}),
-        &plan,
-        true);
+    (void)
+        camel::execute::loopEnd(frame, loop, camel::execute::loopRoundSafepoint([] {}), plan, true);
     return true;
 }
 

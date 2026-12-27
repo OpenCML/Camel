@@ -530,7 +530,7 @@ slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
         // The pass's region opener is installed for the activation that entered the compiled code
         // (`invokeJitEntry`, `callBorrowed`), so a stream consumption here opens the producer in
         // this back end's own activity, as the interpreter's loop events do.
-        camel::execute::loopBegin(*frame, *bc.extra()->loop);
+        camel::execute::loopBegin(*frame, *bc.extra()->loop, camel::execute::planOf(*frame));
         return NullSlot;
     });
 }
@@ -556,7 +556,9 @@ slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc) {
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
-        return camel::execute::loopTest(*frame, *bc.extra()->loop) ? slot_t{1} : slot_t{0};
+        return camel::execute::loopTest(*frame, *bc.extra()->loop, camel::execute::planOf(*frame))
+                   ? slot_t{1}
+                   : slot_t{0};
     });
 }
 
@@ -582,7 +584,7 @@ slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc) {
             *frame,
             *bc.extra()->loop,
             camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }),
-            nullptr,
+            camel::execute::planOf(*frame),
             false);
         return more ? slot_t{1} : slot_t{0};
     });

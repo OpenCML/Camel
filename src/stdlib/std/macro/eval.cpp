@@ -87,7 +87,7 @@ std::string plannedOperatorUri(camel::runtime::GCGraph &graph, camel::runtime::g
     // operator that has an in-place form runs that one where the plan handed it the value it was
     // given (`ExecPlan::operatorUriFor`). Reading `plainForm` here and answering the declared URI
     // otherwise was one half of that answer, and the half it left out is the plan's decision.
-    return graph.execPlan()->operatorUriFor(ref);
+    return camel::execute::planOf(graph).operatorUriFor(ref);
 }
 
 class MacroExecutionError : public std::runtime_error {
@@ -1256,6 +1256,10 @@ struct MacroEvaluator::NodePolicy {
     const camel::runtime::GCNode *node;
     uint32_t runtimeNodeIndex;
     size_t at;
+    /// The plan of the graph version this evaluation runs: held by `executeGraph` for the whole
+    /// node walk, so a node's branch or operator rows read it here instead of asking the fact
+    /// store.
+    const camel::runtime::ExecPlan &plan;
 
     CAMEL_ALWAYS_INLINE NodeOutcome onBind() {
         camel::execute::runBind(*owner.program_, runtimeGraph, runtimeNodeIndex, frame);
@@ -1268,8 +1272,7 @@ struct MacroEvaluator::NodePolicy {
     }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onBranchHead() {
-        const auto plan                          = runtimeGraph.execPlan();
-        const camel::runtime::ExecBranch &branch = *plan->branchAtStep(at);
+        const camel::runtime::ExecBranch &branch = *plan.branchAtStep(at);
         const size_t jumpIdx =
             camel::execute::selectRuntimeBranchArm(&runtimeGraph, runtimeNodeIndex, &frame, false);
         frame.set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
@@ -1277,8 +1280,7 @@ struct MacroEvaluator::NodePolicy {
     }
 
     CAMEL_ALWAYS_INLINE NodeOutcome onBranchMerge() {
-        const auto plan                          = runtimeGraph.execPlan();
-        const camel::runtime::ExecBranch &branch = *plan->branchAtStep(at);
+        const camel::runtime::ExecBranch &branch = *plan.branchAtStep(at);
         (void)camel::execute::mergeRuntimeBranch(runtimeGraph, branch, *node, frame);
         return NodeOutcome::Continue;
     }
@@ -1403,7 +1405,7 @@ struct MacroEvaluator::NodePolicy {
         // would see what the plan left. The call is the one hook every back end uses
         // (camel/execute/operator_call.h).
         slot_t result = camel::execute::callOperator(
-            {*runtimeGraph.execPlan(), frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
+            {plan, frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
             [&] {
                 slot_t value = owner.callNativeOperator(op, body->oper, withView, normView);
                 frame.set(node->dataIndex, value);
@@ -1445,9 +1447,9 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     if (recursionDepth_ > maxDepth_) {
         throw MacroExecutionError(tooManyNestedCalls(maxDepth_, runtimeGraph->name()));
     }
-    const auto runtimePlan         = runtimeGraph->execPlan();
-    const auto &runtimeTopoIndices = runtimePlan->topo;
-    const auto runtimeRecords      = runtimePlan->nodesOfTopo();
+    const camel::runtime::ExecPlan &runtimePlan = camel::execute::planOf(*runtimeGraph);
+    const auto &runtimeTopoIndices              = runtimePlan.topo;
+    const auto runtimeRecords                   = runtimePlan.nodesOfTopo();
     // Positions of the plan, as in the schedulers.
     std::optional<size_t> tillRuntimeIndex;
     std::optional<size_t> skipRuntimeIndex;
@@ -1458,7 +1460,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     auto executeNode = [&](uint32_t runtimeNodeIndex, size_t at) {
         const auto *node = runtimeGraph->node(runtimeNodeIndex);
         GUARD(node != nullptr, "Macro execution encountered a null runtime node.");
-        const auto &execPlan = *runtimePlan;
+        const auto &execPlan = runtimePlan;
         // A position whose value is its region's binding's rather than the node's own (a Port: the
         // slot is written by the binding that owns the port -- a function's parameters at call
         // setup, a region's by the loop events) is not a node this loop runs: reading its slot
@@ -1479,7 +1481,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
             const auto &en = runtimeRecords[at];
             const NodeAction action =
                 camel::execute::nodeActionOf(*runtimeGraph, en, execPlan.step[at]);
-            NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at};
+            NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at, execPlan};
             const NodeOutcome outcome = camel::execute::dispatchNode(action, policy);
             GUARD(
                 outcome == NodeOutcome::Continue,
@@ -1530,7 +1532,7 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         }
     };
 
-    const auto &plan       = *runtimePlan;
+    const auto &plan       = runtimePlan;
     uint32_t resumedLoop   = camel::execute::kNoLoop;
     const size_t maxRounds = plan.loops.empty() ? 0 : camel::execute::macroRoundLimit(*context_);
     for (size_t at = 0; at < runtimeTopoIndices.size(); ++at) {

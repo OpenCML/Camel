@@ -6,11 +6,16 @@
  *
  * Read through `test::plan_refs` and `--gc-check foreign` in one pipeline:
  *
- *   PLAN_REF_ENTRIES main at 4 give value 1 x1    the box, at the FUNC that carries it
- *   PLAN_REF_ENTRIES main at 5 give value 4 x1    the closure, at the operator
- *   PLAN_REF_ENTRIES main at 6 give value 5 x1    the result, at its last use
- *   PLAN_REF_ENTRIES main at 6 give value 6 x1    the last value, at its own position
- *   FOREIGN_RESOURCES created=1 counted=1 released=0 live=1 disposed=1 finalized=0 found=1 missing=0
+ *   PLAN_REF_ENTRIES main at 4 retain value 2 x1    the array, held for the FUNC
+ *   PLAN_REF_ENTRIES main at 4 retain value 3 x1    the closure, held for the FUNC
+ *   PLAN_REF_ENTRIES main at 4 handoff value 1 x1   the box, handed to the FUNC
+ *   PLAN_REF_ENTRIES main at 4 handoff value 2 x1   the array, handed to the FUNC
+ *   PLAN_REF_ENTRIES main at 4 handoff value 3 x1   the closure, handed to the FUNC
+ *   PLAN_REF_ENTRIES main at 5 give value 4 x1      the closure, at the operator
+ *   FOREIGN_RESOURCES created=1 counted=1 released=0 live=1 disposed=1 finalized=0 creations=1 checks=1 found=1 missing=0 rows=0 rows_seen=0
+ *
+ * The result and the last value are scalars the count does not own, so the plan lays no row for
+ * them.
  *
  * The last line is read **without `--gc-stress`** in the marking collector: the box stays live
  * until the exit disposes it. The Count entry beside this one reads `released=1 live=0 disposed=0`:

@@ -1,0 +1,12 @@
+// The plan of a graph version is a fact of the version, not of one round: a loop of n rounds asks
+// the store for it as often at n = 10 as at n = 1000. Both states are scalars, so a round makes
+// no value the reference count owns; what grows with n is the rounds, not the asks.
+func main(n: int) sync {
+    var i = n
+    var acc = 0
+    loop for step in 0 .. n do {
+        i = i - 1
+        acc = acc + i
+    }
+    println('n={} acc={}'->format<n, acc>)
+}

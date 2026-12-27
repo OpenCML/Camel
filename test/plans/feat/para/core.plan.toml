@@ -764,7 +764,7 @@ timeout_ms = 120000
 [[tests]]
 name = "concurrent_readers_of_a_call_box"
 tier = "slow"
-desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and hands one reference on at each reader's own position. The box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
+desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and hands one reference on at each reader's own position. The only value row of that graph is the box at the call: each reader answers a scalar the count does not own, so no row stands at a handoff. The box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_readers_of_a_call_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -785,7 +785,6 @@ assert(found.length >= 1, 'a value in `both` is made by a call and read twice: '
 const box = [found.sort((a, b) => Number(a.match(/ at (\d+) /)[1]) - Number(b.match(/ at (\d+) /)[1]))[0]]
 const position = Number(box[0].match(/ at (\d+) /)[1])
 const value = Number(box[0].match(/ value (\d+) /)[1])
-const kind = box[0].match(/ kind ([A-Z]+) /)[1]
 // The hold is taken at the node that made the box: only there is an edge to every reader.
 const retains = lines.filter(l => l === 'PLAN_REF_ENTRIES both at ' + position + ' retain value ' + value + ' x1')
 assert(retains.length === 1, 'the hold is at the producing node\'s position: ' + (retains.join(' | ') || 'none') + ' of ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES both')).join(' | '))
@@ -796,8 +795,13 @@ const mine = handoffs.filter(l => new RegExp(' handoff value ' + value + ' x1$')
 assert(mine.length === 2, 'the box is handed on twice: ' + (mine.join(' | ') || 'none'))
 const at = mine.map(l => Number(l.match(/ at (\d+) /)[1]))
 assert(at[0] !== at[1] && !at.includes(position), 'at the two readers, not at the producing node: ' + mine.join(' | '))
-const nodes = at.map(p => lines.find(l => new RegExp('^PLAN_REFS both at ' + p + ' value ').test(l)) || '')
-assert(nodes.every(l => l.includes(' kind ' + kind + ' ')), 'each handoff is at a node of the kind that made the box (a call): ' + nodes.join(' | '))
+// Each reader's own value is a scalar the count does not own, so the plan lays no row at either
+// handoff's position: the only value row of `both` is the box at the call that made it.
+const valueRows = lines.filter(l => /^PLAN_REFS both at \d+ value \d+ /.test(l))
+assert(valueRows.length === 1 && valueRows[0].startsWith('PLAN_REFS both at ' + position + ' value ' + value + ' '),
+  'the only value row of `both` is the box at the call that made it: ' + (valueRows.join(' | ') || 'none'))
+assert(at.every(p => !valueRows.some(l => l.startsWith('PLAN_REFS both at ' + p + ' value '))),
+  'the readers answer scalars the count does not own, so no value row stands at a handoff: ' + mine.join(' | '))
 // The run: the plan gave its holds back, but the box is still live at exit and is disposed there.
 const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
 assert(line !== undefined, 'the counted blocks are read at exit: ' + said)

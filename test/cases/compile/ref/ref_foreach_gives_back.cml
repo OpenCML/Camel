@@ -1,15 +1,17 @@
 /**
  * The reference `r` is captured by the element function of `foreach`: the BIND that builds the
  * closure is `r`'s last use, so the plan gives the box's producing reference back there, and the
- * closure holds its own count that keeps the box live. The operator gives back the closure and the
- * array at its position; there is no packed row and no marked operator row.
+ * closure holds its own count that keeps the box live. The operator retains the array and hands
+ * the closure and the array on at its position; the call's own answer is a scalar the count does
+ * not own, so it has no row; there is no packed row and no marked operator row.
  *
  * Read through `test::plan_refs` and `--gc-check foreign` in one pipeline:
  *
- *   PLAN_REF_ENTRIES main at 3 give value 1 x1     the captured handle, at the BIND
- *   PLAN_REF_ENTRIES main at 4 give value 3 x1     the closure, at the operator
- *   PLAN_REF_ENTRIES main at 4 give value 4 x1     the array, at the operator
- *   FOREIGN_RESOURCES created=1 counted=1 released=0 live=1 disposed=1 finalized=0 found=1 missing=0
+ *   PLAN_REF_ENTRIES main at 3 give value 1 x1      the captured handle, at the BIND
+ *   PLAN_REF_ENTRIES main at 4 retain value 2 x1    the array, held at the operator
+ *   PLAN_REF_ENTRIES main at 4 handoff value 3 x1   the closure, handed to the operator
+ *   PLAN_REF_ENTRIES main at 4 handoff value 2 x1   the array, handed to the operator
+ *   FOREIGN_RESOURCES created=1 counted=1 released=0 live=1 disposed=1 finalized=0 creations=1 checks=1 found=1 missing=0 rows=0 rows_seen=0
  *
  * The last line is read **without `--gc-stress`** in the marking collector: the box stays live
  * until the exit disposes it. The Count entry beside this one reads `released=1 live=0 disposed=0`:

@@ -33,6 +33,9 @@ struct ThreadCounts {
     std::uint64_t execPlanCacheHits = 0;
     /// Asks that filled a record which already held another version's share.
     std::uint64_t planOwnerSwitches = 0;
+    /// Times a plan was asked of the fact store (`camel::runtime::execPlanOf`): one per graph, per
+    /// version and environment-table generation, whatever a back end's rows and rounds are.
+    std::uint64_t planFactsAsked = 0;
     /// Scopes that asked the granularity question (`std::prl`; legacy, the single bytecode path
     /// asks no scopes, so this stays 0): every scope with something to split, counted before
     /// `fanout_all` is read.
@@ -114,6 +117,7 @@ inline ThreadCounts totals() {
         sum.execPlanOf += counts->execPlanOf;
         sum.execPlanCacheHits += counts->execPlanCacheHits;
         sum.planOwnerSwitches += counts->planOwnerSwitches;
+        sum.planFactsAsked += counts->planFactsAsked;
         sum.grainAsked += counts->grainAsked;
         sum.grainTaken += counts->grainTaken;
         sum.grainInPlace += counts->grainInPlace;
@@ -141,6 +145,7 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.execPlanOf        = now.execPlanOf - before.execPlanOf;
     delta.execPlanCacheHits = now.execPlanCacheHits - before.execPlanCacheHits;
     delta.planOwnerSwitches = now.planOwnerSwitches - before.planOwnerSwitches;
+    delta.planFactsAsked    = now.planFactsAsked - before.planFactsAsked;
     delta.grainAsked        = now.grainAsked - before.grainAsked;
     delta.grainTaken        = now.grainTaken - before.grainTaken;
     delta.grainInPlace      = now.grainInPlace - before.grainInPlace;

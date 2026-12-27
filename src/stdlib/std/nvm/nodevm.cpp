@@ -172,7 +172,7 @@ void bindMarkedFunctionFrame(
     // The operator's arguments are borrowed (`values-and-memory` 6): the callee takes the
     // references it owns for its formals and runs their entry rows here, where every other entry
     // into a graph does, so the walk that starts at the first node reads a formal the plan counts.
-    camel::runtime::applyBorrowedIncomingFormals(*graph->execPlan(), frame);
+    camel::runtime::applyBorrowedIncomingFormals(camel::execute::planOf(*graph), frame);
 }
 
 inline gc_data_idx_t planDataIndex(const camel::runtime::ExecPlan &plan, gc_node_ref_t nodeRef) {
@@ -992,8 +992,7 @@ struct NodeVMSchedPass::NodePolicy {
                 // when the graph version is shared, and a direct callee is read in the function
                 // value's program.
                 currRuntimeGraph = funcRuntimeGraph;
-                walk.planHolder  = currRuntimeGraph->execPlan();
-                currPlan         = walk.planHolder.get();
+                currPlan         = &camel::execute::planOf(*currRuntimeGraph);
                 currRecordsOf    = currPlan->nodesOfTopo();
                 walk.records     = currRecordsOf.data();
                 currOpers        = owner.resolvedOpersOf(*currPlan);
@@ -1011,7 +1010,7 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
                 },
                 [] {});
-            camel::execute::applyCalleeIncoming(*funcRuntimeGraph->execPlan(), currFrame);
+            camel::execute::applyCalleeIncoming(*currPlan, currFrame);
             walk.position = 0;
             return NodeOutcome::TailCall;
         }
@@ -1047,7 +1046,7 @@ struct NodeVMSchedPass::NodePolicy {
                     *currPlan,
                     currFrame,
                     static_cast<uint32_t>(i),
-                    *funcRuntimeGraph->execPlan(),
+                    camel::execute::planOf(*funcRuntimeGraph),
                     calleeFrame,
                     false);
                 return owner.call(funcRuntimeGraph, calleeFrame, closure);
@@ -1064,7 +1063,7 @@ struct NodeVMSchedPass::NodePolicy {
                 *currPlan,
                 currFrame,
                 static_cast<uint32_t>(i),
-                *funcRuntimeGraph->execPlan(),
+                camel::execute::planOf(*funcRuntimeGraph),
                 funcFrame,
                 false);
             callResult = owner.call(funcRuntimeGraph, funcFrame, closure);
@@ -1127,8 +1126,8 @@ struct NodeVMSchedPass::NodePolicy {
             enclosingArms.clear();
 
             const auto argSlots = currPlan->directCallArgSlotsOf(i);
-            const auto targetPlan = runtimeTarget->execPlan();
-            const auto *layout    = targetPlan.get();
+            const camel::runtime::ExecPlan &targetPlan = camel::execute::planOf(*runtimeTarget);
+            const auto *layout                         = &targetPlan;
             // Stage every argument before the source frame's rows run: a handoff empties the
             // source slot, and a reused frame is filled only from these staged values.
             callArgScratch_.resize(argSlots.size());
@@ -1161,8 +1160,7 @@ struct NodeVMSchedPass::NodePolicy {
             if (runtimeTarget != currRuntimeGraph) {
                 // Switch to the callee graph and its topo sequence.
                 currRuntimeGraph = runtimeTarget;
-                walk.planHolder  = targetPlan;
-                currPlan         = walk.planHolder.get();
+                currPlan         = &targetPlan;
                 currRecordsOf    = currPlan->nodesOfTopo();
                 walk.records     = currRecordsOf.data();
                 currOpers        = owner.resolvedOpersOf(*currPlan);
@@ -1183,7 +1181,7 @@ struct NodeVMSchedPass::NodePolicy {
                 [] {});
             // The callee's graph is entered at its own first node: the position is the walk's,
             // and this walk is leaving the graph it had reached in the middle of.
-            camel::execute::applyCalleeIncoming(*targetPlan, currFrame);
+            camel::execute::applyCalleeIncoming(targetPlan, currFrame);
             if (ownsClosureCaptures) {
                 currFrame->markClosureCapturesOwned();
             }
@@ -1202,9 +1200,9 @@ struct NodeVMSchedPass::NodePolicy {
         const camel::core::type::Type *exitType =
             planSaysBoundary ? currPlan->exitTypeAt(i)
                              : camel::execute::exitValueType(*runtimeTarget);
-        const auto argSlots   = currPlan->directCallArgSlotsOf(i);
-        const auto targetPlan = runtimeTarget->execPlan();
-        const auto *layout    = targetPlan.get();
+        const auto argSlots                        = currPlan->directCallArgSlotsOf(i);
+        const camel::runtime::ExecPlan &targetPlan = camel::execute::planOf(*runtimeTarget);
+        const auto *layout                         = &targetPlan;
         // A destination slot is written whether or not a reader names the answer; box it.
         slot_t callResult = NullSlot;
         if (isolatedCall) {
@@ -1340,8 +1338,8 @@ struct NodeVMSchedPass::NodePolicy {
         // program does not keep -- there is nothing left to store: in Count mode the value is gone,
         // and a slot holding it would name a value whose count was already returned. The call,
         // construction and marked paths write the slot before the rows; their final give-back
-        // clears it there. The rows are inert for a value the count does not own; its type in the
-        // frame, not merely the presence of a row, decides whether the last reference went back.
+        // clears it there. A value the count does not own has no rows; its type in the frame, not
+        // merely the presence of a row, decides whether the last reference went back.
         if (!camel::execute::positionReleasesProducedValue(
                 *currPlan,
                 static_cast<uint32_t>(i),
@@ -1668,7 +1666,6 @@ slot_t NodeVMSchedPass::keyedRunRegion(
     sub.frame         = frame;
     sub.rootFrame     = rootFrame;
     sub.closure       = walk.closure;
-    sub.planHolder    = walk.planHolder;
     sub.position      = begin;
     sub.stopPosition  = end;
     sub.started       = true;
@@ -2161,10 +2158,7 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
     const camel::runtime::Program *&currProgram = walk.closure;
     GUARD(currProgram != nullptr, "NodeVM walk has no closure to read its calls in.");
 
-    if (walk.planHolder == nullptr) {
-        walk.planHolder = currRuntimeGraph->execPlan();
-    }
-    currPlan      = walk.planHolder.get();
+    currPlan      = &camel::execute::planOf(*currRuntimeGraph);
     currNodes     = currPlan->topo;
     currRecordsOf = currPlan->nodesOfTopo();
     currRecords   = currRecordsOf.data();
@@ -2752,7 +2746,7 @@ slot_t NodeVMSchedPass::callGraph(
     // a rule's condition, a binding) has no call position of its own, so no other entry runs these
     // rows; without them a formal read twice is handed off on its first use and freed under the
     // second.
-    camel::execute::applyCalleeIncoming(*graph->execPlan(), frame);
+    camel::execute::applyCalleeIncoming(camel::execute::planOf(*graph), frame);
     return call(graph, frame, program, true);
 }
 
@@ -2774,8 +2768,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     // of the plan that construct occupies, not the whole graph (design/release streams 2.3). The
     // recipe's number is the place its `ExecLoop` has in the plan, so the two cannot disagree about
     // which repetition they mean.
-    const auto heldPlan                  = graph->execPlan();
-    const camel::runtime::ExecPlan &plan = *heldPlan;
+    const camel::runtime::ExecPlan &plan = camel::execute::planOf(*graph);
     GUARD(
         recipe.construct() < plan.loops.size(),
         std::format(
@@ -2793,8 +2786,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     walk.position     = construct->begin;
     walk.producing    = construct;
     walk.started      = true;
-    walk.planHolder   = heldPlan;
-    walk.plan         = walk.planHolder.get();
+    walk.plan         = &plan;
 
     // The consumption's frames are its own: a producer that suspends between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,

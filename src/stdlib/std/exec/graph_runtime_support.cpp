@@ -1395,7 +1395,7 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
         member[n] = regions.within(regions.controlOf(n), armRegion);
     }
     const auto joinInputs = graph->view().armResultsOf(pickIndex);
-    const auto plan       = graph->execPlan();
+    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*graph->frameLayout());
     RuntimeBranchArmRegion arm{
         .tailIndex =
             armIndex < joinInputs.size() ? joinInputs[armIndex] : graph->region(armRegion)->result,
@@ -1418,8 +1418,8 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
         }
         arm.topoIndices.push_back(n);
         arm.positions.push_back(
-            plan && n < plan->topoIndexByRef.size() ? plan->topoIndexByRef[n]
-                                                    : camel::runtime::ExecPlan::kNotInPlan);
+            n < plan.topoIndexByRef.size() ? plan.topoIndexByRef[n]
+                                           : camel::runtime::ExecPlan::kNotInPlan);
     };
     visit(arm.tailIndex);
     for (gc_node_ref_t n = 0; n < member.size(); ++n) {
@@ -1913,8 +1913,14 @@ bool holdClosureCapture(
         value == camel::core::mm::kDebugUninitializedSlot) {
         return false;
     }
-    const auto heldPlan = graph->execPlan();
-    if (!heldPlan || port >= heldPlan->refBorrowedAt.size() || heldPlan->refBorrowedAt[port] == 0) {
+    // The plan is borrowed from the graph version's own record: this runs per captured value of a
+    // call, so it must not ask the fact store for the plan again.
+    const auto *layout = graph->frameLayout();
+    if (layout == nullptr) {
+        return false;
+    }
+    const camel::runtime::ExecPlan &heldPlan = camel::runtime::execPlanAtVersion(*layout);
+    if (port >= heldPlan.refBorrowedAt.size() || heldPlan.refBorrowedAt[port] == 0) {
         return false;
     }
     auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);

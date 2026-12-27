@@ -19,6 +19,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/context/unreturned_copies.h"
+#include "camel/core/error/fault_state.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
@@ -2693,8 +2694,8 @@ bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept;
 /// fact: its own value is the answer, while the operand it read keeps its last use at the read.
 /// A tail branch answers through the arm that is taken, so every arm's result is one of these;
 /// an arm that is a read answers what the read reads, not the container the read took it from.
-/// `kept` is marked for each such value (a value the plan does not count stays unmarked: its
-/// rows are inert).
+/// `kept` is marked for each such value (a value the plan does not count stays unmarked: it has
+/// no rows).
 void markTailKeptValues(
     const GCGraph &graph, gc_node_ref_t tailValue, bool tailIsBranch,
     const std::vector<std::vector<gc_node_ref_t>> &carried,
@@ -3293,10 +3294,10 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
 }
 
 /// Whether the count applies to the value the node makes: its type is one the count owns
-/// (`isCountedType`). The plan lays the rows of such a value out where a back end runs them; every
-/// other value's rows keep the position the last-use column gives them, because no back end can
-/// tell whether they ran -- `retainCountNow` and `giveBackCountNow` answer false for a value of a
-/// type the count owns nothing of, so a row for any other value is inert wherever it is written.
+/// (`isCountedType`). Only such a value has rows: the plan lays them out where a back end runs
+/// them, and the run would skip a row of any other value (the slot's type is the one the plan
+/// asked about, `isCountedType`), so a row for a value the count owns nothing of is not laid at
+/// all -- it would be read and skipped at every position it sits in.
 bool valueIsCounted(const View &graph, gc_node_ref_t value) noexcept {
     return isCountedType(graph.typeOf(value));
 }
@@ -3497,8 +3498,11 @@ void planRefRows(
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }
         const bool counted = valueIsCounted(graph.view(), value);
-        if (incomingFormal && !counted) {
-            continue; // a formal whose type carries no count has no base or rows to plan
+        if (!counted) {
+            // A value whose type the count owns nothing of has no base, no hold and no row to plan:
+            // the run answers each of its rows from the slot's type and skips it, so a row laid for
+            // it is only read and skipped -- once per node of every round of a loop it sits in.
+            continue;
         }
         const bool produced = made && !incomingFormal;
         const std::vector<uint32_t> &usePositions = usesAt[value];
@@ -7077,9 +7081,11 @@ bool valueOwnsBase(const ExecPlan &plan, gc_node_ref_t value) noexcept {
 /// The rows it walks are the plan's action table: which slot, whether that slot or the position's
 /// own value, how many holds and which kind. Every question the plan alone could answer was
 /// answered when the table was built, so what is left here is about the frame -- its type at that
-/// slot, its value there, the object behind it. The type question in particular stays: a frame's
-/// type at a slot comes from the frame's layout, and the plan holds no authoritative copy of that
-/// layout, so moving the question into the build would mean reading a type the frame may not use.
+/// slot, its value there, the object behind it. The type question stays on both sides: the table
+/// lays rows only for a value whose type the plan counts (`planRefRows`), and a row the run walks
+/// is applied only where the frame's slot type is counted too. A frame's type at a slot comes
+/// from the frame's layout, and the plan holds no authoritative copy of that layout, so moving
+/// the question into the build would mean reading a type the frame may not use.
 ///
 /// `ParallelChains` is the executor's answer (see `applyRefEntriesAtPosition`): this run is
 /// running the fork groups' chains on other threads, so a shared value's reference stays in its
@@ -8868,6 +8874,11 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
     const camel::runtime::GCGraph *graph = plan.graph;
     if (graph == nullptr || node == camel::runtime::kInvalidNodeRef ||
         node >= plan.dataIndexByRef.size()) {
+        return std::nullopt;
+    }
+    // A frame that has recorded no fault has no node without a value and no input that carries one:
+    // the question is answered here, before any input or position of the node is read.
+    if (const auto *state = frame.faultState(); state == nullptr || state->empty()) {
         return std::nullopt;
     }
     if (graph->node(node) == nullptr) {
