@@ -822,6 +822,11 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
                 // Reported (a redeclaration); the declaration is left out.
             }
         }
+        // The prelude operators the unit's record states as facts: their rows were not parsed and
+        // are no declarations of the tree, so their rules are given the URI, the signature and the
+        // call form here, with the declarations the tree has, before the operator groups are
+        // exported and the claims of the prelude are checked.
+        declareCatalogueNativeOperators(unit);
         // The body-less declarations are exported as the operator groups of their names once
         // all of them have been read: the group of a name is its set of overloads (design
         // principles 10.2). A module written in Camel otherwise exports through the program's

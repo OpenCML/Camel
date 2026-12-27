@@ -476,6 +476,9 @@ class StaticCheckedResolver final : public FuncTypeResolver {
     void graftDeclaredSignature(FunctionType *signature) override {
         inner_->graftDeclaredSignature(signature);
     }
+    void graftDeclaredSignature(DeclaredSignatureSource source) override {
+        inner_->graftDeclaredSignature(std::move(source));
+    }
     bool
     parameterNames(std::vector<std::string> &with, std::vector<std::string> &norm) const override {
         return inner_->parameterNames(with, norm);

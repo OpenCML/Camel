@@ -49,8 +49,9 @@ class Builder {
         idIndex_         = 0;
         expressionDepth_ = 0;
         pendingNames_.clear();
-        diags_ = diags;
-        tree_  = std::make_unique<Tree>();
+        sliceBuild_ = false;
+        diags_      = diags;
+        tree_       = std::make_unique<Tree>();
         initInnerTypes();
         try {
             tree_->setRoot(visitModule(node));
@@ -62,10 +63,27 @@ class Builder {
         return std::move(tree_);
     }
 
+    /// The tree of a module whose declarations a cache read rebuilt without a source parse: one
+    /// module AST per declaration row (`slices`, in the order their rows stand in the source),
+    /// lowered into one tree. Each slice is the module of its own AST -- no imports, no export
+    /// list -- and `exports` is the module's exported names in source order, put on the root as
+    /// the export list. The tags and resources of all slices are registered before any other
+    /// declaration, the types next, and the rest in slice order; the root holds the declarations
+    /// in slice order. Null when the module could not be lowered at all; errors that leave a
+    /// tree behind are in `diags`.
+    std::unique_ptr<Tree> buildSlices(
+        const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
+        camel::core::error::diagnostics_ptr_t diags);
     /// The type-name resolutions this builder recorded, one per type occurrence it looked up.
     const std::vector<camel::compile::ResolvedName> &nameResolutions() const {
         return nameResolver_.records();
     }
+
+    /// The names the module exports, when the AST being built is the declaration a cache read
+    /// rebuilt from the declaration rows: the export list is a statement of the source text, which
+    /// such a build does not parse, and the rows name what the module exports. `visitModule` reads
+    /// its own export list as always and adds these to it; the list is consumed by the next build.
+    void presetExports(std::vector<std::string> names) { presetExports_ = std::move(names); }
 
   private:
     // The resolutions recorded for the later steps (`name_resolver.h`); an observation of the
@@ -91,9 +109,16 @@ class Builder {
     // namespaces the module declares (prefixes of its qualified names).
     std::vector<std::string> namespacePath_;
     std::vector<std::vector<Reference>> usingFrames_;
+    // The exported names a declaration read from the cache brings, when its AST is not the source
+    // text's (presetExports); empty for a build over the source.
+    std::vector<std::string> presetExports_;
     /// Whether the block being lowered is written inside an `atomic` block: a second `atomic`
     /// there is refused (design concurrency, layer 4).
     bool insideAtomic_ = false;
+    /// Whether the module being lowered is one built from declaration-row slices (buildSlices):
+    /// the core tags' parameter types are resolved once, after all of its type declarations,
+    /// rather than after the types of each slice.
+    bool sliceBuild_ = false;
     std::unordered_set<std::string> ownNamespaces_;
     // The type a name written in a type position stands for, by the one rule of precedence:
     // the module's types (from the innermost namespace out; the module's own name may qualify

@@ -133,6 +133,12 @@ class OperatorGroup {
     /// published, so the two cannot say different things, and `resolve` hands the id on without
     /// asking the table anything.
     std::vector<camel::core::OperId> opers_;
+    /// For each rule, whether it was read back from a record's facts (`addCachedRule`): its
+    /// signature and its agreement with the operator were checked when the record was written,
+    /// so the registration checks the group runs when a declared rule joins leave it alone and
+    /// ask nothing of it. Shorter than `resolvers_` until a rule is read back this way: every
+    /// rule the group was built with is a declared one.
+    std::vector<bool> cached_;
     /// The context whose module holds this group. A group's rules are the type rules of the
     /// declarations of that context -- a rule's signature names the types the context wrote -- so
     /// they are registered there and nowhere else (`Context::registerResolver`). Null for a group
@@ -144,7 +150,7 @@ class OperatorGroup {
     OperatorGroup(
         const std::string &name,
         const std::vector<std::pair<std::string, type::resolver_ptr_t>> &resolvers)
-        : name_(name), resolvers_(resolvers) {
+        : name_(name), resolvers_(resolvers), cached_(resolvers.size(), false) {
         rejectOverlappingRules();
         publishResolvers();
     }
@@ -152,7 +158,7 @@ class OperatorGroup {
         const std::string &name,
         const std::vector<std::pair<std::string, type::resolver_ptr_t>> &&resolvers,
         bool registration = true)
-        : name_(name), resolvers_(std::move(resolvers)) {
+        : name_(name), resolvers_(std::move(resolvers)), cached_(resolvers_.size(), false) {
         if (registration) {
             rejectOverlappingRules();
         }
@@ -199,8 +205,20 @@ class OperatorGroup {
     /// operator is the rule, and the modules that hold the group see it at once.
     void addRule(const std::string &uri, type::resolver_ptr_t resolver) {
         resolvers_.emplace_back(uri, std::move(resolver));
+        cached_.push_back(false);
         rejectOverlappingRules();
         publishResolvers();
+    }
+
+    /// Adds a rule another process checked when it wrote the declaration this one is read back
+    /// from: the operator it names and the rules beside it were compared then, so neither the
+    /// overlap check nor the agreement with the operator's statement is redone here, and the
+    /// rule's signature is not asked for. A signature decoded on first request stays undecoded
+    /// until a call needs it.
+    void addCachedRule(const std::string &uri, type::resolver_ptr_t resolver) {
+        resolvers_.emplace_back(uri, std::move(resolver));
+        cached_.push_back(true);
+        publishCachedResolvers();
     }
 
     std::optional<oper_idx_ptr_t>
@@ -260,9 +278,17 @@ class OperatorGroup {
     /// (design principles log 2.17). Only rules that declare a fixed signature can be compared.
     void rejectOverlappingRules() const {
         for (size_t i = 0; i < resolvers_.size(); ++i) {
+            // A rule read back from a record's facts was compared when the record was written:
+            // asking its signature here would decode it for a check it is not owed.
+            if (i < cached_.size() && cached_[i]) {
+                continue;
+            }
             const type::FunctionType *a =
                 resolvers_[i].second ? resolvers_[i].second->fixedSignature() : nullptr;
             for (size_t j = i + 1; a != nullptr && j < resolvers_.size(); ++j) {
+                if (j < cached_.size() && cached_[j]) {
+                    continue;
+                }
                 const type::FunctionType *b =
                     resolvers_[j].second ? resolvers_[j].second->fixedSignature() : nullptr;
                 if (b == nullptr || a->withTypesCount() != b->withTypesCount() ||
@@ -293,6 +319,11 @@ class OperatorGroup {
     /// operator_table.cpp, where the table is: a group constructed here must not need the table's
     /// definition to compile.
     void publishResolvers();
+
+    /// The same publication for a rule read back from a recorded declaration: the rule's URI is
+    /// interned and the group publishes its rules, without asking the table to compare the rule
+    /// with the operator's statement (addCachedRule).
+    void publishCachedResolvers();
 
     /// Registers the group's rules with the context that holds it. Every rule is one of that
     /// context's: its signature names the types the context's declarations wrote.

@@ -176,8 +176,8 @@ size_t TokenBuffer::lineOf(uint32_t offset) const {
 
 size_t TokenBuffer::columnOf(uint32_t offset) const {
     size_t column = 0;
-    for (uint32_t i = lineStarts_[lineOf(offset)]; i < offset && i < source_.size(); ++i) {
-        if ((static_cast<unsigned char>(source_[i]) & 0xC0) != 0x80) {
+    for (uint32_t i = lineStarts_[lineOf(offset)]; i < offset && i < source().size(); ++i) {
+        if ((static_cast<unsigned char>(source()[i]) & 0xC0) != 0x80) {
             ++column;
         }
     }
@@ -425,22 +425,29 @@ void splitInterpolation(const std::string &source, FStringInterpolation &part) {
 
 /// Tokenizes `source`; with `from`/`to`, only that byte range (the whole text is still the
 /// buffer's source, so positions are those of the file).
-TokenBuffer Lexer::tokenizeImpl(std::string source, size_t from, size_t to) {
+TokenBuffer Lexer::tokenizeImpl(
+    std::shared_ptr<const std::string> source, size_t from, size_t to,
+    const std::vector<uint32_t> *lineStarts) {
     TokenBuffer buffer(std::move(source));
-    const char *const s = buffer.source_.data();
-    const size_t full   = buffer.source_.size();
+    const char *const s = buffer.source().data();
+    const size_t full   = buffer.source().size();
     const size_t n      = to;
     auto &tokens = buffer.tokens_;
     auto &lines  = buffer.lineStarts_;
-    if (from > 0) {
+    if (lineStarts != nullptr) {
+        // The caller holds the whole text's line table: the prefix is not scanned again.
+        lines = *lineStarts;
+    } else if (from > 0) {
         for (size_t k = 0; k < from; ++k) {
             if (s[k] == '\n') {
                 lines.push_back(static_cast<uint32_t>(k + 1));
             }
         }
     }
-    tokens.reserve(n / 4 + 16);
-    lines.reserve(n / 24 + 16);
+    // The range's own length sizes the token buffer: a range near the end of a long text is
+    // not reserved for the whole text before it.
+    tokens.reserve((to - from) / 4 + 16);
+    lines.reserve((to - from) / 24 + 16);
 
     uint8_t pending    = 0;              // what separates the next token from the last one
     TokenKind previous = TokenKind::Eof; // kind of the last token that is not trivia
@@ -771,7 +778,7 @@ TokenBuffer Lexer::tokenizeImpl(std::string source, size_t from, size_t to) {
                     const uint32_t tokenIndex = static_cast<uint32_t>(tokens.size());
                     for (FStringInterpolation &part : parts) {
                         part.token = tokenIndex;
-                        splitInterpolation(buffer.source_, part);
+                        splitInterpolation(buffer.source(), part);
                         buffer.interpolations_.push_back(part);
                     }
                     emit(TokenKind::FString, i, j);
@@ -1050,9 +1057,11 @@ TokenBuffer Lexer::tokenizeImpl(std::string source, size_t from, size_t to) {
         Token{static_cast<uint32_t>(n), static_cast<uint32_t>(n), TokenKind::Eof, pending});
     // A partial lex keeps the line table of the whole text, so a position inside the range is
     // the position in the file.
-    for (size_t k = n; k < full; ++k) {
-        if (s[k] == '\n') {
-            lines.push_back(static_cast<uint32_t>(k + 1));
+    if (lineStarts == nullptr) {
+        for (size_t k = n; k < full; ++k) {
+            if (s[k] == '\n') {
+                lines.push_back(static_cast<uint32_t>(k + 1));
+            }
         }
     }
     return buffer;
@@ -1060,12 +1069,23 @@ TokenBuffer Lexer::tokenizeImpl(std::string source, size_t from, size_t to) {
 
 TokenBuffer Lexer::tokenize(std::string source) {
     const size_t size = source.size();
-    return tokenizeImpl(std::move(source), 0, size);
+    return tokenizeImpl(std::make_shared<const std::string>(std::move(source)), 0, size, nullptr);
 }
 
 TokenBuffer Lexer::tokenizeRange(std::string source, size_t begin, size_t end) {
     const size_t size = source.size();
-    return tokenizeImpl(std::move(source), std::min(begin, size), std::min(end, size));
+    return tokenizeImpl(
+        std::make_shared<const std::string>(std::move(source)),
+        std::min(begin, size),
+        std::min(end, size),
+        nullptr);
+}
+
+TokenBuffer Lexer::tokenizeRange(
+    std::shared_ptr<const std::string> source, size_t begin, size_t end,
+    const std::vector<uint32_t> *lineStarts) {
+    const size_t size = source ? source->size() : 0;
+    return tokenizeImpl(std::move(source), std::min(begin, size), std::min(end, size), lineStarts);
 }
 
 } // namespace camel::parse::syntax

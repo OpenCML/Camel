@@ -10,6 +10,7 @@
 #include "camel/core/slot.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/tag_param_type.h"
+#include "camel/core/type/resolver.h"
 
 #include <fstream>
 #include <functional>
@@ -275,6 +276,11 @@ class Context : public std::enable_shared_from_this<Context> {
     void claimBuiltinSignature(
         const std::shared_ptr<camel::core::type::FuncTypeResolver> &rule,
         camel::core::type::FunctionType *signature);
+    /// The same claim from a source: the declaration's signature is asked of `source` when the
+    /// claim is grafted and the rule is first asked its grafted signature, never before.
+    void claimBuiltinSignature(
+        const std::shared_ptr<camel::core::type::FuncTypeResolver> &rule,
+        camel::core::type::DeclaredSignatureSource source);
     /// The type rule of an operator, as this context's own modules declare it. A rule's signature
     /// names the types the declarations of this context wrote -- a `Range` is the `Range` this
     /// context's prelude declared -- so the rule belongs to the context and goes with it. Two
@@ -296,7 +302,7 @@ class Context : public std::enable_shared_from_this<Context> {
     std::map<uint32_t, std::vector<camel::core::tag::ParamType>> coreTagParameterTypes_;
     std::vector<std::pair<
         std::shared_ptr<camel::core::type::FuncTypeResolver>,
-        std::vector<camel::core::type::FunctionType *>>>
+        std::vector<camel::core::type::DeclaredSignatureSource>>>
         builtinClaims_;
     /// The rules this context's modules hold, by the URI of the operator each one answers
     /// (registerResolver). Read through resolverOf, never through the process's operator table:

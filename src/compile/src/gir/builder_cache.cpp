@@ -37,6 +37,7 @@
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rule_index.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/tag_param_type.h"
 #include "camel/core/tags.h"
@@ -45,7 +46,13 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
+#include "camel/parse/ast/builder.h"
+#include "camel/parse/syntax/lexer.h"
+#include "camel/parse/syntax/parser.h"
+#include "camel/parse/syntax/report.h"
+#include "camel/utils/phase_timer.h"
 #include "core/module/entity_internal.h"
+#include "src/compile/src/gct/builder.h"
 namespace camel::compile::gct {
 /// The namespace an import of the module at `path` binds when it writes no `as`: the GCT
 /// builder derives it from the path and the read before the source is parsed replays that rule.
@@ -651,7 +658,13 @@ std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
             continue;
         }
         const auto found = program_->cacheUnits_.find(unit);
-        if (found != program_->cacheUnits_.end() && found->second.hit) {
+        // A unit whose body the record carries is put in at its declarations' numbers by the
+        // body's load; its declaration graphs are not encoded from here. The ambient prelude's
+        // record is its declarations alone: the graphs this compile made for those declarations
+        // are the unit's output and stand in the program like any source-declared function's,
+        // their bodies built where they are called.
+        if (found != program_->cacheUnits_.end() && found->second.hit &&
+            !(found->second.declaredFromCatalogue && found->second.body.graphs.empty())) {
             continue;
         }
         for (const auto &declaration : unit->declarations) {
@@ -996,6 +1009,7 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     auto &info                                          = program_->cacheUnits_[&unit];
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
+    info.declaredFromCatalogue = program_->catalogueDeclaredModules_.contains(unit.module.get());
     // A unit's owned graphs are its declared function graphs and the graphs of the generic
     // instances it built. The exit types its declarations have are those of the declared
     // function graphs, matched by graph number: a declaration whose graph the unit does not
@@ -1043,6 +1057,17 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
                 camel::compile::cache::interfaceFingerprintOf(declaredIface);
             info.declaredInterfaceBytes       = encoded.bytes;
             info.declaredReady                = true;
+            // The declaration rows the unit has, and how many of them were parsed from the
+            // record's catalogue rows: a unit declared from its record's rows parsed every one of
+            // them there except the rows that state their operator's facts, and a unit declared
+            // from its source parsed none of them from the record. The hit row says `decls=K/M`.
+            const auto storedFacts = program_->catalogueNativeOperators_.find(unit.module.get());
+            const std::size_t factRows = storedFacts == program_->catalogueNativeOperators_.end()
+                                             ? 0
+                                             : storedFacts->second.size();
+            info.declarationsTotal     = declaredIface.declarations.rows.size();
+            info.declarationsParsed =
+                info.declaredFromCatalogue ? (info.declarationsTotal - factRows) : 0;
         } else {
             declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
         }
@@ -1279,6 +1304,907 @@ bool restoreTagDecls(
 
 } // namespace
 
+namespace {
+
+/// One declaration row the record's declared interface carries: the names it binds, its kind
+/// and export forms, the span its declaration text occupies in the source, and the hashes it
+/// states. A reader rebuilds the declaration from the text the span names.
+struct CatalogueRow {
+    std::string names;
+    std::string kind;
+    std::vector<std::string> namesList;
+    std::vector<std::string> forms;
+    std::size_t start = 0;
+    std::size_t end   = 0;
+    std::string hash;
+    std::string textHash;
+    std::string ns;
+    std::string usingList;
+    bool load = false;
+    // The facts a row of a claimed prelude operator carries: the URI its `from` clause names, the
+    // encoded signature with its resources, and the operand counts of its call form. A row without
+    // them is parsed as always.
+    bool hasFacts = false;
+    std::string uri;
+    std::string signature;
+    std::size_t arity = 0;
+    std::size_t with  = 0;
+
+    /// The export form the row states for `name`, or "none" when it states none.
+    std::string formOf(const std::string &name) const {
+        const std::string prefix = name + ":";
+        for (const std::string &form : forms) {
+            if (form.starts_with(prefix)) {
+                return form.substr(prefix.size());
+            }
+        }
+        return "none";
+    }
+    bool exported(const std::string &name) const { return formOf(name) != "none"; }
+};
+
+std::vector<std::string> splitCatalogueField(const std::string &text, char separator) {
+    std::vector<std::string> items;
+    std::size_t begin = 0;
+    while (begin <= text.size()) {
+        const std::size_t end = text.find(separator, begin);
+        if (end == std::string::npos) {
+            items.push_back(text.substr(begin));
+            break;
+        }
+        items.push_back(text.substr(begin, end - begin));
+        begin = end + 1;
+    }
+    if (items.size() == 1 && items.front().empty()) {
+        items.clear();
+    }
+    return items;
+}
+
+/// The namespace blocks a row names: `-` for the module's top level, else `a::b`, one part per
+/// written block, outermost first.
+bool cataloguePathParts(const std::string &text, std::vector<std::string> &parts) {
+    parts.clear();
+    if (text == "-") {
+        return true;
+    }
+    std::size_t begin = 0;
+    while (begin <= text.size()) {
+        const std::size_t at = text.find("::", begin);
+        const std::string part =
+            text.substr(begin, at == std::string::npos ? std::string::npos : at - begin);
+        if (part.empty()) {
+            return false;
+        }
+        parts.push_back(part);
+        if (at == std::string::npos) {
+            break;
+        }
+        begin = at + 2;
+    }
+    return !parts.empty();
+}
+
+/// The `using namespace` a row names: `-` for none, else the names separated by `;`.
+bool catalogueUsingNames(const std::string &text, std::vector<std::string> &names) {
+    names.clear();
+    if (text == "-") {
+        return true;
+    }
+    for (const std::string &name : splitCatalogueField(text, ';')) {
+        if (name.empty()) {
+            return false;
+        }
+        names.push_back(name);
+    }
+    return !names.empty();
+}
+
+/// A catalogue row line: `decl` followed by space-separated `key=value` fields.
+bool parseCatalogueRow(const std::string &line, CatalogueRow &row) {
+    std::unordered_map<std::string, std::string> fields;
+    std::size_t begin = 0;
+    bool sawDecl      = false;
+    while (begin < line.size()) {
+        std::size_t end = line.find(' ', begin);
+        if (end == std::string::npos) {
+            end = line.size();
+        }
+        const std::string_view field(line.data() + begin, end - begin);
+        if (field == "decl" && !sawDecl) {
+            sawDecl = true;
+        } else {
+            const std::size_t equals = field.find('=');
+            if (equals == std::string_view::npos || equals == 0) {
+                return false;
+            }
+            fields.emplace(
+                std::string(field.substr(0, equals)),
+                std::string(field.substr(equals + 1)));
+        }
+        begin = end + 1;
+    }
+    if (!sawDecl) {
+        return false;
+    }
+    static const char *const required[] =
+        {"names", "kind", "forms", "span", "hash", "text", "ns", "using", "load"};
+    for (const char *key : required) {
+        if (!fields.contains(key)) {
+            return false;
+        }
+    }
+    row.names     = fields["names"];
+    row.kind      = fields["kind"];
+    row.namesList = splitCatalogueField(row.names, ',');
+    row.forms     = splitCatalogueField(fields["forms"], ',');
+    if (row.namesList.empty() || row.forms.size() != row.namesList.size()) {
+        return false;
+    }
+    for (const std::string &name : row.namesList) {
+        if (name.empty()) {
+            return false;
+        }
+        bool hasForm = false;
+        for (const std::string &form : row.forms) {
+            if (form.starts_with(name + ":")) {
+                hasForm = true;
+            }
+        }
+        if (!hasForm) {
+            return false;
+        }
+    }
+    const std::string &span = fields["span"];
+    const std::size_t colon = span.find(':');
+    if (colon == std::string::npos || colon == 0 || colon + 1 >= span.size()) {
+        return false;
+    }
+    try {
+        row.start = std::stoull(span.substr(0, colon));
+        row.end   = std::stoull(span.substr(colon + 1));
+    } catch (const std::exception &) {
+        return false;
+    }
+    row.hash      = fields["hash"];
+    row.textHash  = fields["text"];
+    row.ns        = fields["ns"];
+    row.usingList = fields["using"];
+    {
+        std::vector<std::string> parts;
+        if (!cataloguePathParts(row.ns, parts) || !catalogueUsingNames(row.usingList, parts)) {
+            return false;
+        }
+    }
+    if (fields["load"] != "0" && fields["load"] != "1") {
+        return false;
+    }
+    row.load = fields["load"] == "1";
+    // The facts of a claimed prelude operator row, when the writer recorded them: all four fields
+    // are present together or none is.
+    const bool anyFact = fields.contains("uri") || fields.contains("sig") ||
+                         fields.contains("arity") || fields.contains("with");
+    if (anyFact) {
+        if (!fields.contains("uri") || !fields.contains("sig") || !fields.contains("arity") ||
+            !fields.contains("with")) {
+            return false;
+        }
+        const std::string &signature = fields["sig"];
+        if (signature.empty() || signature.size() % 2 != 0 ||
+            !std::all_of(signature.begin(), signature.end(), [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            })) {
+            return false;
+        }
+        try {
+            row.arity = std::stoull(fields["arity"]);
+            row.with  = std::stoull(fields["with"]);
+        } catch (const std::exception &) {
+            return false;
+        }
+        row.uri       = fields["uri"];
+        row.signature = signature;
+        row.hasFacts  = true;
+    }
+    return true;
+}
+
+/// The token hash the declaration rows state: the text's tokens in order, each followed by a
+/// newline, without comments or the white space between them.
+std::string canonicalCatalogueTextHash(const std::string &text) {
+    const camel::parse::syntax::TokenBuffer buffer = camel::parse::syntax::Lexer::tokenize(text);
+    std::string canonical;
+    for (const camel::parse::syntax::Token &token : buffer.tokens()) {
+        if (token.kind == camel::parse::syntax::TokenKind::Eof ||
+            camel::parse::syntax::isTrivia(token.kind)) {
+            continue;
+        }
+        canonical.append(buffer.source(), token.begin, token.length());
+        canonical.push_back('\n');
+    }
+    return camel::utils::sha256Hex(canonical);
+}
+
+std::string trimCatalogueRight(std::string text) {
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\n' ||
+                             text.back() == '\r')) {
+        text.pop_back();
+    }
+    return text;
+}
+
+/// One import statement the record carries: the path it names, its `as` name and the pairs of
+/// local and remote names it binds.
+struct CatalogueImport {
+    std::string fullPath;
+    std::string asName;
+    std::vector<std::pair<std::string, std::string>> refs;
+};
+
+bool parseCatalogueImport(const std::string &line, CatalogueImport &import) {
+    std::vector<std::string> fields;
+    std::string field;
+    for (const char character : line) {
+        if (character == '\t') {
+            fields.push_back(std::move(field));
+            field.clear();
+            continue;
+        }
+        field += character;
+    }
+    fields.push_back(std::move(field));
+    if (fields.size() < 3 || fields[0] != "import" || (fields.size() - 3) % 2 != 0) {
+        return false;
+    }
+    import.fullPath = fields[1];
+    import.asName   = fields[2];
+    for (std::size_t i = 3; i < fields.size(); i += 2) {
+        import.refs.emplace_back(fields[i], fields[i + 1]);
+    }
+    return true;
+}
+
+/// One row of the closure an import key is written over: `name`, `path`, interface key and
+/// arrangement key, separated by tabs.
+bool parseCatalogueClosureRow(
+    const std::string &line, std::string &name, std::string &path, std::string &interfaceKey,
+    std::string &arrangementKey) {
+    std::vector<std::string> fields;
+    std::string field;
+    for (const char character : line) {
+        if (character == '\t') {
+            fields.push_back(std::move(field));
+            field.clear();
+            continue;
+        }
+        field += character;
+    }
+    fields.push_back(std::move(field));
+    if (fields.size() != 4) {
+        return false;
+    }
+    name           = fields[0];
+    path           = fields[1];
+    interfaceKey   = fields[2];
+    arrangementKey = fields[3];
+    return true;
+}
+
+} // namespace
+
+bool Builder::readCatalogueDeclarations(
+    const camel::core::module::module_ptr_t &module,
+    std::unique_ptr<camel::compile::gct::Tree> &tree,
+    const std::function<void(camel::compile::gct::Tree &)> &typeCheck) {
+    tree.reset();
+    if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
+        !camel::compile::cache::enabled() || !cacheAppliesToThisBuilder()) {
+        return false;
+    }
+    if (context_->mainModule() == module || module->path().empty()) {
+        return false;
+    }
+    if (program_->units_.find(module.get()) != program_->units_.end() ||
+        program_->nameTable_.find(module.get()) != nullptr) {
+        return false;
+    }
+    auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+    if (user == nullptr || user->diagnostics() == nullptr) {
+        return false;
+    }
+    camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
+    keys.importsFingerprint.clear();
+    const camel::compile::cache::UnitCacheReading reading =
+        camel::compile::cache::readUnitCacheBeforeImports(keys);
+    if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
+         reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
+        !reading.recordPresent || !reading.bodyPresent) {
+        return false;
+    }
+    const camel::compile::cache::UnitRecord &record = reading.record;
+    // The catalogue: the declared interface's rows, one row a declaration. A unit is declared
+    // from its record only when the record's whole declaration surface is the rows' -- its
+    // instances, warnings and top-level segments say nothing is outside them.
+    camel::compile::cache::UnitInterface declared;
+    std::string why;
+    if (record.declaredInterface.empty() || record.declaredInterfaceFingerprint.empty() ||
+        record.interfaceFingerprint.empty() ||
+        !camel::compile::cache::decodeUnitInterface(record.declaredInterface, declared, why) ||
+        camel::compile::cache::interfaceFingerprintOf(declared) !=
+            record.declaredInterfaceFingerprint) {
+        return false;
+    }
+    if (!record.genericInstances.empty() || !record.warnings.empty() ||
+        record.topLevelSegments != 0 || !declared.declarations.inferred.empty() ||
+        declared.declarations.rows.empty()) {
+        return false;
+    }
+    std::vector<CatalogueRow> rows;
+    rows.reserve(declared.declarations.rows.size());
+    std::size_t functionRows         = 0;
+    std::size_t exportedFunctionRows = 0;
+    std::size_t exportedGenericRows  = 0;
+    for (const std::string &line : declared.declarations.rows) {
+        CatalogueRow row;
+        if (!parseCatalogueRow(line, row)) {
+            return false;
+        }
+        // A declaration a load registers (a rule's value, a decorated function) is one whose load
+        // side the rows do not carry. The namespace block and the `using namespace` a row names
+        // are the scope its slice is parsed and lowered in (units.cn.md 4.3).
+        if (row.load) {
+            return false;
+        }
+        const bool known = row.kind == "function" || row.kind == "generic" ||
+                           row.kind == "operator" || row.kind == "type" || row.kind == "pass" ||
+                           row.kind == "value" || row.kind == "tag" || row.kind == "resource";
+        if (!known) {
+            return false;
+        }
+        if (row.kind == "function") {
+            ++functionRows;
+            for (const std::string &name : row.namesList) {
+                if (row.exported(name)) {
+                    ++exportedFunctionRows;
+                }
+            }
+        }
+        if (row.kind == "generic") {
+            for (const std::string &name : row.namesList) {
+                const std::string form = row.formOf(name);
+                if (form == "generic" || form == "operator-overloads") {
+                    ++exportedGenericRows;
+                }
+            }
+        }
+        rows.push_back(std::move(row));
+    }
+    // A generic that is a template keeps facts the rows do not hold (the signature its instances
+    // are made from and the conditions its body states), so a unit with one is left to its source;
+    // a generic that is an operator overload group or an unexported function is in the rows whole.
+    // The ambient prelude is read from its rows: its functions are built on demand from them.
+    if (context_->preludeModule().get() != module.get()) {
+        for (const CatalogueRow &row : rows) {
+            if (row.kind != "generic") {
+                continue;
+            }
+            for (const std::string &name : row.namesList) {
+                if (row.formOf(name) == "generic") {
+                    return false;
+                }
+            }
+        }
+    }
+    // The rows that state their operator's facts (a claimed prelude operator): the record says
+    // which URI the declaration names and what signature and call form its rule is held to, so
+    // these rows are not declaration slices -- nothing of them is parsed, lowered or exported.
+    // A record read takes them only for the ambient prelude and only as a single-name skip
+    // operator; the rule the URI names is looked up when the facts are declared, the same place
+    // and the same way a declaration read from the source is given its rule.
+    const bool preludeUnit = context_->preludeModule().get() == module.get();
+    std::vector<ProgramState::CatalogueOperatorFact> operatorFacts;
+    std::vector<bool> isFactRow(rows.size(), false);
+    // The operator rows the record writes as parsed, by the name of their group, in the source
+    // order the rows' spans give. A fact's rule stands in the module's group of its name where
+    // the source wrote its declaration: after the parsed rules of the name the source wrote
+    // before it, before the ones it wrote after it, and among the facts by the same offsets.
+    struct ParsedOperatorRow {
+        std::size_t start;
+        std::size_t end;
+        std::size_t index;
+    };
+    std::unordered_map<std::string, std::vector<ParsedOperatorRow>> parsedOperators;
+    const auto groupNameOf = [](const std::string &written) {
+        const std::size_t block = written.find("::");
+        return block == std::string::npos ? written : written.substr(0, block);
+    };
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const CatalogueRow &row = rows[i];
+        if (!row.hasFacts && (row.kind == "operator" || row.kind == "generic")) {
+            for (const std::string &name : row.namesList) {
+                parsedOperators[groupNameOf(name)].push_back({row.start, row.end, i});
+            }
+        }
+    }
+    const auto countBefore = [](const std::vector<ParsedOperatorRow> &parsed,
+                                const CatalogueRow &row,
+                                const std::size_t index) {
+        std::size_t before = 0;
+        for (const ParsedOperatorRow &one : parsed) {
+            if (one.start < row.start ||
+                (one.start == row.start &&
+                 (one.end < row.end || (one.end == row.end && one.index < index)))) {
+                ++before;
+            }
+        }
+        return before;
+    };
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const CatalogueRow &row = rows[i];
+        if (!row.hasFacts) {
+            continue;
+        }
+        if (!preludeUnit || row.kind != "operator" || row.namesList.size() != 1 ||
+            row.formOf(row.namesList.front()) != "skip" || row.uri.empty() ||
+            row.uri.find('*') != std::string::npos) {
+            return false;
+        }
+        const std::string group = groupNameOf(row.namesList.front());
+        operatorFacts.push_back(
+            {row.namesList.front(),
+             row.uri,
+             row.signature,
+             row.arity,
+             row.with,
+             declared.declarations.rows[i],
+             countBefore(parsedOperators[group], row, i),
+             row.start});
+        isFactRow[i] = true;
+    }
+    // The declared graphs the rows name are the function declarations, in source order; the
+    // entries are the exported ones, on the numbers those declarations give their graphs, and
+    // the templates are the exported generic declarations. A record whose counts do not agree
+    // with its rows is not one this read rebuilds.
+    // A declaration-only record ('bodies' 0) holds its declarations and no function graph: its
+    // function rows are the declarations, and the count of graphs it carries is none. A record
+    // with a body carries the graph of every declared function.
+    const std::size_t carriedFunctionGraphs = record.hasBody ? functionRows : 0;
+    if (record.functionGraphs != carriedFunctionGraphs || record.effects.size() != functionRows ||
+        declared.entries.size() != exportedFunctionRows ||
+        declared.templates.size() != exportedGenericRows) {
+        return false;
+    }
+    std::vector<std::size_t> sourceOrder;
+    sourceOrder.reserve(rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (!isFactRow[i]) {
+            sourceOrder.push_back(i);
+        }
+    }
+    std::sort(
+        sourceOrder.begin(),
+        sourceOrder.end(),
+        [&](const std::size_t left, const std::size_t right) {
+            if (rows[left].start != rows[right].start) {
+                return rows[left].start < rows[right].start;
+            }
+            if (rows[left].end != rows[right].end) {
+                return rows[left].end < rows[right].end;
+            }
+            return left < right;
+        });
+    {
+        std::vector<std::string> functionNames;
+        for (const std::size_t index : sourceOrder) {
+            if (rows[index].kind != "function") {
+                continue;
+            }
+            for (const std::string &name : rows[index].namesList) {
+                functionNames.push_back(name);
+            }
+        }
+        if (functionNames.size() != functionRows) {
+            return false;
+        }
+        for (const camel::compile::cache::UnitInterfaceEntry &entry : declared.entries) {
+            if (entry.localId >= functionNames.size() ||
+                functionNames[entry.localId] != entry.name) {
+                return false;
+            }
+        }
+    }
+
+    // The source text the spans are in, registered for the AST builder before any slice is
+    // parsed: the origins of the slices are the offsets of the file.
+    const std::string diagPath                              = user->diagnostics()->modulePath();
+    const camel::source::source_context_ptr_t sourceContext = context_->sourceContext();
+    if (sourceContext == nullptr || diagPath.empty()) {
+        return false;
+    }
+    std::string sourceText;
+    if (const auto override = context_->sourceOverride(module->path()); override.has_value()) {
+        sourceText = *override;
+    } else {
+        std::ifstream input(camel::utils::pathFromUtf8(module->path()), std::ios::binary);
+        if (!input.good()) {
+            return false;
+        }
+        sourceText.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    }
+    sourceContext->registerFile(diagPath, sourceText);
+    // The text every slice is lexed from is one text, shared by the slices' buffers: a row that
+    // names no namespace block and no `using namespace` is lexed straight out of it, and the line
+    // table below is the file's, taken once.
+    const std::shared_ptr<const std::string> sharedSource =
+        std::make_shared<const std::string>(sourceText);
+    // The matching `}` of each `{` the source writes, from the token stream: a function row names
+    // its head, and its declaration text runs from the first token of the head to the brace that
+    // closes the body. Strings, comments and character literals are tokens, so no brace inside
+    // them is counted.
+    std::unordered_map<std::size_t, std::size_t> braceClose;
+    std::vector<uint32_t> lineStarts;
+    {
+        const camel::parse::syntax::TokenBuffer buffer =
+            camel::parse::syntax::Lexer::tokenize(sourceText);
+        std::vector<std::size_t> open;
+        for (const camel::parse::syntax::Token &token : buffer.tokens()) {
+            if (token.kind == camel::parse::syntax::TokenKind::Eof ||
+                camel::parse::syntax::isTrivia(token.kind) || token.length() != 1) {
+                continue;
+            }
+            const char character = buffer.source()[token.begin];
+            if (character == '{') {
+                open.push_back(token.begin);
+            } else if (character == '}') {
+                if (open.empty()) {
+                    return false;
+                }
+                braceClose[open.back()] = token.end;
+                open.pop_back();
+            }
+        }
+        if (!open.empty()) {
+            return false;
+        }
+        lineStarts.reserve(buffer.lineCount());
+        for (std::size_t line = 0; line < buffer.lineCount(); ++line) {
+            lineStarts.push_back(buffer.lineStart(line));
+        }
+    }
+
+    struct Slice {
+        std::size_t row       = 0;
+        std::size_t begin     = 0;
+        std::size_t end       = 0;
+        std::size_t readBegin = 0;
+        std::size_t readEnd   = 0;
+    };
+    std::vector<Slice> slices;
+    std::vector<std::shared_ptr<const std::string>> sliceTexts;
+    slices.reserve(sourceOrder.size());
+    for (const std::size_t index : sourceOrder) {
+        const CatalogueRow &row = rows[index];
+        if (row.start >= row.end || row.end > sourceText.size()) {
+            return false;
+        }
+        std::size_t end         = row.end;
+        const std::string chunk = sourceText.substr(row.start, row.end - row.start);
+        if (row.kind == "function") {
+            // A function row names its head; the row's hash is the head's token hash. The body
+            // follows from the head's end, where the declaration's `{` stands.
+            if (row.hash != row.textHash ||
+                canonicalCatalogueTextHash(trimCatalogueRight(chunk)) != row.textHash) {
+                return false;
+            }
+            std::size_t at = row.end;
+            while (at < sourceText.size() && (sourceText[at] == ' ' || sourceText[at] == '\t' ||
+                                              sourceText[at] == '\r' || sourceText[at] == '\n')) {
+                ++at;
+            }
+            if (at >= sourceText.size() || sourceText[at] != '{') {
+                return false;
+            }
+            const auto close = braceClose.find(at);
+            if (close == braceClose.end()) {
+                return false;
+            }
+            end = close->second;
+        } else {
+            // A generic's text is its raw declaration text; every other declaration's is its
+            // token text. A value's declared hash is `none` (its type settles it later).
+            if (row.hash != row.textHash) {
+                if (!(row.kind == "value" && row.hash == "none")) {
+                    return false;
+                }
+            }
+            const bool raw = row.kind == "generic";
+            const std::string computed =
+                raw ? camel::utils::sha256Hex(chunk) : canonicalCatalogueTextHash(chunk);
+            if (computed != row.textHash) {
+                return false;
+            }
+        }
+        // The text the slice is parsed from: the source itself (shared, not copied), or a copy
+        // with the row's namespace blocks and `using namespace` written where the trivia before
+        // the declaration stands, so the declaration is parsed in its block with the declaration's
+        // offsets unchanged.
+        std::size_t readBegin                        = row.start;
+        std::size_t readEnd                          = end;
+        std::shared_ptr<const std::string> sliceText = sharedSource;
+        {
+            std::vector<std::string> blocks;
+            std::vector<std::string> usings;
+            if (!cataloguePathParts(row.ns, blocks) ||
+                !catalogueUsingNames(row.usingList, usings)) {
+                return false;
+            }
+            if (!blocks.empty() || !usings.empty()) {
+                std::string prefix;
+                for (const std::string &block : blocks) {
+                    prefix += "namespace " + block + " { ";
+                }
+                for (const std::string &using_ : usings) {
+                    prefix += "using namespace " + using_ + "; ";
+                }
+                std::string suffix;
+                for (std::size_t block = 0; block < blocks.size(); ++block) {
+                    suffix += " }";
+                }
+                if (row.start < prefix.size()) {
+                    return false;
+                }
+                std::string prefixed = sourceText.substr(0, row.start - prefix.size()) + prefix +
+                                       sourceText.substr(row.start, end - row.start) + suffix;
+                if (end + suffix.size() < sourceText.size()) {
+                    prefixed += sourceText.substr(end + suffix.size());
+                }
+                sliceText = std::make_shared<const std::string>(std::move(prefixed));
+                readBegin = row.start - prefix.size();
+                readEnd   = end + suffix.size();
+            }
+        }
+        slices.push_back({index, row.start, end, readBegin, readEnd});
+        sliceTexts.push_back(std::move(sliceText));
+    }
+
+    // Every declaration slice is parsed before the module is touched: a slice that does not parse
+    // is a record for another text, and the module is left to its source. The parse diagnostics
+    // are the read's alone -- the slices are expected to parse, and a source's errors are the
+    // source path's to report.
+    std::vector<camel::parse::ast::node_ptr_t> slicesAst;
+    {
+        camel::utils::phase::Scope parseScope("parse", module->name());
+        const auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
+            module->name(),
+            diagPath,
+            sourceContext);
+        diagnostics->setConfig(context_->diagConfig());
+        for (std::size_t i = 0; i < slices.size(); ++i) {
+            const Slice &slice                       = slices[i];
+            camel::parse::syntax::TokenBuffer tokens = camel::parse::syntax::Lexer::tokenizeRange(
+                sliceTexts[i],
+                slice.readBegin,
+                slice.readEnd,
+                &lineStarts);
+            camel::parse::syntax::Tree cst = camel::parse::syntax::Parser::parse(std::move(tokens));
+            camel::parse::syntax::reportLexicalErrors(cst.tokens(), *diagnostics);
+            if (cst.tokens().errors().empty()) {
+                camel::parse::syntax::reportSyntaxErrors(cst, *diagnostics);
+            }
+            if (diagnostics->hasErrors()) {
+                break;
+            }
+            camel::parse::ast::node_ptr_t ast =
+                camel::parse::ast::Builder().build(cst, diagnostics);
+            if (ast == nullptr || diagnostics->hasErrors() ||
+                ast->type() != camel::parse::ast::LoadType::Module) {
+                break;
+            }
+            slicesAst.push_back(std::move(ast));
+        }
+        if (diagnostics->hasErrors() || slicesAst.size() != slices.size()) {
+            return false;
+        }
+    }
+
+    // ---- From here on the module is the record's: the import bindings it would have noted, its
+    // construction tree and its names. The work is done in the same phases as the source path's
+    // construction tree: the imports compile and the slices lower inside `gct`, and the
+    // declaration itself is the loader's next step. ----
+    const auto origin = camel::source::kInvalidOriginId;
+    std::unique_ptr<camel::compile::gct::Tree> built;
+    {
+        camel::utils::phase::Scope gctScope("gct", module->name());
+        std::vector<CatalogueImport> imports;
+        std::vector<camel::core::module::module_ptr_t> importedModules;
+        for (const std::string &line : record.imports) {
+            CatalogueImport import;
+            if (!parseCatalogueImport(line, import)) {
+                return false;
+            }
+            const std::size_t nsAt = import.fullPath.find("::");
+            const std::string importPath =
+                nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
+            camel::core::module::module_ptr_t imported;
+            try {
+                imported = context_->importModule(importPath, module.get());
+            } catch (...) {
+                return false;
+            }
+            if (imported == nullptr) {
+                return false;
+            }
+            if (auto target =
+                    std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
+                target != nullptr && !target->compiling()) {
+                bool declaredBefore = false;
+                try {
+                    declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
+                } catch (...) {
+                    return false;
+                }
+                if (!declaredBefore) {
+                    return false;
+                }
+            }
+            imports.push_back(std::move(import));
+            importedModules.push_back(std::move(imported));
+        }
+        // The closure the record was written under, read from the records of the units it names:
+        // every unit reached through the imports has a record whose keys (but the imports one)
+        // agree, and the interface and arrangement fingerprints keyed on are that record's.
+        std::vector<ImportClosureRow> current;
+        {
+            std::vector<const camel::core::module::Module *> pending;
+            std::unordered_set<const camel::core::module::Module *> visited;
+            const auto enqueue = [&](const camel::core::module::Module *member) {
+                if (member != nullptr && member != module.get() && visited.insert(member).second) {
+                    pending.push_back(member);
+                }
+            };
+            for (const auto &imported : importedModules) {
+                enqueue(imported.get());
+            }
+            while (!pending.empty()) {
+                const camel::core::module::Module *member = pending.back();
+                pending.pop_back();
+                if (program_->units_.find(member) != program_->units_.end()) {
+                    camel::compile::cache::UnitCacheKeys memberKeys =
+                        camel::compile::cache::keysForUnit(member->path());
+                    memberKeys.importsFingerprint.clear();
+                    const camel::compile::cache::UnitCacheReading memberReading =
+                        camel::compile::cache::readUnitCacheBeforeImports(memberKeys);
+                    if (memberReading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
+                        return false;
+                    }
+                    current.push_back(
+                        {member->name(),
+                         member->path(),
+                         memberReading.record.interfaceFingerprint,
+                         arrangementFingerprintOf(memberReading.record.effects)});
+                    for (const auto &site : member->importSites()) {
+                        enqueue(site.mod.get());
+                    }
+                } else {
+                    current.push_back(
+                        {member->name(),
+                         member->path(),
+                         "module:" + member->name() + ":" + member->path(),
+                         {}});
+                }
+            }
+            const auto before = [](const ImportClosureRow &left, const ImportClosureRow &right) {
+                if (left.name != right.name) {
+                    return left.name < right.name;
+                }
+                if (left.interfaceKey != right.interfaceKey) {
+                    return left.interfaceKey < right.interfaceKey;
+                }
+                return left.arrangementKey < right.arrangementKey;
+            };
+            std::sort(current.begin(), current.end(), before);
+            std::vector<ImportClosureRow> stored;
+            for (const std::string &line : record.importUnits) {
+                std::string name;
+                std::string path;
+                std::string interfaceKey;
+                std::string arrangementKey;
+                if (!parseCatalogueClosureRow(line, name, path, interfaceKey, arrangementKey)) {
+                    return false;
+                }
+                stored.push_back({name, path, interfaceKey, arrangementKey});
+            }
+            std::sort(stored.begin(), stored.end(), before);
+            bool same = current.size() == stored.size();
+            for (std::size_t i = 0; same && i < current.size(); ++i) {
+                same = current[i].name == stored[i].name && current[i].path == stored[i].path &&
+                       current[i].interfaceKey == stored[i].interfaceKey &&
+                       current[i].arrangementKey == stored[i].arrangementKey;
+            }
+            if (!same) {
+                return false;
+            }
+        }
+        // The import statements, replayed in the order they were written: the bindings the
+        // construction tree would have noted, and the facts the module's own record is written
+        // from.
+        for (std::size_t i = 0; i < imports.size(); ++i) {
+            const CatalogueImport &import                     = imports[i];
+            const camel::core::module::module_ptr_t &imported = importedModules[i];
+            if (imported == nullptr || imported.get() == module.get()) {
+                continue;
+            }
+            const std::size_t nsAt = import.fullPath.find("::");
+            const std::string importPath =
+                nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
+            std::vector<std::string> nsPath;
+            if (nsAt != std::string::npos) {
+                const Reference ns(import.fullPath.substr(nsAt + 2));
+                nsPath = ns.paths();
+                nsPath.push_back(ns.ident());
+            }
+            module->noteImport(imported, origin, 0, 0);
+            module->noteImportFact(import.fullPath, import.asName, import.refs);
+            module->importDefaultRefsFromMod(imported);
+            if (import.refs.empty()) {
+                if (nsPath.empty()) {
+                    const Reference localNamespace =
+                        import.asName.empty()
+                            ? camel::compile::gct::defaultImportNamespace(importPath)
+                            : Reference(import.asName);
+                    module->markImportedNamespaceFromMod(localNamespace, imported, origin, 0, 0);
+                } else {
+                    const Reference localNamespace =
+                        import.asName.empty() ? Reference(nsPath.back()) : Reference(import.asName);
+                    module->markImportedNamespaceFromMod(
+                        localNamespace,
+                        Reference(nsPath),
+                        imported,
+                        origin,
+                        0,
+                        0);
+                }
+            } else {
+                for (const auto &[localName, remoteName] : import.refs) {
+                    const Reference local(localName);
+                    const Reference remote(remoteName);
+                    module->markImportedRefFromMod(local, remote, imported);
+                    module->noteNamedImport(local, remote, imported, origin, 0, 0);
+                    module->markImportedNamespaceFromMod(local, remote, imported);
+                }
+            }
+        }
+        // The export list the root carries: the names the rows export, in source order, as the
+        // source's own export list has them.
+        std::vector<std::string> exports;
+        for (const Slice &slice : slices) {
+            const CatalogueRow &row = rows[slice.row];
+            for (const std::string &name : row.namesList) {
+                if (row.exported(name)) {
+                    exports.push_back(name);
+                }
+            }
+        }
+        auto gctBuilder = camel::compile::gct::Builder(module->context(), module);
+        built           = gctBuilder.buildSlices(slicesAst, exports, user->diagnostics());
+        if (built == nullptr) {
+            return true; // committed: the errors are on the module
+        }
+        declareNames(module, *built);
+        if (!user->diagnostics()->hasErrors() && typeCheck) {
+            typeCheck(*built);
+        }
+        if (!user->diagnostics()->hasErrors()) {
+            program_->catalogueDeclaredModules_.insert(module.get());
+            if (!operatorFacts.empty()) {
+                program_->catalogueNativeOperators_[module.get()] = std::move(operatorFacts);
+            }
+        }
+    }
+    tree = std::move(built);
+    return true;
+}
+
 bool Builder::declareUnitBeforeParse(
     const camel::core::module::module_ptr_t &module,
     std::unique_ptr<camel::compile::gct::Tree> &tree) {
@@ -1400,8 +2326,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
-    const camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCache(keys);
+    camel::compile::cache::UnitCacheReading reading = camel::compile::cache::readUnitCache(keys);
     // A record that stands for the unit's declarations alone is answered here, where the unit's
     // declarations are the question: a declaration-only record ('hasBody' false) is no answer
     // for a body, and no read that needs one takes it.
@@ -1411,9 +2336,16 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
+    // The ambient prelude declared from its record's catalogue rows: the rows are its declarations
+    // (the declared interface derived from them is checked against the record's below), its
+    // functions are built where they are called from those declarations, and the body the record
+    // carries is the declaration stubs the writer made of the same declarations, which is not a
+    // body this read can take. The record is taken on its declarations alone.
+    const bool preludeUnit    = context_->preludeModule().get() == unit.module.get();
+    const bool ambientPrelude = preludeUnit && info.declaredFromCatalogue;
     // Only a record whose body carries no graph is answered here. A unit whose function graphs
     // are in the record is read at its build, when the units it imports have been built.
-    if (!reading.body.graphs.empty() || record.topLevelSegments != 0 ||
+    if ((!reading.body.graphs.empty() && !ambientPrelude) || record.topLevelSegments != 0 ||
         !record.genericInstances.empty() || !record.warnings.empty()) {
         return false;
     }
@@ -1423,7 +2355,12 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     }
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
-    if (owned.size() != declared.size() || record.effects.size() != declared.size()) {
+    // The record answered here is the one of a unit whose owned graphs are exactly its declared
+    // function graphs, except the ambient prelude: the program creates graphs for its declarations
+    // beyond the declared functions (the template graphs its generic declarations name), and each
+    // declared graph is looked for among the owned ones below.
+    if ((!ambientPrelude && owned.size() != declared.size()) ||
+        record.effects.size() != declared.size()) {
         return false;
     }
     // The effect each declared graph has now, from its declaration alone, is the one the record
@@ -1468,40 +2405,97 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             return false;
         }
     }
-    camel::compile::cache::UnitInterface settled;
-    std::string detail;
-    if (!camel::compile::cache::unitInterfaceFromExports(
-            *unit.module,
-            exports(),
-            declared,
-            settled,
-            detail)) {
-        return false;
-    }
-    settled.templates    = templateInterfaceFacts(unit);
-    settled.declarations = declarationInterfaceFacts(unit, true);
-    if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
-        return false;
+    if (!ambientPrelude) {
+        camel::compile::cache::UnitInterface settled;
+        std::string detail;
+        if (!camel::compile::cache::unitInterfaceFromExports(
+                *unit.module,
+                exports(),
+                declared,
+                settled,
+                detail)) {
+            return false;
+        }
+        settled.templates    = templateInterfaceFacts(unit);
+        settled.declarations = declarationInterfaceFacts(unit, true);
+        // A unit whose declared graphs the record carries no body for (the ambient prelude): the
+        // settled interface holds the function facts of those graphs, read from the declared graphs
+        // as the writer read them from the built ones.
+        if (!declared.empty()) {
+            std::vector<compile_graph_ptr_t> declaredGraphs;
+            for (const auto &declaration : unit.declarations) {
+                if (declaration != nullptr && declaration->graph != nullptr &&
+                    camel::runtime::isValid(declaration->graph->graphId())) {
+                    declaredGraphs.push_back(declaration->graph);
+                }
+            }
+            std::sort(
+                declaredGraphs.begin(),
+                declaredGraphs.end(),
+                [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                    return graphNumber(a->graphId()) < graphNumber(b->graphId());
+                });
+            declaredGraphs.erase(
+                std::unique(
+                    declaredGraphs.begin(),
+                    declaredGraphs.end(),
+                    [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                        return graphNumber(a->graphId()) == graphNumber(b->graphId());
+                    }),
+                declaredGraphs.end());
+            if (declaredGraphs.size() != declared.size()) {
+                return false;
+            }
+            functionInterfaceFacts(
+                unit,
+                record.effects,
+                declaredGraphs,
+                info.declaredExitMangles,
+                settled.declarations.rows,
+                settled.declarations.inferred);
+        }
+        if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
+            return false;
+        }
     }
     if (declared.empty() && reading.body.interfaceBytes.empty()) {
         return false;
     }
+    reading.declarations = "decls=" + std::to_string(info.declarationsParsed) + "/" +
+                           std::to_string(info.declarationsTotal);
+    if (ambientPrelude) {
+        // The prelude's record is read for its declarations, and its rows hold all of them: the
+        // declarations were rebuilt from the rows before the source was read, and the record's
+        // body is the declaration stubs of the same declarations. Its fate is the hit the
+        // declarations are, not a record with a body this build cannot take.
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::Hit;
+        reading.detail  = "the unit's declarations are rebuilt from its record's catalogue rows";
+    }
     camel::compile::cache::recordCacheReading(unit.module->name(), reading);
-    if (!declared.empty()) {
-        // Declared graphs the program builds on demand: the record carries the graphs of a body
-        // this unit did not build here, so nothing is taken and its record is written again.
-        return true;
+    if (!declared.empty() && !ambientPrelude) {
+        // Declared graphs the program builds on demand. The ambient prelude is the unit whose
+        // declarations are the whole of it: its functions are built where they are called, and
+        // the interface the record names is the one the declarations alone settle to. It was
+        // answered above when its declarations came from its catalogue rows. Any other unit with
+        // declared graphs is left to its build: the record carries the graphs of a body this unit
+        // did not build here, so nothing is taken and its record is written again.
+        if (!preludeUnit) {
+            return true;
+        }
     }
     info.interfaceBytes         = reading.body.interfaceBytes;
     info.interfaceFingerprint   = record.interfaceFingerprint;
     info.interfaceReady         = true;
     info.graphShape             = true;
     info.hit                    = true;
+    // The ambient prelude's body is never taken: its record's graphs are the declaration stubs
+    // of the same declarations, and its functions are built from the declarations on demand.
+    info.loaded                 = ambientPrelude || !declared.empty();
     info.effects                = record.effects;
     info.effectsReady           = true;
     info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
     info.arrangementReady       = true;
-    info.body                   = reading.body;
+    info.body                   = ambientPrelude ? camel::compile::cache::UnitBody{} : reading.body;
     return true;
 }
 
@@ -1905,8 +2899,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             // taken from the cache skipped the build that files them: the index is rebuilt here so
             // a hit asks the same table a cold build asks.
             fileRulesOfCachedUnit(unit);
-            reading.outcome = camel::compile::cache::UnitCacheOutcome::Hit;
-            reading.detail  = "the unit's function graphs are taken from its body";
+            reading.outcome      = camel::compile::cache::UnitCacheOutcome::Hit;
+            reading.detail       = "the unit's function graphs are taken from its body";
+            reading.declarations = "decls=" + std::to_string(info.declarationsParsed) + "/" +
+                                   std::to_string(info.declarationsTotal);
             record();
             return true;
         }
@@ -1923,6 +2919,11 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     }
     auto &info = program_->cacheUnits_[&unit];
     if (info.hit) {
+        return;
+    }
+    // The entry module's record is never written: no later program compiles it from the cache, and
+    // no unit's import key names it. Its record is not built here either.
+    if (context_ == nullptr || context_->mainModule() == unit.module) {
         return;
     }
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
@@ -2997,6 +3998,12 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (info.hit || info.written) {
             continue;
         }
+        // The entry module is never written, and its record is not built for the write either: no
+        // later program compiles it from the cache.
+        const bool isEntry = context_->mainModule() == unit->module;
+        if (isEntry) {
+            continue;
+        }
         // A unit whose body the compiler built had its facts taken in buildFrom. A unit that was
         // declared and never built in this program -- the ambient prelude, a module that is only
         // declared -- is a record with no body segment: the facts it carries are the declared ones
@@ -3009,10 +4016,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 continue;
             }
         }
-        const bool isEntry = context_->mainModule() == unit->module;
-        if (isEntry) {
-            continue;
-        }
+        // A unit that declares tags is handled after its declarations are known: see the tag
+        // guard below, which refuses the record exactly when the record would carry no declaration
+        // for those tags.
         // A type's nominal key is its module's name. Two units of one program sharing a name leave
         // a description of that module's type with no one declaration to name, so no unit of such
         // a program is written: the next run compiles from source instead of guessing which unit a

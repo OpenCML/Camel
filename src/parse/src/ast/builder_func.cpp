@@ -471,9 +471,10 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     funcDeclNode->reserveChildren(4);
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDoc(docOf(context));
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setOperatorSymbol(operatorSymbol);
-    if (!operatorSymbol.empty()) {
-        unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDeclaredIn(namespaceStack_);
-    }
+    // The namespaces of the block the declaration is written in, for every function: an
+    // operator's name does not say them (design principles 4.3), and any declaration's scope is
+    // its block.
+    unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDeclaredIn(namespaceStack_);
     if (annoListNode) {
         *funcDeclNode << annoListNode;
     }

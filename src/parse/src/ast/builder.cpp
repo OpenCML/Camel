@@ -733,10 +733,17 @@ Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
         }
     }
 
-    if (!usings.empty()) {
-        for (const node_ptr_t &node : nodes) {
-            if (node->load()->type() == LoadType::Stmt) {
-                node->loadAs<StmtLoad>()->addScopeUsings(usings);
+    // Each declaration of the block knows the block it is written in; a function knew it when
+    // it was built (the builder there records the namespace stack), and every other declaration
+    // learns it here. A nested namespace's declarations already know their own blocks.
+    for (const node_ptr_t &node : nodes) {
+        if (node->load()->type() == LoadType::Stmt) {
+            auto &load = *node->loadAs<StmtLoad>();
+            if (load.declaredIn().empty()) {
+                load.setDeclaredIn(namespaceStack_);
+            }
+            if (!usings.empty()) {
+                load.addScopeUsings(usings);
             }
         }
     }

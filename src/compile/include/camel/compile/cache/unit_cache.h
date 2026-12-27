@@ -348,6 +348,11 @@ struct UnitCacheReading {
     std::string bodyBytes;
     UnitBody body;
     bool bodyPresent = false;
+    /// For a hit: how many of the unit's declaration rows were rebuilt from the record's catalogue
+    /// rows, and how many rows the record lists (`decls=K/M`). A unit declared from its record's
+    /// rows rebuilds all of them before its source is read; a unit declared from its source
+    /// rebuilds none of them from the record.
+    std::string declarations;
 };
 
 /// The recorded warnings a read must replay, each the document its compile wrote for the

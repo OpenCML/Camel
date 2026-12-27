@@ -292,6 +292,23 @@ bool camel::core::type::namesOfSignatureText(
 
 DeclaredFuncTypeResolver::DeclaredFuncTypeResolver(FunctionType *declared, std::string pack)
     : funcType_(closedSignature(declared)), pack_(std::move(pack)) {
+    prepare();
+}
+
+DeclaredFuncTypeResolver::DeclaredFuncTypeResolver(DeclaredSignatureSource source, std::string pack)
+    : source_(std::move(source)), pack_(std::move(pack)) {}
+
+void DeclaredFuncTypeResolver::materialize() const {
+    std::call_once(once_, [this] {
+        if (funcType_ == nullptr) {
+            funcType_ = closedSignature(source_());
+            source_   = {};
+        }
+        prepare();
+    });
+}
+
+void DeclaredFuncTypeResolver::prepare() const {
     if (pack_.empty() && funcType_->restPack() != nullptr) {
         pack_ = static_cast<TypeVarType *>(funcType_->restPack())->name();
     }
@@ -317,9 +334,9 @@ Type *DeclaredFuncTypeResolver::streamWhereAValueIsRead(
     // there is the type layer's question (`streamInValuePosition`): this walks the declaration and
     // asks it, so the answer a call's parameters and a call's arguments get is the same answer.
     const auto first = [&](const type_vec_t &types, bool isWith) -> Type * {
-        const size_t count = isWith ? funcType_->withTypesCount() : funcType_->normTypesCount();
+        const size_t count = isWith ? type()->withTypesCount() : type()->normTypesCount();
         for (size_t i = 0; i < types.size() && i < count; ++i) {
-            Type *position = isWith ? funcType_->withTypeAt(i) : funcType_->normTypeAt(i);
+            Type *position = isWith ? type()->withTypeAt(i) : type()->normTypeAt(i);
             if (Type *stream = streamInValuePosition(valueTypeOf(types[i]), position)) {
                 return stream;
             }
@@ -366,10 +383,10 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
         // A pack takes the arguments written beyond the fixed ones, of any types, and the
         // instance is the signature with one parameter for each of them, as a call with that
         // many arguments would write it.
-        const size_t fixedWith = core_->funcType_->withTypesCount();
-        const size_t fixedNorm = core_->funcType_->normTypesCount();
-        if ((funcType_->hasWithRest() ? with.size() < fixedWith : with.size() != fixedWith) ||
-            (funcType_->hasRest() ? norm.size() < fixedNorm : norm.size() != fixedNorm)) {
+        const size_t fixedWith = core_->type()->withTypesCount();
+        const size_t fixedNorm = core_->type()->normTypesCount();
+        if ((type()->hasWithRest() ? with.size() < fixedWith : with.size() != fixedWith) ||
+            (type()->hasRest() ? norm.size() < fixedNorm : norm.size() != fixedNorm)) {
             return std::nullopt;
         }
         const auto fixed = core_->resolve(
@@ -404,21 +421,21 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
         factory.setResources((*fixed)->resources());
         return factory.build();
     }
-    if (with.size() != funcType_->withTypesCount() || norm.size() != funcType_->normTypesCount()) {
+    if (with.size() != type()->withTypesCount() || norm.size() != type()->normTypesCount()) {
         return std::nullopt; // reject
     }
     if (!generic_) {
         for (size_t i = 0; i < with.size(); ++i) {
-            if (!acceptsArgument(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
+            if (!acceptsArgument(type()->withTypeAt(i), valueTypeOf(with[i]))) {
                 return std::nullopt;
             }
         }
         for (size_t i = 0; i < norm.size(); ++i) {
-            if (!acceptsArgument(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
+            if (!acceptsArgument(type()->normTypeAt(i), valueTypeOf(norm[i]))) {
                 return std::nullopt;
             }
         }
-        return funcType_;
+        return type();
     }
     // The variables are what the arguments say they are; a call that leaves one open is not a
     // use of the operator (nothing decides the code it runs on), so it is rejected here and
@@ -434,13 +451,13 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     // else gives it a type.
     std::vector<std::string> unstated;
     for (size_t i = 0; i < with.size(); ++i) {
-        if (const auto name = unstatedBindingOf(funcType_->withTypeAt(i), valueTypeOf(with[i]));
+        if (const auto name = unstatedBindingOf(type()->withTypeAt(i), valueTypeOf(with[i]));
             !name.empty()) {
             unstated.push_back(name);
         }
     }
     for (size_t i = 0; i < norm.size(); ++i) {
-        if (const auto name = unstatedBindingOf(funcType_->normTypeAt(i), valueTypeOf(norm[i]));
+        if (const auto name = unstatedBindingOf(type()->normTypeAt(i), valueTypeOf(norm[i]));
             !name.empty()) {
             unstated.push_back(name);
         }
@@ -473,12 +490,12 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
         return unifyTypeVars(pattern, actual, bindings);
     };
     for (size_t i = 0; i < with.size(); ++i) {
-        if (!bind(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
+        if (!bind(type()->withTypeAt(i), valueTypeOf(with[i]))) {
             return std::nullopt;
         }
     }
     for (size_t i = 0; i < norm.size(); ++i) {
-        if (!bind(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
+        if (!bind(type()->normTypeAt(i), valueTypeOf(norm[i]))) {
             return std::nullopt;
         }
     }
@@ -498,7 +515,7 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
             return std::nullopt;
         }
     }
-    auto *concrete = static_cast<FunctionType *>(substituteTypeVars(funcType_, bindings));
+    auto *concrete = static_cast<FunctionType *>(substituteTypeVars(type(), bindings));
     // An empty array literal (the element `void`) takes its element type from the position it
     // stands in: it fits an array parameter of any element type.
     const auto fits = [](Type *parameter, Type *argument) {
@@ -522,17 +539,17 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
 }
 
 std::optional<type_vec_t> DeclaredFuncTypeResolver::typesFromExpected(Type *expectedResult) const {
-    if (!generic_ || expectedResult == nullptr || !funcType_->hasExitType()) {
+    if (!generic_ || expectedResult == nullptr || !type()->hasExitType()) {
         return std::nullopt;
     }
     // Only a variable no parameter mentions is read from the result: the parameters fix the
     // others, and a call whose arguments do not fit is refused by them, not rescued by the
     // type it is expected to give.
     std::vector<std::string> inParameters;
-    for (Type *param : funcType_->withTypesSpan()) {
+    for (Type *param : type()->withTypesSpan()) {
         collectTypeVars(param, inParameters);
     }
-    for (Type *param : funcType_->normTypesSpan()) {
+    for (Type *param : type()->normTypesSpan()) {
         collectTypeVars(param, inParameters);
     }
     bool onlyInResult = false;
@@ -544,7 +561,7 @@ std::optional<type_vec_t> DeclaredFuncTypeResolver::typesFromExpected(Type *expe
         return std::nullopt;
     }
     type_bindings_t found;
-    if (!bindTypeVars(funcType_->exitType(), expectedResult, found)) {
+    if (!bindTypeVars(type()->exitType(), expectedResult, found)) {
         return std::nullopt;
     }
     type_vec_t written;
@@ -585,7 +602,7 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolveForCall(
     for (size_t i = 0; i < types.size(); ++i) {
         bindings.emplace_back(bindable_[i], types[i]);
     }
-    auto *concrete = static_cast<FunctionType *>(substituteTypeVars(funcType_, bindings));
+    auto *concrete = static_cast<FunctionType *>(substituteTypeVars(type(), bindings));
     // What is left is the ordinary resolution, against the declaration with those variables
     // written in: the variables the explicit types did not write are read from the arguments,
     // and an argument that states none of them -- the empty literal `[]` -- is refused here like

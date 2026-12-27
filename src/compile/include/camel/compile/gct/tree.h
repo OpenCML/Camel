@@ -104,6 +104,20 @@ struct NamespaceTagScope {
     bool hasType = false;
 };
 
+/// A tag or resource declaration of the module. The declaration lowers to no node: the GCT build
+/// registers the tag or resource in the module and nothing else of it survives in the tree. Its
+/// name, where it is written and whether the module exports it are kept here for the declaration
+/// rows the cache writes, and the declaration a cache read rebuilds the module's tags and
+/// resources from the rows.
+struct DeclaredAux {
+    std::string name;
+    origin_id_t origin = camel::source::kInvalidOriginId;
+    /// The namespace blocks the declaration is written in, outermost first; empty for a
+    /// declaration written at the module's top level. It is the path a reader writes the
+    /// declaration back into: the name already says the path of the name, this says the block.
+    std::vector<std::string> namespacePath;
+};
+
 /// One entry of the list written after `atomic` (design concurrency, layer 4): a resource the
 /// block locks. A resource written by name (`atomic (conn)`, a name a `resource` declaration
 /// gives, a group expanded into its members) is `resource`, the key the effect records use; any
@@ -137,6 +151,9 @@ class Tree {
     /// builder has set it.
     node_ptr_t root() const { return root_; }
     void setRoot(node_ptr_t root) { root_ = root; }
+    /// Lets the children of `parent` go: each is no longer attached, and `parent` holds none.
+    /// A declaration a slice's module root holds can then be appended to another root.
+    void releaseChildren(Node &parent);
 
     // ---- The list of an `atomic` block --------------------------------------------------------
     /// The entries written after `atomic` on the EXEC node `block`.
@@ -160,6 +177,16 @@ class Tree {
     /// The namespace-tag scopes of the module, in the order their blocks open; nullptr when
     /// none is tagged.
     const std::map<uint32_t, NamespaceTagScope> *namespaceTagScopes() const;
+
+    // ---- Tag and resource declarations -------------------------------------------------------
+    /// Records one `tag` declaration the GCT build registered in the module.
+    void addTagDeclaration(DeclaredAux declaration);
+    /// The tag declarations of the module, in declaration order.
+    const std::vector<DeclaredAux> &tagDeclarations() const { return tagDeclarations_; }
+    /// Records one `resource` declaration the GCT build registered in the module.
+    void addResourceDeclaration(DeclaredAux declaration);
+    /// The resource declarations of the module, in declaration order.
+    const std::vector<DeclaredAux> &resourceDeclarations() const { return resourceDeclarations_; }
 
     // ---- The module a headed block's body reads (design 15.1) --------------------------------
     /// The module the body of function node `func` reads because its block's head named it, and
@@ -356,6 +383,19 @@ class Tree {
     /// 10.2). Null for any other node; the namespaces of a name are then its path.
     void setNamespaceOf(const Node *node, const std::vector<std::string> &path);
     const std::vector<std::string> *namespaceOf(const Node *node) const;
+
+    /// The namespace block a top-level declaration is written in, whatever its name says: the
+    /// path of the enclosing `namespace` blocks, outermost first. A declaration record rebuilt
+    /// from the record's rows is written in the same block, so the block it stands in is kept
+    /// beside the node. Null for a declaration written at the module's top level.
+    void setBlockNamespaceOf(const Node *node, const std::vector<std::string> &path);
+    const std::vector<std::string> *blockNamespaceOf(const Node *node) const;
+
+    /// The `using namespace` in force for a declaration, when it is the declaration record the
+    /// construction tree puts ahead of a function: that record carries the declaration's name,
+    /// type and condition, while the `using` of the blocks is on the function's own node.
+    void setScopeUsingsOf(const Node *node, const std::vector<Reference> &usings);
+    const std::vector<Reference> *scopeUsingsOf(const Node *node) const;
 
     /// The exact value of a numeric literal node, as written (design principles 5.1). It is
     /// kept beside the node, not in it: the type and the value the literal takes are decided
@@ -625,7 +665,11 @@ class Tree {
     std::unordered_map<const Node *, std::vector<Reference>> usings_;
     std::unordered_map<const Node *, EachPattern> eachPatterns_;
     std::unordered_map<const Node *, std::vector<std::string>> namespaces_;
+    std::unordered_map<const Node *, std::vector<std::string>> blockNamespaces_;
+    std::unordered_map<const Node *, std::vector<Reference>> scopeUsings_;
     std::unordered_map<const Node *, std::vector<TagUse>> tagUses_;
+    std::vector<DeclaredAux> tagDeclarations_;
+    std::vector<DeclaredAux> resourceDeclarations_;
     std::map<uint32_t, NamespaceTagScope> namespaceTagScopes_;
     std::unordered_map<const Node *, std::vector<AtomicLock>> atomicLocks_;
     // The DREFs the compiler made for an operator it knows by id (makeDRef(OperId, name)),

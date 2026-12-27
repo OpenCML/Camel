@@ -28,7 +28,8 @@ void OperatorGroup::publishResolvers() {
     opers_.reserve(resolvers_.size());
     std::vector<std::string> uris;
     uris.reserve(resolvers_.size());
-    for (const auto &[uri, resolver] : resolvers_) {
+    for (size_t i = 0; i < resolvers_.size(); ++i) {
+        const auto &[uri, resolver] = resolvers_[i];
         if (uri.empty() || !resolver) {
             opers_.push_back(camel::core::kNoOper);
             continue;
@@ -37,8 +38,36 @@ void OperatorGroup::publishResolvers() {
         // through belongs to the context that holds this group, and registerResolvers puts it
         // there. What this asks of the table is the operator's identity, and the agreement
         // between the rule and what the operator declares (checkResolver): what a call may write
-        // is the table's business, and the rule written for it must say the same.
-        opers_.push_back(camel::core::OperatorTable::instance().checkResolver(uri, resolver));
+        // is the table's business, and the rule written for it must say the same. A rule read
+        // back from a record's facts was checked when the record was written (addCachedRule):
+        // publishing beside the declared rules asks only for its operator's identity.
+        if (i < cached_.size() && cached_[i]) {
+            opers_.push_back(camel::core::OperatorTable::instance().intern(uri));
+        } else {
+            opers_.push_back(camel::core::OperatorTable::instance().checkResolver(uri, resolver));
+        }
+        uris.push_back(uri);
+    }
+    if (!uris.empty()) {
+        camel::core::OperatorTable::instance().declareGroup(name_, uris);
+    }
+    registerResolvers();
+}
+
+void OperatorGroup::publishCachedResolvers() {
+    opers_.clear();
+    opers_.reserve(resolvers_.size());
+    std::vector<std::string> uris;
+    uris.reserve(resolvers_.size());
+    for (const auto &[uri, resolver] : resolvers_) {
+        if (uri.empty() || !resolver) {
+            opers_.push_back(camel::core::kNoOper);
+            continue;
+        }
+        // The rule was compared with the operator's statement when the declaration was written
+        // (addCachedRule): the group asks only for the operator's identity here, and nothing of
+        // the rule's signature.
+        opers_.push_back(camel::core::OperatorTable::instance().intern(uri));
         uris.push_back(uri);
     }
     if (!uris.empty()) {

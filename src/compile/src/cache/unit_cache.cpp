@@ -1553,6 +1553,9 @@ void recordCacheReading(std::string_view moduleName, const UnitCacheReading &rea
         reading.outcome != UnitCacheOutcome::RecordOnly && !reading.detail.empty()) {
         detail += " (" + reading.detail + ")";
     }
+    if (reading.outcome == UnitCacheOutcome::Hit && !reading.declarations.empty()) {
+        detail += " " + reading.declarations;
+    }
     const camel::utils::phase::Scope scope(row, detail);
 }
 
