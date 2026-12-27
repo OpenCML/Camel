@@ -718,7 +718,7 @@ granted = 节点的许可列 ∪ (law.order == Unordered ? {a} : ∅)
 > - **区域**：`Mapped` 不另存表达式，而是指明节点下标实例里的哪一张映射（某个操作数的访问映射或写映射），区域就是该映射在域上取到的元素；`regionBounds` 给出包围盒，`regionsMayOverlap` 判断重叠（算不出就按整体）。今天没有声明 `Mapped` 区域的算子（张量没有就地算子），由测试用手造的实例覆盖。
 > - **结果**：`ResultAlias` 照 8.1；另有 `allocates`：结果是新的资源（`:var/new` 新建单元，`tiles:run_preferred_resident` 新建设备内存）。
 > - **外部效应与 traits**：声明的 `externalEffect` 只能在 traits 允许外部效应时为真（不是 pure、不是 stateOnly）；反过来可以细化：赋值族在 traits 里算外部效应（没有"写变量"这一位），资源声明说它只写程序自己的单元。效应摘要（`effectSummaryOf`）仍由 traits 算出，不变（8.3）。随机数的生成照 8.1 的注释算外部效应，见 14.4 的待问。
-> - **查询**（`camel/runtime/resources.h`）：`resourcesOf`（每个节点：OPER 读声明；FUNC、LOOP、被调函数可知的 CALL 读所运行的图的足迹并映射到节点的输入）、`footprintOf`（一张图对它收到的资源、环境状态与程序外做了什么；递归按最小不动点，按图的序号与声明纪元缓存）、`originOf`/`mayAlias`（同一次激活里两个不同的新建、或新建与收到的值，不是同一资源；两个端口可能是）、`resourceConflict`（`Resource`：重叠区域且至少一写；`External`：都有外部效应）、`dependsOn`（只看数据边）与 `orderedBefore`（含控制边）分开（8.2）、`requiredOrderings`（一张图里必须保持先后的成对节点，分支的不同臂不算一对；图没有排序的一对即设计原则第 15 节未决的情形）。
+> - **查询**（`camel/runtime/resources.h`）：`resourcesOf`（每个节点：OPER 读声明；FUNC、LOOP、被调函数可知的 CALL 读所运行的图的足迹并映射到节点的输入）、`footprintOf`（一张图对它收到的资源、环境状态与程序外做了什么；递归按最小不动点，按图的序号与声明纪元缓存）、`originOf`/`mayAlias`（同一次激活里两个不同的新建、或新建与收到的值，不是同一资源；两个端口可能是）、`resourceConflict`（`Resource`：重叠区域且至少一写；`External`：都有外部效应）、`dependsOn`（只看数据边）与 `orderedBefore`（含控制边）分开（8.2）、`unorderedOrderPairs`（一张图里冲突且没有路径排序的成对节点，按节点号小的在前、整表排序，作提交的"冲突有序"读法；成对读法留在测试遍里当对照；图没有排序的一对即设计原则第 15 节未决的情形）。
 > - **已声明**：`:var/*` 与赋值族、控制台与 profiler、`fs`、`random`、`time`、`process`、`env`、`nn:save_params`、`para:rendezvous`、`array` 的就地形式、张量的有效应算子、Tiles 的算子（14.4）。`:mark/` 高阶算子、`python`、`pyplot`、`onnx`、`autodiff` 未声明，照保守读法，与今天一样排序。
 >
 > 细节见 `docs/technical/41_resources_and_definitions.md` 第 1 节。
@@ -1307,8 +1307,8 @@ r.external;            // 程序外可见的效应：这类节点之间保持程
 rt::ResourceConflict c = rt::resourceConflict(*graph, a, b);   // None / Resource / External，why 是一行说明
 bool data  = rt::dependsOn(*graph, b, a);      // 计算依赖：只看数据边
 bool order = rt::orderedBefore(*graph, a, b);  // 任何路径（含前端插入的控制边）
-for (const rt::RequiredOrdering &o : rt::requiredOrderings(*graph)) {
-    o.first; o.second; o.why; o.ordered; o.byData;   // 冲突的一对，图是否已经排序、是否经由数据
+for (const auto &[x, y] : rt::unorderedOrderPairs(*graph)) {
+    x; y;   // 冲突且没有路径排序的一对（按节点号小的在前，整表排序）
 }
 rt::GraphFootprint fp = rt::footprintOf(calleeGraph);   // 一张图对收到的资源（端口、捕获）做了什么
 bool alias = rt::mayAlias(program, *graph, x, y);         // 两个值可能是同一个资源吗
