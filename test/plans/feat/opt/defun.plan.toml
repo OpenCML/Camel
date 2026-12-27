@@ -73,8 +73,8 @@ const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
 assert(/^DEFUNCTIONALIZE types=2 values=5 calls=4 refused=0$/.test(summary), 'the families: ' + summary)
 const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"))
 assert(families.length === 2, 'one line per family: ' + JSON.stringify(families))
-assert(families.some((line) => /type='\(x: int\) => int' variants='__g_\d+__,negate,square' values=4 calls=1/.test(line)), JSON.stringify(families))
-assert(families.some((line) => /type='\(x: int, y: int\) => int' variant='__g_\d+__' values=1 calls=3/.test(line)), JSON.stringify(families))
+assert(families.some((line) => /type='\(x: int\) => int pure' variants='__g_\d+__,negate,square' values=4 calls=1/.test(line)), JSON.stringify(families))
+assert(families.some((line) => /type='\(x: int, y: int\) => int pure' variant='__g_\d+__' values=1 calls=3/.test(line)), JSON.stringify(families))
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
 // The one call through a value that is left is the shell's call of the entry function: the pass
 // writes the values the program wrote, and `defun.fixed_before_opt` pins that the optimizer then

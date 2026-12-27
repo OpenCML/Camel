@@ -476,6 +476,18 @@ const PASS_NAMES = new Set()
 // set, and `tensor::to_bytes` is then a "pass name followed by `(`" on the page that names the
 // operator (`docs/design/training/bytes.cn.md`), which the command line has never read as a pass:
 // only the head-plus-shape reading keeps the rule about passes and stops reporting operators.
+//
+// The shape is the compiler's and the runtime's whole classification (design principles 9.1):
+// `(f: F) => F!` -- one ordinary parameter of the type variable, the result the same type
+// failable, and the `when is_function::<F>()` applicability (`isPassDeclaration` in
+// `src/compile/src/gir/builder.cpp`, `hasGenericPassSignature` in
+// `src/kernel/include/camel/execute/pass/detail/camel_pass_tools.h`). A generic declaration
+// returning another type is an operator of a function value, not a pass: `graph::name::<F>(f: F)
+// => string`, `graph::size::<F>(f: F) => int`, `hot::is_hot::<F>(f: F) => bool`. Without the
+// result, those names joined the passes, and the page that lists the graph query operators
+// (`docs/design/graph-model/README.cn.md`, `graph::name(g: Graph): string` in its old signature
+// block) was reported as teaching a pass in the removed call form, though the command line has
+// never read a fact query as a pass.
 {
     const LIBRARY = path.join(REPO_ROOT, 'src', 'stdlib')
     for (const entry of fs.readdirSync(LIBRARY)) {
@@ -486,7 +498,7 @@ const PASS_NAMES = new Set()
         const module = entry.slice(0, -'.cml'.length)
         if (module === 'std' || module === 'prelude') continue
         for (const match of read(relative(declarationFile(module))).matchAll(
-            /^\s*export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<([A-Za-z_][A-Za-z0-9_]*)>\s*\([^\n]*when\s+is_function::<\2>\(\)/gm
+            /^\s*export\s+(?:native\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*::\s*<([A-Za-z_][A-Za-z0-9_]*)>\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*\2\s*\)\s*(?:=>|:)\s*\2!\s[^\n]*when\s+is_function::<\2>\(\)/gm
         )) {
             PASS_NAMES.add(`${module}::${match[1]}`)
         }
