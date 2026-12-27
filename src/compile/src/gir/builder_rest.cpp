@@ -18,6 +18,7 @@
 #include "builder_support.h"
 #include "camel/core/type/typecall.h"
 #include "camel/utils/str.h"
+#include "src/compile/src/typecheck/generic_function_value.h"
 #include "src/compile/src/typecheck/instantiation.h"
 
 #include "camel/core/data/composite/array.h"
@@ -843,10 +844,75 @@ node_handle_t Builder::inlineRestCall(
         }
         return std::holds_alternative<oper_group_ptr_t>(target);
     };
+    // The declaration identity a callable `with` argument names: a generic function's name gives
+    // its declaration (the module's identity and the template's qualified name; a group of
+    // generic overloads its group's name), an overload group the module the name is written in
+    // and the group's name, the shape `typeIdentityText` gives a named type. One producer for the
+    // checker and the builder's key: the hidden `$template:` binding below carries this text and
+    // the instance key reads it, so `twice` and `thrice` (one signature) key two instances.
+    const auto callableIdentity = [&](const Argument &argument) -> std::string {
+        if (const auto known = callableIdentityTexts_.find(argument.node);
+            known != callableIdentityTexts_.end()) {
+            return known->second;
+        }
+        std::string identity;
+        if (const auto generic = genericDrefs_.find(argument.node);
+            generic != genericDrefs_.end() && generic->second.one() != nullptr) {
+            const GenericTemplate &declared = *generic->second.one();
+            const std::string moduleIdentity =
+                context_ != nullptr && declared.module != nullptr
+                    ? context_->moduleIdentity(*declared.module)
+                    : (declared.module != nullptr ? declared.module->name() : std::string());
+            const std::string name =
+                declared.decl != nullptr ? declared.decl->qualifiedName : declared.name;
+            identity = camel::compile::callableIdentityText(moduleIdentity, name);
+        } else {
+            std::string written;
+            gct::node_ptr_t base = argument.expr;
+            for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
+                if (base->type() != GCT::NodeKind::WITH || base->size() == 0) {
+                    break;
+                }
+                base = base->at(0);
+            }
+            if (base != nullptr && base->type() == GCT::NodeKind::DREF) {
+                written = base->name();
+            }
+            if (written.empty()) {
+                if (const auto overloads = operatorOverloads_.find(argument.node);
+                    overloads != operatorOverloads_.end()) {
+                    written = overloads->second.name;
+                }
+            }
+            const std::string moduleIdentity =
+                context_ != nullptr && module_ != nullptr
+                    ? context_->moduleIdentity(*module_)
+                    : (module_ != nullptr ? module_->name() : std::string());
+            identity = camel::compile::callableIdentityText(moduleIdentity, written);
+        }
+        callableIdentityTexts_[argument.node] = identity;
+        return identity;
+    };
     const auto bindOne = [&](Type *pattern, Argument &argument, bool isWith, size_t index) {
         Type *actual = valueTypeOf(nodeTypeOf(argument.node));
         if (isWith && isCallableName(argument)) {
             callableName[index] = true;
+            // The compile-time callable names a declaration, not a value: its type in the
+            // expansion is the tuple of the `with` arguments its value binds (the type a generic
+            // function value's parameter has in its receiver's instance), and the parameter's
+            // type variable is bound to that tuple so the instance signature is concrete. The
+            // declaration's identity goes into the hidden `$template:` binding below.
+            std::vector<Type *> boundTypes;
+            if (const auto bound = boundWithArgs_.find(argument.node);
+                bound != boundWithArgs_.end()) {
+                for (const Argument &member : bound->second) {
+                    boundTypes.push_back(valueTypeOf(nodeTypeOf(member.node)));
+                }
+            }
+            (void)bindTypeVars(
+                pattern,
+                camel::compile::passedTemplateParameterType(boundTypes),
+                bindings);
             return;
         }
         if (genericDrefs_.contains(argument.node)) {
@@ -1005,6 +1071,21 @@ node_handle_t Builder::inlineRestCall(
         bindings.emplace_back(
             static_cast<camel::core::type::TypeVarType *>(pack)->name(),
             camel::core::type::TypeCallType::makePack(restTypes));
+    }
+    // A `with` parameter that receives a callable name carries the declaration's identity in a
+    // hidden binding. The checker writes the same binding and the same key; the binding is part
+    // of the argument list, so two declarations of one signature are two instances.
+    for (size_t i = 0; i < fixedWith; ++i) {
+        if (!callableName[i]) {
+            continue;
+        }
+        const std::string parameterName(signature->argNameAt(i));
+        if (parameterName.empty()) {
+            continue;
+        }
+        bindings.emplace_back(
+            camel::compile::passedTemplateBindingName(parameterName),
+            camel::compile::passedTemplateIdentityType(callableIdentity(withInputs[i])));
     }
     // One rest/with-rest call expansion is one instance: the declaration's body under the
     // concrete argument types. Its key carries the expanded argument type table -- the types the

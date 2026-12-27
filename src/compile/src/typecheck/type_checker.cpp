@@ -2522,7 +2522,9 @@ struct TypeChecker::Impl {
     /// and failed completions are left to the builder with their skip reason.
     void requestRestAtUse(
         const UseSite &site, const Resolution &resolution, const Candidate &candidate,
-        const camel::compile::Template *tmpl) {
+        const camel::compile::Template *tmpl,
+        const camel::core::type::type_bindings_t &resolvedBindings,
+        const std::vector<std::pair<std::string, camel::core::type::Type *>> &genericOverrides) {
         const auto skip = [&](const char *reason) {
             camel::utils::phase::count(std::string("typecheck.rest.skip.") + reason, 1);
         };
@@ -2616,13 +2618,14 @@ struct TypeChecker::Impl {
             }
             constas.emplace(name, std::move(data));
         }
-        const camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
-        auto *instanceType =
+        const camel::core::type::type_bindings_t fullBindings = resolvedBindings;
+        camel::core::type::FunctionType *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
         if (instanceType == nullptr) {
             skip("type");
             return;
         }
+        instanceType   = withConcreteGenericValueParameters(instanceType, genericOverrides);
         Type *exitType = resolution.resultType;
         if (exitType == nullptr || !isConcrete(exitType)) {
             exitType = instanceType->hasExitType() && isConcrete(instanceType->exitType())
@@ -2796,6 +2799,219 @@ struct TypeChecker::Impl {
             instanceArguments);
     }
 
+    /// The compile-time callable a `with` parameter of a call receives: a generic template (or a
+    /// group of generic overloads) or an overload group, whose name the graph builder expands at
+    /// each call inside the declaration's body instead of passing as a value. `identity` is the
+    /// declaration identity text the instance key carries; `boundTypes` are the types of the
+    /// `with` arguments its value binds (the parameter's type in the instance is their tuple).
+    struct CallableWithArg {
+        std::string identity;
+        std::vector<camel::core::type::Type *> boundTypes;
+    };
+
+    /// Where each written `with` argument of the call is bound in the declaration: by the name
+    /// it writes, or the next free parameter when it writes none.
+    std::vector<int> withArgumentPositions(
+        const UseSite &site, const camel::core::type::FunctionType *declared) const {
+        std::vector<int> positions(site.withArgs.size(), -1);
+        if (declared == nullptr) {
+            return positions;
+        }
+        const size_t declaredWith = declared->withTypesCount();
+        std::vector<bool> filled(declaredWith, false);
+        size_t next = 0;
+        for (size_t k = 0; k < site.withArgs.size(); ++k) {
+            int at = -1;
+            if (site.withArgs[k].name.has_value()) {
+                for (size_t j = 0; j < declaredWith; ++j) {
+                    if (declared->argNameAt(j) == *site.withArgs[k].name) {
+                        at = static_cast<int>(j);
+                        break;
+                    }
+                }
+            } else {
+                while (next < declaredWith && filled[next]) {
+                    ++next;
+                }
+                if (next < declaredWith) {
+                    at = static_cast<int>(next);
+                }
+            }
+            if (at >= 0 && static_cast<size_t>(at) < declaredWith && !filled[at]) {
+                filled[at]   = true;
+                positions[k] = at;
+            }
+        }
+        return positions;
+    }
+
+    /// The declaration identity a callable `with` argument names: a generic template's module
+    /// identity and qualified name, or an overload group's module identity and group name, the
+    /// shape `typeIdentityText` gives a named type. A parameter of the body being checked whose
+    /// declaration identity the enclosing call bound (`$template:f`) names the same declaration,
+    /// and its identity is the binding's text (so a callable name passed down through instances
+    /// keeps one identity at every call). Returns false for an ordinary value: a function value's
+    /// type binds the parameter like any other argument.
+    bool callableWithArgument(
+        const gct::node_ptr_t &argument, std::string &identity,
+        std::vector<camel::core::type::Type *> &boundTypes) const {
+        gct::node_ptr_t base = argument;
+        std::vector<gct::node_ptr_t> boundArgs;
+        for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
+            if (base->type() != gct::NodeKind::WITH || base->size() == 0) {
+                break;
+            }
+            for (size_t k = 1; k < base->size(); ++k) {
+                boundArgs.push_back(base->at(k));
+            }
+            base = base->at(0);
+        }
+        if (base == nullptr || base->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        const std::string written = base->name();
+        if (const Type *hidden = camel::core::type::findTypeBinding(
+                typeBindings_,
+                passedTemplateBindingName(written));
+            hidden != nullptr) {
+            identity   = hidden->toString();
+            Type *held = lookupValueType(written);
+            if (held != nullptr && held->code() == TypeCode::Tuple) {
+                const auto *tuple = static_cast<const camel::core::type::TupleType *>(held);
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    boundTypes.push_back(tuple->typeAt(i));
+                }
+            }
+            return true;
+        }
+        if (!boundArgs.empty()) {
+            return false; // a value bound to `with` arguments is a function value
+        }
+        if (conditionModule_ != nullptr) {
+            return false; // a condition's names are read in its own module; the builder expands it
+        }
+        if (localValueBinding(written) != nullptr) {
+            return false; // a parameter or value of the body shadows the name
+        }
+        const std::string currentModuleIdentity =
+            module.context() != nullptr ? module.context()->moduleIdentity(module) : module.name();
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(written, local);
+        if (!row.held) {
+            return false;
+        }
+        if (!local.empty()) {
+            if (local.size() == 1) {
+                const gct::Node *one = local.front();
+                Type *declared       = one != nullptr && one->size() > 0 && one->at(0) != nullptr
+                                           ? one->at(0)->dataType()
+                                           : nullptr;
+                const auto *sig      = camel::core::type::asFunctionType(declared);
+                const bool generic =
+                    (one != nullptr && gct::Tree::of(one)->headTypeParamsOf(one) != nullptr) ||
+                    (sig != nullptr &&
+                     (sig->hasRest() || sig->hasConstas() || sig->hasWithRest())) ||
+                    (declared != nullptr && camel::core::type::containsTypeVar(declared));
+                if (!generic) {
+                    return false; // one ordinary function: a function value
+                }
+            }
+            identity = camel::compile::callableIdentityText(currentModuleIdentity, written);
+            return true;
+        }
+        if (row.ownNative || row.opened || row.owner != nullptr) {
+            return false;
+        }
+        size_t generic  = 0;
+        size_t ordinary = 0;
+        size_t other    = 0;
+        std::string genericName;
+        std::string genericModuleIdentity;
+        for (const name::Declaration *declaration : row.declarations) {
+            if (declaration == nullptr) {
+                continue;
+            }
+            if (declaration->kind == NameKind::Generic && declaration->templateDecl != nullptr) {
+                ++generic;
+                if (generic == 1) {
+                    genericName = declaration->templateDecl->qualifiedName;
+                    genericModuleIdentity =
+                        declaration->module != nullptr
+                            ? (declaration->module->context() != nullptr
+                                   ? declaration->module->context()->moduleIdentity(
+                                         *declaration->module)
+                                   : declaration->module->name())
+                            : currentModuleIdentity;
+                }
+            } else if (declaration->kind == NameKind::Function) {
+                ++ordinary;
+            } else {
+                ++other;
+            }
+        }
+        if (generic != 0 && ordinary == 0 && other == 0) {
+            identity = camel::compile::callableIdentityText(genericModuleIdentity, genericName);
+            return true;
+        }
+        if (generic == 0 && other == 0 && ordinary > 1) {
+            identity = camel::compile::callableIdentityText(currentModuleIdentity, written);
+            return true;
+        }
+        return false;
+    }
+
+    /// The type variables a template declares, in the order the resolver's type bindings follow:
+    /// the head parameters, then the variables its signature writes.
+    std::vector<std::string> templateTypeVariableNames(
+        const Candidate &candidate, const camel::compile::Template *tmpl) const {
+        std::vector<std::string> names = candidate.headParams;
+        if (tmpl != nullptr && tmpl->funcType != nullptr) {
+            std::vector<std::string> fromSignature;
+            camel::compile::gct::collectTypeVarsWithoutPlaceholders(tmpl->funcType, fromSignature);
+            for (const std::string &name : fromSignature) {
+                if (std::find(names.begin(), names.end(), name) == names.end()) {
+                    names.push_back(name);
+                }
+            }
+        }
+        return names;
+    }
+
+    /// Inserts a type binding where the graph builder binds it while it walks the parameters (the
+    /// `with` parameters, then the ordinary ones; a pattern's variables in the order the pattern
+    /// writes them): the instance key reads the bindings in that order, so the checker's key and
+    /// the builder's key carry the same argument list.
+    void insertTypeBindingInDeclarationOrder(
+        camel::core::type::type_bindings_t &bindings, camel::core::type::FunctionType *signature,
+        const std::string &name, camel::core::type::Type *type) const {
+        std::vector<std::string> order;
+        const size_t withCount = signature->withTypesCount();
+        for (size_t i = 0; i < withCount + signature->normTypesCount(); ++i) {
+            camel::core::type::Type *pattern =
+                i < withCount ? signature->withTypeAt(i) : signature->normTypeAt(i - withCount);
+            std::vector<std::string> vars;
+            camel::compile::gct::collectTypeVarsWithoutPlaceholders(pattern, vars);
+            for (const std::string &var : vars) {
+                if (std::find(order.begin(), order.end(), var) == order.end()) {
+                    order.push_back(var);
+                }
+            }
+        }
+        const auto at = std::find(order.begin(), order.end(), name);
+        if (at == order.end()) {
+            bindings.emplace_back(name, type);
+            return;
+        }
+        for (auto it = bindings.begin(); it != bindings.end(); ++it) {
+            const auto other = std::find(order.begin(), order.end(), it->first);
+            if (other != order.end() && other > at) {
+                bindings.insert(it, std::make_pair(name, type));
+                return;
+            }
+        }
+        bindings.emplace_back(name, type);
+    }
+
     void requestInstanceAtUse(const UseSite &site, const Resolution &resolution) {
         if (site.kind != UseSiteKind::Call && site.kind != UseSiteKind::Value &&
             site.kind != UseSiteKind::ExplicitTypeApplication &&
@@ -2826,6 +3042,56 @@ struct TypeChecker::Impl {
                               (tmpl->funcType != nullptr &&
                                (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest()));
         camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
+        // Where each written `with` argument of the call is bound in the declaration.
+        std::vector<int> withPosition;
+        if (tmpl->funcType != nullptr) {
+            withPosition = withArgumentPositions(site, tmpl->funcType);
+        }
+        // A rest call whose fixed `with` parameter receives a compile-time callable name: the
+        // callable has no value type of its own in the caller, so the parameter's type variable
+        // is left open by the resolution; the instance takes the declaration's identity and the
+        // tuple of the callable's bound `with` argument types instead. An ordinary call leaves
+        // this form to the graph builder exactly as before.
+        std::vector<CallableWithArg> callableArgs;
+        std::vector<std::string> callableBoundVars;
+        const std::vector<std::string> typeVarNames = templateTypeVariableNames(*candidate, tmpl);
+        if (restCall && tmpl->funcType != nullptr) {
+            const camel::core::type::FunctionType *declared = tmpl->funcType;
+            const size_t declaredWith                       = declared->withTypesCount();
+            callableArgs.resize(declaredWith);
+            for (size_t k = 0; k < site.withArgs.size(); ++k) {
+                const int at = k < withPosition.size() ? withPosition[k] : -1;
+                if (at < 0 || static_cast<size_t>(at) >= declaredWith) {
+                    continue;
+                }
+                Type *resolved =
+                    camel::core::type::substituteTypeVars(declared->withTypeAt(at), fullBindings);
+                if (resolved != nullptr && resolved->code() == TypeCode::TypeFunc &&
+                    static_cast<TypeFunctionType *>(resolved)->functionValue()) {
+                    continue; // a generic function value: the receiver block below reads it
+                }
+                CallableWithArg found;
+                if (!callableWithArgument(
+                        site.withArgs[k].node,
+                        found.identity,
+                        found.boundTypes)) {
+                    continue;
+                }
+                std::vector<std::string> patternVars;
+                camel::compile::gct::collectTypeVarsWithoutPlaceholders(
+                    declared->withTypeAt(at),
+                    patternVars);
+                for (const std::string &var : patternVars) {
+                    if (std::find(typeVarNames.begin(), typeVarNames.end(), var) !=
+                            typeVarNames.end() &&
+                        std::find(callableBoundVars.begin(), callableBoundVars.end(), var) ==
+                            callableBoundVars.end()) {
+                        callableBoundVars.push_back(var);
+                    }
+                }
+                callableArgs[at] = std::move(found);
+            }
+        }
         if (resolution.pending) {
             bool boundFromExpected = false;
             if (!restCall && site.expected != nullptr && isConcrete(site.expected) &&
@@ -2840,8 +3106,18 @@ struct TypeChecker::Impl {
                 // The arguments have bound every type parameter; only the result type is still
                 // open. The instance can be checked now and its exit type recorded at the call.
                 bool allBound = true;
-                for (Type *bound : resolution.typeBindings) {
+                for (size_t index = 0; index < resolution.typeBindings.size(); ++index) {
+                    Type *bound = resolution.typeBindings[index];
                     if (!isConcrete(bound)) {
+                        // A callable `with` parameter's type variable stays open in the
+                        // resolution: the instance binds it to the callable's tuple below.
+                        if (!callableBoundVars.empty() && index < typeVarNames.size() &&
+                            std::find(
+                                callableBoundVars.begin(),
+                                callableBoundVars.end(),
+                                typeVarNames[index]) != callableBoundVars.end()) {
+                            continue;
+                        }
                         allBound = false;
                         break;
                     }
@@ -2883,34 +3159,6 @@ struct TypeChecker::Impl {
         if (tmpl->funcType != nullptr) {
             const camel::core::type::FunctionType *declared = tmpl->funcType;
             const size_t declaredWith                       = declared->withTypesCount();
-            // Where each written `with` argument of the call is bound in the declaration.
-            std::vector<int> withPosition(site.withArgs.size(), -1);
-            {
-                std::vector<bool> filled(declaredWith, false);
-                size_t next = 0;
-                for (size_t k = 0; k < site.withArgs.size(); ++k) {
-                    int at = -1;
-                    if (site.withArgs[k].name.has_value()) {
-                        for (size_t j = 0; j < declaredWith; ++j) {
-                            if (declared->argNameAt(j) == *site.withArgs[k].name) {
-                                at = static_cast<int>(j);
-                                break;
-                            }
-                        }
-                    } else {
-                        while (next < declaredWith && filled[next]) {
-                            ++next;
-                        }
-                        if (next < declaredWith) {
-                            at = static_cast<int>(next);
-                        }
-                    }
-                    if (at >= 0 && static_cast<size_t>(at) < declaredWith && !filled[at]) {
-                        filled[at]      = true;
-                        withPosition[k] = at;
-                    }
-                }
-            }
             for (size_t i = 0; i < declaredWith + declared->normTypesCount(); ++i) {
                 camel::core::type::Type *declaredType =
                     i < declaredWith ? declared->withTypeAt(i)
@@ -3048,6 +3296,41 @@ struct TypeChecker::Impl {
                 genericParameterOverrides.emplace_back(name, tupleType);
             }
         }
+        // A rest call's fixed `with` parameter that receives a callable name takes the tuple of
+        // the callable's bound `with` argument types (the type its body sees at every call site),
+        // and the declaration's identity enters a hidden binding (`$template:<parameter>`): the
+        // instance key carries both, so two same-signature declarations (`twice`, `thrice`) key
+        // two instances and one declaration keys one. The graph builder binds the same tuple and
+        // writes the same hidden binding.
+        for (size_t at = 0; at < callableArgs.size(); ++at) {
+            if (callableArgs[at].identity.empty()) {
+                continue;
+            }
+            const std::string name(tmpl->funcType->argNameAt(at));
+            if (name.empty()) {
+                continue;
+            }
+            camel::core::type::Type *tupleType =
+                passedTemplateParameterType(callableArgs[at].boundTypes);
+            std::vector<std::string> patternVars;
+            camel::compile::gct::collectTypeVarsWithoutPlaceholders(
+                tmpl->funcType->withTypeAt(at),
+                patternVars);
+            for (const std::string &var : patternVars) {
+                if (std::find(typeVarNames.begin(), typeVarNames.end(), var) ==
+                        typeVarNames.end() ||
+                    camel::core::type::findTypeBinding(fullBindings, var) != nullptr) {
+                    continue;
+                }
+                insertTypeBindingInDeclarationOrder(fullBindings, tmpl->funcType, var, tupleType);
+            }
+            if (camel::core::type::findTypeBinding(fullBindings, passedTemplateBindingName(name)) ==
+                nullptr) {
+                fullBindings.emplace_back(
+                    passedTemplateBindingName(name),
+                    passedTemplateIdentityType(callableArgs[at].identity));
+            }
+        }
         if (resolution.status != Resolution::Status::Selected) {
             skip("not_selected");
             return;
@@ -3056,7 +3339,13 @@ struct TypeChecker::Impl {
         // no instance copy of its own: its body is walked at the call, where the pack's shape is
         // known. A declaration with no type parameters takes this path too.
         if (restCall) {
-            requestRestAtUse(site, resolution, *candidate, tmpl);
+            requestRestAtUse(
+                site,
+                resolution,
+                *candidate,
+                tmpl,
+                fullBindings,
+                genericParameterOverrides);
             return;
         }
         if (!resolution.instanceGeneric) {

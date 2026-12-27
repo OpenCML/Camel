@@ -1,0 +1,31 @@
+import { tree_map } from tree
+
+// A callable name given to a `with` parameter is part of the expansion: the instance key carries
+// the declaration identity, so two generic functions of one signature (`twice`, `thrice`) mapped
+// over the same tree each run their own body, and two overload groups of the same signatures
+// (`bump`, `shift`) each select their own overloads.
+func twice::<T>(x: T) => T {
+    return x + x
+}
+func thrice::<T>(x: T) => T {
+    return x + x + x
+}
+func bump(x: int) => int {
+    return x + 1
+}
+func bump(x: float) => float {
+    return x + 0.5
+}
+func shift(x: int) => int {
+    return x + 10
+}
+func shift(x: float) => float {
+    return x + 20.0
+}
+func main() sync {
+    let t = (1, (2.0, 3.0))
+    println(tree_map<twice>(t))
+    println(tree_map<thrice>(t))
+    println(tree_map<bump>(t))
+    println(tree_map<shift>(t))
+}

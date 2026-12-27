@@ -4161,6 +4161,7 @@ f081a3ea5e18853f ok test/cases/modules/graph_read.cml
 5e3212f50f16964e ok test/cases/modules/operator_faults.cml
 0869c6a75d9aa6e9 ok test/cases/modules/struct_predicates.cml
 4f387e8aa79fc0bf ok test/cases/modules/tag_reads.cml
+65cf5ff6fa93feb2 ok test/cases/modules/tree_callable_names.cml
 a7841f04252f4d76 ok test/cases/modules/tree_leaf_tag.cml
 2ef1fcd476951da3 ok test/cases/modules/tree_library.cml
 1cd7fc544686dd23 ok test/cases/modules/tree_operations.cml
