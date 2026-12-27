@@ -469,10 +469,15 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         GUARD(false, message);
     }
     // A rule instance is built from the rule's sides, and the table those sides resolve names in
-    // is the table of the program that built them. The builder that holds the rule is this
-    // program's builder or one of its unit builders; when this program takes its tables in, the
-    // rule records the module's table, so an instance reads the table it was declared with
-    // instead of looking one up among the programs already published.
+    // is the declaration module's table in the program that builds its unit. The rule records
+    // that table once this program takes its tables in, whatever builder made the entry and
+    // whether an instance exists yet; an instance then reads the table it was declared with
+    // instead of looking one up among the programs already published. Two programs that build the
+    // same module build the same table content under the same module key, so the first program
+    // that sees the entry records the one table the entry holds. A table set belongs to the
+    // program that attached it (`Program::setEnvTables`); program and rule table both live as long
+    // as the context, and a published instance pins its program and carries the set through
+    // `attachModuleTable`, so the pointer the entry holds stays alive with them.
     if (context_ != nullptr) {
         for (const auto &entry : genericRuleTable(*context_)) {
             if (entry == nullptr || entry->homeTable != nullptr) {
@@ -482,20 +487,8 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             if (home == nullptr) {
                 continue;
             }
-            const void *ruleOwner = entry->owner;
-            bool inThisProgram    = ruleOwner == static_cast<const void *>(this);
-            if (!inThisProgram) {
-                for (const auto &slot : program_->unitBuilders_) {
-                    if (static_cast<const void *>(slot.second.get()) == ruleOwner) {
-                        inThisProgram = true;
-                        break;
-                    }
-                }
-            }
-            if (inThisProgram) {
-                entry->homeTable = home;
-                materializeDeferredRuleInstances(*context_, *entry);
-            }
+            entry->homeTable = home;
+            materializeDeferredRuleInstances(*context_, *entry);
         }
     }
     // The values made while the units were built name their module table; the tables exist only
