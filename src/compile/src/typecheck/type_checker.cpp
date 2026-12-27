@@ -6337,16 +6337,20 @@ struct TypeChecker::Impl {
     /// own internal names (built-in prefixes and the operators no program overloads) are not
     /// operator use sites here.
     bool isOperatorUse(const gct::Node *named) const {
-        if (named == nullptr) {
-            return false;
-        }
-        const std::string &name = named->name();
+        return named != nullptr && !named->name().empty() &&
+               isOperatorUseName(named->name(), tree.operRefOf(named).has_value());
+    }
+
+    /// The same question asked of a callee name: the name written at a call, or the conversion
+    /// name a type variable bound in the instance is read under. `explicitOperator` is the
+    /// tree's own operator reference on the written callee.
+    bool isOperatorUseName(const std::string &name, bool explicitOperator) const {
         if (name.empty()) {
             return false;
         }
         if (camel::core::isOverloadableOperatorGroup(name) ||
             camel::core::isInequalityOperatorGroup(name) || name == "__slice__" ||
-            tree.operRefOf(named).has_value()) {
+            explicitOperator) {
             return true;
         }
         // A native group is an operator group whatever its name is called: the prelude's `len`
@@ -8285,6 +8289,39 @@ struct TypeChecker::Impl {
                         withNode != nullptr);
                     result != nullptr) {
                     resolution.resultType = result;
+                }
+            }
+        }
+        // A conversion written as a type variable the instance has bound to a concrete type
+        // (`T(x)` in `sum::<T>`): where the written name has no declaration of its own, the
+        // builder reads it as the conversion named after that type (`f32(x)` where `T = f32`;
+        // design principles 5.1). Asked under that name, the conversion group's rules decide the
+        // call the way they decide a written `f32(x)`, so the rule selected here is the one the
+        // builder builds. A variable bound to a type with no conversion named after it, and a
+        // variable an open template has not bound, keep the reading they had.
+        if (site.kind == UseSiteKind::Call && !site.operatorRef.has_value() &&
+            resolution.status == Resolution::Status::NoMatch && resolution.candidates.empty() &&
+            lookupValueBinding(moduleLevelName(name)) == nullptr) {
+            if (Type *bound = camel::core::type::findTypeBinding(typeBindings_, name);
+                bound != nullptr && isConcrete(bound)) {
+                if (const char *conversion = camel::core::conversionNameOf(*bound)) {
+                    UseSite converted = site;
+                    converted.name    = conversion;
+                    converted.localCandidates.clear();
+                    converted.row              = rowForName(conversion, converted.localCandidates);
+                    const bool convertedCallee = isOperatorUseName(conversion, false);
+                    converted.kind = convertedCallee ? UseSiteKind::Operator : UseSiteKind::Call;
+                    converted.operatorSite  = convertedCallee;
+                    converted.subscriptRead = camel::core::isSubscriptOperatorGroup(conversion);
+                    Resolution convertedResolution = resolveSite(converted);
+                    if (convertedResolution.status != Resolution::Status::NoMatch) {
+                        if (convertedResolution.status == Resolution::Status::Undecided &&
+                            convertedResolution.resultType == nullptr) {
+                            convertedResolution.resultType = bound;
+                        }
+                        site       = std::move(converted);
+                        resolution = std::move(convertedResolution);
+                    }
                 }
             }
         }

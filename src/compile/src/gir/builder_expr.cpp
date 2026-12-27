@@ -924,48 +924,6 @@ std::any Builder::visitDRefNode(const GCT::node_ptr_t &gct) {
     return resolved;
 }
 
-namespace {
-
-/// The name of the conversion function of a scalar type, or null for a type that has none.
-const char *conversionNameOf(const Type *type) {
-    switch (type->code()) {
-    case TypeCode::Int8:
-        return "i8";
-    case TypeCode::Int16:
-        return "i16";
-    case TypeCode::Int32:
-        return "i32";
-    case TypeCode::Int64:
-        return "int";
-    case TypeCode::UInt8:
-        return "u8";
-    case TypeCode::UInt16:
-        return "u16";
-    case TypeCode::UInt32:
-        return "u32";
-    case TypeCode::UInt64:
-        return "u64";
-    case TypeCode::Float32:
-        return "f32";
-    case TypeCode::Float64:
-        return "float";
-    case TypeCode::BFloat16:
-        return "bf16";
-    case TypeCode::Float16:
-        return "f16";
-    case TypeCode::Complex64:
-        return "c64";
-    case TypeCode::Complex128:
-        return "c128";
-    case TypeCode::String:
-        return "string";
-    default:
-        return nullptr;
-    }
-}
-
-} // namespace
-
 std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     // The tree the node belongs to, not the one this module builds: the body of a generic function
     // of another module is built from its own tree.
@@ -1099,7 +1057,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     // principles 5.1). A local name of that spelling shadows it.
     if (!nodeAt(moduleLevelName(written)).has_value()) {
         if (Type *bound = camel::core::type::findTypeBinding(typeBindings_, written)) {
-            if (const char *conversion = conversionNameOf(bound)) {
+            if (const char *conversion = camel::core::conversionNameOf(*bound)) {
                 written = conversion;
             }
         }
