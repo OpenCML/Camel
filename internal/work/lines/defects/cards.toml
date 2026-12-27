@@ -37,3 +37,9 @@ done = "四后端转绿（五个数）或规格判拒并改期望（规则 29 �
 id = "C-1216-957"
 do = "两模块同名 struct/enum 传同一泛型函数：实例键用 toString() 短名相撞，第二次会拿错体。先写 4 个最小用例（nvm 一后端：同名 struct 异字段、enum、rest 参数、Array<P>）确认；成立则键由产生函数写（有名类型：模块+限定名+类型实参，跨进程稳定可进缓存；诊断照旧短名），列所有拿 toString 当身份处一并换；不成立写明哪步分开并关。"
 done = "4 例各有 nvm 读数；成立：键唯一/跨进程稳定/诊断不变；不成立：哪一步分开；-Changed 对 367 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-958"
+do = "grad_vjp_g_linear 收尾：split 越切口（946）之后的新墙——jvp 前向规则缺 tensor:pick_at（`transforms: jvp has no rule for tensor:pick_at`，rulesets.jvp::linear_read<f32>，jvp.cml:1243，cause=rule）；补规则或按规格给出不该如此。"
+done = "grad_vjp_g_linear 四后端绿摘 known_fail（原负例→正例）；不靠放宽；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+after = ["C-1216-946"]
