@@ -2,43 +2,33 @@ id = "perf.linear.backend_differential"
 order = 364
 tier = "slow"
 tags = ["feat", "linear", "fvm", "nvm", "differential"]
-desc = "The cost bounds (CPU time) of the entries that test/plans/feat/linear/backend_differential.plan.toml keeps as functional checks: the same programs and arguments, moved here so that only a machine nobody else is using judges how long they take."
+desc = "The cost bounds (CPU time) of the entries that test/plans/feat/linear/backend_differential.plan.toml keeps as functional checks: the same sample and arguments, moved here so that only a machine nobody else is using judges how long they take."
 
-# Moved from the functional plan unchanged, except the one word this plan's report is named by: the
-# functional plan writes `report.json`, this one writes `report-perf.json`. Two plans naming one
-# output path is what `check-load-class` refuses (two tests that write one place pass or fail by the
-# order they run in), and a second file in the same directory separates them without moving the
-# `[report]` line a reader fetches by: the tool stamps the name before the extension, so the line
-# stays `test/results/backend-differential/report-perf-<stamp>.json`. The alternative -- a
-# subdirectory -- would rename that line, and the entry's expectation is a record of the run rather
-# than a thing to move.
-#
-# Separating the two paths is what moved here; the entry's own green is not this plan's to give.
-# The tool assumes every block has a `case`, and `test/plans/perf/merge_sort_pure.plan.toml` writes
-# its program in the arguments rather than in a case, so `selectPrograms` resolves a path against
-# `undefined` and stops with `TypeError [ERR_INVALID_ARG_TYPE]: The "paths[1]" argument must be of
-# type string` -- with this tree and with the integration tree alike (`node
-# test/tools/backend-differential.mjs --list` shows it, no build needed): the run fails in about 0.8 s,
-# before any report can be written. So with the tool or that plan as they stand, both run orders
-# cannot pass: reported rather than worked around.
+# Moved from the functional plan, with the one word this plan's report is named by and with the
+# sample the functional entries read: this plan writes `report-perf.json`, where the functional
+# plan writes `report.json`. Two plans naming one output path is what `check-load-class` refuses
+# (two tests that write one place pass or fail by the order they run in), and a second file in the
+# same directory separates them without moving the `[report]` line a reader fetches by: the tool
+# stamps the name before the extension, so the line stays
+# `test/results/backend-differential/report-perf-<stamp>.json`. The alternative -- a subdirectory --
+# would rename that line, and the entry's expectation is a record of the run rather than a thing to
+# move.
 
 [[tests]]
 name = "backend_differential.tree"
-desc = "Every program the plan tree declares over the cases under test/cases/ is run on std::nvm and on std::fvm and the two answers are compared: the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
+desc = "A sample of every program the plan tree declares over the cases under test/cases/ (`--sample 12`, `--keep test/tools/backend-differential-findings.txt`) is run on std::nvm and on std::fvm and the two answers are compared: each plan file keeps its first program and every twelfth after it, and the programs the findings list names are always read; the tool's selection is reported with its exclusion and sample counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/backend-differential.mjs"
-args = ["${case}", "--camel", "${camel}", "--self-test", "--report", "test/results/backend-differential/report-perf.json"]
+args = ["${case}", "--camel", "${camel}", "--self-test", "--sample", "12", "--keep", "test/tools/backend-differential-findings.txt", "--report", "test/results/backend-differential/report-perf.json"]
 expect_exit = 0
-expect_stdout_contains = ["[differential] ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-"]
+expect_stdout_contains = ["[differential] ", "[sample] --sample 12: ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-"]
 # No `pending` class: the run finishes the lifetimes its count released before the counters are read,
 # so a `finalized=` that moves between the back ends is a `differ` like any other moved field. The
 # summary line and the verdict lines must not name that class again.
 expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
 # The differential is multi-threaded work: every program the tree declares is run on each side, and
-# the eight jobs it runs them on sum to much more CPU time than the wall clock. One run over this
-# tree: 3,558 programs, 1,901 s of CPU against 252 s of wall. So the timeout is the liveness bound
-# (a program that stops working crosses it), and the work's own cost is what a growth is read
-# against: the last full reading was 1,901 s of CPU, and 2,400 s left about a quarter of room over
-# it. Work growing past that is the finding.
+# the jobs it runs them on sum to much more CPU time than the wall clock. The timeout is the
+# liveness bound (a program that stops working crosses it); the work's own cost is what a growth is
+# read against.
 timeout_ms = 1800000

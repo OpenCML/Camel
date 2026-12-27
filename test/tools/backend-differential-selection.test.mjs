@@ -23,6 +23,9 @@
  * spellings by their repository-relative path; the real run writes its report, the report names both
  * spellings, and the block without a program is in the run's exclusion counts by name.
  *
+ * The three programs are one plan file, so `--sample 2` keeps the first and the third, `--keep`
+ * names the second and makes the sample three again, and `--keep` without `--sample` is refused.
+ *
  * Exit: 0 when every check holds, 1 when one does not.
  */
 import fs from 'node:fs';
@@ -143,6 +146,41 @@ check(
     '--list counts three programs',
     listed.out.split('\n').some((one) => one.startsWith('[LISTED] 3 program(s)')),
     listed.out.split('\n').filter((one) => one.startsWith('[LISTED]')).join(' | '),
+)
+
+// --- --sample and --keep: a plan file keeps its first program and every K-th after it -------------
+const sampled = run(['--list', '--sample', '2'])
+const sampledLines = sampled.out.split('\n')
+check('--sample finishes (exit 0)', sampled.status === 0, sampled.out.slice(0, 4000))
+check(
+    '--sample 2 of one plan file keeps the first program and the one after the second',
+    sampledLines.some((one) => one.startsWith('[LISTED] 2 program(s)')) &&
+        sampledLines.some((one) => one.startsWith('test/cases/prog.cml')) &&
+        sampledLines.some((one) => one.startsWith('test/cases/prog3.cml')) &&
+        !sampledLines.some((one) => one.startsWith('test/cases/prog2.cml')),
+    sampled.out.slice(0, 4000),
+)
+check(
+    '--sample reports how many of how many were kept and that no keep list was read',
+    sampledLines.some((one) => one.startsWith('[sample] --sample 2: 2 of 3 program(s) kept')) &&
+        sampledLines.some((one) => one.includes('0 named by the keep list')),
+    sampled.out.slice(0, 4000),
+)
+const keepFile = path.join(WORK, 'keep.txt')
+fs.writeFileSync(keepFile, '# the one program the sample would drop\ntest/cases/prog2.cml\n', 'utf8')
+const kept = run(['--list', '--sample', '2', '--keep', 'keep.txt'])
+check(
+    '--keep names a program the sample drops and the program is kept',
+    kept.status === 0 &&
+        kept.out.split('\n').some((one) => one.startsWith('[LISTED] 3 program(s)')) &&
+        kept.out.split('\n').some((one) => one.includes('1 named by --keep keep.txt')),
+    kept.out.slice(0, 4000),
+)
+const unpaired = run(['--list', '--keep', 'keep.txt'])
+check(
+    '--keep without --sample is refused: a keep list names what a sample must keep',
+    unpaired.status === 2 && unpaired.out.includes('--keep names the programs a sample must keep'),
+    unpaired.out.slice(0, 1000),
 );
 
 // --- the real run: the report is written, and it names both spellings ---------------------------

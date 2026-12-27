@@ -60,17 +60,18 @@ timeout_ms = 10000
 name = "agree_with_fvm"
 # The default layer's one test that catches a generated C++ program that builds and runs but prints what
 # the interpreter does not. Its bound leaves the runner's kill as the liveness bound for a hung program
-# and gives the work the margin the runner's rule asks for.
+# and gives the work the margin the runner's rule asks for. The executable it built also answers the
+# standalone question (`--baseline`), so the compile and the link are paid once for both readings.
 tier = "slow"
-desc = "The programs of test/tools/cppexec/expect.txt are translated with std::cpp, built with the system's C++ compiler and run; each prints what std::fvm prints and exits with its code: scalars and their text, strings, branches as statements, effect order, located faults, the recursion limit, tail calls as loops, exit codes, complex arithmetic and formatting, and module operators through the bridge."
+desc = "The programs of test/tools/cppexec/expect.txt are translated with std::cpp, built with the system's C++ compiler and run; each prints what std::fvm prints and exits with its code: scalars and their text, strings, branches as statements, effect order, located faults, the recursion limit, tail calls as loops, exit codes, complex arithmetic and formatting, and module operators through the bridge. The same run asks each built executable the standalone question: its manifest names no std or module archive, `ldd` (or the link line where there is no reader) names no shared Camel library, and the programs that link them are exactly test/tools/cppexec/bridged.txt's set (one, the bridge's own `re:test` exception), in both directions."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
-args = ["${case}", "--expect", "test/tools/cppexec/expect.txt"]
+args = ["${case}", "--expect", "test/tools/cppexec/expect.txt", "--baseline=test/tools/cppexec/bridged.txt"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
 expect_exit = 0
-expect_stdout_contains = ["PASS"]
-expect_output_not_contains = ["FAIL"]
+expect_stdout_contains = ["PASS", "program(s) link no std/module archive and no shared libcamel", "all in the baseline"]
+expect_output_not_contains = ["FAIL", "is not in the baseline", "no longer links std or a module archive"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 2400000
 
@@ -297,21 +298,6 @@ expect_stdout_contains = ["the fixture: 2 spellings of 1 program", "no two share
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
-
-[[tests]]
-name = "every_expect_program_links_no_runtime"
-desc = "The property of narrow_reductions_needs_no_runtime asked of every expect-list program: each is translated, built, its manifest and dependencies read, and the programs whose manifest names std or a module archive (or whose executable needs a shared Camel library) must be exactly test/tools/cppexec/bridged.txt's set -- one, the bridge's own exception. Both directions are checked."
-kind = "behavior"
-tool = "python"
-case = "../../../tools/cppexec/run.py"
-args = ["${case}", "--standalone", "--expect=test/tools/cppexec/expect.txt", "--baseline=test/tools/cppexec/bridged.txt"]
-skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
-expect_stdout_contains = ["program(s) link no std/module archive and no shared libcamel", "all in the baseline"]
-expect_output_not_contains = ["FAIL:", "is not in the baseline", "no longer links std or a module archive"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 2100000
-tier = "slow"
 
 [[tests]]
 name = "fault_narrow_text_number"

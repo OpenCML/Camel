@@ -6,6 +6,7 @@
 
     python3 test/tools/cppexec/run.py [options] <program.cml | directory>...
     python3 test/tools/cppexec/run.py --expect test/tools/cppexec/expect.txt
+    python3 test/tools/cppexec/run.py --expect test/tools/cppexec/expect.txt --baseline test/tools/cppexec/bridged.txt
     python3 test/tools/cppexec/run.py --have-compiler
     python3 test/tools/cppexec/run.py --link-line
     python3 test/tools/cppexec/run.py --standalone <program.cml>...
@@ -34,6 +35,10 @@ the form the test plan uses (test/plans/feat/trans/cpp.plan.toml). A path may be
 arguments of the program's `main` (`--arg name=value ...`, design principles 10.6): `camel`
 is given them before the file, the generated program on its command line. A program may be
 listed several times with different arguments (or none: the report of the missing ones).
+
+--expect with --baseline asks the standalone question (below) of the executables that run already
+built: the manifest, the link line and `ldd` of each program are read in the same run, and the
+programs that link std or a module archive have to be exactly the baseline's set.
 
 --have-compiler exits 0 when a C++ compiler is found (the plan's precondition), 1 otherwise.
 
@@ -690,6 +695,46 @@ def check_standalone(paths, args):
     return 0
 
 
+def check_expect_runtime(records, baseline_path):
+    """The standalone question asked of the records one expect run already has: each executable
+    it built is read against the baseline list of programs allowed to link std or a module
+    archive, in both directions. A record that never reached the link line (the front end refused
+    it, or the C++ compiler rejected it) is not a crossing, but the run is red while it is there:
+    leaving the list is not a way out of the question."""
+    baseline = set()
+    path = os.path.join(ROOT, baseline_path)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                name = line.split("#", 1)[0].strip()
+                if name:
+                    baseline.add(name)
+    runtime = [rec for rec in records if rec.get("runtime")]
+    unasked = [rec for rec in records if not rec.get("link_asked")]
+    actual = {rec["same_program"] for rec in runtime}
+    extra = sorted(actual - baseline)
+    missing = sorted(baseline - actual)
+    for name in extra:
+        print("  links std or a module archive and is not in the baseline: " + name)
+    for name in missing:
+        print("  is in the baseline and no longer links std or a module archive: " + name)
+    if extra or missing or unasked:
+        if extra or missing:
+            print("FAIL: the programs that link std or a module archive are not the ones the "
+                  "baseline names (%d extra, %d gone)" % (len(extra), len(missing)))
+        if unasked:
+            counts = collections.Counter(rec.get("outcome", "") for rec in unasked)
+            print("FAIL: %d program(s) never reached the link line, so they answer nothing "
+                  "about the runtime (%s)"
+                  % (len(unasked),
+                     ", ".join("%d %s" % (count, reason)
+                               for reason, count in sorted(counts.items()))))
+        return 1
+    print("PASS: %d of %d program(s) link no std/module archive and no shared libcamel; %d do, "
+          "all in the baseline" % (len(records) - len(actual), len(records), len(actual)))
+    return 0
+
+
 def first_difference(a, b):
     la, lb = a.splitlines(), b.splitlines()
     for i in range(max(len(la), len(lb))):
@@ -745,11 +790,11 @@ def check(entry, workdir, args):
         rec["detail"] = "open programs are not linked yet"
         return rec
     rec["standalone"] = is_standalone(manifest)
+    rec["same_program"] = rel
     compiler, msvc = find_compiler()
-    code, cout, cerr, seconds = run(
-        build_command(compiler, msvc, source, target, env["CAMEL_HOME"], args.pch,
-                      manifest=manifest),
-        600, env, cwd=workdir)
+    cmd = build_command(compiler, msvc, source, target, env["CAMEL_HOME"], args.pch,
+                        manifest=manifest)
+    code, cout, cerr, seconds = run(cmd, 600, env, cwd=workdir)
     rec["compile_seconds"] = round(seconds, 2)
     if code != 0:
         errors = [l for l in (cout + cerr).splitlines() if "error" in l]
@@ -766,6 +811,22 @@ def check(entry, workdir, args):
                 text = lines[number - 1].strip() + "  <<  "
         rec["detail"] = (text + (errors[0] if errors else (cout + cerr).strip()[-200:]))[:400]
         return rec
+
+    # The question `--standalone` asks, of the executable this run built: what the manifest names
+    # and what the artifact needs. Every program that reached the link line answers it here.
+    rec["link"] = " ".join(cmd)
+    needs = needs_of(target, env)
+    names = core_library_names()
+    if needs is None:
+        artifact = ("the link line names the Camel libraries"
+                    if any(name in rec["link"] for name in names) else "")
+    elif any(name in needs for name in names):
+        artifact = "the built program needs a shared Camel library"
+    else:
+        artifact = ""
+    manifest_runtime = "links std or a module archive" if links_std_or_modules(manifest) else ""
+    rec["runtime"] = manifest_runtime or artifact
+    rec["link_asked"] = True
 
     fcode, fout, ferr, _ = run([CAMEL] + entry_args + [rel] + args.passes + ["std::fvm"], args.timeout, env)
     if fcode is None:
@@ -1086,9 +1147,10 @@ def main():
                     help="check that the named programs link no std or module archive and need no "
                          "shared libcamel (the kernel archive may be in the manifest)")
     ap.add_argument("--baseline",
-                    help="with --standalone: a file of the programs allowed to link std or a "
-                         "module archive; the answer has to be exactly that list, in both "
-                         "directions")
+                    help="a file of the programs allowed to link std or a module archive; the "
+                         "answer has to be exactly that list, in both directions. With "
+                         "--standalone it is asked of that run; with --expect it is asked of the "
+                         "executables the agree run already built")
     ap.add_argument("--check-names", action="store_true",
                     help="check that no two entries of the list write the same file: entries that "
                          "differ in the program or in its arguments must get different names")
@@ -1199,6 +1261,8 @@ def main():
         if bad:
             return 1
         print("PASS: %d of %d programs agree with std::fvm" % (len(wanted), len(wanted)))
+        if args.baseline:
+            return check_expect_runtime(records, args.baseline)
     return 0
 
 

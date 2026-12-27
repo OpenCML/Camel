@@ -1,0 +1,20 @@
+# The programs a reading over the whole selection found differing between `std::nvm` and
+# `std::fvm` (the `differ` verdict, a difference measured a second time). The plan reads a sample
+# of the tree; these programs are always kept, so a known difference cannot leave the reading
+# because the sample did not happen to include it. A line is removed when its program agrees; an
+# empty list is the goal. The form is what `--list` prints: the case and the words before the
+# scheduling pass.
+#
+# `no-answer`, `refused` and `unstable` are readings over the sample: `no-answer` means one side
+# did not run within the tool's bound, `unstable` means a side did not agree with itself.
+test/cases/compile/ref/ref_boxes_loop_ten.cml :: --gc-stress alloc=7,safepoint=3 --gc-check foreign,verify=both
+test/cases/compile/ref/ref_boxes_made_per_call_ten.cml :: --gc-stress alloc=7,safepoint=3 --gc-check foreign,verify=both
+test/cases/compile/ref/ref_boxes_made_per_call_thousand.cml :: --gc-stress alloc=7,safepoint=3 --gc-check foreign,verify=both
+test/cases/compile/ref/ref_void_call_returns_array.cml :: --gc kind=count --gc-check counts --gc-stress alloc=3,safepoint=1
+test/cases/compile/ref/ref_void_call_returns_array.cml :: --gc-check counts --gc-stress alloc=3,safepoint=1
+test/cases/mm/gc/gc_live_large.cml :: --gc heap_limit_mb=64 --arg mb=256 --arg reps=10
+test/cases/modules/host_array_access.cml :: --arg mode=2
+test/cases/opt/jit_compile/hot_call.cml :: jit::compile
+test/cases/opt/jit_compile/hot_sync_call.cml :: jit::compile
+test/cases/opt/jit_compile/scalar_jit.cml :: jit::compile
+test/cases/opt/jit_compile/scale_with.cml :: jit::compile
