@@ -7,6 +7,7 @@
 
 #include "instantiation.h"
 
+#include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
@@ -277,12 +278,16 @@ InstanceKey instanceKeyOf(
     std::string_view moduleIdentity, std::string_view qualifiedName, const FunctionType *funcType,
     std::string_view overload, const type_bindings_t &outerBindings,
     const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::string_view declarationIdentity, std::string_view enclosingInstance) {
+    std::string_view declarationIdentity, std::string_view enclosingInstance,
+    const std::vector<std::string> *expandedArgs) {
     if (funcType == nullptr) {
         return {};
     }
     InstanceKey key;
     instanceArgumentsOf(funcType, outerBindings, bindings, constas, key.typeArgs, key.constArgs);
+    if (expandedArgs != nullptr) {
+        key.expandedArgs = *expandedArgs;
+    }
     key.text = encodeInstanceKey(
         moduleIdentity,
         qualifiedName,
@@ -291,8 +296,105 @@ InstanceKey instanceKeyOf(
         key.typeArgs,
         key.constArgs,
         declarationIdentity,
-        enclosingInstance);
+        enclosingInstance,
+        key.expandedArgs);
     return key;
+}
+
+camel::core::type::OpenFunctionType *restCallSignature(
+    const FunctionType *signature, const type_bindings_t &bindings,
+    const camel::core::type::ExtentValues &extents,
+    const std::vector<camel::core::type::Type *> &withPackTypes,
+    const std::vector<camel::core::type::Type *> &restPackTypes,
+    const std::map<std::string, data_ptr_t> &constas, camel::core::type::Type *exitType) {
+    using namespace camel::core::type;
+    if (signature == nullptr) {
+        return nullptr;
+    }
+    OpenFunctionType *instanceType =
+        instantiateFunctionType(const_cast<FunctionType *>(signature), bindings, &extents);
+    if (instanceType == nullptr) {
+        return nullptr;
+    }
+    const size_t withCount = signature->withTypesCount();
+    const size_t normCount = signature->normTypesCount();
+    const bool withPack    = signature->hasWithRest();
+    const bool hasRest     = signature->hasRest();
+    const auto concrete    = [](Type *type) {
+        return type != nullptr && !containsTypeVar(type) && !containsTypeCall(type) &&
+               !gct::hasTypeOfPlaceholder(type);
+    };
+    const auto tupleOf = [&](const std::vector<Type *> &members, TupleType *&tuple) {
+        for (Type *member : members) {
+            if (!concrete(member)) {
+                return false;
+            }
+        }
+        tuple = TupleType::create(members);
+        return true;
+    };
+    FunctionTypeFactory factory;
+    factory.setHasCompileInfo(signature->hasArgNames());
+    if (exitType != nullptr) {
+        factory.setExitType(exitType);
+    }
+    for (size_t i = 0; i < withCount; ++i) {
+        const std::string name(signature->argNameAt(i));
+        if (withPack && i + 1 == withCount) {
+            TupleType *tuple = nullptr;
+            if (!tupleOf(withPackTypes, tuple)) {
+                return nullptr;
+            }
+            factory.addWithArg(name, tuple, false);
+            continue;
+        }
+        Type *type = instanceType->withTypeAt(i);
+        if (!concrete(type)) {
+            return nullptr;
+        }
+        factory.addWithArg(
+            name,
+            type,
+            instanceType->withIsVarAt(i),
+            instanceType->withNeedsCompileTimeAt(i));
+    }
+    // The ordinary parameters: the `constas` ones are compile-time values the signature states
+    // with their parameter type, the runtime ones are the instance's own parameters; a pack takes
+    // the tuple of the types its arguments gave.
+    const size_t runtimeCount = instanceType->normTypesCount();
+    size_t runtimeIndex       = 0;
+    for (size_t p = 0; p < normCount; ++p) {
+        const std::string name(signature->argNameAt(withCount + p));
+        if (signature->normIsConstasAt(p)) {
+            Type *type = substituteTypeVars(signature->normTypeAt(p), bindings);
+            if (type != nullptr && !extents.empty()) {
+                type = substituteExtentValues(type, extents);
+            }
+            if (!concrete(type) || !constas.contains(name)) {
+                return nullptr;
+            }
+            factory.addConstasArg(name, type);
+            continue;
+        }
+        if (hasRest && p + 1 == normCount) {
+            TupleType *tuple = nullptr;
+            if (!tupleOf(restPackTypes, tuple)) {
+                return nullptr;
+            }
+            factory.addNormArg(name, tuple, false);
+            continue;
+        }
+        if (runtimeIndex >= runtimeCount) {
+            return nullptr;
+        }
+        Type *type = instanceType->normTypeAt(runtimeIndex);
+        if (!concrete(type)) {
+            return nullptr;
+        }
+        factory.addNormArg(name, type, instanceType->normIsVarAt(runtimeIndex));
+        ++runtimeIndex;
+    }
+    return factory.buildOpen();
 }
 
 InstanceRequestOrigin currentInstanceRequestOrigin() { return requestOrigin; }

@@ -16,6 +16,9 @@
 
 #include "overload.h"
 
+#include <functional>
+#include <unordered_map>
+
 namespace camel::core::module {
 class Module;
 }
@@ -39,6 +42,55 @@ class ConditionOracle;
 class ConstOracle;
 class TypeOracle;
 
+/// The operator candidates one check has read (`overload_resolver.cpp#collectCandidates`): an
+/// operator site's set is read from the program's declarations, name tables and exports, which
+/// stand for the whole check (design principles 10.1), so every site of the same shape reads the
+/// set the check already read. A shape is the module the site is in, the module its row owner
+/// names, the group and operator identity it asks for, the row's declarations, and the with and
+/// ordinary argument types it asks with. A site inside a generic instance's body also reads the
+/// argument types' declaring modules' overloads and is not kept here.
+struct OperatorCandidateSets {
+    struct Key {
+        const camel::core::module::Module *user  = nullptr;
+        const camel::core::module::Module *owner = nullptr;
+        std::string group;
+        std::optional<camel::core::OperId> operatorRef;
+        std::vector<const camel::compile::name::Declaration *> declarations;
+        std::vector<camel::core::type::Type *> withTypes;
+        std::vector<camel::core::type::Type *> normTypes;
+        bool operator==(const Key &other) const {
+            return user == other.user && owner == other.owner && operatorRef == other.operatorRef &&
+                   group == other.group && declarations == other.declarations &&
+                   withTypes == other.withTypes && normTypes == other.normTypes;
+        }
+    };
+    struct KeyHash {
+        std::size_t operator()(const Key &key) const {
+            std::size_t hash = std::hash<const void *>{}(key.user);
+            const auto mix   = [&hash](std::size_t value) {
+                hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2);
+            };
+            mix(std::hash<const void *>{}(key.owner));
+            mix(std::hash<std::string>{}(key.group));
+            mix(key.operatorRef.has_value() ? static_cast<std::size_t>(*key.operatorRef) + 1 : 0);
+            for (const camel::compile::name::Declaration *declaration : key.declarations) {
+                mix(std::hash<const void *>{}(declaration));
+            }
+            mix(key.declarations.size());
+            for (camel::core::type::Type *type : key.withTypes) {
+                mix(std::hash<const void *>{}(type));
+            }
+            mix(key.withTypes.size());
+            for (camel::core::type::Type *type : key.normTypes) {
+                mix(std::hash<const void *>{}(type));
+            }
+            mix(key.normTypes.size());
+            return hash;
+        }
+    };
+    std::unordered_map<Key, std::vector<Candidate>, KeyHash> sets;
+};
+
 /// What the resolver reads besides the use site itself.
 struct ResolveEnv {
     const camel::core::module::Module *user      = nullptr;
@@ -60,6 +112,9 @@ struct ResolveEnv {
     /// The use site is inside the body of a generic instance: the modules that declare the
     /// argument types contribute their operator overloads to an operator site's candidate set.
     bool declaringModules = false;
+    /// The operator sets this check has read; null where the caller keeps none, and then every
+    /// operator site reads its set from the candidate source.
+    OperatorCandidateSets *operatorSets = nullptr;
 };
 
 /// A type the type stage can state: fully written, or open only inside a handle's own value type.

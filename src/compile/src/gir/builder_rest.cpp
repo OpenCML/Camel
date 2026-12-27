@@ -7,14 +7,18 @@
  * body into the caller's graph (inlineRestCall). The fixed parameters are bound to the nodes of
  * the arguments, and the rest parameter is bound to the nodes the call leaves over, whether
  * written out or expanded from `..e`. The expansion is straight-line code in the caller: no
- * call node, no instance and no runtime tuple for `..ts`.
+ * call node and no runtime tuple for `..ts`. One call's expansion is one instance of the
+ * declaration: the type-checking stage checks a copy of its body under the key the call's
+ * argument types make (`TypeChecker::Impl::requestRestAtUse`), and the builder builds that copy
+ * and reads its records (`Builder::inlineRestCall`).
  */
 
 #include "builder.h"
-#include "camel/core/type/typecall.h"
-#include "camel/utils/str.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/type/typecall.h"
+#include "camel/utils/str.h"
+#include "src/compile/src/typecheck/instantiation.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/tuple.h"
@@ -26,6 +30,7 @@
 #include "camel/core/type/composite/tuple.h"
 
 #include <algorithm>
+#include <format>
 #include <unordered_set>
 
 #define DEBUG_LEVEL -1
@@ -1001,6 +1006,64 @@ node_handle_t Builder::inlineRestCall(
             static_cast<camel::core::type::TypeVarType *>(pack)->name(),
             camel::core::type::TypeCallType::makePack(restTypes));
     }
+    // One rest/with-rest call expansion is one instance: the declaration's body under the
+    // concrete argument types. Its key carries the expanded argument type table -- the types the
+    // pack's arguments took -- and the concrete signature is that table written over the
+    // declaration's parameters. The checker made the same key and checked the copy the instance
+    // table holds; the builder builds that copy and reads its records.
+    Type *exitType =
+        signature->hasExitType()
+            ? substituteExtentValues(substituteTypeVars(signature->exitType(), bindings), extents)
+            : nullptr;
+    std::vector<std::string> expandedArgs;
+    expandedArgs.reserve(restTypes.size());
+    for (Type *type : restTypes) {
+        expandedArgs.push_back(type->toString());
+    }
+    const type_bindings_t instanceBindings(
+        bindings.begin() + static_cast<std::ptrdiff_t>(tmpl->outerBindings.size()),
+        bindings.end());
+    const std::string instanceKey = instanceKeyOf(tmpl, instanceBindings, &constas, &expandedArgs);
+    std::map<std::string, camel::core::data::data_ptr_t> constasValues;
+    for (const auto &[name, value] : constas) {
+        constasValues.emplace(name, value.data);
+    }
+    const std::vector<Type *> packTypes(restTypes.begin(), restTypes.end());
+    FunctionType *instanceType = camel::compile::typecheck::restCallSignature(
+        signature,
+        bindings,
+        extents,
+        withPack ? packTypes : std::vector<Type *>{},
+        withPack ? std::vector<Type *>{} : packTypes,
+        constasValues,
+        exitType);
+    if (instanceType == nullptr) {
+        diags_->of(SemanticDiag::GenericArgumentsMismatch)
+            .atOrigin(call->origin())
+            .commit(
+                tmpl->name,
+                signature->toString(),
+                "the call cannot be expanded at the types its arguments give",
+                signature->toString());
+        throw BuildAbortException();
+    }
+    const GCT::node_ptr_t checkedCopy =
+        typedRestFunction(tmpl, instanceType, instanceBindings, instanceKey, &constas, call);
+    if (checkedCopy == nullptr || checkedCopy->size() <= 1) {
+        reportInternalError(
+            call,
+            std::format(
+                "the rest expansion '{}' has no checked copy to build; the instance table holds "
+                "one copy of the declaration's body per instance",
+                tmpl->name));
+    }
+    // The checked copy's body is the node range the record's records cover.
+    const GCT::node_ptr_t bodyRoot = checkedCopy->at(1);
+    // While the copy's body is built, its records are read through the instance table: the entry
+    // is the record the copy was checked into (and nested entries restore it).
+    InstanceReadScope instanceRead(*this, instanceKey);
+    const typecheck::InstanceEntry *entry     = typecheck::currentInstance();
+    const typecheck::InstanceRecord *instance = entry != nullptr ? entry->record : nullptr;
     // The declaration's `when`, now that the fixed arguments and the pack have their types: a
     // false condition makes the function inapplicable (design principles 4.4).
     if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
@@ -1036,15 +1099,21 @@ node_handle_t Builder::inlineRestCall(
     RestBinding rest;
     rest.name                 = restName;
     rest.owner                = currGraph_.get();
-    rest.tuple.type           = TupleType::create(std::move(restTypes));
     rest.tuple.elements       = std::move(restValues);
     rest.tuple.materializable = false;
     rest.tuple.origin         = call;
-
-    Type *exitType = signature->hasExitType()
-                         ? substituteExtentValues(
-                               substituteTypeVars(signature->exitType(), bindings), extents)
-                         : nullptr;
+    // The pack's type is the expansion's own pack parameter, the tuple the record's concrete
+    // signature carries.
+    if (instance == nullptr || instance->instanceType == nullptr) {
+        reportInternalError(
+            call,
+            std::format(
+                "the rest expansion '{}' has no instance record to read its pack type from",
+                tmpl->name));
+    }
+    const FunctionType *concrete = instance->instanceType;
+    rest.tuple.type              = withPack ? concrete->withTypeAt(concrete->withTypesCount() - 1)
+                                            : concrete->normTypeAt(concrete->normTypesCount() - 1);
     if (const StaticErrorType *failure = findStaticErrorType(exitType); failure != nullptr) {
         // The result type is a type expression whose body failed for the types and values the call
         // gives (reference/types.cn.md 8.3).
@@ -1176,7 +1245,7 @@ node_handle_t Builder::inlineRestCall(
     activeRestBody_    = &bodyScope;
     const bool outerSynced = synced_;
     if (outerSynced) {
-        syncedBlockOverride_ = tmpl->func->at(1);
+        syncedBlockOverride_ = bodyRoot;
     }
 
     enterBlockScope();
@@ -1231,8 +1300,8 @@ node_handle_t Builder::inlineRestCall(
                 pushedCaptureOrigins = true;
             }
         }
-        node_handle_t bodyResult = visitExecNode(
-            tmpl->func->at(1), exitType != nullptr ? exitType : expectedResult);
+        node_handle_t bodyResult =
+            visitExecNode(bodyRoot, exitType != nullptr ? exitType : expectedResult);
         // The statements of a rest body expanded into a sync block are statements of the
         // caller's chain. The chain continues from the last one the body built; restoring the
         // caller's earlier tail would let the next statement follow the same node as the

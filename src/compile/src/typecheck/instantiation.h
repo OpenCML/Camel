@@ -55,7 +55,22 @@ InstanceKey instanceKeyOf(
     std::string_view moduleIdentity, std::string_view qualifiedName, const FunctionType *funcType,
     std::string_view overload, const type_bindings_t &outerBindings,
     const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {});
+    std::string_view declarationIdentity = {}, std::string_view enclosingInstance = {},
+    const std::vector<std::string> *expandedArgs = nullptr);
+
+/// The concrete signature of one rest/with-rest call expansion: the declaration's parameters at
+/// the call's types, each pack replaced by the tuple of the types its arguments took -- the same
+/// tuple the argument type table of the instance key lists. `withPackTypes` and `restPackTypes`
+/// are the types the `with` pack's and the rest pack's arguments took, in argument order (empty
+/// for the pack the declaration does not have). `constas` names the compile-time parameters the
+/// call fixes (the values are already in `bindings`/`extents`). Null when a parameter type is not
+/// concrete or a `constas` value is missing: the call cannot be expanded at these types.
+camel::core::type::OpenFunctionType *restCallSignature(
+    const FunctionType *signature, const type_bindings_t &bindings,
+    const camel::core::type::ExtentValues &extents,
+    const std::vector<camel::core::type::Type *> &withPackTypes,
+    const std::vector<camel::core::type::Type *> &restPackTypes,
+    const std::map<std::string, data_ptr_t> &constas, camel::core::type::Type *exitType);
 
 /// Which side asked the instance table for a body. The checker may ask for a generic call's
 /// instance before walking the call; the builder's requests are the fallback for everything the
