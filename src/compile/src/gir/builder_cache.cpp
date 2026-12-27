@@ -141,6 +141,9 @@ struct InstanceKeyFields {
     std::string templateOverload;
     std::vector<std::string> typeArgs;
     std::vector<std::string> constArgs;
+    std::vector<std::string> expandedArgs;
+    std::string declarationIdentity;
+    std::string enclosingInstance;
 };
 
 bool readInstanceKeyField(std::string_view text, std::size_t &at, std::string &out) {
@@ -193,16 +196,68 @@ bool readInstanceKeyList(
     return true;
 }
 
-bool parseInstanceKey(std::string_view text, InstanceKeyFields &fields) {
+/// Reads one reading of the key's tail: the two optional parts (`expandedArgs` and the identity
+/// pair) are present only in a rest expansion or in an instance of a template written inside a
+/// body, and no field says which parts follow. Each reading is therefore read to the end and kept
+/// only when writing its fields again gives the text back, so the one reading that is the writer's
+/// is the one taken. `expanded` and `identity` say which parts this reading expects.
+bool parseInstanceKeyAs(
+    std::string_view text, InstanceKeyFields &fields, bool expanded, bool identity) {
     std::size_t at = 0;
     if (!readInstanceKeyField(text, at, fields.moduleIdentity) ||
         !readInstanceKeyField(text, at, fields.templateQualifiedName) ||
         !readInstanceKeyField(text, at, fields.templateSignature) ||
-        !readInstanceKeyField(text, at, fields.templateOverload)) {
+        !readInstanceKeyField(text, at, fields.templateOverload) ||
+        !readInstanceKeyList(text, at, fields.typeArgs, 1024) ||
+        !readInstanceKeyList(text, at, fields.constArgs, 1024)) {
         return false;
     }
-    return readInstanceKeyList(text, at, fields.typeArgs, 1024) &&
-           readInstanceKeyList(text, at, fields.constArgs, 1024);
+    fields.expandedArgs.clear();
+    fields.declarationIdentity.clear();
+    fields.enclosingInstance.clear();
+    if (expanded && !readInstanceKeyList(text, at, fields.expandedArgs, 1024)) {
+        return false;
+    }
+    if (identity && (!readInstanceKeyField(text, at, fields.declarationIdentity) ||
+                     fields.declarationIdentity.empty() ||
+                     !readInstanceKeyField(text, at, fields.enclosingInstance))) {
+        return false;
+    }
+    std::string kind;
+    if (!readInstanceKeyField(text, at, kind) || kind != "instance" || at != text.size()) {
+        return false;
+    }
+    return camel::compile::typecheck::encodeInstanceKey(
+               fields.moduleIdentity,
+               fields.templateQualifiedName,
+               fields.templateSignature,
+               fields.templateOverload,
+               fields.typeArgs,
+               fields.constArgs,
+               fields.declarationIdentity,
+               fields.enclosingInstance,
+               fields.expandedArgs) == text;
+}
+
+bool parseInstanceKey(std::string_view text, InstanceKeyFields &fields) {
+    InstanceKeyFields attempt;
+    if (parseInstanceKeyAs(text, attempt, true, true)) {
+        fields = std::move(attempt);
+        return true;
+    }
+    if (parseInstanceKeyAs(text, attempt, false, true)) {
+        fields = std::move(attempt);
+        return true;
+    }
+    if (parseInstanceKeyAs(text, attempt, true, false)) {
+        fields = std::move(attempt);
+        return true;
+    }
+    if (parseInstanceKeyAs(text, attempt, false, false)) {
+        fields = std::move(attempt);
+        return true;
+    }
+    return false;
 }
 
 /// One declared graph's post-body state, decoded and checked against the declaration before
@@ -2770,7 +2825,10 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                             record.templateSignature,
                             record.templateOverload,
                             record.typeArgs,
-                            record.constArgs);
+                            record.constArgs,
+                            record.declarationIdentity,
+                            record.enclosingInstance,
+                            record.expandedArgs);
                         if (key == graph.instanceKey) {
                             match = r;
                             break;
@@ -2862,6 +2920,9 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                     record.closedSignature       = graph.closedSignature;
                     record.typeArgs              = plan.fields.typeArgs;
                     record.constArgs             = plan.fields.constArgs;
+                    record.expandedArgs          = plan.fields.expandedArgs;
+                    record.declarationIdentity   = plan.fields.declarationIdentity;
+                    record.enclosingInstance     = plan.fields.enclosingInstance;
                     record.requesters            = {ownerIdentity};
                     record.loadedGraphNumber     = placements[planIndex].programGraphNumber;
                     program_->genericInstances_.push_back(std::move(record));
@@ -3134,7 +3195,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 record.templateSignature,
                 record.templateOverload,
                 record.typeArgs,
-                record.constArgs);
+                record.constArgs,
+                record.declarationIdentity,
+                record.enclosingInstance,
+                record.expandedArgs);
         };
         std::vector<BodyInstance> instances;
         std::unordered_set<std::uint32_t> declaredNumbers;

@@ -1,0 +1,13 @@
+/**
+ * The other module that declares an enum named `E`: here `E` has the variants `X(string)` and
+ * `Y(bool)`.
+ */
+
+import { show } from g
+
+export type E = enum { X(string), Y(bool) }
+
+export func right_enum() => int {
+    let e: E = E::X("yo")
+    return show(e)
+}

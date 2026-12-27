@@ -1,0 +1,12 @@
+/**
+ * Two modules each declare `P` with different fields and each pass their `P` to the same
+ * generic `show::<T>`; both print their own value.
+ */
+
+import { left_struct } from left
+import { right_struct } from right
+
+func main() sync {
+    left_struct()
+    right_struct()
+}

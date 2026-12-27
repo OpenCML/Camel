@@ -2683,7 +2683,7 @@ struct TypeChecker::Impl {
         }
         std::vector<std::string> expandedArgs;
         for (Type *type : withPack ? withPackTypes : restPackTypes) {
-            expandedArgs.push_back(type->toString());
+            expandedArgs.push_back(camel::core::type::typeIdentityText(type));
         }
         gct::Tree *owner             = gct::Tree::of(tmpl->func);
         gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
@@ -2711,8 +2711,12 @@ struct TypeChecker::Impl {
             declarationIdentity,
             enclosingInstance,
             &expandedArgs);
+        // The guard names the declaration, its overload and the call's expanded signature: the
+        // signature is the call's concrete type, so it is the identity text, where two modules'
+        // same-named types are two signatures.
         const std::string guardKey = "rest:" + declaringModule + ":" + tmpl->qualifiedName + "#" +
-                                     tmpl->overload + ":" + signature->toString();
+                                     tmpl->overload + ":" +
+                                     camel::core::type::typeIdentityText(signature);
         if (!canWalkInstance(guardKey, tmpl)) {
             camel::utils::phase::count("typecheck.rest.guard.deferred", 1);
             return;
@@ -2772,7 +2776,11 @@ struct TypeChecker::Impl {
             }
             return text;
         };
-        std::vector<std::string> types = key.typeArgs;
+        // The instance's name in the report is the printed spelling of its arguments, not the
+        // identity texts its key is made from: a reader is shown `show<P>`, not the key's
+        // `show<@entry/left.cml::P>`.
+        std::vector<std::string> types;
+        camel::compile::typecheck::instanceDisplayArgumentsOf(tmpl->outerBindings, bindings, types);
         types.insert(types.end(), key.constArgs.begin(), key.constArgs.end());
         const std::string instanceName = tmpl->name + "<" + joined(types) + ">";
         std::string bindingsText;

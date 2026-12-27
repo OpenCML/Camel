@@ -49,6 +49,9 @@ std::string envEntryKey(const EnvEntryKey &key) {
     appendField(out, key.overload);
     appendList(out, key.typeArguments);
     appendList(out, key.constArguments);
+    if (!key.expandedArguments.empty()) {
+        appendList(out, key.expandedArguments);
+    }
     if (!key.declarationIdentity.empty()) {
         appendField(out, key.declarationIdentity);
         appendField(out, key.enclosingInstance);

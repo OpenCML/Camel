@@ -1,0 +1,12 @@
+/**
+ * The other module that declares a struct named `P`: here `P` holds a string and a bool.
+ */
+
+import { show_rest } from g
+
+export type P = { text: string, flag: bool }
+
+export func right_rest() => int {
+    let p: P = { text: "yo", flag: false }
+    return show_rest(p)
+}

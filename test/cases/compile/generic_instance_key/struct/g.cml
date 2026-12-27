@@ -1,0 +1,9 @@
+/**
+ * A generic function that prints its type argument's value. Two modules each declare a type
+ * named `P` and call this function with their own `P`.
+ */
+
+export func show::<T>(x: T) => int {
+    println(x)
+    return 0
+}

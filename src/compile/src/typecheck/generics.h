@@ -35,6 +35,12 @@ namespace camel::compile::typecheck {
 /// qualified name, declared signature and overload ordinal, its type and `constas` arguments, and
 /// its kind, each field length-prefixed -- the text the instance manifest row carries.
 ///
+/// The texts are the spellings readers of this format use: the type arguments and the expanded
+/// argument table are the types' identity texts (`typeIdentityText`; instanceArgumentsOf and its
+/// callers), so two modules' same-named types are two keys, while the declared signature stays the
+/// printed spelling (the key already names the template's module, and inside a module the overload
+/// ordinal is the template's place among same-name same-signature declarations).
+///
 /// A template written inside a body is not told apart by its written name: two bodies may each
 /// declare one of the same name and signature, and one body built as two instances declares one
 /// whose body reads what the enclosing instance holds. Its key adds two fields before the kind:

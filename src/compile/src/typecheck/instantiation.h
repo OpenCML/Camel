@@ -41,14 +41,29 @@ std::string constasDisplayTextOf(const data_ptr_t &data);
 
 /// The instance's own type bindings (not the outer bindings of an enclosing instance, and not a
 /// dependent-value binding) and its `constas` values in the order the declaration writes them.
+/// Each type argument is the binding's identity text (`typeIdentityText`, or
+/// `resourceBindingIdentityText` for a resource position): the type's cross-process name, so two
+/// modules' same-named types are two arguments. The texts are what the key is made from and what
+/// the manifest row carries.
 void instanceArgumentsOf(
     const FunctionType *funcType, const type_bindings_t &outerBindings,
     const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
     std::vector<std::string> &typeArgs, std::vector<std::string> &constArgs);
 
+/// The same type bindings as a report or an instance name shows a reader: the printed spelling of
+/// each binding (`toString`, or `resourceBindingText` for a resource position). No key is made
+/// from these texts; an instance's name and a diagnostic's label are.
+void instanceDisplayArgumentsOf(
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings,
+    std::vector<std::string> &typeArgs);
+
 /// The full key of one instance: its canonical text and the argument texts the text was made
 /// from. `moduleIdentity` is the declaration module's identity; `qualifiedName` its template's
 /// qualified name inside the module; `funcType` its declared signature; `overload` its ordinal.
+/// The type arguments are identity texts (`instanceArgumentsOf`). The declared signature stays the
+/// printed spelling: the key already names the template's module, and within one module the
+/// overload ordinal is the template's place among same-name, same-signature declarations, so the
+/// signature distinguishes nothing across modules here; it is read by readers of the row.
 /// `declarationIdentity` and `enclosingInstance` are the two extra fields of a template written in
 /// a body (see `encodeInstanceKey`), empty for a module's top-level template.
 InstanceKey instanceKeyOf(

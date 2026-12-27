@@ -1,0 +1,12 @@
+/**
+ * One of two modules that each declare a struct named `P`: here `P` holds one int.
+ */
+
+import { show_first } from g
+
+export type P = { n: int }
+
+export func left_array() => int {
+    let ps: P[] = [{ n: 9 }]
+    return show_first(ps)
+}

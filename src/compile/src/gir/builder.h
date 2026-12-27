@@ -761,8 +761,9 @@ class Builder {
             /// environment.
             std::string module;
             /// The environment-table key: the template's module identity, qualified name, overload
-            /// signature and template overload ordinal, its type and constant arguments, and its
-            /// kind, length-prefixed.
+            /// signature and template overload ordinal, its type and constant arguments (identity
+            /// texts), the expanded argument list of a rest call expansion and the identity fields
+            /// of a template written in a body when present, and its kind, length-prefixed.
             std::string key;
             std::string templateModule;
             /// The base name of the template, without its namespace.
@@ -785,6 +786,14 @@ class Builder {
             std::string closedSignature;
             std::vector<std::string> typeArgs;
             std::vector<std::string> constArgs;
+            /// The rest/with-rest call's expanded argument type table in the identity form: empty
+            /// for every other instance. Part of the key (`encodeInstanceKey`).
+            std::vector<std::string> expandedArgs;
+            /// The two extra fields of a template written inside a body: the declaration node's
+            /// identity and the key of the instance whose body it is written in. Empty for a
+            /// module's top-level template.
+            std::string declarationIdentity;
+            std::string enclosingInstance;
             std::uint32_t localId   = 0;
             std::uint32_t programId = 0;
             compile_graph_ptr_t graph;
@@ -5974,6 +5983,14 @@ class Builder {
             std::string closedSignature;
             std::vector<std::string> typeArgs;
             std::vector<std::string> constArgs;
+            /// The rest/with-rest call's expanded argument type table in the identity form: empty
+            /// for every other instance. Part of the key (`encodeInstanceKey`).
+            std::vector<std::string> expandedArgs;
+            /// The two extra fields of a template written inside a body: the declaration node's
+            /// identity and the key of the instance whose body it is written in. Empty for a
+            /// module's top-level template. Part of the key (`encodeInstanceKey`).
+            std::string declarationIdentity;
+            std::string enclosingInstance;
             /// Every unit that asked for this instance, the owner first, by module identity.
             std::vector<std::string> requesters;
             compile_graph_ptr_t graph;
