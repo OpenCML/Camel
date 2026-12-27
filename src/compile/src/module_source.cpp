@@ -287,18 +287,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             return false;
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
-        // The entry program is being compiled from the reading of its source on. The entry's
-        // source may already have been parsed by its reader, and a unit it imports is read with
-        // the program's own builder: the state is noted for every read, not only for a parse here.
+        // The entry program's build is noted when its compile begins (beginEntryProgram); the
+        // note is repeated here for a read of the entry's source that comes without that call.
+        // The entry's source may already have been parsed by its reader, and a unit it imports
+        // is read with the program's own builder: the state is noted for every read, not only for
+        // a parse here.
         camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
-        if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
-            std::fprintf(
-                stderr,
-                "[CACHEPROBE] readSource %s ast=%d cached=%d\n",
-                module.name().c_str(),
-                int(frontEnd->parser->ast() != nullptr),
-                int(frontEnd->declaredFromCache));
-        }
         builder.noteSourceRead(module);
         if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache) {
             // The cache is asked before the source is parsed: a unit whose record carries its
