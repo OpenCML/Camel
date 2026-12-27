@@ -12,12 +12,23 @@
  * graphs at the unit's declaration numbers before it installs the body, and it builds the unit
  * from its container once to judge it and once more to install it, so a warm run constructs some
  * graphs twice and some that have no body at all. A graph with no emitted exit node -- a
- * placeholder or a declaration shell -- carries no body a read-back could lose, and the entry
- * program's `__root__` graph is the shell the main program builds, not a unit's graph; both are
- * left out of both sides. Every other graph a warm run constructs has to be one the cold run
- * built with that descriptor. A generated graph's name carries the run's counter (`__g_371__`),
- * which counts graphs built before it and so differs between the two runs; such names are
- * compared as the shape `__g_#__`, and the descriptor beside the name is what the comparison reads.
+ * placeholder or a declaration shell -- carries no body a read-back could lose, and is left out
+ * of both sides. Every other graph a warm run constructs has to be one the cold run built with
+ * that descriptor, the entry program's `__root__` shell included, with one rule for the shell: a
+ * cold compile hangs the top-level generic instances it built for the units it compiled from
+ * source in the shell as role-less held references, while a hit unit's instances come back with
+ * its body and the unit's instance table names them (design principles 84: a top-level generic
+ * instance is referenced by name through the environment table, not held by value; 71: a generic
+ * function is a subgraph template, one subgraph per concrete call), so the warm shell's reference
+ * table names fewer of them. The shell is therefore compared on its nodes, payload words, edges
+ * and static slots and on its emitted nodes, with the cold shell allowed the extra references.
+ * The shell's static area holds the program's top-level values -- the `Rule[]` lists the rule
+ * modules declare -- which a hit rebuilds from the declarations: hot, opt and rules read 40 bytes
+ * smaller warm with the same slot types and the same printed items, so the shell's byte count is
+ * not compared; the unit graphs carry the content comparison. A generated graph's name carries
+ * the run's counter (`__g_371__`), which counts graphs built before it and so differs between the
+ * two runs; such names are compared as the shape `__g_#__`, and the descriptor beside the name is
+ * what the comparison reads.
  *
  * A run the harness killed (`rc=null`, a signal ended it before it answered) is not a reading:
  * the unit is skipped, not judged, and the reason is printed. Run with
@@ -128,9 +139,7 @@ function descriptorOf(graph) {
 function descriptorsByName(graphs) {
     const map = new Map()
     for (const graph of graphs) {
-        // The entry program's root graph is the small shell the main program builds around the
-        // unit, not a graph the unit wrote back.
-        if (graph.name === '__root__' || hasNoBody(graph)) {
+        if (hasNoBody(graph)) {
             continue
         }
         // A generated graph's name counts the run's graphs before it; the descriptor is the graph.
@@ -139,6 +148,35 @@ function descriptorsByName(graphs) {
         map.get(name).add(descriptorOf(graph))
     }
     return map
+}
+
+/**
+ * The entry program's root shell as the comparison reads it: the descriptor without its reference
+ * count and bytes, and the reference count kept apart, because the shell rule compares that count
+ * only as "a cold compile names the top-level generic instances it built, a hit names fewer" and
+ * leaves the shell's static bytes (the top-level values rebuilt on a hit) out of the comparison
+ * (see the header).
+ */
+function rootShells(graphs) {
+    return graphs
+        .filter((graph) => graph.name === '__root__')
+        .map((graph) => ({
+            form: descriptorOf(graph).replace(/bytes=\d+ refs=\d+ /, ''),
+            refs: graph.refs,
+        }))
+}
+
+/** The shell's form is equal and the cold shell names at least as many references as the warm one. */
+function rootShellsAgree(cold, warm) {
+    if (cold.length === 0 || cold.length !== warm.length) {
+        return false
+    }
+    for (let i = 0; i < cold.length; i += 1) {
+        if (cold[i].form !== warm[i].form || warm[i].refs > cold[i].refs) {
+            return false
+        }
+    }
+    return true
 }
 
 function runUnit(unit, dir) {
@@ -189,6 +227,15 @@ for (const unit of UNITS) {
     const names = [...new Set([...coldByName.keys(), ...warmByName.keys()])].sort()
     const bad = []
     for (const name of names) {
+        if (name === '__root__') {
+            const shellCold = rootShells(coldGraphs)
+            const shellWarm = rootShells(warmGraphs)
+            if (!rootShellsAgree(shellCold, shellWarm)) {
+                const show = (shell) => shell.map((one) => `${one.form} refs=${one.refs}`).sort()
+                bad.push({ name, c: show(shellCold), w: show(shellWarm) })
+            }
+            continue
+        }
         const c = [...(coldByName.get(name) ?? [])].sort()
         const w = [...(warmByName.get(name) ?? [])].sort()
         if (JSON.stringify(c) !== JSON.stringify(w)) {
