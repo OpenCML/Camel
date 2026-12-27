@@ -3599,6 +3599,7 @@ ca3ddadafaa4565f ok test/cases/consistency/unwrap/take_fallible.cml
 5a0be001e448457d ok test/cases/consistency/unwrap/take_layers.cml
 e8fc2f65be6c2c0f ok test/cases/consistency/unwrap/take_member.cml
 cb6f6fcec34e1c47 ok test/cases/consistency/unwrap/take_nullable.cml
+a0235792c91fbf80 ok test/cases/consistency/unwrap/take_place.cml
 ce7f18a7b404b143 ok test/cases/consistency/unwrap/take_postfix.cml
 0c243f0f2407c3d9 ok test/cases/consistency/unwrap/take_untaken.cml
 1d32c95aea4b1a5b ok test/cases/consistency/unwrap/take_where_text.cml
