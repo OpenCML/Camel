@@ -4,15 +4,11 @@ tier = "fast"
 tags = ["feat", "modules", "tensor", "axis", "backends"]
 desc = "An axis written as a position and an axis written `-1`, read on every back end and as the standalone C++ `std::cpp` writes it: one line per case and back end with the exit status, the value or the fault, printed by test/tools/axis-negative-by-backend.mjs."
 
-# The entry is a reading, not a verdict: the tool prints the exit status and the text of each back
-# end, for each program, and of the executable built from the C++ `std::cpp` writes. What the lines
-# say is the measurement; the tool asserts only that it could take the readings. The expectations
-# below pin the shape of the reading: the negative cases reach a built program, so the refusal is
-# read out of a running program and not only out of the pass, and the non-negative ones do too.
+# The entry is a reading, not a verdict: one line per case and back end with the exit status and the value or fault, for each program and for the executable built from `std::cpp`'s output. The tool asserts only that it could take the readings; the expectations pin the shape of the reading.
 
 [[tests]]
 name = "axis_position_by_backend"
-desc = "`sum<-1, false>`, `max<-1, false>`, `sum<-1>` on a value of one dimension and `dim<-1>` read through `array`'s `dim` and through `tensor`'s, on `std::nvm`, `std::fvm`, `std::jit`, `std::prl`, and as the standalone C++ built and run; the same value reduced on axes `0`, `1` and `2` of a rank-three value and on axes `0` and `1` of a rank-two one, whose text is the comparison a negative axis must not change; `dim<0>` and `dim<1>` read through both names of the one operator, which answer the same numbers; and `sum<9, false>`, an axis outside the rank. One line per case and back end with its exit status, its value or its fault."
+desc = "`sum<-1, false>`, `max<-1, false>`, `sum<-1>` on a rank-one value and `dim<-1>` through both `array`'s and `tensor`'s `dim`, on the four back ends and as standalone C++; axes `0`, `1`, `2` of a rank-three value and `0`, `1` of a rank-two one as the comparison; `dim<0>` and `dim<1>` through both names answering the same; and `sum<9, false>`, an axis outside the rank."
 kind = "behavior"
 tool = "node"
 case = "../../../../tools/axis-negative-by-backend.mjs"
@@ -22,9 +18,7 @@ expect_stdout_contains = ["[negative_sum_axis.cml] [std::cpp] exit=1", "[negativ
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
-# The refusal itself, on one back end: a layout operator reads the axis the program wrote as the
-# position it is, and the sentence it stops with is the one every reader of an axis gives for a
-# negative one -- `unsqueeze<-1>` names no position rather than counting back from the last.
+# The refusal on one back end: a layout operator reads an axis as the position it is; `unsqueeze<-1>` names no position rather than counting back from the last.
 [[tests]]
 name = "layout_axis_negative_refused"
 desc = "`unsqueeze<-1>` on a rank-2 value is refused as a negative axis, not read as the last axis: the run stops at the call with `the axis -1 is negative: an axis is a position counted from 0`."
@@ -35,10 +29,7 @@ expect_exit = 1
 expect_stderr_contains = ["the axis -1 is negative: an axis is a position counted from 0"]
 timeout_ms = 20000
 
-# `array`'s `dim` and `tensor`'s are one operator, and these are the readings that say so: the same
-# rank-two value is asked for both extents through both names, so the two printed lines have to be
-# the same two numbers; and a refused axis is the same sentence whichever name was written. The
-# equality is read from the two lines rather than from a third printed verdict.
+# `array`'s `dim` and `tensor`'s are one operator: the same rank-two value is read through both names, so the two printed lines must be the same two numbers, and a refused axis gives the same sentence whichever name was written.
 [[tests]]
 name = "two_names_read_the_same_extents"
 desc = "`array`'s `dim` and `tensor`'s `dim` are one operator: on the same rank-two value, axis 0 and axis 1 read through both names print the same two numbers."
@@ -50,7 +41,6 @@ expect_stdout_exact = "2 3\n2 3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The refusal through `array`'s name: the sentence is the kernel's own, because that name calls it.
 [[tests]]
 name = "negative_axis_through_array_is_refused"
 desc = "`dim<-1>` through `array`'s `dim` is refused as a negative axis: an axis is a position counted from 0, and the sentence names the operator and the axis."
@@ -61,8 +51,6 @@ expect_exit = 1
 expect_stderr_contains = ["Invalid argument of 'tensor:dim': the axis -1 is negative: an axis is a position counted from 0."]
 timeout_ms = 20000
 
-# The same question through `tensor`'s name: if the two names are one operator this is the same
-# sentence, and the expectation above and this one are together what makes "the same" a reading.
 [[tests]]
 name = "negative_axis_through_tensor_is_refused"
 desc = "`dim<-1>` through `tensor`'s `dim` is refused with the same sentence as `array`'s name: the two are one operator, so the axis and the operator are named the same way."

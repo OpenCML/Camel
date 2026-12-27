@@ -3,23 +3,13 @@ order = 387
 tier = "fast"
 tags = ["feat", "runtime", "graph", "edit", "record", "diagnostic", "witness"]
 desc = "A commit diagnostic names the edit that made the node it refuses about: a value spliced in by `graph::inline` is refused by the effect check, and beside the position the node carries (the callee's) the diagnostic carries the position of the statement the edit stood at."
-# Design graph-editing 8.3: a commit's refusal has to say which step of the block made the bad node.
-# The edit record (`EditNote`) always had the kind and the region; this plan is the reading of the
-# third field, the origin the edit was written at, and of the diagnostic that carries it.
-#
-# Red-first: before the record had an origin, the diagnostic held one position only -- the print's,
-# which is a line of `announce` and not anything `subject` wrote -- so the second position's label was
-# absent and this case fails. That is the `[the edit that made this node was made here at L:C]` line
-# the plan pins, with `L:C` the statement the edit stood at (`x * 3`, line 27, column 13): a kernel
-# cannot see its own call site, so what the record holds is the position of the node the edit anchored
-# on (resources.h, `CommitViolation::editOrigin`).
+# Design graph-editing 8.3: a commit's refusal has to say which step of the block made the bad node. The
+# edit record (`EditNote`) carries the kind, the region and the origin the edit was written at, and the
+# diagnostic renders that origin beside the node's own position.
 [[tests]]
-# The refusal this case reads is the block's value now (design `graph-editing` 6.4), so the reading
-# here is the other half of the same fact: the draft is given up, nothing is published, and the
-# fallback the program wrote (`made !! subject`) keeps `subject` -- whose graph the refused splice
-# never reached. The edit record's third field (`CommitViolation::editOrigin`) still names the
-# statement the edit stood at, and the report path still renders it; the value's message carries the
-# check and the node, and does not carry that clause.
+# The refusal this case reads is the block's value: the draft is given up, nothing is published, and
+# `!!` keeps `subject`, whose graph the refused splice never reached. The edit record's origin still
+# names the statement the edit stood at.
 name = "runtime.edit_origin.the_refusal_names_the_edit_that_made_the_node"
 desc = "`inline(t, <a pure node of subject>, announce)` puts a print into `subject`, which declares no effect: the commit is refused by the effect check and the refusal is the block's value, so nothing is published and `subject` keeps the graph it had (the case's `!!` falls back to it and the graph has no print)."
 kind = "behavior"

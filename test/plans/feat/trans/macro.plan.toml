@@ -72,7 +72,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "function_constant"
-desc = "A named function is a constant argument: `with_grad(loss)` is evaluated by std::macro, the way `cube(3)` is, so the gradient function is built before the run. The log names the evaluation of `with_grad`, and the output is what the program prints without the pass. Its red condition is a function argument (or the rule set that library macro captures) not counting as a constant: the call stays a run-time call and the log has no such line."
+desc = "A named function is a constant argument: `with_grad(loss)` is evaluated by std::macro as `cube(3)` is, so the gradient function is built before the run. The log names that evaluation of `with_grad`, and the output is what the program prints without the pass."
 kind = "behavior"
 case = "../../../cases/trans/macro/function_constant.cml"
 args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
@@ -105,13 +105,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/closure_runtime_call.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
-verify_script = """
-({ input, assert, match }) => {
-    assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-    const found = match(/macro_closure_runtime_call value=([0-9]+)/, input.normalized.stdout)
-    assert(Number(found[1]) === 42, `expected value=42, got ${found[1]}`)
-}
-"""
+expect_stdout_exact = "macro_closure_runtime_call value=42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -122,14 +116,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/closure_isolation.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
-verify_script = """
-({ input, assert, match }) => {
-    assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-    const found = match(/macro_closure_isolation lhs=([0-9]+) rhs=([0-9]+)/, input.normalized.stdout)
-    assert(Number(found[1]) === 15, `expected lhs=15, got ${found[1]}`)
-    assert(Number(found[2]) === 25, `expected rhs=25, got ${found[2]}`)
-}
-"""
+expect_stdout_exact = "macro_closure_isolation lhs=15 rhs=25\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -162,13 +149,7 @@ kind = "behavior"
 case = "../../../cases/trans/macro/runtime_boundary.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
-verify_script = """
-({ input, assert, match }) => {
-    assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-    const found = match(/macro_runtime_boundary value=([0-9]+)/, input.normalized.stdout)
-    assert(Number(found[1]) === 42, `expected value=42, got ${found[1]}`)
-}
-"""
+expect_stdout_exact = "macro_runtime_boundary value=42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -179,16 +160,9 @@ kind = "behavior"
 case = "../../../cases/trans/macro/static_object_access.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 0
-verify_script = """
-({ input, assert, match }) => {
-    assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-    const found = match(/macro_static_object_access value=([0-9]+)/, input.normalized.stdout)
-    assert(Number(found[1]) === 42, `expected value=42, got ${found[1]}`)
-}
-"""
+expect_stdout_exact = "macro_static_object_access value=42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
-
 
 [[tests]]
 name = "failed_evaluation.error"
@@ -202,15 +176,8 @@ expect_diagnostic_code = "0x0400000E"
 expect_diagnostic_line = 19
 expect_diagnostic_column = 13
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.output
-assert(/failed_evaluation\.cml:19:13: \[Error\]: 'boom' could not be evaluated by std::macro: DivisionByZero: Attempted division by zero\./.test(out), `error missing: ${out}`)
-assert(!out.includes('main start'), `the program must not run: ${out}`)
-assert(!out.includes("'fine'"), `a call that evaluated was reported: ${out}`)
-assert(!out.includes('[Warn]'), `no warning is left: ${out}`)
-}
-"""
+expect_output_contains = ["failed_evaluation.cml:19:13: [Error]: 'boom' could not be evaluated by std::macro: DivisionByZero: Attempted division by zero."]
+expect_output_not_contains = ["main start", "'fine'", "[Warn]"]
 timeout_ms = 10000
 
 [[tests]]
@@ -245,13 +212,8 @@ args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.startsWith('main start\n42\nEFFECT boom\n'), `unexpected stdout: ${out}`)
-assert(!input.normalized.output.includes('MacroEvaluationFailed'), 'no macro diagnostic without the pass')
-}
-"""
+expect_stdout_starts_with = "main start\n42\nEFFECT boom\n"
+expect_output_not_contains = ["MacroEvaluationFailed"]
 timeout_ms = 10000
 
 [[tests]]
@@ -265,13 +227,8 @@ expect_diagnostic_name = "RuntimeDiag::MacroEvaluationFailed"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 12
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.output
-assert(/'autodiff:grad' could not be evaluated by std::macro: RuntimeError: An error has occurred: autodiff: no derivative rule for operator 'math:sin_d'/.test(out) && out.includes('failed_no_rule.cml:8:12'), `error missing: ${out}`)
-assert(!out.includes('main start'), `the program must not run: ${out}`)
-}
-"""
+expect_output_contains = ["'autodiff:grad' could not be evaluated by std::macro: RuntimeError: An error has occurred: autodiff: no derivative rule for operator 'math:sin_d'", "failed_no_rule.cml:8:12"]
+expect_output_not_contains = ["main start"]
 timeout_ms = 10000
 
 [[tests]]
@@ -338,11 +295,7 @@ case = "../../../cases/trans/macro/failed_unreached.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-assert(input.normalized.stdout.trim() === '42', `unexpected stdout: ${input.normalized.stdout}`)
-}
-"""
+expect_stdout_exact = "42\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -388,11 +341,7 @@ case = "../../../cases/trans/macro/tag_positions.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-assert(input.normalized.stdout.trim() === '49\n6\n5', `unexpected stdout: ${input.normalized.stdout}`)
-}
-"""
+expect_stdout_exact = "49\n6\n5\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -432,12 +381,7 @@ expect_diagnostic_name = "RuntimeDiag::MacroEvaluationFailed"
 expect_diagnostic_line = 11
 expect_diagnostic_column = 13
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.output
-assert(/more than 3 rounds ahead of time/.test(out), `limit missing: ${out}`)
-}
-"""
+expect_output_contains = ["more than 3 rounds ahead of time"]
 timeout_ms = 10000
 
 [[tests]]
@@ -448,41 +392,28 @@ case = "../../../cases/trans/macro/round_budget.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-assert(input.normalized.stdout.trim() === '500500', `unexpected stdout: ${input.normalized.stdout}`)
-}
-"""
+expect_stdout_exact = "500500\n"
 timeout_ms = 10000
-# The reading that answers "where did it stop" before the answer is a timeout. `std::macro` loops
-# until a round changes nothing, so a round that keeps changing something spins with no output at
-# all: test/cases/modules/onnx/export_loop.cml under `std::macro` after an edge was deleted was
-# reported as "timeout 124, no output". One line per reachable graph per round, on stderr, says
-# which graph the run was in, what it was holding (calls, branches, loops) and how many rewrites it
-# had applied -- a number that stops growing is a round that is spinning rather than working.
+# The reading that answers "where did it stop" before the answer is a timeout: `std::macro` loops until a
+# round changes nothing, so a spinning round has no output. One line per reachable graph per round on
+# stderr says which graph the run was in, what it held (calls, branches, loops) and how many rewrites it
+# had applied; a number that stops growing is a round that is spinning rather than working.
 #
-# stderr and not stdout: the programs this pass runs are asserted on their stdout byte for byte
-# (`std::macro std::opt std::fvm` in test/plans/feat/compile/collections.plan.toml), and a reading
-# that moved a program's output would be a change to every one of those assertions.
+# stderr and not stdout: the programs this pass runs are asserted on their stdout byte for byte, and a
+# reading that moved a program's output would be a change to every one of those assertions.
 [[tests]]
 name = "export_loop.reading"
 kind = "behavior"
 desc = "`std::macro` over export_loop.cml says where it is per round on stderr -- graph, calls, rewrites applied, branches, loops -- while its stdout stays the program's own output. The two rows the program prints are pinned with the word, not instead of it: a reading that only looked for `exported` would keep passing while the numbers changed underneath it."
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::macro", "report=true"]
-# `ONNX_OUT` points at a file this entry owns, and that is a correction rather than plumbing. The entry
-# used to set no output path, so `get_env('ONNX_OUT') ?? ''` answered the empty string and the write
-# failed; the case answered that failure with `let _ =` and printed `exported` anyway, so this reading
-# was green over a program that never wrote a model. made the case report its refusal
-# instead of discarding it, which turned this pin red for the first time -- the honest answer was not to
-# weaken the pin but to let the write succeed where the reading runs.
+# `ONNX_OUT` points at a file this entry owns: the case reports its export refusal instead of discarding
+# it, and the pin lets the write succeed where the reading runs.
 envs = ["ONNX_OUT=${test_tmp}/export_loop.reading.onnx"]
 expect_exit = 0
 expect_stdout_contains = ["[[0.0625, 0.125], [0.1875, 0.25]]", "exported"]
-# The two rows this reads are named, not numbered: `graph=` is a counter's answer, so the assertion
-# is "the root graph is the one with the call in it, and `iterate` is the one with the branch" -- the
-# names the reading already prints. A number here went stale the moment any graph was added ahead of
-# these two, and a stale number is a red test about a program that is right.
+# The two rows this reads are named, not numbered: `graph=` is a counter's answer, so the assertion is
+# that the root graph is the one with the call and `iterate` the one with the branch.
 expect_stderr_contains = ["M[ACRO] graph=", "name=__root__ calls=1 inlined=0 pick=0 loops=0", "name=iterate calls=0 inlined=0 pick=1 loops=0"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 [[tests]]
@@ -509,7 +440,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "grad_wrapper_graph"
-desc = "The other derivation: a graph whose exit is a call of a macro operator answers `isMacro` through the operator's own record, with no `#macro` declaration in the program. `make_gradient` returns `grad(weighted)`, so its graph is a wrapper of that call, and `std::stats` prints the fact beside the graph it belongs to -- one name and one boolean per graph, in the walk's order. The root graph's entry is asserted false beside it, so a derivation that answered true for everything is red here too. Its red condition is that the operator-record branch of `isMacro` is removed: the wrapper's boolean becomes false while the key is still printed for every graph."
+desc = "The other derivation: a graph whose exit is a call of a macro operator answers `isMacro` through the operator's own record, with no `#macro` declaration. `make_gradient` returns `grad(weighted)`, and `std::stats` prints one name and one boolean per graph in the walk's order; the root graph's boolean is false beside it."
 kind = "behavior"
 case = "../../../cases/trans/macro/grad_wrapper_graph.cml"
 args = ["${case}", "std::stats"]
@@ -534,7 +465,7 @@ assert(root >= 0 && stats.macro[root] === false, `an ordinary graph is not one: 
 
 [[tests]]
 name = "library_instance_dropped"
-desc = "The call of a macro that is a Camel function (the library with_grad, expanded in the second macro round, after std::opt inlined the function that holds the call) is replaced by its expansion, and the graph that macro was instantiated in for that call is not left behind in the program: the committed graph's reference tables follow its live nodes, so the instance a replaced call named is no longer listed as a graph the program holds."
+desc = "The call of a macro that is a Camel function (the library with_grad, expanded in the second macro round after std::opt inlined the function holding the call) is replaced by its expansion, and the graph that macro was instantiated in for that call is not left behind: the committed graph's reference tables follow its live nodes, so the instance the replaced call named is no longer listed."
 kind = "behavior"
 case = "../../../cases/trans/macro/library_instance_dropped.cml"
 args = ["${case}", "std::macro", "std::opt", "std::macro", "std::stats"]

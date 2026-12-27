@@ -2,7 +2,7 @@ id = "runtime.attempt_in_loop"
 order = 384
 tier = "fast"
 tags = ["feat", "runtime", "attempt", "loop"]
-desc = "A fault that `attempt` catches does not end the loop it was called in: a walk over an array, a loop with a condition, and a fault caught two calls down run every round on the node VM, the fast VM and the parallel scheduler. The unwinding gave back what the open loops of every frame of the pool held, the caller's included, so the loop of the frame that went on running was closed under it; only the frames inside the boundary are unwound."
+desc = "A fault that `attempt` catches does not end the loop it was called in: a walk over an array, a loop with a condition, and a fault caught two calls down run every round on the node VM, the fast VM and the parallel scheduler. Only the frames inside the boundary are unwound."
 
 [defaults]
 kind = "behavior"

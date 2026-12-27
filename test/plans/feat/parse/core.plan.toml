@@ -58,7 +58,6 @@ expect_output_contains = ["Expected 'then' after the condition of the 'if', befo
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-
 [[tests]]
 name = "syntax.postfix_access"
 desc = "Member access after a with-call, a call or an index (pair<3>(4).1, make().b, rows[1].name), comparisons around them, and a type-annotated struct binding."
@@ -154,7 +153,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.type_arguments_missing_name"
-desc = "`pair::<A: int, = string>` writes a named type argument whose name is missing. The name is asked for where it should stand and the list stops there: it used to be passed over in silence, the argument was closed around `= string` alone, and the AST builder read the name that argument does not have - a token handle holding no token - which ended `camel-parsecheck fuzz` with a signal. This case is the minimized input the fuzzer found, written down instead of drawn from a seed."
+desc = "`pair::<A: int, = string>` writes a named type argument whose name is missing: the name is asked for where it should stand and the list stops there, instead of the argument being closed around `= string` alone and the AST builder reading a token handle holding no token."
 kind = "negative"
 case = "../../../cases/parse/syntax/type_arguments_missing_name.cml"
 args = ["${case}"]
@@ -169,7 +168,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_spread_in_struct_literal"
-desc = "`...s` in a struct literal is not in the language: it is refused at the marker as an ordinary syntax error. It used to crash the compiler (null dereference), and afterwards it was a `ConstructNotSupported` while the form was still in the grammar."
+desc = "`...s` in a struct literal is not in the language: it is refused at the marker as an ordinary syntax error."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_spread_in_struct_literal.cml"
 args = ["${case}"]
@@ -185,7 +184,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_struct_destructuring"
-desc = "Destructuring a struct is not in the language: `let {x, y} = p` is refused at the `{` as an ordinary syntax error, and the name that has to stand there is asked for. It was a `ConstructNotSupported`, and before that a warning that dropped only the function using it."
+desc = "Destructuring a struct is not in the language: `let {x, y} = p` is refused at the `{` as an ordinary syntax error, and the name that has to stand there is asked for."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_struct_destructuring.cml"
 args = ["${case}"]
@@ -201,7 +200,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_tuple_pattern"
-desc = "A tuple pattern is not in the language: `case (1, 2)` is refused at the `(` as an ordinary syntax error, and a pattern is asked for. It was a `ConstructNotSupported` while the parser read the nesting so that the compiler could say so."
+desc = "A tuple pattern is not in the language: `case (1, 2)` is refused at the `(` as an ordinary syntax error, and a pattern is asked for."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_tuple_pattern.cml"
 args = ["${case}"]
@@ -217,7 +216,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_struct_pattern"
-desc = "A struct pattern is not in the language: `case { x: 1 }` is refused at the `{` as an ordinary syntax error, and a pattern is asked for. It was a `ConstructNotSupported` while the parser read the nesting so that the compiler could say so."
+desc = "A struct pattern is not in the language: `case { x: 1 }` is refused at the `{` as an ordinary syntax error, and a pattern is asked for."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_struct_pattern.cml"
 args = ["${case}"]
@@ -233,7 +232,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_two_word_pattern"
-desc = "A pattern is one word (a name, a literal, `_`, a variant path, or `error e`): the second word of `case a b` is refused where the `=>` belongs, and the error names the token that is missing there. It was a `ConstructNotSupported` naming the one two-word pattern."
+desc = "A pattern is one word (a name, a literal, `_`, a variant path, or `error e`): the second word of `case a b` is refused where the `=>` belongs, and the error names the token that is missing there."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_two_word_pattern.cml"
 args = ["${case}"]
@@ -249,7 +248,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_nested_pattern"
-desc = "A field position of an enum pattern takes a name or `_`: the literal of `case Shape::Circle(0.0)` is refused there as an ordinary syntax error, and a pattern is asked for. It was a `ConstructNotSupported` while the parser read the nesting so that the compiler could say so."
+desc = "A field position of an enum pattern takes a name or `_`: the literal of `case Shape::Circle(0.0)` is refused there as an ordinary syntax error, and a pattern is asked for."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_nested_pattern.cml"
 args = ["${case}"]
@@ -265,7 +264,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_formatted_string_pattern"
-desc = "A pattern is a constant, and an interpolation is not one: the formatted string of `case `x`` is refused where a pattern is read, as an ordinary syntax error. It was a `ConstructNotSupported` while the grammar's `literal` took a formatted string in a pattern."
+desc = "A pattern is a constant, and an interpolation is not one: the formatted string of `case `x`` is refused where a pattern is read, as an ordinary syntax error."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_formatted_string_pattern.cml"
 args = ["${case}"]
@@ -279,10 +278,9 @@ expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-
 [[tests]]
 name = "syntax.no_array_destructuring"
-desc = "Destructuring an array is not in the language: `let [a, b] = xs` is refused at the `[` as an ordinary syntax error, and the name being declared is asked for. The array carrier the parser read was dropped with the struct and array carriers."
+desc = "Destructuring an array is not in the language: `let [a, b] = xs` is refused at the `[` as an ordinary syntax error, and the name being declared is asked for."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_array_destructuring.cml"
 args = ["${case}"]
@@ -298,7 +296,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_inter"
-desc = "A type expression has no infix operator: in a type position `&` is the reference mark now, so `A & B` is read as `A&` followed by `B`, and the `B` is refused where the declaration asks for its `=`. In an expression `&` is still the operator that evaluates both sides. The type operators the grammar reserved left the language in the item-5 clearance, where the `TypeOp::Inter` refusal stood."
+desc = "A type expression has no infix operator: in a type position `&` is the reference mark, so `A & B` is read as `A&` followed by `B`, and the `B` is refused where the declaration asks for its `=`. In an expression `&` is the operator that evaluates both sides."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_type_inter.cml"
 args = ["${case}"]
@@ -314,7 +312,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_diff"
-desc = "The backslash is not a token of the language any more: `A \\ B` was the only place it was read, so a `\\` is an unknown character now and the lexer reports it before the parser reads a type. The type operators left the language in the item-5 clearance, where the `TypeOp::Diff` refusal stood, and the token went with them because nothing produced it."
+desc = "The backslash is not a token of the language: `A \\ B` is not a type, so a `\\` is an unknown character and the lexer reports it before the parser reads a type."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_type_diff.cml"
 args = ["${case}"]
@@ -330,7 +328,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_key_ops"
-desc = "The key-union and key-difference family and the key intersection (`A + B`, `A - B`, `A ^ B`) are not types: the operators are the expression's, so the type ends before them and the declaration asks for its `=`. The type operators the grammar reserved left the language in the item-5 clearance, where the `TypeOp::KeyUnion`, `TypeOp::KeyDiff` and `TypeOp::KeyInter` refusals stood."
+desc = "The key-union and key-difference family and the key intersection (`A + B`, `A - B`, `A ^ B`) are not types: the operators are the expression's, so the type ends before them and the declaration asks for its `=`."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_type_key_ops.cml"
 args = ["${case}"]
@@ -346,7 +344,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_name_of_type"
-desc = "`<name> of T` is not a type: `of` is not a keyword, so the name after the type is where the declaration asks for its `=`, and the form is an ordinary syntax error. The unit that carried it is gone with the type operators in the item-5 clearance."
+desc = "`<name> of T` is not a type: `of` is not a keyword, so the name after the type is where the declaration asks for its `=`, and the form is an ordinary syntax error."
 kind = "negative"
 case = "../../../cases/parse/syntax/no_name_of_type.cml"
 args = ["${case}"]
@@ -484,7 +482,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.type_arguments_old_equals"
-desc = "`=` is not the separator of a named type argument (design principles 5.9): `pair::<A = int, B = string>` is refused at the `=`, and the list is read as the positional one up to the `>` there. The old spelling therefore gets an ordinary syntax error where the reader has to change a token, instead of being read as a named argument."
+desc = "`=` is not the separator of a named type argument (design principles 5.9): `pair::<A = int, B = string>` is refused at the `=`, and the list is read as the positional one up to the `>` there."
 kind = "negative"
 case = "../../../cases/parse/syntax/type_arguments_old_equals.cml"
 args = ["${case}"]

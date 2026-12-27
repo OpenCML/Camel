@@ -18,7 +18,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "frontend.ast_record_changed"
-desc = "The record read the cheap way, on the files a change touches, in the fast layer: `scripts/check-ast-hashes.mjs --changed` narrows to the corpus `.cml` files this tree changed against the base `scripts/test.js --changed` reads (`$CAMEL_TEST_BASE`, else the merge base with `origin/integration`, else `origin/develop`), hashes those files only and compares their rows, so the answer costs the diff and not the corpus. It is the same record and the same tool as `frontend.ast_record`, which stays a layer down and reads all of it: a comment edited in a `.cml` moves that file's hash, so this case is red on exactly the row the whole-corpus test would name. A change that touches no `.cml` is this case's own pass and says so in its words (`0 .cml file(s) changed against <ref>`, no line compared) rather than printing a `0 stale` about lines it never opened. A diff that only deletes corpus `.cml` files is read the same way: the script prints one `gone <path>` line per file and the case passes only when `ast_hashes.txt` no longer names them -- a row the diff deletes and the record still keeps is `stale` (exit 1), so `gone` never stands for `any line that happens to print`. Where no base resolves (a checkout holding neither `origin/integration` nor `origin/develop`) the script says so and reads the whole record, which ends `ast hashes: N file(s) checked, 0 stale`; the merge site sets `CAMEL_TEST_BASE` to the base it is merging onto."
+desc = "The AST record read the cheap way: `scripts/check-ast-hashes.mjs --changed` narrows to the corpus `.cml` files this tree changed against the base, hashes those files only and compares their rows. A change touching no `.cml` passes and says so; a diff that only deletes corpus `.cml` files prints one `gone <path>` per file and passes only when `ast_hashes.txt` no longer names them."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-ast-hashes.mjs"
@@ -31,7 +31,7 @@ timeout_ms = 30000
 [[tests]]
 name = "frontend.ast_record"
 tier = "slow"
-desc = "The whole record, read a layer down because of what it costs: `scripts/check-ast-hashes.mjs` hashes every `.cml` file of the repository with the same tool (`camel-parsecheck hashes`) that `frontend.ast_snapshot` runs, compares each file's line with `test/plans/feat/parse/golden/ast_hashes.txt`, and prints one line per file that is not as recorded -- `mismatch <path> recorded <hash> now <hash>` for a file whose tree moved (a `//` comment moves it: the hash covers each node's token range and origin), `missing <path>` for a file the record holds no line for, `gone <path>` for a line whose file the tree lost -- and exits 1. It writes nothing: the repair is `check.py snapshot --update --only <glob>` (`agents/test.md`), and the whole-record re-record is the host's `-UpdateAstHashes`. The fast layer's case is `frontend.ast_record_changed`, which reads only the rows a diff names; this one is what a row no diff names needs, and what a tree that is missing another lane's `.cml` needs, so neither substitutes for the other -- rows patched by hand go stale the same night (one such reading named six: `src/stdlib/std.cml`, moved after its row was recorded, and five `test/cases/linear/**` cases with no row at all). A run that cannot read the record, the install's `camel-parsecheck` or the scope refuses (exit 2) rather than reporting no stale line."
+desc = "The whole AST record: `scripts/check-ast-hashes.mjs` hashes every `.cml` file of the repository with `camel-parsecheck hashes`, compares each file's line with `test/plans/feat/parse/golden/ast_hashes.txt`, prints `mismatch`, `missing` or `gone` for a difference and exits 1. It writes nothing; the fast-layer case is `frontend.ast_record_changed`."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-ast-hashes.mjs"
@@ -40,15 +40,10 @@ expect_exit = 0
 expect_stdout_contains = ["0 stale"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
-# Slow layer, and by its own cost: 1.09 s of child wall clock on the gate host 15:19 (load 32), of
-# which 0.5 s is the hashing in four processes -- the same list in one process (`--jobs 1`) read
-# 1.4-2.1 s there, so reading the whole corpus in the fast layer would spend that layer's two seconds
-# on a question the diff has already answered. The fast layer reads `frontend.ast_record_changed`
-# (the rows a change touches, tens of milliseconds) and this entry stays for the rows no diff names.
 
 [[tests]]
 name = "frontend.ast_snapshot"
-desc = "Every case of the parse corpus (test/cases/parse), every probe of the grammar's decisions (test/tools/parsecheck/probes.py) and every other .cml file of the repository (benchmarks, exemplars, examples, showcase, the standard library, the tutorial and the other plans' cases, the handover directory aside) gives the AST, node for node with token ranges and origins, that was recorded for it. The record covers the repository and not only the parser's tests: a graph that moves in stdlib, an example or a benchmark without an assertion of its own is exactly the change this file exists to catch, and a plan that owns the file only catches what it happens to check. A file the record does not hold yet fails this test too: the tool counts those files and exits 0 (`added` is the count the next `--update` writes), so the reading asserts the count is zero -- a case that lands unrecorded is a file nobody read, and it used to pass here as `1 not in the snapshot yet`."
+desc = "Every case of the parse corpus, every probe of the grammar's decisions (test/tools/parsecheck/probes.py) and every other `.cml` file of the repository gives the AST, node for node with token ranges and origins, that was recorded for it. A file the record does not hold yet fails the reading: the tool counts those files and the reading asserts the count is zero."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
@@ -57,13 +52,11 @@ expect_exit = 0
 expect_stdout_contains = ["files read as recorded, 0 not in the snapshot yet"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
-# Slow layer: over the 2 s the fast layer allows -- 3.16 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "frontend.ast_snapshot_drop_guard"
-desc = "The guard a re-record of the AST snapshot refuses on, on a miniature tree: a record of three lines with two `.cml` files on disk, and the line of the second one dropped -- the tool must refuse to write, print that one path with the hash it recorded, and leave the record as it was. The other three answers are read here too, so a guard that refuses everything fails: the same row whose file is gone may leave a narrow re-record and is counted (`删掉 1 条，对应文件已不存在`), a bulk re-record may not drop it at all, and `--drop` naming it is the way through. This is the reading for the loss of 2026-11-17: a re-record ran with the bulk flag on a tree that was missing the seven `test/cases/compile/var/loop_*.cml` a parallel lane had added, their seven rows left `test/plans/feat/parse/golden/ast_hashes.txt` (4400 lines to 4393), and the loss surfaced a layer later as `frontend.ast_snapshot`; the rows were restored by hand. It needs no build and no parser, so it is also the one reading of that tool a lane can take in its own worktree."
+desc = "A re-record guard on a miniature tree: a record of three lines with two `.cml` files on disk, and the line of the second one dropped -- the tool refuses to write, prints that one path with its recorded hash, and leaves the record as it was. A row whose file is gone may leave a narrow re-record and is counted, a bulk re-record may not drop it, and `--drop` is the way through."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
@@ -75,7 +68,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "frontend.format_keeps_ast"
-desc = "Formatting an accepted file gives a text that parses to the same AST (the order of imports aside): where the formatter breaks a line or removes a space, the two layout rules must not change the meaning. Every comment of the input is in that text as many times as it stood there (a comment is no node of the AST, so the tree comparison cannot see one the formatter dropped, and a search for its text finds another comment that reads the same), nothing the input did not write is written (a duplicate is invisible to the tree comparison too), and none of them had to be written at the end of the file instead of where it stood. Formatting the result again changes nothing (comments after match cases and after imports used to be written twice)."
+desc = "Formatting an accepted file gives a text that parses to the same AST (the order of imports aside). Every comment of the input is in that text as many times as it stood there, nothing the input did not write is written, none is moved to the end of the file, and formatting the result again changes nothing."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
@@ -84,14 +77,11 @@ expect_exit = 0
 expect_stdout_contains = ["changed=0", "unstable=0", "dropped=0", "duplicated=0", "unplaced=0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
-# Slow layer: over the 2 s the fast layer allows -- 8.93 s of
-# child wall clock.
 tier = "slow"
-
 
 [[tests]]
 name = "frontend.format_match_comment_before_arrow"
-desc = "A `//` comment between a match case's last pattern and its `=>`: the formatter writes the arrow on the next line instead of after the comment, so the arm still parses to the same AST and every comment stays in place. This is the shape the fuzz seed table exposed at seed 5679, pinned as one file so the round trip has a red/green reading of its own."
+desc = "A `//` comment between a match case's last pattern and its `=>`: the formatter writes the arrow on the next line instead of after the comment, so the arm still parses to the same AST and every comment stays in place."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
@@ -103,7 +93,6 @@ timeout_ms = 30000
 
 [[tests]]
 name = "frontend.fuzz_lossless_tree"
-# Slow layer: measured 9.7 s in the full serial run.
 tier = "slow"
 desc = "3000 mutated programs (tokens deleted, duplicated, swapped, inserted, files cut and spliced, white space changed): the parser returns for each a tree whose leaves are exactly the tokens of the text, and the AST builder accepts every tree without errors."
 kind = "behavior"
@@ -117,7 +106,7 @@ timeout_ms = 300000
 
 [[tests]]
 name = "syntax.resource_group_open"
-desc = "`resource a =` with the text ending right after the `=`. The group of a resource is written in brackets and the bracket is asked for: it is reported where the text ends instead of the token that stands there being read as it. Read as it, the terminal token stood in the tree twice - once as the `[` and once as the end of the Program - and `camel-parsecheck fuzz` reported \"the leaves of the tree are not the tokens of the text\". This is that input, written down instead of drawn from a seed."
+desc = "`resource a =` with the text ending right after the `=`: the group of a resource is written in brackets and the bracket is asked for, reported where the text ends instead of the terminal token being read as it."
 kind = "negative"
 case = "../../../cases/parse/syntax/resource_group_open.cml"
 args = ["${case}"]
@@ -162,7 +151,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.type_params_open"
-desc = "`func f::<` with the text ending right after the `<`: the first type parameter's name is required and reported, and the declaration closes without one. Reading the token that stands there put the terminal token in the tree twice and made `camel-parsecheck fuzz` report \"the leaves of the tree are not the tokens of the text\"."
+desc = "`func f::<` with the text ending right after the `<`: the first type parameter's name is required and reported, and the declaration closes without one."
 kind = "negative"
 case = "../../../cases/parse/syntax/type_params_open.cml"
 args = ["${case}"]

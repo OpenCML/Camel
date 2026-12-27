@@ -6,7 +6,7 @@ desc = "a === b is the elementwise comparison of two arrays and a == b is the wh
 
 [[tests]]
 name = "tensor.comparison"
-desc = "Two arrays: === and !== give an array of bool of the same shape, == and != give one bool; the shape rules of === are the elementwise ones (a shape that does not broadcast is an error) while == answers false; a scalar === is ==; a native numeric array compares the same way; and whether the element type is written in the type or left to the value does not change the answer -- before, == on an array whose element type the type did not fix fell to the tensor module and gave an array of bool. The whole comparison follows the float rules: an array holding a NaN does not equal itself, the two zeros are equal. Alike on the two back ends."
+desc = "Two arrays: === and !== give an array of bool of the same shape, == and != give one bool; === follows elementwise shape rules (non-broadcast shapes error) while == answers false; a scalar === is ==; the element type written in the type or left to the value makes no difference. The comparison follows the float rules: an array holding a NaN does not equal itself, the two zeros are equal."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/comparison.cml"
 args = ["${case}", "${backend}"]

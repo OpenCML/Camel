@@ -2,23 +2,16 @@ id = "runtime.cost_probes"
 order = 484
 tier = "fast"
 tags = ["feat", "runtime", "commit-checks", "profile"]
-desc = """
-The instruments that measure what the runtime's organisation costs: the option that makes a commit
-ask every graph of the program every question (`--commit-check all`), the two rows `std::profile`
-adds to its operator table for the computation of an execution plan and the compilation of a graph
-version to bytecode, and the one line a commit prints when `std::profile commit_check_counts=true`
-asks for it. The counts of live graph versions are read in `feat/mm/graph_space.plan.toml`.
-"""
+desc = "The instruments that measure what the runtime's organisation costs: `--commit-check all`, the two rows `std::profile` adds for the computation of an execution plan and the compilation of a graph version to bytecode, and the line a commit prints when `std::profile commit_check_counts=true` asks for it."
 
 [defaults]
 kind = "behavior"
 timeout_ms = 60000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
-# A graph whose body writes under a type that declares nothing is left in a program no commit judged,
-# and a second commit edits another graph legally. By default only the graph that commit re-encoded is
-# asked, so it publishes (the pipeline's own boundary check refuses the program afterwards, a
-# different check); with the option on, the graph the commit did not touch is asked too.
+# A graph whose body writes under a type that declares nothing is left in a program no commit judged. By
+# default only the graph that commit re-encoded is asked; with the option on, the graph the commit did
+# not touch is asked too.
 [[tests]]
 name = "cost_probes.commit_check_tiered"
 desc = "Default: the commit that edits one graph does not ask the unedited graph that writes under a type declaring nothing, and publishes."
@@ -52,13 +45,8 @@ name = "cost_probes.commit_check_all_accepts_a_sound_program"
 desc = "--commit-check all changes nothing for a program every graph of which is sound: a legal splice commits and the program runs."
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["--commit-check", "all", "-o", "${test_tmp}/entry.txt", "${case}", "test::commit_legal_splice", "std::nvm"]
-expect_exit = "script"
+expect_exit = 0
 expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]
-verify_script = """
-async ({ input, assert }) => {
-assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
-}
-"""
 
 # The two phases of the report that are not operators.
 [[tests]]
@@ -109,11 +97,9 @@ assert(!out.includes('fvm:bytecode'), 'a bytecode phase under std::nvm')
 }
 """
 
-# The counts line a commit prints (`src/kernel/runtime/draft_session.cpp`), and the parameter that
-# asks for it: `std::profile commit_check_counts`, declared `false` in `src/stdlib/std.cml`. What a
-# run gets is the declared default, so a profile build writes nothing to stderr unless the run asks
-# -- every entry whose stderr is part of its contract (a quiet run, a report read as JSON) stays
-# quiet, and the line is a reading of its own rather than part of every profile run.
+# The counts line a commit prints (`src/kernel/runtime/draft_session.cpp`) and the parameter that asks for
+# it: `std::profile commit_check_counts`, declared `false` in `src/stdlib/std.cml`. A run gets the declared
+# default, so a profile build writes nothing to stderr unless the run asks.
 [[tests]]
 name = "cost_probes.commit_counts_quiet"
 desc = "No commit_check_counts: the commit prints no [commit-check-count] line, in a profile build too."
@@ -132,11 +118,9 @@ assert(
 }
 """
 
-# Snapshot: the exact `[commit-check-count]` field names and layout, and the sentence that names
-# the profile-only counters as absent, are a diagnostic snapshot of the commit report, not a
-# semantic requirement. The semantic claims are that `commit_check_counts=true` prints the counts
-# in a build that keeps them (with a published graph and at least one checked entry), and that a
-# build whose counters are compiled out prints no such line and says why.
+# Snapshot: the exact `[commit-check-count]` field names and layout, and the sentence naming the
+# profile-only counters as absent, are a diagnostic snapshot; the semantic claim is that
+# `commit_check_counts=true` prints the counts where they are kept and none where compiled out.
 [[tests]]
 name = "cost_probes.commit_counts_when_asked"
 desc = "commit_check_counts=true: the commit prints the line with the counts it names; a build whose counters are compiled out prints none."
@@ -162,11 +146,8 @@ assert(Number(counts[5]) >= 1, `the check loop walked no entry: ${counts[0]}`)
 """
 
 # `opt::cse` is `saturate_rules<[]>` followed by `extract_choice<nodes_cost>` (`src/stdlib/opt.cml`), so
-# the program it returns has one writing per value on the graphs it runs. `std::stats` is a pass that
-# reads one writing per value and refuses a program whose graphs still carry several; before this
-# regression it refused the wide corpus here, whose function values reach graphs the pass did not
-# walk, after `opt::cse` had given one of them a writing. The program is not narrowed: `std::stats` is
-# handed the program `opt::cse` returned, and the counts line is the one the stats pass prints.
+# the program it returns has one writing per value on the graphs it runs; `std::stats` reads one writing
+# per value and is handed that program unchanged.
 [[tests]]
 name = "cost_probes.cse_leaves_stats_one_writing"
 desc = "opt::cse on the wide commit-check corpus, then std::stats: the stats pass accepts the program cse returned and counts its graphs; no graph cse's function values reach still carries several writings."

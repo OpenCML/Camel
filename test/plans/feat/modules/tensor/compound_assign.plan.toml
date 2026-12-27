@@ -6,7 +6,7 @@ desc = "t += u on a tensor computes a new tensor and rebinds the variable; nothi
 
 [[tests]]
 name = "tensor.compound_assign"
-desc = "+=, -=, *=, /= with a tensor and with a scalar on the right, and through a var parameter: the variable holds the new tensor, another name of the old one keeps its value. Alike on the four back ends. (These were compile-time errors: no such operator for tensors.)"
+desc = "+=, -=, *=, /= with a tensor and with a scalar on the right, and through a var parameter: the variable holds the new tensor, another name of the old one keeps its value. Alike on the four back ends."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/compound_assign.cml"
 args = ["${case}", "${backend}"]

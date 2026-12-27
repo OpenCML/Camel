@@ -2,20 +2,14 @@ id = "runtime.held_graphs"
 order = 385
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "witness"]
-desc = "The graphs a program holds survive a commit that retracts what nothing reads (SUP-1): `#impl` bodies are reached through their own holder and not from the root (design principles 10.4), and a commit may give up only a graph no holder of the program reaches. `test::impl` lists what the program holds through `Program::implBodies`, so the same program lists the same bodies before and after the commit that publishes the macro's expansion, and the program still prints the same three lines with and without the optimizer. The held set is pinned at the commit that retracts, not after `std::opt`: the optimizer hands back a program of its own closure, which holds no `#impl` body at all (0 bodies after `std::opt`, on this tree and on the one before the boundary was widened), so the comparison there would be a fact about the optimizer's closure rather than about the retraction rule. "The retracted set does not intersect the held set" is read off this same pair: the retracted ids are internal to the commit, no pass prints them, and a body that were taken would be missing from the second listing. `std::macro` alone folds the configuration read away and drops the graphs nothing reaches, which is why the pair asserts the bodies and their shapes rather than every graph."
-# `test::impl` is the reading: it prints `IMPL bodies N` and one `IMPL graph <name> body=… nodes=…
-# edges=…` line per graph the program holds; the count covers every `#impl` body the program holds, the ones an imported module brings with it among them, which is why the script names the bodies this case reads and reads the count against them. A body taken by the commit is a line that disappears, so
-# the two entries below share one expectation list and the second cannot pass on a narrower reach.
-#
-# Raising the kinds of graph the walk starts from back into the head of the walk (the fix this plan
-# was written after) leaves these lines alone; making the retraction take a graph a holder reaches --
-# the shape the commit had before -- drops `str::index_of`, `str::repeat` and `str::split` from the
-# second listing and reddens `the_commit_retracts_no_body_the_program_holds`.
-# The claim is that the program holds these bodies and that a commit may not take one; the listing
-# names the body graphs and does not pin their node or edge totals.
+desc = "The graphs a program holds survive a commit that retracts what nothing reads: `#impl` bodies are reached through their own holder and not from the root (design principles 10.4). `test::impl` lists what the program holds through `Program::implBodies`, so it lists the same bodies before and after the macro's commit, and the program prints the same three lines with and without the optimizer."
+# `test::impl` prints `IMPL bodies N` and one `IMPL graph <name> body=… nodes=… edges=…` line per graph
+# the program holds; the count covers every `#impl` body the program holds, imported modules included,
+# so the script names the bodies this case reads and reads the count against them. The listing names
+# the body graphs and does not pin their node or edge totals.
 [[tests]]
 name = "runtime.held_graphs.the_four_bodies_the_program_holds"
-desc = "The program as written holds the bodies it reads: `test_support::held_graphs_add<int>`, whose direct call folds into that module's kernel while the body stays part of the program, and three from `str`, which the macro's filter, split and repeat reach through the function value. The listing carries every `#impl` body the program holds, the imported module's own among them, so the entry names the four this case is about and reads the count against the graphs it counts rather than pinning the module's size. Nothing runs here; the listing is the baseline the commit is compared against."
+desc = "The program holds the bodies it reads: `test_support::held_graphs_add<int>`, whose direct call folds into the module's kernel, and three from `str`, which the macro's filter, split and repeat reach through the function value. The listing carries every `#impl` body the program holds, imported modules' own among them, so the entry names the four and reads the count against them."
 kind = "behavior"
 case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "test::impl", "std::nop"]
@@ -71,10 +65,8 @@ verify_script = """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-# The two runs are the third assertion: the same program under `std::macro std::run` and under
-# `std::macro std::opt std::run` prints the same three lines, byte for byte. Pinning each run exactly
-# is what makes the pair a comparison -- one entry cannot drift from the other without one of them
-# going red.
+# The two runs are the third assertion: the same program under `std::macro std::run` and
+# `std::macro std::opt std::run` prints the same three lines, byte for byte.
 [[tests]]
 name = "runtime.held_graphs.the_program_runs_after_the_macro_commit"
 desc = "The program runs after the macro pass: the folded configuration read prints once, the score it built is 186.0, and `test_support::held_graphs_add` returns 42 for the two arguments, its direct call folded into the kernel while the body stays part of the program. This is the reading the next entry is compared with."

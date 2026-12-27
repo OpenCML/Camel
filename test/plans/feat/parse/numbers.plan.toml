@@ -45,7 +45,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "numbers.leading_zero_decimal"
-desc = "A decimal run with a leading zero is one lexical error covering the whole run : `077` is no longer `0` and `77`, and the message names `0o77` as the octal spelling."
+desc = "A decimal run with a leading zero is one lexical error covering the whole run: `077` is not `0` followed by `77`, and the message names `0o77` as the octal spelling."
 kind = "negative"
 case = "../../../cases/parse/numbers/leading_zero.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -87,7 +87,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "numbers.entry_arg_negative"
-desc = "`--arg n=-1 --arg rate=-0.5`: the values of `main`'s parameters are read by the command line, not by the lexer, and negative ones are accepted as before."
+desc = "`--arg n=-1 --arg rate=-0.5`: the values of `main`'s parameters are read from the command line, and negative ones are accepted."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=-1", "--arg", "rate=-0.5", "--arg", "name=x", "--arg", "loud=false"]

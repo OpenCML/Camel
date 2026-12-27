@@ -4,12 +4,10 @@ tier = "fast"
 tags = ["feat", "runtime", "graph", "draft", "resources", "cache"]
 desc = "The revision `closureRevisionOf` gives a body is its whole reachable closure: two bodies that call each other are read through `g`, then `f` grows an effect, and a footprint kept under that revision must follow."
 
-# `test::resource_closure_revision` builds two drafts that call each other and reads `g`'s
-# footprint under the revision `closureRevisionOf` gives the closure. It then adds an effect to
-# `f`'s body and reads `g` again: `g`'s own revision did not change, so a caller that kept the
-# footprint under a key remembering only the graph it was first computed for keeps the old reading
-# and prints `changed=0`. The revision covers the reachable closure of both, so a change to either
-# moves both.
+# `test::resource_closure_revision` builds two drafts that call each other and reads `g`'s footprint under
+# the revision `closureRevisionOf` gives the closure. Adding an effect to `f`'s body moves `g`'s
+# revision too, because the revision covers the reachable closure of both; a key remembering only `g`
+# reads `changed=0`.
 [[tests]]
 name = "runtime.resource_closure_revision.mutual_footprint_follows_body"
 desc = "Two bodies call each other; `g` is read first, then `f` grows an effect, and `g`'s footprint must change because `f` is in `g`'s reachable closure. A caller that memoises `g` alone cannot see the second body's edit."

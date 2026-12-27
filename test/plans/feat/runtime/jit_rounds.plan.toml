@@ -3,10 +3,9 @@ order = 612
 tier = "fast"
 tags = ["feat", "runtime", "jit"]
 
-# The rounds of a loop on `std::jit`. A round runs as native code (the loop events are lowered, no
-# loop helper runs) whatever it holds: arithmetic only, or an element read or write, a member read, a
-# value made every round, a loop inside it. A round that holds one of the runtime's instructions
-# polls the collector at its back edge, which is what the loop helper's end of a round did.
+# The rounds of a loop on `std::jit`: a round runs as native code (loop events are lowered, no loop
+# helper runs) whatever it holds; a round holding one of the runtime's instructions polls the collector
+# at its back edge, which is what the loop helper's end of a round did.
 
 [defaults]
 kind = "behavior"
