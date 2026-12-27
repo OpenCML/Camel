@@ -72,3 +72,8 @@ done = "三项各有读数与依据行；变慢引入提交或证明非退步；
 id = "C-1216-921"
 do = "test 08_structured_control_flow 的 dump 第 5 行 cluster label 期望 `gate` 现 `__g_58__`：查命名在哪一笔改、为什么以前过得了，判过时期望（规则 29 改）还是回归（修实现）。"
 done = "点名前后读数；归因提交与依据行；规则 29 单列（或规则 30）；guards/AST/traces；树净、枝尖、merge-tree。"
+
+[[card]]
+id = "C-1216-922"
+do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
+done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
