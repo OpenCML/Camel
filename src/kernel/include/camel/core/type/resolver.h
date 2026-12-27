@@ -6,8 +6,10 @@
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -61,6 +63,12 @@ using static_args_t = std::span<const StaticArg>;
  */
 using ResolverWithStaticsFunc =
     std::function<std::optional<Type *>(const type_vec_t &, const type_vec_t &, static_args_t)>;
+
+/// The signature a declaration writes, asked for the first time a rule needs it and answered
+/// once: a declaration read back from a record carries its signature encoded, and a program that
+/// never asks for the rule's signature never decodes it. The caller that makes a source keeps the
+/// decode to one call however many rules and threads ask (`std::call_once`).
+using DeclaredSignatureSource = std::function<FunctionType *()>;
 
 /// The names a signature gives its parameters, the `with` ones first and the ordinary ones after;
 /// false when it records no name for some position (see FuncTypeResolver::parameterNames).
@@ -117,6 +125,10 @@ class FuncTypeResolver {
      * ignores it.
      */
     virtual void graftDeclaredSignature(FunctionType *) {}
+    /// The same graft from a source: the signature is asked of `source` the first time
+    /// graftedSignature() is asked, never before, and the source answers once. A rule that has a
+    /// signature of its own ignores it.
+    virtual void graftDeclaredSignature(DeclaredSignatureSource source) { (void)source; }
     /// The signature given by graftDeclaredSignature, else null. It gives the arguments of a call
     /// their expected types and nothing else: the rule still decides which calls it takes.
     virtual FunctionType *graftedSignature() const { return nullptr; }
@@ -337,10 +349,24 @@ class DynamicFuncTypeResolver : public FuncTypeResolver {
         return this;
     }
     FunctionType *fixedSignature() const override { return fixed_; }
-    FunctionType *graftedSignature() const override { return declared_; }
+    FunctionType *graftedSignature() const override {
+        FunctionType *declared = declared_.load(std::memory_order_acquire);
+        if (declared == nullptr && declaredSource_) {
+            declared = declaredSource_();
+            declared_.store(declared, std::memory_order_release);
+        }
+        return declared;
+    }
     void graftDeclaredSignature(FunctionType *signature) override {
         if (fixed_ == nullptr) {
-            declared_ = signature;
+            declared_.store(signature, std::memory_order_release);
+            declaredSource_ = {};
+        }
+    }
+    void graftDeclaredSignature(DeclaredSignatureSource source) override {
+        if (fixed_ == nullptr) {
+            declared_.store(nullptr, std::memory_order_release);
+            declaredSource_ = std::move(source);
         }
     }
 
@@ -380,8 +406,12 @@ class DynamicFuncTypeResolver : public FuncTypeResolver {
 
   private:
     std::string signature_;
-    FunctionType *fixed_    = nullptr;
-    FunctionType *declared_ = nullptr;
+    FunctionType *fixed_ = nullptr;
+    /// The grafted declared signature: the signature itself, or the source it is first asked of
+    /// (graftDeclaredSignature), written and read atomically because the rules of a context answer
+    /// a question from more than one thread.
+    mutable std::atomic<FunctionType *> declared_{nullptr};
+    DeclaredSignatureSource declaredSource_;
     var_declare_t withVars_, normVars_;
     ResolverFunc resolver_;
     /// The callback that also reads the call's constants; null for a rule whose result follows
@@ -408,9 +438,16 @@ class DynamicFuncTypeResolver : public FuncTypeResolver {
 class DeclaredFuncTypeResolver : public FuncTypeResolver {
   public:
     explicit DeclaredFuncTypeResolver(FunctionType *declared, std::string pack = {});
+    /// The signature is asked of `source` the first time any question needs it: a declaration read
+    /// back from a record carries its signature encoded, and nothing of it is decoded before a
+    /// rule is asked its signature. `source` answers once, whichever thread asks first.
+    DeclaredFuncTypeResolver(DeclaredSignatureSource source, std::string pack = {});
 
     static resolver_ptr_t create(FunctionType *declared) {
         return std::make_unique<DeclaredFuncTypeResolver>(declared);
+    }
+    static resolver_ptr_t create(DeclaredSignatureSource source) {
+        return std::make_unique<DeclaredFuncTypeResolver>(std::move(source));
     }
 
     std::optional<FunctionType *>
@@ -438,14 +475,15 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
         const type_vec_t &types, Type *expectedResult, const type_vec_t &with,
         const type_vec_t &norm, static_args_t normStatics) const override;
 
-    std::string signature() const override { return funcType_->toString(); }
+    std::string signature() const override { return type()->toString(); }
 
     bool varParameters(std::vector<bool> &with, std::vector<bool> &norm) const override {
-        for (size_t i = 0; i < funcType_->withTypesCount(); ++i) {
-            with.push_back(funcType_->withIsVarAt(i));
+        FunctionType *declared = type();
+        for (size_t i = 0; i < declared->withTypesCount(); ++i) {
+            with.push_back(declared->withIsVarAt(i));
         }
-        for (size_t i = 0; i < funcType_->normTypesCount(); ++i) {
-            norm.push_back(funcType_->normIsVarAt(i));
+        for (size_t i = 0; i < declared->normTypesCount(); ++i) {
+            norm.push_back(declared->normIsVarAt(i));
         }
         return true;
     }
@@ -453,51 +491,77 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     /// The signature as declared, closed (an operator's type is not a function still being
     /// built); null when the declaration has type variables, whose instances are not this rule.
     FunctionType *fixedSignature() const override {
-        return generic_ || core_ != nullptr ? nullptr : funcType_;
+        return generic_ || core_ != nullptr ? nullptr : type();
     }
 
     /// The declaration's own type, the variables still in it: a family's parameters are the ones
     /// the rule writes, and a call that leaves one of their variables without a type is a
     /// question about the declaration rather than about one of its instances.
-    FunctionType *declaredSignature() const override { return funcType_; }
+    FunctionType *declaredSignature() const override { return type(); }
 
     /// A declaration names every parameter it writes, whatever its signature resolves to: the
     /// names are the declaration's own, and a named call reads them from here.
     bool
     parameterNames(std::vector<std::string> &with, std::vector<std::string> &norm) const override {
-        if (funcType_->hasRest() || funcType_->hasConstas()) {
+        FunctionType *declared = type();
+        if (declared->hasRest() || declared->hasConstas()) {
             return false;
         }
-        return namesOfSignature(funcType_, with, norm);
+        return namesOfSignature(declared, with, norm);
     }
 
     /// The declared signature, with its parameter names.
-    FunctionType *funcType() const { return funcType_; }
-    size_t withCount() const { return funcType_->withTypesCount(); }
-    size_t normCount() const { return funcType_->normTypesCount(); }
+    FunctionType *funcType() const { return type(); }
+    size_t withCount() const { return type()->withTypesCount(); }
+    size_t normCount() const { return type()->normTypesCount(); }
 
     /// The names of the type variables a call's `::<...>` writes, in the order it writes them.
-    const std::vector<std::string> &bindableNames() const { return bindable_; }
+    const std::vector<std::string> &bindableNames() const {
+        type();
+        return bindable_;
+    }
 
     /// The type variable the rest parameter is typed with (`..xs: ..A`): a call binds it to the
     /// pack of the types of the arguments the rest parameter takes. Empty when it is untyped.
-    const std::string &packName() const { return pack_; }
+    const std::string &packName() const {
+        type();
+        return pack_;
+    }
 
   private:
+    /// Reads the signature a source offers, once, and sets the declaration up from it: the
+    /// bindable variables, whether it is a family, and its pack-less core.
+    void materialize() const;
+    /// Sets the declaration up from `funcType_`: the bindable variables, whether it is a family,
+    /// and its pack-less core.
+    void prepare() const;
+
+    /// The declaration's signature, asked of its source the first time it is needed.
+    FunctionType *type() const {
+        if (funcType_ == nullptr) {
+            materialize();
+        }
+        return funcType_;
+    }
+
     /// The stream that stands where this declaration reads a value, or null. The parameter
     /// pattern is the position: a stream parameter all along the way (`T..`) takes a stream, and
     /// every other type -- a bare type variable `T`, an array `T[]`, a value type -- reads a value
     /// (repetition 5, docs/design/release/reference/repetition.cn.md:107).
     Type *streamWhereAValueIsRead(const type_vec_t &with, const type_vec_t &norm) const;
 
-    FunctionType *funcType_;
+    mutable FunctionType *funcType_ = nullptr;
+    /// Set when the signature comes from a source; empty for a signature the declaration already
+    /// holds.
+    mutable DeclaredSignatureSource source_;
+    mutable std::once_flag once_;
     /// The names of the type variables the declaration binds; empty for a fixed signature.
-    std::vector<std::string> bindable_;
+    mutable std::vector<std::string> bindable_;
     /// The same declaration without its packs, when it has any: what the fixed parameters are
     /// matched against.
-    std::shared_ptr<DeclaredFuncTypeResolver> core_;
-    std::string pack_;
-    bool generic_ = false;
+    mutable std::shared_ptr<DeclaredFuncTypeResolver> core_;
+    mutable std::string pack_;
+    mutable bool generic_ = false;
 };
 
 } // namespace camel::core::type

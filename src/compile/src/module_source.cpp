@@ -81,6 +81,10 @@ struct UserDefinedModuleFrontEnd {
     /// its source was read: no parse tree exists, and the tree below is the one its declarations
     /// were made from.
     bool declaredFromCache = false;
+    /// True when the module's construction tree was rebuilt from the declaration rows of its
+    /// cache record without parsing its source: the tree below is that tree, and the declaration
+    /// that follows it is the loader's own step, as for a module read from source.
+    bool catalogueDeclared = false;
     /// The reader of the module's source: its abstract syntax tree, its concrete tree and the
     /// positions of its tokens. Null until the source is read, and for a module that has none.
     camel::parse::parser_ptr_t parser;
@@ -294,7 +298,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // a parse here.
         camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
         builder.noteSourceRead(module);
-        if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache) {
+        if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache &&
+            !frontEnd->catalogueDeclared) {
             // The cache is asked before the source is parsed: a unit whose record carries its
             // declarations completely is declared from them here, and its source is never read
             // for the declarations (camel/compile/cache/unit_cache.h, units.cn.md 4.3). A record
@@ -303,6 +308,40 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             if (builder.declareUnitBeforeParse(asModule(module), tree) && tree != nullptr) {
                 frontEnd->tree              = std::move(tree);
                 frontEnd->declaredFromCache = true;
+                return !diagnostics->hasErrors();
+            }
+            // A unit whose record carries its declarations as a catalogue of rows is rebuilt from
+            // the text those rows name: the slices are parsed and lowered into the tree the
+            // declarations are made from, without reading the source as a whole. A record that
+            // does not answer leaves the module to the source path below; one that was taken and
+            // then failed leaves its errors on the module.
+            std::unique_ptr<GCT::Tree> catalogueTree;
+            const auto typeCheck = [&](GCT::Tree &built) {
+                frontEnd->overloadCandidates =
+                    std::make_shared<camel::compile::gir::OverloadCandidates>(
+                        camel::compile::gir::Builder::of(module.context()),
+                        *asModule(module));
+                frontEnd->declarationCandidates =
+                    std::make_shared<camel::compile::typecheck::DeclarationCandidates>(
+                        *module.context(),
+                        camel::compile::gir::Builder::of(module.context()).nameTables(),
+                        camel::compile::gir::Builder::of(module.context()).exports());
+                frontEnd->declarationCandidates->setRest(frontEnd->overloadCandidates.get());
+                frontEnd->typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
+                    built,
+                    diagnostics,
+                    *asModule(module),
+                    camel::compile::gir::Builder::of(module.context()).nameTables(),
+                    frontEnd->declarationCandidates.get(),
+                    camel::compile::gir::Builder::of(module.context()).generics());
+                frontEnd->typeChecker->check();
+            };
+            if (builder.readCatalogueDeclarations(asModule(module), catalogueTree, typeCheck)) {
+                if (catalogueTree == nullptr) {
+                    return false;
+                }
+                frontEnd->tree              = std::move(catalogueTree);
+                frontEnd->catalogueDeclared = true;
                 return !diagnostics->hasErrors();
             }
             // The module cache is asked again by the graph builder, after this parse and the
@@ -332,8 +371,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         if (frontEnd == nullptr) {
             return false;
         }
-        if (frontEnd->declaredFromCache) {
-            // Declared from its record before any source was read: there is no tree to build.
+        if (frontEnd->declaredFromCache || frontEnd->catalogueDeclared) {
+            // Declared from its record before any source was read, or rebuilt from the record's
+            // declaration rows: the tree is the one that was read, and there is nothing to build.
             return true;
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();

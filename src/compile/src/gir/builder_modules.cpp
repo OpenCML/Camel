@@ -6,6 +6,8 @@
  * exports.
  */
 
+#include <algorithm>
+
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
@@ -22,6 +24,7 @@
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
+#include "camel/utils/phase_timer.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
@@ -32,6 +35,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/other.h"
+#include "camel/core/type/stable.h"
 #include "camel/execute/executor.h"
 
 #include <algorithm>
@@ -1084,7 +1088,11 @@ void Builder::exportNativeOperators() {
                 throw BuildAbortException();
             }
             for (auto &[ruleUri, rule] : group.rules) {
-                entity->operGroup()->addRule(ruleUri, std::move(rule));
+                if (program_->cachedOperatorRules_.contains(rule.get())) {
+                    entity->operGroup()->addCachedRule(ruleUri, std::move(rule));
+                } else {
+                    entity->operGroup()->addRule(ruleUri, std::move(rule));
+                }
             }
             // The name is the built-in group's own: the module exports nothing under it.
             currentUnit()->operatorOnlyNames.insert(group.name);
@@ -1946,6 +1954,131 @@ void Builder::exportDeclarations(bool decorated) {
     }
     if (failed) {
         throw BuildAbortException();
+    }
+}
+
+void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr ||
+        currentUnit() == nullptr || currentUnit()->module != unit.module) {
+        return;
+    }
+    const auto stored = program_->catalogueNativeOperators_.find(unit.module.get());
+    if (stored == program_->catalogueNativeOperators_.end()) {
+        return;
+    }
+    // A row states what its declaration gives the rule: the built-in operator it names, the
+    // signature with its resources, and the operands a call of it states. The declaration itself
+    // is not in this tree, so the rule, the call form and the names are made here the way
+    // declareNativeOperator makes them. Which of the two the declaration is depends on the rules
+    // the built-in group of its name holds at this moment, as it does for a declaration that is
+    // read: the declaration claims a rule the group states when it is there, and is a rule of the
+    // module's own group when it is not. The groups join at export (exportNativeOperators). The
+    // signature is not decoded here: it is asked of the source below the first time a rule made
+    // from the row is asked its signature, once for every rule the row makes, so a program that
+    // never asks for it decodes nothing.
+    auto &table = camel::core::OperatorTable::instance();
+    // The facts are declared in the order their declarations stand in the source, so the rule of
+    // each goes in after the parsed rules its declaration follows and after the facts that
+    // precede it: the group tries the rules in the source's order.
+    const std::vector<ProgramState::CatalogueOperatorFact> &facts = stored->second;
+    std::vector<std::size_t> factOrder(facts.size());
+    for (std::size_t i = 0; i < factOrder.size(); ++i) {
+        factOrder[i] = i;
+    }
+    std::stable_sort(
+        factOrder.begin(),
+        factOrder.end(),
+        [&](const std::size_t left, const std::size_t right) {
+            return facts[left].sourceStart < facts[right].sourceStart;
+        });
+    std::unordered_map<std::string, std::size_t> placedFacts;
+    for (const std::size_t factIndex : factOrder) {
+        const ProgramState::CatalogueOperatorFact &fact = facts[factIndex];
+        // The rules of the built-in group of the name, read from the built-in module once per
+        // group name (declareNativeOperator).
+        auto rules = program_->builtinRulesByName_.find(fact.name);
+        if (rules == program_->builtinRulesByName_.end()) {
+            rules =
+                program_->builtinRulesByName_.emplace(fact.name, decltype(rules->second){}).first;
+            if (const auto builtins = context_->importModule(""); builtins != nullptr) {
+                if (const auto entity = builtins->getNativeEntity(Reference(fact.name));
+                    entity.has_value() && entity->isOperGroup()) {
+                    for (const auto &[ruleUri, rule] : entity->operGroup()->resolvers()) {
+                        if (rule != nullptr) {
+                            rules->second[ruleUri].push_back(rule);
+                        }
+                    }
+                }
+            }
+        }
+        // The signature the row holds, and the one question that reads it: the rule that asks
+        // first decodes it, every later rule and reader sees the same signature, and the decode
+        // is counted.
+        struct EncodedSignature {
+            std::string encoded;
+            std::once_flag once;
+            camel::core::type::FunctionType *value = nullptr;
+        };
+        auto cell     = std::make_shared<EncodedSignature>();
+        cell->encoded = bytesOfHexText(fact.signature);
+        const camel::core::type::DeclaredSignatureSource source = [cell]() {
+            std::call_once(cell->once, [cell] {
+                camel::core::type::Type *decoded = nullptr;
+                std::string why;
+                GUARD(
+                    camel::core::type::decodeStableType(cell->encoded, decoded, why, nullptr) &&
+                        decoded != nullptr,
+                    "a cached operator fact's signature cannot be decoded");
+                cell->value = camel::core::type::asFunctionType(decoded);
+                GUARD(
+                    cell->value != nullptr,
+                    "a cached operator fact's signature is not a function type");
+                camel::utils::phase::count("cache.claims.decoded", 1);
+            });
+            return cell->value;
+        };
+        table.declareCallForm(
+            fact.uri,
+            {.name              = fact.name,
+             .minArgs           = fact.arity,
+             .withCount         = fact.with,
+             .kernelDeclaration = true});
+        table.declareNameForm(fact.uri, fact.name, fact.arity);
+        if (const std::size_t block = fact.name.rfind("::"); block != std::string::npos) {
+            table.declareNameForm(fact.uri, fact.name.substr(block + 2), fact.arity);
+        }
+        if (const auto named = rules->second.find(fact.uri); named != rules->second.end()) {
+            // The declaration claims the rules of the built-in group of its name and URI: each is
+            // given the declared signature for its calls, asked for the first time the rule is.
+            for (const auto &rule : named->second) {
+                context_->claimBuiltinSignature(rule, source);
+            }
+            currentUnit()->operatorOnlyNames.insert(fact.name);
+            continue;
+        }
+        // The declaration is the rule: it joins the module's own group of the name and is exported
+        // with it, and exportNativeOperators adds it to the built-in group. The rule asks `source`
+        // for its signature the first time a question needs it.
+        auto resolver = camel::core::type::DeclaredFuncTypeResolver::create(source);
+        program_->cachedOperatorRules_.insert(resolver.get());
+        if (currentUnit()->nativeOperatorIndex.find(fact.name) ==
+            currentUnit()->nativeOperatorIndex.end()) {
+            currentUnit()->nativeOperatorIndex.emplace(
+                fact.name,
+                currentUnit()->nativeOperators.size());
+            currentUnit()->nativeOperators.push_back(
+                {fact.name, camel::source::kInvalidOriginId, {}});
+        }
+        // The rule takes its declaration's place among the rules of the name the tree has: the
+        // group tries its rules in source order, so a parsed rule the source wrote after this
+        // declaration answers only after it.
+        auto &groupRules =
+            currentUnit()->nativeOperators[currentUnit()->nativeOperatorIndex.at(fact.name)].rules;
+        const std::size_t placed = placedFacts[fact.name]++;
+        const std::size_t at     = std::min(groupRules.size(), fact.parsedBefore + placed);
+        groupRules.insert(
+            groupRules.begin() + static_cast<std::ptrdiff_t>(at),
+            std::make_pair(fact.uri, std::move(resolver)));
     }
 }
 

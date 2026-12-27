@@ -21,6 +21,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -112,9 +113,17 @@ struct FStringInterpolation {
 class TokenBuffer {
   public:
     TokenBuffer() = default;
-    explicit TokenBuffer(std::string source) : source_(std::move(source)) {}
+    explicit TokenBuffer(std::string source)
+        : source_(std::make_shared<const std::string>(std::move(source))) {}
+    /// A buffer over a source text shared with other buffers: a range of one text is lexed
+    /// without copying the text, and every token of it reads the same bytes as the whole-text
+    /// buffer's tokens do.
+    explicit TokenBuffer(std::shared_ptr<const std::string> source) : source_(std::move(source)) {}
 
-    const std::string &source() const { return source_; }
+    const std::string &source() const {
+        static const std::string empty;
+        return source_ ? *source_ : empty;
+    }
     const std::vector<Token> &tokens() const { return tokens_; }
     const std::vector<LexError> &errors() const { return errors_; }
     /// Every `${...}` of every formatted string of this buffer, in source order.
@@ -125,7 +134,7 @@ class TokenBuffer {
     const Token &operator[](size_t index) const { return tokens_[index]; }
 
     std::string_view text(const Token &token) const {
-        return std::string_view(source_).substr(token.begin, token.end - token.begin);
+        return std::string_view(source()).substr(token.begin, token.end - token.begin);
     }
     std::string_view text(size_t index) const { return text(tokens_[index]); }
 
@@ -149,7 +158,7 @@ class TokenBuffer {
 
   private:
     friend class Lexer;
-    std::string source_;
+    std::shared_ptr<const std::string> source_;
     std::vector<Token> tokens_;
     std::vector<LexError> errors_;
     std::vector<FStringInterpolation> interpolations_;

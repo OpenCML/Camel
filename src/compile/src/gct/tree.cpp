@@ -100,6 +100,28 @@ const std::vector<Reference> *Tree::usingsOf(const Node *node) const {
     return it == usings_.end() ? nullptr : &it->second;
 }
 
+void Tree::setBlockNamespaceOf(const Node *node, const std::vector<std::string> &path) {
+    if (!path.empty()) {
+        blockNamespaces_[node] = path;
+    }
+}
+
+const std::vector<std::string> *Tree::blockNamespaceOf(const Node *node) const {
+    const auto it = blockNamespaces_.find(node);
+    return it == blockNamespaces_.end() ? nullptr : &it->second;
+}
+
+void Tree::setScopeUsingsOf(const Node *node, const std::vector<Reference> &usings) {
+    if (!usings.empty()) {
+        scopeUsings_[node] = usings;
+    }
+}
+
+const std::vector<Reference> *Tree::scopeUsingsOf(const Node *node) const {
+    const auto it = scopeUsings_.find(node);
+    return it == scopeUsings_.end() ? nullptr : &it->second;
+}
+
 void Tree::setEachPattern(const Node *node, EachPattern pattern) {
     eachPatterns_[node] = std::move(pattern);
 }
@@ -116,6 +138,14 @@ void Tree::addTagUses(const Node *node, std::vector<TagUse> uses) {
     auto &known = tagUses_[node];
     known.insert(
         known.end(), std::make_move_iterator(uses.begin()), std::make_move_iterator(uses.end()));
+}
+
+void Tree::addTagDeclaration(DeclaredAux declaration) {
+    tagDeclarations_.push_back(std::move(declaration));
+}
+
+void Tree::addResourceDeclaration(DeclaredAux declaration) {
+    resourceDeclarations_.push_back(std::move(declaration));
 }
 
 void Tree::addAtomicLocks(const Node *block, std::vector<AtomicLock> locks) {
@@ -507,6 +537,13 @@ void Tree::append(Node &parent, Node *child) {
     parent.children_[count] = child;
     parent.childCount_      = static_cast<uint32_t>(count + 1);
     child->flags_ |= Node::kAttached;
+}
+
+void Tree::releaseChildren(Node &parent) {
+    for (size_t i = 0; i < parent.childCount_; ++i) {
+        parent.children_[i]->flags_ &= ~Node::kAttached;
+    }
+    parent.childCount_ = 0;
 }
 
 Node &Node::operator<<(node_ptr_t child) {
@@ -1016,6 +1053,12 @@ Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *>
     }
     if (const auto *path = Tree::of(node)->namespaceOf(node)) {
         namespaces_[copy] = *path;
+    }
+    if (const auto *block = Tree::of(node)->blockNamespaceOf(node)) {
+        blockNamespaces_[copy] = *block;
+    }
+    if (const auto *scope = Tree::of(node)->scopeUsingsOf(node)) {
+        scopeUsings_[copy] = *scope;
     }
     // A call's written argument names and an explicit type application's arguments are part of
     // what the node means: a copy that drops them turns named and defaulted arguments into

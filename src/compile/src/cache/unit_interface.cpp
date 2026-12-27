@@ -234,6 +234,8 @@ unitExportKey(std::string_view module, std::string_view name, std::string_view s
 namespace {
 
 /// One catalogue row as the fingerprint reads it: the fields that count, in their written order.
+/// The facts a row states for its rule are part of the row's interface -- a change in them is a
+/// change in what the record declares -- so they count beside the name, kind, form and hash.
 std::string catalogueRowForFingerprint(const std::string &row) {
     std::string out;
     std::size_t begin = 0;
@@ -245,7 +247,9 @@ std::string catalogueRowForFingerprint(const std::string &row) {
         const std::string_view field(row.data() + begin, end - begin);
         const bool counted = field.starts_with("names=") || field.starts_with("kind=") ||
                              field.starts_with("forms=") || field.starts_with("hash=") ||
-                             field.starts_with("load=");
+                             field.starts_with("load=") || field.starts_with("uri=") ||
+                             field.starts_with("sig=") || field.starts_with("arity=") ||
+                             field.starts_with("with=");
         if (counted) {
             if (!out.empty()) {
                 out += ' ';

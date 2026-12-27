@@ -56,6 +56,14 @@ class StmtLoad : public Load {
         scopeUsings_.insert(scopeUsings_.end(), usings.begin(), usings.end());
     }
 
+    /// For a declaration written in namespace blocks: the namespaces of the blocks it is written
+    /// in, outermost first. A declaration's name is qualified by them except an operator's, whose
+    /// name is the operator's (design principles 4.3) and which is lowered in its block; it is
+    /// the same scope the declaration's names are looked up in. Empty for a declaration written
+    /// at the module's top level.
+    const std::vector<std::string> &declaredIn() const { return declaredIn_; }
+    void setDeclaredIn(std::vector<std::string> path) { declaredIn_ = std::move(path); }
+
   protected:
     /// ` /// first line (+n lines)` for the dump of a documented declaration, else nothing.
     std::string docSuffix() const;
@@ -64,6 +72,7 @@ class StmtLoad : public Load {
     StmtType StmtType_;
     std::string doc_;
     std::vector<Reference> scopeUsings_;
+    std::vector<std::string> declaredIn_;
 };
 
 class DataDeclLoad : public StmtLoad {
@@ -93,11 +102,6 @@ class FuncDeclLoad : public StmtLoad {
     /// overloaded with that many parameters, which the GCT builder reports.
     const std::string &operatorSymbol() const { return operatorSymbol_; }
     void setOperatorSymbol(std::string symbol) { operatorSymbol_ = std::move(symbol); }
-    /// For an operator overload: the namespaces of the block it is written in. Its name is not
-    /// qualified by them (the operator belongs to the module, design principles 4.3), but the
-    /// names in its signature and body are looked up there, as for any declaration of the block.
-    const std::vector<std::string> &declaredIn() const { return declaredIn_; }
-    void setDeclaredIn(std::vector<std::string> path) { declaredIn_ = std::move(path); }
 
     /// The function the compiler writes for a rule that declares `with` parameters: the rule's
     /// own parameters, and a call of it (`name<value>`) is what gives the `Rule` (design
@@ -127,7 +131,6 @@ class FuncDeclLoad : public StmtLoad {
   private:
     Reference ref_;
     std::string operatorSymbol_;
-    std::vector<std::string> declaredIn_;
     bool ruleBinding_ = false;
     RuleSide ruleSide_ = RuleSide::None;
     std::string nativeFrom_;

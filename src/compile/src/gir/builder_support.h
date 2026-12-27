@@ -241,4 +241,15 @@ inline bool linkCheek(node_handle_t from, node_handle_t to) {
     return true;
 }
 
+/// The bytes a lower-case hex field states: a catalogue row writes its encoded signature in hex.
+inline std::string bytesOfHexText(std::string_view hex) {
+    std::string out;
+    out.reserve(hex.size() / 2);
+    const auto digit = [](char c) -> int { return c >= '0' && c <= '9' ? c - '0' : c - 'a' + 10; };
+    for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
+        out.push_back(static_cast<char>((digit(hex[i]) << 4) | digit(hex[i + 1])));
+    }
+    return out;
+}
+
 } // namespace camel::compile::gir

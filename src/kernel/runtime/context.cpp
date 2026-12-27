@@ -915,13 +915,19 @@ Context::importModule(const std::string &rawModuleName, const module::Module *im
 void Context::claimBuiltinSignature(
     const std::shared_ptr<camel::core::type::FuncTypeResolver> &rule,
     camel::core::type::FunctionType *signature) {
+    claimBuiltinSignature(rule, [signature] { return signature; });
+}
+
+void Context::claimBuiltinSignature(
+    const std::shared_ptr<camel::core::type::FuncTypeResolver> &rule,
+    camel::core::type::DeclaredSignatureSource source) {
     for (auto &[claimed, signatures] : builtinClaims_) {
         if (claimed == rule) {
-            signatures.push_back(signature);
+            signatures.push_back(std::move(source));
             return;
         }
     }
-    builtinClaims_.push_back({rule, {signature}});
+    builtinClaims_.push_back({rule, {std::move(source)}});
 }
 
 void Context::registerResolver(

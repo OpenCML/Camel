@@ -184,6 +184,10 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
             exportedRefs_.insert(ref.toString());
         }
     }
+    for (const std::string &name : presetExports_) {
+        exportedRefs_.insert(name);
+    }
+    presetExports_.clear();
 
     // Loading in steps (design principles 10.1: modules may import each other; the graph
     // model, 3.9.4). First every import is bound: the modules are found, nothing of them is
@@ -254,6 +258,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     // namespace blocks it is written in; the GIR builder finds them on its node.
     const auto visitTopLevel = [&](const AST::node_ptr_t &stmt) {
         std::vector<std::string> path;
+        std::vector<std::string> blockPath;
         std::vector<Reference> usings;
         if (stmt->type() == AST::LoadType::Stmt) {
             const auto &load = stmt->loadAs<AST::StmtLoad>();
@@ -276,6 +281,10 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
                 throw BuildAbortException();
             }
             usings = load->scopeUsings();
+            // The block the declaration is written in, whatever its name says: the block of a
+            // declaration is the scope it is lowered in and the one a declaration record rebuilt
+            // from the rows is written back into.
+            blockPath = load->declaredIn();
             if (load->stmtType() == AST::StmtType::Func) {
                 // An operator is named without its namespaces (it belongs to the module,
                 // design principles 4.3); it is still lowered in the block it is written in.
@@ -315,6 +324,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
         node_ptr_t node = visitStmt(stmt);
         tree_->addUsings(node, usings);
         tree_->setNamespaceOf(node, namespacePath_);
+        tree_->setBlockNamespaceOf(node, blockPath);
         return node;
     };
 
@@ -376,7 +386,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     // The prelude carries the core tags' types: its own types are declared and its imports are
     // compiled by now. This is the one place those types are resolved; a context without a
     // prelude resolves none, and no module fills them in later.
-    if (context_ != nullptr && module_ == context_->preludeModule()) {
+    if (context_ != nullptr && module_ == context_->preludeModule() && !sliceBuild_) {
         resolveCoreTagParamTypes();
     }
     for (size_t i = 0; i < stmtNodes->size(); ++i) {
@@ -402,6 +412,15 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
             } else if (node->type() == GCT::NodeKind::FUNC) {
                 // Handle function declarations
                 node_ptr_t declNode = tree_->makeDecl(node->name(), true);
+                // The declaration record stands in the block and the `using` scope of the
+                // function it records: a reader rebuilding the declaration from the record's
+                // rows writes it back into the same block.
+                if (const auto *block = tree_->blockNamespaceOf(node); block != nullptr) {
+                    tree_->setBlockNamespaceOf(declNode, *block);
+                }
+                if (const auto *scopeUsings = tree_->usingsOf(node); scopeUsings != nullptr) {
+                    tree_->setScopeUsingsOf(declNode, *scopeUsings);
+                }
                 node_ptr_t typeNode = node->at(0);
                 *declNode << tree_->clone(typeNode);
                 // The declaration record is the same declaration: a head type the signature
@@ -509,6 +528,98 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
 /*
 ImportDecl(string path, Ref[] refs, Ref as) ;
 */
+std::unique_ptr<Tree> Builder::buildSlices(
+    const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
+    camel::core::error::diagnostics_ptr_t diags) {
+    idIndex_         = 0;
+    expressionDepth_ = 0;
+    pendingNames_.clear();
+    sliceBuild_ = true;
+    diags_      = diags;
+    tree_       = std::make_unique<Tree>();
+    initInnerTypes();
+    // What a declaration slice is: its kind decides when it is lowered, and its place in `slices`
+    // decides where its declarations stand on the root.
+    const auto kindOf = [](const AST::node_ptr_t &slice) -> AST::StmtType {
+        const auto stmts = slice != nullptr && slice->type() == AST::LoadType::Module
+                               ? slice->atAs<AST::RepeatedLoad>(2)
+                               : nullptr;
+        if (stmts == nullptr || stmts->empty()) {
+            return AST::StmtType::UsingNamespace;
+        }
+        const AST::node_ptr_t &stmt = stmts->front();
+        if (stmt == nullptr || stmt->type() != AST::LoadType::Stmt) {
+            return AST::StmtType::UsingNamespace;
+        }
+        return stmt->loadAs<AST::StmtLoad>()->stmtType();
+    };
+    try {
+        std::vector<std::vector<node_ptr_t>> childrenOf(slices.size());
+        // The tags and resources of all slices are registered before anything is lowered, then
+        // the types, then the rest in the order the rows stand: a tag, resource or type may be
+        // named by a declaration written before it.
+        for (int pass = 0; pass < 4; ++pass) {
+            for (std::size_t i = 0; i < slices.size(); ++i) {
+                const AST::StmtType kind = kindOf(slices[i]);
+                const int which          = kind == AST::StmtType::Tag        ? 0
+                                           : kind == AST::StmtType::Resource ? 1
+                                           : kind == AST::StmtType::Type     ? 2
+                                                                             : 3;
+                if (which != pass) {
+                    continue;
+                }
+                presetExports_        = exports;
+                const node_ptr_t root = visitModule(slices[i]);
+                buildRuleMatchTypes(slices[i]);
+                if (root == nullptr) {
+                    continue;
+                }
+                for (std::size_t c = 0; c < root->size(); ++c) {
+                    const node_ptr_t &child = root->at(c);
+                    if (child != nullptr && child->type() != NodeKind::EXPT) {
+                        childrenOf[i].push_back(child);
+                    }
+                }
+                // The children are this slice's own; they move onto the root the slices share.
+                tree_->releaseChildren(*root);
+                if (pass == 2 && context_ != nullptr && module_ == context_->preludeModule()) {
+                    // The prelude's core tag parameter types are resolved once its own types are
+                    // declared, before the declarations after them are lowered.
+                    resolveCoreTagParamTypes();
+                }
+            }
+        }
+        node_ptr_t root = makeExec();
+        for (const std::vector<node_ptr_t> &children : childrenOf) {
+            for (const node_ptr_t &child : children) {
+                *root << child;
+            }
+        }
+        if (!exports.empty()) {
+            std::vector<Reference> refs;
+            refs.reserve(exports.size());
+            for (const std::string &name : exports) {
+                refs.emplace_back(name);
+            }
+            *root << tree_->makeExpt(refs);
+        }
+        tree_->setRoot(root);
+        if (!slices.empty()) {
+            setOriginFromAst(
+                context_,
+                root,
+                slices.front(),
+                camel::source::OriginKind::GctNode,
+                "gct.module");
+        }
+    } catch (camel::core::error::Diagnostic &d) {
+        diags_->add(std::move(d));
+        tree_.reset();
+    }
+    sliceBuild_ = false;
+    return std::move(tree_);
+}
+
 void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
     ENTER("ImportDecl");
     // Ensure the AST node is of the expected type
@@ -1100,6 +1211,13 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
 
     const auto id = camel::core::tag::declare(std::move(tag));
     module_->addDeclaredTag(decl->ref().toString(), id);
+    {
+        camel::compile::gct::DeclaredAux declared;
+        declared.name          = decl->ref().toString();
+        declared.origin        = ast->load()->origin();
+        declared.namespacePath = decl->declaredIn();
+        tree_->addTagDeclaration(std::move(declared));
+    }
     LEAVE("TagDecl");
 }
 
@@ -1275,6 +1393,13 @@ node_ptr_t Builder::visitResourceDecl(const AST::node_ptr_t &ast) {
         module_->setResourceExported(decl->ref());
     }
     resourceDecls_[name] = ast;
+    {
+        camel::compile::gct::DeclaredAux declared;
+        declared.name          = name;
+        declared.origin        = ast->load()->origin();
+        declared.namespacePath = decl->declaredIn();
+        tree_->addResourceDeclaration(std::move(declared));
+    }
     LEAVE("ResourceDecl");
     return nullptr;
 }

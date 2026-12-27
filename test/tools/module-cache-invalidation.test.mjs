@@ -83,6 +83,13 @@
  * declarations, and the warm run declares the module from the record alone, with no source row
  * opened for it, resolves the parameterized tag as the cold run did, and prints the same answer.
  *
+ * The last checks read the ambient prelude's record. Its operator declarations that state their
+ * facts -- the built-in operator they name, the signature with its resources and the call form --
+ * are read back as facts: the hit row parses the rows that do not state them and takes those from
+ * the record's row list, never decoding a signature the program does not ask for. A program whose
+ * calls ask no operator decodes none; a program whose only operator is `+` decodes the rules `+`
+ * declares and no others; the counts are computed from the record the run wrote.
+ *
  * Run with `node test/tools/module-cache-invalidation.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
  * built the tree has measured nothing and a check that answers nothing must not read as a pass.
@@ -1658,11 +1665,12 @@ check(
 
 // A module whose declarations are tags alone: the tag of a function declaration and a
 // parameterized tag of nodes. Its record carries both tag declarations and no function graph. The
-// warm run declares the module from that record before any source is read for it: no
-// parse, gct or declare row names the module, the tags resolve as the cold run resolved them, and
-// the parameterized tag's argument is checked against the type the record carried. A module that
-// lost either tag would read as a declaration with no tag (the tag would be undeclared at its
-// use), so the printed answer and the rows are the check.
+// warm run declares the module from its rows: the two slices are parsed and declared (parse, gct
+// and declare rows name the unit's slices), every declaration the record lists comes from the rows
+// (`decls=2/2`), and its source is not read as a whole. The tags resolve as the cold run resolved
+// them, and the parameterized tag's argument is checked against the type the record carried. A
+// module that lost either tag would read as a declaration with no tag (the tag would be undeclared
+// at its use), so the printed answer and the rows are the check.
 const TAG_ONLY_MODULE = `export tag marked on func
 export tag stepped(n: int) on nodes
 `
@@ -1710,15 +1718,101 @@ check(
 )
 const onlyWarm = runIn(onlyDir, ['--time-phases'])
 check(
-    'a module declaring tags alone: warm run declares it from the record alone and resolves both tags again',
+    'a module declaring tags alone: warm run declares it from its rows and resolves both tags again',
     onlyWarm.status === 0 &&
         onlyWarm.stdout === '42\n1\n' &&
         fateOf(onlyWarm.stderr, 'tagsonly') === 'cache.hit' &&
-        !onlyWarm.stderr.includes('TagUndeclared') &&
-        !onlyWarmRows(onlyWarm.stderr).some(
-            (row) => row.name === 'parse' || row.name === 'gct' || row.name === 'declare'
-        ),
+        onlyWarmRows(onlyWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail === 'tagsonly (decls=2/2)'
+        ) &&
+        !onlyWarm.stderr.includes('TagUndeclared'),
     `exit ${onlyWarm.status}, stdout ${JSON.stringify(onlyWarm.stdout)}, rows ${describe(onlyWarmRows(onlyWarm.stderr))}, stderr ${JSON.stringify(onlyWarm.stderr).slice(-600)}`
+)
+
+// The ambient prelude's operator declarations that state their facts -- the built-in operator
+// they name, the signature with its resources and the call form -- are read back as facts:
+// nothing of them is parsed or lowered, their rules are made from the facts, and the rows the
+// interface lists are the rows the record wrote. The rows the read parses and the rows the
+// record lists are the hit row's `decls=K/M`: M the rows stating a name, F the rows stating a URI
+// and a signature, K = M - F. A row's signature is decoded the first time a rule made from it is
+// asked its signature, once per row: a program whose call asks no operator decodes none, and a
+// program whose only operator is `+` decodes that operator's rules, never the whole table. The
+// number of decodes is the report's `cache.claims.decoded` counter.
+const factDir = path.join(work, 'prelude_facts')
+const EMPTY_MAIN = `func main() sync {
+}
+`
+const ADD_MAIN = `func main() sync {
+    var x = 1 + 2
+}
+`
+const reportOf = (stderr) => {
+    const at = stderr.indexOf('{"schema":1,')
+    if (at < 0) return null
+    try {
+        return JSON.parse(stderr.slice(at))
+    } catch {
+        return null
+    }
+}
+const decodedCount = (stderr) => (reportOf(stderr)?.counters ?? {})['cache.claims.decoded'] ?? 0
+/** The prelude's record rows as the run wrote them: all rows, the fact rows, and those of `+`. */
+const preludeRows = (dir) => {
+    // The prelude is the install's own module: with no cache root its record is written beside
+    // its source, and with one it is written under that root by the same name of a hash.
+    const beside = path.join(home, 'stdlib', '__cmc__')
+    const under = path.join(dir, '__cmc__')
+    const cacheDir = [under, beside].find(
+        (one) =>
+            fs.existsSync(one) &&
+            fs.readdirSync(one).some((name) => name.startsWith('prelude') && name.endsWith('.cmc'))
+    )
+    if (cacheDir === undefined) return null
+    const file = fs.readdirSync(cacheDir).find((name) => name.startsWith('prelude') && name.endsWith('.cmc'))
+    if (file === undefined) return null
+    const hex = recordOf(fs.readFileSync(path.join(cacheDir, file), 'latin1')).record['declared-interface-bytes']
+    if (hex === undefined) return null
+    const rows = Buffer.from(hex, 'hex').toString('utf8').split('decl names=').slice(1)
+    const isFact = (row) => / uri=[^ ]+ sig=[0-9a-f]+ arity=\d+ with=\d+/.test(row)
+    return {
+        total: rows.length,
+        facts: rows.filter(isFact).length,
+        add: rows.filter((row) => row.startsWith('__add__ kind=operator') && isFact(row)).length,
+    }
+}
+const factEmptyDir = path.join(work, 'prelude_facts_empty')
+writeFiles(factEmptyDir, { main: EMPTY_MAIN })
+const factEmptyCold = runIn(factEmptyDir, ['--time-phases'])
+const factRows = factEmptyCold.status === 0 ? preludeRows(factEmptyDir) : null
+check(
+    'prelude facts: the cold run writes a prelude record whose operator rows state their facts',
+    factRows !== null && factRows.facts > 0 && factRows.total > factRows.facts && factRows.add > 0,
+    `exit ${factEmptyCold.status}, rows ${JSON.stringify(factRows)}, stderr ${JSON.stringify(factEmptyCold.stderr).slice(-600)}`
+)
+const factEmptyWarm = runIn(factEmptyDir, ['--time-phases'])
+check(
+    'prelude facts: a program calling no operator declares the prelude from its rows and decodes no signature',
+    factRows !== null &&
+        factEmptyWarm.status === 0 &&
+        factEmptyWarm.stdout === '' &&
+        factEmptyWarm.stderr.includes(`prelude (decls=${factRows.total - factRows.facts}/${factRows.total})`) &&
+        decodedCount(factEmptyWarm.stderr) === 0,
+    `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
+)
+const factAddDir = path.join(work, 'prelude_facts_add')
+writeFiles(factAddDir, { main: ADD_MAIN })
+const factAddCold = runIn(factAddDir, ['--time-phases'])
+const factAddWarm = runIn(factAddDir, ['--time-phases'])
+const factAddRows = factAddCold.status === 0 ? preludeRows(factAddDir) : null
+check(
+    'prelude facts: a program whose only operator is `+` decodes the rules of `+` and no others',
+    factAddRows !== null &&
+        factAddWarm.status === 0 &&
+        factAddWarm.stdout === factAddCold.stdout &&
+        factAddWarm.stderr.includes(`prelude (decls=${factAddRows.total - factAddRows.facts}/${factAddRows.total})`) &&
+        factAddRows.add > 0 &&
+        decodedCount(factAddWarm.stderr) === factAddRows.add,
+    `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })

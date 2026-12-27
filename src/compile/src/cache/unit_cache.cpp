@@ -1553,6 +1553,12 @@ void recordCacheReading(std::string_view moduleName, const UnitCacheReading &rea
         reading.outcome != UnitCacheOutcome::RecordOnly && !reading.detail.empty()) {
         detail += " (" + reading.detail + ")";
     }
+    if (reading.outcome == UnitCacheOutcome::Hit && !reading.declarations.empty()) {
+        // The count is written beside the unit's name inside parentheses: a cache row's unit is
+        // the detail's name alone, and a reader that asks for one unit's rows matches the name
+        // the row has always written (`lib`, then `lib (decls=1/1)`).
+        detail += " (" + reading.declarations + ")";
+    }
     const camel::utils::phase::Scope scope(row, detail);
 }
 

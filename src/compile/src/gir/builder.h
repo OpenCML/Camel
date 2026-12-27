@@ -28,6 +28,7 @@
 #include "const_eval_scope.h"
 #include "const_eval_sequence.h"
 
+#include <functional>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -547,6 +548,17 @@ class Builder {
     bool declareUnitBeforeParse(
         const camel::core::module::module_ptr_t &module,
         std::unique_ptr<camel::compile::gct::Tree> &tree);
+    /// Reads the record of a unit whose source is not parsed and rebuilds its declarations from
+    /// the catalogue the record carries: every row slice is parsed as the source text the row
+    /// names, lowered into one construction tree in the order the rows stand in the source, and
+    /// declared as the module's own source would declare it. `typeCheck` runs the type-checking
+    /// stage over the tree, inside the construction-tree phase. True when the tree is built
+    /// (`tree` is set; the declaration itself is the step the loader asks for next); false leaves
+    /// the module to the source path, with nothing of the module changed.
+    bool readCatalogueDeclarations(
+        const camel::core::module::module_ptr_t &module,
+        std::unique_ptr<camel::compile::gct::Tree> &tree,
+        const std::function<void(camel::compile::gct::Tree &)> &typeCheck);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
@@ -1277,6 +1289,11 @@ class Builder {
     // (`isPassDeclaration`), and an operator as well when the module implements one for it
     // (`declarationHasOperator`).
     void declareNativeOperator(const GCT::node_ptr_t &gct);
+    // Gives the rules of a unit's claimed prelude operators the facts the unit's record states
+    // for them (the URI, the signature with its resources, the call form): the rows are not
+    // declarations, so nothing of the unit's tree carries them. A unit declared from its source
+    // has no such rows and this does nothing.
+    void declareCatalogueNativeOperators(const ModuleUnit &unit);
     // Refuses the function-parameter uses a resource clause cannot state here: `var` written on
     // a function parameter, or a second function parameter beside the first. A clause naming one
     // function parameter (`uses f`) is kept; the function value's resources are read at the call.
@@ -6128,6 +6145,36 @@ class Builder {
         // library compiled afterwards, as a program of its own or into the program's tables,
         // reads its source as before.
         bool cacheEntryCompiling_ = false;
+        // The modules this program's source reads have rebuilt from their record's catalogue.
+        std::unordered_set<const camel::core::module::Module *> catalogueDeclaredModules_;
+        // The prelude operator declarations a record states as facts: the row states the name, the
+        // URI of the built-in operator it names, the encoded signature (resources included), the
+        // operand counts and the row as written, and the declaration's text is neither parsed nor
+        // lowered. The unit's declare gives the declaration its rule from here -- claiming a rule
+        // of the built-in group when the group holds one for the URI, and being a rule of the
+        // module's own group otherwise -- and the interface the unit writes back puts the row in
+        // again as the record had it, so the declaration surface stays the one the record states.
+        struct CatalogueOperatorFact {
+            std::string name;
+            std::string uri;
+            std::string signature;
+            std::size_t arity = 0;
+            std::size_t with  = 0;
+            std::string row;
+            // Where the declaration sits in the module's source: the operator rows of the same
+            // name the record writes as parsed and the source wrote before this row are
+            // `parsedBefore`, and `sourceStart` is the offset the row's declaration begins at.
+            // The rule of the fact joins the module's group of the name at that place, after
+            // those parsed rules and after the facts whose declarations stand before it.
+            std::size_t parsedBefore = 0;
+            std::size_t sourceStart  = 0;
+        };
+        std::unordered_map<const camel::core::module::Module *, std::vector<CatalogueOperatorFact>>
+            catalogueNativeOperators_;
+        // The rules made from such facts for the module's own operator group: they were checked
+        // when the record was written, so the group takes them without asking their signatures
+        // (OperatorGroup::addCachedRule).
+        std::unordered_set<const camel::core::type::FuncTypeResolver *> cachedOperatorRules_;
         // ---- What is true of the program, kept once and reached by every unit builder ----
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
@@ -6254,6 +6301,18 @@ class Builder {
             // The module was declared from its record before its source was read: the record's
             // declarations are this unit's, and the read at its declaration has nothing to ask.
             bool declaredFromRecord = false;
+            // The module's declarations were rebuilt from its record's catalogue rows, its source
+            // never parsed as a whole. A unit whose body the record carries the declaration stubs
+            // of (the ambient prelude) is answered at its declaration from this: the rows are its
+            // declarations, and no body is taken.
+            bool declaredFromCatalogue = false;
+            /// How many of the unit's declaration rows were parsed from its source text, and how
+            /// many the record lists, as its `cache.hit` row says (`decls=K/M`). A unit declared
+            /// from the record's catalogue parses its rows as slices except the rows that state
+            /// their operator's facts; every other unit parses all its declarations from its
+            /// source.
+            std::size_t declarationsParsed = 0;
+            std::size_t declarationsTotal  = 0;
         };
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };

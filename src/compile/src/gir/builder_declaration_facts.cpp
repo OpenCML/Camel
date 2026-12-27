@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The declaration catalogue of a unit: one row for each top-level declaration the interface carries
- * -- an exported one, one a generic reaches, or one a load has to register -- with the byte range
- * and hashes of its declaration text and the namespace and `using` bindings it stands in.
+ * The declaration catalogue of a unit: one row for each top-level declaration the unit wrote,
+ * exported or not, with the byte range and hashes of its declaration text and the namespace and
+ * `using` bindings it stands in.
  *
  * The rows are taken from the unit's name table and its construction tree: the name table knows the
  * declarations, their kinds and their export forms; the tree's origins know where each declaration
@@ -236,6 +236,42 @@ std::string trimmedRight(std::string text) {
     return text;
 }
 
+/// Widen a declaration's range to the `export` keyword the source writes directly before it: an
+/// exported value is `export let ...`, while the declaration's own origin starts at `let`. The
+/// row names the declaration as the source writes it, so a reader parses the range as it stands,
+/// including the exported value form the parser knows without an initializer. A range with
+/// anything but whitespace between it and the keyword is left as it is.
+void extendToExportKeyword(const camel::source::SourceContext &source, SourceChunk &chunk) {
+    if (!chunk.valid) {
+        return;
+    }
+    const camel::source::SourceFile *file = source.sourceFile(chunk.fileId);
+    if (file == nullptr || chunk.start > file->content.size()) {
+        return;
+    }
+    std::size_t at = chunk.start;
+    while (at > 0 && (file->content[at - 1] == ' ' || file->content[at - 1] == '\t' ||
+                      file->content[at - 1] == '\n' || file->content[at - 1] == '\r')) {
+        --at;
+    }
+    constexpr std::string_view keyword("export");
+    if (at < keyword.size() ||
+        file->content.compare(at - keyword.size(), keyword.size(), keyword) != 0) {
+        return;
+    }
+    const std::size_t before = at - keyword.size();
+    if (before > 0) {
+        const char previous   = file->content[before - 1];
+        const bool identifier = (previous >= 'a' && previous <= 'z') ||
+                                (previous >= 'A' && previous <= 'Z') ||
+                                (previous >= '0' && previous <= '9') || previous == '_';
+        if (identifier) {
+            return;
+        }
+    }
+    chunk.start = before;
+}
+
 /// A top-level function node of the unit's tree: the name it is stored under, its signature text
 /// and the span of its head (the type node's origin, from the first token to the body's `{`).
 struct TopFunction {
@@ -280,9 +316,18 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
     const camel::source::SourceContext &source = *sourceContext;
 
     // The declarations a generic reaches: the body of an exported generic and the facts its names
-    // resolve to. They are in the interface under the name they cannot be written by.
+    // resolve to. They are in the interface under the name they cannot be written by, so a value
+    // among them is one a caller's instantiation folds in.
     std::set<std::string> reached;
     templateInterfaceFacts(unit, &reached);
+
+    // Every top-level declaration the unit has is a row of its catalogue: the rows are what a
+    // cache read rebuilds the unit's declarations from, so the catalogue names each declaration
+    // the unit wrote, exported or not, with the export form it has (none for a declaration the
+    // module does not export). A name reachable only through the declaration text of another
+    // (a private helper a body calls, a private operator a generic's body calls) is a declaration
+    // the rebuilt unit needs too, and the export list the unit's readers see is unchanged: a row
+    // with form none names no export.
 
     // The unit's top-level function nodes, by name, with the signature and head span of each.
     std::unordered_map<std::string, std::vector<TopFunction>> functionsByName;
@@ -359,15 +404,16 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         std::vector<std::string> rowNames;
         std::vector<std::string> forms;
         bool load = false;
+        // Whether the declaration is part of the interface a caller reads: exported, reached by an
+        // exported generic, or registered at load. A row outside it is catalogue only.
+        bool callerVisible = false;
         for (const camel::compile::name::Declaration *declaration : group) {
             const bool exported = names->isExported(declaration->name);
             const bool reachedHere =
                 reached.contains(declaration->name) || reached.contains(leafOf(declaration->name));
             const bool loadHere = registersAtLoad(*declaration, node);
             load                = load || loadHere;
-            if (!exported && !reachedHere && !loadHere) {
-                continue;
-            }
+            callerVisible       = callerVisible || exported || reachedHere || loadHere;
             rowNames.push_back(declaration->name);
             const auto form = exportFormOf.find(declaration->name);
             forms.push_back(
@@ -407,6 +453,20 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         if (!span.valid) {
             continue;
         }
+        // An exported value is written `export let ...` in its source: its declaration's origin
+        // starts at `let`, and its row's range starts at the `export` keyword, so the row names
+        // the declaration the source writes and a reader reads the range as it stands.
+        if (!headOnly && first->kind == camel::compile::NameKind::Value && !first->pass) {
+            bool exported = false;
+            for (const camel::compile::name::Declaration *declaration : group) {
+                const auto form = exportFormOf.find(declaration->name);
+                exported = exported || (form != exportFormOf.end() &&
+                                        form->second != camel::compile::name::ExportForm::None);
+            }
+            if (exported) {
+                extendToExportKeyword(source, span);
+            }
+        }
         std::string text = textOfChunk(source, span);
         if (headOnly) {
             text = trimmedRight(std::move(text));
@@ -434,11 +494,13 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             rawText ? camel::utils::sha256Hex(text) : canonicalTextHash(text);
 
         // A top-level value's fingerprint text is its type, unless its initializer is a
-        // compile-time constant a caller folds in; the text a reader parses is the whole
+        // compile-time constant a caller folds in -- one the interface exposes, exported or reached
+        // by an exported generic or registered at load; the text a reader parses is the whole
         // declaration. The type is known only once the value is built, which is after the declared
         // interface is frozen; the declared interface names no hash for a value then (`none`), so a
         // changed initializer moves no declared fingerprint, and the settled interface names the
-        // type's hash.
+        // type's hash. A constant a closure in the unit captures is not one a caller folds in, so a
+        // changed initializer moves neither the declared nor the settled interface.
         std::string hash    = textHash;
         const bool valueRow = first->kind == camel::compile::NameKind::Value && !ruleRow;
         if (valueRow) {
@@ -474,22 +536,38 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 }
                 if (built) {
                     const std::string typeText = joinLines(types, ";");
-                    hash = constant ? textHash : camel::utils::sha256Hex(typeText);
-                    facts.inferred.push_back(
-                        "value " + rowKey(joinLines(rowNames, ","), kind, textHash) +
-                        " types=" + typeText);
+                    hash =
+                        (constant && callerVisible) ? textHash : camel::utils::sha256Hex(typeText);
+                    // The inferred type is a fact a caller reads: it is recorded for a value the
+                    // interface exposes. A private value a closure in the unit captures is
+                    // catalogue text, its initializer's text no part of the interface.
+                    if (callerVisible) {
+                        facts.inferred.push_back(
+                            "value " + rowKey(joinLines(rowNames, ","), kind, textHash) +
+                            " types=" + typeText);
+                    }
                 }
             }
         }
 
+        // The block the declaration is written in and the `using namespace` in force for it: the
+        // scope a reader writes the declaration back into (units.cn.md 4.3). The block is the
+        // path of the enclosing namespace blocks, whatever the name says; for a function the
+        // record carries them, its own node being the function the record stands for.
         std::string ns;
-        if (const std::vector<std::string> *path = unit.tree->namespaceOf(node); path != nullptr) {
+        if (const std::vector<std::string> *path = unit.tree->blockNamespaceOf(node);
+            path != nullptr) {
             ns = joinLines(*path, "::");
         }
         std::string usings;
-        if (const auto *list = unit.tree->usingsOf(node); list != nullptr) {
+        const std::vector<Reference> *usingList = unit.tree->scopeUsingsOf(node);
+        if (usingList == nullptr) {
+            usingList = unit.tree->usingsOf(node);
+        }
+        if (usingList != nullptr) {
+            const std::vector<Reference> &list = *usingList;
             std::vector<std::string> written;
-            for (const auto &reference : *list) {
+            for (const auto &reference : list) {
                 const std::string text = reference.toString();
                 if (std::find(written.begin(), written.end(), text) == written.end()) {
                     written.push_back(text);
@@ -498,14 +576,124 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             usings = joinLines(written, ";");
         }
 
+        // A prelude declaration of a built-in operator that exports nothing (`name:skip`): the
+        // row carries the facts the declaration gives the rule -- the URI its `from` clause names,
+        // the signature with its resources (`encodeStableType`), and the operand counts a call form
+        // states -- so a cache read can give the declaration its rule without parsing it. Whether
+        // the declaration claims a rule of the built-in group or is a rule of the module's own
+        // group depends on the rules that group holds when the declaration is read, not on
+        // anything written here, so the row states both the name and the URI and the reader
+        // decides. A field is written only when the encoded signature decodes without a program's
+        // type context and reads back as the same type: a reader that never asks for the signature
+        // then needs nothing from the program, and a row that does not qualify stays a plain one
+        // and is parsed.
+        std::string factFields;
+        const bool preludeUnit = context_ != nullptr && context_->preludeModule() != nullptr &&
+                                 context_->preludeModule().get() == unit.module.get();
+        if (kind == "operator" && rowNames.size() == 1 && node != nullptr &&
+            node->type() == camel::compile::gct::NodeKind::DECL && node->nativeDeclaration() &&
+            preludeUnit) {
+            const auto form    = exportFormOf.find(rowNames.front());
+            const bool skipped = forms.size() == 1 && forms.front() == rowNames.front() + ":skip" &&
+                                 form != exportFormOf.end() &&
+                                 form->second == camel::compile::name::ExportForm::Skip;
+            camel::core::type::FunctionType *funcType =
+                node->size() > 0 && node->at(0) != nullptr
+                    ? camel::core::type::asFunctionType(node->at(0)->dataType())
+                    : nullptr;
+            // A declaration head is built as an open signature while its result is being decided;
+            // its closed form is the signature the declaration states, and the signature a rule is
+            // held to.
+            camel::core::type::FunctionType *described =
+                funcType != nullptr && funcType->hasExitType()
+                    ? camel::core::type::asFunctionType(funcType->closed())
+                    : nullptr;
+            if (skipped && described != nullptr) {
+                try {
+                    const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);
+                    const auto uri          = nativeOperatorUri(node);
+                    if (tagFacts.permissions == 0 &&
+                        !camel::core::tag::declaresMacro(tagFacts.declaration) && uri.has_value() &&
+                        uri->find('*') == std::string::npos &&
+                        uri->find(' ') == std::string::npos) {
+                        std::string encoded;
+                        std::string encodedDetail;
+                        camel::core::type::Type *decoded = nullptr;
+                        std::string decodedDetail;
+                        if (camel::core::type::encodeStableType(
+                                described,
+                                encoded,
+                                encodedDetail) &&
+                            camel::core::type::decodeStableType(
+                                encoded,
+                                decoded,
+                                decodedDetail,
+                                nullptr) &&
+                            decoded != nullptr && decoded->toString() == described->toString()) {
+                            factFields = " uri=" + *uri + " sig=" + hexOfBytes(encoded) +
+                                         " arity=" + std::to_string(described->normTypesCount()) +
+                                         " with=" + std::to_string(described->withTypesCount());
+                        }
+                    }
+                } catch (const std::exception &) {
+                    // A declaration already read: a tag it cannot take was reported there and this
+                    // row is a plain one.
+                }
+            }
+        }
         std::string row = "decl names=" + joinLines(rowNames, ",") + " kind=" + kind +
                           " forms=" + joinLines(forms, ",") +
                           " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
                           " hash=" + hash + " text=" + textHash +
                           " ns=" + (ns.empty() ? std::string("-") : ns) +
                           " using=" + (usings.empty() ? std::string("-") : usings) +
-                          " load=" + (load ? "1" : "0");
+                          " load=" + (load ? "1" : "0") + factFields;
         facts.rows.push_back(std::move(row));
+    }
+
+    // The tag and resource declarations of the module: each lowers to no node, so its row comes
+    // from the name, span and namespace the GCT build recorded for it, and its export form from
+    // the export list the name table read. Their rows follow the declarations, each kind in
+    // declaration order; a rebuilt unit's GCT build registers them in the same two prepasses and
+    // records them in the same order, so the rows it derives are the rows here.
+    const auto addAuxRow = [&](const camel::compile::gct::DeclaredAux &declared,
+                               const char *kindWord) {
+        const SourceChunk span = chunkOfOrigin(source, declared.origin);
+        if (!span.valid) {
+            return;
+        }
+        const std::string text = textOfChunk(source, span);
+        if (text.empty()) {
+            return;
+        }
+        const std::string textHash = canonicalTextHash(text);
+        const auto form            = exportFormOf.find(declared.name);
+        const std::string rowForm =
+            declared.name + ":" +
+            std::string(exportFormWord(
+                form == exportFormOf.end() ? camel::compile::name::ExportForm::None
+                                           : form->second));
+        const std::string ns = joinLines(declared.namespacePath, "::");
+        facts.rows.push_back(
+            "decl names=" + declared.name + " kind=" + kindWord + " forms=" + rowForm +
+            " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
+            " hash=" + textHash + " text=" + textHash +
+            " ns=" + (ns.empty() ? std::string("-") : ns) + " using=- load=0");
+    };
+    for (const camel::compile::gct::DeclaredAux &tag : unit.tree->tagDeclarations()) {
+        addAuxRow(tag, "tag");
+    }
+    for (const camel::compile::gct::DeclaredAux &resource : unit.tree->resourceDeclarations()) {
+        addAuxRow(resource, "resource");
+    }
+    // The rows a cache read made facts of: the record's rows for them are the unit's declaration
+    // surface too, though nothing of their text was parsed, so the interface the unit states
+    // carries them as the record wrote them.
+    if (const auto stored = program_->catalogueNativeOperators_.find(unit.module.get());
+        stored != program_->catalogueNativeOperators_.end()) {
+        for (const auto &fact : stored->second) {
+            facts.rows.push_back(fact.row);
+        }
     }
     return facts;
 }
