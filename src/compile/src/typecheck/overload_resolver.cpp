@@ -350,11 +350,15 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
                 }
                 if (sameCandidate(seen, candidate)) {
                     // The same candidate reached by two paths: the copy that stays keeps the
-                    // parameter defaults the other states, so a call that omits some `with`
-                    // arguments is planned and completed like any other call and its result type
-                    // is stated from the instantiated signature.
+                    // parameter defaults and the `when` condition the other states, so a call
+                    // that omits some `with` arguments is planned and completed like any other
+                    // call, and a candidate whose declaration carries a condition is not taken
+                    // where the condition fails.
                     if (seen.defaults == nullptr) {
                         seen.defaults = candidate.defaults;
+                    }
+                    if (seen.when == nullptr) {
+                        seen.when = candidate.when;
                     }
                     return;
                 }
