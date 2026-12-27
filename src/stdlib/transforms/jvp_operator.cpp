@@ -386,6 +386,17 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                           (answered->nominalValueArguments().empty() ||
                            (answered->nominalValueArguments().front().isInt() &&
                             answered->nominalValueArguments().front().number == 0));
+    // A lifted self is a closure over the lifted computation's own captures: its type label says
+    // the captures move (`kCapturesMoveLabel`), so the lift is made with them moving. A closure
+    // with captures of its own is lifted over the closure the caller holds (the lift reads the
+    // source closure tuple); without captures the two layouts are one empty tuple, and the label
+    // decides which lift the law states.
+    const bool capturesMove =
+        answered != nullptr && answered->isInstanceOfTypeFunction("Jvp") &&
+        !answered->nominalValueArguments().empty() &&
+        answered->nominalValueArguments().front().isInt() &&
+        (answered->nominalValueArguments().front().number & kCapturesMoveLabel) != 0 &&
+        function->graph()->view().ports(camel::graph::PortGroup::Capture).empty();
     const JvpGraph built =
         boundary ? buildJvpBoundaryGraph(ctx.shared_from_this(), function, readings(), family)
                  : buildJvpGraph(
@@ -393,7 +404,7 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                        function,
                        readings(),
                        family,
-                       false,
+                       capturesMove,
                        movingWith);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Jvp, built.stop);

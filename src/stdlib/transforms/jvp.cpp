@@ -460,15 +460,13 @@ implBodiesOf(LiftState &state) {
     return state.implByKernel;
 }
 
-/// The type a capture has in a lifted graph: a function capture is the lifted closure the lift
-/// closes it over (`liftedValueTypeOf`), unless the capture already **is** a lifted self (a `Jvp`
-/// application -- the closure of a lifted value, lifted again -- which is the same closure the
-/// value carries and not a lift of it).
+/// The type a capture has in a lifted graph: its own lifted self (`liftedValueTypeOf`). A capture
+/// is a value copied from the closure the lift was handed, not a value this layer made: a
+/// function capture is lifted here whoever made the value it holds, so a capture whose source type
+/// already names a `Jvp` application (the closure of a lifted value) is lifted again -- the type
+/// the law answers for it is the next lift's closure. A function of no ordinary parameter has no
+/// lifted self and keeps its own type.
 camel::core::type::Type *liftedCaptureTypeOf(camel::core::type::Type *type) {
-    if (type != nullptr && type->code() == TypeCode::Function &&
-        tt::as_ptr<FunctionType>(type)->isInstanceOfTypeFunction("Jvp")) {
-        return type;
-    }
     return liftedValueTypeOf(type);
 }
 
@@ -635,6 +633,175 @@ camel::runtime::GraphId buildBoundaryLayer(
     return layer;
 }
 
+/// Whether a lifted graph over `function` closes over function values the closure the caller holds
+/// does not carry at the lifted form: a capture whose lifted self (`liftedCaptureTypeOf`) is a
+/// different type from the capture's own, or any capture when the captures move (`kMovingCaptures`:
+/// the lifted closure's tuple carries the captures' directions beside them). The value a caller
+/// holds is closed over the source closure at the source types, so the lifted graph cannot be the
+/// answer as it stands: the layer below lifts the closure's function values once on the way in.
+bool closureLayerNeeded(const camel::runtime::GCGraph &function, uint32_t movingWith) {
+    const std::vector<gc_node_ref_t> captures =
+        function.view().ports(camel::graph::PortGroup::Capture);
+    if (captures.empty()) {
+        return false;
+    }
+    if ((movingWith & kMovingCaptures) != 0) {
+        return true;
+    }
+    for (const gc_node_ref_t capture : captures) {
+        const rt::GCNode *const face = nodeOf(function, capture);
+        camel::core::type::Type *const type =
+            face != nullptr ? const_cast<camel::core::type::Type *>(face->dataType()) : nullptr;
+        if (type != nullptr && liftedCaptureTypeOf(type) != type) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The layer that answers `jvp(f)` for a function whose closure carries function values (or whose
+/// captures move): typed the answer's signature, closed over the source closure's captures at the
+/// source types, it lifts each function-valued capture once (`transforms:jvp`, typed the lifted
+/// self the lifted graph's capture port names), binds the lifted graph `member` over the lifted
+/// captures, and calls the bound closure with the lifted arguments. It is the one place a closure's
+/// function values enter lifted code lifted: lifted code holds only lifted closures
+/// (nested-transforms 2.5). The lifted form (`boundary` false) is the lifted self a lifted value
+/// place names: its closure is that lifted closure's layout and travels as it stands.
+camel::runtime::GraphId buildClosureLayer(
+    camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
+    camel::runtime::GraphId member, std::string_view name, bool boundary, uint32_t movingWith) {
+    FunctionType *const sourceType = function.funcType();
+    FunctionType *const liftedType = liftSignature(sourceType, movingWith);
+    FunctionType *const answerType = boundary ? jvpBoundarySignature(sourceType) : liftedType;
+    if (liftedType == nullptr || answerType == nullptr) {
+        return rt::kInvalidGraphId;
+    }
+    const bool capturesMove = (movingWith & kMovingCaptures) != 0;
+    const std::string layerName =
+        std::string(boundary ? "jvp_boundary_of_" : "jvp_closure_of_") + std::string(name);
+    const camel::runtime::GraphId layer =
+        group.reserve(layerName, layerName, function.nameComesFromSource());
+    auto &draft = group.transaction(layer).edit();
+    draft.setFuncType(answerType);
+    draft.setDeclarationFacts(function.declarationFacts());
+    const std::vector<gc_node_ref_t> captures =
+        function.view().ports(camel::graph::PortGroup::Capture);
+    std::vector<gc_node_ref_t> closurePorts;
+    closurePorts.reserve(captures.size() * 2);
+    for (const gc_node_ref_t capture : captures) {
+        const rt::GCNode *const face = nodeOf(function, capture);
+        camel::core::type::Type *type =
+            face != nullptr ? const_cast<camel::core::type::Type *>(face->dataType()) : nullptr;
+        if (type == nullptr) {
+            return rt::kInvalidGraphId;
+        }
+        if (capturesMove) {
+            type = liftedCaptureTypeOf(type);
+        }
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendClosureNode(port);
+        closurePorts.push_back(port);
+    }
+    if (capturesMove) {
+        for (const gc_node_ref_t capture : captures) {
+            const rt::GCNode *const face        = nodeOf(function, capture);
+            const camel::core::type::Type *type = face != nullptr ? face->dataType() : nullptr;
+            if (type == nullptr) {
+                continue;
+            }
+            const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(type);
+            if (!space.hasSpace()) {
+                continue;
+            }
+            const gc_node_ref_t port =
+                draft.addPortNode(space.space, draft.allocateRuntimeSlot(space.space));
+            draft.appendClosureNode(port);
+            closurePorts.push_back(port);
+        }
+    }
+    if (!closurePorts.empty()) {
+        if (const camel::core::type::TupleType *closureType = function.closureType()) {
+            draft.setClosureType(
+                const_cast<camel::core::type::TupleType *>(
+                    capturesMove ? movingClosureTypeOf(closureType, true) : closureType));
+        }
+    }
+    // What `member` is bound over: the closure layout its lift declares -- the lifted captures the
+    // layer lifted, or, in the lifted form, the lifted closure's own layout.
+    std::vector<gc_node_ref_t> bound;
+    if (capturesMove) {
+        bound = closurePorts;
+    } else {
+        bound.reserve(captures.size());
+        for (size_t i = 0; i < captures.size() && i < closurePorts.size(); ++i) {
+            const rt::GCNode *const face = nodeOf(function, captures[i]);
+            camel::core::type::Type *const type =
+                face != nullptr ? const_cast<camel::core::type::Type *>(face->dataType()) : nullptr;
+            camel::core::type::Type *const lifted = liftedCaptureTypeOf(type);
+            if (type == nullptr || lifted == nullptr || lifted == type) {
+                bound.push_back(closurePorts[i]);
+                continue;
+            }
+            const gc_node_ref_t made = draft.addOperNode(lifted, nullptr, "transforms:jvp");
+            draft.setNormInputs(made, std::span<const gc_node_ref_t>(&closurePorts[i], 1));
+            bound.push_back(made);
+        }
+    }
+    std::vector<gc_node_ref_t> ports;
+    ports.reserve(answerType->normTypesCount());
+    for (size_t i = 0; i < answerType->normTypesCount(); ++i) {
+        camel::core::type::Type *const type =
+            const_cast<camel::core::type::Type *>(answerType->normTypeAt(i));
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendNormPort(port);
+        ports.push_back(port);
+    }
+    std::vector<gc_node_ref_t> withPorts;
+    for (size_t i = 0; i < answerType->withTypesCount(); ++i) {
+        camel::core::type::Type *const type =
+            const_cast<camel::core::type::Type *>(answerType->withTypeAt(i));
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendWithPort(port);
+        withPorts.push_back(port);
+    }
+    // The arguments of the call: a function-typed value place of the boundary is lifted once here,
+    // typed the lifted self the lifted graph's port names; the tangents, the non-function values
+    // and every argument of the lifted form (the caller passes lifted closures) travel as they are.
+    const size_t values = liftedType->normTypesCount() / 2;
+    std::vector<gc_node_ref_t> arguments;
+    arguments.reserve(liftedType->normTypesCount());
+    for (size_t i = 0; i < values && i < ports.size(); ++i) {
+        camel::core::type::Type *const place =
+            const_cast<camel::core::type::Type *>(answerType->normTypeAt(i));
+        camel::core::type::Type *const liftedPl =
+            const_cast<camel::core::type::Type *>(liftedType->normTypeAt(i));
+        if (boundary && place != nullptr && liftedPl != nullptr &&
+            place->code() == camel::core::type::TypeCode::Function && !place->equals(liftedPl)) {
+            const gc_node_ref_t made = draft.addOperNode(liftedPl, nullptr, "transforms:jvp");
+            draft.setNormInputs(made, std::span<const gc_node_ref_t>(&ports[i], 1));
+            arguments.push_back(made);
+        } else {
+            arguments.push_back(ports[i]);
+        }
+    }
+    for (size_t i = values; i < liftedType->normTypesCount() && i < ports.size(); ++i) {
+        arguments.push_back(ports[i]);
+    }
+    const gc_node_ref_t bind = draft.addBindNode(member, liftedType, bound);
+    draft.addDependency(member);
+    camel::core::type::Type *const answerValue =
+        const_cast<camel::core::type::Type *>(liftedType->exitType());
+    const gc_node_ref_t call = draft.addCallNode(answerValue);
+    draft.setNormInputs(call, arguments);
+    std::vector<gc_node_ref_t> callWith;
+    callWith.reserve(1 + withPorts.size());
+    callWith.push_back(bind);
+    callWith.insert(callWith.end(), withPorts.begin(), withPorts.end());
+    draft.setWithInputs(call, callWith);
+    draft.setExitNode(call);
+    return layer;
+}
+
 } // namespace
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
@@ -726,10 +893,15 @@ JvpGraph buildJvpGraphInGroup(
     os << "REINTERP jvp callees=" << (state.callees.size() - (filedSelf ? 1 : 0)) << '\n';
     // A boundary `jvp(f)` of a function with a function parameter answers a layer that lifts each
     // function argument once; the lifted graph stays a member of this group, and the layer calls
-    // it.
-    const GraphId answer = boundary && boundaryLayerNeeded(function)
-                               ? buildBoundaryLayer(group, function, member, name)
-                               : member;
+    // it. A closure whose captures carry function values (or move) answers a layer of the same
+    // kind closed over the source closure: it lifts the closure's function values once on the way
+    // in and binds the lifted graph over the lifted captures.
+    const GraphId answer =
+        boundary && boundaryLayerNeeded(function)
+            ? buildBoundaryLayer(group, function, member, name)
+            : (closureLayerNeeded(function, movingWith)
+                   ? buildClosureLayer(group, function, member, name, boundary, movingWith)
+                   : member);
     group.encode();
     const auto *made = group.encoded(answer);
     return JvpGraph{
@@ -4729,7 +4901,15 @@ std::optional<bool> JvpLift::liftCall(
     // carried those directions in the closure's captures, so the call is the lifted one and not
     // another `jvp(v)` over the lift.
     const uint32_t movingWith      = movingWithOfCall(ref, calleeType);
-    const bool calleeFaceIsLift    = calleeType->isInstanceOfTypeFunction("Jvp");
+    // A closure value whose type names a `Jvp` application is the lift the walk holds only where
+    // this lift made it as a lifted closure (`movingClosureFills`: the lifted code closed over the
+    // captures and their directions). Every other value of that type is a value the source body
+    // holds -- a lifted graph's closure port, a closed-over lifted closure, a lifted call's answer
+    // -- and the call is the lift of that value, which the law writes (`liftedValueOf`, then
+    // `finishCall` at the lifted signature `liftedShapeOf`): the direction the call hands in is a
+    // direction of the closure the value names, not one the value already carries.
+    const bool calleeFaceIsLift =
+        calleeType->isInstanceOfTypeFunction("Jvp") && movingClosureFills.contains(calleeValue);
     const bool calleeIsOwnLiftCall = calleeFaceIsLift || knownClosure != rt::kInvalidNodeRef;
     // A call that hands a direction to a `with` parameter of the callee needs the callee's own
     // code lifted for that moving set (`liftSignature`), which is the next branch's reading: the
