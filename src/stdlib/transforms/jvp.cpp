@@ -1214,9 +1214,6 @@ struct JvpLift {
     /// closure value (a graph lifted from a free function, a rule's right side).
     const ::Tuple *closureSlots   = nullptr;
     const TupleType *closureTypes = nullptr;
-    /// The closure value's own code graph (`closureValue->graph()`): the graph whose capture ports
-    /// are the closure tuple's slots. Empty when the lift has no closure value.
-    const rt::GCGraph *closureCode = nullptr;
     /// The graph's capture ports in the same order, and where each sits in the closure table.
     std::vector<gc_node_ref_t> captureRefs;
     std::unordered_map<gc_node_ref_t, size_t> captureIndexOf;
@@ -3046,7 +3043,6 @@ struct JvpLift {
           store(sourceFunction.nodeCount()), copyOf(store.chain), copied(store.copied),
           valueOf(store.half), tangentOf(store.side) {
         if (closureValue != nullptr) {
-            closureCode  = closureValue->graph();
             closureSlots = closureValue->tuple();
             closureTypes = closureValue->tupleType();
         }
@@ -4506,16 +4502,9 @@ const ::Function *JvpLift::capturedFunctionOf(gc_node_ref_t ref) const {
         return nullptr;
     }
     const TupleType *graphClosure = function.closureType();
-    if (graphClosure == nullptr) {
-        // A closure value the program builds at run time names no closure type: its captures are
-        // its Capture ports, in the order its closure tuple holds them (`gc_graph_view.h`). The
-        // ports are the slots of the value handed in only when this graph is that value's own
-        // code; a graph the lift made from this one (a loop form, an inlined helper) also names no
-        // closure type and closes over other ports, so it bails here.
-        if (closureCode != &function || captureIndexOf.size() != closureTypes->size()) {
-            return nullptr;
-        }
-    } else if (graphClosure->size() != closureTypes->size()) {
+    if (graphClosure == nullptr || graphClosure->size() != closureTypes->size()) {
+        // A graph the lift made from this one (a loop form, an inlined helper) does not close
+        // over this function's table; its capture ports are not the slots of the value handed in.
         return nullptr;
     }
     const auto at = captureIndexOf.find(ref);
