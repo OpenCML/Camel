@@ -306,3 +306,11 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - 关 799（读数 14 NEW 分因见 830）、791（读数未出，旧底排队 run 取消，370 覆盖）。
 - 830：2 条 modules.rules 红归 799 第 3 笔；TSV 2 行 # blocks → 830；lane-graph-fuse 改绑 830。
 ## 2026-12-27T05:10+08:00 关卡 C-1216-830（1504c7cf9b）：830 随批落 1504c7cf9b（05:09:44；is-ancestor 352c8278cf rc=0；p2=830 本笔）。830 交回绿（4486/19/12，两 modules.rules 转绿，NEW 0，guards/AST/traces 齐，merge-tree 对 103 尖 clean）。830 关。
+
+## 2026-12-27T08:22+08:00 D-1227-68：794 之后接 C-1216-855（编译器自造的调用也写选中算子）
+- **D-1227-68（taken）**：接 C-1216-794，**由同一条车道在 794 交回后接着做**（要的就是它手里的读数）。剩下的 49 次未命中都是编译器自己造的调用（__is_error__ 一族 18、__enum_make__ 13、range/saturate 6、to_range 4、__add__ 4、__not__ 3、__is_null__ 1），没有源调用可查，建图器只好重选一遍重载。**做法**：造这个节点的地方知道自己要哪个算子，就在造的时候把选中的算子身份写在节点上，建图器只读，不再选；要靠类型才能定的（如 __add__、to_range），由检查器走到这个节点时按普通调用选一次、写进同一份记录。不给内生调用另设一张表。**归零之后，做 794 设计里的最后一步：删掉建图器的重选与 callTypeBindings，未命中改成内部错误。** **判据**：未命中 0；重选代码与 callTypeBindings 在 src 里为 0；-Changed NEW 0；净行数为负并报出来。
+- 卡 C-1216-855（frontend-dedup）；车道 = 794 的车道（枝 lane/C-1216-794-written-bodies，树 debug-assertions），794 交回后续做。
+## 2026-12-27T08:20+08:00 D-1227-76：794 交回 a7060b1ee2；余 60 全归 855、四笔分开交①LINK 45 ②DATA4+PICK1 ③FUNC2 ④TMTCH6+SCOMP2
+- **D-1227-76（taken）**：794 现在交回 7060b1ee2（写体步骤 + match/static 位置期望那笔；miss 67→60：LINK 45、TMTCH 6、SCOMP 2、DATA 4、PICK 1、FUNC 2；读数 run18 497 例 miss 67→60、compile 12 plan 470/364/0/106 同基线、rules 7 plan 205/156/7 基线红、退出码同 run16），进下一批；腾出的 dev 槽先给 function-value（856、857），不停别的车道。
+- **剩 60 全归 855，四笔分开交，次序**：① **LINK 45** 照 855 卡面；② **DATA 4 + PICK 1**：释放规矩不改；查同一个实例为什么建了两遍；一个实例只建一次，第二次应拿第一次的图；修重复建，记录自然不会在释放后被读；③ **FUNC 2**：实例体里 __add__ 的选择，检查器 NoMatch 而建图器选得出来，是两边规则不同，按检查器那边补到能选；④ **TMTCH 6 + SCOMP 2**：由检查器算静态推导式的包类型并写进记录，建图器改成读、把自己那份推导删掉（类型只该在一处算，不是把 packStaticValues 抄一份）。全归零后删重选与 callTypeBindings。
+- 855 卡面 do 已更新为四笔次序（细目见本条）；done 照旧（未命中 0、四笔各交回、重选代码与 callTypeBindings 0、-Changed NEW 0、净行数报出）。

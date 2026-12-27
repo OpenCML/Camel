@@ -901,7 +901,7 @@
         },
         {
             "comment": "The host-array access probe (`feat/mm/host_array_access`): its case sits directly in test/cases/modules, and that directory is read by the `test/cases/` directory rule, which mirrors feat/ only as far as a directory that exists there -- test/cases/modules has no mirror, so the plan was selected by no case path and the self-test listed it as one `--changed` can never run. A file rule, not a new directory rule: a directory rule for test/cases/modules/ would replace the base rule on that path, and its `also` (feat/parse/frontend) with it. `ownCases` keeps the rule on the case it names.",
-            "paths": ["test/cases/modules/host_array_access.cml"],
+            "paths": ["test/cases/modules/host_array_access.cml", "test/cases/modules/host_array_access_reshape.cml"],
             "plans": [{ "plan": "feat/mm/host_array_access.plan.toml", "ownCases": true }]
         },
         {

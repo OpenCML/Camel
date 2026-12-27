@@ -2801,6 +2801,9 @@ orphan_end() {
         [ "$pass" = TERM ] && sleep "$grace"
     done
     [ -n "${orphan_seen:-}" ] && rm -f "$orphan_seen" 2>/dev/null
+    # The run's scratch goes with it on every way out that reaches a trap: the watchdog's end, a
+    # signal or an early refusal never reaches the line that removes it on the normal path.
+    [ -n "${orphan_scratch:-}" ] && rm -rf -- "$orphan_scratch" "${orphan_scratch}-phases" 2>/dev/null
     return 0
 }
 orphan_begin "$PPID"
@@ -3199,6 +3202,9 @@ if flock -n 6; then
     else
         echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
     fi
+    # The run the record named is over: its scratch goes with it, as on the path below.
+    sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
+    [ -n "`$run_id" ] && rm -rf -- "`$sdir" "`$sdir-phases"
     exit 0
 fi
 echo "[camel-remote] -Cancel: the lock records: `$record"
@@ -3244,6 +3250,9 @@ echo "[camel-remote] -Cancel: ending pid `$holder and everything it started (the
 ( orphan_watch 0 "`$holder" /dev/null )
 if flock -n 6; then
     echo "[camel-remote] -Cancel: the checkout is free"
+    # The ended run never reaches the line that removes its scratch on the normal path.
+    sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
+    [ -n "`$run_id" ] && rm -rf -- "`$sdir" "`$sdir-phases"
 else
     on_lock=""
     for d in /proc/[0-9]*/fd; do
@@ -5879,6 +5888,59 @@ cleanup_camel_scratch() {
     done
     echo "[camel-remote] scratch refs: kept $kept, removed $removed"
 }
+# --- old scratch directories under /tmp: a run's own goes with the run ---
+# A run removes `/tmp/camel-remote-<tree>-<run>`, with its `-phases` sibling, on the normal path, when
+# it is cancelled, and when the watchdog ends it; one killed outright (or one whose host was
+# restarted) leaves its directory behind. The sweep takes those and only those: this account's
+# directory, its run no longer holding any checkout lock, and nothing written in it for a day. A
+# directory a run still holds is left and named; another account's is never touched or named.
+cleanup_remote_scratch() {
+    local grace_minutes="${1:-1440}"
+    local dry="${2:-False}"
+    local root="${3:-/tmp}"
+    local me now cutoff live='' lockf rec dir own when base rest pid ts rid alive doomed=() total
+    me=$(id -un)
+    now=$(date +%s)
+    cutoff=$((now - grace_minutes * 60))
+    for lockf in /tmp/camel-tree-*.lock; do
+        [ -f "$lockf" ] || continue
+        if ! flock -n "$lockf" true 2>/dev/null; then
+            rec=$(head -n 1 "$lockf" 2>/dev/null)
+            rid=$(printf '%s' "$rec" | sed -n 's/.* run=\([^ ]*\).*/\1/p')
+            [ -n "$rid" ] && live="$live $rid "
+        fi
+    done
+    for dir in "$root"/camel-remote-*; do
+        [ -d "$dir" ] || continue
+        [ "$(stat -c %U "$dir" 2>/dev/null)" = "$me" ] || continue
+        when=$(stat -c %Y "$dir" 2>/dev/null)
+        case "$when" in ''|*[!0-9]*) continue;; esac
+        [ "$when" -le "$cutoff" ] || continue
+        base=${dir##*/camel-remote-}
+        ts=${base##*-}
+        rest=${base%-*}
+        case "$ts" in phases) ts=${rest##*-}; rest=${rest%-*} ;; esac
+        pid=${rest##*-}
+        case "$pid$ts" in ''|*[!0-9]*) continue;; esac
+        rid="$pid-$ts"
+        alive=0
+        case "$live" in *" $rid "*) alive=1;; esac
+        if [ "$alive" = 1 ]; then
+            echo "[camel-remote] leaving old scratch $dir: its run still holds a checkout"
+            continue
+        fi
+        doomed+=("$dir")
+    done
+    [ "${#doomed[@]}" -gt 0 ] || return 0
+    total=$(du -sk -- "${doomed[@]}" 2>/dev/null | awk '{s += $1} END {print s + 0}')
+    if [ "$dry" = True ]; then
+        echo "[camel-remote] -DryRun: would remove ${#doomed[@]} old scratch director(ies) ($(( (total + 1023) / 1024 )) MB): their runs are gone, more than $((grace_minutes / 60)) h old"
+    elif rm -rf -- "${doomed[@]}"; then
+        echo "[camel-remote] removed ${#doomed[@]} old scratch director(ies) ($(( (total + 1023) / 1024 )) MB): their runs are gone, more than $((grace_minutes / 60)) h old"
+    else
+        echo "[camel-remote] could not remove every one of the ${#doomed[@]} old scratch director(ies) ($(( (total + 1023) / 1024 )) MB)"
+    fi
+}
 cleanup_staging_refs() {
     local bare="$1"
     local keep="$2"
@@ -6048,6 +6110,7 @@ readings_cap() {
     case "$young_min" in ''|*[!0-9]*) young_min=360;; esac
     old_before=$(( $(date +%s) - young_min * 60 ))
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
+    local workroot checkout lockf run run_mtime base copies='' uniques='' rule when size_kib size_mb why co_dirs=0 co_kib=0
     [ -d "$root" ] || return 0
     case "$cap_mb" in ''|*[!0-9]*) cap_mb=20480;; esac
     cap_kib=$((cap_mb * 1024))
@@ -6060,8 +6123,67 @@ readings_cap() {
         case "$size" in ''|*[!0-9]*) continue;; esac
         total_kib=$((total_kib + size))
     done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+    # A checkout's test/results/log keeps every run the checkout wrote, and the archive keeps the
+    # copy saved from it: the two count against this one cap. A copy the archive already holds is
+    # the first to go -- no reading is lost by that -- and a run the archive has no copy of goes
+    # only when nothing the tracked tree carries cites it, oldest last write first, and not written
+    # in the young bound. A checkout a run holds is a run in progress and is not looked at.
+    workroot=$(dirname "$root")
+    if [ "$workroot" != "$root" ] && [ -d "$workroot" ]; then
+        for checkout in "$workroot"/*/; do
+            checkout=${checkout%/}
+            [ -d "$checkout/test/results/log" ] || continue
+            [ -f "$checkout/HEAD" ] && [ -d "$checkout/objects" ] && continue
+            lockf="/tmp/camel-tree-$(printf '%s' "$checkout" | cksum | cut -d' ' -f1).lock"
+            flock -n "$lockf" true 2>/dev/null || continue
+            while IFS=$'\t' read -r size_kib run_mtime run; do
+                [ -n "$run" ] && [ -d "$run" ] || continue
+                base=${run##*/}
+                case "$base" in .*|*/*) continue;; esac
+                total_kib=$((total_kib + size_kib))
+                if [ -d "$root/$base" ]; then
+                    copies="$copies$size_kib"$'\t'"$run"$'\n'
+                else
+                    uniques="$uniques$run_mtime"$'\t'"$size_kib"$'\t'"$run"$'\n'
+                fi
+            done < <(du -sk --time --time-style=+%s -- "$checkout/test/results/log"/* 2>/dev/null)
+        done
+    fi
     [ "$total_kib" -le "$cap_kib" ] && return 0
     local cap_start_kib="$total_kib"
+    # The checkout runs go before the archive's own directories: a copy is no reading lost, and a
+    # run with no copy in the archive is a unique reading the cap takes only under the two rules
+    # above. One loop reads both lists, copies first, then the unique runs by last write.
+    while IFS=$'\t' read -r rule when size_kib run; do
+        [ -n "$run" ] || continue
+        [ "$total_kib" -le "$cap_kib" ] && break
+        base=${run##*/}
+        why='the archive holds this run'
+        if [ "$rule" = unique ]; then
+            [ "$trusted" = 1 ] || continue
+            case " $referenced " in *" $base "*) continue;; esac
+            case "${when:-}" in ''|*[!0-9]*) continue;; esac
+            [ "$when" -le "$old_before" ] || continue
+            why='nothing the tracked tree carries cites it'
+        fi
+        size_mb=$(( (size_kib + 1023) / 1024 ))
+        if [ "$dry" = True ]; then
+            echo "[camel-remote] would reclaim checkout test results $base at the cap: $why, ${size_mb} MB"
+        elif printf "%s\t%s\tkind=checkout-results-%s\tname=%s\tpath=%s\tsize_before=%s MB\n" \
+                "$(date -Iseconds)" "$(uname -n)" "$rule" "$base" "$run" "$size_mb" >> "$logroot/readings-removals.tsv" &&
+             rm -rf -- "$run"; then
+            echo "[camel-remote] reclaiming checkout test results $base at the cap: $why, ${size_mb} MB"
+            printf "%s\t%s\tkind=checkout-results-%s\tname=%s\tsize_before=%s MB\tpath=%s\n" \
+                "$(date -Iseconds)" "$(uname -n)" "$rule" "$base" "$size_mb" "$run" >> "$logroot/cleanup.log"
+        else
+            continue
+        fi
+        total_kib=$((total_kib - size_kib))
+        co_dirs=$((co_dirs + 1)); co_kib=$((co_kib + size_kib))
+    done < <(
+        printf '%s' "$copies" | while IFS=$'\t' read -r size_kib run; do [ -n "$run" ] && printf 'copy\t0\t%s\t%s\n' "$size_kib" "$run"; done
+        printf '%s' "$uniques" | sort -n -t $'\t' -k1,1 | while IFS=$'\t' read -r when size_kib run; do [ -n "$run" ] && printf 'unique\t%s\t%s\t%s\n' "$when" "$size_kib" "$run"; done
+    )
     # Whole unreferenced directories, oldest recorded write first. The size and time come from the
     # sidecar the total pass just read, so this order does not walk the archive again.
     while IFS=$'\t' read -r newest unit; do
@@ -6164,9 +6286,9 @@ readings_cap() {
         )
     fi
     if [ "$dry" = True ]; then
-        echo "[camel-remote] -DryRun: readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): would release $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB)"
+        echo "[camel-remote] -DryRun: readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): would release $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB); checkout test results: $co_dirs run(s) ($(( (co_kib + 1023) / 1024 )) MB)"
     else
-        echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB)"
+        echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB); checkout test results: $co_dirs run(s) ($(( (co_kib + 1023) / 1024 )) MB)"
     fi
     [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures and runs written in the last $young_min minutes are kept whole"
     return 0
@@ -6314,6 +6436,7 @@ backfill_records "$HOME/__WORKROOT__"
 cleanup_host_checkouts "$HOME/__WORKROOT__" '__LIVE_NAMES__' '__LIVE_TRUSTED__' '__BARE_LEAF__'
 cleanup_staging_refs "$HOME/__BARE_REPO__" '__STAGING_KEEP__' '__STAGING_FLAG__' '360'
 cleanup_camel_scratch "$HOME/__BARE_REPO__" '1440' '__CLEANUP_ID__'
+cleanup_remote_scratch '1440' 'False'
 host_tool="$HOME/__WORKROOT__/bin/host-slots.sh"
 if [ -f "$host_tool" ]; then
     CAMEL_CHECKOUT_ROOT="$HOME/__WORKROOT__" bash "$host_tool" retained-enforce >&2 || true
@@ -6398,6 +6521,9 @@ $waitNoticeSh
 orphan_run_id='$($run.runId)'
 orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
 $orphanGuard
+# The run's scratch, so the exit trap removes it on the ways out that never reach the 'rm -rf'
+# beside 'exit' (a signal, the watchdog's end, an early refusal).
+orphan_scratch='$remoteScratch'
 # Where this run's output lives on this host, said before anything else runs. If the workstation side
 # is killed, the ssh pipe and this script's own session go with it -- but the guard's copy keeps
 # writing to ``~/<workroot>/.remote-runs/<stamp>.out`` and nothing else does: the run's scratch
@@ -6586,6 +6712,7 @@ if [ -z "`$(find "`$sweep_stamp" -mmin -30 2>/dev/null)" ] && flock -n 8; then
     cleanup_host_checkouts "`$HOME/$($cfg.hostWorkRoot)" '$($liveNames -join ' ')' '$liveTrustedFlag' '$bareLeaf'
     cleanup_staging_refs "`$HOME/$($cfg.hostBareRepo)" '$($stagingKeep -join ' ')' '$stagingKeepFlag' '360'
     cleanup_camel_scratch "`$HOME/$($cfg.hostBareRepo)" '1440' '$($run.runId)'
+    cleanup_remote_scratch '1440' '$($DryRun.ToString())'
     touch "`$sweep_stamp"
 else
     echo '[camel-remote] host sweep: one ran within the last half hour or is running; not repeated'
@@ -6593,17 +6720,8 @@ fi
 exec 8>&-
 stage_end host-sweep
 phase_mark cleanup
-# Other runs' scratch directories in /tmp are not this run's to remove (rule 12): the run that left
-# one an hour ago may still be the tree a person is reading, and a directory older than a day is not
-# evidence that nobody is using it. Name what is old and leave it; the run's own scratch goes at the
-# end of the run (see the 'rm -rf' beside 'exit'), and its name carries its own run id.
-# One 'find' for the whole sweep. The per-entry 'find' this replaces forked once per old scratch
-# directory -- several hundred on this host, every run, for a list that is only printed -- and the
-# batch form reads the same field (``-mmin +1440`` on the directory itself) in one process. ``-print0``
-# and a read with an empty delimiter keep a worktree name with a space in it one name, which the glob did not.
-while IFS= read -r -d '' old; do
-    echo "[camel-remote] leaving old scratch `$old: not created by this run (remove it yourself when you know it is done)"
-done < <(find /tmp -mindepth 1 -maxdepth 1 -name 'camel-remote-*' -type d -mmin +1440 -print0 2>/dev/null)
+# Other runs' scratch directories in /tmp are swept by the sweep above (cleanup_remote_scratch), by
+# the same rule as every other old thing it removes: this account's, its run gone, a day old.
 freekb=`$(df -P -k "`$HOME" 2>/dev/null | awk 'NR==2{print `$4}')
 # The reading this line prints is the free space, because that is what decides whether a build may
 # start, and ``df`` answers it without walking the tree. The footprint of the checkouts is not measured

@@ -120,5 +120,5 @@ done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不�
 
 [[card]]
 id = "C-1216-850"
-do = "560 第二段（849 后、failed/uncovered 都为 0 才开工）：四后端一次换新表，同枝删旧机制（无开关、无两套并存）；670 的两参数一并收。"
+do = "560 第二段（849 后、failed/uncovered 都为 0 才开工）：四后端一次换新表，同枝删旧机制（无开关、无两套并存）；670 的两参数一并收。运行时三处：bindLoopState 执行 Unpack 行（x64_backend.cpp:1163 同处）；takeLoopRound 写端口槽与收集槽、不再改元组；initCollectionTapes 把收集数组建在帧尾槽。"
 done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase、releasesSlot、handedOverBase、transferredProduced 在 src 为 0；递归追加 32 轮 in-place 33/copied 0 四后端；-Changed NEW 0；计数红与崩溃只减不增；净行数为负；树净。"
