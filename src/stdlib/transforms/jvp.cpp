@@ -460,25 +460,48 @@ implBodiesOf(LiftState &state) {
     return state.implByKernel;
 }
 
-/// The closure layout of a lift whose captures move: the captures, then the direction of each
-/// capture that has a tangent space, in the same order (`kMovingCaptures`, `lift.h`).
+/// The type a capture has in a lifted graph: a function capture is the lifted closure the lift
+/// closes it over (`liftedValueTypeOf`), unless the capture already **is** a lifted self (a `Jvp`
+/// application -- the closure of a lifted value, lifted again -- which is the same closure the
+/// value carries and not a lift of it).
+camel::core::type::Type *liftedCaptureTypeOf(camel::core::type::Type *type) {
+    if (type != nullptr && type->code() == TypeCode::Function &&
+        tt::as_ptr<FunctionType>(type)->isInstanceOfTypeFunction("Jvp")) {
+        return type;
+    }
+    return liftedValueTypeOf(type);
+}
+
+/// The closure layout of a lifted graph: each capture at its lifted value type (a function capture
+/// is its lifted self, `liftedValueTypeOf`, the value the lift closes it over), then -- when the
+/// captures move (`kMovingCaptures`, `lift.h`) -- the direction of each capture that has a tangent
+/// space, in the same order. The direction of a capture takes its space from the capture's own
+/// type, not from the lifted type.
 const camel::core::type::TupleType *
-movingClosureTypeOf(const camel::core::type::TupleType *closure) {
+movingClosureTypeOf(const camel::core::type::TupleType *closure, bool capturesMove) {
     if (closure == nullptr) {
         return nullptr;
     }
     std::vector<camel::core::type::Type *> members;
+    members.reserve(closure->size() * 2);
+    bool lifted = false;
     for (size_t i = 0; i < closure->size(); ++i) {
-        members.push_back(closure->typeAt(i));
+        camel::core::type::Type *const member = liftedCaptureTypeOf(closure->typeAt(i));
+        lifted                                = lifted || member != closure->typeAt(i);
+        members.push_back(member);
     }
     const size_t captures = members.size();
-    for (size_t i = 0; i < captures; ++i) {
-        const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(members[i]);
-        if (space.hasSpace()) {
-            members.push_back(space.space);
+    if (capturesMove) {
+        for (size_t i = 0; i < captures; ++i) {
+            const camel::core::TangentSpaceAnswer space =
+                camel::core::tangentSpaceOf(closure->typeAt(i));
+            if (space.hasSpace()) {
+                members.push_back(space.space);
+            }
         }
     }
-    return members.size() == captures ? closure : camel::core::type::TupleType::create(members);
+    return !lifted && members.size() == captures ? closure
+                                                 : camel::core::type::TupleType::create(members);
 }
 
 /// The identity of the function values a closure carries: the code graph of each function member,
@@ -1410,8 +1433,34 @@ struct JvpLift {
         // value itself only where the value does not lift to a pair (a function, a tuple that
         // lifts by component).
         const LiftedShape shape = type != nullptr ? liftedShapeOf(type) : LiftedShape{};
+        // The node the walk holds for a function-typed value is the value's lifted self when its
+        // own type is the lift law's (`shape.type`, a `Jvp` application) -- a lifted parameter's
+        // port, a lifted call's answer, a lifted operator's answer. A node the lift copied at the
+        // **source** type (a port of the source code, a closure the body made, a constant) is not,
+        // and the lift the law answers for it is made below.
+        const auto isLiftedSelf = [&](gc_node_ref_t held) {
+            if (held == rt::kInvalidNodeRef || shape.type == nullptr || type == nullptr ||
+                type->code() != TypeCode::Function) {
+                return false;
+            }
+            const rt::DraftNodeHeader *header = transaction.edit().header(held);
+            Type *heldType = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
+            return heldType != nullptr &&
+                   (heldType->equals(shape.type) ||
+                    (heldType->code() == TypeCode::Function &&
+                     tt::as_ptr<FunctionType>(heldType)->isInstanceOfTypeFunction("Jvp")));
+        };
         if (valueOf[ref] != rt::kInvalidNodeRef && !shape.pair) {
-            return valueOf[ref];
+            if (type != nullptr && type->code() == TypeCode::Function) {
+                if (isLiftedSelf(valueOf[ref])) {
+                    return valueOf[ref];
+                }
+            } else {
+                return valueOf[ref];
+            }
+        }
+        if (copyOf[ref] != rt::kInvalidNodeRef && !shape.pair && isLiftedSelf(copyOf[ref])) {
+            return copyOf[ref];
         }
         if (copyOf[ref] == rt::kInvalidNodeRef || type == nullptr) {
             return rt::kInvalidNodeRef;
@@ -1419,6 +1468,13 @@ struct JvpLift {
         if (shape.type == nullptr) {
             // The law answers nothing for this type: the value is carried as it stands.
             return copyOf[ref];
+        }
+        // A closure this body makes (`Bind` of its code): the law lifts it as its code with the
+        // captures moving, and the value the lift hands on is that lifted closure (`shape.type`),
+        // not the source closure the body made. The lift is written where the value stands: a
+        // lifted graph's exit closure, the argument a lifted callee's function-typed port takes.
+        if (const std::optional<gc_node_ref_t> bound = liftedBindOf(ref, shape.type)) {
+            return *bound;
         }
         if (shape.pair) {
             // The pair's value leg is the node's **value**: the projection the walk made for
@@ -1463,7 +1519,42 @@ struct JvpLift {
         // a call of it with no direction through a `with` is a constant of this lift, and one
         // whose capture moves is the fill that already carries the lifted closure.
         if (tt::as_ptr<camel::core::type::FunctionType>(type)->normTypesCount() == 0) {
+            // The law still lifts such a closure -- as its code with the captures moving
+            // (`shape.type`, `liftSignature` with `kMovingCaptures`, the `Jvp<F>` label the type
+            // carries) -- and that is the type a lifted callee's function-typed port takes. Where
+            // the lift was handed the closure value itself, the captured function's code is
+            // readable (`capturedFunctionOf`) and its lift is bound over the captures the value
+            // carries (`liftedCapturedFunction`, as where a call goes through it); a parameter or
+            // a non-moving fill already holds the lifted port and travels as it stands.
+            if (shape.type != nullptr) {
+                if (const ::Function *member = capturedFunctionOf(ref)) {
+                    if (const std::optional<gc_node_ref_t> bound =
+                            liftedCapturedFunction(member, shape.type)) {
+                        return *bound;
+                    }
+                }
+                // A function value the body holds as a DATA constant of function type: the
+                // constant's own value names its code graph, and the law lifts that code with
+                // the captures moving -- the lifted self a lifted callee's port takes
+                // (`liftSignature`, `liftedCapturedFunction`).
+                if (const ::Function *member = constantFunctionOf(ref)) {
+                    if (const std::optional<gc_node_ref_t> bound =
+                            liftedCapturedFunction(member, shape.type)) {
+                        return *bound;
+                    }
+                }
+            }
             return copyOf[ref];
+        }
+        // A DATA constant of function type names its code graph here: the law lifts that code
+        // with the captures moving, as it does for a captured function value, and binds it over
+        // the captures the value carries. The run-time operator's answer lifts the code it reads
+        // at the source closure type, which is not the lifted self the law states.
+        if (const ::Function *member = constantFunctionOf(ref)) {
+            if (const std::optional<gc_node_ref_t> bound =
+                    liftedCapturedFunction(member, shape.type)) {
+                return *bound;
+            }
         }
         const gc_node_ref_t made =
             transaction.edit().addOperNode(shape.type, nullptr, "transforms:jvp");
@@ -2729,12 +2820,20 @@ struct JvpLift {
     /// closure table of the value this lift was handed holds a function there. Its code graph is
     /// then known at once; a capture that is not a function, or a function with no graph, is not.
     const ::Function *capturedFunctionOf(gc_node_ref_t ref) const;
+    /// The function value a node is, when the node is a DATA constant of function type: the
+    /// constant's own value carries the code graph, so its lift is known at the lift.
+    const ::Function *constantFunctionOf(gc_node_ref_t ref) const;
     /// The lifted value for a captured function value: the lift of its code graph (a member of
     /// this build, keyed by the code and the function members it carries), bound over the captures
     /// that code closes over and their directions. A capture whose value is not one this lift can
     /// name -- not among the values the lifted graph closes over -- has no node to bind, and the
     /// answer is empty (the caller refuses by name: skeleton section 7).
     std::optional<gc_node_ref_t> liftedCapturedFunction(const ::Function *member, Type *type);
+    /// The lifted closure a `Bind` node of function type stands for: the bind's code lifted with
+    /// the captures moving, bound over the lifted captures and their directions. Nothing when the
+    /// node is not a bind, its code is not reachable from this lift's program, or a direction the
+    /// lifted code takes cannot be written.
+    std::optional<gc_node_ref_t> liftedBindOf(gc_node_ref_t ref, Type *type);
     std::optional<bool> liftLoop(
         [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
         [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase);
@@ -4132,6 +4231,25 @@ const ::Function *JvpLift::capturedFunctionOf(gc_node_ref_t ref) const {
     return member;
 }
 
+const ::Function *JvpLift::constantFunctionOf(gc_node_ref_t ref) const {
+    if (nodeOf(function, ref) == nullptr || nodeOf(function, ref)->kind != rt::GCNodeKind::Data) {
+        return nullptr;
+    }
+    const std::optional<slot_t> constant = function.view().constantOf(ref);
+    if (!constant.has_value()) {
+        return nullptr;
+    }
+    Type *constantType = const_cast<Type *>(function.view().typeOf(ref));
+    if (constantType == nullptr || constantType->code() != TypeCode::Function) {
+        return nullptr;
+    }
+    const ::Function *value = camel::core::rtdata::fromSlot<const ::Function *>(*constant);
+    if (value == nullptr || value->graph() == nullptr) {
+        return nullptr;
+    }
+    return value;
+}
+
 std::optional<gc_node_ref_t> JvpLift::liftedCapturedFunction(const ::Function *member, Type *type) {
     const rt::GCGraph *code = member->graph();
     if (code == nullptr || code->funcType() == nullptr) {
@@ -4227,6 +4345,80 @@ std::optional<gc_node_ref_t> JvpLift::liftedCapturedFunction(const ::Function *m
     }
     const gc_node_ref_t made = transaction.edit().addBindNode(once.member, type, captures);
     transaction.edit().addDependency(once.member);
+    return made;
+}
+
+std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type) {
+    if (type == nullptr || type->code() != TypeCode::Function) {
+        return std::nullopt;
+    }
+    const auto bound = bindOf(function, ref);
+    if (!bound.has_value() || bound->captures.size() > function.nodeCount()) {
+        return std::nullopt;
+    }
+    const rt::GCGraph *code = nullptr;
+    if (graphProgram != nullptr) {
+        code = graphProgram->graph(bound->target);
+    }
+    if (code == nullptr && program != nullptr) {
+        code = program->graph(bound->target);
+    }
+    if (code == nullptr || code->funcType() == nullptr) {
+        return std::nullopt;
+    }
+    // The lifted code's own signature with the captures moving is the type the law states for the
+    // lifted closure: a bind whose lift the law does not name is not lifted here.
+    FunctionType *lifted = liftSignature(code->funcType(), kMovingCaptures);
+    if (lifted == nullptr || !lifted->equals(tt::as_ptr<FunctionType>(type))) {
+        return std::nullopt;
+    }
+    const std::optional<GraphId> liftedCode =
+        liftedCalleeFor(bound->target, *code, kMovingCaptures);
+    if (!liftedCode.has_value()) {
+        return std::nullopt;
+    }
+    // The captures, lifted where they are function values (`liftedValueOf`, the same place a fill
+    // reads them), then the direction of each capture that has a tangent space -- the layout the
+    // lifted code's closure declares (`(captures, directions)`, `liftBind`).
+    std::vector<gc_node_ref_t> captures;
+    captures.reserve(bound->captures.size() * 2);
+    for (const gc_node_ref_t member : bound->captures) {
+        if (member >= function.nodeCount() || !copied[member]) {
+            return std::nullopt;
+        }
+        gc_node_ref_t captured =
+            valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member];
+        const rt::GCNode *face = nodeOf(function, member);
+        if (face != nullptr && face->dataType() != nullptr &&
+            face->dataType()->code() == TypeCode::Function) {
+            const gc_node_ref_t liftedValue =
+                liftedValueOf(member, const_cast<Type *>(face->dataType()));
+            if (liftedValue != rt::kInvalidNodeRef) {
+                captured = liftedValue;
+            }
+        }
+        captures.push_back(captured);
+    }
+    for (const gc_node_ref_t member : bound->captures) {
+        const rt::GCNode *face = nodeOf(function, member);
+        Type *memberType       = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+        if (memberType == nullptr || !camel::core::tangentSpaceOf(memberType).hasSpace()) {
+            continue;
+        }
+        gc_node_ref_t direction = tangentOf[member];
+        if (direction == rt::kInvalidNodeRef) {
+            direction = zeroConstantFor(memberType);
+        }
+        if (direction == rt::kInvalidNodeRef) {
+            direction = zeroOfValueAtRunTime(copyOf[member], memberType);
+        }
+        if (direction == rt::kInvalidNodeRef) {
+            return std::nullopt;
+        }
+        captures.push_back(direction);
+    }
+    const gc_node_ref_t made = transaction.edit().addBindNode(*liftedCode, type, captures);
+    transaction.edit().addDependency(*liftedCode);
     return made;
 }
 
@@ -4463,7 +4655,10 @@ std::optional<bool> JvpLift::liftCall(
     // A call that hands a direction to a `with` parameter of the callee needs the callee's own
     // code lifted for that moving set (`liftSignature`), which is the next branch's reading: the
     // callee's value is its own lift here only when nothing about the call's `with` list moves.
-    if ((calleeIsOwnLiftCall && movingWith == 0) || valueOf[calleeValue] != rt::kInvalidNodeRef) {
+    // A callee value the walk has already lifted is the same case: calling the lifted closure
+    // would carry the direction of the captures the closure was made over and drop the one this
+    // call hands its `with` parameter (`movingWith`), which is the branch below's reading.
+    if (movingWith == 0 && (calleeIsOwnLiftCall || valueOf[calleeValue] != rt::kInvalidNodeRef)) {
         FunctionType *liftedSignature = nullptr;
         if (calleeFaceIsLift) {
             // Its lifted signature is the type it already has; the moving set is the label the
@@ -6026,13 +6221,16 @@ bool JvpLift::run() {
         }
         // The variables the body captures and its callers hand over as `with` arguments, after
         // the declared ones (the capture ports are the with-ports past the declared ones). They
-        // are ports of the lifted graph in the same place and at the same type.
+        // are ports of the lifted graph in the same place and at the same type: a function
+        // capture is the lifted closure the fill closes over (`liftedValueTypeOf`,
+        // `liftedClosureTypeOf`), every other capture its own value.
         for (size_t i = withCount; i < originalWith.size(); ++i) {
             const rt::GCNode *face               = nodeOf(function, originalWith[i]);
             camel::core::type::Type *captureType = face != nullptr ? face->dataType() : nullptr;
             if (captureType == nullptr) {
                 continue;
             }
+            captureType              = liftedCaptureTypeOf(captureType);
             const gc_node_ref_t port = transaction.edit().addPortNode(
                 captureType,
                 transaction.edit().allocateRuntimeSlot(captureType));
@@ -6061,6 +6259,10 @@ bool JvpLift::run() {
             if (captureType == nullptr) {
                 continue;
             }
+            // The capture's port is a value place of the lifted code: a function capture is the
+            // lifted closure the lift closes it over (`liftedValueTypeOf`, the closure layout
+            // `movingClosureTypeOf` declares), a capture of any other type its own value.
+            captureType              = liftedCaptureTypeOf(captureType);
             const gc_node_ref_t port = transaction.edit().addPortNode(
                 captureType,
                 transaction.edit().allocateRuntimeSlot(captureType));
@@ -6095,7 +6297,7 @@ bool JvpLift::run() {
             if (const camel::core::type::TupleType *closureType = function.closureType()) {
                 transaction.edit().setClosureType(
                     const_cast<camel::core::type::TupleType *>(
-                        capturesMove ? movingClosureTypeOf(closureType) : closureType));
+                        movingClosureTypeOf(closureType, capturesMove)));
             }
         }
     }
