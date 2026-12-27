@@ -1956,6 +1956,29 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     reach(target->id(), work_->graph(target->id()));
                 }
             }
+            // What the encoder writes into the version's references beyond the live nodes' callees:
+            // the rule sides a declaration tag names, and -- for the module root's draft alone --
+            // every nested graph the module declares, named by a call or not
+            // (`collectDraftSubGraphs`, this file). A declaration whose last caller went away
+            // leaves the walk through the nodes, while the commit still delivers that declaration:
+            // the new root version names it, resolved to the version the program holds. The draft's
+            // own refs are not that graph's, so the closure that is what the commit delivers
+            // follows them here; left out, the commit delivered the version the base program held,
+            // with the refs that version had, and a callee the same commit replaced stayed named
+            // there as the old version -- which the next session's walk then read as a callee
+            // outside the closure.
+            for (GraphId side : draft.ruleGraphs()) {
+                if (GCGraph *found = work_->graph(side)) {
+                    reach(found->id(), found);
+                }
+            }
+            if (draft.isModuleRoot()) {
+                for (GraphId declared : draft.subGraphs()) {
+                    if (GCGraph *found = work_->graph(declared)) {
+                        reach(found->id(), found);
+                    }
+                }
+            }
             continue;
         }
         if (index >= frozenKids_.size()) {
