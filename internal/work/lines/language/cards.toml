@@ -10,11 +10,6 @@ do = "read_lines 现在整读再切；改成流（标准输入与按行读文件
 done = "大文件只读前几行即停；来源重复消费编译期警告；正反例；-Changed NEW=0；guards/AST/traces；规则 29/30；树净。"
 
 [[card]]
-id = "C-1216-847"
-do = "类型位置的 static error（types.cn.md 8.3；structure.cn.md 3.1）：类型函数体里的 static error 现在只报语法错、不是 SemanticDiag::StaticError；按设计给实例化处的类型层错误结果。"
-done = "类型位置的 static error 报 SemanticDiag::StaticError（带所在类型函数/实例化链）；正反例；-Changed NEW 0；guards/AST/traces；规则 29/30；树净。"
-
-[[card]]
 id = "C-1216-848"
 do = "规则右边的 static error / static 做不了的路径（principles.cn.md:414、rules.cn.md:30）：这次应用作废、当作没匹配上（apply 交回 false），不是编译错；现路径未动未测。"
 done = "规则右边 static error / static 失败按这次应用作废处理（apply false、why_not 说明）；正反例；-Changed NEW 0；guards/AST/traces；规则 29/30；树净。"
