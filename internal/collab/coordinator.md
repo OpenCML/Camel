@@ -34,6 +34,7 @@
 - 派一条车道 = `team_task_create`（标题 `<卡号> — <这一段做什么>`，写目标、判据与基上读数；`write_scopes` 只收工作区相对路径）→ `reassign` 给它 → 当轮 `oversight_bind`（`slot`、它真正提交的 `lane` 枝、`card`；一条车道一行）。交回合入后 `unbind`；卡收口时关掉它。
 - 派工正文只写这件活特有的：目标、工作树 cwd（先 `Test-Path`，并写"这棵树只归你"）、判据、交回什么、skill 名。通用规矩只在 `camel-lane` skill 里一份，不复述；同一条交代第二次出现就移进 skill。
 - **派工固定尾句**："提交纪律：partially staged 时先整文件 stage 再提交，不许加 `--no-verify`；**amend 也走钩子**。"（D-1228-42：今晚三次 `--no-verify` 都发生在 amend）
+- **派工写“会改哪几个文件”并与在飞枝对一眼**（D-1228-51）：同一条线派第二张卡前，先 `git diff --name-only origin/integration..<在飞枝>` 看文件组；**同一组文件只派一条车道**（今晚 933、883、808 三次撞车都缺这一眼）。新文件也写进派工：`internal/` 已到 300 文件上限，要加新文件先删一份过时的，不抬上限。
 - 任务板的 `task-N` 是板子的顺序号，与卡号无关，写全"板上 task-N"。板子上限 256 张：超过 230 张就分批删 `completed`（每次 20–30 张），删前把 summary 摘进所属线的 `history.md`；`in_progress`、`pending`、`blocked` 不动。
 - 打断在做的车道、或把临时活插到它前面，先经通道向决策者二次确认；10 分钟没回复按默认开工，下一条回报写明。只排进空位的活不用问。
 
