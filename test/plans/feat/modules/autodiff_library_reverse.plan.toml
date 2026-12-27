@@ -574,13 +574,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_nested_grad"
-desc = "`grad(grad(f))` under the library is refused by the cut: `transforms: split does not build this function` with `a call through a function member of a lifted answer`, since the inner gradient's body answers its value beside the linear half `split` hands on and a function member over the captures the lift moved."
+desc = "`grad(grad(f))` under the library, a positive on the number: the inner gradient's body answers its value beside the pullback, and the closure rule of nested-transforms 2.5 carries the captures and their directions across the `split` cut, so the call through the function member of the lifted answer is cut with the captures' tangents in hand. f(x) = x^3 at x = 2: f'(2) = 12 and f''(2) = 12, so the program prints `12.0`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["transforms: split does not build this function", "the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it"]
-expect_refusal = ['split cause=forward construct="a call through a function member of a lifted answer"']
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

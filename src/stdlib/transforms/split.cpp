@@ -144,7 +144,10 @@ closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
     }
     const std::span<const gc_node_ref_t> with = view.inputs(ref, camel::graph::PortGroup::Context);
     const std::span<const gc_node_ref_t> norm = view.inputs(ref, camel::graph::PortGroup::Normal);
-    if (with.size() != 1 || norm.size() % 2 != 0 || !view.contains(with.front()) ||
+    // The closure stands first in the `with` list; the arguments after it are the `with`
+    // parameters of the code itself (a lifted graph over a body that reads a weight carries that
+    // list, and the call passes it on). They are carried with the call, not part of its shape.
+    if (with.empty() || norm.size() % 2 != 0 || !view.contains(with.front()) ||
         view.kindOf(with.front()) != camel::graph::NodeKind::Bind) {
         return std::nullopt;
     }
@@ -173,14 +176,18 @@ closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
 static std::vector<gc_node_ref_t> closureCallInputsOf(
     const camel::graph::GraphView &view, gc_node_ref_t ref, const ClosureCallShape &shape) {
     const std::span<const gc_node_ref_t> norm = view.inputs(ref, camel::graph::PortGroup::Normal);
+    const std::span<const gc_node_ref_t> with = view.inputs(ref, camel::graph::PortGroup::Context);
     const std::span<const gc_node_ref_t> held =
         view.inputs(shape.bind, camel::graph::PortGroup::Context);
     std::vector<gc_node_ref_t> regrouped;
-    regrouped.reserve(norm.size() + held.size());
+    regrouped.reserve(norm.size() + held.size() + with.size() - 1);
     regrouped.insert(regrouped.end(), norm.begin(), norm.begin() + shape.values);
     regrouped.insert(regrouped.end(), held.begin(), held.begin() + shape.captures);
     regrouped.insert(regrouped.end(), norm.begin() + shape.values, norm.end());
     regrouped.insert(regrouped.end(), held.begin() + shape.captures, held.end());
+    // The `with` arguments of the code follow the four groups, where `dataInputsOf` puts every
+    // call's context arguments; the closure itself is not data.
+    regrouped.insert(regrouped.end(), with.begin() + 1, with.end());
     return regrouped;
 }
 
@@ -192,10 +199,13 @@ std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_
 }
 
 std::vector<gc_node_ref_t> callCarriesOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
-    if (closureCallShapeOf(graph.view(), ref).has_value()) {
-        return {};
-    }
     const auto with = graph.withInputsOf(ref);
+    if (closureCallShapeOf(graph.view(), ref).has_value()) {
+        // The first `with` input is the closure; the ones after it are the code's own `with`
+        // arguments, which the call carries like any call's context arguments.
+        return with.size() > 1 ? std::vector<gc_node_ref_t>(with.begin() + 1, with.end())
+                               : std::vector<gc_node_ref_t>{};
+    }
     return std::vector<gc_node_ref_t>(with.begin(), with.end());
 }
 
@@ -750,9 +760,9 @@ bool liftedMemberCallSiteOf(
            site.code->funcType()->equals(const_cast<Type *>(calleeFace->dataType()));
 }
 
-bool memberCallCaptureValues(
+bool memberCallCaptures(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t answer,
-    const LiftedMemberCallSite &site, std::vector<gc_node_ref_t> &values, std::string &why) {
+    const LiftedMemberCallSite &site, std::vector<gc_node_ref_t> &captures, std::string &why) {
     why.clear();
     if (site.lifted == nullptr || site.code == nullptr || answer == rt::kInvalidNodeRef ||
         site.lifted->funcType() == nullptr) {
@@ -762,6 +772,7 @@ bool memberCallCaptureValues(
     }
     const std::optional<ClosureCallShape> shape = closureCallShapeOf(graph.view(), answer);
     if (!shape.has_value()) {
+        why = "the answer call is not a call through the closure the lifted body binds";
         return false;
     }
     const gc_node_ref_t exit = ungated(site.lifted, site.lifted->exitNodeRef());
@@ -787,48 +798,94 @@ bool memberCallCaptureValues(
         why = "the lifted answer's member is not the bind of the member's lifted code";
         return false;
     }
-    // The answer call's arguments, regrouped by its closure shape: the argument values, the
-    // captured values, the argument tangents, the captures' directions. The lifted graph's own
-    // ports are the same list: its ordinary parameters are the argument values and their
-    // tangents, its closure ports the captured values and their directions.
-    const std::vector<gc_node_ref_t> arguments         = dataInputsOf(graph.view(), answer);
+    // The member's lifted code holds each capture and its direction in its closure; the captures
+    // whose values the clone declares as parameters are the first half (`closureCodeAsParams`),
+    // and the lifted answer's bind closes the code over exactly that closure.
+    if (site.code->closureNodes().size() % 2 != 0 ||
+        bound->captures.size() != site.code->closureNodes().size()) {
+        why = "the captures the lifted answer's bind closes the member's code over are not the "
+              "code's own closure";
+        return false;
+    }
+    captures.assign(bound->captures.begin(), bound->captures.end());
+    return true;
+}
+
+/// The answer call's argument a capture of the member's lifted code stands for, when the capture
+/// is one of the lifted graph's own ports: an ordinary parameter (the argument values, then their
+/// tangents), a closure port (the captured values, then their directions), or a `with` port. The
+/// list is the one `closureCallInputsOf` puts the call's arguments in; a capture that is not a
+/// port stands for a value the lifted body computed and the cut has to make again.
+gc_node_ref_t memberCallCaptureArgument(
+    const rt::GCGraph &graph, gc_node_ref_t answer, const LiftedMemberCallSite &site,
+    gc_node_ref_t capture, std::span<const gc_node_ref_t> arguments) {
+    const std::optional<ClosureCallShape> shape = closureCallShapeOf(graph.view(), answer);
+    if (!shape.has_value() || site.lifted == nullptr) {
+        return rt::kInvalidNodeRef;
+    }
     const size_t valueArgs                             = shape->values;
     const size_t captures                              = shape->captures;
     const std::span<const gc_node_ref_t> liftedNorm    = site.lifted->normPorts();
     const std::span<const gc_node_ref_t> liftedClosure = site.lifted->closureNodes();
-    // The member's lifted code holds each capture and its direction in its closure; the captures
-    // whose values the clone declares as parameters are the first half (`closureCodeAsParams`).
-    const size_t valueCaptures = site.code->closureNodes().size() / 2;
-    values.clear();
-    for (size_t captureIndex = 0;
-         captureIndex < valueCaptures && captureIndex < bound->captures.size();
-         ++captureIndex) {
-        const gc_node_ref_t capture = bound->captures[captureIndex];
-        size_t port                 = arguments.size();
-        for (size_t i = 0; i < liftedNorm.size(); ++i) {
-            if (liftedNorm[i] != capture) {
-                continue;
-            }
-            port = i < valueArgs ? i : valueArgs + captures + (i - valueArgs);
-            break;
+    const std::span<const gc_node_ref_t> liftedWith    = site.lifted->withPorts();
+    for (size_t i = 0; i < liftedNorm.size(); ++i) {
+        if (liftedNorm[i] == capture) {
+            const size_t port = i < valueArgs ? i : valueArgs + captures + (i - valueArgs);
+            return port < arguments.size() ? arguments[port] : rt::kInvalidNodeRef;
         }
-        if (port == arguments.size()) {
-            for (size_t i = 0; i < liftedClosure.size(); ++i) {
-                if (liftedClosure[i] != capture) {
-                    continue;
-                }
-                port = i < captures ? valueArgs + i : 2 * valueArgs + captures + (i - captures);
-                break;
-            }
-        }
-        if (port >= arguments.size()) {
-            why = "the value the answer call passes for a capture of the member's code is one the "
-                  "lifted body computed, so the call does not carry it";
-            return false;
-        }
-        values.push_back(arguments[port]);
     }
-    return true;
+    for (size_t i = 0; i < liftedClosure.size(); ++i) {
+        if (liftedClosure[i] == capture) {
+            const size_t port =
+                i < captures ? valueArgs + i : 2 * valueArgs + captures + (i - captures);
+            return port < arguments.size() ? arguments[port] : rt::kInvalidNodeRef;
+        }
+    }
+    const std::span<const gc_node_ref_t> with = graph.withInputsOf(answer);
+    const size_t withArgs                     = with.size() > 1 ? with.size() - 1 : 0;
+    for (size_t i = 0; i < liftedWith.size(); ++i) {
+        if (liftedWith[i] == capture) {
+            const size_t port = arguments.size() - withArgs + i;
+            return port < arguments.size() ? arguments[port] : rt::kInvalidNodeRef;
+        }
+    }
+    return rt::kInvalidNodeRef;
+}
+
+std::vector<gc_node_ref_t> memberCallCaptureLeaves(
+    const rt::GCGraph &graph, gc_node_ref_t answer, const LiftedMemberCallSite &site,
+    gc_node_ref_t capture) {
+    std::vector<gc_node_ref_t> leaves;
+    if (site.lifted == nullptr || site.code == nullptr || answer == rt::kInvalidNodeRef) {
+        return leaves;
+    }
+    const std::vector<gc_node_ref_t> arguments = dataInputsOf(graph.view(), answer);
+    std::vector<gc_node_ref_t> pending{capture};
+    std::vector<gc_node_ref_t> seen;
+    while (!pending.empty()) {
+        const gc_node_ref_t at = pending.back();
+        pending.pop_back();
+        if (at >= site.lifted->nodeCount() || site.lifted->node(at) == nullptr ||
+            std::find(seen.begin(), seen.end(), at) != seen.end()) {
+            continue;
+        }
+        seen.push_back(at);
+        if (const gc_node_ref_t argument =
+                memberCallCaptureArgument(graph, answer, site, at, arguments);
+            argument != rt::kInvalidNodeRef) {
+            if (std::find(leaves.begin(), leaves.end(), argument) == leaves.end()) {
+                leaves.push_back(argument);
+            }
+            continue;
+        }
+        for (gc_node_ref_t input : site.lifted->normInputsOf(at)) {
+            pending.push_back(input);
+        }
+        for (gc_node_ref_t input : site.lifted->withInputsOf(at)) {
+            pending.push_back(input);
+        }
+    }
+    return leaves;
 }
 
 bool memberCallSiteOf(
@@ -2473,6 +2530,41 @@ static std::vector<Residual> residualsOfWithContext(
                     if (argument < nodeCount && visited[argument] == 0 &&
                         std::find(later.begin(), later.end(), argument) == later.end()) {
                         later.push_back(argument);
+                    }
+                }
+                // A call through a function member of a lifted answer: the linear half the cut
+                // carries is the cut of the member's lifted code with its captures as parameters,
+                // and what the second half hands it after the call's tangents are the directions
+                // of the captures the code closes over (`copyMemberPairCall`'s backward half,
+                // which makes them from the residuals). A direction the lifted body computed reads
+                // the answer call's arguments; the values among them that the second half reads
+                // cross as residuals, so the walk visits the leaves of each direction's
+                // computation.
+                if (LiftedMemberCallSite memberSite;
+                    memberCallSiteOf(lifted, program, call, memberSite) &&
+                    memberSite.code != nullptr) {
+                    const size_t valueCaptures = memberSite.code->closureNodes().size() / 2;
+                    std::vector<gc_node_ref_t> captures;
+                    std::string unused;
+                    if (memberCallCaptures(
+                            lifted,
+                            program,
+                            memberSite.answer,
+                            memberSite,
+                            captures,
+                            unused)) {
+                        for (size_t i = valueCaptures; i < captures.size(); ++i) {
+                            for (gc_node_ref_t leaf : memberCallCaptureLeaves(
+                                     lifted,
+                                     memberSite.answer,
+                                     memberSite,
+                                     captures[i])) {
+                                if (leaf < nodeCount && visited[leaf] == 0 &&
+                                    std::find(later.begin(), later.end(), leaf) == later.end()) {
+                                    later.push_back(leaf);
+                                }
+                            }
+                        }
                     }
                 }
                 // A **call through a value** whose answer is the pair has no graph of its own to

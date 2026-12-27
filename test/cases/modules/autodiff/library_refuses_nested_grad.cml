@@ -1,8 +1,14 @@
 /**
- * The second derivative written as a nest of the transform, under the library: refused by the
- * transpose walk. `grad` is built from `split_transpose`, so the inner gradient's body answers its
- * value beside a pullback; the outer transpose reaches that pullback as a function value whose
- * shape has no transpose of its own (`component`).
+ * The second derivative written as a nest of the transform, under the library: `grad(grad(cube))`
+ * at 2, where the first derivative is 12 and the second is 12, so the program prints `12.0`.
+ *
+ * `grad` is built from `split_transpose`, so the inner gradient's body answers its value beside a
+ * pullback, and the outer transform lifts the inner gradient's closure. The closure rule of
+ * nested-transforms 2.5 carries the captures and their directions across the `split` cut, so the
+ * call through the function member of the lifted answer is cut with the captures' tangents in
+ * hand: the second derivative is computed.
+ *
+ *   f(x) = x*x*x,  f'(x) = 3x^2,  f''(x) = 6x,  so both derivatives at 2 are 12.
  */
 import { grad } from vjp
 

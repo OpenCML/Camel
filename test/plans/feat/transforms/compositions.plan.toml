@@ -121,10 +121,6 @@ timeout_ms = 30000
 name = "compositions.nested_grad_through_a_binding"
 tier = "slow"
 desc = "The same nest through two bindings (`let inner = grad(cube)`, `let outer = grad(inner)`): f(x) = x*x*x, f''(x) = 6x, so the second derivative at 2 is 12.0."
-known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "the split cut's reading of a member call's captures (`src/stdlib/transforms/split.cpp#memberCallCaptureValues`)"
-known_fail_reason = "the outer `grad`'s cut refuses to build the lifted `jvp` half -- `transforms: split does not build this function`, construct `a call through a function member of a lifted answer` -- because a capture the member's code closes over is one the lifted body computed, so the answer call does not carry it (`the value the answer call passes for a capture of the member's code is one the lifted body computed, so the call does not carry it`; the reading names `jvp_of___g_813____first_with_as_param`, cause `forward`). The capture has to cross the cut as the lift built it, the closure rule of nested-transforms 2.5."
-known_fail_ends_when = { passes = "compositions.nested_grad_through_a_binding" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/nested_grad_through_a_binding.cml"
 args = ["${case}", "${backend}"]
@@ -139,8 +135,8 @@ name = "compositions.hessian_of_a_quadratic"
 tier = "slow"
 desc = "A Hessian element by element through nested `grad`: f(a,b) = a^2 + 3ab + 2b^2 gives [[2, 3], [3, 4]], read as the five targets h_aa, h_bb, h_ab, h_ba and h_ab_minus_h_ba = 0.0."
 known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "the split cut's copy of a tangent read in the value half (`src/stdlib/transforms/split_internal.h#Half::makeCopy`)"
-known_fail_reason = "the outer `grad`'s cut refuses to build the lifted `jvp` half -- `transforms: split does not build this function`, construct `a tangent port` -- because the value half reads the tangent of parameter 0, which the forward half does not take (`the value half reads the tangent of parameter 0, which the forward half does not take`; the reading names `jvp_of___g_816____first_with_as_param`, cause `forward`). The tangent of a capture has to cross the cut as a port of the forward half, the closure rule of nested-transforms 2.5."
+known_fail_owner = "the jvp lift's rule for a call through a value whose moving `with` parameters are not the leading ones (`src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
+known_fail_reason = "the outer `grad`'s `jvp` lifts `df_da_of_b`, whose body calls `grad(quadratic)<a, b>()`, and refuses -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter that is not one of the leading ones` (the reading names `df_da_of_b__first_with_as_param`, cause `callee`): the closure's `with` list is `<a, b>` and the value with a direction is `b`, the second one, while a lift's label names only leading `with` parameters moving. The closure's code is known, so recursing into it is the closure rule of nested-transforms 2.2 and 2.5."
 known_fail_ends_when = { passes = "compositions.hessian_of_a_quadratic" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/hessian_of_a_quadratic.cml"
