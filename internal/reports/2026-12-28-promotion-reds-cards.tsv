@@ -35,3 +35,5 @@ modules.rules_quant	rules.quant_int8_weight_by_name.nvm	C-1216-966
 modules.rules_quant	rules.quant_int8_weight_by_name.fvm	C-1216-966
 modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.nvm	C-1216-966
 modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.fvm	C-1216-966
+# New red of promotion 369 at ff70a0884a6b: autodiff.loop_branch.nvm turned red while its fvm twin was already red; to C-1216-985.
+modules.autodiff_library_reverse	autodiff.loop_branch.nvm	C-1216-985
