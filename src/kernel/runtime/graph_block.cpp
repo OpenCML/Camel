@@ -7,6 +7,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -77,6 +78,7 @@ enum StaticConstantTag : std::uint8_t {
     kStaticConstantSlotArray    = 4,
     kStaticConstantTuple        = 5,
     kStaticConstantStruct       = 6,
+    kStaticConstantFunction     = 7,
 };
 
 // The object types the static area encodes; a scalar is not here because it is written as its word.
@@ -88,6 +90,7 @@ bool supportedStaticConstantType(const Type *type) {
     case TypeCode::Array:
     case TypeCode::Tuple:
     case TypeCode::Struct:
+    case TypeCode::Function:
         return true;
     default:
         return false;
@@ -758,10 +761,12 @@ std::string encodePorts(const GCGraph &graph) {
 
 // One value of the static area, by its slot's type. A scalar is its word; an object constant is a
 // tag and a payload that the type says how to read. The constants written here are the ones the
-// reader rebuilds: a string, a complex number, an array, a tuple and a struct. Anything else
-// refuses the whole encoding, so the unit is compiled from source on every run instead of being
-// written unreadable.
-void appendStaticConstant(slot_t slot, const Type *type, std::string &out) {
+// reader rebuilds: a string, a complex number, an array, a tuple, a struct and a function value.
+// Anything else refuses the whole encoding, so the unit is compiled from source on every run
+// instead of being written unreadable.
+void appendStaticConstant(
+    const GCGraph &graph, const GraphBlockEncodeContext &context, slot_t slot, const Type *type,
+    std::string &out) {
     if (type == nullptr) {
         fail("a static slot has no type");
     }
@@ -834,7 +839,7 @@ void appendStaticConstant(slot_t slot, const Type *type, std::string &out) {
             return;
         }
         for (std::uint64_t i = 0; i < array->numel(); ++i) {
-            appendStaticConstant(array->get<slot_t>(i), arrayType->elemType(), out);
+            appendStaticConstant(graph, context, array->get<slot_t>(i), arrayType->elemType(), out);
         }
         return;
     }
@@ -846,7 +851,7 @@ void appendStaticConstant(slot_t slot, const Type *type, std::string &out) {
         }
         appendU8(out, kStaticConstantTuple);
         for (std::size_t i = 0; i < tupleType->size(); ++i) {
-            appendStaticConstant(tuple->get<slot_t>(i), tupleType->typeAt(i), out);
+            appendStaticConstant(graph, context, tuple->get<slot_t>(i), tupleType->typeAt(i), out);
         }
         return;
     }
@@ -858,8 +863,62 @@ void appendStaticConstant(slot_t slot, const Type *type, std::string &out) {
         }
         appendU8(out, kStaticConstantStruct);
         for (std::size_t i = 0; i < structType->size(); ++i) {
-            appendStaticConstant(value->get<slot_t>(i), structType->typeAt(i), out);
+            appendStaticConstant(graph, context, value->get<slot_t>(i), structType->typeAt(i), out);
         }
+        return;
+    }
+    case TypeCode::Function: {
+        auto *value = fromSlot<camel::core::rtdata::Object *>(slot);
+        if (value == nullptr) {
+            fail("a function constant in the static area is null");
+        }
+        if (!context.functionConstant) {
+            fail(
+                "a function constant in the static area is not part of this block encoding: the "
+                "encoder does not say what function values are");
+        }
+        const GCGraph *target                       = nullptr;
+        const camel::core::type::TupleType *closure = nullptr;
+        std::string detail;
+        if (!context.functionConstant(value, type, target, closure, detail)) {
+            fail(
+                detail.empty()
+                    ? std::string("a function constant in the static area cannot be written")
+                    : detail);
+        }
+        if (target == nullptr) {
+            fail("a function constant in the static area names no graph");
+        }
+        if (closure != nullptr && closure->size() != 0) {
+            fail(
+                std::format(
+                    "a function constant of type '{}' captures {} value(s), and this block format "
+                    "does not carry captured values",
+                    type->toString(),
+                    closure->size()));
+        }
+        std::uint32_t refIndex = 0;
+        bool found             = false;
+        const auto refs        = graph.refs();
+        for (std::size_t i = 0; i < refs.size(); ++i) {
+            if (refs[i] == target && !graph.isNamedRef(i)) {
+                refIndex = static_cast<std::uint32_t>(i);
+                found    = true;
+                break;
+            }
+        }
+        if (!found) {
+            fail(
+                std::format(
+                    "a function constant of type '{}' names graph '{}', which is not one of the "
+                    "graph's by-value references; a statically held function value has to name a "
+                    "graph the graph already references by value",
+                    type->toString(),
+                    target->name()));
+        }
+        appendU8(out, kStaticConstantFunction);
+        appendU32(out, refIndex);
+        appendU32(out, 0); // no closure: a value with captures refuses above
         return;
     }
     default:
@@ -954,7 +1013,7 @@ void encodeSlotsAndStatic(
         if (slotType == nullptr) {
             fail("a static slot has no type");
         }
-        appendStaticConstant(slots[i], slotType, staticSection);
+        appendStaticConstant(graph, context, slots[i], slotType, staticSection);
     }
 }
 
@@ -1172,6 +1231,7 @@ struct WireConstant {
         SlotArray,
         Tuple,
         Struct,
+        Function,
     };
 
     Kind kind   = Kind::Null;
@@ -1180,6 +1240,13 @@ struct WireConstant {
     std::string bytes;
     std::vector<std::int64_t> extents;
     std::vector<WireConstant> children;
+    /// A function value's reference entry (the target graph) and closure type; the closure
+    /// members, if the closure type has any, are the children.
+    std::uint32_t refIndex  = 0;
+    const Type *closureType = nullptr;
+    /// The block names a target graph the target program does not hold yet and the load offered a
+    /// deferral: no value is built for the constant and the load answers `deferred`.
+    bool targetNotBoundYet = false;
 };
 
 WireConstant readStaticConstant(
@@ -1321,6 +1388,63 @@ WireConstant readStaticConstant(
         }
         return constant;
     }
+    case TypeCode::Function: {
+        if (tag != kStaticConstantFunction) {
+            rejectTag();
+        }
+        constant.kind     = WireConstant::Kind::Function;
+        constant.refIndex = reader.u32("a function constant's reference");
+        if (constant.refIndex >= context.refs.size()) {
+            fail(
+                std::format(
+                    "a function constant names reference {}, and the block's reference table "
+                    "holds {} entries",
+                    constant.refIndex,
+                    context.refs.size()));
+        }
+        const bool named = !context.refNames.empty() &&
+                           context.refNames[constant.refIndex] != camel::core::kEmptySym;
+        if (named) {
+            fail(
+                "a function constant names its graph by name, and a load builds a function value "
+                "from a graph it already holds, not from a name the program resolves later");
+        }
+        if (!isValid(context.refs[constant.refIndex])) {
+            fail("a function constant names a reference with no graph");
+        }
+        if (context.program == nullptr ||
+            context.program->graph(context.refs[constant.refIndex]) == nullptr) {
+            if (!context.deferFunctionTarget) {
+                fail(
+                    std::format(
+                        "a function constant names graph {}, which the target program does not "
+                        "hold yet",
+                        toText(context.refs[constant.refIndex])));
+            }
+            context.deferFunctionTarget();
+            constant.targetNotBoundYet = true;
+        }
+        const std::uint32_t closureIndex = reader.u32("a function constant's closure type");
+        if (closureIndex != 0) {
+            const TypeId closureId =
+                typeIdForDecode(context, closureIndex, types, "a function constant's closure type");
+            if (closureId == 0) {
+                fail("a function constant's closure type names no type");
+            }
+            const Type *closure = types.get(closureId);
+            if (closure == nullptr || closure->code() != TypeCode::Tuple) {
+                fail("a function constant's closure type is not a tuple type");
+            }
+            const auto *closureType = static_cast<const TupleType *>(closure);
+            constant.closureType    = closureType;
+            constant.children.reserve(closureType->size());
+            for (std::size_t i = 0; i < closureType->size(); ++i) {
+                constant.children.push_back(
+                    readStaticConstant(reader, closureType->typeAt(i), context, types));
+            }
+        }
+        return constant;
+    }
     default:
         fail(
             std::format(
@@ -1333,6 +1457,20 @@ WireConstant readStaticConstant(
 // its creator takes. A scalar and an empty slot are not objects and take none.
 bool staticConstantIsObject(const WireConstant &constant) {
     return constant.kind != WireConstant::Kind::Scalar && constant.kind != WireConstant::Kind::Null;
+}
+
+// True when the constant, or a constant nested in it, is a function value whose target graph the
+// target program does not hold yet: the load answers `deferred` before it builds anything.
+bool staticConstantTargetNotBound(const WireConstant &constant) {
+    if (constant.kind == WireConstant::Kind::Function && constant.targetNotBoundYet) {
+        return true;
+    }
+    for (const WireConstant &child : constant.children) {
+        if (staticConstantTargetNotBound(child)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Gives back the creator's count of the children a rebuilt parent now holds. The parent's typed
@@ -1349,8 +1487,12 @@ void releaseAdopted(std::vector<Object *> &adopted) {
 
 // The object a block's constant states, in the process's value space. The top-level slot keeps the
 // count the rebuild gave it for the graph's pool; a nested child's count is given back by its
-// parent here, so each value is held exactly once.
-slot_t buildStaticConstant(const WireConstant &constant, const Type *type) {
+// parent here, so each value is held exactly once. A function value names the graph of its
+// reference entry, which the load has bound before this runs (a target not bound yet defers the
+// load); it carries no environment table: the program's tables are built after the bodies are
+// loaded and rebind the values then (builder_env.cpp, rebindProgramFunctionValues).
+slot_t buildStaticConstant(
+    const WireConstant &constant, const Type *type, const GraphBlockLoadContext &context) {
     switch (constant.kind) {
     case WireConstant::Kind::Scalar:
         return constant.word;
@@ -1384,7 +1526,7 @@ slot_t buildStaticConstant(const WireConstant &constant, const Type *type) {
         std::vector<Object *> adopted;
         for (std::uint64_t i = 0; i < array->numel(); ++i) {
             const WireConstant &child = constant.children[static_cast<std::size_t>(i)];
-            const slot_t value        = buildStaticConstant(child, arrayType->elemType());
+            const slot_t value        = buildStaticConstant(child, arrayType->elemType(), context);
             array->set<slot_t>(i, value, arrayType);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(value));
@@ -1399,7 +1541,7 @@ slot_t buildStaticConstant(const WireConstant &constant, const Type *type) {
         std::vector<Object *> adopted;
         for (std::size_t i = 0; i < tupleType->size(); ++i) {
             const WireConstant &child = constant.children[i];
-            const slot_t value        = buildStaticConstant(child, tupleType->typeAt(i));
+            const slot_t value        = buildStaticConstant(child, tupleType->typeAt(i), context);
             tuple->set<slot_t>(i, value, tupleType);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(value));
@@ -1414,8 +1556,59 @@ slot_t buildStaticConstant(const WireConstant &constant, const Type *type) {
         std::vector<Object *> adopted;
         for (std::size_t i = 0; i < structType->size(); ++i) {
             const WireConstant &child = constant.children[i];
-            const slot_t member       = buildStaticConstant(child, structType->typeAt(i));
+            const slot_t member       = buildStaticConstant(child, structType->typeAt(i), context);
             value->set<slot_t>(i, member, structType);
+            if (staticConstantIsObject(child)) {
+                adopted.push_back(fromSlot<Object *>(member));
+            }
+        }
+        releaseAdopted(adopted);
+        return toSlot<Object *>(value);
+    }
+    case WireConstant::Kind::Function: {
+        if (constant.refIndex >= context.refs.size()) {
+            fail("a function constant names a reference outside the block's table");
+        }
+        GCGraph *target = context.program != nullptr
+                              ? context.program->graph(context.refs[constant.refIndex])
+                              : nullptr;
+        if (target == nullptr) {
+            fail("a function constant names a graph the target program does not hold");
+        }
+        const TupleType *expected = target->closureTupleType();
+        const TupleType *closure =
+            constant.closureType != nullptr && constant.closureType->code() == TypeCode::Tuple
+                ? static_cast<const TupleType *>(constant.closureType)
+                : nullptr;
+        if (closure == nullptr) {
+            if (expected != nullptr && expected->size() != 0) {
+                fail(
+                    std::format(
+                        "a function constant of type '{}' states an empty closure and the graph "
+                        "'{}' it names captures {} value(s)",
+                        type->toString(),
+                        target->name(),
+                        expected->size()));
+            }
+            const TupleType *empty = expected != nullptr ? expected : TupleType::create();
+            return toSlot<Object *>(
+                ::Function::createConstant(target, empty, mm::autoSpace(), nullptr));
+        }
+        if (expected == nullptr || expected->size() != closure->size() ||
+            !closure->equals(const_cast<TupleType *>(expected))) {
+            fail(
+                std::format(
+                    "a function constant of type '{}' states a closure layout that is not the "
+                    "layout the graph '{}' it names states",
+                    type->toString(),
+                    target->name()));
+        }
+        std::vector<Object *> adopted;
+        auto *value = ::Function::createConstant(target, closure, mm::autoSpace(), nullptr);
+        for (std::size_t i = 0; i < closure->size(); ++i) {
+            const WireConstant &child = constant.children[i];
+            const slot_t member       = buildStaticConstant(child, closure->typeAt(i), context);
+            value->tuple()->set<slot_t>(i, member, closure);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(member));
             }
@@ -2248,6 +2441,20 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     shape.branchCount = branchCount;
     shape.base        = nullptr;
 
+    // A function value names a graph the target program has to hold already: a constant whose
+    // target is not bound yet stops the load here, before anything is created, so the caller can
+    // load the same block again once more graphs are bound (the block is still fully checked).
+    bool targetNotBoundYet = false;
+    for (const WireConstant &constant : decoded.staticConstants) {
+        targetNotBoundYet = targetNotBoundYet || staticConstantTargetNotBound(constant);
+    }
+    if (targetNotBoundYet) {
+        GraphBlockLoad answer;
+        answer.deferred = true;
+        answer.detail   = "a function constant names a graph the target program does not hold yet";
+        return answer;
+    }
+
     if (context.preflightOnly) {
         GraphBlockLoad answer;
         answer.loaded = true;
@@ -2262,7 +2469,8 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         decoded.staticSlots.assign(decoded.staticConstants.size(), NullSlot);
         for (std::size_t i = 0; i < decoded.staticConstants.size(); ++i) {
             const Type *slotType   = decoded.staticType->typeAt(i);
-            decoded.staticSlots[i] = buildStaticConstant(decoded.staticConstants[i], slotType);
+            decoded.staticSlots[i] =
+                buildStaticConstant(decoded.staticConstants[i], slotType, context);
             holdsObjectConstants =
                 holdsObjectConstants || staticConstantIsObject(decoded.staticConstants[i]);
         }

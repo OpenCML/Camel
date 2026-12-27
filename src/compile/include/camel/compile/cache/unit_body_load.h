@@ -61,8 +61,10 @@ struct UnitBodyLoadResult {
     bool loaded = false;
     /// One line saying which graph and field refused the load, or the validator's sentence.
     std::string detail;
-    /// The graphs bound into the target program, indexed by the body's unit-local graph id. Empty
-    /// when the body has no graphs; filled only when `loaded` is true.
+    /// The graphs bound into the target program, indexed by the body's unit-local graph id: the
+    /// top-level graphs first (declared, then instance), then the nested graphs in pre-order. A
+    /// nested graph under an instance the program already holds is not loaded and its entry is
+    /// null. Empty when the body has no graphs; filled only when `loaded` is true.
     std::vector<camel::runtime::GCGraph *> graphs;
 };
 
@@ -80,11 +82,23 @@ struct UnitBodyLoadResult {
 /// graphs the body owns through the unit root are linked to it. `kInvalidGraphId` leaves that
 /// owner invalid.
 ///
-/// `resolvedCallees`, when non-empty, holds one target list per graph, in the body's order, as
-/// `resolveUnitBody` produces it. It is what lets a callee of another unit be loaded: the target's
-/// `programGraphNumber` is the graph number the block's reference table entry takes. Empty keeps
-/// the unit-local-only load: a callee of another unit is refused. A provided list must have one
-/// entry per graph, and every target must agree with the callee it resolves.
+/// `nestedGraphNumbers` holds one program number per nested graph of the body, in the body's
+/// unit-local order (the nested graphs follow the top-level ones in pre-order, the same order
+/// `resolveUnitBody` and `attachUnitBodyOrigins` use). It must be empty for a body with no nested
+/// graph and one entry per nested graph otherwise. A nested graph is one of this unit's own: it is
+/// neither a declared graph nor an instance, so nothing else places it -- the caller allocates its
+/// number the way it allocates an instance's. A nested graph under an instance the program already
+/// holds is not loaded: its number is ignored (it is zero), its slot in `graphs` is null, and the
+/// graphs written inside the held instance are the ones the held graph already has.
+///
+/// `resolvedCallees`, when non-empty, holds one target list per graph, in the body's unit-local
+/// order (declared, instance, then nested in pre-order), as `resolveUnitBody` produces it. It is
+/// what lets a callee of another unit be loaded: the target's `programGraphNumber` is the graph
+/// number the block's reference table entry takes. Empty keeps the unit-local-only load: a callee
+/// of another unit is refused. A provided list must have one entry per graph, and every target
+/// must agree with the callee it resolves. The callees of an instance graph the program already
+/// holds are not read: the held graph keeps the callees it was built with, and a row of its body
+/// (a nested graph under it took no number) is neither checked nor bound.
 ///
 /// The body's interface bytes and its segment count are not read here. A graph must name a segment
 /// the body has, and every graph block must be a function graph of this slice's format.
@@ -114,6 +128,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
     const camel::core::type::StableTypeContext *typeContext            = nullptr,
     std::span<const std::uint32_t> originIds = {}, bool requireUnitRootInProgram = true,
-    std::span<const UnitBodyInstancePlacement> instancePlacements = {});
+    std::span<const UnitBodyInstancePlacement> instancePlacements = {},
+    std::span<const std::uint32_t> nestedGraphNumbers             = {});
 
 } // namespace camel::compile::cache

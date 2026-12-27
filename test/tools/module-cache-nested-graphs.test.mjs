@@ -2,30 +2,36 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The module cache's nested-graph refusal: a unit whose declared function graph holds a nested
- * graph -- a lambda or closure written inside the function -- is not cached, and the miss a run
- * reports names what stopped the write.
+ * The module cache's nested graphs: a graph a unit's function graph writes inside itself -- a
+ * lambda or closure body -- is carried with its owner in the unit's body, and a run that reads the
+ * body back runs the nested graph it wrote.
  *
- * A unit body carries the unit's declared function graphs and the graphs of the generic instances
- * it built. A function that writes a lambda holds a by-value reference to a nested graph, which is
- * neither; the writer refuses the unit, and the `--time-phases` row names the unit's graph, the
- * nested graph and the graph the nested one is written in. The unit is still compiled from source,
- * no container is written for it, and its output stays the same bytes cold, warm and with the cache
- * off. Two small fixtures hold the shape: a function that writes a lambda capturing a parameter
- * (refused, named) and a function-only unit with no nested graph (the control: its warm run hits).
+ * A function graph that holds a lambda holds a by-value reference to the nested graph. Version 14
+ * of the unit body carries the graphs written inside a graph with it, in the owner's `subGraphs()`
+ * order, each with a block and callees of its own (a graph written inside a nested graph is
+ * carried the same way). A nested graph that captures values keeps its capture ports: the BIND that
+ * holds the graph supplies the captured values in capture-port order and records nothing else, so
+ * the body carries the capture types and their order in the graph's closure type and resolves no
+ * nested capture by name. Only a capture of a top-level value by a top-level graph is named, by
+ * the module and the name the manifest gives it.
  *
- * The eight standard-library units the gate blocks -- `analysis`, `fs`, `optim`, `perf`, `re`,
- * `statistics`, `rulesets.transpose`, `rulesets.vmap` -- are each imported by a small entry
- * program: the row of each names its own function graph and its nested graph, and the cold and
- * warm rows agree, the unit is not written, and the output and diagnostics are the same bytes in
- * the cold, warm and `--no-cache` runs. A module that declares rules is cached: its record writes
- * its rules by identity and the declaration registers them, with their heads, in the rule table of
- * the run (module-cache-rule-identifiers.test.mjs), so the two rule-declaring units here --
- * `rulesets.transpose` and `rulesets.vmap` -- are refused by the nested graph their declared
- * function graph holds, like the other six. The nested graph's
- * generated `__g_N__` name follows the program's numbering, and a warm run reads other units'
- * containers, so the two rows are compared with that number masked; the function graph, the words
- * and the container holding no entry for the unit are the same.
+ * Two fixtures hold the shape. `add_to` writes a lambda over its parameter `k`; a cached body
+ * carries the lambda and a warm run hits with the same answer as the run with the cache off. The
+ * second writes a lambda inside a lambda that captures nothing: its static area holds the inner
+ * lambda's function value, whose open function type the block's type table cannot name, so the
+ * unit is refused for that reason and compiled from source with the right answer on every run.
+ * A third fixture has two units call the same `prelude::fold` instance: the unit that asked first
+ * owns the instance, the other unit's graph names it by the environment-table entry, and its body
+ * carries that instance graph and the instances the instance calls; a program that imports only
+ * the second unit loads its body from the same cache root and hits.
+ *
+ * The standard-library units that write lambdas differ now: `optim`, `re` and `statistics` are
+ * written and hit with their nested graphs; `analysis`, `fs`, `perf`, `rulesets.transpose` and
+ * `rulesets.vmap` still miss for reasons that are not the nested graph (a constant of a type the
+ * block does not carry, a region's form port, a function value that names an external graph), and
+ * the rows name those reasons, never a nested graph. Every unit prints the same bytes in the cold,
+ * warm and `--no-cache` runs; a unit whose miss is not about its nested graph writes no container
+ * and does not build its nested graph on the warm run either.
  *
  * Run with `node test/tools/module-cache-nested-graphs.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -66,8 +72,8 @@ function writeFiles(dir, files) {
 }
 
 /** One run, with the phase report on standard error when asked. */
-function runIn(dir, extraArgs = []) {
-    return spawnSync(camel, [...extraArgs, path.join(dir, 'main.cml'), 'std::nvm'], {
+function runIn(dir, extraArgs = [], entry = 'main.cml') {
+    return spawnSync(camel, [...extraArgs, path.join(dir, entry), 'std::nvm'], {
         cwd: dir,
         encoding: 'utf-8',
         env: { ...process.env, CAMEL_HOME: home },
@@ -100,53 +106,25 @@ function describe(rows) {
         : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
 }
 
-/** The container a run writes beside a unit's source under `--cache-dir`. */
+/** The container a run writes under `--cache-root-only --cache-dir`, named by the module's stem. */
 function containersOf(dir, unit) {
     const cacheDir = path.join(dir, 'cmc')
     if (!fs.existsSync(cacheDir)) return []
+    const stem = unit.slice(unit.lastIndexOf('.') + 1)
     return fs
         .readdirSync(cacheDir)
-        .filter((name) => name.startsWith(`${unit}-`) && name.endsWith('.cmc'))
+        .filter((name) => name.startsWith(`${stem}-`) && name.endsWith('.cmc'))
 }
 
-/**
- * The refusal a nested graph's unit gets, as the row spells it: the unit's graph, the nested graph
- * it refers to (the generated name the reading source gave it), that the graph is a lambda or a
- * closure written inside that function, and why a body does not carry it. Two capture groups: the
- * referring graph, and the nested graph's name.
- */
-const NESTED_REFUSAL =
-    /its graph '([^']+)' refers to the nested graph '(__g_\d+__)' \(a lambda or closure written inside it\), which a unit body does not carry: a body holds the unit's declared function graphs and the graphs of the generic instances it built\)$/
-
-/** Whether one unit's row names its own function graph and its nested graph as the refusal says. */
-function namesNested(stderr, unit, unitGraph) {
-    const row = rowsOf(stderr, unit).find((one) => one.detail.includes('nested graph'))
-    if (row === undefined || row.name !== 'cache.miss') return false
-    const found = row.detail.match(NESTED_REFUSAL)
-    return found !== null && found[1] === unitGraph && found[2].startsWith('__g_')
+function built(stderr, unit) {
+    return phaseRows(stderr).some((row) => row.name === 'gir' && row.detail === unit)
 }
 
-// A warm run reads the precompiled containers of the units it imports, so the program's graph
-// numbering differs from the cold run's and the generated `__g_N__` name of a nested graph moves
-// with it. What must not move is the rest of the row: the unit's function graph, the nested-graph
-// wording and the reason a body does not carry it.
-function withoutGeneratedNumber(detail) {
-    return detail.replace(/__g_\d+__/g, '__g_#__')
-}
-
-// A unit whose module declares a rule is cached: the rule is written to its record by the module and
-// the name that module declares, and the declaration registers it, with its head, in the rule table
-// of the run. Such a unit is refused only for a graph a unit body cannot carry -- here the nested
-// graph two of the standard-library units hold -- and the row that refuses it names that graph.
-function refusalState(stderr, unit, unitGraph) {
-    return namesNested(stderr, unit, unitGraph) ? 'nested' : null
-}
-
-// --- a function's lambda: the unit is refused, and the row names both graphs --------------------
+// --- a function's lambda that captures a parameter: carried, written, hit ----------------------
 
 // `add_to` writes a lambda over its parameter `k`: the lambda is a nested graph owned by the
-// declared function graph, and `add_to` holds a by-value reference to it. The unit is refused; the
-// answer still prints, because the unit is compiled from source on every run.
+// declared function graph, `add_to` holds a by-value reference to it, and the lambda captures `k`
+// through its capture ports. The body carries it; a warm run reads it back and answers the same.
 const LAMBDA_LIB = `export func add_to(xs: int[], k: int) => int[] {
     return xs->map<func (x: int) => int { x + k }>
 }
@@ -158,17 +136,6 @@ func main() sync {
 }
 `
 const LAMBDA_ANSWER = '36\n'
-// A function-only unit with no nested graph: the control, written and read back like any other.
-const PLAIN_LIB = `export func twice(x: int) => int {
-    return x + x
-}
-`
-const PLAIN_MAIN = `import { twice } from plain
-
-func main() sync {
-    println(twice(21))
-}
-`
 
 const fixtureDir = path.join(work, 'fixture')
 writeFiles(fixtureDir, { lib: LAMBDA_LIB, main: LAMBDA_MAIN })
@@ -176,69 +143,155 @@ const fixtureCold = runIn(fixtureDir, ['--cache-root-only', '--cache-dir', path.
 const fixtureWarm = runIn(fixtureDir, ['--cache-root-only', '--cache-dir', path.join(fixtureDir, 'cmc'), '--time-phases'])
 
 check(
-    '函数里写 lambda 捕局部：冷运行输出对，lib 的 cache 行点名单位图 lib::add_to 与嵌套图，并说体不带嵌套图',
+    '函数里写 lambda 捕局部（lib::add_to）：冷运行输出对、lib 从源编并写出容器，嵌套图随属主进体',
     fixtureCold.status === 0 &&
         fixtureCold.stdout === LAMBDA_ANSWER &&
-        namesNested(fixtureCold.stderr, 'lib', 'lib::add_to') &&
+        rowsOf(fixtureCold.stderr, 'lib').some((row) => row.name === 'cache.miss') &&
         rowsOf(fixtureCold.stderr, 'lib').every((row) => row.name === 'cache.miss') &&
-        containersOf(fixtureDir, 'lib').length === 0,
-    `exit ${fixtureCold.status}, stdout ${JSON.stringify(fixtureCold.stdout)}, rows ${describe(rowsOf(fixtureCold.stderr, 'lib'))}`
+        built(fixtureCold.stderr, 'lib') &&
+        containersOf(fixtureDir, 'lib').length === 1,
+    `exit ${fixtureCold.status}, stdout ${JSON.stringify(fixtureCold.stdout)}, rows ${describe(rowsOf(fixtureCold.stderr, 'lib'))}, containers ${containersOf(fixtureDir, 'lib').length}`
 )
 check(
-    '函数里写 lambda 捕局部：热运行同一行点名、仍不写容器、答案不变',
+    '函数里写 lambda 捕局部（lib::add_to）：热运行命中、不再开 gir 行、答案不变、容器仍在',
     fixtureWarm.status === 0 &&
         fixtureWarm.stdout === LAMBDA_ANSWER &&
-        namesNested(fixtureWarm.stderr, 'lib', 'lib::add_to') &&
-        rowsOf(fixtureWarm.stderr, 'lib').some((row) => row.name === 'cache.miss') &&
-        rowsOf(fixtureWarm.stderr, 'lib').every((row) => row.name === 'cache.miss') &&
-        containersOf(fixtureDir, 'lib').length === 0,
+        rowsOf(fixtureWarm.stderr, 'lib').some((row) => row.name === 'cache.hit') &&
+        rowsOf(fixtureWarm.stderr, 'lib').every((row) => row.name === 'cache.hit') &&
+        !built(fixtureWarm.stderr, 'lib') &&
+        containersOf(fixtureDir, 'lib').length === 1,
     `exit ${fixtureWarm.status}, stdout ${JSON.stringify(fixtureWarm.stdout)}, rows ${describe(rowsOf(fixtureWarm.stderr, 'lib'))}`
 )
 
-// The old row named neither graph: its words were the unit's graph index and the program's graph
-// number. The refusal a reader acts on says the names now; no row of this fixture still spells the
-// old sentence.
-check(
-    '拒文不再用旧的「graph i refers to graph N, which is not one of the unit\'s graphs」只说编号',
-    !rowsOf(fixtureCold.stderr, 'lib').some((row) =>
-        /graph \d+ refers to graph \d+, which is not one of the unit's graphs/.test(row.detail)
-    ),
-    `rows ${describe(rowsOf(fixtureCold.stderr, 'lib'))}`
-)
+// The output and the diagnostics do not depend on the cache: a cold run with the cache on, a warm
+// run, and a run with it switched off print the same bytes.
+{
+    const dir = path.join(work, 'fixture-bytes')
+    writeFiles(dir, { lib: LAMBDA_LIB, main: LAMBDA_MAIN })
+    const plainArgs = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc')]
+    const cold = runIn(dir, plainArgs)
+    const warm = runIn(dir, plainArgs)
+    const off = runIn(dir, ['--no-cache'])
+    check(
+        '捕局部嵌套图（lib::add_to）：冷、热、关缓存三趟的输出与诊断逐字节同',
+        cold.status === 0 &&
+            warm.status === 0 &&
+            off.status === 0 &&
+            cold.stdout === '36\n' &&
+            cold.stdout === warm.stdout &&
+            warm.stdout === off.stdout &&
+            cold.stderr === warm.stderr &&
+            warm.stderr === off.stderr,
+        `exit ${cold.status}/${warm.status}/${off.status}, stdout ${JSON.stringify(cold.stdout)}/${JSON.stringify(warm.stdout)}/${JSON.stringify(off.stdout)}, stderr ${JSON.stringify(cold.stderr)}/${JSON.stringify(warm.stderr)}/${JSON.stringify(off.stderr)}`
+    )
+}
 
-const plainDir = path.join(work, 'plain')
-writeFiles(plainDir, { plain: PLAIN_LIB, main: PLAIN_MAIN })
-const plainCold = runIn(plainDir, ['--cache-root-only', '--cache-dir', path.join(plainDir, 'cmc'), '--time-phases'])
-const plainWarm = runIn(plainDir, ['--cache-root-only', '--cache-dir', path.join(plainDir, 'cmc'), '--time-phases'])
-check(
-    '对照：函数体没有嵌套图的单位冷运行写出容器，热运行命中、答案不变',
-    plainCold.status === 0 &&
-        plainCold.stdout === '42\n' &&
-        rowsOf(plainCold.stderr, 'plain').some((row) => row.name === 'cache.miss') &&
-        containersOf(plainDir, 'plain').length === 1 &&
-        plainWarm.status === 0 &&
-        plainWarm.stdout === '42\n' &&
-        rowsOf(plainWarm.stderr, 'plain').some((row) => row.name === 'cache.hit'),
-    `cold exit ${plainCold.status} rows ${describe(rowsOf(plainCold.stderr, 'plain'))}, warm exit ${plainWarm.status} rows ${describe(rowsOf(plainWarm.stderr, 'plain'))}`
-)
+// --- a function's lambda that captures nothing: carried and hit too ----------------------------
 
-// --- the eight standard-library units the gate blocks: named, cold and warm, output unchanged ---
+const APPLY_LIB = `export func run(xs: int[]) => int[] {
+    return xs->map<func (x: int) => int { (func (y: int) => int { y + 1 })(x) }>
+}
+`
+const APPLY_MAIN = `import { run } from lib
 
-// The function graph each unit's miss names: the declared function that writes the lambda the
-// program holds in its graph list that is not one of the unit's. The nested graph's name is the
-// generated `__g_N__` of the reading source, so it is matched by shape and not pinned.
+func main() sync {
+    println(run([1, 2, 3])->fold<func (a: int, b: int) => int { a + b }, 0>)
+}
+`
+// Two levels of lambda with no capture: the static area holds the inner lambda's function value,
+// whose type is an open function type the block's type table cannot name; the unit is refused and
+// compiled from source every run, and the answer is right.
+{
+    const dir = path.join(work, 'nested-nocap')
+    writeFiles(dir, { lib: APPLY_LIB, main: APPLY_MAIN })
+    const args = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc'), '--time-phases']
+    const cold = runIn(dir, args)
+    const warm = runIn(dir, args)
+    check(
+        'lambda 里再写不捕值的 lambda：体要描述的开放函数类型暂不能进类型表，单位不写入、从源编，冷热答案都对（9）',
+        cold.status === 0 &&
+            warm.status === 0 &&
+            cold.stdout === '9\n' &&
+            warm.stdout === '9\n' &&
+            containersOf(dir, 'lib').length === 0 &&
+            rowsOf(cold.stderr, 'lib').some((row) => row.name === 'cache.miss') &&
+            rowsOf(warm.stderr, 'lib').some((row) => row.name === 'cache.miss'),
+        `exit ${cold.status}/${warm.status}, stdout ${JSON.stringify(cold.stdout)}/${JSON.stringify(warm.stdout)}, containers ${containersOf(dir, 'lib').length}, rows ${describe(rowsOf(warm.stderr, 'lib'))}`
+    )
+}
+
+// --- an instance graph another unit built: carried by the body of the unit whose callee names it ---
+
+// `aaa` and `zzz` each call the same `prelude::fold` instance (the same lambda type and the same
+// initial constant): the instance is one graph of the program, built by the unit that asked first
+// (`aaa`, imported first), and `zzz`'s graph names it by the environment-table entry. `zzz`'s body
+// carries that instance graph with it, and the instance graph names a `prelude::last_or` instance
+// in turn, which its body carries as well. A program that imports only `zzz` loads its body from
+// the cache root the two-unit program wrote and hits; the name resolves because the instances are
+// carried, where a body carrying only the instances its own unit built would leave them unresolved.
+{
+    const dir = path.join(work, 'cross-unit-instance')
+    const CROSS_UNITS = {
+        aaa: `export func afold(xs: int[]) => int {
+    return xs->fold<func (a: int, b: int) => int { a + b }, 0>
+}
+`,
+        zzz: `export func zfold(xs: int[]) => int {
+    return xs->fold<func (a: int, b: int) => int { a + b }, 0>
+}
+`,
+        main: `import { afold } from aaa
+import { zfold } from zzz
+
+func main() sync {
+    println(afold([1, 2]) + zfold([3, 4]))
+}
+`,
+        main_use: `import { zfold } from zzz
+
+func main() sync {
+    println(zfold([3, 4]))
+}
+`,
+    }
+    writeFiles(dir, CROSS_UNITS)
+    const args = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc'), '--time-phases']
+    const both = runIn(dir, args)
+    const use = runIn(dir, args, 'main_use.cml')
+    check(
+        '另一单位建的实例（aaa 先问、zzz 按名引用）：冷运行两单位各写容器、答案 10；只装 zzz 的暖运行从缓存命中、名字落地、答案 7',
+        both.status === 0 &&
+            both.stdout === '10\n' &&
+            containersOf(dir, 'aaa').length === 1 &&
+            containersOf(dir, 'zzz').length === 1 &&
+            use.status === 0 &&
+            use.stdout === '7\n' &&
+            rowsOf(use.stderr, 'zzz').some((row) => row.name === 'cache.hit') &&
+            !built(use.stderr, 'zzz') &&
+            !/does not resolve|does not hold/.test(use.stderr),
+        `both exit ${both.status} stdout ${JSON.stringify(both.stdout)} containers ${containersOf(dir, 'aaa').length}/${containersOf(dir, 'zzz').length}, use exit ${use.status} stdout ${JSON.stringify(use.stdout)} rows ${describe(rowsOf(use.stderr, 'zzz'))}, stderr tail ${JSON.stringify(use.stderr.slice(-600))}`
+    )
+}
+
+// --- the standard-library units that write lambdas ---------------------------------------------
+
+// The declared function graph each unit's miss names, where one does: the misses that remain are
+// not about the nested graph, and each row says what the body cannot carry -- a function value
+// that names an external graph for perf, rulesets.transpose and rulesets.vmap, a region's form
+// port for fs, a constant of a type the block does not carry for analysis. The nested graph itself
+// is named by none of them. `optim`, `re` and `statistics` are written and hit.
 const STDLIB_UNITS = [
-    ['analysis', 'analysis::ports_of'],
-    ['fs', 'fs::read_lines'],
-    ['optim', 'optim::constant'],
-    ['perf', 'perf::timeit'],
-    ['re', 're::replace'],
-    ['statistics', 'statistics::variance_of'],
-    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs'],
-    ['rulesets.vmap', 'rulesets.vmap::vmap_f32'],
+    ['analysis', 'analysis::ports_of', 'miss'],
+    ['fs', 'fs::read_lines', 'miss'],
+    ['optim', 'optim::constant', 'hit'],
+    ['perf', 'perf::timeit', 'miss'],
+    ['re', 're::replace', 'hit'],
+    ['statistics', 'statistics::variance_of', 'hit'],
+    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs', 'miss'],
+    ['rulesets.vmap', 'rulesets.vmap::vmap_f32', 'miss'],
 ]
 
-for (const [unit, unitGraph] of STDLIB_UNITS) {
+for (const [unit, unitGraph, state] of STDLIB_UNITS) {
     const dir = path.join(work, `stdlib-${unit}`)
     writeFiles(dir, { main: `import ${unit}\n\nfunc main() sync {\n    println(1)\n}\n` })
     const phaseArgs = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc'), '--time-phases']
@@ -246,33 +299,39 @@ for (const [unit, unitGraph] of STDLIB_UNITS) {
     const warm = runIn(dir, phaseArgs)
     const coldRows = rowsOf(cold.stderr, unit)
     const warmRows = rowsOf(warm.stderr, unit)
-    const coldReason = coldRows.find((row) => !row.detail.includes('no cache file'))
-    const warmReason = warmRows.find((row) => !row.detail.includes('no cache file'))
-    const coldState = refusalState(cold.stderr, unit, unitGraph)
-    const warmState = refusalState(warm.stderr, unit, unitGraph)
-    const named = `${unitGraph} 与嵌套图`
-    check(
-        `${unit}：冷运行输出对，cache 行按名拒绝（${named}），不写容器`,
-        cold.status === 0 &&
-            cold.stdout === '1\n' &&
-            coldState !== null &&
-            coldRows.every((row) => row.name === 'cache.miss') &&
-            containersOf(dir, unit).length === 0,
-        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}`
-    )
-    check(
-        `${unit}：热运行同一行按名拒绝（${named}；与冷同，生成图编号随暖趟读回的容器移动）、仍不写容器、输出不变`,
-        warm.status === 0 &&
-            warm.stdout === '1\n' &&
-            warmState === coldState &&
-            warmState !== null &&
-            warmRows.every((row) => row.name === 'cache.miss') &&
-            coldReason !== undefined &&
-            warmReason !== undefined &&
-            withoutGeneratedNumber(coldReason.detail) === withoutGeneratedNumber(warmReason.detail) &&
-            containersOf(dir, unit).length === 0,
-        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmRows)}`
-    )
+    const warmReasons = warmRows.filter((row) => row.name === 'cache.miss')
+    if (state === 'hit') {
+        check(
+            `${unit}（${unitGraph}）：嵌套图随属主进体，冷运行从源编并写容器，热运行命中、不再开 gir 行`,
+            cold.status === 0 &&
+                cold.stdout === '1\n' &&
+                coldRows.some((row) => row.name === 'cache.miss') &&
+                built(cold.stderr, unit) &&
+                containersOf(dir, unit).length === 1 &&
+                warm.status === 0 &&
+                warm.stdout === '1\n' &&
+                warmRows.some((row) => row.name === 'cache.hit') &&
+                warmRows.every((row) => row.name === 'cache.hit') &&
+                !built(warm.stderr, unit) &&
+                containersOf(dir, unit).length === 1,
+            `cold exit ${cold.status} rows ${describe(coldRows)} containers ${containersOf(dir, unit).length}, warm exit ${warm.status} rows ${describe(warmRows)}`
+        )
+    } else {
+        check(
+            `${unit}（${unitGraph}）：仍不写入、容器为 0，热运行行不再说嵌套图（缺的是别的）`,
+            cold.status === 0 &&
+                cold.stdout === '1\n' &&
+                coldRows.every((row) => row.name === 'cache.miss') &&
+                containersOf(dir, unit).length === 0 &&
+                warm.status === 0 &&
+                warm.stdout === '1\n' &&
+                warmRows.length > 0 &&
+                warmRows.every((row) => row.name === 'cache.miss') &&
+                warmReasons.length > 0 &&
+                warmReasons.every((row) => !/nested graph/.test(row.detail)),
+            `cold exit ${cold.status} rows ${describe(coldRows)} containers ${containersOf(dir, unit).length}, warm exit ${warm.status} rows ${describe(warmRows)}`
+        )
+    }
 
     // The output and the diagnostics do not depend on the cache: a cold run with the cache on, a
     // warm run, and a run with it switched off print the same bytes.
@@ -281,7 +340,7 @@ for (const [unit, unitGraph] of STDLIB_UNITS) {
     const plainWarm = runIn(dir, plainArgs)
     const off = runIn(dir, ['--no-cache'])
     check(
-        `${unit}：冷、热、关缓存三趟的输出与诊断逐字节同`,
+        `${unit}（${unitGraph}）：冷、热、关缓存三趟的输出与诊断逐字节同`,
         plainCold.status === 0 &&
             plainWarm.status === 0 &&
             off.status === 0 &&

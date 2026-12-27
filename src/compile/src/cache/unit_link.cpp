@@ -149,7 +149,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
     LoadedUnits &loaded, std::span<const UnitNumbering> otherUnits,
     const camel::core::type::StableTypeContext *typeContext,
     std::span<const std::uint32_t> originIds,
-    std::span<const UnitBodyInstancePlacement> instancePlacements) {
+    std::span<const UnitBodyInstancePlacement> instancePlacements,
+    std::span<const std::uint32_t> nestedGraphNumbers) {
     if (body.unit.empty()) {
         return refuse("the body names no unit");
     }
@@ -300,10 +301,10 @@ UnitLinkResult linkUnitBodyIntoProgram(
 
     std::vector<std::vector<UnitBodyCalleeTarget>> resolved;
     std::string why;
-    if (!resolveUnitBody(body, units, resolved, why)) {
+    if (!resolveUnitBody(body, units, resolved, why, nestedGraphNumbers)) {
         return refuse(std::move(why));
     }
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < resolved.size(); ++i) {
         for (const UnitBodyCalleeTarget &target : resolved[i]) {
             // A by-name callee names a table entry, not a graph number; its target is found
             // through the tables when they are attached, not in this unit's numbering.
@@ -333,7 +334,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
         typeContext,
         originIds,
         true,
-        instancePlacements);
+        instancePlacements,
+        nestedGraphNumbers);
     if (!load.loaded) {
         return refuse(std::move(load.detail));
     }

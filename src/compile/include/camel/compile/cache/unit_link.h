@@ -118,24 +118,31 @@ struct UnitLinkResult {
 /// module key is added as its row only after every graph is loaded and validated, so a refused
 /// link leaves no row behind.
 ///
-/// A callee of the body's unit lands on its declared graph's number (`firstGraphId + localId`) or,
-/// on segment 1, on the instance graph's placed number; a callee of another unit lands on the
-/// target's number from the unit's row. A callee of a unit neither table nor `otherUnits` holds
-/// is refused before a graph is bound. A function value in a static area is refused by the block
-/// format, because its type is the open signature of the graph the value names and the type table
-/// names a function type by its closed form; an object constant the block carries is rebuilt by the
-/// reader from the static area's bytes.
+/// A callee of the body's unit lands on its declared graph's number (`firstGraphId + localId`), on
+/// the instance graph's placed number, or on the nested graph's `nestedGraphNumbers` entry; a
+/// callee of another unit lands on the target's number from the unit's row. A callee of a unit
+/// neither table nor `otherUnits` holds is refused before a graph is bound. A function value in a
+/// static area of a graph of this unit names a graph of the same unit by value, and the block
+/// format carries it by that reference; an object constant the block carries is rebuilt by the
+/// reader from the static area's bytes. A function value whose target is another unit's graph or a
+/// graph bound by name is not carried by the block format and the unit compiles from source.
+///
+/// `nestedGraphNumbers` holds one program number per nested graph of the body, in the body's
+/// unit-local order; the caller allocates them the way it allocates an instance graph's number.
+/// The row this link adds holds the unit's declared and instance graphs; the nested graphs are
+/// returned in `UnitLinkResult::graphs` (indexed by unit-local id) and are not part of the row.
 ///
 /// `originIds` is the body's source-origin table materialized in this process (index 0 none), as
 /// `loadUnitBodyIntoProgram` takes it; the loaded graphs bind their node and region origins to
-/// these ids. The caller that also wants the graph entities' own origins registers them from
-/// `body.graphs[i].graphOrigin` after the link.
+/// these ids. The caller that also wants the graph entities' own origins registers them from the
+/// flat graph list after the link.
 UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::GraphId unitRoot,
     camel::runtime::Program &program, LoadedUnits &loaded,
     std::span<const UnitNumbering> otherUnits                     = {},
     const camel::core::type::StableTypeContext *typeContext       = nullptr,
     std::span<const std::uint32_t> originIds                      = {},
-    std::span<const UnitBodyInstancePlacement> instancePlacements = {});
+    std::span<const UnitBodyInstancePlacement> instancePlacements = {},
+    std::span<const std::uint32_t> nestedGraphNumbers             = {});
 
 } // namespace camel::compile::cache
