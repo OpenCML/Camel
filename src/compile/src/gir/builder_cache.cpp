@@ -928,7 +928,7 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
             declaredIface,
             declaredDetail)) {
         declaredIface.templates    = templateInterfaceFacts(unit);
-        declaredIface.declarations = declarationInterfaceFacts(unit);
+        declaredIface.declarations = declarationInterfaceFacts(unit, false);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(declaredIface);
         if (encoded.encoded) {
@@ -1379,8 +1379,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             iface,
             detail)) {
         iface.templates    = templateInterfaceFacts(unit);
-        iface.declarations = declarationInterfaceFacts(unit);
-        iface.declarations.inferred = inferredInterfaceFacts(unit);
+        iface.declarations = declarationInterfaceFacts(unit, true);
         const camel::compile::cache::UnitInterfaceEncoding encoded =
             camel::compile::cache::encodeUnitInterface(iface);
         if (encoded.encoded) {
@@ -1525,6 +1524,23 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.effects      = std::move(effects);
     info.effectsReady = true;
     info.effectsDetail.clear();
+    // The facts the bodies settled to are part of the interface now that the effect summary is
+    // known; the interface bytes and the fingerprint are taken again over them.
+    if (info.interfaceReady && declaredGraphs.size() == info.effects.size()) {
+        functionInterfaceFacts(
+            unit,
+            info.effects,
+            declaredGraphs,
+            info.declaredExitMangles,
+            iface.declarations.rows,
+            iface.declarations.inferred);
+        const camel::compile::cache::UnitInterfaceEncoding encoded =
+            camel::compile::cache::encodeUnitInterface(iface);
+        if (encoded.encoded) {
+            info.interfaceBytes       = encoded.bytes;
+            info.interfaceFingerprint = camel::compile::cache::interfaceFingerprintOf(iface);
+        }
+    }
 }
 
 bool Builder::cachedCaptureValue(

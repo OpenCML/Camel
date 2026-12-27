@@ -18,13 +18,17 @@
 
 #include "builder.h"
 
+#include "builder_support.h"
 #include "camel/compile/gir/ruleset_tag.h"
 #include "camel/core/source/manager.h"
+#include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/stable.h"
 #include "camel/utils/sha256.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -37,6 +41,51 @@ namespace camel::compile::gir {
 namespace {
 
 constexpr std::size_t kMaxOriginHops = 128;
+
+std::string hexOfBytes(std::string_view bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    out.resize(bytes.size() * 2);
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        out[2 * i]     = digits[static_cast<unsigned char>(bytes[i]) >> 4];
+        out[2 * i + 1] = digits[static_cast<unsigned char>(bytes[i]) & 0x0f];
+    }
+    return out;
+}
+
+/// The key an inferred fact names its declaration row by: the names the row binds, its kind and
+/// the hash of the source text a reader parses. The source text does not move with the bodies or
+/// the inferred facts, so the key is the same before and after the bodies are built.
+std::string rowKey(const std::string &names, const std::string &kind, const std::string &textHash) {
+    return "names=" + names + " kind=" + kind + " text=" + textHash;
+}
+
+/// The key of one catalogue row line, or empty when the line carries no one.
+std::string keyOfRow(const std::string &row) {
+    std::string names;
+    std::string kind;
+    std::string text;
+    std::size_t begin = 0;
+    while (begin < row.size()) {
+        std::size_t end = row.find(' ', begin);
+        if (end == std::string::npos) {
+            end = row.size();
+        }
+        const std::string_view field(row.data() + begin, end - begin);
+        if (field.starts_with("names=")) {
+            names.assign(field.substr(6));
+        } else if (field.starts_with("kind=")) {
+            kind.assign(field.substr(5));
+        } else if (field.starts_with("text=")) {
+            text.assign(field.substr(5));
+        }
+        begin = end + 1;
+    }
+    if (names.empty() || kind.empty() || text.empty()) {
+        return {};
+    }
+    return rowKey(names, kind, text);
+}
 
 const char *nameKindWord(camel::compile::NameKind kind) {
     using camel::compile::NameKind;
@@ -196,7 +245,8 @@ bool holdsRule(const camel::compile::gct::node_ptr_t &node) {
 
 } // namespace
 
-camel::compile::cache::UnitDeclarations Builder::declarationInterfaceFacts(const ModuleUnit &unit) {
+camel::compile::cache::UnitDeclarations
+Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
     camel::compile::cache::UnitDeclarations facts;
     if (program_ == nullptr || unit.module == nullptr || unit.tree == nullptr ||
         context_ == nullptr) {
@@ -345,15 +395,66 @@ camel::compile::cache::UnitDeclarations Builder::declarationInterfaceFacts(const
         if (text.empty()) {
             continue;
         }
-        const std::string hash = camel::utils::sha256Hex(text);
+        const std::string textHash = camel::utils::sha256Hex(text);
 
         std::string kind = nameKindWord(first->kind);
+        bool ruleRow     = false;
         if (first->pass) {
             kind = "pass";
         } else if (
-            first->kind == camel::compile::NameKind::Value && load &&
-            names->decoratedNames.contains(first->name) == false) {
-            kind = "rule";
+            first->kind == camel::compile::NameKind::Value && load && holdsRule(node) &&
+            !names->decoratedNames.contains(first->name)) {
+            kind    = "rule";
+            ruleRow = true;
+        }
+
+        // A top-level value's fingerprint text is its type, unless its initializer is a
+        // compile-time constant a caller folds in; the text a reader parses is the whole
+        // declaration. The type is known only once the value is built, which is after the declared
+        // interface is frozen; the declared interface names no hash for a value then (`none`), so a
+        // changed initializer moves no declared fingerprint, and the settled interface names the
+        // type's hash.
+        std::string hash    = textHash;
+        const bool valueRow = first->kind == camel::compile::NameKind::Value && !ruleRow;
+        if (valueRow) {
+            hash = "none";
+            if (settled && unit.nodeScope != nullptr) {
+                bool built    = true;
+                bool constant = false;
+                std::vector<std::string> types;
+                for (const std::string &name : rowNames) {
+                    const auto at = unit.values.find(name);
+                    if (at == unit.values.end() || at->second == nullptr) {
+                        built = false;
+                        break;
+                    }
+                    const std::optional<node_handle_t> bound = unit.nodeScope->get(name, false);
+                    if (!bound.has_value() || at->second->state != BuildState::Built) {
+                        built = false;
+                        break;
+                    }
+                    camel::core::type::Type *type =
+                        camel::core::type::valueTypeOf(nodeTypeOf(*bound));
+                    std::string encoded;
+                    std::string typeDetail;
+                    if (type == nullptr ||
+                        !camel::core::type::encodeStableType(type, encoded, typeDetail)) {
+                        built = false;
+                        break;
+                    }
+                    if (constantOfNode(*bound) != nullptr) {
+                        constant = true;
+                    }
+                    types.push_back(name + ":" + hexOfBytes(encoded));
+                }
+                if (built) {
+                    const std::string typeText = joinLines(types, ";");
+                    hash = constant ? textHash : camel::utils::sha256Hex(typeText);
+                    facts.inferred.push_back(
+                        "value " + rowKey(joinLines(rowNames, ","), kind, textHash) +
+                        " types=" + typeText);
+                }
+            }
         }
 
         std::string ns;
@@ -375,7 +476,7 @@ camel::compile::cache::UnitDeclarations Builder::declarationInterfaceFacts(const
         std::string row = "decl names=" + joinLines(rowNames, ",") + " kind=" + kind +
                           " forms=" + joinLines(forms, ",") +
                           " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
-                          " hash=" + hash + " text=" + hash +
+                          " hash=" + hash + " text=" + textHash +
                           " ns=" + (ns.empty() ? std::string("-") : ns) +
                           " using=" + (usings.empty() ? std::string("-") : usings) +
                           " load=" + (load ? "1" : "0");
@@ -384,9 +485,93 @@ camel::compile::cache::UnitDeclarations Builder::declarationInterfaceFacts(const
     return facts;
 }
 
-std::vector<std::string> Builder::inferredInterfaceFacts(const ModuleUnit &unit) {
-    (void)unit;
-    return {};
+void Builder::functionInterfaceFacts(
+    const ModuleUnit &unit, const std::vector<camel::compile::cache::UnitGraphEffect> &effects,
+    const std::vector<compile_graph_ptr_t> &declaredGraphs,
+    const std::vector<std::string> &declaredExitMangles, const std::vector<std::string> &rows,
+    std::vector<std::string> &inferred) {
+    if (program_ == nullptr || unit.tree == nullptr || context_ == nullptr) {
+        return;
+    }
+    const camel::source::source_context_ptr_t sourceContext = context_->sourceContext();
+    if (sourceContext == nullptr) {
+        return;
+    }
+    const camel::source::SourceContext &source = *sourceContext;
+    std::set<std::string> keys;
+    for (const std::string &row : rows) {
+        const std::string key = keyOfRow(row);
+        if (!key.empty()) {
+            keys.insert(key);
+        }
+    }
+    const auto graphNumber = [](const camel::runtime::GraphId id) {
+        return static_cast<std::uint32_t>(camel::runtime::toValue(id));
+    };
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph == nullptr ||
+            declaration->gct == nullptr) {
+            continue;
+        }
+        const camel::compile::gct::node_ptr_t functionNode = declaration->gct;
+        if (functionNode->type() != camel::compile::gct::NodeKind::FUNC ||
+            functionNode->size() == 0 || functionNode->at(0) == nullptr) {
+            continue;
+        }
+        std::size_t index = declaredGraphs.size();
+        for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
+            if (declaredGraphs[i] != nullptr && graphNumber(declaredGraphs[i]->graphId()) ==
+                                                    graphNumber(declaration->graph->graphId())) {
+                index = i;
+                break;
+            }
+        }
+        if (index >= effects.size() || index >= declaredExitMangles.size()) {
+            continue;
+        }
+        // The row the declaration has is named by the hash of its head text: the span the type
+        // node's origin gives, cut before the body's `{`.
+        const SourceChunk head = chunkOfOrigin(source, functionNode->at(0)->origin());
+        if (!head.valid) {
+            continue;
+        }
+        const std::string text = trimmedRight(textOfChunk(source, head));
+        if (text.empty()) {
+            continue;
+        }
+        const std::string names =
+            !declaration->names.empty() ? declaration->names.front() : functionNode->name();
+        const std::string key = rowKey(names, "function", camel::utils::sha256Hex(text));
+        if (!keys.contains(key)) {
+            continue;
+        }
+        const camel::compile::cache::UnitGraphEffect &effect = effects[index];
+        const std::string resourceHex                        = hexOfBytes(effect.resources);
+        std::string line = "fn " + key +
+                           " resources=" + (resourceHex.empty() ? std::string("-") : resourceHex) +
+                           " arrange=" + (effect.freelyArranged ? "1" : "0");
+        const camel::core::type::FunctionType *type = declaration->graph->funcType();
+        if (type != nullptr && declaredExitMangles[index].empty() && type->hasExitType() &&
+            type->exitType() != nullptr) {
+            std::string exitBytes;
+            std::string exitDetail;
+            if (camel::core::type::encodeStableType(type->exitType(), exitBytes, exitDetail)) {
+                line += " result=" + hexOfBytes(exitBytes);
+            }
+        }
+        std::vector<std::string> used;
+        for (const std::string_view name : declaration->graph->captureNames()) {
+            if (!name.empty()) {
+                used.emplace_back(name);
+            }
+        }
+        std::sort(used.begin(), used.end());
+        used.erase(std::unique(used.begin(), used.end()), used.end());
+        if (!used.empty()) {
+            line += " uses=" + joinLines(used, ";");
+        }
+        inferred.push_back(std::move(line));
+    }
 }
 
 } // namespace camel::compile::gir

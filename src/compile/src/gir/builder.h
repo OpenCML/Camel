@@ -608,10 +608,16 @@ class Builder {
     /// carries (an exported one, one a generic reaches, or one a load has to register), with its
     /// text's span and hash, its namespace and `using` bindings. The inferred facts are filled
     /// after the bodies are built (`inferredInterfaceFacts`).
-    camel::compile::cache::UnitDeclarations declarationInterfaceFacts(const ModuleUnit &unit);
-    /// The facts a consumer reads that the declarations do not write: inferred result types,
-    /// effect summaries, arrangement facts, reached top-level values and value types.
-    std::vector<std::string> inferredInterfaceFacts(const ModuleUnit &unit);
+    camel::compile::cache::UnitDeclarations
+    declarationInterfaceFacts(const ModuleUnit &unit, bool settled);
+    /// The facts a function body settles to, keyed by the declaration row they belong to: the
+    /// resources of its signature, whether a caller may arrange it freely, an inferred result
+    /// type when the declaration wrote none, and the top-level names its graph captures.
+    void functionInterfaceFacts(
+        const ModuleUnit &unit, const std::vector<camel::compile::cache::UnitGraphEffect> &effects,
+        const std::vector<compile_graph_ptr_t> &declaredGraphs,
+        const std::vector<std::string> &declaredExitMangles, const std::vector<std::string> &rows,
+        std::vector<std::string> &inferred);
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
