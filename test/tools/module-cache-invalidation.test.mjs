@@ -68,6 +68,12 @@
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
  * record says it holds none, and a warm run reads it back and builds the value from its declaration.
  *
+ * The tag-and-function check is the round trip a record carrying no tag declaration has to survive:
+ * a module declares an exported tag and a function beside it, a program imports the module and
+ * uses both, and the cold and the warm run print the same answer. The cold run misses the module;
+ * the warm run takes its body back as a hit and declares the tag from the source it reads for the
+ * function's declaration.
+ *
  * Run with `node test/tools/module-cache-invalidation.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
  * built the tree has measured nothing and a check that answers nothing must not read as a pass.
@@ -1398,6 +1404,57 @@ check(
         !cacheRows(batchCold.stderr).some((one) => one.name === 'cache.hit' && one.detail === 'rulesets.probe_batch') &&
         !cacheRows(batchWarm.stderr).some((one) => one.name === 'cache.hit' && one.detail === 'rulesets.probe_batch'),
     `exit ${batchCold.status}/${batchWarm.status}, cold ${batchRows(batchCold.stderr)}, warm ${batchRows(batchWarm.stderr)}`
+)
+
+// A module that declares a tag and a function beside it, and a program that imports the module
+// and uses both: the cold run compiles the module and misses it, the warm run reads its body back
+// as a hit and still resolves the tag and calls the function. A record carries no tag declaration,
+// so the warm run declares the tag from the source it reads for the function's declaration; a
+// record of a unit whose declarations are tags alone is not written at all.
+const TAG_MODULE = `export tag marked on func
+
+export func markedv(x: int) => int {
+    return x + 1
+}
+`
+const TAG_MAIN = `import marked
+
+#marked::marked
+func tagged(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    println(marked::markedv(41))
+    println(tagged(1))
+}
+`
+const tagDir = path.join(work, 'tag_and_function')
+writeFiles(tagDir, { marked: TAG_MODULE, main: TAG_MAIN })
+const tagCold = runIn(tagDir, ['--time-phases'])
+check(
+    'a module declaring a tag and a function: cold run prints 42 and 2 and misses the module',
+    tagCold.status === 0 &&
+        tagCold.stdout === '42\n2\n' &&
+        fateOf(tagCold.stderr, 'marked') === 'cache.miss' &&
+        !tagCold.stderr.includes('TagUndeclared'),
+    `exit ${tagCold.status}, stdout ${JSON.stringify(tagCold.stdout)}, rows ${describe(cacheRows(tagCold.stderr))}, stderr ${JSON.stringify(tagCold.stderr).slice(-600)}`
+)
+const tagWarm = runIn(tagDir, ['--time-phases'])
+check(
+    'a module declaring a tag and a function: warm run reads the module back and still prints 42 and 2',
+    tagWarm.status === 0 &&
+        tagWarm.stdout === '42\n2\n' &&
+        fateOf(tagWarm.stderr, 'marked') === 'cache.hit' &&
+        !tagWarm.stderr.includes('TagUndeclared'),
+    `exit ${tagWarm.status}, stdout ${JSON.stringify(tagWarm.stdout)}, rows ${describe(cacheRows(tagWarm.stderr))}, stderr ${JSON.stringify(tagWarm.stderr).slice(-600)}`
+)
+const tagRecord =
+    fs.existsSync(cacheFileOf(tagDir, 'marked')) ? recordOf(cacheText(tagDir, 'marked')) : null
+check(
+    'a module declaring a tag and a function writes a record that carries its bodies',
+    tagRecord !== null && tagRecord.record.bodies === '1',
+    `record ${JSON.stringify(tagRecord?.record?.bodies)}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })
