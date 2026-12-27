@@ -1870,9 +1870,22 @@ size_t RuntimeGraphDraftSession::typeSpecializationCount(GraphId root) {
     if (!typeSpecializationCountsReady_) {
         // Earlier sessions (and earlier passes) leave their specializations in the program; the
         // bound is on what the program holds, so it is read from the program, not remembered.
+        //
+        // What the program holds is not the closure a commit walks: a closure is the graphs a
+        // rewrite reaches from the session's root and the ones the program carries beside it, and
+        // a type specialization the program keeps is held by being one (`Program::holders`: the
+        // graph of each type specialization) whether or not a call of this session reaches it.
+        // So the count is read from the program's kept graphs and from the graphs this session
+        // made, and from here on each one this session makes is added (`noteTypeSpecialization`).
         typeSpecializationCountsReady_ = true;
-        for (const auto *graph : collectCommitClosure()) {
-            if (isValid(graph->typeSpecializationRoot())) {
+        std::unordered_set<const GCGraph *> counted;
+        for (const GCGraph *graph : program_->keptGraphs()) {
+            if (counted.insert(graph).second && isValid(graph->typeSpecializationRoot())) {
+                ++typeSpecializationCounts_[graph->typeSpecializationRoot()];
+            }
+        }
+        for (const GCGraph *graph : madeGraphs_) {
+            if (counted.insert(graph).second && isValid(graph->typeSpecializationRoot())) {
                 ++typeSpecializationCounts_[graph->typeSpecializationRoot()];
             }
         }
@@ -1886,7 +1899,8 @@ void RuntimeGraphDraftSession::noteTypeSpecialization(GraphId root) {
     ++typeSpecializationCounts_[root];
 }
 
-std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
+std::vector<GCGraph *>
+RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewrittenOut) const {
     std::vector<GCGraph *> closure;
     if (!runtimeRoot_) {
         return closure;
@@ -1895,7 +1909,11 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     // graphs the transaction made: while none of those changed it is the one collected last.
     if (closureCache_.valid && closureCache_.epoch == *refsEpoch_ &&
         closureCache_.table == work_->version() && closureCache_.drafts == drafts_.size() &&
-        closureCache_.made == madeGraphs_.size() && closureCache_.root == runtimeRoot_) {
+        closureCache_.made == madeGraphs_.size() && closureCache_.withDrafts == withDrafts &&
+        closureCache_.root == runtimeRoot_) {
+        if (rewrittenOut != nullptr) {
+            *rewrittenOut = closureCache_.rewritten;
+        }
         return closureCache_.graphs;
     }
 
@@ -1925,68 +1943,124 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     for (auto *made : madeGraphs_) {
         reach(made->id(), work_->graph(made->id()));
     }
-    for (size_t head = 0; head < queue.size(); ++head) {
-        const GraphId id = queue[head];
-        GCGraph *graph   = queueGraphs[head];
-        if (graph == nullptr) {
-            graph = work_->graph(id);
+    // Breadth first over what the rewrite reaches: the runtime root and the graphs this session
+    // made. A pass is handed the closure up to the carry below; a commit's delivery goes on from
+    // the graphs the program keeps, after the rewritten prefix (see the end of this walk).
+    size_t head          = 0;
+    bool carriedPhase    = false;
+    const auto walkQueue = [&]() {
+        for (; head < queue.size(); ++head) {
+            const GraphId id = queue[head];
+            GCGraph *graph   = queueGraphs[head];
             if (graph == nullptr) {
-                graph = runtimeRoot_; // the root before the table knows it
-            }
-        }
-        queueGraphs[head]  = graph;
-        const size_t index = toValue(id);
-        if (index < draftedIds_.size() && draftedIds_[index]) {
-            const auto &refs = draftRefs(graph);
-            for (const auto &[next, resolved] : refs) {
-                reach(next, resolved != nullptr ? resolved : work_->graph(next));
-            }
-            // A direct call by name has no graph id in the reference table: the environment table
-            // is what turns its name into a graph, so the closure has to ask it too, or a callee
-            // the rewrite reads would be left outside the graphs this commit delivers.
-            const GraphDraft &draft = drafts_.at(graph)->transaction->graph();
-            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
-                const DraftNodeHeader *header = draft.header(ref);
-                if (header == nullptr ||
-                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind) ||
-                    draft.calleeNameOf(ref) == camel::core::kEmptySym) {
-                    continue;
-                }
-                if (GCGraph *target = draft.calleeGraphOf(ref)) {
-                    reach(target->id(), work_->graph(target->id()));
+                graph = work_->graph(id);
+                if (graph == nullptr) {
+                    graph = runtimeRoot_; // the root before the table knows it
                 }
             }
-            continue;
-        }
-        if (index >= frozenKids_.size()) {
-            frozenKids_.resize(index + 1);
-        }
-        FrozenKids &kids = frozenKids_[index];
-        if (kids.graph != graph) {
-            kids.graph = graph;
-            kids.ids.clear();
-            for (GCGraph *ref : graph->refs()) {
-                kids.ids.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
-            }
-        }
-        for (GraphId target : kids.ids) {
-            if (GCGraph *found = work_->graph(target)) {
-                reach(found->id(), found);
-            }
-        }
-        // The same for a frozen caller: its by-name direct callee is in the work table, and the
-        // target can change between commits without the caller's graph being re-encoded.
-        if (graph->hasNodePayload()) {
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
-                    continue;
+            queueGraphs[head]  = graph;
+            const size_t index = toValue(id);
+            if (index < draftedIds_.size() && draftedIds_[index]) {
+                // The walk's entry for the id can be the version the table holds while the draft is
+                // over another graph of that id (a module graph the pass made has the id of the
+                // program's): what this commit encodes is the draft, so the walk visits that graph.
+                if (!drafts_.contains(graph)) {
+                    for (const auto &[key, entry] : drafts_) {
+                        if (key != nullptr && key->id() == id) {
+                            graph             = key;
+                            queueGraphs[head] = graph;
+                            break;
+                        }
+                    }
                 }
-                if (GCGraph *target =
-                        work_->calleeOf(work_->tableForGraph(*graph), *graph, it.ref())) {
-                    reach(target->id(), work_->graph(target->id()));
+                const auto &refs = draftRefs(graph);
+                for (const auto &[next, resolved] : refs) {
+                    reach(next, resolved != nullptr ? resolved : work_->graph(next));
+                }
+                // A direct call by name has no graph id in the reference table: the environment
+                // table is what turns its name into a graph, so the closure has to ask it too, or a
+                // callee the rewrite reads would be left outside the graphs this commit delivers.
+                const GraphDraft &draft = drafts_.at(graph)->transaction->graph();
+                for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+                    const DraftNodeHeader *header = draft.header(ref);
+                    if (header == nullptr ||
+                        (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind) ||
+                        draft.calleeNameOf(ref) == camel::core::kEmptySym) {
+                        continue;
+                    }
+                    if (GCGraph *target = draft.calleeGraphOf(ref)) {
+                        reach(target->id(), work_->graph(target->id()));
+                        continue;
+                    }
+                    // A carried graph is delivered with the version the program holds, and a name
+                    // its draft does not bind is still a callee the encoded graph names: the table
+                    // of the program it runs in answers it (`Program::calleeOfName`), the same
+                    // answer the encoding's reference read gives. So the carry walks the by-name
+                    // callees of a carried graph through the table, or a callee the delivery names
+                    // would stand outside the closure the commit encodes.
+                    if (carriedPhase) {
+                        if (GCGraph *target = work_->calleeOfName(
+                                work_->tableForGraph(*graph),
+                                draft.calleeNameOf(ref))) {
+                            reach(target->id(), work_->graph(target->id()));
+                        }
+                    }
+                }
+                continue;
+            }
+            if (index >= frozenKids_.size()) {
+                frozenKids_.resize(index + 1);
+            }
+            FrozenKids &kids = frozenKids_[index];
+            if (kids.graph != graph) {
+                kids.graph = graph;
+                kids.ids.clear();
+                for (GCGraph *ref : graph->refs()) {
+                    kids.ids.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+                }
+            }
+            for (GraphId target : kids.ids) {
+                if (GCGraph *found = work_->graph(target)) {
+                    reach(found->id(), found);
+                }
+            }
+            // The same for a frozen caller: its by-name direct callee is in the work table, and the
+            // target can change between commits without the caller's graph being re-encoded.
+            if (graph->hasNodePayload()) {
+                for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                    if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+                        continue;
+                    }
+                    if (GCGraph *target =
+                            work_->calleeOf(work_->tableForGraph(*graph), *graph, it.ref())) {
+                        reach(target->id(), work_->graph(target->id()));
+                    }
                 }
             }
         }
+    };
+    walkQueue();
+    // What the rewrite itself reaches is what this commit rewrote: the graphs before the carry.
+    // `collectClosureAndCarried` asks its retraction question about these and not about the
+    // carried ones -- a graph that came out of the program's table is not one this commit takes.
+    const size_t rewrittenCount = queue.size();
+    if (withDrafts) {
+        // A commit delivers what the program's holders carry beside the walk: a declaration the
+        // walk no longer reaches (a rewrite inlined the last call to it) is still the program's,
+        // with the version the program holds, and the commit delivers it. So the commit's walk
+        // goes on from what the program keeps (`Program::keptGraphs`, the same list the carry
+        // below holds): the callees those graphs name -- a specialization a carried graph calls,
+        // a nested declaration it holds -- are delivered beside them and get a new version when
+        // the callee did. They are the carry's, not the rewrite's, so they stand after the
+        // rewritten prefix: a graph the program holds is not retracted by a commit that did not
+        // rewrite it. A graph the root does not reach and nothing kept names is not made
+        // reachable by this: the roots are the kept graphs, not every graph the table holds.
+        carriedPhase = true;
+        for (GCGraph *kept : program_->keptGraphs()) {
+            GCGraph *held = work_->graph(kept->id());
+            reach(kept->id(), held != nullptr ? held : kept);
+        }
+        walkQueue();
     }
     closure.reserve(queue.size());
     for (size_t i = 0; i < queue.size(); ++i) {
@@ -1994,14 +2068,19 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
     }
 
     closureCache_ = ClosureCache{
-        .valid  = true,
-        .epoch  = *refsEpoch_,
-        .table  = work_->version(),
-        .drafts = drafts_.size(),
-        .made   = madeGraphs_.size(),
-        .root   = runtimeRoot_,
-        .graphs = closure,
+        .valid      = true,
+        .epoch      = *refsEpoch_,
+        .table      = work_->version(),
+        .drafts     = drafts_.size(),
+        .made       = madeGraphs_.size(),
+        .withDrafts = withDrafts,
+        .rewritten  = rewrittenCount,
+        .root       = runtimeRoot_,
+        .graphs     = closure,
     };
+    if (rewrittenOut != nullptr) {
+        *rewrittenOut = rewrittenCount;
+    }
     return closure;
 }
 
@@ -2031,7 +2110,7 @@ RuntimeGraphDraftSession::draftRefs(GCGraph *graph) const {
 }
 
 std::vector<GCGraph *> RuntimeGraphDraftSession::collectReachableRuntimeGraphs() const {
-    return collectCommitClosure();
+    return collectCommitClosure(false);
 }
 
 size_t RuntimeGraphDraftSession::recordedEdits() const {
@@ -2233,7 +2312,8 @@ const Program *RuntimeGraphDraftSession::runCommit(
 }
 
 std::vector<GCGraph *> RuntimeGraphDraftSession::collectClosureAndCarried(size_t &rewritten) {
-    std::vector<GCGraph *> closure = collectCommitClosure();
+    size_t walkRewritten           = 0;
+    std::vector<GCGraph *> closure = collectCommitClosure(true, &walkRewritten);
     ASSERT(!closure.empty(), "Runtime draft commit received an empty closure.");
     // What this commit rewrote: the graphs the rewrite made, before the carry below adds the ones
     // the program merely holds. The retraction at the end of the commit asks its question about
@@ -2242,7 +2322,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectClosureAndCarried(size_t
     // is read on demand rather than reached by the walk an ordinary pass takes, so asking a carried
     // graph's neighbours whether the new program still reaches them answers no for graphs that are
     // still read.
-    rewritten = closure.size();
+    rewritten = walkRewritten;
     {
         // A commit hands back a program of the graphs its closure named, and a program holds more
         // than the root reaches: the semantic body of an `#impl` function, the graph of a type
