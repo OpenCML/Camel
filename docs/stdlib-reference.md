@@ -5307,6 +5307,7 @@ The flat view: the elements of an array of any rank in row-major order, as an ar
 dimension (a layout kernel; for a contiguous array it shares the data block).
 
 - A native operator of this module: an opaque node, pure.
+- Example: `([[1, 2], [3, 4]] as int[2, 2])->elements` gives `[1, 2, 3, 4]`
 
 <a id="math"></a>
 
