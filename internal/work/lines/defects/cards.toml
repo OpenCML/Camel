@@ -42,3 +42,8 @@ done = "两例四后端点名输出绿（[2,3,4] / [1,2,3]），或给出规格�
 id = "C-1216-930"
 do = "重做 902：被捕获函数值闭包层的 exit 是 Call，split.cpp#boundarySourceOf 只认 buildBoundaryLayer → NotAPair 拒绝；902 已撤（其 4 例随撤）；让 split 会切闭包层（层读成 member 的 cut、lifted 捕获接回），恢复 902 的修而不破 9 条嵌套求导；规格 2.5 不变、不按名加例外。"
 done = "902 的 4 例恢复绿、9 条嵌套求导仍 366 行为；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-946"
+do = "870 余墙：compositions.grad_vmap_f 停在 vmap has no batching（vmap.cpp#vmapSignature）；grad_vjp_g_linear 停在 closure captures 切线未过切口（split.cpp#liftedMemberCallAt）；两条转绿摘 known_fail。"
+done = "两条正例四后端转绿摘 known_fail；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
