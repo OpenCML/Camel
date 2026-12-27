@@ -363,3 +363,9 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - D-1227-172 查：12-27 那次命令是 lane-graph-fuse 06:50:48Z `Set-Location 'D:\Projects\Camel-wt\rules-actions'; … [IO.File]::WriteAllText('test\cases\compile\stream\tailrec_producer_collect_fault.cml', …)`（同条 nocatch/plan）→ 同一原因（.NET 相对路径落进程 cwd＝会话默认目录＝主检出；`Set-Location` 不改进程 cwd）。DSH 能力：per-session 持久 `workingDirectory`（`dsh-working-directory` 服务，`ctx.workingDirectory.set(agent,dir)`；`dsh-tool-pwsh:636` 默认 workdir=`workingDirectory.ensure(agent)`）；`spawn_teammate` 现无 cwd 参数（子会话继承父 header.cwd）；`tools/pre-execute` waterfall 与 `ctx.tools.guard` 可拦执行前（文本认命令有漏有误）。
 - D-1227-173：**只做一**（插件在绑定/换树/重绑时把该会话工作目录设为绑定行 worktree；解绑不改回、留原树），**不做二**；判据加一条「绑定后同会话相对路径写文件落工作树」；要重启才生效先合入、等自然重启。**卡 C-1216-892**（短卡）已开，等车道空位派。
 ## 2026-12-27T17:25+08:00 关卡 C-1216-892（e96d78f134）：oversight 插件绑定/重绑设会话工作目录为绑定行 worktree、解绑留在原树；子代理单测过、node --check 过；落 e96d78f13437；moved 9100→9105；traces 0。
+
+## 2026-12-27T29:15+08:00 宿主 build slot 1 无声 exit 2 事故（17:18–17:27，11 个 run；元层工具；lane-graph-fuse 定位并清场）
+- 现象：17:18–17:29 多车道（prl-each、refcount-rebase-test、slot-scan-close、debug-assertions、rules-actions）camel-remote run 在「build tree: /home/zjwei/camel-work/.slots/build-1」后约 10 s 无声 exit 2，`.err` 0 字节；各 lane 重试 2–4 次。**不是负载、不是各自树**。
+- 原因：`.slots/build-1/tmp/test/run-…/…/stdlib/__cmc__` 是只读（dr-xr-xr-x，某趟干净缓存/555 实验残留）且 `.slots/build-1.come-in` 有同名只读 `__cmc__` → 工具清空 slot 树（`find … -exec rm -rf {} +` / `rm -rf come-in`）失败 → exit 2；而 `slot_tree_is_mine` 里 `exec 8<"$slot_lock_file" 2>/dev/null` **把 shell 的 stderr 永久重定向**，失败信息全吞，所以看起来无声。
+- 清场：lane-graph-fuse 手动 `chmod -R u+w` 并删 `.slots/build-1/tmp` 与 `.slots/build-1.come-in`；slot 1 恢复；各 lane 已通知重试（失败 run 没编没跑）。
+- **报决策者（元层）**：① `exec 8<… 2>/dev/null` 改成只对该命令定向（先 `[ -r ]` 再 exec，或 `{ exec 8<…; } 2>/dev/null`），别吞整壳 stderr；② slot 树清空时对只读残留先 chmod 再删、删不掉报文件名；③ 只读 `__cmc__` 残留来源要查（干净安装 555 实验或测试工具写的只读缓存）。
