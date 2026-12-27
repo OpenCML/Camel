@@ -6,7 +6,7 @@
  * The operators the passes write, and the number of cases that hold each of them.
  *
  * These are the operators whose writer is a pass and not the builder, so "is it reachable?" has no
- * answer in the table -- the answer is the corpus. `:enum/tag`, `:enum/field` and `:enum/make` are
+ * answer in the table -- the answer is the corpus. `std:enum/tag`, `std:enum/field` and `std:enum/make` are
  * written by the defunctionalizer. The numbers below are pinned by name, because a count with no
  * names goes red without saying anything: one more case means a rule started writing the operator
  * where it did not, one fewer means a rule stopped, and either way someone has to look at which case
@@ -20,12 +20,14 @@
  * The denominator is printed and not pinned: it is every case of the corpus directory, so it moves
  * when anyone adds a case there, and a red on it would say nothing about the passes. The numerator
  * is the pinned part: which cases hold the operator, and how many nodes each one holds. So a case
- * added to `opt/defun` changes `of 5` to `of 6` in the reading and leaves the check green, while
- * a case that starts holding `:enum/tag` is red -- the population is allowed to grow, the finding
+ * added to `opt/defun` moves the denominator in the reading and leaves the check green, while
+ * a case that starts holding `std:enum/tag` is red -- the population is allowed to grow, the finding
  * is not allowed to move.
- *\n * A count of zero is pinned like any other, and it has an owner: `:enum/make` is written by the
- * defunctionalizer and no case of `test/cases/opt/defun` reaches that path today. Zero is a
- * measurement here, not an absence of one -- the day a case starts holding one, this goes red.
+ *
+ * A count of zero is pinned like any other: `std:enum/tag` is written by the
+ * defunctionalizer where the tag is not known when the graph is built, and no case of
+ * `test/cases/opt/defun` holds one. Zero is a measurement here, not an absence of one -- the day a
+ * case starts holding one, this goes red.
  *
  * Usage: node check.mjs
  */
@@ -56,36 +58,25 @@ const FAMILY = [
     {
         uri: 'std:enum/tag',
         corpus: 'defun',
-        owner: 'the defunctionalizer (src/passes/opt/defun/defunctionalize.cpp)',
-        names: {
-            'captured.cml': 1,
-            'closure_dispatch.cml': 1,
-            'effects.cml': 1,
-            'higher_order.cml': 1,
-            'nested_signature.cml': 1,
-            'widened_own_values.cml': 1
-        }
+        owner: 'the defunctionalizer (src/stdlib/std/cxx/opt/defun/defunctionalize.cpp)',
+        names: {}
     },
     {
         uri: 'std:enum/field',
         corpus: 'defun',
-        owner: 'the defunctionalizer (src/passes/opt/defun/defunctionalize.cpp)',
+        owner: 'the defunctionalizer (src/stdlib/std/cxx/opt/defun/defunctionalize.cpp)',
         names: {
-            'captured.cml': 1,
-            'closure_dispatch.cml': 2,
-            'fold_and_dispatch.cml': 1,
-            'stream_pull.cml': 7,
-            'widened_own_values.cml': 1
+            'effect_place_after_inline.cml': 2
         }
     },
     {
         uri: 'std:enum/make',
         corpus: 'defun',
         owner:
-            'the defunctionalizer, for a value that becomes an enum -- stream_pull.cml ' +
-            "reaches it since a pulled stream takes its enum's place",
+            'the defunctionalizer, for a value that becomes an enum -- effect_place_after_inline.cml ' +
+            "builds the gradient's value as one",
         names: {
-            'stream_pull.cml': 6
+            'effect_place_after_inline.cml': 1
         }
     }
 ]
@@ -94,7 +85,7 @@ const CORPUS_DIRS = ['effects', 'defun']
 
 /// The programs the sweep cannot measure, with the reason each is out. A refused program has no graph
 /// after `std::opt`, so it has no operators to count: measuring it would say "this case stopped
-/// holding `:enum/tag`", which is not what happened. The list is per corpus and the reason is written
+/// holding `std:enum/tag`", which is not what happened. The list is per corpus and the reason is written
 /// where the file is, so a reader who asks why the corpus is one shorter finds the answer here.
 const REFUSED = {
     effects: {
