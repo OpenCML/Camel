@@ -247,14 +247,14 @@ verify_script = """
 
 [[tests]]
 name = "pass_written.inventory"
-desc = "The operators the passes write, counted by case and pinned by name: `:enum/tag` and `:enum/field` (six and four of the defun cases), and `:enum/make` pinned to zero with the writer it would have."
+desc = "The operators the passes write, counted by case and pinned by name: `std:enum/tag` pinned to zero, and `std:enum/field` and `std:enum/make` held by `effect_place_after_inline` (two nodes and one node)."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/opt/pass_written/check.mjs"
 args = ["${case}", "--camel", "${camel}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[FAMILY] :enum/tag cases=6 nodes=6", "[FAMILY] :enum/field cases=5 nodes=12", "[FAMILY] :enum/make cases=1 nodes=6", "[FAMILY] ok"]
+expect_stdout_contains = ["[FAMILY] std:enum/tag cases=0 nodes=0", "[FAMILY] std:enum/field cases=1 nodes=2", "[FAMILY] std:enum/make cases=1 nodes=1", "[FAMILY] ok"]
 expect_output_not_contains = ["[FAMILY] RED"]
 timeout_ms = 300000
 
