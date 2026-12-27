@@ -14,3 +14,6 @@
 ## 2026-12-27T24:15+08:00 826 落 75bb7ae43893（4901906be93b→2a642ae4de84）；882（切 B）在 lane-fmt
 - 826（切 A）：缓存命中跳过 parse/gct/declare；hits 17；run36 33/33；-Changed NEW 0；规则 29 八项、30 不符项；已关 C-1216-826。**882 续切 B**（非模板单位+prelude 命中、rows 扩到全部顶层声明+tag/resource、pre-parse 非模板+prelude）；**883** 为带模板单位读回下一步（D-1227-156①）。
 ## 2026-12-27T14:18+08:00 关卡 C-1216-826（75bb7ae438）：落地 75bb7ae43893：缓存命中跳过 parse/gct/declare（切 A）；hits 17；run36 33/33；-Changed NEW 0；规则 29 八项、30 不符项；树净。
+
+## 2026-12-27T24:25+08:00 810 派 lane-kernel-tidy（D-1227-158②）：会话无压缩工具、上下文用尽，接不了交回
+- 已绑（dev/810/lane=`lane/C-1216-810-cache-two-units`）；lane-kernel-tidy 只读核了 810 余活（prelude、str〔region's form port〕两单位冷热读数/拒绝原文）后按指示停手：无手动压缩工具（系统自动压缩已用尽），余预算不够把两单位读数+可能的改动核实完整；树 `outline-id-free` 未被改动、净、仍在 b7fc40bcc1。**810 待新会话从当尖开枝**（先读 `D:\Temp\c827\handoff-826-cutB.md` 34–39 行与 810 卡面/本 history 810 段；需两单位冷热读数+拒绝原文对 810 done）。

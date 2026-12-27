@@ -1138,3 +1138,10 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 探针另见两条（不在 877 内）→ **C-1216-884**：counted `for`（带/不带 while）在流位置被整段收集（eager），期望类型为流时未按 repetition §5 交出流；第 2 轮自身故障使整序列成故障（`for_while`、`for_while_plain`、`for_loop_plain` 四后端同读数；`for_while_lazy` 跑满三轮 vs `while_lazy` PASS）。**C-1216-885**：尾递归 `return [n + 1, ...rounds(n + 1)]` 第 2 轮自身故障在递归调用里 → 四后端 SIGABRT、`openJoin` invariant（nodevm.cpp:3225 `A JOIN segment's result has a stream type but holds no stream value`；栈 loopTest→TryStreamActivity→applyJoin）；无 try 无内层的 `tailrec_nocatch` 同样 abort。两卡 queued。
 - **836 派 lane-loop-delivery**（877 交回后接）：交接 `D:\Temp\c836-handover.md`；枝 `lane/C-1216-836-lambda-completion-records@c19bcb2e0c8`（底 c4328），树 `refcount-rebase-test`；判据 -Changed 对 364 表 NEW 0、pk74→std:op/idx_take、三条+seq_order、规则 29/30、guards/AST/traces、树净、merge-tree。
 ## 2026-12-27T14:00+08:00 关卡 C-1216-877（bf2692a789）：877 非缺陷：计数器形四后端给 count 3/1/2/error:AtTwo/end；朴素形停是条件假；fvm/jit/prl 旧崩由 842 修；无残留正面证据；只交读数不改码。
+
+## 2026-12-27T24:25+08:00 D-1227-158/159：空槽派工；885 先于 805、884 其次；885 派 lane-graph-fuse；884 依据原文
+- D-158：开发位 9/14 → 877 关后 lane-loop-delivery 接 836（已绑）；668 补绑（af1ded8c→668）；805 接缺陷线空出的名额；其余空位按已开卡派；空槽两会话（kernel-tidy、graph-fuse）先试压缩上下文再接小卡，不行报决策者；842 的 gotovm.cpp 三处同样收尾块（算起点、收外部根、收循环、放帧）收成一个函数，放进下一张碰该文件的卡（不单开）；880 照 15:10；五枝批/880 或撤回一落立刻起晋级不等别的。
+- D-159：**885 提到 805 前、缺陷线第一个空名额给它**（先看是否与 842 同一处解释：JOIN 收到带故障的对侧应交出故障、不应断言有流值；修在产生 JOIN 结果处、不在各后端加判断）；**884 排其后**，开工前贴依据原文（`docs/design/release/reference/repetition.cn.md`:100 §5「重复交出什么，取所在位置的期望类型…期望流就交出流」、:10 §1 第 4 条、:53 §2.2、:105 表 → 手册写清、有据）；慢层第二趟已在跑就让它跑完、截断后照 D-157 点名补。
+- **派工**：885 → lane-graph-fuse（压缩失败：会话无压缩工具；但已从当尖开枝 `lane/C-1216-885-tailrec-join-abort` 开工，树 rules-actions；探针 `D:\Temp\c877-probe\`）。**885 现绑不上**：defects 插件实报 2 席满（880〔blocks 发布〕+668）；先开工不绑，880 落/关即补绑；顺序 885→805→884。
+- **lane-kernel-tidy 接不了**：无手动压缩工具、上下文用尽；只读核了 810 余活（prelude、str 两单位冷热读数与拒绝原文）后停手，树净（outline-id-free 在 b7fc40bcc1）；810 需新会话。已报决策者。
+- `-Jobs 16` 被 `camel-remote.ps1:1351-1354` 夹到 8（lane 类；promote 才 16）→ 慢层第二趟实为 8 并发；卡 878 照 D-157 写"并发 16"，lane 类放开 16 属元层。
