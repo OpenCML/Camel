@@ -1162,7 +1162,9 @@ void Builder::recordMadeCallOperator(const GCT::node_ptr_t &call, const oper_gro
         // The compiler makes these calls of the built-in groups it knows: a tag check, an
         // interval's `to_range`, the failure of `fail`, a write's index. Each names one rule,
         // and that rule is the selection. A group that grew a second rule is a different
-        // mechanism, not an answer this site can state.
+        // mechanism, not an answer this site can state; no record is written for such a call,
+        // and a reader of its record skips it (`madeCallsWithoutRecord_`, typedRecordOf).
+        madeCallsWithoutRecord_.insert(call);
         return;
     }
     const GCT::Tree::NodeId id = tree_->idOf(call);
