@@ -886,39 +886,64 @@ calleeGraphOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_
 
 /// The lifted graph a boundary layer calls, or null when `graph` is not a boundary layer.
 ///
-/// `jvp(f)` answers at the boundary a source program writes with `Jvp<F>`, whose value places are
-/// the source's own; when `f` has a function parameter the answer is a layer that lifts each
-/// function argument once and calls the lifted graph (`jvp.cpp#buildBoundaryLayer`). The cut cuts
-/// the lifted graph: its halves are the halves of the code the layer calls. The layer is read by
-/// its structure, not by its name: a boundary `Jvp<F>` whose exit is a call of a graph whose
-/// signature is `F`'s lifted form.
+/// `jvp(f)` answers at the boundary with `Jvp<F>`, whose value places are the source's own; when
+/// `f` has a function parameter the answer is a layer that lifts each function argument once and
+/// calls the lifted graph (`jvp.cpp#buildBoundaryLayer`). The cut cuts the lifted graph: its
+/// halves are the halves of the code the layer calls.
+///
+/// The layer is read by its structure, not by its name or its type's label: an open signature
+/// (an impure `f`) carries no `Jvp` label at all, and the layer's answer is still the boundary
+/// one. The shape that tells the layer apart is the call: the graph's exit is a call of a graph
+/// `target` with as many parameters, whose value places are the layer's own value places lifted
+/// (`liftedValueTypeOf`) and whose tangent places, `with` list and answer are the layer's own. A
+/// source graph that calls a known function has the source's own places on both sides, not lifted
+/// ones, so it is not read as a layer.
 const rt::GCGraph *boundarySourceOf(const rt::GCGraph &graph, const rt::Program *program) {
-    const FunctionType *const type = graph.funcType();
-    if (type == nullptr || !type->isInstanceOfTypeFunction("Jvp")) {
-        return nullptr;
-    }
-    if (!type->nominalValueArguments().empty() &&
-        (!type->nominalValueArguments().front().isInt() ||
-         type->nominalValueArguments().front().number != 0)) {
-        return nullptr;
-    }
-    const auto layout = liftedCallLayoutOf(type, type->normTypesCount());
-    if (!layout.has_value() || layout->valuesFunction == nullptr) {
-        return nullptr;
-    }
-    FunctionType *const source = const_cast<FunctionType *>(layout->valuesFunction);
-    if (!liftValuesAreFunctions(source)) {
-        return nullptr;
-    }
     const gc_node_ref_t exit = ungated(&graph, graph.exitNodeRef());
     if (exit >= graph.nodeCount() || graph.node(exit) == nullptr ||
         graph.node(exit)->kind != camel::runtime::GCNodeKind::Func) {
         return nullptr;
     }
     const rt::GCGraph *const target = calleeGraphOf(graph, program, exit);
-    FunctionType *const lifted      = liftSignature(source);
-    if (target == nullptr || target->funcType() == nullptr || lifted == nullptr ||
-        !target->funcType()->equals(lifted)) {
+    const FunctionType *const layer = graph.funcType();
+    const FunctionType *const code  = target != nullptr ? target->funcType() : nullptr;
+    if (layer == nullptr || code == nullptr || layer->normTypesCount() == 0 ||
+        layer->normTypesCount() % 2 != 0 || code->normTypesCount() != layer->normTypesCount() ||
+        code->withTypesCount() != layer->withTypesCount() ||
+        !liftValuesAreFunctions(const_cast<FunctionType *>(layer))) {
+        return nullptr;
+    }
+    // A labelled signature that names a moved prefix or the capture bit is the lifted form's, not
+    // the boundary's: a lifted graph calling another lifted graph is not a layer.
+    if (!layer->nominalValueArguments().empty() &&
+        (!layer->nominalValueArguments().front().isInt() ||
+         layer->nominalValueArguments().front().number != 0)) {
+        return nullptr;
+    }
+    for (size_t i = 0; i < layer->withTypesCount(); ++i) {
+        if (layer->withTypeAt(i) == nullptr || code->withTypeAt(i) == nullptr ||
+            !layer->withTypeAt(i)->equals(code->withTypeAt(i))) {
+            return nullptr;
+        }
+    }
+    const size_t values = layer->normTypesCount() / 2;
+    for (size_t i = 0; i < values; ++i) {
+        Type *const place     = layer->normTypeAt(i);
+        Type *const codePlace = code->normTypeAt(i);
+        Type *const lifted    = liftedValueTypeOf(place);
+        if (place == nullptr || codePlace == nullptr || lifted == nullptr ||
+            !codePlace->equals(lifted)) {
+            return nullptr;
+        }
+    }
+    for (size_t i = values; i < layer->normTypesCount(); ++i) {
+        if (layer->normTypeAt(i) == nullptr || code->normTypeAt(i) == nullptr ||
+            !layer->normTypeAt(i)->equals(code->normTypeAt(i))) {
+            return nullptr;
+        }
+    }
+    if (layer->exitType() == nullptr || code->exitType() == nullptr ||
+        !layer->exitType()->equals(code->exitType())) {
         return nullptr;
     }
     return target;
