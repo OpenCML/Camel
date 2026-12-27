@@ -27,11 +27,6 @@ namespace camel::runtime {
 using camel::graph::forEachNode;
 using camel::graph::NodeView;
 
-/// The graph a function value of `node` names statically (a function constant, a BIND closure, a
-/// GATE over one): a function value the graph holds and runs. Defined in runtime/resources.cpp.
-const camel::graph::Graph *
-functionValueTarget(const Program &program, const camel::graph::Graph &graph, std::uint32_t node);
-
 /// Every graph reachable from `root`, in the order the program's graphs are printed. The step from
 /// a runtime program to its graphs is the runtime's (`runtime/reachable.h`), and this is where a
 /// printer asks it.
@@ -39,29 +34,13 @@ inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *r
     return collectReachableGraphs(program, root);
 }
 
-/// Calls `visitor` for every graph a live node of `graph` uses: a call's callee (direct or through
-/// a function value) and the graph a function value the node holds names (a function constant, a
-/// BIND closure, a GATE over one). A reference table entry no live node uses is a declaration the
-/// graph or its module keeps but does not run, and it is not visited. A live node is a node of
-/// `GCGraph::nodes()` (a Dead node is not one). The `#impl` rule is `Program::traceGraphs`': a
-/// nested role-0 entry is not a node use; a call to the body or a function value naming it is.
-///
-/// A live node that holds a function value holds every graph inside that value, the closure a
-/// transform's value carries included: its body, a function value in a tuple, array or struct it
-/// captured, a closure within a closure, at any depth. The graph's reference table records them
-/// (`kGraphRefStatic`), read by the one recursion that asks a value which function values it holds
-/// (`collectStaticGraphRefs`, the same table `Program::traceGraphs` walks), so this walk follows
-/// that table for the value-held graphs instead of walking closures a second way.
-///
-/// The table of every graph, the module root included, holds the graphs its own static values
-/// name: the compiler encodes it from the graph's static slots, and a commit re-encodes it from
-/// the live ones (`src/kernel/runtime/draft_session.cpp#collectDraftStaticGraphRefs`), so a walk
-/// sees the same graphs before and after a commit.
+/// Calls `visitor` for every graph a live node of `graph` uses: the run question over the one
+/// listing, `graphEdges` in program.h (kEdgeStatic, kEdgeCall, kEdgeCallValue, kEdgeFunctionValue).
+/// A reference entry no live node uses is a declaration kept but not run.
 template <class Visit>
 void forEachRunTarget(
     const Program &program, const GCGraph &graph, Visit &&visitor,
     bool currentFunctionVersions = true) {
-    const EnvTable *table = program.tableForGraph(graph);
     std::unordered_set<const GCGraph *> seen;
     const auto note = [&](const GCGraph *target) {
         if (target == nullptr || target == &graph || !seen.insert(target).second) {
@@ -69,21 +48,14 @@ void forEachRunTarget(
         }
         visitor(const_cast<GCGraph *>(target));
     };
-    for (GCGraph *held : graph.staticGraphRefs()) {
-        note(held);
+    for (const GraphEdge &edge : graphEdges(&program, graph, {kEdgeStatic})) {
+        note(edge.target);
     }
-    for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
-        const gc_node_ref_t ref = it.ref();
-        note(program.calleeOf(table, graph, ref));
-        const GCGraph *target = dynamic_cast<const GCGraph *>(
-            functionValueTarget(program, graph, static_cast<std::uint32_t>(ref)));
-        // A function constant still names the version its value was made with while the program
-        // holds the next one: a saturation commits the next version with its writings before their
-        // extraction, and the value's target is rebound when a version is executable again. A
-        // read-only walk asks for the version the program holds, so a dump and the extraction both
-        // see the graph the saturation wrote; the saturation itself walks the carried values and
-        // asks for `currentFunctionVersions = false`.
-        if (currentFunctionVersions && target != nullptr) {
+    for (const GraphEdge &edge :
+         graphEdges(&program, graph, {kEdgeCall, kEdgeCallValue, kEdgeFunctionValue})) {
+        const GCGraph *target = edge.target;
+        // A function constant still names its own version while the program holds the next one.
+        if (edge.kind == kEdgeFunctionValue && currentFunctionVersions) {
             if (const GCGraph *current = program.versionOf(*target); current != nullptr) {
                 target = current;
             }

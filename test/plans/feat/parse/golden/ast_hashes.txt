@@ -2545,6 +2545,8 @@ afb88d802e61dc72 ok test/cases/compile/stream/stream_fault_position.cml
 5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
 f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
 01ea0c247e6358cc ok test/cases/compile/stream/stream_type_resources_each.cml
+723de3371d06e89a ok test/cases/compile/stream/tailrec_producer_collect_fault.cml
+64f30e11499e6e0c ok test/cases/compile/stream/tailrec_producer_collect_nocatch.cml
 9ede8e45c62d7362 ok test/cases/compile/stream/take_extra.cml
 4a86618cedcd0007 ok test/cases/compile/stream/take_short_stream.cml
 19f68e2c0890ae7b ok test/cases/compile/stream/take_terminates.cml
@@ -2785,7 +2787,8 @@ c5bf67ae3955092d ok test/cases/compile/transforms/jvp_closure_capture_moves.cml
 380b772b76bb0356 ok test/cases/compile/transforms/jvp_idx_take.cml
 7dade7c5bb61521b ok test/cases/compile/transforms/jvp_laws_a_gradient_reaches.cml
 30d214ac66a801e2 ok test/cases/compile/transforms/jvp_lifted.cml
-fd3f5df0b49ba502 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
+491f145a2fa83186 ok test/cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml
+d254f717e29b7715 ok test/cases/compile/transforms/jvp_lifts_a_higher_order_parameter.cml
 8b264b25c6cb5542 ok test/cases/compile/transforms/jvp_loop.cml
 d9a3095a1901ea8e ok test/cases/compile/transforms/jvp_loop_array_state.cml
 7e02705c01e97c4c ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
@@ -5020,6 +5023,7 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
+21d27df4cca9499a ok test/cases/modules/rules/rule_rhs_fail.cml
 b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml
 05855ffdae5c3d2e ok test/cases/modules/rules/rule_rhs_static_error.cml
 d2a56e967dc5b8f5 ok test/cases/modules/rules/rule_rhs_static_loop.cml

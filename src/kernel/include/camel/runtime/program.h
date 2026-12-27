@@ -29,10 +29,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <span>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -44,6 +47,37 @@ class Context;
 namespace camel::runtime {
 
 class GCGraphManager;
+class Program;
+/// The graph a function value of `node` names statically (runtime/resources.cpp).
+const camel::graph::Graph *
+functionValueTarget(const Program &program, const camel::graph::Graph &graph, std::uint32_t node);
+/// The kind of edge one graph has to another; `graphEdges` below is their one listing.
+enum GraphEdgeKind : std::uint8_t {
+    kEdgeCall,
+    kEdgeCallValue,
+    kEdgeFunctionValue,
+    kEdgeStatic,
+    kEdgeRule,
+    kEdgeDecl,
+    kEdgeLineage,
+};
+struct GraphEdge {
+    GCGraph *target;
+    GraphEdgeKind kind;
+    std::uint8_t roles;
+};
+/// The edges of `graph` whose kind is in `kinds`: the reference-table entries once in table order
+/// (kind is the first role: kEdgeStatic, kEdgeRule or kEdgeDecl for none; `roles` has them all),
+/// then each live node's call (kEdgeCall by name, kEdgeCallValue for its by-value callee) and the
+/// function value it holds (kEdgeFunctionValue), in node order, then the lineage edges
+/// `resolveLineage` gives; `resolveCall` resolves a by-name call, and `program` may be null if
+/// nothing asked needs it. `run` (graph_walk.h#forEachRunTarget) takes kEdgeStatic, kEdgeCall,
+/// kEdgeCallValue, kEdgeFunctionValue; `keep` (reachableFrom, collectReachableGraphs, the closure
+/// walk) also takes kEdgeRule, kEdgeDecl; kEdgeLineage is the closure walk's alone.
+template <class ResolveCall = std::nullptr_t, class ResolveLineage = std::nullptr_t>
+std::vector<GraphEdge> graphEdges(
+    const Program *program, const GCGraph &graph, std::initializer_list<GraphEdgeKind> kinds,
+    ResolveCall &&resolveCall = nullptr, ResolveLineage &&resolveLineage = nullptr);
 
 /// The process-wide generation of the environment-table bindings: every time a program installs
 /// a different table set, by-name resolutions may answer differently. A cached consumer of such
@@ -290,69 +324,26 @@ class Program final : public camel::core::rtdata::Object {
     std::vector<GCGraph *> staticGraphRefs(const GCGraph &graph) const {
         return graph.staticGraphRefs();
     }
-    /// The graphs a declaration tag of `graph`'s declaration names (a derivative rule).
-    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const { return graph.ruleGraphs(); }
-    /// Calls `visitor` for every graph of the reference table of `graph`. The semantic body of an
-    /// `#impl` function is not part of the ordinary program (design principles 10.4): a nested
-    /// entry that leads to one is skipped, so an ordinary pass or a dump does not reach the
-    /// body. A graph that takes the function's value or calls it still reaches it (a static,
-    /// callee or named-call entry), and Program::implBodies lists the bodies for a consumer that
-    /// expands on demand.
+    /// Calls `visitor` for every graph `graph` reaches: its reference-table entries (a nested entry
+    /// to the body of an `#impl` function skipped, design principles 10.4), then each live node's
+    /// callee. A static, callee or named-call entry to the body still reaches it.
     template <typename Visitor> void traceGraphs(const GCGraph &graph, Visitor &&visitor) const {
-        const auto refs = graph.refs();
-        for (size_t i = 0; i < refs.size(); ++i) {
-            // A by-name reference holds no graph: the environment table is what turns its name
-            // into a graph (below). A by-value reference holds the target graph itself.
-            GCGraph *found = refs[i];
-            if (found == nullptr) {
-                continue;
+        for (const GraphEdge &edge : graphEdges(this, graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+            if (edge.roles != 0 || !edge.target->isImplBody()) {
+                visitor(edge.target);
             }
-            // A by-value reference with no role is a graph the graph holds as a value (a
-            // lambda, a branch arm, a nested declaration): only such a reference is an ordinary
-            // nested entry, and a static, callee or rule reference still reaches the body.
-            if (graph.refRoles(i) == 0 && found->isImplBody()) {
-                continue;
-            }
-            visitor(found);
         }
-        // A by-name direct call is a reference entry in the table, but it has no graph id to look
-        // up: the environment table is what turns its name into a graph. A caller reaches that
-        // callee just as a by-value caller does, so a closure walk that reads only the ids would
-        // leave a named callee behind. The callee is reached whether or not it is the semantic
-        // body of an `#impl` function: a direct call to that body runs it, and a caller that holds
-        // the call must hold the code the call reaches.
-        if (graph.hasNodePayload()) {
-            for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
-                if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
-                    continue;
-                }
-                if (GCGraph *found = calleeOf(tableForGraph(graph), graph, it.ref())) {
-                    visitor(found);
-                }
-            }
+        for (const GraphEdge &edge : graphEdges(this, graph, {kEdgeCall})) {
+            visitor(edge.target);
         }
     }
-    /// Every graph these roots reach: the reference table of a graph (every role of it -- a
-    /// function value a node holds, a nested body's entry, a declaration tag), the graphs a
-    /// declaration tag of it names (a rule body), and the callee of each FUNC node (a call names
-    /// its callee outside the reference table, so a walk that stops at the references leaves a
-    /// callee behind and a program that binds the caller without it has a call nothing can run).
-    ///
-    /// The root set is the parameter, and there is one walk, because two questions are asked of it
-    /// and they have to be the same walk: `collectEffects` asks what the program *runs* (the entry
-    /// alone, src/kernel/execute/pass.cpp), a commit asks what the program *keeps* (`keptGraphs`,
-    /// the entry and the program's declarations). Two implementations would make "kept but not run"
-    /// a difference between two walks instead of a fact about the program.
-    ///
-    /// `followRules` chooses whether a reference to a rule-side graph is followed. With false the
-    /// walk skips every reference whose target is a rule's left, right or condition graph
-    /// (`GCGraph::ruleSide()` is not `None`), whatever roles the reference carries: a rule side is
-    /// not code a call or a function value reaches, and a program's declaration table also lists
-    /// rule sides as callee and static entries (`kGraphRefCallee | kGraphRefStatic`, no
-    /// `kGraphRefRule` bit), so a test of the rule role alone would follow them through the
-    /// declaration table. Other references are still followed as before: a static function value
-    /// or a graph a node holds is a way a function value is named outside the entry walk, and the
-    /// lowering needs those references to collect functions whose signatures it rewrites.
+    /// Every graph these roots reach: the references of a graph (every role: a function value a
+    /// node holds, a nested body's entry, a declaration tag), the rule sides a declaration tag
+    /// names, and each live node's callee: what would execute from these roots, rule sides included
+    /// (a rule's condition and actions run when it is applied), not the `forEachRunTarget`
+    /// question. The root set is the parameter (`collectEffects`: the entry alone,
+    /// src/kernel/execute/pass.cpp; `keptGraphs`: entry and declarations); `followRules = false`
+    /// skips a reference to a rule side and a rule-role-only entry.
     std::vector<GCGraph *>
     reachableFrom(std::span<GCGraph *> roots, bool followRules = true) const {
         std::vector<GCGraph *> graphs;
@@ -365,34 +356,24 @@ class Program final : public camel::core::rtdata::Object {
                 continue;
             }
             graphs.push_back(graph);
-            const auto refs = graph->refs();
-            for (size_t i = 0; i < refs.size(); ++i) {
-                GCGraph *next = refs[i];
-                if (next == nullptr) {
+            for (const GraphEdge &edge :
+                 graphEdges(this, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+                if (!followRules &&
+                    (edge.target->ruleSide() != GraphRuleSide::None ||
+                     ((edge.roles & kGraphRefRule) != 0 && (edge.roles & ~kGraphRefRule) == 0))) {
                     continue;
                 }
-                const uint8_t roles = graph->refRoles(i);
-                if (!followRules) {
-                    if (next->ruleSide() != GraphRuleSide::None) {
-                        continue;
-                    }
-                    if ((roles & kGraphRefRule) != 0 && (roles & ~kGraphRefRule) == 0) {
-                        continue;
-                    }
-                }
-                worklist.push_back(next);
+                worklist.push_back(edge.target);
             }
             if (followRules) {
-                for (GCGraph *rule : graph->ruleGraphs()) {
-                    worklist.push_back(rule);
-                }
-            }
-            if (graph->hasNodePayload()) {
-                for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                    if (GCGraph *callee = calleeOf(tableForGraph(*graph), *graph, it.ref())) {
-                        worklist.push_back(callee);
+                for (const GraphEdge &edge : graphEdges(this, *graph, {kEdgeStatic, kEdgeRule})) {
+                    if ((edge.roles & kGraphRefRule) != 0) {
+                        worklist.push_back(edge.target);
                     }
                 }
+            }
+            for (const GraphEdge &edge : graphEdges(this, *graph, {kEdgeCall, kEdgeCallValue})) {
+                worklist.push_back(edge.target);
             }
         }
         return graphs;
@@ -821,6 +802,63 @@ class Program final : public camel::core::rtdata::Object {
     /// from one closure program to the next.
     bool closureProgram_ = false;
 };
+template <class ResolveCall, class ResolveLineage>
+std::vector<GraphEdge> graphEdges(
+    const Program *program, const GCGraph &graph, std::initializer_list<GraphEdgeKind> kinds,
+    ResolveCall &&resolveCall, ResolveLineage &&resolveLineage) {
+    std::vector<GraphEdge> edges;
+    const auto wants = [&](GraphEdgeKind kind) {
+        return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
+    };
+    const auto add = [&](GCGraph *target, GraphEdgeKind kind, std::uint8_t roles) {
+        if (target != nullptr && wants(kind)) {
+            edges.push_back(GraphEdge{target, kind, roles});
+        }
+    };
+    const auto refs = graph.refs();
+    for (size_t i = 0; i < refs.size(); ++i) {
+        const std::uint8_t roles = graph.refRoles(i);
+        add(refs[i],
+            (roles & kGraphRefStatic) != 0 ? kEdgeStatic
+            : (roles & kGraphRefRule) != 0 ? kEdgeRule
+                                           : kEdgeDecl,
+            roles);
+    }
+    if (graph.hasNodePayload() &&
+        (wants(kEdgeCall) || wants(kEdgeCallValue) || wants(kEdgeFunctionValue))) {
+        for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+            const gc_node_ref_t ref = it.ref();
+            if (graph.calleeNameOf(ref) != camel::core::kEmptySym) {
+                if (wants(kEdgeCall)) {
+                    GCGraph *target = nullptr;
+                    if constexpr (std::is_null_pointer_v<std::decay_t<ResolveCall>>) {
+                        target = program != nullptr
+                                     ? program->calleeOf(program->tableForGraph(graph), graph, ref)
+                                     : nullptr;
+                    } else {
+                        target = resolveCall(graph, ref);
+                    }
+                    add(target, kEdgeCall, 0);
+                }
+            } else if (wants(kEdgeCallValue)) {
+                // Program::calleeOf reads a by-value callee only when the program holds the graph.
+                GCGraph *target = program != nullptr
+                                      ? program->calleeOf(program->tableForGraph(graph), graph, ref)
+                                      : const_cast<GCGraph *>(graph.calleeGraphOf(ref));
+                add(target, kEdgeCallValue, 0);
+            }
+            if (wants(kEdgeFunctionValue) && program != nullptr) {
+                const auto *target = dynamic_cast<const GCGraph *>(
+                    functionValueTarget(*program, graph, static_cast<std::uint32_t>(ref)));
+                add(const_cast<GCGraph *>(target), kEdgeFunctionValue, 0);
+            }
+        }
+    }
+    if constexpr (!std::is_null_pointer_v<std::decay_t<ResolveLineage>>) {
+        resolveLineage(graph, [&](GCGraph *target) { add(target, kEdgeLineage, 0); });
+    }
+    return edges;
+}
 
 /// The closure program of `function`: the program whose root is the value's graph and whose
 /// tables are the closure of its environment table. The program is determined by the pair

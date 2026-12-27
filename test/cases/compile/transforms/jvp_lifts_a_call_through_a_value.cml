@@ -8,10 +8,13 @@
 // lifted function called with two different values answers each one's own number. A lift that read
 // the graph where the call is written answers the first value's answer twice.
 //
-// `use(f, z) = f(z)`, so its lift takes `(f, its tangent, z, its tangent)`; `f` has no tangent space
-// and takes the `()` slot the lifted signature writes for it. `use` takes an open callback, so it is
-// instantiated per concrete callback: the function type written on `pure_use` fixes that callback
-// before the value is handed to `jvp`.
+// `use(f, z) = f(z)`; `jvp(use)` answers at the boundary a value typed `Jvp<F>`, whose value places
+// are the source's own, so the call writes `(f, z, (), 1.0)`: `f` has no tangent space and takes the
+// `()` slot. A function argument reaches lifted code in its lifted form, so the boundary answer is
+// an adapter layer that lifts `f` once at its entry and calls the lifted graph with the lifted
+// closure and the tangents (`jvp.cpp`, `buildBoundaryLayer`). `use` takes an open callback, so it
+// is instantiated per concrete callback: the function type written on `pure_use` fixes that
+// callback before the value is handed to `jvp`.
 import rulesets.jvp
 import { jvp } from transforms
 

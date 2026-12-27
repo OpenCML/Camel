@@ -2570,7 +2570,7 @@ SplitGraph cutLoopGraph(
         }
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
-            Type *type               = function->funcType()->normTypeAt(i);
+            Type *type               = sourceValueTypeAt(function->funcType(), i);
             const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(port);
             forward.portOf[i] = port;
