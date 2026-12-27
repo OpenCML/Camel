@@ -63,7 +63,7 @@ A format string obtained at run time is checked at run time, and too few argumen
 |---|---|
 | `p.x` | Struct field. A field that does not exist is the compile-time error `SemanticDiag::InvalidAccessIndex` |
 | `t.0` | Tuple member; the index is a literal, and out of range is a compile-time error |
-| `xs[i]` | Array element. Out of range (including negative) is the fault `RuntimeDiag::IndexOutOfRange` |
+| `xs[i]` | Array element. Out of range (including negative) is the fault `RuntimeDiag::IndexOutOfRange`; when the length of `xs` is known at compile time and `i` is a constant, out of range is a compile-time error |
 | `xs[idx]` | `idx` is an `int[]`: the elements at those positions, in the order of `idx` (that is `take`), see below |
 | `xs[a..b]`, `xs[..b]`, `xs[a..]`, `xs[..]`, `xs[range(a, b, s)]` | A slice, see below |
 | `m[k]` | Map lookup; the type is `V?` ([3.6](03_data_model.md#36-maps-and-sets)) |
@@ -71,7 +71,7 @@ A format string obtained at run time is checked at run time, and too few argumen
 
 - `.` cannot be used on an array (`xs.1` is `SemanticDiag::TypeNotIndexable`).
 - A subscript directly follows the expression being accessed, with no whitespace.
-- **Subscripts start at 0, and a negative one does not count from the end**: `xs[-1]` is the fault `RuntimeDiag::IndexOutOfRange`. The last element is written `last(xs)`.
+- **Subscripts start at 0, and a negative one does not count from the end**: a negative subscript is out of range, under the same rule as one past the length: a compile-time error `SemanticDiag::ArgumentsRejected` (`index -1 is outside axis 0 of extent 3`) when the length is known at compile time and the subscript is a constant, and the fault `RuntimeDiag::IndexOutOfRange` otherwise. The last element is written `last(xs)`.
 - **`xs[idx]` is `take`**: `idx` must have the type `int[]`, and the result is the elements at the positions of `idx`, in the order of `idx`; a position that appears twice is taken twice. Out of range and negative are the fault `RuntimeDiag::IndexOutOfRange`. The result is a new array, not a view ([5.4](../../design-principles.en.md)).
 - **A slice is along the first dimension, left-closed right-open**: `xs[a..b]` is the positions `a` to `b-1`. An omitted `a` means from the start, an omitted `b` to the end, and `xs[..]` is the whole array. A slice is a **view sharing the data block** ([5.4](../../design-principles.en.md)); it does not copy the elements.
   - Both bounds are positions from 0 to `len(xs)` (`b` may equal the length, which takes up to the last element); a negative or out-of-range bound is the fault `RuntimeDiag::SliceOutOfRange`, as an index out of range is a fault ([3.9](../../design-principles.en.md)). `b < a` is the empty array, not a fault. When the length is known at compile time and the bounds are constants, an out-of-range bound is a compile-time error ([3.9](../../design-principles.en.md)).
