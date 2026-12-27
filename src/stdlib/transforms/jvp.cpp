@@ -5422,7 +5422,18 @@ std::optional<bool> JvpLift::liftCall(
         const ::Function *captured = capturedFunctionOf(calleeValue);
         if (captured != nullptr && captured->graph()->funcType() != nullptr &&
             captured->graph()->funcType()->equals(calleeType)) {
-            const std::optional<gc_node_ref_t> bound = liftedCapturedFunction(captured, calleeType);
+            // The closure the bind makes is the *lifted* closure, closed over the captures and
+            // their directions (`liftedCapturedFunction`, `kMovingCaptures`), so its type is the
+            // lifted signature the operator answers (`liftedType`), not the source type the
+            // callee value was read as: in lifted code a function value has one form, the lifted
+            // closure, and its signature lifts every parameter and result (nested-transforms 2.5;
+            // the lift of a function value, 2.4), and a value is read by its `Lift<F>` type
+            // (design principles 9.9). A lifted body that calls it asks this node's type for the
+            // lift of its call (`liftCall`); a source-typed bind would ask for the first lift of
+            // a closure that is already lifted -- the lift of the lift, which is one level short
+            // of the arguments the call hands it.
+            const std::optional<gc_node_ref_t> bound =
+                liftedCapturedFunction(captured, const_cast<FunctionType *>(liftedType));
             if (!bound.has_value()) {
                 const auto origin =
                     static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
