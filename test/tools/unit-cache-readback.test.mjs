@@ -917,7 +917,17 @@ check(
     `exit ${notContainers.status}, stdout ${JSON.stringify(notContainers.stdout)}, rows ${describe(cacheRows(notContainers.stderr))}`
 )
 
-putCache(real.replace('CAMELCMC 2', 'CAMELCMC 1'))
+// The version this format writes moves when the container does; the check asks the stamp the
+// container carries, not a number written here, so the next move of the format does not turn the
+// replacement into a no-op. The replacement must have happened before the other-version run: a
+// container that kept its stamp would be a legal one, and the miss below would prove nothing.
+const oldVersion = real.replace(/CAMELCMC \d+/, 'CAMELCMC 0')
+check(
+    'the version stamp is in the container',
+    oldVersion !== real,
+    `container header ${JSON.stringify(real.slice(0, 24))}`
+)
+putCache(oldVersion)
 const otherVersion = run(['--time-phases'])
 check(
     'a container of another version is a miss',
