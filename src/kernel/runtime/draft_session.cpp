@@ -1680,10 +1680,18 @@ GraphTransaction &RuntimeGraphDraftSession::ensureDraft(GCGraph *graph) {
             graph->name());
         it->second         = std::move(entry);
         const size_t index = toValue(graph->id());
-        if (index >= draftedIds_.size()) {
-            draftedIds_.resize(index + 1, 0);
+        if (index >= draftedGraphs_.size()) {
+            draftedGraphs_.resize(index + 1, nullptr);
         }
-        draftedIds_[index] = 1;
+        // One id has one draft: the closure walk names a draft by its id alone, so a second draft
+        // of that id would make which graph the walk encodes an accident of the map's order. The
+        // first draft keeps the id in a build without the assertion, so the reading is the same.
+        ASSERT(
+            draftedGraphs_[index] == nullptr,
+            "A graph id has one editable draft; a second draft of the id was opened.");
+        if (draftedGraphs_[index] == nullptr) {
+            draftedGraphs_[index] = graph;
+        }
 #ifndef NDEBUG
         noteDraftOpened(*debugRoots_, *it->second->transaction);
 #endif
@@ -1960,19 +1968,13 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
             }
             queueGraphs[head]  = graph;
             const size_t index = toValue(id);
-            if (index < draftedIds_.size() && draftedIds_[index]) {
+            if (index < draftedGraphs_.size() && draftedGraphs_[index] != nullptr) {
                 // The walk's entry for the id can be the version the table holds while the draft is
                 // over another graph of that id (a module graph the pass made has the id of the
-                // program's): what this commit encodes is the draft, so the walk visits that graph.
-                if (!drafts_.contains(graph)) {
-                    for (const auto &[key, entry] : drafts_) {
-                        if (key != nullptr && key->id() == id) {
-                            graph             = key;
-                            queueGraphs[head] = graph;
-                            break;
-                        }
-                    }
-                }
+                // program's): what this commit encodes is the draft, and the id names the one graph
+                // whose draft this session holds.
+                graph             = draftedGraphs_[index];
+                queueGraphs[head] = graph;
                 const auto &refs = draftRefs(graph);
                 for (const auto &[next, resolved] : refs) {
                     reach(next, resolved != nullptr ? resolved : work_->graph(next));
@@ -2398,7 +2400,12 @@ void RuntimeGraphDraftSession::closeDrafts(const std::vector<GCGraph *> &closure
                 noteDraftClosed(*debugRoots_, *drafts_.at(graph)->transaction);
 #endif
                 drafts_.erase(graph);
-                draftedIds_[toValue(graph->id())] = 0;
+                {
+                    const size_t index = toValue(graph->id());
+                    if (index < draftedGraphs_.size() && draftedGraphs_[index] == graph) {
+                        draftedGraphs_[index] = nullptr;
+                    }
+                }
                 draftRefs_.erase(graph);
                 continue;
             }
@@ -3356,7 +3363,7 @@ void RuntimeGraphDraftSession::resetAfterCommit(
         }
     }
     drafts_.clear();
-    draftedIds_.clear();
+    draftedGraphs_.clear();
     draftRefs_.clear();
     edited_.clear();
 }

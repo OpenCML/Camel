@@ -5115,6 +5115,8 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 record.closedSignature = funcType->closed()->toString();
                 record.typeArgs        = instanceTypeArgs;
                 record.constArgs       = instanceConstArgs;
+                record.declarationIdentity = tmpl->localDeclaration;
+                record.enclosingInstance   = tmpl->localEnclosing;
                 if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
                     record.requesters.push_back(
                         context_ != nullptr ? context_->moduleIdentity(*currentUnit()->module)

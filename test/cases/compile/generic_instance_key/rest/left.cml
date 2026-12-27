@@ -1,0 +1,12 @@
+/**
+ * One of two modules that each declare a struct named `P`: here `P` holds one int.
+ */
+
+import { show_rest } from g
+
+export type P = { n: int }
+
+export func left_rest() => int {
+    let p: P = { n: 8 }
+    return show_rest(p)
+}

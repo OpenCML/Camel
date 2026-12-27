@@ -1,0 +1,9 @@
+/**
+ * A generic function that takes an array of its type argument and prints the first element.
+ * Two modules each declare a type named `P` and call this function with their own `P[]`.
+ */
+
+export func show_first::<T>(xs: T[]) => int {
+    println(xs[0])
+    return 0
+}

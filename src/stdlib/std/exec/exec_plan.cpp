@@ -2027,6 +2027,8 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             camel::runtime::loopStatesHandingOverTheirFirstValue(graph, plan.topo[loop.position]);
         loop.entryCopyStates =
             camel::runtime::loopStatesNeedingEntryCopy(graph, plan.topo[loop.position]);
+        loop.ownStateRounds =
+            camel::runtime::loopStatesReturningOwnValue(graph, plan.topo[loop.position]);
     }
     // A fork group is a region's chains or a repetition body's chains. Where a value is read by
     // two of the group's chains, the plan proves Copy for every update of it inside the group and

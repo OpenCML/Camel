@@ -1,0 +1,12 @@
+/**
+ * Two modules each declare `E` as an enum with different variants and each pass their `E` to
+ * the same generic `show::<T>`; both print their own value.
+ */
+
+import { left_enum } from left
+import { right_enum } from right
+
+func main() sync {
+    left_enum()
+    right_enum()
+}

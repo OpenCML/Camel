@@ -1,0 +1,9 @@
+/**
+ * A generic function whose rest parameter takes a pack: it prints the first rest argument.
+ * Two modules each declare a type named `P` and call this function with their own `P`.
+ */
+
+export func show_rest::<...A>(...xs: ...A) => int {
+    println(xs.[0])
+    return 0
+}

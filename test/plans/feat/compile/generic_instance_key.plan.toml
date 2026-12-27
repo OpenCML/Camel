@@ -1,0 +1,52 @@
+id = "compile.generic_instance_key"
+tier = "fast"
+tags = ["feat", "compile", "generics"]
+desc = "Two modules that declare a type with the same name and hand it to the same generic function are two type arguments: the four shapes are a struct with different fields, an enum with different variants, the type as a rest argument of a pack generic, and the type as an array element. Each case runs the program cold, warm on the same module cache and with the cache off on std::nvm; the cached body of one unit must not be taken for the other unit's instance."
+
+[[tests]]
+name = "struct_same_name"
+desc = "Two modules each declare `P` with different fields and each pass their `P` to the same generic `show::<T>`; the program prints each value the same cold, warm and with the cache off."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/generic-instance-key.test.mjs"
+args = ["${case}", "struct"]
+expect_exit = 0
+expect_stdout_contains = ["generic-instance-key struct: ok"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "enum_same_name"
+desc = "Two modules each declare `E` as an enum with different variants and each pass their `E` to the same generic `show::<T>`; the program prints each value the same cold, warm and with the cache off."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/generic-instance-key.test.mjs"
+args = ["${case}", "enum"]
+expect_exit = 0
+expect_stdout_contains = ["generic-instance-key enum: ok"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "rest_same_name"
+desc = "Two modules each declare `P` with different fields and each pass their `P` as the rest argument of the same generic `show_rest::<...A>(...xs: ...A)`; the program prints each value the same cold, warm and with the cache off."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/generic-instance-key.test.mjs"
+args = ["${case}", "rest"]
+expect_exit = 0
+expect_stdout_contains = ["generic-instance-key rest: ok"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "array_same_name"
+desc = "Two modules each declare `P` with different fields and each pass their `P[]` to the same generic `show_first::<T>(xs: T[])`; the program prints each element the same cold, warm and with the cache off."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/generic-instance-key.test.mjs"
+args = ["${case}", "array"]
+expect_exit = 0
+expect_stdout_contains = ["generic-instance-key array: ok"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
