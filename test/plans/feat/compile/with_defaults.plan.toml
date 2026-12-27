@@ -2,16 +2,11 @@ id = "compile.with_defaults"
 order = 329
 tier = "fast"
 tags = ["feat", "compile", "with", "defaults"]
-desc = "Defaults of `with` parameters and `with` arguments given by name (design principles 4.4): a default is a compile-time constant evaluated where the declaration is and filled into each call that leaves the parameter out; a call gives the parameters by position, or by name after the positional ones. A callee that is several declarations names the parameter at each position the same way in all of them, and a name then means one position there; a call of such a callee fills no default, since a default is written by one declaration."
-
-# A default belongs to the declaration, not to the call site: it is evaluated once, where the
-# declaration is (so `2 + 3` is 5, and a value it cannot compute is a declaration error), and a
-# call that leaves the parameter out gets that value. A function value made from the
-# declaration carries no default, and a partial application keeps exactly what it was given.
+desc = "Defaults of `with` parameters and `with` arguments given by name: a default is a compile-time constant evaluated where the declaration is and filled into each call that leaves the parameter out; a call gives the parameters by position, or by name after the positional ones. An overload set names the parameter at each `with` position the same way in all its declarations; its calls fill no default."
 
 [[tests]]
 name = "with_defaults.applied"
-desc = "A call may leave a defaulted `with` parameter out (both defaults, then one by position), override it by position, or give it by name after the positional ones (`f<strict: true>` skips `rounds`). A default is the declaration's constant (`2 + 3`), a generic declaration's default reaches its instances, and a function value made from the declaration carries no default while a partial application keeps what it was given."
+desc = "A call may leave a defaulted `with` parameter out (both defaults, then one), override it by position, or name it after the positional ones (`f<strict: true>` skips `rounds`). A default is the declaration's constant, a generic declaration's default reaches its instances, and a function value made from the declaration carries no default while a partial application keeps what it was given."
 kind = "behavior"
 case = "../../../cases/compile/with_defaults/defaults.cml"
 args = ["${case}", "${backend}"]
@@ -21,8 +16,6 @@ expect_exit = 0
 expect_stdout_exact = "18\n20\n80\n26\n10\n12\n12\n4\n3\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-# Slow layer: over the 2 s the fast layer allows -- 2.00 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -104,7 +97,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "with_defaults.named_across_overloads"
-desc = "A named `with` argument binds across an overload set when every declaration names each `with` position the same way: `rounds` is the first `with` parameter of both declarations of `show`, so `show<rounds: 2>(3)` and `show<rounds: 2>('a')` each reach the declaration their ordinary argument's type selects, and the binding gives the same value as the positional `show<2>(3)`. A named `with` argument at a call of several declarations used to be refused whatever the names were."
+desc = "A named `with` argument binds across an overload set when all declarations name each `with` position alike: `rounds` is the first `with` parameter of both declarations of `show`, so `show<rounds: 2>(3)` and `show<rounds: 2>('a')` reach the declaration their argument type selects, and the binding gives the same value as `show<2>(3)`. Such a call was once refused unconditionally."
 kind = "behavior"
 case = "../../../cases/compile/with_defaults/named_across_overloads.cml"
 args = ["${case}", "${backend}"]
@@ -260,10 +253,6 @@ expect_diagnostic_line = 9
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# A `Rule[]` parameter is a parameter like the others (design principles 9.11): a rule set is a
-# constant, so `[]` is a default and a rule value or a call is not. These are the two defaults the
-# reader used to take as "the call that answers the value"; both stay refused with the sentence they
-# had, and the reading is the compiler's, not the pipeline's.
 [[tests]]
 name = "with_defaults.rule_value"
 desc = "A `Rule[]` default that lists a rule value (`rules: Rule[] = [int_distribute]`) is not a compile-time constant: a rule is a value, and the declaration is reported as WithDefaultNotConstant at the default expression."

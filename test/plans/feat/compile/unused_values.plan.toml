@@ -2,7 +2,7 @@ id = "compile.unused_values"
 order = 413
 tier = "fast"
 tags = ["feat", "compile", "diagnostics", "negative", "unused"]
-desc = "A statement whose value nobody uses gives exactly one diagnostic, whatever the body it is written in: a statement whose value is a `T!` is UnusedFallibleValue, in a `sync` body and outside one alike (the error it may hold is lost either way, and it is the only warning such a statement gets); a statement that does not run is not reported at all -- the diagnostic that named it went with the region roots (the rule); a pure statement is UnusedPureResult. The `T!` statement of a body that is not `sync` was silent, and the same statement in a `sync` body of an effect-shaped callee was reported as an effect that never runs -- that second warning no longer exists."
+desc = "A statement whose value nobody uses gives exactly one diagnostic, whatever the body: a statement whose value is a `T!` is UnusedFallibleValue, in a `sync` body and outside one alike (the error it may hold is lost either way); a statement that does not run is not reported at all; a pure statement is UnusedPureResult."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -50,7 +50,7 @@ assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
 
 [[tests]]
 name = "unused_values.a_call_that_writes_runs"
-desc = "A call written as a statement of a body that is not `sync` is one of that body's writes when its callee writes (design principles 3.1: `算子、调用、分支、循环一样`), so the body's `GATE` reads it and the call runs: the print happens and no diagnostic is reported. It replaces `unused_values.effect_body`, which pinned the reading the rule reversed -- a call to an effectful callee in the graph and in nothing else -- and it pins the other half of the same program: the call runs, the callee still hands its value on, and the two lines keep the order they are written in."
+desc = "A call written as a statement of a body that is not `sync` is one of that body's writes when its callee writes, so the body's `GATE` reads it and the call runs: the print happens and no diagnostic is reported. It pins the other half: the call runs, the callee still hands its value on, and the lines keep their order."
 kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_body.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -89,7 +89,7 @@ assert(input.diagnostics[0].line === 7 && input.diagnostics[0].column === 5, JSO
 
 [[tests]]
 name = "unused_values.loop_statements_used"
-desc = "What a loop takes from its own statements is used -- the condition it asks and the body's value that becomes the next state -- so neither is UnusedPureResult, and a body that drops what it gives (the empty arm of an `if` without `else`) is judged by its own last statement, not by a loop body at the same address: the loop's condition and body arms die when the loop is built, and a body map keyed by their addresses reported `s + b` here (exit 1, seed of the shape)."
+desc = "What a loop takes from its own statements is used -- the condition it asks and the body's value that becomes the next state -- so neither is UnusedPureResult, and a body that drops what it gives (the empty arm of an `if` without `else`) is judged by its own last statement, not by a loop body at the same address. A body map keyed by their addresses reported `s + b` here."
 kind = "behavior"
 case = "../../../cases/compile/unused_values/loop_statements_used.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -101,7 +101,7 @@ assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
 
 [[tests]]
 name = "unused_values.one_input_one_answer"
-desc = "The same program compiled forty times in forty processes gives forty answers: exit 0 and no diagnostic. The example is the one the address-keyed body map failed on about once in ten compiles, reporting a value nobody took at somebody else's line (`param_count`'s `n + count_block(b)` at 13:38, `>=` at 131:58, `+` at 169:30). This is the net for another map of that kind, not a repro: with the fix reverted it still passes forty times, because which body collides depends on the layout of the binary -- `unused_values.loop_statements_used` is the shape that reds every time."
+desc = "The same program compiled forty times gives forty answers: exit 0 and no diagnostic. The example is one the address-keyed body map failed on about one compile in ten, reporting a value nobody took at another line. A net for another such map, not a repro: with the fix reverted it still passes, since which body collides depends on the binary's layout; `loop_statements_used` reds every time."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/compile/unused_values/repeat_compile.py"
@@ -109,13 +109,11 @@ args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["one input, one answer: PASS (40 compiles"]
 timeout_ms = 120000
-# Slow layer: over the 2 s the fast layer allows -- 4.84 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "unused_values.called_fallible"
-desc = "A `T!` called as a function is an error, not an invariant violation and not a dropped statement: the call has nothing to run, the error the value may hold has nowhere to be read, and the `CalledFallibleValue` diagnostic points at the call. Before, the builder aborted in `visitLinkNode` (the target of a LINK is not a function); reporting it as a warning instead let the statement be dropped and the run end with exit code 0 as if the call had been made."
+desc = "A `T!` called as a function is an error, not an invariant violation and not a dropped statement: the call has nothing to run, the error the value may hold has nowhere to be read, and the `CalledFallibleValue` diagnostic points at the call. Aborting in `visitLinkNode` is not the answer, and neither is a warning that drops the statement and exits 0."
 kind = "negative"
 case = "../../../cases/compile/unused_values/called_fallible.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -125,8 +123,6 @@ assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
 assert(input.diagnostics[0].name === 'SemanticDiag::CalledFallibleValue', input.diagnostics[0].name)
 assert(input.diagnostics[0].line === 16, JSON.stringify(input.diagnostics[0]))
 """
-# Slow layer: over the 2 s the fast layer allows -- 3.10 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -142,25 +138,11 @@ assert(input.diagnostics[0].name === 'SemanticDiag::CalledFallibleValue', input.
 assert(input.diagnostics[0].line === 13 && input.diagnostics[0].column === 22, JSON.stringify(input.diagnostics[0]))
 """
 
-# ---- What a statement whose value nobody takes reports, per position (the rule) ----
-#
-# The help used to give two remedies that are not writings: a `sync { ... }` block put in a function
-# body (as a statement it is itself not needed, so it does not run) and a sync block bound to a name
-# (`let u = sync { ... }` -- `sync` modifies a block, it is not an expression a `let` binds). In a
-# `loop` body neither is a program that prints, and the one writing that works there, `do sync { ... }`
-# (`docs/language/06_expressions.md` 6.8.6, design principles 3.2 and 3.4), was not named at all.
-#
-# The four entries below are the four writings the help now lists, one per line of the help, plus the
-# three shapes the question page measured. Each entry writes the remedy where the effect is and reads
-# its output, so a help that named a spelling the language does not have would be caught by the case
-# that follows it rather than by a reader. The page is
-# Slow layer: over the 2 s the fast layer allows -- 2.93 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "unused_values.loop_body_runs_each_round"
-desc = "An effect written as a statement of a `loop` body that is not a sync block runs in every round: the loop's value is used, so the loop runs, so the write its body holds is a root of the loop body's region (design principles 3.1, \"循环每一轮都执行\"). The three `i=` lines and then `total=3` print, and nothing is reported. the rule overrides the reading this entry used to measure, under which only `total=3` printed and the call was reported as one that does not run."
+desc = "An effect written as a statement of a `loop` body that is not a sync block runs in every round: the loop's value is used, so the loop runs, so the write its body holds is a root of the loop body's region. The three `i=` lines and then `total=3` print, and nothing is reported. Only `total=3` printed before the rule."
 kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_loop_body_dropped.cml"
 args = ["--diag-format", "text", "${case}"]
@@ -211,13 +193,7 @@ case = "../../../cases/compile/unused_values/effect_let_sync_is_not_a_program.cm
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
-# The diagnostic is written to standard error, not standard output: design principles 3.9 says every
-# diagnostic -- a compile error, a running fault, a warning -- goes to standard error, and standard
-# output carries only the program's own output. The message is the same text; the stream
-# it is read from is the one the tool writes it to.
 expect_stderr_contains = ["Unexpected 'sync'", "expected an expression"]
-# Slow layer: over the 2 s the fast layer allows -- 3.19 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -234,8 +210,6 @@ assert(lines.join('|') === 'then=1|then=2', `unexpected output: ${JSON.stringify
 assert(!input.normalized.stderr.includes('is never executed'), input.normalized.stderr)
 }
 """
-# Slow layer: over the 2 s the fast layer allows -- 2.79 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -252,8 +226,6 @@ assert(lines.join('|') === 'else=1', `unexpected output: ${JSON.stringify(input.
 assert(!input.normalized.stderr.includes('is never executed'), input.normalized.stderr)
 }
 """
-# Slow layer: over the 2 s the fast layer allows -- 2.43 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -270,13 +242,11 @@ assert(lines.join('|') === 'hello from greet', `unexpected output: ${JSON.string
 assert(!input.normalized.stderr.includes('is never executed'), input.normalized.stderr)
 }
 """
-# Slow layer: over the 2 s the fast layer allows -- 2.25 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
 name = "unused_values.fallible_repetition"
-desc = "A fallible call written as a statement inside a loop or an each is reported like one outside: UnusedFallibleValue at the call's line and column, while the loop, the each and the join that hold it are not reported at all -- a loop's last state (or tuple of states), an each's array of results and a join's stream are not one evaluation result a statement could drop (`producesOneEvaluationResult`, node_kind.h). Three diagnostics: the control call, the call in the loop's round and the call in the each's body."
+desc = "A fallible call written as a statement inside a loop or an each is reported like one outside: UnusedFallibleValue at the call, while the loop, the each and the join that hold it are not reported at all -- a loop's last state, an each's array of results and a join's stream are not one evaluation result a statement could drop. Three diagnostics: control, loop round, each body."
 kind = "negative"
 case = "../../../cases/compile/unused_values/fallible_repetition.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -292,7 +262,7 @@ assert(input.diagnostics[2].line === 23 && input.diagnostics[2].column === 31, J
 
 [[tests]]
 name = "unused_values.tail_let_initializer_has_its_own_position"
-desc = "A `let` written last in the body of a function that declares `=> void` binds a name: its initializer is in the position of that name, and the position the body hands on (one that takes no value) does not reach inside it. The element function of the reduction is the reduction's function, so `acc + x` is the result it gives and not a dropped value -- the program compiled only when the initializer was built in the body's position, where the element function was refused (UnusedPureResult at `acc + x`). The element function prints one line per element, so the output is the proof that the body ran."
+desc = "A `let` written last in a `=> void` function's body binds a name: its initializer is in the position of that name, and the position the body hands on (taking no value) does not reach inside it. The reduction's element function is the reduction's function: `acc + x` is its result, not a dropped value (previously UnusedPureResult at `acc + x`). A line per element proves the body ran."
 kind = "behavior"
 case = "../../../cases/compile/unused_values/tail_let_initializer_takes_its_own_position.cml"
 args = ["--diag-format", "short", "${case}"]

@@ -1,18 +1,3 @@
-# Two `var` parameters of one graph are two cells (design principles 3.5).
-#
-# A call that hands one name to two `var` parameters is refused at compile time
-# (`SemanticDiag::VarArgumentSameRoot`): the write-back would have one target with two final values.
-# What the refusal leaves behind is a fact the resource query can use -- inside the callee the two
-# cells are two cells, whatever a caller reaches them with, so two uses on them need no order
-# between them. `resources.cpp#mayAlias` answered the conservative "two received values may be one"
-# for every pair of ports; this plan pins the narrowing and the refusal it rests on.
-#
-# The reading is `test::resources`, the test-only pass that prints one line per node that touches a
-# resource, the footprint of each graph, and every pair of nodes that must keep its order
-# (`resources.h`). `RESOURCES order both 2 3 resource ordered by control` was the line the
-# conservative answer produced for two independent writes; the first entry asserts its absence, so
-# it was red before the change and is the thing that would go back red if the conservative answer
-# came back.
 
 id = "compile.var_param_alias"
 order = 1016
