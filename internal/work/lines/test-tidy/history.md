@@ -283,3 +283,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **D-1227-138 [test-tidy] 测试计划的说明、注释与重复脚本精简**：量 `test/plans` 146,808 行里注释 12,808 行、8,916 条用例说明中 1,991 条 >400 字；verify_script 有 3,575 行除字面量外逐字相同。做：①说明只写"这条测什么、期望什么"一两句，发现经过/量过几次/哪次提交/旧现象删；②注释同一口径、与 desc 重复的删；③逐字相同的 verify_script 能用已有断言字段（expect_output_contains、expect_stdout、backends_agree 等）改字段，不行收进计划已有的共享脚本机制、没有先列出、不新造机制。不改用例名、期望值、后端、层级。**先做 feat/transforms 与 feat/modules/autodiff 两个目录交一批看样子，再往下铺，每批报净行数、必须为负**。判据：-Changed 选出的条目数与结果前后一致；moved 0；traces 0。**开 C-1216-876**；派 **lane-p6-audit**（868 交回后空闲；同线换卡、顶上 test-tidy 名额）。
 - 备注：D-1227-137③ 说 test-tidy 名额由"新放行的测试计划精简卡"顶上——integration 上 test-tidy 只有 860（853 已关、不在卡表；全卡表搜"精简/测试计划" 0 处）；即按 D-1227-138 新开 876 顶；`oversight_bind` 到 853 被拒"没有这张卡"（已关）。lane-p6-audit 由 860 换绑 876（同线），868 已交回；668 后继（lane-exec-unify）优先于新卡。
 ## 2026-12-27T12:16+08:00 关卡 C-1216-860（f8f219c47b）：860 落 f8f219c47b8（12:13:33；p1=4069b4709193、p2=22282464a868；8 文件 +116/−123；no compile/builds 0；moved 9073→9073 1 moved；推挤 2 次；-Changed 302/1/2/4 NEW 0；30/8/22 四后端）。
+
+## 2026-12-27T19:35+08:00 876 绑上并开派；868 已点名；860 关
+- **876 已进 integration（542b2a776d91）并绑 lane-p6-audit**（dev/card=C-1216-876/lane=`lane/C-1216-876-test-plan-trim`）；已告从当尖 fetch 后开枝开工，先做 feat/transforms 与 feat/modules/autodiff 两目录一批看样子。注：首次 `lines.mjs add` 因 `--done` 文本以 `-Changed` 起头被当选项解析而未写入（`--done=…` 形式可），已补；同批含 860 关闭（卡表移除、history 记 f8f219c47b）。
+- **868 已点名 seat-1**（20fd7606f36f；见 language/history）。
