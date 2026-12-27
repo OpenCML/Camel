@@ -180,7 +180,7 @@ func main() sync {
 `note: the error was made here: <parse_int>`——`parse_int` 是内建算子，它记的发生处是它自己的名字，
 不是文件里的一行。位置当文本带着，不去猜它是哪个文件。
 
-`x!` 与 `attempt` 互逆：`attempt` 把故障变成错误值，`x!` 把错误值变成故障，种类与消息都原样保留。
+`x!` 与 `attempt` 互逆：`attempt` 把故障变成错误值，`x!` 把错误值变成故障，种类、消息与错误记录的位置都原样保留。所以把一处 `x!` 写进 `try` 块，块交回的还是那个错误，`e.location` 仍是错误记着的地方，不是那个 `!`。
 `x` 是 `T?` 时，`null` 变成故障 `NullValue`。后缀、紧贴，与 `.`、`[ ]` 同一优先级，所以 `read(p)!.rows`
 是先取值再取字段。
 

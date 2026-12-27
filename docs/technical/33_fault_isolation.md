@@ -135,7 +135,10 @@ The exit's two outcomes are decided in one place for every back end
 (`src/kernel/include/camel/execute/fault_isolation.h`): `exitValueType` reads the static type of
 the node the exit hands on (the graph is asked, not the signature), `wrapExitResult` boxes the
 value on the normal path — the value itself when it already is `U!`, otherwise `U!` — and
-`faultToExitError` builds the error value for a fault that reached the boundary.
+`faultToExitError` builds the error value for a fault that reached the boundary: its kind and message,
+and the place the error records — the one a fault carries for an error that `x!` raised as a fault, and
+the fault's own place otherwise — so an error value a `try` block hands back for a `!` records where
+the error was made, not where the `!` stands.
 
 That invocation of `forms.cml` exits **0** and prints the block's value, the error value, the
 carried value and the matched error, then the rest of the program:

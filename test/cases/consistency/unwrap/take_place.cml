@@ -1,0 +1,29 @@
+/**
+ * The take and `try` are inverses down to the place the error records (design principles 3.9):
+ * an error value records where it was made; `x!` raises it as a fault at the `!` and carries that
+ * place; the error value a block hands back records the place again, not the `!` where the fault
+ * was reported. An error a built-in operator made records the operator's name, which no file
+ * has, and the error the block hands back says that name as it stands.
+ */
+
+func where(r: int!) => string {
+    return match r {
+        case error e => e.kind + ' at ' + e.location
+        case v => 'no error'
+    }
+}
+
+func parse(n: int) => int! {
+    return if n == 12 then n else error('NotANumber', 'the number is not 12')
+}
+
+func take(n: int) => int {
+    return parse(n)!
+}
+
+func main() sync {
+    println(where(parse(7)))
+    println(where(try { take(7) }))
+    println(where(try { take(12) }))
+    println(where(try { parse_int('x')! }))
+}

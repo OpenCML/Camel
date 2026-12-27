@@ -133,15 +133,22 @@ slot_t faultToExitError(const core::error::Diagnostic &fault) {
     if (const size_t colons = kind.rfind("::"); colons != std::string_view::npos) {
         kind.remove_prefix(colons + 2);
     }
-    std::string location;
-    if (const auto range = core::error::resolveSourceRange(fault.range, fault.sourceContext)) {
-        // The file name only: an error value must not differ with where the program is stored.
-        std::string path   = core::error::diagnosticPath(fault);
-        const size_t slash = path.find_last_of("/\\");
-        if (slash != std::string::npos) {
-            path.erase(0, slash + 1);
+    // The error a `x!` raised as a fault records where it was made, and the error value this box
+    // makes is that error: it keeps the place the error records rather than the `!` the fault was
+    // reported at (design principles 3.9). A fault that is its own error records the place it
+    // was raised, which is its range.
+    std::string location = fault.errorLocation;
+    if (location.empty()) {
+        if (const auto range = core::error::resolveSourceRange(fault.range, fault.sourceContext)) {
+            // The file name only: an error value must not differ with where the program is stored.
+            std::string path   = core::error::diagnosticPath(fault);
+            const size_t slash = path.find_last_of("/\\");
+            if (slash != std::string::npos) {
+                path.erase(0, slash + 1);
+            }
+            location =
+                std::format("{}:{}:{}", path, range->start.line + 1, range->start.character + 1);
         }
-        location = std::format("{}:{}:{}", path, range->start.line + 1, range->start.character + 1);
     }
     return core::rtdata::makeErrorAt(
         std::source_location::current(),

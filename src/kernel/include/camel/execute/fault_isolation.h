@@ -80,8 +80,9 @@ slot_t wrapExitResult(slot_t value, const core::type::Type *valueType);
 
 /// The failed form of the exit's value for a fault that reached the boundary
 /// (core::error::isIsolatedFault): kind is the diagnostic's name without its type prefix, message
-/// its message, location `file:line:column` of the place it points at (the format
-/// `error(kind, message)` records).
+/// its message, and location the place the error records (the format `error(kind, message)`
+/// records). That is the place the error was made: the one the fault carries for the error a take
+/// raised as a fault, and the place the fault itself points at otherwise.
 slot_t faultToExitError(const core::error::Diagnostic &fault);
 
 /// The value a `FaultsBecomeErrors` exit hands its caller when a fault reached it, at the type of

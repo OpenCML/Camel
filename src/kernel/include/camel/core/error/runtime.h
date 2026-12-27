@@ -138,7 +138,7 @@ class RuntimeFault : public std::exception {
         std::exception_ptr cause = nullptr, ExecutionSiteHint hint = {},
         RuntimeFaultPolicy policy          = RuntimeFaultPolicy::AbortCurrentExecution,
         std::vector<CarriedReport> carried = {}, std::string kind = {},
-        std::vector<std::string> notes = {});
+        std::vector<std::string> notes = {}, std::string errorLocation = {});
 
     template <typename... Args> static RuntimeFault make(RuntimeDiag diag, Args &&...args) {
         std::vector<std::string> formatArgs;
@@ -162,10 +162,15 @@ class RuntimeFault : public std::exception {
     /// met one place, one entry per refused place for a fault a whole-function pass raised.
     const std::vector<CarriedReport> &carried() const { return carried_; }
     /// Lines the report says in words beside its place, with no source range of their own: what a
-    /// fault knows as text where the mechanism of a related position would need a range. `x!` on a
-    /// failed value names the position the error value itself records, which is a string the error
-    /// structure holds (design principles 3.9), so it travels as a note.
+    /// fault knows as text where the mechanism of a related position would need a range.
     const std::vector<std::string> &notes() const { return notes_; }
+    /// The place the error this fault took the place of records: `x!` on a failed value raises the
+    /// error as a fault at the `!` and carries the place the error structure holds (design
+    /// principles 3.9), which is text and not a range. A boundary that boxes the fault into an
+    /// error value gives the error that place as its location; a report of the fault itself still
+    /// stands at the `!` and says the error's place beside it. Empty for a fault that is its own
+    /// error.
+    const std::string &errorLocation() const { return errorLocation_; }
 
     const char *what() const noexcept override;
 
@@ -179,6 +184,7 @@ class RuntimeFault : public std::exception {
     RuntimeFaultPolicy policy_;
     std::vector<CarriedReport> carried_;
     std::vector<std::string> notes_;
+    std::string errorLocation_;
     mutable std::string what_;
 };
 
