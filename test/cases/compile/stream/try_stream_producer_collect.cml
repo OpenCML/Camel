@@ -1,0 +1,43 @@
+/**
+ * A collecting loop open inside a producer's own frame -- the root frame of the producer's
+ * activation, which no frame pool holds -- when the round's body faults: the profile value's
+ * third element raises the fault. The producer's activation gives back the stored root itself (the
+ * collecting loop's state and array, the delivering loop, the values the frame held) once, the
+ * failed round becomes the failed element of the `try` stream where the producer stopped, and the
+ * consumer's collecting loop keeps what it had.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func gen() => int.. {
+    return loop n = 0 while n < 5 do {
+        // The comprehension's indices depend on the round: rounds 0 and 1 read the good values 0
+        // and 1 (and the round's own number), and round 2 reads value(2), which faults. Its length
+        // is read back into the round's value so the run needs it: a value nobody reads would be
+        // dropped whole, and the fault inside it with it.
+        let a = [value(x)! for x in [0, 1, n]]
+        let k = a->len
+        n + 1 + k - 3
+    }
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let s = try { gen() }
+    let a = s->collect
+    println('count', a->len)
+    loop for e in a do println(show(e))
+    println('end')
+}

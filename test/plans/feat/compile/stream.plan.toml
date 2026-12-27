@@ -2079,6 +2079,117 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
+name = "stream.try_stream_collect_fault"
+desc = "A `try` stream over a loop whose body faults in the middle, consumed by the collecting comprehension: the collecting loop keeps its state and the array it collects while the producer's activation unwinds -- only the frames and loops that activation opened come back -- and the failed round is the failed element where the producer stopped, which is where the stream ends. The expectation follows from the stream's rule (a fault becomes one failed element at the position it reached) and the loop's stop: rounds n = 0 and n = 1 yield 1 and 2, round n = 2 yields the failed element, and the three are collected."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_collect_fault.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream_collect_unfold"
+desc = "The same consumer over a `try` stream made by `unfold`: the step that faults is the third position, so the two elements before it are collected and the failed element ends the stream. The expectation follows from `unfold`'s rule (a step's pair yields its value and its next state; a failing step's fault is the failed element where it stopped, see `stream.try_stream`)."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_collect_unfold.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n0\n1\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream_collect_each"
+desc = "The same consumer over a `try` stream made by an `each` over an array whose body faults at the third element: rounds x = 0 and x = 1 yield 0 and 10, round x = 2 is the failed element where the `each` stopped, and the stream ends there. The expectation follows from the `each`'s rule (a round's body value is the element; a fault ends the repetition) and the stream's rule for a failed round."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_collect_each.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n0\n10\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream_producer_collect"
+desc = "A collecting loop open inside the producer's own frame (the root frame of the producer's activation, which a store keeps outside the frame pool) when the round's body faults: the producer's activation gives back the stored root itself -- the collecting loop's state and array, the delivering loop, the held values -- once, and the failed round is the failed element where the producer stopped. The expectation follows from the stream's rule: the round's value is n + 1 -- the inner comprehension reads indices 0, 1 and n, so rounds n = 0 and n = 1 see only good values and yield 1 and 2 -- round n = 2 reads value(2) inside the comprehension, which faults, so that is the failed element, and the stream ends there."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_producer_collect.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream_nested_collect"
+desc = "Two nested 	ry boundaries, each with its collecting loop: the inner collection runs inside the outer producer's round body and catches its own producer's fault, and the outer boundary catches the fault the outer producer raises in its third round; both collecting loops keep what they had."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_nested_collect.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "count 3\n3\n4\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.collect_fault_no_try"
+desc = "No `try`: the producer's loop faults at its second round and the fault reaches the top through both entries. The collecting comprehension's frame (a frame the program's own activation pushed) and the producer's frame give back what they held once on the way out, and the run reports the fault -- the fault's sentence names where it happened, and the positions after the collect do not run. The old code gave back the consumer's still-running collecting loop and released its state tuple under it before the next round read it."
+kind = "negative"
+case = "../../../cases/compile/stream/stream_collect_fault_no_try.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_output_contains = ["the producer stopped at two"]
+expect_output_not_contains = ["count", "end", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.fault_collect_counts"
+tier = "slow"
+desc = "The four fault-in-the-middle shapes -- a loop, `unfold` and an `each` over an array, each inside `try` and collected, and a collecting loop open inside a producer's own frame when its round body faults -- run thirty turns under `--gc-stress` with `--gc-check verify=both`: every turn's frames, loop state, collected array and failed element give back the counts they took exactly once, the collector's verification at each forced collection finding none leaked and none given back twice. The expected output is thirty turns' lengths and the end line: each shape delivers two good elements and the failed one before its stream ends (counts 3 3 3 3)."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_fault_collect_counts.cml"
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const lines = out.split('\n')
+  for (let turn = 0; turn < 30; ++turn) {
+    assert(lines[turn] === 'turn ' + turn + ' counts 3 3 3 3',
+      'turn ' + turn + ' collected the two good elements and the failed one of each shape, the producer frame included: ' +
+        JSON.stringify(lines[turn]) + ' exit=' + input.exit_code + ' output=' + said)
+  }
+  assert(lines[30] === 'end',
+    'the thirty turns ran to the end: ' + JSON.stringify(lines.slice(28, 34)) + ' output=' + said)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
 name = "stream.shared_map_pair"
 desc = "A pure stream is consumed by two places at once: the loop reads the stream and the stream its own `map` opens. Sharing one producer for the two simultaneously open consumers is the same value as running the producer once per consumer, so the sums and the answer 18 are the node VM's; the producer count is read below on the profile build."
 kind = "behavior"
