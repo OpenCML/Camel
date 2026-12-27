@@ -415,3 +415,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - **898 落**：`1c7508457b6cac49448185a20a71acf7a13538e2`（seat-1 编批 18:21:33，EXIT=0，builds 1/99.8 s，重生成 64.1 s，total 298.9 s；p1 6c8974737342 + p2 51fd49153032；`is-ancestor 9c947bd85a72` rc=0；3 src +144/−28；推挤 1 次自动重合）。**898 关**（commit 1c7508457b，remote origin）。
 - **762 批起**（18:22，尖 1c7508457b6c；76d29c4354，1 文件 exec_plan.cpp +12/−20；merge-tree 对当尖 rc=0 树 a8603e46eba9）。887/884 换底未回，跳过后在它们之前。
 - **916**（lane-kernel-tidy）：同签名 when 值位分叉用例 + 回退负例。
+## 2026-12-27T31:10+08:00 D-199：855 兜底先保留、开 923（rest 调用按实例表）；849 设计页转呈
+- **D-1227-199**（决策者 18:55）：855 先保留 `tree_map` 那处兜底并照常交，**但不是例外、是待删项**。"rest 调用只带捕获标记、不落类型记录"不是设计约定而是没做完的一步：按元数展开一次 rest 调用 = 用类型参数实例化一次泛型（一份函数体在一组具体类型下的一次实例）；rest 与 with-rest 走"查过的副本"（每实例一份副本+一份记录、建图器只读）：键里加展开后的参数类型表，`checkRestCall` 不再自己走一遍、向实例表要副本，捕获标记与诊断去处照泛型；做完删建图器 7 处轮值推包类型的兜底、`checkRestCall` 的 CaptureOnlyGuard（规则一侧的留）。**新开 923（frontend-dedup，855 后同车道 lane-rule-engine-b）**；855 的 reselect 与 callTypeBindings 先量后删；30 个 Undecided 里 rest 造成的归 923。
+- **849 设计页**（lane-stream-s3-fuse）：`D:\Temp\d1227\c849-slot-rows-design.md`（185 行，仓库外）；五时刻×四形式只填三处（LoopShape）；过滤/each 条件按 §4 分支；packed/join 不单列（walk 值规则 88/18 图）；新 `slot_rows.cpp` 放行表+核对器、`slot_table.h` 原子开关改 `buildExecPlan` 参数；粗估 uncovered 1901→200–400、净行 −800~−1,400、拒绝名 80 多→十个上下。已转呈决策者（附我的意见：五处按提案可行）；lane 停 `acd3fc15fc` 等回话，未写实现。
