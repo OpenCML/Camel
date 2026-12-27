@@ -284,6 +284,12 @@ UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface) {
             putString(bytes, fact);
         }
     }
+    const UnitDeclarationsEncoding facts = encodeUnitDeclarations(sorted.declarations);
+    if (!facts.encoded) {
+        answer.detail = "the declaration facts cannot be encoded: " + facts.detail;
+        return answer;
+    }
+    putString(bytes, facts.bytes);
     answer.encoded = true;
     return answer;
 }
@@ -361,6 +367,16 @@ bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::stri
                 return false;
             }
         }
+    }
+    // Every interface this format writes carries its declaration facts; bytes that end before
+    // them are an older interface and are read as a miss.
+    std::string declarations;
+    if (!cursor.text(declarations)) {
+        detail = "the interface ends before its declaration facts";
+        return false;
+    }
+    if (!decodeUnitDeclarations(declarations, iface.declarations, detail)) {
+        return false;
     }
     if (!cursor.atEnd()) {
         detail = "the interface ends before its bytes do";
