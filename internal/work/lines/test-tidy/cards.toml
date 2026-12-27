@@ -1,9 +1,0 @@
-[[card]]
-id = "C-1216-919"
-do = "881 续：余下 test/plans 目录（transforms/modules/autodiff 之外）按同口径继续铺——desc/注释只留测什么/期望什么一两句；逐字重复 verify_script 改断言字段或共用脚本（16 条无法表达的留 inline）；逐目录一批。"
-done = "每批净行数为负；-Changed 选出的条目数与结果前后一致；moved 0；traces 0；规则 29/30；树净 sha。"
-
-[[card]]
-id = "C-1216-941"
-do = "transforms/verify/gradient_values.mjs 的 WANT 键无后端后缀，多后端条目 payload.test_name 带 .nvm/.fvm → compositions.jvp_vjp_f.{nvm,fvm} 慢层误报 no expected values（stdout/exit 对）；按基础名或补后缀认；同类键全核。"
-done = "jvp_vjp_f.nvm/.fvm 点名绿（或按依据改记法）；同类 WANT 键核清 0 漏；规则 29/30；guards/AST/traces；树净 sha。"

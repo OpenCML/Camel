@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-855"
-do = "第一笔：别的树节点记进私有 overlay，若也按节点 id 作键两棵外来树会撞→键改（所属树,id）、写入查找同键、covers 随之不需要（不是则写明为何不撞）。然后：自造调用在造节点处写选中算子身份、建图器只读；靠类型的由检查器选一次写进同记录；不另设表；余 25 分四笔（细目 history）；全零删重选与 callTypeBindings、未命中改内部错误。"
-done = "未命中 0；resolveUnrecordedGroupedCall 与 callTypeBindings 保留为待删项（读数入 history，删法见 924）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-923"
 do = "rest 与 with-rest 调用按实例表走（键含展开后的参数类型表）：checkRestCall 不再自己走一遍、向实例表要副本，捕获标记与诊断去处照泛型；删建图器 7 处用轮值推包类型的兜底与 checkRestCall 的 CaptureOnlyGuard（规则一侧的留）；855 后同车道做。"
 done = "rest 调用走副本与记录（键含展开参数类型表）；7 处兜底与 CaptureOnlyGuard 删；30 个 Undecided 中 rest 造成的在本卡；点名前后读数；四后端；规则 29/30；guards/AST/traces；树净 sha。"

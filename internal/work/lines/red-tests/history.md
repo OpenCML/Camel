@@ -857,3 +857,10 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - **更正：943 此前关错**（"由 856 revert 修复"未经验证）：seat-1 之前的 856-revert/931/926 探针只跑 camel_optimize+analysis 两 plan、**没带 generic.plan.toml**，该条根本没运行（把 reds=2 误读成它绿了）；**940 落点 deab064116（856 revert 已在内）上该条仍红**；943 卡发现仍开着（关没落盘/关错）→ 已把 do 改记"重开：940 落点 deab064116 仍红（856 revert 已在内，此前关错）"；**943 卡开着、归 red-tests**。**seat-1 正跑对照**：`823b861685bd`（P856=076e63b2+revert 856，931 在）**只跑 generic.plan.toml**（release/fast/all）：绿→856 引起（再在 940 前 74c2ea9a8e6b 复核 940 是否二次弄红）；红→856 不是，接着 `ab8bae785e67`（P856+revert 931）同跑：绿=931、红=另因（六件批等）；371 时绿。**发布趟条件不变：pass_word 2 + specialize 1 真绿。** 六件探针（926 已排除）先撤 907+855+899 一组对半。
 ## 2026-12-27T101:00+08:00 specialize 对照：P856 generic 仍红 → 856 不是因；正跑 P856+rev931；六件对半带 generic
 - **对照 1（`823b861685bd` = P856 = 076e63b2+revert 856，931 在；只跑 generic.plan.toml，release/fast/all 后端；run `20261227_234101_60032_z8a5`）**：仍红 1 条 `specialize_dim_name_grow.no_instance`（verification exited 1；52 total/51 pass）→ **856 不是 specialize 的因**（也不是 943 的因；"856 revert 修 943"不成立）。**对照 2 在跑**：`ab8bae785e67`（P856 + revert 931）general plan：绿 → 931 是 specialize 的因（943 归 931 的 valueFromRecord）；红 → 六件批或另因。**六件对半探针（926 已排除；907+855+899 先）每次把 generic.plan.toml 一起带上**：全撤底 pass_word 与 specialize 都绿 → 两红同因六件里，对半一次定两；pass_word 绿而 specialize 仍红 → specialize 另因（931 等）另查。**940 卡已关（deab064116）**；**943 卡开着、do 已改记"940 落点仍红、856 revert 已在内、此前关错"**。
+## 2026-12-27T23:47+08:00 关卡 C-1216-940（deab064116）：落 deab064116：落点 limits 全绿（limit.raised.option 四后端 4/4 PASS）；13 条 10 绿 3 红；帧 call 552/552/536/504、每层 call+run 2400→1632；4 红全既有；规则 29/30；guards 0；traces 0；树净。
+
+## 2026-12-27T23:47+08:00 关卡 C-1216-899（e05a0cf2e3）：落 e05a0cf2e3dc；枝 41f2286e7370；二分钉 6e6eb7bcd43、三条点名绿（D-216 起只跑点名，未跑 74 条归每日慢层）。
+
+## 2026-12-27T23:47+08:00 关卡 C-1216-907（e05a0cf2e3）：落 e05a0cf2e3dc；枝 ad600518f8f5；① 资源泛型函数值裸绑定持开实例（builder_expr/builder_generics +21/−2）、② 归 899、③ 早于 6e6e 已红随 899 收。
+
+## 2026-12-27T23:47+08:00 关卡 C-1216-913（e05a0cf2e3）：落 e05a0cf2e3dc；枝 0f9c4afd11c5；facts.cpp 戳修（+6/−4），wide 190.55→13.25 s、fanout >237→29.47 CPU，keepfn 留红归 936。

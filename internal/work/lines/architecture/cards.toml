@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-926"
-do = "严格相等签名在 prelude 自己声明：__strict_eq__ 的 17 条标量声明与 == 同批核、声明写明引用 operator ==，=== 走普通收声明路；!== 不是可重载组（即 !(===)），不写死声明；删 builder_modules.cpp 里 group.name==\"__eq__\" 抄写特例。"
-done = "建图器无算子名字面量；=== 签名只由 prelude 声明来；参考页按现规则不列算子声明（如实报，要列另开卡）；点名前后读数；规则 29/30；guards/AST/traces；树净 sha。"
