@@ -519,6 +519,19 @@ class Builder {
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
+    /// Notes that the source of `module` is about to be read. When it is the entry module of the
+    /// program this context builds, the cache is in force from here: the records of the units
+    /// the program imports are read before their source is parsed.
+    void noteSourceRead(const camel::core::module::Module &module);
+    /// Reads the record of a unit whose source has not been read yet and declares its module
+    /// from the declarations the record carries, before any source is parsed: a unit whose
+    /// declarations are a catalogue of keys is declared as those keys describe, and a unit with
+    /// no declarations at all is declared as the empty module. True when the module is declared
+    /// this way (`tree` is the tree its declarations were made from); false leaves the module to
+    /// the source path, with nothing of the module changed.
+    bool declareUnitBeforeParse(
+        const camel::core::module::module_ptr_t &module,
+        std::unique_ptr<camel::compile::gct::Tree> &tree);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
@@ -6059,6 +6072,11 @@ class Builder {
         // asks the cache, while the encoder asks from the entry builder.
         bool cacheReadEnabled_ = false;
         bool cacheProgram_     = false;
+        // The entry program is being compiled: from the reading of its entry module's source to
+        // the end of its build. Only then is a unit's record read before its source is parsed; a
+        // library compiled afterwards, as a program of its own or into the program's tables,
+        // reads its source as before.
+        bool cacheEntryCompiling_ = false;
         // ---- What is true of the program, kept once and reached by every unit builder ----
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
@@ -6287,6 +6305,7 @@ class Builder {
     std::unordered_map<std::string, bool> &guardPairs_     = program_->guardPairs_;
     bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
     bool &cacheProgram_                                    = program_->cacheProgram_;
+    bool &cacheEntryCompiling_                             = program_->cacheEntryCompiling_;
 };
 
 } // namespace camel::compile::gir

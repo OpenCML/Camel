@@ -155,7 +155,10 @@ bool UserDefinedModule::compile(CompileStage till) {
         // The first of the three steps of loading (the graph model, 3.9.4): what the module
         // declares (its functions, its top-level values, its types) becomes known to the
         // program, and its exports readable, before any function body is built.
-        camel::utils::phase::Scope phaseScope("declare", name_);
+        std::unique_ptr<camel::utils::phase::Scope> phaseScope;
+        if (!loader->declaredBeforeParse(*this)) {
+            phaseScope = std::make_unique<camel::utils::phase::Scope>("declare", name_);
+        }
         if (!loader->declare(*this)) {
             CAMEL_LOG_INFO_S("Module", "Module '{}' failed to declare", name_);
             return false;

@@ -950,6 +950,88 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
 /// does for a body built from source, and the same filing runs for both.
 void Builder::fileRulesOfCachedUnit(ModuleUnit &unit) { fileRuleHeads(unit); }
 
+void Builder::noteSourceRead(const camel::core::module::Module &module) {
+    if (program_ == nullptr || context_ == nullptr) {
+        return;
+    }
+    if (!camel::compile::cache::enabled()) {
+        return;
+    }
+    if (context_->mainModule().get() != &module) {
+        return;
+    }
+    if (program_->exports_ == nullptr || program_->exports_ != &context_->programExports()) {
+        return;
+    }
+    cacheReadEnabled_    = true;
+    cacheProgram_        = true;
+    cacheEntryCompiling_ = true;
+}
+
+bool Builder::declareUnitBeforeParse(
+    const camel::core::module::module_ptr_t &module,
+    std::unique_ptr<camel::compile::gct::Tree> &tree) {
+    tree.reset();
+    if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
+        !camel::compile::cache::enabled() || !cacheAppliesToThisBuilder()) {
+        return false;
+    }
+    if (context_->mainModule() == module || module->path().empty()) {
+        return false;
+    }
+    // A module whose declarations this program already holds keeps them: the record is not read
+    // and the source path answers.
+    if (program_->units_.find(module.get()) != program_->units_.end() ||
+        program_->nameTable_.find(module.get()) != nullptr) {
+        return false;
+    }
+    camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
+    keys.importsFingerprint.clear();
+    camel::compile::cache::UnitCacheReading reading =
+        camel::compile::cache::readUnitCacheBeforeImports(keys);
+    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit || !reading.recordPresent ||
+        !reading.bodyPresent) {
+        return false;
+    }
+    const camel::compile::cache::UnitRecord &record = reading.record;
+    // The empty module: a record whose catalogue is empty, whose imports reach no unit, and
+    // whose body holds no graph. Its declaration is the empty one, and no source is read for it.
+    if (!record.imports.empty() || !record.importUnits.empty() ||
+        !record.genericInstances.empty() || !record.effects.empty() ||
+        record.topLevelSegments != 0 || record.functionGraphs != 0 ||
+        !reading.body.graphs.empty() || record.declaredInterface.empty() ||
+        record.declaredInterfaceFingerprint.empty()) {
+        return false;
+    }
+    camel::compile::cache::UnitInterface declared;
+    std::string why;
+    if (!camel::compile::cache::decodeUnitInterface(record.declaredInterface, declared, why) ||
+        camel::compile::cache::interfaceFingerprintOf(declared) !=
+            record.declaredInterfaceFingerprint) {
+        return false;
+    }
+    if (!declared.entries.empty() || !declared.templates.empty() ||
+        !declared.declarations.rows.empty() || !declared.declarations.inferred.empty()) {
+        return false;
+    }
+    auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+    if (user == nullptr) {
+        return false;
+    }
+    // The declaration tree of a module with no declaration: a root with no child. The name
+    // phase, the declaration and the declared interface are made by the same declaration the
+    // source-built module goes through.
+    auto built      = std::make_unique<camel::compile::gct::Tree>();
+    const auto root = built->makeVari();
+    built->setRoot(root);
+    declareModule(module, *built, user->diagnostics());
+    if (user->diagnostics()->hasErrors()) {
+        return false;
+    }
+    tree = std::move(built);
+    return true;
+}
+
 bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr || !cacheReadEnabled_) {
         return false;
@@ -2408,12 +2490,17 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         if (info.hit || info.written) {
             continue;
         }
-        // Only a unit whose body the compiler built is a candidate: finishUnitCache takes the
-        // facts of that body, and a unit that was declared and never built -- the ambient prelude,
-        // a module that is only declared -- has no body to write. The declared facts it carries
-        // were frozen for the read path, not for a write.
+        // A unit whose body the compiler built had its facts taken in buildFrom. A unit that was
+        // declared and never built in this program -- the ambient prelude, a module that is only
+        // declared -- is a record with no body segment: the facts it carries are the declared ones
+        // frozen at its declaration (templates, catalogue rows and the values its top graph
+        // built). finishUnitCache takes those facts as they are, and refuses the record when a
+        // declared graph has no built body to match it.
         if (!info.arrangementReady) {
-            continue;
+            finishUnitCache(*unit);
+            if (!info.arrangementReady) {
+                continue;
+            }
         }
         const bool isEntry = context_->mainModule() == unit->module;
         if (isEntry) {

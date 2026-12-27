@@ -1770,11 +1770,14 @@ bool Builder::buildProgram() {
     ensureRootGraph();
     const auto entryIt = program_->units_.find(context_ ? context_->mainModule().get() : nullptr);
     if (entryIt == program_->units_.end()) {
+        cacheEntryCompiling_ = false;
         return false;
     }
     // The entry unit's own builder builds its program, its link and its entry call; the tables
     // the program shares are the same tables this builder reaches.
     const bool built = builderFor(*entryIt->second).buildUnits(*entryIt->second, true);
+    // The entry program is done: a library built later reads its source as before.
+    cacheEntryCompiling_ = false;
     // The reading of what the guards of a `match type` cost: how many predicates ran, how many
     // were answered from the cache by (function, type arguments), and how many pairs that is.
     logPredicateCounts();
