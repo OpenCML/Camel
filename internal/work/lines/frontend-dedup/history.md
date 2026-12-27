@@ -410,3 +410,8 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - **887 交回（lane-frontend-typing）**：枝 3549c353b4（三笔 741704a13f / 5c3e71d87e / 3549c353b4），基 b22be31eb3。点名慢层 5 条 5/5 PASS（run 20261227_171718_47392_q823）；-Changed 快层（run 20261227_172822_47796_87v2，6905 started）pass 6830/fail 49/skip 22/xfail 4/crashed 2，49=35 表内+4 when 族(880)+10 坏 prelude(895)；本枝引起 0（2 条自致红已改期望并复跑 2/2 PASS：rules.a_local_ruleset_tag_is_not_the_mark 闭包子句 `pure`、rules.the_translation_boundary_is_a_declared_table bf16/f16 行序，规则 29 §7.7）；checks plan-fields/ast-hashes/doc-links 0、process-traces report-only 既有；merge-tree 对 3f4bcd88a4 rc=0。**入队前要求：换底到当时尖重取读数（规则 16）**：rebase（3 笔形状、range-diff 3=3）→ 新底再点名 5 慢条+2 rules 条 → -Changed 快层（预期待坏 prelude 族消）→ 交回后进 368 后的编译批。
 - **916 开**（frontend-dedup）：898 遗留（同签名 when 值位分叉用例 + 无记录/未选中回退负例）。交 lane-kernel-tidy。
 ## 2026-12-27T18:22+08:00 关卡 C-1216-898（1c7508457b）：名字值位重载选择改读检查器 Value 记录；graph_vec 旧 expected 选路循环删；-Changed 4565/7 NEW 0；检查器补写记录 +116（规则30 不看行数）；落 1c7508457b。
+
+## 2026-12-27T30:35+08:00 898 落 1c7508457b 并关；916 在做；762 批起
+- **898 落**：`1c7508457b6cac49448185a20a71acf7a13538e2`（seat-1 编批 18:21:33，EXIT=0，builds 1/99.8 s，重生成 64.1 s，total 298.9 s；p1 6c8974737342 + p2 51fd49153032；`is-ancestor 9c947bd85a72` rc=0；3 src +144/−28；推挤 1 次自动重合）。**898 关**（commit 1c7508457b，remote origin）。
+- **762 批起**（18:22，尖 1c7508457b6c；76d29c4354，1 文件 exec_plan.cpp +12/−20；merge-tree 对当尖 rc=0 树 a8603e46eba9）。887/884 换底未回，跳过后在它们之前。
+- **916**（lane-kernel-tidy）：同签名 when 值位分叉用例 + 回退负例。
