@@ -2843,6 +2843,18 @@ class Builder {
     /// part of it; a function it calls is its own body and is built as one.
     bool buildingRuleRightSide_ = false;
     bool buildingRuleRightSide() const { return buildingRuleRightSide_; }
+    /// Whether the body being built is the declaration of a rule's right side that is not a
+    /// template (an ordinary rule): a `static` step that cannot be done there is not an error --
+    /// the application of the rule is void and `why_not` says why (principles 9.7; the reference,
+    /// graph 3.5). Such a step leaves a value node that faults with the wording of the refusal
+    /// (`staticRefusalNode`), and the engine reads the fault when the rule is applied. Inside an
+    /// instance of a template the refusal stays the attempt's verdict (`SpeculativeInstantiation`).
+    bool ruleRhsStaticRefusal_ = false;
+    /// The value node a right side has where its build-time step cannot be done: a `fail` call
+    /// whose message is the wording the refusal would be reported with. The node has type `never`,
+    /// the type the step stands for, and nothing reads its value: its application raises the
+    /// fault, which the rewrite engine takes as the application being void.
+    node_handle_t staticRefusalNode(const GCT::node_ptr_t &at, const std::string &message);
     /// The marked call whose body is being expanded where it stands (`expandStaticCall`), or
     /// nothing. While it is set, a call the evaluator can compute from values this build knows is
     /// computed where the graph is built: these are the known parts of the expanded body
