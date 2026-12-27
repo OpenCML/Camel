@@ -1,0 +1,28 @@
+id = "compile.module_cache_nested_graphs"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "The module cache's nested-graph refusal, as a run shows it: a unit whose declared function graph holds a nested graph (a lambda or closure written inside the function) is not cached, and the `--time-phases` row names the unit's graph, the nested graph and the function the nested graph is written in, saying that a body holds the unit's declared function graphs and the graphs of the generic instances it built; the unit is compiled from source, no container is written for it, and its output is the same cold, warm and with the cache off. The eight standard-library units the gate blocks -- analysis, fs, optim, perf, re, statistics, rulesets.transpose, rulesets.vmap -- each name their own function graph and nested graph in the cold and warm rows, leave no container, and print the same bytes in the three runs; the two rows agree with the generated nested-graph number masked, because a warm run reads other units' containers and the program's numbering moves the generated name. A function-only unit with no nested graph is the control and its warm run hits."
+
+build = ["release"]
+
+# The cases are `test/tools/module-cache-nested-graphs.test.mjs`. The two fixtures hold the shape: a
+# function that writes a lambda over its parameter is refused with the row naming the function
+# graph and the nested graph (cold and warm alike, no container written), and a function-only unit
+# with no nested graph is written and hit. The eight standard-library units are each imported by a
+# small entry program and read off `--time-phases` cold and warm: each row names its own function
+# graph and nested graph, the two rows agree with the generated nested-graph number masked (a warm
+# run reads other units' containers, so the program's numbering moves the generated name), the
+# unit is not written, and the output and diagnostics of the cold, warm and `--no-cache` runs are
+# the same bytes.
+
+[[tests]]
+name = "nested.named_refusal"
+desc = "a unit whose function writes a lambda is refused with a row naming its graph and the nested graph, no container is written and the answer is unchanged cold, warm and with the cache off; the eight standard-library units the gate blocks are each named in their row and print the same bytes in the three runs; a function-only unit with no nested graph is written and hit"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-nested-graphs.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "lib::add_to", "analysis::ports_of", "嵌套图", "rulesets.transpose::batch_norm_train_t__rhs"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
