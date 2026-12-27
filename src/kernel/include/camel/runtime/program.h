@@ -682,7 +682,11 @@ class Program final : public camel::core::rtdata::Object {
                 const_cast<EnvTableSet *>(tables)->owner_ = this;
             }
         }
-        if (envTables_ != tables) {
+        // A program that is still being built attaches its tables before it becomes readable: the
+        // attach is finished when it is published, and that is the moment the bindings its
+        // readers answer from move (`GCGraphManager::publishLocked`). A program already readable
+        // attaches a table once (`attachModuleTable`): its graphs' names resolve now.
+        if (envTables_ != tables && queryable_) {
             noteEnvironmentTablesChanged();
         }
         envTables_ = tables;

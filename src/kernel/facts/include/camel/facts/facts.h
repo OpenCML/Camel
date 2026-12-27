@@ -308,6 +308,14 @@ struct GraphAccess {
     /// store asks this hook again to see whether the binding still names the same graph version.
     std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name;
 
+    /// The owner's generation of the name bindings: it moves whenever the graph a name resolves
+    /// to can have changed without the calling graph moving (a committed program version binds a
+    /// name an older version's graph calls differently). The store keeps the reachable closure it
+    /// walked for a graph only while the generation it walked under still holds, because that
+    /// closure follows the calls the bindings answer. Empty when the owner rebinds nothing (a
+    /// draft, a test): a closure then changes only when a graph it names ends or moves.
+    std::function<std::uint64_t()> bindingsEpoch;
+
     /// The `core.sequenceUse` of `function`: the question its result asks of its first
     /// sequence parameter, built from its own graph (`camel/core/sequence_use.h`). A computation
     /// handed only this access asks that fact here instead of reading the callee's graph as a
@@ -992,6 +1000,9 @@ class Store : public std::enable_shared_from_this<Store> {
     struct ClosureMemo {
         std::vector<const graph::Graph *> graphs;
         std::vector<VersionMark> versions;
+        /// The owner's name-binding generation the walk was taken under; the memo is not used
+        /// under another one, because a name a reached graph calls can bind elsewhere.
+        std::uint64_t bindings = 0;
     };
     /// A fact is keyed on the graph's *identity*, not on the graph object: committing an edit ends
     /// the object and encodes another version of the same graph, and the facts about the version
@@ -1113,7 +1124,8 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget  = {},
     std::function<FunctionBinding(const graph::Graph &)> functionBinding              = {},
     std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references = {},
-    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {});
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name  = {},
+    std::function<std::uint64_t()> bindingsEpoch                                      = {});
 
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or

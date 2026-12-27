@@ -627,7 +627,8 @@ GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget,
     std::function<FunctionBinding(const graph::Graph &)> functionBinding,
     std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references,
-    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name) {
+    std::function<const graph::Graph *(const graph::Graph &, std::string_view)> name,
+    std::function<std::uint64_t()> bindingsEpoch) {
     return GraphAccess{
         // The owner's view, and the owner's refusal of a block that is bound but not built: the
         // view is a virtual call through the graph, so a block reaches the owner's check here
@@ -670,6 +671,9 @@ GraphAccess frozenGraphs(
         // The owner's current environment-table answer for a name; the store reads it to validate
         // the NameReads a computation reported (facts.h, GraphAccess::name).
         .name = std::move(name),
+        // The owner's generation of those answers: a closure the store walked under older
+        // bindings is walked again (facts.h, GraphAccess::bindingsEpoch).
+        .bindingsEpoch = std::move(bindingsEpoch),
     };
 }
 
@@ -859,6 +863,11 @@ const std::vector<VersionMark> &Store::closureVersionsLocked(const graph::Graph 
     // ended, moved to another version, or was rebuilt at the same address is not that object.
     if (const auto memo = closureMemos_.find(&graph); memo != closureMemos_.end()) {
         bool current = memo->second.graphs.size() == memo->second.versions.size();
+        if (current && graphs_.bindingsEpoch && memo->second.bindings != graphs_.bindingsEpoch()) {
+            // The owner rebound names since the walk: a call the closure followed may now reach
+            // another version, and the closure is walked again from the graphs that are alive.
+            current = false;
+        }
         for (size_t i = 0; current && i < memo->second.graphs.size(); ++i) {
             const graph::Graph *reached = memo->second.graphs[i];
             const VersionMark &mark     = memo->second.versions[i];
@@ -875,6 +884,7 @@ const std::vector<VersionMark> &Store::closureVersionsLocked(const graph::Graph 
         closureMemos_.erase(memo);
     }
     ClosureMemo fresh;
+    fresh.bindings = graphs_.bindingsEpoch ? graphs_.bindingsEpoch() : 0;
     std::unordered_set<std::uint64_t> seen;
     for (const graph::Graph *reached : reachableGraphs(graph, graphs_)) {
         const std::uint64_t identity = identityOf(graphs_, *reached);
@@ -985,8 +995,9 @@ void Store::clearSlotsOfLocked(KindId kind, const Entry &entry) {
 void Store::noteGraph(const graph::Graph &graph, std::uint64_t identity) {
     std::lock_guard lock(mutex_);
     // A graph announced again may be another version at an address an older one held: a closure
-    // memo naming that address cannot be trusted to be the same graph.
-    closureMemos_.clear();
+    // memo naming that address cannot be trusted to be the same graph. Its entries are checked
+    // one by one when it is used (`closureVersionsLocked`), so a new graph only adds a line here
+    // and leaves the memo of the graphs already memoized alone.
     // From here on this store is not on its own: it clears only through the graphs it still knows
     // are alive (`aliveLocked`), and it is told when each of them ends.
     toldAboutGraphs_ = true;
@@ -1018,9 +1029,11 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
         return;
     }
     std::lock_guard lock(mutex_);
-    // A closure memo names graphs by address; one of them is ending now, so no memo can be used
-    // again until it is rebuilt from graphs that are alive.
-    closureMemos_.clear();
+    // A graph announced again may be another version at an address an older one held: a closure
+    // memo naming that address is dropped when it is used, because `alive_` no longer names the
+    // address (below) and the per-entry check sees a graph that is not the one it was stamped
+    // from. A graph that ended leaves the memo of the graphs still alive alone: the closure they
+    // may reach no longer names it, and their memo is walked again when it is used.
     // A graph of a solved scope ended: the state cannot be read through it any more. The sweep
     // below removes the entries that name the graph in any anchor.
     invalidateProgramsOfLocked(identity);
