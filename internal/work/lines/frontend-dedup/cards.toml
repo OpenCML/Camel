@@ -14,11 +14,6 @@ do = "删 src 重选兜底：resolveUnrecordedGroupedCall、callTypeBindings（�
 done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
-id = "C-1216-931"
-do = "931 缩到一刀：genericValueFor 选中+歧义两路读检查器记录（selected*、bindings、ambiguity），旧拟合只剩未选中时报点；instantiateForCallBinding 归 934，settleGenericOperatorArguments、visitLinkNode 兜底归 C-482。"
-done = "泛型调用点只读检查器记录（signature/instanceBindings/constas）；旧自选路删净；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha、枝尖、merge-tree。"
-
-[[card]]
 id = "C-1216-933"
 do = "855 余项：检查器给实例副本补记录——constas、enum value key、type_packs rest、generic function values、used_arm_exit、native rewrite、static-for-in-lambda 等路径，建图器/求值器读的节点副本里没记录（7 例 30 次 miss）；补记录或改读法使 miss 到 0，与 924 一起删兜底。"
 done = "上述 7 例 miss 0；13 目录仍 0；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
