@@ -906,3 +906,5 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - **947（lane-reds-448）交回**：枝 `lane/C-1216-947-commit-closure` @ `b661b4fce6`（2 笔 d3d9beec33 + b661b4fce6；基 33736283d42d；仅 draft_session.cpp/.h +161/−66；树净）；① 计数独立（typeSpecializationCount 首读 program_->keptGraphs() ∪ madeGraphs_ 按指针去重，之后 noteTypeSpecialization 累加）；② 提交闭包=pass 面基线走法 + 从 keptGraphs() 续走 carried 段（按名在 carried 用 work_->calleeOfName(tableForGraph, calleeNameOf) 解析）；重写段只在 carried 之前（walkRewritten）；keptGraphs() 属 carried → prune 的 base 图还在；诊断：pass 面扩大就重现 word unordered_map::at 与 grow 0/2，最终只扩提交面 carried。读数（底 33736283d42d）：grow 1×4、word 同输出、lrit exit 0×3；-Changed 1339/5/8 NEW 0（5 红全 367 表）；三计划 fast 81/81；limits 四后端 142 行 4 红全既有（largest.value.no_crash.prl、raised.isolated.nvm/.jit/.inline_jit）；899 本体三 3/3 PASS；规则 29 无/30 未动；checks 0；merge-tree 对 8c94 rc=0。**已令换底到当尖重出读数（规则 16）**：批三（分类器/rest/overload 缓存）已落，旧底绿不算新底绿；换底后 changed（对 367）/三计划/limits 四后端/899 三，再交回进批五。
 
 ## 2026-12-28T02:57+08:00 关卡 C-1216-947（65d7d81123）：随批四落 65d7d8112392（枝 14e69f12af）；13 条与 limits 四后端绿、899 三条绿、-Changed 对 367 NEW 0
+
+## 2026-12-28T05:05+08:00 关卡 C-1216-963（23fa7b0845）：批十落点 23fa7b0845：id→草稿表建起，同 id 第二份进入即断言
