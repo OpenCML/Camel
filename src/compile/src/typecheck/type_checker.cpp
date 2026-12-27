@@ -322,6 +322,12 @@ class ConstasGuardScope {
 } // namespace
 
 struct TypeChecker::Impl {
+    /// The checker's private overlay. A node of another tree (a body read on demand walks nodes
+    /// of its own declaring tree) is kept under its owning tree and its node id there: node ids
+    /// are each tree's own, so the pair is the key and two foreign trees cannot collide on one
+    /// id. `covers` decides only whether a node goes to a unit's record table (keyed by id alone,
+    /// because the table belongs to that one tree) or here; a foreign tree's node is never
+    /// covered, so its records land under its own tree here.
     using OverlayMap = std::unordered_map<
         const gct::Tree *, std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>;
     /// The checker's read-only view for a shared evaluation: the constants its bindings and
@@ -647,10 +653,14 @@ struct TypeChecker::Impl {
         TypeOfRoundScope(Impl &owner, const gct::Node *node, uint32_t index)
             : self(owner), round{node, index} {
             self.typeOfRounds_.push_back(round);
-            pushRoundPath(round);
+            if (self.generics != nullptr) {
+                self.generics->roundPath.push_back(round);
+            }
         }
         ~TypeOfRoundScope() {
-            popRoundPath();
+            if (self.generics != nullptr) {
+                self.generics->roundPath.pop_back();
+            }
             self.typeOfRounds_.pop_back();
         }
         Impl &self;
@@ -658,25 +668,25 @@ struct TypeChecker::Impl {
     };
     /// An instance's own private records are keyed by the rounds of its body: a body checked on
     /// demand starts at its own root, not inside the round the calling walk or build stands in.
-    /// The checker's stack and the path the reads use are both put aside for the check and put
-    /// back after it.
+    /// The checker's stack and the program's shared path (`GenericsState::roundPath`, which the
+    /// builder pushes too) are put aside for the check and put back after it.
     struct InstanceRoundPathScope {
         Impl &self;
         gct::TypedTree::TypeOfRoundPath outerRounds;
         gct::TypedTree::TypeOfRoundPath outerShared;
         explicit InstanceRoundPathScope(Impl &impl)
-            : self(impl), outerRounds(impl.typeOfRounds_), outerShared(currentRoundPath()) {
+            : self(impl), outerRounds(impl.typeOfRounds_),
+              outerShared(
+                  impl.generics != nullptr ? impl.generics->roundPath
+                                           : gct::TypedTree::TypeOfRoundPath{}) {
             impl.typeOfRounds_.clear();
-            while (!currentRoundPath().empty()) {
-                popRoundPath();
+            if (impl.generics != nullptr) {
+                impl.generics->roundPath.clear();
             }
         }
         ~InstanceRoundPathScope() {
-            while (!currentRoundPath().empty()) {
-                popRoundPath();
-            }
-            for (const auto &round : outerShared) {
-                pushRoundPath(round);
+            if (self.generics != nullptr) {
+                self.generics->roundPath = std::move(outerShared);
             }
             self.typeOfRounds_ = std::move(outerRounds);
         }
@@ -1684,11 +1694,8 @@ struct TypeChecker::Impl {
                 // refresh: it republishes the answers the shared evaluator reads on the tree.
                 ++self.forceOverlayWrites_;
                 {
-                    const int outerReadContext = camel::compile::typecheck::recordReadContext;
-                    camel::compile::typecheck::recordReadContext = 1;
                     ScopeGuard scopeGuard(self);
                     self.walk(conditionNode, Place{});
-                    camel::compile::typecheck::recordReadContext = outerReadContext;
                 }
                 --self.forceOverlayWrites_;
                 --self.overlayDepth_;
@@ -1711,6 +1718,7 @@ struct TypeChecker::Impl {
             }
             camel::compile::const_eval::ConstEvalScope evalScope;
             evalScope.module  = scope;
+            evalScope.round   = self.generics != nullptr ? &self.generics->roundPath : nullptr;
             evalScope.tree    = conditionTree;
             evalScope.records = &conditionTree->typed();
             auto view         = std::make_shared<CheckerConstView>(&self);
@@ -5631,6 +5639,7 @@ struct TypeChecker::Impl {
             camel::compile::const_eval::ConstEvalScope scope;
             scope.module = &module;
             scope.tree   = &tree;
+            scope.round  = generics != nullptr ? &generics->roundPath : nullptr;
             auto view    = std::make_shared<CheckerConstView>(this);
             view->scope  = &scope;
             scope.view   = view;
@@ -10709,6 +10718,7 @@ struct TypeChecker::Impl {
         camel::compile::const_eval::ConstEvalScope scope;
         scope.module = &module;
         scope.tree   = &tree;
+        scope.round  = generics != nullptr ? &generics->roundPath : nullptr;
         auto view    = std::make_shared<CheckerConstView>(this);
         view->scope  = &scope;
         scope.view   = view;

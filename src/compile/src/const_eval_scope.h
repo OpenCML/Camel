@@ -94,6 +94,10 @@ struct ConstEvalScope {
     const GCT::Tree *tree                        = nullptr;
     const GCT::TypedTree *records                = nullptr;
     const camel::compile::name::NameTable *names = nullptr;
+    /// The round path of the walk that made this scope: the checker's or the graph builder's own
+    /// round stack, so a record read during the evaluation names the round the stage stands in.
+    /// Null when the stage made the scope outside any round.
+    const GCT::TypedTree::TypeOfRoundPath *round = nullptr;
     std::shared_ptr<const ConstEvalView> view;
     /// Whether a call result may be a composite compile-time value (a struct or a tuple of
     /// constants), as a tag argument's position accepts.
