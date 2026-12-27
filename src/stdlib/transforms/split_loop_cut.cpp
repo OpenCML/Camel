@@ -2775,6 +2775,9 @@ SplitGraph cutLoopGraph(
                 return at != backward.branchEnum.end() ? at->second : rt::kInvalidNodeRef;
             });
         addResidualCaptures(draft, cuts, backward);
+        // The half's closure ports are complete now: it writes its own closure type from them (the
+        // source states none), the same list and the same order the ports have.
+        setClosureTypeFromCapturePorts(draft);
         // Which parameters take a port is read from the half's own type, as in every other cut
         // (`portParametersOf`): a `()` slot is an answer this half gives, a discrete slot is an
         // argument like any other.

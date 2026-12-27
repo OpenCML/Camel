@@ -2314,6 +2314,28 @@ void addResidualCaptures(Draft &draft, const std::vector<Residual> &residuals, H
     }
 }
 
+/// Writes a half's closure type from the capture ports it declares, in their order: one slot per
+/// port, of the port's own type. A half cut from a source that states no closure type
+/// (`GCGraph::closureType()` is null on it -- a graph whose captures reach it as ports) still knows
+/// what its closure holds once every port is in, and the value the operator builds for the half
+/// (`splitKernel`) carries that tuple; the graph writes the same list here so both say one thing.
+/// A half whose source stated a type keeps it (`addCapturePorts`). Call it with the half's closure
+/// ports complete: a half that adds a port after `addResidualCaptures` (a branch's enum) writes
+/// its type after that port is in.
+template <typename Draft> void setClosureTypeFromCapturePorts(Draft &draft) {
+    const std::span<const gc_node_ref_t> ports = draft.closureNodes();
+    if (ports.empty()) {
+        return;
+    }
+    std::vector<Type *> types;
+    types.reserve(ports.size());
+    for (const gc_node_ref_t port : ports) {
+        const auto *header = draft.header(port);
+        types.push_back(header != nullptr ? const_cast<Type *>(header->dataType) : nullptr);
+    }
+    draft.setClosureType(TupleType::create(std::move(types)));
+}
+
 /// One state the loop carries, as the cut reads it off the lifted loop. A state that has a tangent
 /// space is a pair `(value, tangent)` in the lifted loop and is read through two projections of its
 /// port; a state that has none (a round counter) is its own value and has no second half.

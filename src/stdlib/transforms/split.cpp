@@ -4694,6 +4694,10 @@ SplitGraph cutBranchGraph(
             draft.appendClosureNode(enumPort);
             backward.closurePorts.push_back(enumPort);
         }
+        // The backward half's closure ports are complete now (the residuals, then the branch's
+        // enum), so its closure type is the tuple of what they hold: the value the operator makes
+        // for the half carries this list.
+        setClosureTypeFromCapturePorts(draft);
         // Which parameters take a port is **read, not decided here**: `portParametersOf`
         // (`transpose/signature.h`) is the one place the rule is written, and the half's type --
         // the same `tangentParams` `splitHalvesWith` wrote for every split half -- is the list it
@@ -5319,6 +5323,8 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function, const ClosureLayer
         }
         if (closureType != nullptr) {
             half.draft.setClosureType(const_cast<camel::core::type::TupleType *>(closureType));
+        } else {
+            setClosureTypeFromCapturePorts(half.draft);
         }
         return true;
     }
@@ -5326,9 +5332,10 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function, const ClosureLayer
     // port node either way, and a graph whose closure layout is only in the function value that
     // carries it (`GCGraph::closureType()` is null on it -- a lambda written where it is used is
     // one) states nothing here: the operator supplies that tuple type when it hands the half out
-    // (`splitKernel`, `function->tupleType()`), so declaring the ports is the whole of what a half
-    // with no stated layout has to do. A stated layout that does not hold the captures is not
-    // copied: a type that names fewer members than the ports is worse than no type at all.
+    // (`splitKernel`, `function->tupleType()`), so the half writes its own closure type from the
+    // ports it declares (`setClosureTypeFromCapturePorts`), the same list and the same order. A
+    // stated layout that does not hold the captures is not copied: a type that names fewer members
+    // than the ports is worse than no type at all.
     const auto *closureType = function->closureType();
     if (closureType != nullptr && closureType->size() != captures.size()) {
         return false;
@@ -5346,6 +5353,8 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function, const ClosureLayer
     }
     if (closureType != nullptr) {
         half.draft.setClosureType(const_cast<camel::core::type::TupleType *>(closureType));
+    } else {
+        setClosureTypeFromCapturePorts(half.draft);
     }
     return true;
 }
@@ -6380,6 +6389,10 @@ SplitGraph buildSplitGraph(
         }
         Half backward(draft, function, program, true, &graphResiduals, &residualIndexOf);
         addResidualCaptures(draft, graphResiduals, backward);
+        // The backward half's closure ports are complete now -- one per residual -- so its closure
+        // type is the tuple of what they hold: the value the operator makes for the half carries
+        // this list.
+        setClosureTypeFromCapturePorts(draft);
         if (!branchResidualAt.empty()) {
             backward.branchHook = backwardBranchHook(
                 draft,

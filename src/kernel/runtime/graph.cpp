@@ -723,6 +723,57 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         validateRef(ref, "closure-node");
     }
 
+    // The captures a graph publishes (`closureNodes()`) and the closure its value carries
+    // (`closureType()`) are one list read twice: the closure has one slot per capture port, and
+    // slot i has the type port i holds. A graph that makes a capture port knows the count and the
+    // type at that moment and writes the closure type beside the port; a graph that leaves it
+    // unwritten publishes a value whose slots no reader can name, and whoever needs the names
+    // (the lift of a captured function value, `capturedFunctionOf`) would have to guess that the
+    // ports line up with the slots. So the seal refuses the disagreement, in every build and for
+    // every graph a commit encodes: the missing maker is reported here, where the graph is judged,
+    // instead of being read back from the ports wherever a reader needs the slot types.
+    if (!graph->closureNodes().empty()) {
+        const camel::core::type::TupleType *closureType = graph->closureType();
+        const std::span<const gc_node_ref_t> captures   = graph->closureNodes();
+        if (closureType == nullptr) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has {} capture port(s) and no closure type: the graph that "
+                    "gives a graph a capture port writes the closure type the value carries, the "
+                    "same ports in the same order with the same types.",
+                    graph->name(),
+                    static_cast<size_t>(captures.size())));
+        }
+        if (closureType->size() != captures.size()) {
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has {} capture port(s) but its closure type holds {} "
+                    "slot(s): the closure type lists the capture ports in their order, one slot "
+                    "per port.",
+                    graph->name(),
+                    static_cast<size_t>(captures.size()),
+                    static_cast<size_t>(closureType->size())));
+        }
+        for (size_t i = 0; i < captures.size(); ++i) {
+            const GCNode *port                = graph->node(captures[i]);
+            camel::core::type::Type *actual   = port != nullptr ? port->dataType() : nullptr;
+            camel::core::type::Type *declared = closureType->typeAt(i);
+            if (declared != nullptr && actual != nullptr && declared->equals(actual)) {
+                continue;
+            }
+            throw std::runtime_error(
+                std::format(
+                    "Runtime graph '{}' has capture port {} of type '{}' but closure slot {} has "
+                    "type '{}': the closure type lists the capture ports in their order, with the "
+                    "type each port holds.",
+                    graph->name(),
+                    i,
+                    actual != nullptr ? actual->toString() : std::string("<none>"),
+                    i,
+                    declared != nullptr ? declared->toString() : std::string("<none>")));
+        }
+    }
+
     // What a sequence is handed on as is the repetition's own value type (design/release reference
     // `repetition` 5, delivery 3.3): an expected stream, a stream space, a round that spreads a
     // stream or the `while` form are the builder's answer, and the type the LOOP/EACH node states
