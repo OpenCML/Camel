@@ -190,3 +190,41 @@ assert(mainLoops[0].outputType === '(int, int[])', `expected the main LOOP to ha
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "comprehension_context.expected_delivery_mirror"
+desc = "A `loop` takes the delivery its position asks for in the other direction too: under an `int[]` position a `loop` over a stream space collects the rounds (`[2, 3, 4]`) and a `loop` with only a `while` head collects its states (`[1, 2, 3]`), on all four back ends."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/expected_delivery_mirror.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[2, 3, 4]\n[1, 2, 3]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.expected_delivery_mirror.graph"
+desc = "The graph of the two mirror deliveries: the `for` LOOP over the stream space hands out the collected array alone (`(int[],)`), the `while`-only LOOP hands out its state and the collected array (`(int, int[])`); neither is stream valued, and the only stream conversion in the graph is the `stream([1, 2, 3])` space itself."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/expected_delivery_mirror.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const main = (doc.graphs || []).find((g) => g.name === 'main')
+assert(main, `main is missing from ${(doc.graphs || []).map((g) => g.name).join(', ')}`)
+const loops = (main.nodes || []).filter((n) => n.kind === 'LOOP')
+assert(loops.length === 2, `expected two LOOP nodes in main, got ${loops.map((n) => n.outputType).join(', ')}`)
+const types = loops.map((n) => n.outputType).sort()
+assert(types.join(' | ') === '(int, int[]) | (int[],)', `expected the two LOOP nodes array valued, got ${types.join(', ')}`)
+const conversions = (main.nodes || []).filter((n) => n.label === 'std:op/stream')
+assert(conversions.length === 1, `expected only the stream space conversion, got ${conversions.map((n) => n.outputType).join(', ')}`)
+const collects = (main.nodes || []).filter((n) => n.label === 'std:op/collect')
+assert(collects.length === 0, `the array positions added ${collects.map((n) => n.label).join(', ')}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
