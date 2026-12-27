@@ -1776,11 +1776,29 @@ void Builder::exportDeclarations(bool decorated) {
                 if (auto optTemplate = templateScope_->get(name); optTemplate.has_value()) {
                     if (GenericGroup *group = genericGroupOf(optTemplate.value());
                         group != nullptr) {
+                        compile_graph_ptr_t instance = nullptr;
+                        size_t instances             = 0;
                         for (const generic_template_ptr_t &tmpl : *group) {
                             if (tmpl != nullptr && tmpl->decl != nullptr &&
                                 camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
-                                ensureGlobalResourceTemplateInstance(tmpl);
+                                if (compile_graph_ptr_t built =
+                                        ensureGlobalResourceTemplateInstance(tmpl)) {
+                                    instance = std::move(built);
+                                    ++instances;
+                                }
                             }
+                        }
+                        if (instances == 1) {
+                            // The export's graph is that instance: the export table names it
+                            // under the export's name, so a reader holding the table reads it
+                            // there rather than among the program's graphs by name. The
+                            // environment table's entry for the instance names the template and
+                            // its resource set, not the export.
+                            program_->exports_->exportGraph(
+                                *module_,
+                                ref,
+                                eraseCompileGraph(instance),
+                                instance->graphId());
                         }
                     }
                 }

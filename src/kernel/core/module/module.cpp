@@ -652,6 +652,37 @@ ProgramExports::exportedEntity(const Module &module, const Reference &ref) const
     return native;
 }
 
+void ProgramExports::exportGraph(
+    const Module &module, const Reference &ref, std::shared_ptr<void> graph,
+    camel::runtime::GraphId runtimeGraph) {
+    auto &recorded   = exports_[&module].graphs[ref];
+    recorded.compile = std::move(graph);
+    recorded.runtime = runtimeGraph;
+}
+
+std::shared_ptr<void>
+ProgramExports::exportedGraphHandle(const Module &module, const Reference &ref) const {
+    const auto entry = exports_.find(&module);
+    if (entry == exports_.end()) {
+        return nullptr;
+    }
+    const auto found = entry->second.graphs.find(ref);
+    return found != entry->second.graphs.end() ? found->second.compile : nullptr;
+}
+
+std::optional<camel::runtime::GraphId>
+ProgramExports::exportedGraph(const Module &module, const Reference &ref) const {
+    const auto entry = exports_.find(&module);
+    if (entry == exports_.end()) {
+        return std::nullopt;
+    }
+    const auto found = entry->second.graphs.find(ref);
+    if (found == entry->second.graphs.end() || !camel::runtime::isValid(found->second.runtime)) {
+        return std::nullopt;
+    }
+    return found->second.runtime;
+}
+
 void ProgramExports::forEachExportedEntity(
     const Module &module,
     const std::function<void(const Reference &, const entity &)> &visit) const {

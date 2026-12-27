@@ -657,7 +657,7 @@ bool isSlotPure(const Type *t, std::set<const Type *> &active) {
 
 } // namespace
 
-std::optional<std::string> ProgramValues::type(const Type *t) {
+std::optional<std::string> ProgramValues::type(const Type *t, std::string_view prefix) {
     if (t == nullptr) {
         return std::nullopt;
     }
@@ -721,30 +721,43 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         t->code() == camel::core::type::EnumType::typeCode()) {
         typeNodes_.emplace(key, t);
     }
+    const TupleType *tuple = asTuple(t);
+    // A name this module declares -- a struct, a named tuple or an enum -- is written bare in the
+    // program namespace and qualified only in a spelling for another namespace (`prefix`): the
+    // wrappers of the exported functions live in their own namespace and call the module's
+    // functions, whose parameters and results are these types. The cached spellings stay bare; a
+    // composite over declared names builds the qualified spelling from the parts, which are found
+    // cached bare.
+    const bool declaresName =
+        (t->code() == TypeCode::Struct && t != camel::core::type::errorType()) ||
+        (tuple != nullptr && !tuple->isCell() && !tuple->isNullable() && !tuple->isFallible()) ||
+        t->code() == camel::core::type::EnumType::typeCode();
     if (auto it = types_.find(key); it != types_.end()) {
-        return it->second;
+        if (prefix.empty() || declaresName) {
+            return prefix.empty() ? it->second : std::string(prefix) + it->second;
+        }
     }
     // A payload of `void` (a `void!`, the value of a branch without else) is kept as rt::Unit.
-    auto payload = [&](const Type *p) -> std::optional<std::string> {
-        return isVoid(p) ? std::optional<std::string>("rt::Unit") : type(p);
+    auto payload = [&](const Type *p, std::string_view pre) -> std::optional<std::string> {
+        return isVoid(p) ? std::optional<std::string>("rt::Unit") : type(p, pre);
     };
 
     std::optional<std::string> out;
     if (t->code() == TypeCode::Array) {
         const Type *elem = static_cast<const ArrayType *>(t)->elemType();
-        if (auto e = payload(elem)) {
+        if (auto e = payload(elem, prefix)) {
             out = std::format("rt::Array<{}>", *e);
         }
-    } else if (const TupleType *tuple = asTuple(t); tuple != nullptr && tuple->isCell()) {
-        if (auto v = type(tuple->typeAt(0)); v && !isVoid(tuple->typeAt(0))) {
+    } else if (tuple != nullptr && tuple->isCell()) {
+        if (auto v = type(tuple->typeAt(0), prefix); v && !isVoid(tuple->typeAt(0))) {
             out = std::format("rt::Cell<{}>", *v);
         }
     } else if (tuple != nullptr && tuple->isNullable()) {
-        if (auto p = payload(tuple->payloadType())) {
+        if (auto p = payload(tuple->payloadType(), prefix)) {
             out = std::format("rt::Opt<{}>", *p);
         }
     } else if (tuple != nullptr && tuple->isFallible()) {
-        if (auto p = payload(tuple->payloadType())) {
+        if (auto p = payload(tuple->payloadType(), prefix)) {
             out = std::format("rt::Fallible<{}>", *p);
         }
     } else if (t->code() == TypeCode::Struct && t == camel::core::type::errorType()) {
@@ -786,7 +799,7 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         std::string layout = isTuple ? "T;" : "S;";
         for (size_t i = 0; i < n; ++i) {
             const Type *m = isTuple ? tuple->typeAt(i) : record->typeAt(i);
-            auto mt       = payload(m);
+            auto mt       = payload(m, {});
             if (!mt) {
                 return std::nullopt;
             }
@@ -815,11 +828,11 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
                     std::format("/// {}\nusing {} = {};\n\n", t->toString(), alias, canonical);
                 types_.emplace(key, alias);
                 representations_.emplace(key, canonical);
-                return alias;
+                return prefix.empty() ? alias : std::string(prefix) + alias;
             }
             types_.emplace(key, existing->second);
             representations_.emplace(key, existing->second);
-            return existing->second;
+            return prefix.empty() ? existing->second : std::string(prefix) + existing->second;
         }
         if (!holdsItself) {
             if (isTuple) {
@@ -1205,7 +1218,7 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
             true};
     } else if (t->code() == TypeCode::Function) {
         const auto *fn = static_cast<const FunctionType *>(t);
-        auto result    = type(fn->loweredExitType());
+        auto result    = type(fn->loweredExitType(), prefix);
         std::string args;
         bool ok = result.has_value();
         // A `var` parameter is written with the type its port has, as the function's own
@@ -1214,7 +1227,7 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         // nothing. Reading the flag here as well made the signature of a function value disagree
         // with the parameter list the function is written with.
         auto add = [&](const Type *p) {
-            auto pt = type(p);
+            auto pt = type(p, prefix);
             ok      = ok && pt.has_value() && !isVoid(p);
             if (ok) {
                 args += (args.empty() ? "" : ", ") + *pt;
@@ -1231,7 +1244,12 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
         }
     }
     if (out) {
-        types_.emplace(key, *out);
+        if (prefix.empty() || declaresName) {
+            types_.emplace(key, *out);
+        }
+    }
+    if (out && !prefix.empty() && declaresName) {
+        return std::string(prefix) + *out;
     }
     return out;
 }
