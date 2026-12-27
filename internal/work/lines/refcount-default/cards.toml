@@ -117,3 +117,8 @@ done = "loopvar2 每轮 faultState 1 次；elided give 行不再每轮 typeAt；
 id = "C-1216-949"
 do = "849 余下：uncovered 946→0（each-keep 186、each-delivers 105、loop-collect-states 101、packed 88、loop-filter 73 等 7 族，sweep22 表）；filter/each-cond、五刻/三处、LoopShape、step 6/7、规格表；850 等两数都 0。"
 done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不了的图报来；-Changed NEW 0；净行数与 exec_plan.cpp 总行数；树净。"
+
+[[card]]
+id = "C-1216-997"
+do = "P78：循环状态里没改动的数组每轮被复制——判归因（哪处每轮复制、为什么没改动还复制）并修或按名拒；先只读报改法与会改哪几个文件（948 在批 A、949 在飞，先对一眼）。"
+done = "未改动的数组不再每轮复制（点名前后复制次数/CPU 读数）；四后端同名案例答案同；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
