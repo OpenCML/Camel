@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-923"
-do = "rest 与 with-rest 调用按实例表走（键含展开后的参数类型表）：checkRestCall 不再自己走一遍、向实例表要副本，捕获标记与诊断去处照泛型；删建图器 7 处用轮值推包类型的兜底与 checkRestCall 的 CaptureOnlyGuard（规则一侧的留）；855 后同车道做。"
-done = "rest 调用走副本与记录（键含展开参数类型表）；7 处兜底与 CaptureOnlyGuard 删；30 个 Undecided 中 rest 造成的在本卡；点名前后读数；四后端；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-924"
 do = "删 src 重选兜底：resolveUnrecordedGroupedCall、callTypeBindings（求值器记录读轮感知、树上 instanceCopies 不再逐轮累加，这段删）；__rule*、when 原生、NoMatch/null 运算符、规则引擎算子四类落 Selected；builder_static 两处“没记录就自己拼元组”也删（rest 归 923）。"
 done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
@@ -12,8 +7,3 @@ done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）
 id = "C-1216-933"
 do = "855 余项：检查器给实例副本补记录——constas、enum value key、type_packs rest、generic function values、used_arm_exit、native rewrite、static-for-in-lambda 等路径，建图器/求值器读的节点副本里没记录（7 例 30 次 miss）；补记录或改读法使 miss 到 0，与 924 一起删兜底。"
 done = "上述 7 例 miss 0；13 目录仍 0；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
-id = "C-1216-939"
-do = "913 宽图残余线性 ×5 在类型检查：typecheck resolveStage/collectCandidates/resolveOverload、gir::Builder::bindArguments、EncodeSession::run→DraftGraphAdapter::inputs 的逐节点采样；查线性来源并修（N/2N 判缩放）；时限不动。"
-done = "残值归到具体一处并修（或按依据改期望/时限，规则 29）；点名前后数；规则 30；-Changed NEW 0；guards/AST/traces；树净 sha。"
