@@ -306,3 +306,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-27T25:10+08:00 D-1227-166②：848 复查疑点 → 开 C-1216-889（language，排队等空车道）
 - 决策者 848 复查一处要确认：`rules.cpp` 用"故障带 kind 且有格式参数"认出 static error 变成的 fail；**用户自己在规则右边常量里写的 fail 也满足**，会从报错变成悄悄跳过这次应用。要核：是有意的给出手册依据；不是，就让 static error 产生的故障带自己的标记（加在产生处、识别处只认标记），补正反用例。→ 开 C-1216-889。现 14 条车道全占（887 已给 frontend-typing、888 给 kernel-tidy），889 排队，等 836/668/861 等交回空出即派（language 线 848 已落；线内 862 等 855/826）。
+## 2026-12-27T25:35+08:00 889 结论（lane-fact-layer，只读先核、未改码）：有意，按卡钉正反用例
+- 依据：`docs/technical/46_rules.md` §2「a constant that faults makes the rule not apply at that match」；`docs/design/release/reference/graph.cn.md` 3.5「右边实例化不出来……这一处都不适用，`why_not` 说出原因」。用户常量里的 fail 是 a constant that faults → 这次应用作废有意。
+- 「从报错变跳过」两半：848 前 `=> fail(...)`（右 never、左 int）编不过（`type_checker` RuleSidesResultTypeMismatch；`rules.cpp#compileRule` 也抛 RuleCompileError）；848 按 `types.cn.md` 26/232「never 可赋给任何类型」放宽。跳过本身早于 848：`rules.cpp#SideReader::computed` catch RuntimeFault→RuleSkipped；848 只换 why_not 文字。
+- 标记其实已在：`runtime.h#RuntimeFault::kind` 只有程序自己 `fail('Kind', …)` 有（编译/内核/遍产生的为空）；产生处 `builder_static.cpp#staticRefusalNode` 写 `fail('RuleRightSide', message)`。收紧到只认 kind=='RuleRightSide' 不会把用户 fail 变回报错，只把 why_not 从消息换通用句 → **不改识别**。
+- 两形待实跑：`fail('K','msg')`→why_not=msg；`fail('K')`（无消息）→formatArgs 含空串，预期 why_not 尾空——**不改**、按现状钉住（要改另卡）。做法：两形 + 反例（空 kind/非 fail 常量故障走通用 why_not）+ 邻规则照常，跑四后端、-Changed、规则 29/30、guards/AST/traces、merge-tree 交回。
