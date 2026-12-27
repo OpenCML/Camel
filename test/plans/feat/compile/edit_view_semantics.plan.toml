@@ -73,7 +73,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.body_fault_keeps_function"
-desc = "An edit block whose body faults: the block's value is the error the fault became, and the function the head was given answers as it did before -- the changes of an edit block are all in or not at all (design 6, 15.1). The body was rewritten for the block's new reading: `d` is the draft's root, so the body no longer calls it as a function."
+desc = "An edit block whose body faults: the block's value is the error the fault became, and the function the head was given answers as it did before -- the changes of an edit block are all in or not at all."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/body_fault_keeps_function.cml"
 args = ["${case}", "std::nvm"]
@@ -85,7 +85,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.body_return"
-desc = "A `return` written in an edit block's body is refused at compile time (design 2, 5, 15.1): the body ends where it ends, and the commit is written after it, so an exit written in the body would end the body before the commit. The diagnostic is the design's own sentence, `A block runs to its end; to change nothing, write no edit`. This test pinned the older reading -- the `return` ended the body and the block still committed -- and it was flipped with the rule: the reading it pinned is the defect the rule refuses, so the case is the negative one now, and `if_without_else` is the same body written the way that runs."
+desc = "A `return` written in an edit block's body is refused at compile time: the body ends where it ends and the commit is written after it, so an exit in the body would end it before the commit. The diagnostic is `A block runs to its end; to change nothing, write no edit`; `if_without_else` is the same body written the way that runs."
 kind = "negative"
 case = "../../../cases/compile/edit_view/body_return.cml"
 args = ["${case}"]
@@ -98,7 +98,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.head_evaluated_once"
-desc = "An edit block's head expression is evaluated once, though the lowering reads the function it gives twice: `open(f)` opens the draft of it, and the commit is given the same function as the witness its result type is read from (design 2, 5). The function is bound to a name once and read by that name twice, so a head whose evaluation can be seen prints once. The whole output is compared, so a lowering that evaluated the head twice would fail this case; the block still commits, and the answer is the committed function's."
+desc = "An edit block's head expression is evaluated once though the lowering reads the function it gives twice -- `open(f)` opens its draft and the commit is given the same function as witness: a head whose evaluation can be seen prints once, the whole output is compared, and the answer is the committed function's."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/head_evaluated_once.cml"
 args = ["${case}", "std::nvm"]
@@ -220,7 +220,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.root_observable_as_function"
-desc = "The counter-proof: the head's name is a `Graph` handle and a handle is not callable, so `view d = inc { d(2.0) }` is refused. A compiler that accepts it is reading the head's name as the function, which is the value the name must not have. The wording of the refusal is the product's own now that the name is a value of the body's scope (the head's name is the closure's parameter): `Invalid call to 'd' with argument types <> (float): the value this call stands on has type 'Graph', and that is not a function`. Same refusal, its wording updated -- not a loosened assertion."
+desc = "The head's name is a `Graph` handle and a handle is not callable, so `view d = inc { d(2.0) }` is refused: `Invalid call to 'd' with argument types <> (float): the value this call stands on has type 'Graph', and that is not a function`."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/root_observable_as_function.cml"
 args = ["check", "${case}"]
@@ -231,7 +231,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.root_handle_in_gir"
-desc = "The root handle the compiler emits is `graph_of`'s call: the block's `d` is `graph_of(f)`, so the GIR of a program with a headed block holds a node of that operator, and the reading can name it. What pins it is the operator's name in the printed graph -- the same operator a program reaches by writing `graph::graph_of`. The case is the one `view_value_is_a_plain_value` uses, whose `main` gives `std::gir` an entry to compile."
+desc = "The root handle the compiler emits is `graph_of`'s call: the block's `d` is `graph_of(f)`, so the GIR of a program with a headed block holds a node of that operator, and the reading can name it."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
 args = ["${case}", "std::gir"]
@@ -242,7 +242,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.if_without_else"
-desc = "An edit block's body that has nothing to change writes no edit: the `if` has no `else`, its `then` path is not taken, and the body reaches its end, so the commit runs on the function the body was given (design 15.1). What is asserted is only what a caller can see -- the count of nodes a `view` block reads from the function the block handed back, and the answer that function gives -- because the body has no `return` to say 'leave it alone', and this is the shape that says it instead."
+desc = "An edit block's body with nothing to change writes no edit: its `if` has no `else`, the `then` path is not taken and the body reaches its end, so the commit runs on the function the body was given. What is asserted is what a caller can see: the count of nodes a `view` block reads from the returned function and the answer that function gives."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/if_without_else.cml"
 args = ["${case}", "std::nvm"]
@@ -265,7 +265,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.p_replace_after_the_fix"
-desc = "(`exit(d)` hands out a `Node?`) the edit unpacks it into `out` and writes `replace(out, inline(out, ...))`, so both reads are the node after the explicit unpack."
+desc = "`exit(d)` hands out a `Node?`: the edit unpacks it into `out` and writes `replace(out, inline(out, ...))`, so both reads are the node after the explicit unpack."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/p_replace_after_the_fix.cml"
 args = ["check", "${case}"]
@@ -276,7 +276,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.n_exit_of_a_void_graph"
-desc = "`exit` of a graph that yields nothing is `null`, not a fault: inside the block the program asks whether it is null, so no handle leaves the block, and it prints true. Before this, a `void` graph's exit was refused where it was written."
+desc = "`exit` of a graph that yields nothing is `null`, not a fault: inside the block the program asks whether it is null, so no handle leaves the block, and it prints true."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/n_exit_of_a_void_graph.cml"
 args = ["${case}"]
@@ -288,7 +288,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.commit_of_user_visible"
-desc = "`commit_of` is gone: the commit an edit block lowers to is `commit(d)`, and the witness-taking spelling was never a name a program could write. Importing it is refused rather than resolving to an internal."
+desc = "The commit an edit block lowers to is `commit(d)`; the witness-taking spelling is not a name a program can write and importing it is refused rather than resolving to an internal."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/commit_of_user_visible.cml"
 args = ["check", "${case}"]
@@ -346,7 +346,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_log_effect_exceeds_declared"
-desc = "Design section 8, the effect half: the head declares no effect while the body inlines a printing closure, so the commit refuses the block. The check that answers is the one every commit owes (`reaches past the effect its own type declares`), not the one the block's declaration adds: this block states no type, so its declaration is the function that was opened and the two questions have one answer -- and the commit's own question is asked first (`CommitCheck::Effect`, then `DeclaredEffect`). The program answers for the refused value and prints it, which is exit 0 and stdout: an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value, and exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. The program is run, not checked: a block is committed while it runs, so only running it reaches the commit."
+desc = "The head declares no effect while the body inlines a printing closure, so the commit refuses the block with the check every commit owes (`reaches past the effect its own type declares`): the block states no type. The program catches the refusal and prints it, exit 0, since a caught refusal is a value and exit 1 with stderr is for one that leaves through `!` or `main`."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log_effect_exceeds_declared.cml"
 args = ["${case}", "std::nvm"]
@@ -379,7 +379,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_effect_exceeds_block_type"
-desc = "Design section 8, the declaration half -- the block states `uses var console` while the function it opens reaches `fs`, and the type is written outside the block, so the declaration the commit answers for is that type and the refusal is the declared-side one: the graph it publishes touches `fs`, which the declaration does not name. The program answers for the refused value and prints it, which is exit 0 and stdout -- an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value; exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. What the entry still holds the program to is the refusal itself: a body that commits silently prints no `GraphInvalid` and none of the rule's words, and this entry then fails."
+desc = "The block states `uses var console` while the function it opens reaches `fs`, and the type is written outside the block, so the declaration the commit answers for is that type: the refusal is the declared-side one, the graph touches `fs` which the declaration does not name. The program catches the refusal and prints it, exit 0, and fails if the body commits silently."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_effect_exceeds_block_type.cml"
 args = ["${case}", "std::nvm"]
@@ -390,7 +390,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_mismatch"
-desc = "Design section 8, the signature half: the block's type is written outside it and states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes, and the commit refuses with `RuntimeDiag::DeclaredSignatureMismatch` -- saying the published graph's signature is not the one the block declares -- not a crash and not a silent publication. The refusal is a value the program answers for and prints, which is exit 0 and stdout -- an `edit` block commits at the end of the block, and if any step fails the whole draft is dropped and the block's value is an error (all or nothing, design principles 9.12), so a refusal the program catches is a value; exit 1 with stderr is for a program that hands it out through `!` or lets it leave `main`. A publication that went through would print neither `refused` nor the rule, which is what keeps this entry red if the refusal goes away."
+desc = "The block's type states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes and the commit refuses with `RuntimeDiag::DeclaredSignatureMismatch`, not a crash or a silent publication. The program catches and prints the refusal, exit 0; a publication would print neither `refused` nor the rule."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_mismatch.cml"
 args = ["${case}", "std::nvm"]
@@ -401,7 +401,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_fewer_resources"
-desc = "Design section 8, the declaration half read as a usability question: the block declares `uses var console` and the function it opens reaches nothing, so a caller holding the declaration can use what the commit published (fewer resources fit where more are allowed, design principles 5.2) and the commit goes through -- the program prints `committed` and the call's number, not a refusal. The other side is `editview.declared_signature_more_resources`. A commit that turned this into an identity test would refuse here, because `(x: float) => float` and `(x: float) => float uses var console` are two types, which is what keeps this entry red if the rule becomes identity again."
+desc = "The block declares `uses var console` and the function it opens reaches nothing: fewer resources fit where more are allowed, so the commit goes through and the program prints `committed` and the call's number."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_fewer_resources.cml"
 args = ["${case}", "std::nvm"]
@@ -412,7 +412,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_more_resources"
-desc = "Design section 8, the declaration half, the side a caller cannot be given: the block declares `pure` and the function it opens writes `console`, so the published graph is not usable where the declaration promises `pure` (design principles 5.2) and the commit refuses -- naming `console`, the resource the declaration does not cover -- rather than publishing a function the caller would reach the console through. The refusal is a value the program answers for and prints, which is exit 0 and stdout (all or nothing, design principles 9.12); a publication that went through would print `committed` and the call's number, which is what keeps this entry red if the refusal goes away."
+desc = "The block declares `pure` and the function it opens writes `console`: the published graph is not usable where the declaration promises `pure`, so the commit refuses and names `console`; the program catches and prints the refusal, exit 0, and a publication would print `committed` instead."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_more_resources.cml"
 args = ["${case}", "std::nvm"]
@@ -423,7 +423,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.generic_block"
-desc = "a reading of the same gap in the shape the pass library writes: a block inside a generic function (`F` a type parameter, the function it opens known only at the instance) does not reach its commit's resolution -- `No matching function found for argument types: <> (Draft<(x: int) => int pur...` at the instance `relabel<(x: int) => int pure>`, the type checker reading a call that states no type arguments. The case reads that the block's two type arguments are not written for a call inside a generic body."
+desc = "A block inside a generic function (`F` a type parameter, the function it opens known only at the instance) does not reach its commit's resolution: at the instance `relabel<(x: int) => int pure>` the type checker reports `No matching function found for argument types: <> (Draft<(x: int) => int pur...`, reading a call that states no type arguments."
 kind = "behavior"
 case = "../../../cases/compile/edit_view/generic_block.cml"
 args = ["${case}", "std::nvm"]
@@ -434,7 +434,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.block_type_not_a_function"
-desc = "The position expects a value (`int!`) and an edit block yields a function -- the new type of the function it edits (design `graph-editing` 2) -- so the block is refused where the position's type is compared with what the block yields: at compile time, not at run time. Nothing runs (stdout is empty: the body's print, the commit of `inc` and the prints after the block are all unreached), nothing is committed, and the report names the expected type and the block's own place."
+desc = "The position expects a value (`int!`) and an edit block yields the new type of the function it edits, so the block is refused where the position's type is compared: at compile time, not run time. Nothing runs or commits, and the report names the expected type and the block's place."
 kind = "negative"
 case = "../../../cases/compile/edit_view/block_type_not_a_function.cml"
 args = ["${case}", "${backend}"]

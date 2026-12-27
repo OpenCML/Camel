@@ -4,9 +4,7 @@ tier = "fast"
 tags = ["feat", "compile", "cli", "check"]
 desc = "`camel check`: the exit code says whether an error was found, `-s` stops after the syntax tree, `-i` after the tokens"
 
-# `camel check` returned 0 whatever it found, and its options `-i` / `--lexical-only` and
-# `-s` / `--syntax-only` were read and ignored. A file that does not parse is named in its
-# diagnostics by the module it declares, as it is in semantic ones.
+# A file that does not parse is named in its diagnostics by the module it declares, as it is in semantic ones.
 
 [defaults]
 kind = "behavior"
@@ -15,7 +13,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "check.semantic_error_exit"
-desc = "An unresolved name: the error is printed and the exit code is 1 (it was 0)."
+desc = "An unresolved name: the error is printed and the exit code is 1."
 case = "../../../cases/compile/check/semantic_error.cml"
 args = ["check", "--diag-format", "short", "${case}"]
 expect_exit = 1

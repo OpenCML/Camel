@@ -2,17 +2,11 @@ id = "compile.atomic"
 order = 1016
 tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "atomic"]
-desc = "The `do atomic` body of an `each` family node (design concurrency, layer 4): `atomic` is written after the `do` of the body and is not a statement, the graph keeps it as an Atomic region inside that body's region -- the region names the resources the rounds lock, the whole footprint or the list written after `atomic` -- and it runs as an ordinary block on the sequential back ends; a listed resource nothing touches is a warning, a block written inside a block or reached by a direct call from one, and a block whose footprint cannot be told are errors, and so is an Atomic region that stands outside an each-family body; `exclusive` is no longer a resource modifier: a write that must not interleave is written `do atomic` at the access, and a declaration that writes `exclusive` is refused at the word."
-
-# What each case says is in its own comment. The place of the region (an Atomic region stands in
-# the body of such a node and nowhere else) and the lock manager the parallel scheduler takes at the
-# block's entry are read by `test::atomic` in the first entries of the last section.
+desc = "The `do atomic` body of an `each` family node: a block locks the resources its list names, or its whole footprint without a list, and runs as a block on the sequential back ends. A listed resource nothing touches is a warning; a nested block, an unknown footprint and an Atomic region outside an each-family body are errors, and a declaration that writes `exclusive` is refused."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
-
-# ---- The body runs as a block, and says what it locks ----
 
 [[tests]]
 name = "atomic.block_runs_the_same"
@@ -64,7 +58,7 @@ expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.gir_shows_the_footprint_lock"
-desc = "A body without a list locks its footprint, and `std::gir` shows it on the Atomic region of the block: the one reference `withdraw` is handed, named by the resource it is (`state::Ref`), on a region whose parent is the body region the `do` opened. The region numbers in that line are the graph's own bookkeeping: the parent this entry names follows the shape the front end builds, and the numbers moved with the withdrawal of the derived-form `each` lowering, then again with the front end's later reshaping of the each-family body (`region #2`, `parent=1`)."
+desc = "A body without a list locks its footprint, and `std::gir` shows it on the Atomic region of the block: the one reference `withdraw` is handed, named `state::Ref`, on a region whose parent is the body region the `do` opened (`region #2`, `parent=1`)."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "${run_gir}"]
@@ -89,8 +83,6 @@ args = ["${case}", "std::jgir", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"atomic\"", "\"locks\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-
-# ---- What a body is refused or warned for ----
 
 [[tests]]
 name = "atomic.listed_untouched_warns"
@@ -195,18 +187,16 @@ expect_output_not_contains = ["AtomicUnknownFootprint"]
 
 [[tests]]
 name = "atomic.unknown_footprint_is_refused"
-desc = "A call through a function value stored in a struct field is instantiated per concrete callback, but a reference cell's content can be written after the cell is made: the value read back keeps the field open, so the round's footprint is not known and it is refused instead of given a guess."
+desc = "A call through a function value stored in a struct field is instantiated per concrete callback, but a reference cell's content can be written after the cell is made: the value read back keeps the field open, so the round's footprint is not known and it is refused."
 kind = "negative"
 case = "../../../cases/effects/err_atomic_unknown_footprint_refused.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::AtomicUnknownFootprint"
 
-# ---- `exclusive` is cancelled ----
-
 [[tests]]
 name = "exclusive.word_is_refused"
-desc = "`resource session exclusive`: `exclusive` is no longer a resource modifier. The declaration is refused at the word itself, naming the resource, and the help points at `do atomic` as where a write that must not interleave is written."
+desc = "`resource session exclusive`: `exclusive` is not a resource modifier, so the declaration is refused at the word, naming the resource, and the help points at `do atomic`."
 kind = "negative"
 case = "../../../cases/effects/err_resource_exclusive.cml"
 args = ["${case}"]
@@ -217,11 +207,9 @@ expect_diagnostic_line = 6
 expect_diagnostic_column = 18
 expect_output_contains = ["err_resource_exclusive.cml:", "'session'", "do atomic"]
 
-# ---- The two use-site rules at the commit, and the lock manager ----
-
 [[tests]]
 name = "atomic.region_outside_each_body_is_reported"
-desc = "The place of the region is the other half of the rule (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里): the reading first, on the graph the program already is -- the front end builds an Atomic region only from `each ... do atomic`, so it reports nothing -- and then on the graph a commit produces from a draft that puts the same region, with the same lock and the same access, in the graph's own body: the rule names the region, and the diagnostic the reading is reported as. The same region in the EACH body is read clean. The diagnostic is pinned by name -- the pass prints `diag=` with the catalogue's name for it (`RuntimeDiag::PassAtomicOutsideEachBody`) -- where it once printed the enum's section-relative value, which is not the code a report carries."
+desc = "An Atomic region outside an `each` body is reported by name: a commit of a draft that puts the region in the graph's own body prints `RuntimeDiag::PassAtomicOutsideEachBody`, while the same region in the EACH body is read clean."
 kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
@@ -237,11 +225,9 @@ args = ["${case}", "test::atomic"]
 expect_exit = 0
 expect_stdout_contains = ["ATOMIC_LOCKS order=console,handle,handle same_for_both_written_orders=yes exact=yes released_on_fault=yes nested=refused"]
 
-# ---- Inlining, the parallel scheduler, and the source printer ----
-
 [[tests]]
 name = "atomic.inline_keeps_the_lock"
-desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument now, and `std::gir` still shows the three regions locking `state::Ref` (a lock lost here would show `[]`). The inlined program prints the same on every back end that runs it."
+desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument, and `std::gir` shows the three regions locking `state::Ref`; the inlined program prints the same on every back end that runs it."
 kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "${run_inline_gir}"]
@@ -257,13 +243,6 @@ case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 expect_stdout_contains = ["20\n10\n0\n0"]
-
-# ---- Probes for the reach of what the block way keeps away ----
-
-# These two are readings, not a promise yet: they ask whether a repetition that reads a `state::Ref`
-# it was handed as a parameter -- with no Atomic region anywhere in the graph -- still reaches the
-# parallel scheduler's range way, and what its answer is. They are red when the reference is lost
-# there, and green when the containment's reach is the whole shape.
 
 [[tests]]
 name = "atomic.each_collects_a_handle_read"
@@ -288,7 +267,7 @@ expect_stdout_contains = ["[7]"]
 
 [[tests]]
 name = "atomic.cml_prints_the_block"
-desc = "`std::cml` writes the body back with its locks after the `do`, the one place the language reads the word now: the printed source holds `do atomic (console) {`. The printed program is not run here yet -- the printer leaves out the statement that reads a loop's value (`println(<each ...>)` and a `let` of it both come out one statement short), which is the printer's own defect and says nothing about the block's place."
+desc = "`std::cml` writes the body back with its locks after the `do`, the one place the language reads the word: the printed source holds `do atomic (console) {`."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/atomic-cml-roundtrip.mjs"
@@ -298,7 +277,7 @@ expect_stdout_contains = ["atomic block printed: yes"]
 
 [[tests]]
 name = "atomic.literal_entry_is_refused_where_it_stands"
-desc = "A literal in the list is not a resource either, and the reading is of the entry, not of a node the list may no longer name: the round is refused at the literal, naming `42`, and the run ends on the diagnostic. The body gives its round's value -- the shape where a round that gives nothing lets the draft of its body go is one the front end refuses before the list is settled (`each` gives no value), so this is the entry point a literal in the list has."
+desc = "A literal in the list is not a resource: the round is refused at the literal, naming `42`, with `SemanticDiag::AtomicEntryNotAResource`, and the run ends on the diagnostic."
 kind = "negative"
 case = "../../../cases/effects/atomic_literal_entry.cml"
 args = ["${case}"]
@@ -310,7 +289,7 @@ expect_output_not_contains = ["Invariant Violation", "nodeTypeOf"]
 
 [[tests]]
 name = "atomic.declared_effect_exceeded_is_a_diagnostic"
-desc = "A block's declaration is the whole of what its value may do, and a pass that publishes a body under a declaration it reaches past is refused where a pass commits: `test::declared_effect` commits the program's own body under a concrete type that names nothing, and the runner records `DeclaredEffectExceeded` -- the same refusal a block's `graph::commit` hands back as the value `GraphInvalid` is reported here, naming the resource the declaration leaves out."
+desc = "A block's declaration is the whole of what its value may do: a pass that commits the program's own body under a concrete type that names nothing is refused as `DeclaredEffectExceeded`, naming the resource the declaration leaves out, as a block's `graph::commit` reports `GraphInvalid`."
 kind = "negative"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::declared_effect"]

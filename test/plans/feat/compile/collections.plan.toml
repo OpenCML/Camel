@@ -4,10 +4,7 @@ tier = "fast"
 tags = ["feat", "compile", "collections", "map", "set", "types"]
 desc = "The built-in collection types `Map<K, V>` and `Set<T>`: construction with `as`, the operators, generics, the four back ends, the optimisation pipelines, and every diagnostic with its position (design principles 11.3; docs/technical/31_map_and_set.md)."
 
-# The positive cases are snapshots. Each runs on std::nvm, std::fvm, std::jit and std::prl,
-# which must agree on exit code and standard output, and the output is the golden file's. The
-# same golden file is then held against the optimisation pipelines: a pass may not change what
-# a program over maps and sets prints.
+# The positive cases are snapshots: the four back ends and the optimisation pipelines agree on the golden file's text.
 
 [[tests]]
 name = "map_basic"
@@ -758,17 +755,12 @@ expect_output_not_contains = ["Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
-# ---- The persistent representation (docs/technical/31_map_and_set.md, sections 5.2 to 5.7) ----
-#
-# A collection of more than a leaf's worth of entries is a persistent B+ tree. The shape of the
-# tree is a matter of the implementation and may not show: the cases below print the same under
-# the flat table, the default tree and trees of tiny tables, in which a few dozen entries make
-# a tree several levels high. `--coll validate=on` checks the invariants of every table an
-# operation returns and stops the process at the first violation.
+# A collection of more than a leaf's worth of entries is a persistent B+ tree; the cases print the same under the flat table, the default tree and trees of tiny tables.
+# `--coll validate=on` checks the invariants of every table an operation returns and stops the process at the first violation.
 
 [[tests]]
 name = "tree_paths"
-desc = "Collections of several hundred entries built and taken apart entry by entry, scattered and in ascending order, so that every structural step of the tree happens (a leaf and a branch split, the root grows; leaves and branches are merged with or share entries with a neighbour, the root shrinks back to a leaf), with `merge` and the set operations between trees and between a tree and a small collection. The earlier values are read again after the later ones were derived from them. On the four back ends, the default tree."
+desc = "Collections of several hundred entries built and taken apart entry by entry, scattered and in ascending order, so every structural step of the tree happens (a leaf and a branch split, the root grows and shrinks, merge with a neighbour), with `merge` and the set operations between trees and between a tree and a small collection. On the four back ends, the default tree."
 kind = "snapshot"
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -1162,8 +1154,6 @@ expect_output_contains = ["err_unrelated.cml:3:16: [Error]: No matching function
 expect_output_not_contains = ["in angle brackets"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
-# --- An enum as a map key and as a set element (design principles 11.3) ---------------------
-
 [[tests]]
 name = "enum_keys"
 desc = "An enum without a payload and one with a comparable payload as a map key and as a set element: construction, the key order (variants in declaration order, then field by field), lookup, equality, printing, and duplicates dropped by equality. Alike on the four back ends."
@@ -1221,7 +1211,6 @@ expect_diagnostic_column = 19
 expect_output_contains = ["The type 'Boxed' cannot be a key of 'Set<Boxed>'", "[field 0 of variant 'Weight' is declared here at 5:35]"]
 expect_output_not_contains = ["never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-
 
 [[tests]]
 name = "len_of_map_is_its_items"

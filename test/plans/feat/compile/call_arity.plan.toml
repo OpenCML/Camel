@@ -5,7 +5,6 @@ tags = ["feat", "compile", "calls", "arity"]
 desc = "The number of arguments a call may pass: a call carries no per-argument tangent record, so sixteen and seventeen ordinary arguments are both called and run on every back end."
 
 # A call's value and tangent split is its lifted callee's label, not a bit record on the node.
-# Sixteen and seventeen ordinary arguments are both accepted and the sums are printed.
 
 [[tests]]
 name = "call_arity.sixteen_arguments"

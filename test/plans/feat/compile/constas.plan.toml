@@ -2,7 +2,7 @@ id = "compile.constas"
 order = 341
 tier = "fast"
 tags = ["feat", "compile", "generics", "constas"]
-desc = "'constas' value parameters (design principles 5.4): a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key, is read by the body as a static value (extents, `t.[n]`, conditions), may be handed on to another such parameter, and is not a runtime parameter. Refusals cover the value being absent, a runtime variable or a call the build cannot fold at build time (including a call with effects), and a declaration used as a value; a body-less declaration may carry `constas` parameters, and a use whose type no loaded module answers is refused where it is used."
+desc = "'constas' value parameters: a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key and is read by the body as a static value. A missing value, a runtime variable or an unfoldable call, and a declaration used as a value are refused; a body-less declaration may carry `constas` parameters."
 
 [[tests]]
 name = "constas_instances"
@@ -456,10 +456,9 @@ expect_diagnostic_name = "SemanticDiag::ConstasFunctionNeedsCall"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-
 [[tests]]
 name = "constas_dimension_name_retired"
-desc = "The old `const constas n` spelling of a dimension name as a constant type argument is refused: only a parameter type binds a dimension name, and the diagnostic says where one may bind. A program written against the old docs migrates by writing `[n]` in the parameter type."
+desc = "The `const constas n` spelling of a dimension name as a constant type argument is refused: only a parameter type binds a dimension name, and the diagnostic says where one may bind; the spelling is `[n]` in the parameter type."
 kind = "negative"
 case = "../../../cases/compile/constas/constas_dimension_name.cml"
 args = ["${case}"]
@@ -473,7 +472,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "constas_type_visible"
-desc = "A value parameter of a type function is visible in its body where an extent stands: `Buf<f32, const 4>` is `f32[4]`, and the value is written as a constant type argument already was."
+desc = "A value parameter of a type function is visible in its body where an extent stands: `Buf<f32, const 4>` is `f32[4]`, and the value is written as a constant type argument."
 kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_visible.cml"
 args = ["${case}", "std::nvm"]
@@ -884,7 +883,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constas_nested_body_name_refused"
-desc = "A body read while another body's `constas` values are on the stack has no values of its own: `inner` is written after `main`, so its body is checked on demand inside `outer<3>`'s body, and the `n` it reads is the module's function `n`, not outer's value 3. `take(n)` is refused as ConstasValueNotConstant."
+desc = "A body read while another body's `constas` values are on the stack has no values of its own: `inner`, written after `main`, is checked on demand inside `outer<3>`'s body, and the `n` it reads is the module's function `n`, not outer's value 3; `take(n)` is refused as `ConstasValueNotConstant`."
 kind = "negative"
 case = "../../../cases/compile/constas/err_constas_nested_body_name.cml"
 args = ["${case}"]
@@ -904,11 +903,7 @@ expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-# A function or lambda written inside a body reads the compile-time names around it by where it
-# is written (statements.cn.md:42): the enclosing `constas` value and the `n` of an enclosing
-# `static for` round are names of its body, and only a declaration it writes itself of that name
-# stands over them. These six are the read, the `constas` argument and the round's two uses, for
-# a lambda and for a named inner function.
+# A function or lambda written inside a body reads the compile-time names around it by where it is written: the enclosing `constas` value and the `n` of an enclosing `static for` round are names of its body, and only a declaration it writes itself of that name stands over them.
 
 [[tests]]
 name = "constas_inner_lambda_value"
@@ -1147,7 +1142,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_dimension_not_bound"
-desc = "An ordinary `let n = 4` is a runtime value, not one of the names a dimension expression may write: `int[n]` in the body is refused as an unbound dimension name, as it was before."
+desc = "An ordinary `let n = 4` is a runtime value, not a dimension name: `int[n]` in the body is refused as an unbound dimension name."
 kind = "negative"
 case = "../../../cases/compile/constas/err_let_dimension.cml"
 args = ["${case}"]

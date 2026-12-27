@@ -330,7 +330,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "render.warning_unused_assigned_value"
-desc = "A warning (to stderr, the program still runs): a write whose value no read takes. It used to be `render.warning_dropped_effect`, and the warning it pinned went with the region roots (the rule): what a statement whose value nobody takes leaves is a value nobody uses, never an effect that failed to run. The rendering this snapshot is about -- the source line, the caret, the note and the help of a warning -- is the same one, on the warning that still exists."
+desc = "A warning on stderr while the program still runs: a write whose value no read takes is reported as `UnusedAssignedValue`, with the source line, caret, note and help of a warning rendered around it."
 kind = "snapshot"
 case = "../../../cases/compile/diag_options/warning.cml"
 args = ["--diag-format", "text", "${case}"]
@@ -395,7 +395,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "render.runtime_json"
-desc = "Text that is not JSON: decode gives an error value (design principles 11.2; it was the fault JsonDecodeFailed), with the position in the text and its beginning; unhandled at the exit of a main that declares Json!."
+desc = "Text that is not JSON: decode gives an error value, with the position in the text and its beginning; unhandled at the exit of a main that declares Json!."
 kind = "snapshot"
 case = "../../../cases/compile/diag_render/runtime_json.cml"
 args = ["--diag-format", "text", "${case}"]

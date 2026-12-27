@@ -4,14 +4,11 @@ tier = "fast"
 tags = ["feat", "compile", "warnings", "branches"]
 desc = "The warning for a return in an arm of an if / match whose value nothing uses."
 
-# An arm is a graph of its own: `return` in an arm ends the arm and gives the value of the
-# branch (design principles 3.1, 3.2). When the branch is a statement that value goes nowhere
-# and the exit has no effect. The warning (SemanticDiag::ExitInUnusedBranch) changes nothing
-# about what the program does.
+# An arm is a graph of its own: `return` in an arm ends it and gives the branch's value, so in an unused branch the exit has no effect; the warning names it and changes nothing the program does.
 
 [[tests]]
 name = "unused_arm_exit"
-desc = "Every return in an arm of an unused if / match is warned about at the statement, with the branch as the second location; return null too (it used to be exempt). The program runs as before, alike on the four back ends."
+desc = "Every return in an arm of an unused if / match is warned about at the statement, with the branch as the second location, `return null` too; the program runs as before, alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]

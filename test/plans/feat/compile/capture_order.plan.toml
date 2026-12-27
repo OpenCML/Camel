@@ -2,24 +2,11 @@ id = "compile.capture_order"
 order = 346
 tier = "fast"
 tags = ["feat", "compile", "gir", "determinism"]
-desc = "Two writings of one program that differ only in the order two `var` declarations are written give one byte-identical `std::jgir canonical=true` document. The compile-time tables keyed by `runtime::DraftNodeRef` hash an address (`include/camel/runtime/node_ref.h`), so a walk of one that is not ordered would number the nodes of one body by where the allocator put them, and one program would get as many graphs as it has runs."
-
-# The two readings are a program and the same program with two `var` declarations swapped -- a real
-# input difference, not an instrument. The script also translates one file three times: three
-# processes fill those tables in three different orders for the same input, and the version 1
-# display document, which records every node's position, is compared as bytes with nothing taken out.
-# The two writings are compared through `std::jgir canonical=true`, which records no line, column or
-# file name. It refuses (exit 2) a program that does not translate, so a refusal cannot be read as
-# two documents that agree.
-#
-# It is a regression guard, not a proof that a given walk's key is load-bearing: a fresh process on
-# one host often lays the same nodes at the same addresses, so the address order and the program
-# order can coincide. The program exercises the tables anyway: two `var`s made in one order or the
-# other, two closures capturing both, and a branch whose arms write one of them.
+desc = "Two writings of one program that differ only in the order two `var` declarations are written give one byte-identical `std::jgir canonical=true` document: every node is numbered by the program's own order, not by the addresses the compile-time tables see."
 
 [[tests]]
 name = "compile.capture_order.two_insertion_orders"
-desc = "The two writings translate to one document and three translations of one file do too: every sha256 the script prints agrees and the script says so. It is a regression guard, not proof of the key -- see the readings above, all three of which came back green on this host."
+desc = "The two writings translate to one document and three translations of one file do too: every sha256 the script prints agrees."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-capture-order.mjs"
