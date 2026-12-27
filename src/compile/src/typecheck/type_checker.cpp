@@ -1977,8 +1977,13 @@ struct TypeChecker::Impl {
         TypeOracleAdapter typeOracle(*this);
         LiteralConditionOracle literalConditionOracle(&Impl::operatorIdentityOf, this);
         TypeConditionOracle conditionOracle(*this);
-        const bool typeLayerCondition =
-            site.kind == UseSiteKind::Call || site.kind == UseSiteKind::ExplicitTypeApplication;
+        // A call written with an operator group's name (`len(xs)`, `encode(v)`, a program overload
+        // of `range`) is an operator use site, and its candidates carry the same type-layer
+        // conditions as any other call: the builder reads this one resolution, so the type layer
+        // has to answer it here, not only the literal layer.
+        const bool typeLayerCondition = site.kind == UseSiteKind::Call ||
+                                        site.kind == UseSiteKind::ExplicitTypeApplication ||
+                                        site.kind == UseSiteKind::Operator;
         WalkConstOracle constOracle(
             [this](const gct::Node *node) { return forwardedConstantOf(node); });
         ResolveEnv env;
@@ -2237,6 +2242,18 @@ struct TypeChecker::Impl {
                         selectedCandidate->declaration != nullptr
                             ? functionOfDeclaration(*selectedCandidate->declaration)
                             : selectedCandidate->node;
+                } else if (
+                    selectedCandidate->form == Candidate::Form::CamelGeneric &&
+                    selectedCandidate->templateDecl != nullptr &&
+                    isResourceGenericTemplate(*selectedCandidate->templateDecl)) {
+                    // A resource-generic template has no type parameters: its declaration's body
+                    // is the one body every instance is checked from, so a build-time call can
+                    // read it. The builder still instantiates the call for the resources its
+                    // arguments carry; this record only names the body a shared evaluator runs.
+                    facts->checkedBody =
+                        selectedCandidate->declaration != nullptr
+                            ? functionOfDeclaration(*selectedCandidate->declaration)
+                            : selectedCandidate->node;
                 }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
@@ -2245,14 +2262,15 @@ struct TypeChecker::Impl {
                 // to the builder, is checked in the private overlay. The graph builder reads the
                 // call's resolution and selected declaration from the tree record, as it does
                 // for every call the normal pass checked; publish that answer there without
-                // publishing the body's types, which stay the builder's own reading. Operator
-                // identities travel separately (`operatorIdentities_`); predicates are not
-                // builder decisions.
-                const bool builderCall =
-                    kind == UseSiteKind::Call || kind == UseSiteKind::ExplicitTypeApplication;
+                // publishing the body's types, which stay the builder's own reading. A call
+                // written with an operator group's name is a call the builder builds from this
+                // record as well (its native rule or program body, and the operator identity a
+                // build-time evaluation reads); predicates are not builder decisions.
+                const bool builderCall = kind == UseSiteKind::Call ||
+                                         kind == UseSiteKind::ExplicitTypeApplication ||
+                                         kind == UseSiteKind::Operator;
                 const bool conditionAnswer =
-                    publishConditionRecords_ &&
-                    (kind == UseSiteKind::Predicate || kind == UseSiteKind::Operator);
+                    publishConditionRecords_ && kind == UseSiteKind::Predicate;
                 gct::Tree *recordTree = gct::Tree::of(node);
                 if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
                     (builderCall || conditionAnswer) && recordTree != nullptr &&

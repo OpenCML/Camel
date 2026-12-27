@@ -17,6 +17,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 
 namespace camel::compile::const_eval {
 
@@ -305,7 +306,28 @@ data_ptr_t evaluateCall(
             "the checker recorded no selection for this call, so the call has no checked body");
     }
     const GCT::TypedTree::ResolutionRecord &resolution = *record->resolution;
-    if (resolution.selectedNode == nullptr || resolution.checkedBody == nullptr) {
+    if (resolution.selectedNode == nullptr) {
+        if (data_ptr_t value = fallback(); value != nullptr) {
+            return value;
+        }
+        refuse(name, "the call's selected declaration has no checked body here");
+    }
+    if (resolution.checkedBody == nullptr) {
+        // A native declaration and an operator rule have no body written in Camel to run here:
+        // those are the only selections that legitimately carry no checked body. A declaration
+        // written in Camel that the checker selected has its body in the record (a function's or
+        // a resource-generic template's declaration body, or the generic instance copy it
+        // checked), so a selection without one is a gap in the checker's records, not a property
+        // of the program: it is the compiler's own error, never a refusal.
+        const GCT::TypedTree::SelectedDecl &selected = record->selected;
+        const bool bodiless = !selected.nativeUri.empty() ||
+                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::Rule ||
+                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::Operator;
+        if (!bodiless) {
+            throw std::logic_error(
+                "const_eval: the selected declaration of '" + name +
+                "' is written in Camel but its record carries no checked body");
+        }
         if (data_ptr_t value = fallback(); value != nullptr) {
             return value;
         }
