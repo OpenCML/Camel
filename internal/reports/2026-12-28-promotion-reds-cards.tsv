@@ -37,3 +37,4 @@ modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.nvm	C-
 modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.fvm	C-1216-966
 # New red of promotion 369 at ff70a0884a6b: autodiff.loop_branch.nvm turned red while its fvm twin was already red; to C-1216-985.
 modules.autodiff_library_reverse	autodiff.loop_branch.nvm	C-1216-985
+# C-1216-985 is an old red (D-1228-40): pre-batch10 rev 0d61d5278b nvm 10 runs = 9 red (READING_REFUSAL arm) + 1 other error, fvm 5/5 red; batch10 23fa rev e5468767da nvm 10 runs = 9 red + 1 green, fvm 5 runs = 4 red + 1 green; the 368 pass was a lucky green.
