@@ -4,11 +4,6 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-894"
-do = "mm.gc_pacing 12-16 红到今天（14 行：5 超时、9 断言；churn 四条 4 分钟跑不完）：先定期望过时还是真变慢，定位后修或按依据改期望（规则 29）。"
-done = "给出期望/变慢结论与依据行；churn 四条与断言九条各有交代；修或改期望后点名读数绿。"
-
-[[card]]
 id = "C-1216-899"
 do = "慢红 opt.effects_kept/opt_matches_interpreter.mnist.nvm：区间 (89a7662d43 12-23, 3847f6ac07 12-27]，5cf9 已排除；闭包报错 FUNC node … callee graph outside the reachable closure。先跑 2451ba3ebf^1/2451ba3ebf 再二分，定位并修。"
 done = "定位到提交并修（或按依据改期望，规则 29）；点名该条绿；guards/AST/traces；树净、枝尖 sha。"
