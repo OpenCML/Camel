@@ -70,3 +70,8 @@ id = "C-1216-982"
 do = "两层嵌套捕值 lambda（lambda 里再写 lambda）体写 static 区遇开放函数类型，writer 拒写「a frame slot/static data type ... open function type」；单位不写、答案对；v12 暴露的类型稳定描述缺口。"
 done = "该形态冷写/热读与 --no-cache 逐字同或按名拒且不写坏体；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-959"]
+
+[[card]]
+id = "C-1216-983"
+do = "966 回归（861 换底见 27 条 rules/RuleInvalid：modules.rules 23 + compile.rulesets 1 + transforms 3；float_combine condition 5 参 vs sides 5(2 const)）——查 966 登记路（with 参数从类型数 vs 声明；when/lhs 模板未定型）并修或 1 小时内撤 966。"
+done = "modules.rules/compile.rulesets/modules.rules_quant 点名绿；27 条逐条；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；单独一批先合。"
