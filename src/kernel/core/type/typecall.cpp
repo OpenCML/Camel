@@ -631,6 +631,29 @@ std::string TypeCallType::toString() const {
     return text + ">";
 }
 
+std::string TypeCallType::identityText() const {
+    if (*name_ == kExpandName) {
+        return "..." + (params_[0] != nullptr ? typeIdentityText(params_[0]) : std::string("?"));
+    }
+    if (name_->starts_with(kLengthsTag)) {
+        return name_->substr(kLengthsTag.size());
+    }
+    const bool deferred = *name_ == kTypeApplyName;
+    std::string text    = deferred && paramCount_ > 0 && params_[0] != nullptr &&
+                                  params_[0]->code() == TypeCode::TypeFunc
+                              ? static_cast<TypeFunctionType *>(params_[0])->name() + "<"
+                              : (*name_ == kPackName ? std::string("pack") : *name_) + "<";
+    const size_t first  = deferred ? 1 : 0;
+    for (size_t i = first; i < paramCount_; ++i) {
+        text +=
+            (i > first ? ", " : "") + (params_[i] != nullptr ? typeIdentityText(params_[i]) : "?");
+    }
+    for (size_t i = 0; i < valueCount_; ++i) {
+        text += (paramCount_ > first || i > 0 ? ", " : "") + values_[i].toString();
+    }
+    return text + ">";
+}
+
 std::string TypeCallType::mangle() const {
     std::string text = "TC" + std::to_string(name_->size()) + *name_;
     for (size_t i = 0; i < paramCount_; ++i) {

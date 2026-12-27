@@ -18,13 +18,14 @@
  * `statistics`, `rulesets.transpose`, `rulesets.vmap` -- are each imported by a small entry
  * program: the row of each names its own function graph and its nested graph, and the cold and
  * warm rows agree, the unit is not written, and the output and diagnostics are the same bytes in
- * the cold, warm and `--no-cache` runs. A module that declares rules is cached: its record writes
- * its rules by identity and a hit registers them again (module-cache-rule-identifiers.test.mjs), so
- * the two rule-declaring units here -- `rulesets.transpose` and `rulesets.vmap` -- are refused by
- * the nested graph their declared function graph holds, like the other six. The nested graph's
- * generated `__g_N__` name follows the program's numbering, and a warm run reads other units'
- * containers, so the two rows are compared with that number masked; the function graph, the words
- * and the container holding no entry for the unit are the same.
+ * the cold, warm and `--no-cache` runs. A module that declares rules is out of the cache for now
+ * (standby): the rule heads are not registered on a hit, so the writer and the reader both refuse
+ * it with that reason, and the two rule-declaring units here -- `rulesets.transpose` and
+ * `rulesets.vmap` -- name the rule heads instead of the nested graph their declared function graph
+ * holds; the change that files the heads on the hit restores their nested-graph rows. The nested
+ * graph's generated `__g_N__` name follows the program's numbering, and a warm run reads other
+ * units' containers, so the two rows are compared with that number masked; the function graph, the
+ * words and the container holding no entry for the unit are the same.
  *
  * Run with `node test/tools/module-cache-nested-graphs.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -133,11 +134,21 @@ function withoutGeneratedNumber(detail) {
     return detail.replace(/__g_\d+__/g, '__g_#__')
 }
 
-// A unit whose module declares a rule is cached: the rule is written to its record by the module and
-// the name that module declares, and the hit registers it again. Such a unit is refused only for a
-// graph a unit body cannot carry -- here the nested graph two of the standard-library units hold --
-// and the row that refuses it names that graph.
+// A unit whose module declares a rule is out of the cache for now (standby): the rule heads are not
+// registered on a hit, so the writer and the reader both refuse it with that reason. The nested
+// graph two of the standard-library units hold is still not carried by a body; until the refusals
+// go these two units name the rule heads instead of the graph, and the change that files the heads
+// on the hit restores the nested-graph rows for them.
+const RULE_HEADS_REFUSAL = 'the rule heads are not registered on a hit'
+const RULE_HEAD_UNITS = ['rulesets.transpose', 'rulesets.vmap']
 function refusalState(stderr, unit, unitGraph) {
+    if (RULE_HEAD_UNITS.includes(unit)) {
+        return rowsOf(stderr, unit).some(
+            (row) => row.name === 'cache.miss' && row.detail.includes(RULE_HEADS_REFUSAL)
+        )
+            ? 'ruleheads'
+            : null
+    }
     return namesNested(stderr, unit, unitGraph) ? 'nested' : null
 }
 
@@ -249,7 +260,7 @@ for (const [unit, unitGraph] of STDLIB_UNITS) {
     const warmReason = warmRows.find((row) => !row.detail.includes('no cache file'))
     const coldState = refusalState(cold.stderr, unit, unitGraph)
     const warmState = refusalState(warm.stderr, unit, unitGraph)
-    const named = `${unitGraph} 与嵌套图`
+    const named = RULE_HEAD_UNITS.includes(unit) ? `规则头在命中时没有登记` : `${unitGraph} 与嵌套图`
     check(
         `${unit}：冷运行输出对，cache 行按名拒绝（${named}），不写容器`,
         cold.status === 0 &&
