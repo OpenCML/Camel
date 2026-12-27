@@ -145,9 +145,10 @@ class ClosureData : public Data {
 /// The name an operator was written under, without the builtin prefix.
 std::string plainName(const std::string &written);
 /// The resolved operator identity recorded on a use, read from the call node or from the
-/// type-applied operator it calls. Nothing when the use has no resolved operator identity: a
-/// caller must not fall back to the operator's written name.
-const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t &node);
+/// type-applied operator it calls, at the round path the reading walk is in. Nothing when the use
+/// has no resolved operator identity: a caller must not fall back to the operator's written name.
+const GCT::TypedTree::ResolvedOperator *
+resolvedOperatorOf(const GCT::node_ptr_t &node, const GCT::TypedTree::TypeOfRoundPath &round);
 data_ptr_t makeBool(bool value);
 bool asBool(const data_ptr_t &data, bool &value);
 /// Whether a value of this type can be a compile-time constant at all: a number, a bool, a
@@ -1183,7 +1184,7 @@ class ConstantEvaluator {
         for (size_t i = 1; i < node->size(); ++i) {
             args.push_back(eval(node->at(i)));
         }
-        const GCT::TypedTree::ResolvedOperator *identity = resolvedOperatorOf(node);
+        const GCT::TypedTree::ResolvedOperator *identity = resolvedOperatorOf(node, round());
         if (identity != nullptr && identity->native) {
             if (runtime_.context == nullptr) {
                 fail(
@@ -1432,7 +1433,7 @@ class ConstantEvaluator {
                         camel::compile::typecheck::currentInstanceRecordOf(tree, id);
                     instance != nullptr) {
                     const auto *record =
-                        camel::compile::typecheck::instanceTyped(*instance, tree, id, "repetition");
+                        camel::compile::typecheck::instanceTyped(*instance, tree, id, round());
                     written = record != nullptr ? record->type : nullptr;
                     camel::utils::phase::count(
                         written != nullptr
@@ -1577,6 +1578,11 @@ class ConstantEvaluator {
     std::unordered_map<std::string, Type *> typeEnv_;
     /// The stage's scope: the names, local constants and records the stage already holds.
     std::shared_ptr<const ConstEvalScope> scope_;
+    /// The round path the stage that made this scope is in; empty when it named none.
+    const GCT::TypedTree::TypeOfRoundPath &round() const {
+        static const GCT::TypedTree::TypeOfRoundPath none;
+        return scope_ != nullptr && scope_->round != nullptr ? *scope_->round : none;
+    }
     /// The runtime context whose executor holds an operator's kernel; null when this evaluation
     /// has no runtime context, and then an operator call is not read.
     ConstEvalRuntime runtime_;

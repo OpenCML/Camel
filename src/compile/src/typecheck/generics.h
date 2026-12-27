@@ -152,6 +152,14 @@ struct GenericsState {
     InstanceTable table;
     const camel::compile::TemplateStore *templates = nullptr;
     CaptureCoverage captureCoverage;
+    /// The round path the current walk is in: one entry per static loop/`static for` round,
+    /// `match type` arm, rest/with-rest expansion, rule side or `when` condition, outermost
+    /// first. The checker pushes it while it walks a body and the graph builder while it builds
+    /// one, so a private record and its read name the same round; an instance body is walked
+    /// from its own root, so its entry puts the outer path aside and restores it. The program's
+    /// generics state holds the one stack both stages push, and a read is passed the stack (a
+    /// `ConstEvalScope::round` names it), not a thread-local copy of it.
+    gct::TypedTree::TypeOfRoundPath roundPath;
 };
 
 /// The instance whose checked body the graph builder is consuming: one entry per instance entry
@@ -164,21 +172,9 @@ struct InstanceEntry {
 /// The entry on top of the current stack, or null outside every instance entry.
 const InstanceEntry *currentInstance();
 
-/// The round path a walk is in: one entry per static loop/`static for` round, `match type` arm,
-/// rest/with-rest expansion, rule side or `when` condition, outermost first. The checker pushes
-/// it while it walks a body and the graph builder while it builds one, so a private record and
-/// its read name the same round. The stack is per thread and nests.
-void pushRoundPath(const gct::TypedTree::TypeOfRound &round);
-void popRoundPath();
-const gct::TypedTree::TypeOfRoundPath &currentRoundPath();
-
 /// Lets go of the private records of a unit whose graph has been built (see RecordTable). Counts
 /// the tables and entries it releases; calling it on a unit with no records does nothing.
 void releaseRecords(InstanceRecord &record);
-
-/// Which walk is reading right now, for counting only: 0 elsewhere, 1 the checker's refresh of a
-/// `when` condition, 2 the graph builder's evaluation of a condition. A miss says where it was.
-extern thread_local int recordReadContext;
 
 /// Puts an instance entry in force for the scope of one entry point; the entries nest, because
 /// one instance's body can ask for another instance while it is built.
@@ -207,8 +203,12 @@ const InstanceRecord *currentInstanceRecordOf(const gct::Tree *tree, gct::Tree::
 
 /// The accessor of an instance copy's records, Shape A: the typed record of a copy node, read
 /// through the instance table's record (the copy's records are the declaration tree's records at
-/// the copy's node id). Counted as a table read by the read port that asks.
+/// the copy's node id), at the round path the reading walk is in -- the caller's own round stack,
+/// passed in, since a walk's rounds belong to the walk and not to the thread. A read that finds
+/// no record at the round or in the tree returns null; two totals count the reads that found a
+/// record and the ones that found none.
 const gct::TypedTree::TypedNode *instanceTyped(
-    const InstanceRecord &record, const gct::Tree *tree, gct::Tree::NodeId id, const char *port);
+    const InstanceRecord &record, const gct::Tree *tree, gct::Tree::NodeId id,
+    const gct::TypedTree::TypeOfRoundPath &round);
 
 } // namespace camel::compile::typecheck

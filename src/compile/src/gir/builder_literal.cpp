@@ -748,7 +748,7 @@ const GCT::TypedTree::TypedNode *Builder::typedRecordOf(const GCT::node_ptr_t &g
     if (const auto *instance = camel::compile::typecheck::currentInstanceRecordOf(tree, id);
         instance != nullptr) {
         const GCT::TypedTree::TypedNode *record =
-            camel::compile::typecheck::instanceTyped(*instance, tree, id, "type");
+            camel::compile::typecheck::instanceTyped(*instance, tree, id, sharedRoundPath());
         camel::utils::phase::count(
             record == nullptr ? (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
                                      ? "typecheck.instance.read.type_missing_overlay"

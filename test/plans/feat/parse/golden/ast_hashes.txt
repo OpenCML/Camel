@@ -3129,6 +3129,8 @@ c71972d5afb6b5d4 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 5cfaefe13dfd03e3 ok test/cases/compile/var_closure/ok_closure_in_loop_body.cml
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
 5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
+a9549edfb48b74f8 ok test/cases/compile/var_param_function/generic_several_declarations.cml
+2cd099d9c1aec470 ok test/cases/compile/var_param_function/generic_single_declaration.cml
 dda32ebc5acf7623 ok test/cases/compile/var_param_function/passed_on_as_value.cml
 dc48f7f978fc8782 ok test/cases/compile/var_param_function/read_graphs.cml
 777b56dfe143ea70 ok test/cases/compile/var_writeback/distinct_roots_accepted.cml
