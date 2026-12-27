@@ -55,3 +55,13 @@ after = ["C-1216-959"]
 id = "C-1216-983"
 do = "966 回归（861 换底见 27 条 rules/RuleInvalid：modules.rules 23 + compile.rulesets 1 + transforms 3；float_combine condition 5 参 vs sides 5(2 const)）——查 966 登记路（with 参数从类型数 vs 声明；when/lhs 模板未定型）并修或 1 小时内撤 966。"
 done = "modules.rules/compile.rulesets/modules.rules_quant 点名绿；27 条逐条；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；单独一批先合。"
+
+[[card]]
+id = "C-1216-986"
+do = "973 另见：p6j loop ... ->fold 直读 grad 撞 PassInternalError（order edge 进 region 的几何不变量 1 violation）；判归因并修或按名拒。"
+done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-987"
+do = "973 另见：程序内 opt::optimize 踩 InvalidArgument graph.nodes: the graph is not in its program（p7/p7_opt 等也踩）；判归因并修。"
+done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
