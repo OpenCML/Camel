@@ -5062,10 +5062,28 @@ void planSlotRows(
                     Row{.kind  = Kind::Read,
                         .from  = slotRef(loop.iterableSlot),
                         .scope = roundScope});
-                dropsAt[testPos].push_back(
-                    Row{.kind  = Kind::Drop,
-                        .from  = slotRef(loop.iterableSlot),
-                        .scope = exitScope});
+                // The space comes back on the path that leaves the repetition that reads it
+                // last: a second repetition over the same array still reads it after the first
+                // one has left, so the first one's leaving path keeps it full.
+                bool lastReader = true;
+                for (size_t other = 0; other < plan.loops.size(); ++other) {
+                    if (other == li || plan.loops[other].position <= loop.position) {
+                        continue;
+                    }
+                    const gc_node_ref_t otherNode = plan.topo[plan.loops[other].position];
+                    const auto otherNorm          = graph.normInputsOf(otherNode);
+                    if (!otherNorm.empty() &&
+                        valueBehindGates(graph, otherNorm.front()) == iterableNode) {
+                        lastReader = false;
+                        break;
+                    }
+                }
+                if (lastReader) {
+                    dropsAt[testPos].push_back(
+                        Row{.kind  = Kind::Drop,
+                            .from  = slotRef(loop.iterableSlot),
+                            .scope = exitScope});
+                }
                 loopOwnedValues.push_back(iterableNode);
             }
             const auto ports = graph.view().regionParameters(loop.bodyRegion);
