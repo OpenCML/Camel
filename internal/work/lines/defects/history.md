@@ -1194,3 +1194,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T17:17+08:00 关卡 C-1216-668（bbd7f06dda）：split 提升闭包前向规则（读=函数值自带图+表；写=切口 group、未拆图不复制按身份只拆一次；nest_lambda 走通含反向）；18 文件 +1861/−252；落 bbd7f06ddad0；moved 9097→9100；NEW 0。
 
 ## 2026-12-27T17:17+08:00 关卡 C-1216-885（bbd7f06dda）：尾递归流 producer 第 2 轮自身故障：四后端 SIGABRT openJoin 不变量；修后四后端同输出、tailrec_nocatch 不再 abort；落 bbd7f06ddad0；moved 9097→9100。
+
+## 2026-12-27T30:12+08:00 **368 发布成功（develop=3f4bcd88a4，no new red）**；D-192/193/194 新卡 917/918；902 缩到单层先交
+- **368**：job `20261227-094444-3f4bcd88`，tip 3f4bcd88a4，17:44:25 起，**verdict = no new red**（newReds/newCrashes 空），18:03:23 进 publish，18:03:31 push `3f4bcd88a490072f442283b5f715c64bcef58a4f:refs/heads/develop`，18:06:26 publish 收尾；`git ls-remote origin refs/heads/develop` = 3f4bcd88a4（本地 origin/develop 的 remote-tracking 未更新，以 ls-remote 为准）。record 支 `record/promotion-365-3f4bcd88a490`（a96e8e70822f）。**367 在 17:19 被拒（1 新红 readback 字面量）→ 3f4bcd88a4 修（正则+断言）→ 368 过**；develop 从 c2ea9c0c1c 前进。
+- **D-1227-192**：新卡 **917**（defects）：prelude.cml:1653/1664 的 last/last_or 是 collect 再取末——取循环末态会把每轮状态全留内存；改成逐个走只留当前（fold/尾递归；last 先取首个再走、空流仍 IndexOutOfRange），不许 collect；查优化里认 collect+last 形状处一并改到新形状；判据：gc_training_peak 恢复原 last_or 写法与循环变量写法两种都留都过、步数加倍峰值不变、四后端、benchmarks 循环用例点名前后不慢。新卡 **918**（red-tests）：894 抬高的时限与峰值归因——①同用例在 12-11（035ab858dd）前后与现在各跑一次找变慢与慢处；②知道长度的数组应一次按长度分配不翻倍，查长度提示丢失并修，修后期望改回实际长度；③用例缩到每条 ≤30 s CPU 仍能区分按块计数、时限回 120 s。**次序（D-193）**：907 之后、其他归因卡之前，**917 最先**。
+- **D-1227-193**：894 已合不撤；两处真问题另派；**以后慢红交回：凡抬时限、放宽数字、改写用例绕开原写法的，先写清"为什么以前过得了"，答不上来就不改期望、按缺陷立卡**（已转 lane-reds-448 用于 905）。
+- **D-1227-194**：① **902 缩范围**：只修单层 `jvp(f)` 捕获函数内部错（`Runtime indirect call norm-arity mismatch`，D-194 判为今天 `bbd7f06dda` 带入；旧安装 fn-values-r2@6703058765f7 四探针全过），四探针当测试用例，单独一枝先交；八处类型名收拢随后另枝。② 903 目标照我默认（归并重复测量、诚实报数、不删 arrangeable、不砍覆盖；可跑 cml-sweep 新旧对照）。③ 898 收；磁盘是编译槽换树清 build 的正常起落，不再查。

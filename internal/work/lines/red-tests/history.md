@@ -687,3 +687,6 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - **894 关**（commit eba0ea50d1c477cf8ab22ba2f5ba5d9536f10d36，remote origin；seat-2 快车道；base ea0e83ff48→tip，parents ea0e83ff481d + a40c30fdd899；4 文件 test-only；no compile、builds 0、total 292.9 s；一次推成）。
 - **368**：job `20261227-094444-3f4bcd88`，tip 3f4bcd88a4，17:44:25 起，--publish --jobs 16；17:44:45 起 measure。判定等报；849 等 368 落定后起。
 - 368 后编批队列：**849 检查点**（01c49f85c5，exec_plan.cpp/.h、slot_table.h、plan_refs.cpp，src）→ **898**（9c947bd85a，3 src 同区 typecheck/gir）→ **887**（换底重读后交回）→ 884（824d5d5b79 + d446e6a5c1，待交回）→ 762（换底 76d29c4354 待读）→ 862/899/900 等按交回。**884 注意**：只 1 文件 src/stdlib/std/exec/stream_recipe.cpp + 若干 → 需编译。
+## 2026-12-27T30:12+08:00 917/918 开；905 加"为什么以前过得了"闸；368 发布
+- 917（defects）与 918（red-tests）已开（内容见 defects history 30:12）。**次序**：907 之后、其他归因卡之前，917 最先；有车道空出即派。
+- 905：已告 lane-reds-448 每条改期望前先答"为什么以前过得了"，答不上来不改期望、按缺陷立卡。
