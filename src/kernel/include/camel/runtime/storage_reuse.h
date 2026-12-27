@@ -186,17 +186,32 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
  * that chain, and no reader of the loop's value reads the rounds as a sequence. The first value's
  * copy is a second, independent fact and is compared on its own.
  *
- * Each answer is one of two words, and both words are answers:
+ * Each answer is one of four words, and every word is an answer: the rule's two (`in-place` and
+ * `copying`) and two the reading gives a state the rule decides nothing about, so that a reader
+ * does not take them for copies:
  *
- *   in-place  the round reuses the storage of the array it is handed;
- *   copying   it does not.
+ *   in-place   the round reuses the storage of the array it is handed;
+ *   copying    it does not: the round's value is not the array it was handed (the chain has an
+ *              update with no in-place form, a hop nothing writes in place, or the round reads the
+ *              state beside its update);
+ *   unchanged  the round hands the state back as its own value: the chain has no update at all,
+ *              so nothing is written and nothing is copied (the round's result holds the state's
+ *              own reference, `loopStatesReturningOwnValue`), and `--copies` has no update row to
+ *              print (`copied` stays 0);
+ *   no-array   the state's value is not an array: there is no storage of the state to reuse and
+ *              the round makes its own value (a struct or a tuple is rebuilt, an array field of it
+ *              is handed along as the state's own value, not copied -- an update inside it is a
+ *              node of its own and `--copies` answers it there).
  *
  * "Not in place" is not a refusal to answer. A state whose value is not an array, whose round
  * hands it back unchanged, whose chain has an update with no in-place form, or whose round reads
- * the state beside its update is one the rule answers `copying` for and whose decision names the
- * plain form, and that is an agreement. So is a hop on the chain that is not an update at all -- a
- * call, an element read: the reading walks past it, because nothing there writes the state in
- * place, and both answers are `copying`.
+ * the state beside its update is one the rule answers "not in place" for and whose decision names
+ * the plain form, and that is an agreement. So is a hop on the chain that is not an update at all
+ * -- a call, an element read: the reading walks past it, because nothing there writes the state in
+ * place, and both answers are `copying`. The two words `unchanged` and `no-array` are the reading's
+ * own, as `declared` is the `--copies` reading's: the rule's answer and the decision the plan
+ * writes stay "not in place" (`StateAnswer::Copy`, `StorageReuse::Copy`), and only the printed name
+ * says which of the two that answer is about.
  *
  * `not-compared` is reserved for the one thing the reading cannot do: read the hop that hands the
  * state its value. A round whose result is a call that makes the tuple has such a hop and the
@@ -209,22 +224,24 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
  * not follow a node kind it knows", because that would report a limit of this reader as a fact
  * about the graph.
  *
- *   LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying>
- *             form=<in-place|copying> initial=<copied|reused> agree=<yes|no>
+ *   LOOPSTATE <file>:<line>:<column> state <j> plan=<in-place|copying|unchanged|no-array>
+ *             form=<in-place|copying|unchanged|no-array> initial=<copied|reused> agree=<yes|no>
  *   LOOPSTATE <place> state <j> not-compared: <reason>
  *   LOOPSTATE observed plans <n> states <n> agree <n> disagree <n> not-compared <n>
  *
  * `states` is the number of state values the reading enumerated, and every one of them is in
  * exactly one of the three counts: `agree + disagree + not-compared == states`. The rule's answer
- * and the form its decision names are compared for every enumerated value (a value that is not an
- * array is one both answers call `copying`), the first value's copy is compared where the rule
- * answers in place, and `not-compared` is reserved for a value the reading cannot read off the
- * graph.
+ * and the form its decision names are compared for every enumerated value (both columns print the
+ * same word: `in-place`, `copying`, `unchanged` or `no-array`), the first value's copy is compared
+ * where the rule answers in place, and `not-compared` is reserved for a value the reading cannot
+ * read off the graph.
  */
 /// `withWhy` names, on a row whose plan answer is "not in place", the condition of the rule that
 /// decided it: `why=chain|form|held|beside|rounds`. It is off by default, so the row the reading
 /// prints is the row it printed without the flag; a state whose value is not an array carries no
-/// condition (there is no storage to write and nothing decided), and it stays bare.
+/// condition (there is no storage to write and nothing decided), and it stays bare. A row that
+/// prints `unchanged` names `chain`: the chain has no update to write in place, which is what the
+/// round handing the state back unchanged is.
 void dumpLoopStateReuse(
     const Program &program, std::ostream &os, const camel::source::SourceContext *sources = nullptr,
     bool withWhy = false);
