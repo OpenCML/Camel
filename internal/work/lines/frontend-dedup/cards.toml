@@ -15,6 +15,6 @@ done = "with-rule 15 案 ck=2×p、`__rule_generic` 无记录 0；四后端 exit
 
 [[card]]
 id = "C-1216-960"
-do = "模板层开放实参的类型转换（float(x)/f32(x)/f16(x)/bf16(x)/int(x) 等 194 条 class2 余量）：实例拷贝要由 checker 按具体类型走查并写 Selected 记录，builder 读实例记录而不是模板 Undecided 记录、不走 fallback；与 956（rule-binding 体走查）同族，与 933 实例拷贝记录读路对齐；不改语义。"
-done = "194 条归零或点名归族；实例拷贝记录 builder 读到、fallback 不进；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "模板层开放实参的类型转换（原写 194 条、出处已找不到）：实例拷贝由 checker 按具体类型走查写 Selected 记录、builder 读实例记录不走 fallback；956 落点后按 520 集重测为定，已归零则直接关。"
+done = "956 落点后重测：已归零则关；否则余量归零或点名归族；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-956"]
