@@ -1306,11 +1306,12 @@ const NESTED_REFUSAL =
 // rule table of the program that registered it, since another program numbers its rules otherwise.
 // The cold run compiles the rule-declaring units from source and writes a record that lists their
 // rules; the warm run reads those records back, and the hit registers each unit's rules again from
-// the same declarations under this run's numbers. A rule-declaring unit whose declared function
-// graph holds a nested graph is still refused for that graph
-// (module-cache-nested-graphs.test.mjs) and is compiled from source each run. `rulesets.probe_batch`
-// is the fixture that writes a wrong rule on purpose: its unit is in error, is never cached, and is
-// not a defect.
+// the same declarations under this run's numbers. Not every rule-declaring unit has a body the
+// cache carries: one whose declared function graph holds a nested graph is refused for that graph
+// (module-cache-nested-graphs.test.mjs), and one whose static area holds a function-typed constant
+// is refused by the block format for that constant; such a unit is compiled from source each run.
+// `rulesets.probe_batch` is the fixture that writes a wrong rule on purpose: its unit is in error,
+// is never cached, and is not a defect.
 
 const RULES_MAIN = `import opt
 import rules
@@ -1333,10 +1334,12 @@ const RULE_UNITS = [
     'rulesets.transpose',
     'rulesets.vmap',
 ]
-// The rule-declaring units whose bodies hold no nested graph: the record of each is written and read
-// back, and a warm run takes their bodies as hits. The two ruleset units whose declared function
-// graph writes a lambda are named by the nested-graph gate instead and are compiled every run.
-const HIT_RULE_UNITS = ['opt', 'rules']
+// The rule-declaring units whose record the cache writes and reads back: the unit `rules` and the
+// ruleset unit `rulesets.int8`. `opt` and `rulesets.probe_missing` hold a function-typed constant
+// in their static area, and `rulesets.jvp`, `rulesets.transpose` and `rulesets.vmap` hold a nested
+// graph; each is refused by that boundary and compiled from source every run.
+const HIT_RULE_UNITS = ['rules', 'rulesets.int8']
+const REFUSED_RULE_UNITS = RULE_UNITS.filter((unit) => !HIT_RULE_UNITS.includes(unit))
 
 const rulesDir = path.join(work, 'rules-units')
 const rulesCache = path.join(work, 'rules-units-cache')
@@ -1356,12 +1359,13 @@ function fateLine(stderr) {
     }).join(', ')
 }
 
-/** The containers a run wrote for one unit under the cache root. */
+/** The containers a run wrote for one unit under the cache root; a unit's file is named by its module stem. */
 function containersOf(cacheDir, unit) {
     if (!fs.existsSync(cacheDir)) return []
+    const stem = unit.slice(unit.lastIndexOf('.') + 1)
     return fs
         .readdirSync(cacheDir)
-        .filter((name) => name.startsWith(`${unit}-`) && name.endsWith('.cmc'))
+        .filter((name) => name.startsWith(`${stem}-`) && name.endsWith('.cmc'))
 }
 
 /** The rule rows of a unit's record: text fields decoded and count fields as numbers. */
@@ -1419,9 +1423,13 @@ check(
     fateLine(coldRules.stderr)
 )
 check(
-    'a cold run writes the containers of the rule-declaring units whose bodies it can carry',
-    HIT_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 1),
-    HIT_RULE_UNITS.map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`).join(', ')
+    'a cold run writes the containers of the rule-declaring units whose bodies it can carry and none of the units a boundary refuses',
+    HIT_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 1) &&
+        REFUSED_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 0),
+    [
+        ...HIT_RULE_UNITS.map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`),
+        ...REFUSED_RULE_UNITS.map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`),
+    ].join(', ')
 )
 const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
     cwd: rulesDir,
@@ -1430,7 +1438,7 @@ const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry,
     timeout: 180000,
 })
 check(
-    'the warm run takes both standard-library units that declare rules back as hits and builds no body of theirs',
+    'the warm run takes the rule-declaring units whose bodies it wrote back as hits and builds no body of theirs',
     warmRules.status === 0 &&
         warmRules.stdout.trim() === '1' &&
         HIT_RULE_UNITS.every((unit) => {
@@ -1453,15 +1461,15 @@ check(
     }),
     `warm ${fateLine(warmRules.stderr)}`
 )
-const optRuleRows = ruleRowsOfRecord(rulesCache, 'opt')
+const int8RuleRows = ruleRowsOfRecord(rulesCache, 'rulesets.int8')
 const rulesUnitRows = ruleRowsOfRecord(rulesCache, 'rules')
 check(
-    'the records of opt and rules list their rules by the module and the name each module declares, with the operand count and the operator head URIs',
-    optRuleRows.length > 1 &&
-        optRuleRows.some((row) => row.name === 'fold_unary') &&
+    'the records of rules and rulesets.int8 list their rules by the module and the name each module declares, with the operand count and the operator head URIs',
+    int8RuleRows.length === 1 &&
+        int8RuleRows[0].name === 'matmul_int8' &&
         rulesUnitRows.length > 1 &&
         rulesUnitRows.some((row) => row.name === 'mul_one') &&
-        [...optRuleRows, ...rulesUnitRows].every(
+        [...int8RuleRows, ...rulesUnitRows].every(
             (row) =>
                 row.module.length > 0 &&
                 row.name.length > 0 &&
@@ -1471,7 +1479,7 @@ check(
                 row.uris.length === row.uriCount &&
                 row.uris.every((uri) => uri.length > 0)
         ),
-    `opt rows ${JSON.stringify(optRuleRows)}, rules rows ${JSON.stringify(rulesUnitRows)}`
+    `int8 rows ${JSON.stringify(int8RuleRows)}, rules rows ${JSON.stringify(rulesUnitRows)}`
 )
 
 // What the index holds is asked through the pass a reader lists it with: a cold run and the run

@@ -1,13 +1,13 @@
 id = "compile.module_cache_rule_identifiers"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "A module that declares a generic rule is cached: its record writes each rule by the module that declares it, its name in that module, its operand count and its operator head URIs. Two modules each declare a generic rule for the same expression, imported in opposite orders over one cache root; the cold run writes both records, the later runs read both bodies back as hits with the rules registered again under each run's numbers, and cache-off and all runs print the same bytes."
+desc = "A module that declares a generic rule is cached: its record writes each rule by the module that declares it, its name in that module, its operand count and its operator head URIs. Two modules each declare a generic rule for the same expression and export it as a rule-list value, imported in opposite orders over one cache root; the cold run writes both records, the later runs read both bodies back as hits with the rules registered again under each run's numbers, and cache-off and all runs print the same bytes."
 
 build = ["release"]
 
 [[tests]]
 name = "rule_identifiers.readback"
-desc = "two rule-declaring units are written by the cold run and read back as hits by the runs after it: each record names its rule by the module and the name that module declares, both import orders answer the same bytes as the cache off, and the rule each body refers to is renumbered"
+desc = "two rule-declaring units whose rule list is a top-level value are written by the cold run and read back as hits by the runs after it: each record names its rule by the module and the name that module declares, both import orders answer the same bytes as the cache off, and the rule each unit's value refers to is renumbered"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-rule-identifiers.test.mjs"

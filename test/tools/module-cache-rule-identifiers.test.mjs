@@ -8,13 +8,17 @@
  * it. The hit registers the rules again from the same declarations, under the numbers this run
  * gives them; which numbers those are depends on which program reads the record.
  *
- * Two modules each declare a generic rule that rewrites `x + 0` differently, and each exports a
- * function that applies its own rule. One program imports them in the order A then B, another in
- * the order B then A. Both programs run with the cache off, then the first writes and the second
- * reads with one shared cache root (`--cache-root-only --cache-dir`), and the first reads once
- * more. The cold run compiles both units from source and writes their records; each later run
- * takes both bodies back as hits and prints the same bytes as the cache-off runs do in both
- * import orders -- the rule each body refers to is renumbered, and the answer follows the rule.
+ * Two modules each declare a generic rule that rewrites `x + 0` differently, each exports its rule
+ * list as a value (`Rule[]`) and a function holding the redex `x + 0`; the entry program applies
+ * each unit's rule to that unit's function. The unit's top-level graph holds its rule by the
+ * program's rule-table number, so the record has to name the rule and the hit has to register it
+ * again to keep that graph pointing at the rule. One program imports the modules in the order A
+ * then B, another in the order B then A. Both programs run with the cache off, then the first
+ * writes and the second reads with one shared cache root (`--cache-root-only --cache-dir`), and
+ * the first reads once more. The cold run compiles both units from source and writes their
+ * records; each later run takes both bodies back as hits and prints the same bytes as the
+ * cache-off runs do in both import orders -- the rule each unit's value refers to is renumbered,
+ * and the answer follows the rule.
  *
  * Run with `node test/tools/module-cache-rule-identifiers.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -99,18 +103,15 @@ function describe(rows) {
         : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
 }
 
-const ruleModule = (name, step) => `import { rewrite } from rewrite
+const ruleModule = (name, step) => `import { Rule } from rewrite
 import { is_integer } from types
 
 rule ${name}::<T>(x: T) when is_integer::<T>() { x + 0 => x + ${step} }
 
-func redex(x: int) => int {
-    return x + 0
-}
+export let mine: Rule[] = [${name}]
 
-export func run() => int {
-    let g = redex->rewrite<[${name}]> !! redex
-    return g(7)
+export func redex(x: int) => int {
+    return x + 0
 }
 `
 
@@ -118,12 +119,15 @@ const LIBA = ruleModule('add_one', 1)
 const LIBB = ruleModule('add_two', 2)
 const ANSWER = '8\n9\n'
 
-const mainOf = (first, second) => `import ${first}
+const mainOf = (first, second) => `import { rewrite } from rewrite
+import ${first}
 import ${second}
 
 func main() sync {
-    println(liba::run())
-    println(libb::run())
+    let a = liba::redex->rewrite<liba::mine> !! liba::redex
+    println(a(7))
+    let b = libb::redex->rewrite<libb::mine> !! libb::redex
+    println(b(7))
 }
 `
 
