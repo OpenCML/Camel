@@ -1,0 +1,9 @@
+/**
+ * A generic function that prints its type argument's value. Two modules each declare an enum
+ * named `E` and call this function with their own `E`.
+ */
+
+export func show::<T>(x: T) => int {
+    println(x)
+    return 0
+}

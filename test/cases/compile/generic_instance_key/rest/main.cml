@@ -1,0 +1,12 @@
+/**
+ * Two modules each declare `P` with different fields and each pass their `P` as the rest
+ * argument of the same generic `show_rest::<...A>(...xs: ...A)`; both print their own value.
+ */
+
+import { left_rest } from left
+import { right_rest } from right
+
+func main() sync {
+    left_rest()
+    right_rest()
+}

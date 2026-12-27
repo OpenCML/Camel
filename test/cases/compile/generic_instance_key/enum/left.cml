@@ -1,0 +1,13 @@
+/**
+ * One of two modules that each declare an enum named `E`: here `E` has the variants `A(int)`
+ * and `B`.
+ */
+
+import { show } from g
+
+export type E = enum { A(int), B }
+
+export func left_enum() => int {
+    let e: E = E::A(1)
+    return show(e)
+}

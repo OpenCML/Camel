@@ -2872,10 +2872,12 @@ std::string listText(const std::vector<std::string> &values) {
 
 /// The environment-table key of an instance: the template's identity (declaration module
 /// identity, qualified name, declaration overload signature, and the template's ordinal among
-/// same-signature overloads), its type and constant arguments, and its kind, each field
-/// length-prefixed. The kind keeps an instance apart from a plain function with the same module
-/// and name. The spelling is the declaration side's encoder (typecheck/generics.h), which the
-/// instance table's keys are made with too.
+/// same-signature overloads), its type and constant arguments, the expanded argument list of a
+/// rest/with-rest call expansion, the declaration and enclosing-instance fields of a template
+/// written in a body (both present only then), and its kind, each field length-prefixed. The kind
+/// keeps an instance apart from a plain function with the same module and name. The spelling is
+/// the declaration side's encoder (typecheck/generics.h), which the instance table's keys are made
+/// with too.
 std::string manifestInstanceKeyOf(const Builder::UnitManifest::InstanceRow &row) {
     return camel::compile::typecheck::encodeInstanceKey(
         row.module,
@@ -2883,7 +2885,10 @@ std::string manifestInstanceKeyOf(const Builder::UnitManifest::InstanceRow &row)
         row.templateSignature,
         row.templateOverload,
         row.typeArgs,
-        row.constArgs);
+        row.constArgs,
+        row.declarationIdentity,
+        row.enclosingInstance,
+        row.expandedArgs);
 }
 
 /// The manifest rows are asked for by name: a routine `-vv` build keeps its existing output, and
@@ -3304,6 +3309,9 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         row.closedSignature       = record.closedSignature;
         row.typeArgs              = record.typeArgs;
         row.constArgs             = record.constArgs;
+        row.expandedArgs          = record.expandedArgs;
+        row.declarationIdentity   = record.declarationIdentity;
+        row.enclosingInstance     = record.enclosingInstance;
         row.ownerModule           = record.owner != nullptr && record.owner->module != nullptr
                                         ? identityOfModule(record.owner->module.get(), moduleKey)
                                         : moduleKey;

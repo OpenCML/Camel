@@ -16,6 +16,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 #include "camel/utils/str.h"
 #include "src/compile/src/typecheck/generic_function_value.h"
@@ -1099,7 +1100,7 @@ node_handle_t Builder::inlineRestCall(
     std::vector<std::string> expandedArgs;
     expandedArgs.reserve(restTypes.size());
     for (Type *type : restTypes) {
-        expandedArgs.push_back(type->toString());
+        expandedArgs.push_back(camel::core::type::typeIdentityText(type));
     }
     const type_bindings_t instanceBindings(
         bindings.begin() + static_cast<std::ptrdiff_t>(tmpl->outerBindings.size()),

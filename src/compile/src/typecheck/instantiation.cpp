@@ -15,6 +15,7 @@
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
 #include "camel/core/type/members.h"
+#include "camel/core/type/text.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/number_text.h"
 
@@ -240,10 +241,14 @@ std::string constasTextOf(const data_ptr_t &data) { return constasValueText(data
 
 std::string constasDisplayTextOf(const data_ptr_t &data) { return constasValueText(data, false); }
 
-void instanceArgumentsOf(
-    const FunctionType *funcType, const type_bindings_t &outerBindings,
-    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
-    std::vector<std::string> &typeArgs, std::vector<std::string> &constArgs) {
+namespace {
+
+/// The type arguments of an instance, one text per own binding, by the spelling `boundText`
+/// gives a binding: the key's identity text, or the name a report shows a reader.
+template <typename BoundText>
+void appendInstanceTypeArguments(
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings,
+    std::vector<std::string> &typeArgs, BoundText boundText) {
     for (const auto &[name, bound] : bindings) {
         if (camel::core::type::findTypeBinding(outerBindings, name) != nullptr) {
             continue;
@@ -251,12 +256,26 @@ void instanceArgumentsOf(
         if (name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
             continue;
         }
-        if (name.rfind("$resources:", 0) == 0) {
-            typeArgs.push_back(camel::core::type::resourceBindingText(bound));
-        } else {
-            typeArgs.push_back(bound->toString());
-        }
+        typeArgs.push_back(boundText(name, bound));
     }
+}
+
+} // namespace
+
+void instanceArgumentsOf(
+    const FunctionType *funcType, const type_bindings_t &outerBindings,
+    const type_bindings_t &bindings, const std::map<std::string, data_ptr_t> *constas,
+    std::vector<std::string> &typeArgs, std::vector<std::string> &constArgs) {
+    appendInstanceTypeArguments(
+        outerBindings,
+        bindings,
+        typeArgs,
+        [](const std::string &name, const camel::core::type::Type *bound) {
+            if (name.rfind("$resources:", 0) == 0) {
+                return camel::core::type::resourceBindingIdentityText(bound);
+            }
+            return camel::core::type::typeIdentityText(bound);
+        });
     if (constas == nullptr || funcType == nullptr) {
         return;
     }
@@ -272,6 +291,21 @@ void instanceArgumentsOf(
             constArgs.push_back(constasTextOf(found->second));
         }
     }
+}
+
+void instanceDisplayArgumentsOf(
+    const type_bindings_t &outerBindings, const type_bindings_t &bindings,
+    std::vector<std::string> &typeArgs) {
+    appendInstanceTypeArguments(
+        outerBindings,
+        bindings,
+        typeArgs,
+        [](const std::string &name, const camel::core::type::Type *bound) {
+            if (name.rfind("$resources:", 0) == 0) {
+                return camel::core::type::resourceBindingText(bound);
+            }
+            return bound->toString();
+        });
 }
 
 InstanceKey instanceKeyOf(

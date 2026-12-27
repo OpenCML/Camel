@@ -83,8 +83,11 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// parameters (the shape a direct call gives a function graph), never as closure ports; a body
 /// with a capturing graph in the other shape is refused by the reader, and a unit that has a
 /// function value of a capturing graph is not written, because that graph keeps the shape the
-/// value needs.
-inline constexpr std::uint32_t kBodyVersion = 11;
+/// value needs. Version 12 names the type arguments of an instance key by the type's identity text
+/// (`typeIdentityText`: a named type by its declaration's module identity and qualified name, not
+/// its printed name), so a cached body's instance keys are the keys a build of this version
+/// computes; a version 11 body names them by printed names and is refused.
+inline constexpr std::uint32_t kBodyVersion = 12;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///

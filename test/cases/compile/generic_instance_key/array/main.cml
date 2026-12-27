@@ -1,0 +1,12 @@
+/**
+ * Two modules each declare `P` with different fields and each pass their `P[]` to the same
+ * generic `show_first::<T>(xs: T[])`; both print their own element.
+ */
+
+import { left_array } from left
+import { right_array } from right
+
+func main() sync {
+    left_array()
+    right_array()
+}

@@ -131,6 +131,9 @@ Builder::environmentGraphsByKey(bool tableEntriesOnly) {
         key.overload              = record.templateOverload;
         key.typeArguments         = record.typeArgs;
         key.constArguments        = record.constArgs;
+        key.expandedArguments     = record.expandedArgs;
+        key.declarationIdentity   = record.declarationIdentity;
+        key.enclosingInstance     = record.enclosingInstance;
         key.kind                  = camel::runtime::EnvEntryKind::Instance;
         const std::string encoded = camel::runtime::envEntryKey(key);
         if (tableEntriesOnly && !manifest.mergedInstances.contains(encoded)) {
@@ -213,6 +216,9 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         key.overload              = row.templateOverload;
         key.typeArguments         = row.typeArgs;
         key.constArguments        = row.constArgs;
+        key.expandedArguments     = row.expandedArgs;
+        key.declarationIdentity   = row.declarationIdentity;
+        key.enclosingInstance     = row.enclosingInstance;
         key.kind                  = camel::runtime::EnvEntryKind::Instance;
         const std::string encoded = camel::runtime::envEntryKey(key);
         if (encoded != row.key || encoded != rowKey) {
