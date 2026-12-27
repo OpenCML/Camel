@@ -1,0 +1,38 @@
+/**
+ * M6, the pullback read at cotangent 1, first order: `grad` of `sum(vjp(g)(w).1(1.0).0)` with
+ * `g(v) = sum(v*v)`, at `w = [1, 2, 3, 4]`.
+ *
+ * `vjp(g)(w).1(1.0).0` is `2w`, so the differentiated function is `2*sum(w)`, linear in `w`, and
+ * its gradient is 2 per entry: 2, 2, 2, 2. The zeros are the second derivative of `g` -- `grad` of
+ * this gradient -- and this program writes one `grad`: it differentiates the pullback's value with
+ * respect to `w` once.
+ *
+ * The calls are the surface `src/stdlib/vjp.cml#vjp` declares: the cotangent is the pullback's
+ * argument (`vjp(g)(w).1(1.0).0`), and the weight is a `with` parameter, because `grad`
+ * differentiates the first `with` parameter of a function that returns a `float` (design
+ * principles 9.9) -- a plain `(w: f32[4]) => ...` lambda has none. `grad` is the library's
+ * (`src/stdlib/vjp.cml#grad`), the one built on `vjp`; the function's code is known at the call, so
+ * the transform recurses into it (nested-transforms 2.2).
+ */
+
+import { sum } from array
+import { grad } from vjp
+import { vjp } from vjp
+
+func g(v: f32[4]) => f32 {
+    return v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + v[3] * v[3]
+}
+
+func main() sync {
+    let vs: f32[4] = [1.0, 2.0, 3.0, 4.0]
+    // The cotangent of a scalar result is a scalar: c = 1. The pullback is then 2*v, and summing
+    // it before differentiating keeps the differentiated value a scalar.
+    let f = func <w: f32[4]>() => f32 {
+        sum(vjp(g)(w).1(1.0).0)
+    }
+    let gs = grad(f)<vs>()
+    println(gs[0])
+    println(gs[1])
+    println(gs[2])
+    println(gs[3])
+}
