@@ -1089,3 +1089,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T19:55+08:00 877 提到缺陷线下一位（排 805 前）；lane-rule-engine-b 接 842 后同车道做
 - D-1227-139②：877 提到缺陷线下一位、排在 805 前（内层 try 接住故障后外层 while 不停、不报错、少跑几轮=悄悄给错结果，比崩溃更糟）；**接住边界在接住时把故障从帧上取走、条件测试处不加判断**；四后端各一例、外层 while / loop…while / 尾递归三种写法；说明 c2ea9c0c 是否已有。**lane-rule-engine-b 交接 842（114）后同车道接着做**（defects 名额我办）。
 - 836 归因同意（新底自带、裸底 63388562fa 复现、自有 0 新红）；点名出来先看 834（改类型成员填法）→ **当天修、挡发布**；待 lane-graph-fuse 点名结论后开卡转车道。
+## 2026-12-27T20:05+08:00 更正上条：836 归因撤回（己方 gir dedup 留树）；834/847 不开卡；875 口径（宿主 main 调装饰导出 wrapper）
+- 上条"836 归因同意（新底自带…）/点名先看 834"**撤回**：lane-graph-fuse 发现 10 条 NEW 是己方 gir dedup（overload_candidates.cpp +29）还在树里（裸底对照的 `git restore` 从索引回 HEAD 未去掉）；**834/847 不开卡**；836 正在 rebase 到当尖 c10ea91a3ba1 重编重读 -Changed。已报决策者。
+- **875 口径（答 lane-fact-layer）**：按①——C++ 宿主 main 调装饰导出的 wrapper 一例（贴"宿主回调"字面则让装饰导出带函数值形参、宿主传回调进去）；不做"装饰+资源泛型"深水区（属泛型函数值、另卡）；设计照其拟改（exportGraph 零参工厂位、outwardSignature(entry) 取工厂图 exit 答案函数类型、wrapper `rt::tailRun(::program::<factory>(0))` 后 `decorated(0, args)`、用例 module_exports.cml/.mjs、AST 一行、规则 29 单列）；858 落点后从新尖开。
