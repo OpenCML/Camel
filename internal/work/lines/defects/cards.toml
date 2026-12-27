@@ -47,3 +47,8 @@ done = "902 的 4 例恢复绿、9 条嵌套求导仍 366 行为；-Changed NEW 
 id = "C-1216-946"
 do = "870 余墙 + split 侧家族（D-1227-109(a)）：grad_vjp_g_linear、nest_lambda、grad_of_grad_quartic 的闭包捕获切线越切口（函数型端口 Lift<F> 闭包自拆；删「还没越过切口」拒句）；grad_vmap_f 的 vmap 无批量（vmapSignature 放行 lifted）；四条摘 known_fail。"
 done = "四条正例四后端转绿摘 known_fail（backends 扩四后端列规则 29）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-950"
+do = "consistency.entry/entry.error_json 四后端红：stderr 是 diag JSON 数组后又多一个「[]」（729 B），verify 的 JSON.parse 报 Unexpected non-whitespace after JSON position 726；367 表旧红无卡。定位多出的 [] 谁写，修或按规则改期望。"
+done = "四后端转绿；规则 29 逐条列（无放宽）；guards/AST/traces；树净、枝尖 sha、merge-tree。"
