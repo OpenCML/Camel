@@ -2,7 +2,7 @@ id = "effects.open_resource_members"
 order = 993
 tier = "fast"
 tags = ["feat", "effects", "compile", "resources", "handle"]
-desc = "A function type that writes no resource clause is resource-generic in every position, not only in a direct parameter: an array's element, a tuple's field, an enum payload, a stream's element, a struct field and a Map value all take their resources from the value the position receives. An instance is built per resource set the position carries; a join of two values reaches what either carries; a reference cell or a rewrite the static type cannot see keeps the position open and the call conservative. The cases read a handle the callback writes around the call and the graph cases check the precise handle write."
+desc = "A function type that writes no resource clause is resource-generic: array elements, tuple fields, enum payloads, stream elements, struct fields and Map values all take their resources from the value the position receives. An instance is built per resource set; a join of two values reaches what either carries; a reference cell or a rewrite the static type cannot see keeps the position open."
 
 [defaults]
 kind = "behavior"
@@ -284,7 +284,7 @@ expect_stdout_exact = "1 2\n"
 
 [[tests]]
 name = "open_resource_members.host_fill_tuple"
-desc = "A host call of a resource-generic export whose parameter is a tuple of callbacks (test::open_resource_host): the host has no declaration for the callbacks it passes, so the export's host instance fills the tuple's two positions with the global signature (release evaluation 6.6). Read through the host path, neither the predicate nor the position walk finds an open clause in the parameter; the same holds for a parameter that is a callback whose exit is a callback."
+desc = "A host call of a resource-generic export whose parameter is a tuple of callbacks (`test::open_resource_host`): the host has no declaration for the callbacks it passes, so the export's host instance fills the two positions with the global signature. Through the host path, no open clause is found in the parameter, nor in one that is a callback whose exit is a callback."
 kind = "behavior"
 case = "../../../cases/effects/open_resource_members/host_pair.cml"
 args = ["${case}", "test::open_resource_host", "${backend}"]
@@ -296,7 +296,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "open_resource_members.fill_positions_table"
-desc = "The positions of a type that resource clauses fill are one set, read three ways (test::open_resource_fill_table): isOpenResource on the type, the fill from an actual value, and the fill with the host's global signature. Every row agrees. A reference's content and a cell's content are not positions: none of the three readers enters them (the cell can be rewritten after the first write, so its content is not trusted), and the actual the table hands the fills carries concrete clauses inside the boxes a reader entering would report."
+desc = "The positions of a type that resource clauses fill are one set, read three ways: isOpenResource on the type, the fill from an actual value, and the host-signature fill. Every row agrees. A reference's content and a cell's content are not positions: none of the three readers enters them; the actual the table hands the fills carries concrete clauses inside those boxes."
 kind = "behavior"
 case = "../../../cases/effects/open_resource_members/host_pair.cml"
 args = ["${case}", "test::open_resource_fill_table", "${backend}"]
