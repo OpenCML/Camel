@@ -2788,6 +2788,7 @@ fdc40878f1aeafe2 ok test/cases/compile/transforms/jvp_branch_arm_calls_a_value.c
 bb72ddd886fdb122 ok test/cases/compile/transforms/jvp_call.cml
 fdaaad65e5b9ab19 ok test/cases/compile/transforms/jvp_call_of_a_discrete_array.cml
 b67b23475e86253f ok test/cases/compile/transforms/jvp_call_three_times_one_body.cml
+52f24c699abb8742 ok test/cases/compile/transforms/jvp_captures_a_function.cml
 9e74029497c46b04 ok test/cases/compile/transforms/jvp_carries_its_ruleset.cml
 c5bf67ae3955092d ok test/cases/compile/transforms/jvp_closure_capture_moves.cml
 244c616cdae1a2cf ok test/cases/compile/transforms/jvp_effect.cml
@@ -2806,11 +2807,14 @@ ef555d677c3d9c36 ok test/cases/compile/transforms/jvp_loop_terminal_array.cml
 a766b8d137e6ec75 ok test/cases/compile/transforms/jvp_loop_terminal_stream.cml
 8da56b6d993c52b2 ok test/cases/compile/transforms/jvp_loop_value_only.cml
 83378c831728797c ok test/cases/compile/transforms/jvp_matmul.cml
+18abb3c8376171e7 ok test/cases/compile/transforms/jvp_nested_captures_a_function.cml
+455bcc0be76a4c94 ok test/cases/compile/transforms/jvp_nested_captures_a_function_call_by_call.cml
 946b7de8c1603912 ok test/cases/compile/transforms/jvp_no_rule_when_no_tangent.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
 ffd375fa9e7a9bc1 ok test/cases/compile/transforms/jvp_of_a_transpose.cml
 c5e9f06951ec25a4 ok test/cases/compile/transforms/jvp_range_loop_is_lifted.cml
+b52496273b2debf7 ok test/cases/compile/transforms/jvp_returns_a_closure.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
 68273407703307d0 ok test/cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml
 6130306271748bca ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
