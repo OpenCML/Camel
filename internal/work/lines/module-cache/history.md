@@ -91,3 +91,5 @@
 
 ## 2026-12-27T33:15+08:00 897 落 afb87ee82b12（19:49:48，EXIT=0）并关；lane-fmt 转 882
 - **897 落 `afb87ee82b1261f5abb43ccb59b3c6fc541c6cf3`**（19:49:48，seat-1，EXIT=0；base 704876861651；merged 897；BUILD_EXIT=0 19:46:1x 后重生成/检查；见 `D:\Temp\merge-seat-1\b897.log`）→ **897 卡关**。lane-fmt 转 882（新枝，卡 882）。
+## 2026-12-27T34:15+08:00 882 进度：换到 1a99acebd9 解冲突、找到 prelude×3 根因；须再换到真尖 0b9f3c7b088b
+- **882（lane-fmt）**：换到 `1a99acebd9`（有 895）、`builder_cache.cpp#readDeclarationRecord` 一处冲突已接（mutable reading + accept RecordOnly with recordPresent/bodyPresent）；本地构建绿、自查过（invalidation 201/0、readback 65/0、definition-expansion 3/0、std-pass-cache 103/0）。**根因（prelude×3 在 895 后不命中）**：声明-only 记录 bodies 0 且 function-graphs 0，被 882 目录检查拒（期望 function-graphs == function rows）→ 修后 ambient prelude 由行作答、日志 `cache.hit decls=546/546` 而非 `cache.recordonly`。按 D-168 **entry 模块不再编码**：finishUnitCache 对它提前返回、写循环先查 entry 再建记录。重建重验中（期望 17→20 hits），随后 15 中位墙钟、guards/AST/traces、宿主闸门、交回。**已告**：897 已落 afb87ee82b12（19:49:48），916 落 262a6d6e42、919 批落 e58b28bc70，**真尖 0b9f3c7b088b**；1a99acebd9 已落后 ~80 笔 → **换到真尖重建再量、再交回**（不许在旧底交回）。882 是编译输入改动 → 编译批。
