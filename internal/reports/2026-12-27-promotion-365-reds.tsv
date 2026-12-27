@@ -1,4 +1,4 @@
-# 51 failed in this layer; 4 taken in as known; 48 left in this table, 1 not read here and carried from the baseline
+# 50 failed in this layer; 4 taken in as known; 47 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 consistency.entry	entry.error_json.fvm	assertion	verification exited 1
@@ -17,7 +17,6 @@ loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
-mm.host_array_access	shape_and_shared_views.prl	signal	expected exit 0, got signal SIGSEGV (rc=139, 1.72 s)
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
