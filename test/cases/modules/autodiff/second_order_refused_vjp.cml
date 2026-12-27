@@ -3,7 +3,7 @@
 //   f(x) = x*x*x,  f'(x) = 3x^2,  f''(2) = 12
 //
 // The writing is the natural one -- differentiate the result of `vjp` -- and it is refused inside
-// the library, at `lib/vjp/vjp.cml#vjp`'s `split(jvp(f))<...ws>(...xs)`:
+// the library, at `src/stdlib/vjp.cml#vjp`'s `split(jvp(f))<...ws>(...xs)`:
 //
 //   cannot differentiate through this call of a function value: which function it calls is not
 //   evident where it is called: the function is the result of a call of '<name>', and what that
@@ -16,28 +16,31 @@
 //   a tagged transform's call   "the function is the result of a call of '<name>', and what that
 //   returned it                 returns is not a function that is named or built in it"
 //
-// `lib/vjp/vjp.cml#vjp` carries `#macro` (the rule: the library's
+// `src/stdlib/vjp.cml#vjp` carries `#macro` (the rule: the library's
 // transforms are evaluated at the `std::macro` stage), so the call site is handed the call's answer
-// as a graph and reads the second line. Measured both ways on one build: the same case with that
-// tag removed answers the first line, and putting it back answers the second -- nothing else about
-// the program changes. The second is pinned by `second_order_refused_vjp_func`
-// (`test/plans/feat/modules/autodiff.plan.toml`); the first by `compositions.grad_vmap_f`,
-// whose known-fail reason names the sentence. The wording that named the operator that computed a value --
+// as a graph and reads the second line; `src/stdlib/autodiff/pullback.cpp#Backward::whyNotEvident`
+// answers from its `GCNodeKind::Func` arm. That is the reading `second_order_refused_vjp_func`
+// (`test/plans/feat/modules/autodiff.plan.toml`) pins, and the one the program produces on this
+// tree. The wording that named the operator that computed a value --
 // "the function is the result of 'transforms:split'" -- is still gone, because that one judged by
 // provenance and this engine does not read provenance (removed 2026-11-04 04:20,
-// `modules/autodiff/pullback.cpp#Backward::whyNotEvident`).
+// `src/stdlib/autodiff/pullback.cpp#Backward::whyNotEvident`).
 //
 // The reason the verdict stands is that the forward half `split` answers does not exist as a graph
-// until the program runs (`modules/transforms/split_operator.cpp#splitKernel` reads
+// until the program runs (`src/stdlib/transforms/split_operator.cpp#splitKernel` reads
 // `function->graph()` and builds it), so the derivative the call would need cannot be planned before
-// it runs. Reading the pullback out of the pair and calling that stops at the second half of the same
-// wall: "the function is read from a tuple, a struct or an array".
+// it runs. Reading the pullback out of the pair and calling it instead meets the cut's refusal of a
+// call through a function member of a lifted answer (`transforms: split does not build this
+// function`, pinned by `autodiff.refuses_nested_grad`), not a number either.
 //
-// The transform's rules are the library's, not the engine's: `lib/vjp/vjp.cml#grad` is `vjp` read at
-// the seed 1, and `lib/types/types.cml#Transpose` is the contract `transpose` builds. What *is*
-// available today is the second derivative through `grad`, whose inner transform is an OPER of the
-// autodiff module over a static function and is built while the rewrite runs:
-// `second_order_nest.cml` (12 from the nest), `second_order.cml` (12 from the named form).
+// The transform's rules are the library's, not the engine's: `src/stdlib/vjp.cml#grad` is `vjp` read
+// at the seed 1, and `src/stdlib/types.cml#Transpose` is the contract `transpose` builds. The
+// second derivative is available today two ways: through the library's `grad` where the inner
+// transform's code is known (`compositions.nested_grad_min.cml`, 2.0 from the nest), and through
+// the engine's `grad`, whose inner transform is an OPER of the autodiff module over a static
+// function and is built while the rewrite runs: `second_order_nest.cml` (12 from the nest),
+// `second_order.cml` (12 from the named form). This case is the shape neither covers: the inner
+// `vjp` reached as a function value.
 
 import { grad } from autodiff
 import { vjp } from vjp
