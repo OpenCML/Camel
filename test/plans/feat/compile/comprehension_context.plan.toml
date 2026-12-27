@@ -146,3 +146,47 @@ assert(streamValued(loops[0].outputType), `expected the LOOP stream valued, got 
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "comprehension_context.expected_delivery_loop"
+desc = "A `loop` takes the delivery its position asks for: under `int..` a counted `for` loop, over an array or a finite range and with or without `while`, hands its rounds out as a stream -- one element asked runs one round and not the rounds after it, and a round's fault ends the stream at that position -- while a `for` loop under `int[]` still collects its states."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/expected_delivery_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "counted\n1\nrange\n1\nstopping\n1\n[1, 2, 3]\ncounted\ncount 3\n1\n2\nerror:AtTwo\nend\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "comprehension_context.expected_delivery_loop.graph"
+desc = "The graph of the loop deliveries: the LOOP node of the counted loop over an array under `int..`, of the counted loop over a range under `int..` and of the counted for-while loop under `int..` is stream valued, the LOOP node of the counted loop under `int[]` hands out its state and an `int[]` (the array position collects), and no `std:op/stream` converts an array at a stream position."
+kind = "behavior"
+case = "../../../cases/compile/comprehension_context/expected_delivery_loop.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const graphNamed = (name) => (doc.graphs || []).find((g) => g.name === name)
+const loopsOf = (name) => {
+  const graph = graphNamed(name)
+  assert(graph, `${name} is missing from ${(doc.graphs || []).map((g) => g.name).join(', ')}`)
+  return (graph.nodes || []).filter((n) => n.kind === 'LOOP')
+}
+for (const name of ['counted', 'overRange', 'stopping']) {
+  const loops = loopsOf(name)
+  assert(loops.length === 1, `expected one LOOP node in ${name}, got ${loops.map((n) => n.outputType).join(', ')}`)
+  assert(loops[0].outputType === 'int.. pure', `expected the ${name} LOOP stream valued and pure, got ${loops[0].outputType}`)
+  const conversions = (graphNamed(name).nodes || []).filter((n) => n.label === 'std:op/stream')
+  assert(conversions.length === 0, `the ${name} loop is converted to a stream at its position: ${conversions.map((n) => n.label).join(', ')}`)
+}
+const mainLoops = loopsOf('main')
+assert(mainLoops.length === 1, `expected one LOOP node in main, got ${mainLoops.map((n) => n.outputType).join(', ')}`)
+assert(mainLoops[0].outputType === '(int, int[])', `expected the main LOOP to hand out its state and an int[], got ${mainLoops[0].outputType}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

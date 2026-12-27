@@ -723,19 +723,13 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         validateRef(ref, "closure-node");
     }
 
-    // What a sequence is handed on as (streams note 1.1, 1.6): a `LOOP`/`EACH` that keeps the
-    // rounds' values hands a stream on only when the space it walks need never end -- the space
-    // holds a stream, or the loop is the `while` form, whose condition alone decides when it stops
-    // -- or when a round spreads a stream, whose elements are handed on as they arrive. The space
-    // holds a stream either as the sequence itself or as a component: a space of several
-    // sequences one of which is a stream is walked a pull a round
-    // (`docs/design/release/reference/repetition.cn.md` section 5), so its elements arrive on
-    // demand too and none of them is named before it exists. A finite space -- an array, a bounded
-    // interval pair, a tuple of counted components -- whose rounds spread arrays is materialised
-    // instead (the loop's collection slots), and a value holding a stream would name elements that
-    // arrive after the value was made. A `Range` with no upper bound has no `LoopIterableForm`, so
-    // a graph built from one is asked the finite-space question and refused here as one; when
-    // ranges have an iteration space, the form is where this check reads it.
+    // What a sequence is handed on as is the repetition's own value type (design/release reference
+    // `repetition` 5, delivery 3.3): an expected stream, a stream space, a round that spreads a
+    // stream or the `while` form are the builder's answer, and the type the LOOP/EACH node states
+    // is the one record of it. A counted space under an expected stream is a stream delivery as
+    // well -- its rounds run as the consumer asks for the positions (streams 3.2) -- so the space
+    // is not asked here to be one that need never end; `loop.cpp` holds the body and the states
+    // to the stream the node states.
     //
     // A stream is also a value of its own and not a thing inside another (streams note 3, "where a
     // stream may stand"): not an element of a collection, and not a value a closure captures to run
@@ -749,60 +743,10 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     const auto isStreamType = [](const camel::core::type::Type *type) {
         return type != nullptr && type->code() == camel::core::type::TypeCode::Stream;
     };
-    // A loop with state hands on the state and the sequence, so its stream is a component of a
-    // tuple and not the value itself.
-    const auto holdsStreamType = [&](const camel::core::type::Type *type) {
-        if (isStreamType(type)) {
-            return true;
-        }
-        if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
-            return false;
-        }
-        for (const camel::core::type::Type *part :
-             static_cast<const camel::core::type::TupleType *>(type)->types()) {
-            if (isStreamType(part)) {
-                return true;
-            }
-        }
-        return false;
-    };
     for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
         const GCNode *node = graph->node(ref);
         if (node == nullptr) {
             continue;
-        }
-        if (node->kind == GCNodeKind::Loop && holdsStreamType(node->dataType())) {
-            // A space hands its rounds on as a stream when it holds one: the sequence itself, or a
-            // component of the tuple the space is written as.
-            bool spaceMayNotEnd = false;
-            for (gc_node_ref_t space : graph->normInputsOf(ref)) {
-                spaceMayNotEnd = spaceMayNotEnd || holdsStreamType(typeOf(space));
-            }
-            if (node->hasPayload() &&
-                graph->nodeBodyAs<GCLoopBody>(ref)->kind == camel::core::LoopKind::While) {
-                spaceMayNotEnd = true;
-            }
-            // A round that spreads a stream hands the stream's elements out as they arrive, so
-            // the space need not be a stream itself: a finite array of children whose rounds
-            // spread a recursive stream is still a delivery (the `dfs` shape).
-            if (const uint32_t bodyRegion = graph->loopRegionOf(ref, GCRegionKind::LoopBody);
-                bodyRegion != 0) {
-                const GCRegion *body = graph->region(bodyRegion);
-                if (body != nullptr && body->exit == GCRegionExit::Spread &&
-                    holdsStreamType(typeOf(body->result))) {
-                    spaceMayNotEnd = true;
-                }
-            }
-            if (!spaceMayNotEnd) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has its loop at node {} handing a stream on, and its "
-                        "iteration space is one that ends: a sequence is handed on as a stream "
-                        "only when the space it comes from need never end -- the space is a "
-                        "stream, a round spreads a stream, or the loop is the `while` form.",
-                        graph->name(),
-                        ref));
-            }
         }
         camel::core::type::Type *value = node->dataType();
         if (value != nullptr && value->code() == camel::core::type::TypeCode::Array &&

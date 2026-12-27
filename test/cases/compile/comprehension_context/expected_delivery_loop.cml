@@ -1,0 +1,87 @@
+/**
+ * A `loop` takes the delivery its position asks for (design/release reference `repetition` 5):
+ * under an `int..` position a counted `for` space -- with or without a `while` condition, over an
+ * array or over a finite range -- hands its rounds out as a stream, so a round runs only when the
+ * consumer asks for its position and a round's fault ends the stream at that position. A `for`
+ * space under an `int[]` position still collects: the array position is the whole value all at
+ * once. The graph test beside this pins the delivery form as the LOOP node's own value type:
+ * stream valued under `int..` (no array converted to a stream at the position), array valued
+ * under `int[]`.
+ */
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the round stopped at two')
+    } else {
+        return n
+    }
+}
+
+// A counted `for` loop with no `while`: the round that faults is the third. Asking for one
+// position runs the first round and not the two after it, so the fault is not reached; reading
+// the stream to its end gives the two states and then the fault as the third position.
+func counted() => int.. {
+    return loop s = 0 for x in [0, 1, 2] do {
+        if x == 2 then {
+            let bad = value(2)!
+            s + bad
+        } else {
+            s + 1
+        }
+    }
+}
+
+// The same counted loop over a finite range: one position asked, one round run.
+func overRange() => int.. {
+    return loop s = 0 for x in 0 .. 4 do {
+        if x == 2 then {
+            let bad = value(2)!
+            s + bad
+        } else {
+            s + 1
+        }
+    }
+}
+
+// A counted `for` loop with a `while` condition: the same two states and the same fault as the
+// third position.
+func stopping() => int.. {
+    return loop s = 0 for x in [0, 1, 2] while s < 3 do {
+        if x == 2 then {
+            let bad = value(2)!
+            s + bad
+        } else {
+            s + 1
+        }
+    }
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func showEach(b: (int!)[]) sync {
+    loop for e in b do println(show(e))
+}
+
+func main() sync {
+    // One element asked, one round run: if the whole sequence were made first, the fault in the
+    // third round would already have failed it and the one position asked would be the fault.
+    println('counted')
+    showEach((try { counted()->take<1> })->collect)
+    println('range')
+    showEach((try { overRange()->take<1> })->collect)
+    println('stopping')
+    showEach((try { stopping()->take<1> })->collect)
+    // The same counted loop in an array position collects its three states.
+    let states: int[] = loop s = 0 for x in [0, 1, 2] while s < 4 do s + 1
+    println(states)
+    // Read to the end, the stream ends at the round's fault, which is its third position.
+    println('counted')
+    let b = (try { counted() })->collect
+    println('count', b->len)
+    showEach(b)
+    println('end')
+}
