@@ -314,7 +314,7 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
     return candidate;
 }
 
-std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &env) {
+std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const ResolveEnv &env) {
     std::vector<Candidate> out;
     const auto add = [&](Candidate candidate) {
         if (site.kind != UseSiteKind::Operator && !site.operatorSite &&
@@ -597,6 +597,38 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
         }
     }
     return out;
+}
+
+/// The candidates a use site reads: from the check's operator sets
+/// (`overload_resolver.h#OperatorCandidateSets`) for an operator site whose shape the check has
+/// read, from `collectCandidatesFromSource` otherwise. Every site of one shape reads the same
+/// declarations, name tables and exports (design principles 10.1), so the source is asked once
+/// for that shape and every later site reads the set the check kept.
+std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &env) {
+    OperatorCandidateSets *const sets = env.operatorSets;
+    const bool operatorSite           = site.kind == UseSiteKind::Operator || site.operatorSite;
+    if (sets == nullptr || env.declaringModules || !operatorSite || !site.localCandidates.empty()) {
+        return collectCandidatesFromSource(site, env);
+    }
+    OperatorCandidateSets::Key key;
+    key.user        = env.user;
+    key.owner       = site.row.owner;
+    key.group       = site.name;
+    key.operatorRef = site.operatorRef;
+    key.declarations.assign(site.row.declarations.begin(), site.row.declarations.end());
+    for (const ArgView &arg : site.withArgs) {
+        key.withTypes.push_back(arg.type);
+    }
+    for (const ArgView &arg : site.normArgs) {
+        key.normTypes.push_back(arg.type);
+    }
+    const auto found = sets->sets.find(key);
+    if (found != sets->sets.end()) {
+        return found->second;
+    }
+    std::vector<Candidate> gathered = collectCandidatesFromSource(site, env);
+    sets->sets.emplace(std::move(key), gathered);
+    return gathered;
 }
 
 struct Fit {

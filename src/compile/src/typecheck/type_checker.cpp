@@ -527,6 +527,9 @@ struct TypeChecker::Impl {
     std::unordered_map<std::string, Type *> temporaryRefTypes_;
     /// Where the resolver asks for the candidates a name's row does not spell as declarations.
     OverloadCandidateSource *candidates = nullptr;
+    /// The operator candidates this check has read (`overload_resolver.h#OperatorCandidateSets`),
+    /// handed to every operator site of a shape it already read and cleared with the check.
+    OperatorCandidateSets operatorCandidateSets_;
     /// The operator identity each selected operator node recorded, for the condition oracle's
     /// identity reading. A node with no selection has no entry.
     std::unordered_map<const gct::Node *, gct::TypedTree::ResolvedOperator> operatorIdentities_;
@@ -2151,6 +2154,7 @@ struct TypeChecker::Impl {
         };
         env.templateContext = this;
         env.declaringModules = instanceDepth_ > 0;
+        env.operatorSets     = &operatorCandidateSets_;
         if (!site.localCandidates.empty()) {
             ++resolverLocalRow_;
         } else if (site.row.own) {
@@ -12022,6 +12026,9 @@ struct TypeChecker::Impl {
         if (root == nullptr) {
             return;
         }
+        // The candidates of a shape hold the declarations, modules and types of this check; a
+        // check reads its own sets and leaves none for the next one.
+        operatorCandidateSets_.sets.clear();
         moduleIsRuleSet_ = camel::compile::gir::moduleDeclaresRuleSet(
             module,
             module.context()->programExports(),
@@ -12150,6 +12157,7 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.unpack.reports", unpackReports_);
         camel::utils::phase::count("typecheck.narrowing.records", narrowingRecords_);
         camel::utils::phase::count("typecheck.narrowing.reopen", narrowingReopen_);
+        operatorCandidateSets_.sets.clear();
     }
 };
 
