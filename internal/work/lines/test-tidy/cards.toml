@@ -2,13 +2,3 @@
 id = "C-1216-992"
 do = "check-cuda-visibility 在 clean 尖（16f3、3695e1902f、76cf91a11d 与 984 枝）均 exit 1：pin 53 vs 54，第 54 条 ort_loop_state_unknown_extent（feat/modules/onnx.plan.toml，2de4814084e 加入）；判归因并修例外表/计划。"
 done = "check-cuda-visibility 在当尖回 0（53/53）或按例外交代清；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-993"
-do = "known_fail 无卡 2 条：compositions.vmap_grad_f（866 已关）、nested.confusion（668 已落）——补卡或摘条目；并把 8 个旧 tier=\"feat\" 标签改成 tier=\"fast\"。"
-done = "两条 known_fail 有卡或摘掉；8 个 tier 改 fast；plan-fields/plan-inventory 过；规则 29/30；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-994"
-do = "984 落地后重生成 test/selection/coverage-table.json（现滞后 622 vs 640）：只读检查→重生成→再只读检查。"
-done = "coverage-table 重生成且 check 过；树净/枝尖/merge-tree。"
