@@ -553,6 +553,16 @@ expect_stdout_contains = ["step 0 -0.1875", "step 1 -0.1875", "step 2 -0.1875", 
 timeout_ms = 20000
 
 [[tests]]
+name = "defun.effect_place_after_inline_plain.opt"
+desc = "The same program through the whole optimizer prints what it prints without the pass: the call the splice inlines sits in a block whose chain already passes an effect, and the branch the fold dissolves inside the inlined body hands its taken arm's code to that chain. Every step the recursion prints is read back, because an arm whose chain the fold does not enter keeps its output reachable by a data edge alone and loses it with no error."
+kind = "behavior"
+case = "../../../cases/opt/defun/effect_place_after_inline_plain.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "step 0 -0.1875\nstep 1 -0.1875\nstep 2 -0.1875\nok\n"
+timeout_ms = 30000
+
+[[tests]]
 name = "writings_refuse_defunctionalize"
 desc = "The C++ defunctionalizer is the current representation entry (`represent`'s host is not in this tree): it reads only a single-writing function. A program left with several writings by `std::cxx::saturate` is refused by the pass driver at the pass's entry, naming the extraction to put before it (`rewrite::extract cost=...`); it neither chooses a writing nor lowers once per writing."
 kind = "negative"
