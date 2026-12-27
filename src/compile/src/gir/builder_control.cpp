@@ -5522,26 +5522,27 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // out one sequence per state, and a struct state hands out a sequence of the struct. A head of
     // no state hands out what its body gives, one position a round; a body whose value is void
     // gives no position and the loop hands nothing out. The shape the sequence takes
-    // (design/release reference `repetition` 3.3) -- an array of the states (or of the positions),
-    // or a stream of the rounds -- is the type stage's answer (`LoopFacts.stream`): a stream where
-    // the position expects one, the space is a stream, a tuple space has a stream component, the
-    // round's spread run is itself a stream, or the head is `while` alone and the body has a
-    // value. The run the round spreads is read above for the collection's layout and its element;
-    // whether the loop hands out a stream is the same answer as for every other loop, not a
-    // second reading of the run.
-    // A space that is a stream always delivers the rounds one at a time when the loop has a value
-    // to hand out. The type stage states that answer in `LoopFacts`; where its walk could not
-    // give the space a type (the empty entry of a generic body read through a computed function
-    // value), the builder's own sequence type is the same answer, and an array collection would
-    // consume the space before its first position is read.
-    const bool deliversStream =
-        (loopFacts != nullptr && loopFacts->stream) ||
-        (loopFacts != nullptr && streamSpace && (declaredStates > 0 || noStateDelivers));
+    // (design/release reference `repetition` 5) is the type stage's answer (`LoopFacts.stream`): an
+    // array position collects the rounds whatever the space -- a stream space, a tuple space with a
+    // stream component, a spread stream or a `while`-only head included -- and a stream position
+    // hands them out one at a time; with no array or stream position the space decides. The run the
+    // round spreads is read above for the collection's layout and its element; whether the loop
+    // hands out a stream is the same answer as for every other loop, not a second reading of the
+    // run.
+    // A space that is a stream is walked a round at a time either way, because its elements do not
+    // exist until they are asked for; that is not the delivery. The type stage states the delivery
+    // in `LoopFacts`; where its walk could not give the space a type (the empty entry of a generic
+    // body read through a computed function value), the builder's own sequence type is the same
+    // answer, short only of an array position, which collects the space's positions.
+    const bool expectedArray =
+        expectedValueType_ != nullptr && expectedValueType_->code() == TypeCode::Array;
+    const bool deliversStream = (loopFacts != nullptr && loopFacts->stream) ||
+                                (loopFacts != nullptr && streamSpace && !expectedArray &&
+                                 (declaredStates > 0 || noStateDelivers));
     // The type stage's answer includes the position's expected type (repetition 5): under an
     // expected stream a counted loop hands its rounds out one at a time, so a round runs as the
-    // consumer asks for its position and a round's fault ends the stream at that position. A
-    // space that is a stream hands its positions on as its rounds make them either way, so
-    // nothing is collected for it.
+    // consumer asks for its position and a round's fault ends the stream at that position; under
+    // an expected array the rounds are collected, a stream space's positions included.
     const bool sequenceDelivery = !deliversStream && declaredStates > 0;
     // The split rebuilds the body and condition ports around the state's components; a filter
     // region reads the state as a whole in the same head, so the two rewrites would have to be
