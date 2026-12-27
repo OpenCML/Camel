@@ -24,3 +24,14 @@ opt.analysis	analysis.hot_only_example.fvm	C-1216-942
 opt.generic	specialize_dim_name_grow.no_instance	C-1216-943
 # The fold entry of modules.ckpt: red at 9e65cec62c7d (batch three) and still red at 9462a640e00e; no card when the 02:36 promotion read it; to C-1216-962.
 modules.ckpt	type_directed_map_unzip_and_ordered_fold	C-1216-962
+# New reds under the module cache at 2a70f30dbc3e, after the rule-record change: modules.rules_quant rules.quant_int8 five cases, both engines; to C-1216-966.
+modules.rules_quant	rules.quant_int8_weight_round_trip.nvm	C-1216-966
+modules.rules_quant	rules.quant_int8_weight_round_trip.fvm	C-1216-966
+modules.rules_quant	rules.quant_int8_tolerance_is_compared.nvm	C-1216-966
+modules.rules_quant	rules.quant_int8_tolerance_is_compared.fvm	C-1216-966
+modules.rules_quant	rules.quant_int8_needs_the_precision_permission.nvm	C-1216-966
+modules.rules_quant	rules.quant_int8_needs_the_precision_permission.fvm	C-1216-966
+modules.rules_quant	rules.quant_int8_weight_by_name.nvm	C-1216-966
+modules.rules_quant	rules.quant_int8_weight_by_name.fvm	C-1216-966
+modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.nvm	C-1216-966
+modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.fvm	C-1216-966
