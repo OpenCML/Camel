@@ -646,3 +646,5 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - 后续（D-1227-174）：**C-1216-893** 晋级后新尖点名重跑 38 条（含 6 超时）并归卡/二分；**C-1216-894** mm.gc_pacing 期望/变慢定位。第二趟 30 分钟截断未生效（重跑不计入）由跑测工具侧改。
 ## 2026-12-27T25:55+08:00 824 钉位读数（lane-prl-each）
 - #2 `pass_written.inventory.nvm` @e5a620e03c：FAIL（同 814 原文 `PassEffectOrder … std::io/println … both write console` at effect_place_after_inline_plain.cml:13）→ 红不晚于 12-21 08:02（早于卡面提示 e49c1ab7a1/707f5f6b09 与 12-25/26 效果重写）。#1 `effects_kept/opt_matches_interpreter.mnist.nvm` @5e3e2ccf52：PASS → 红在 12-23 11:20 后；P4 @89a7662d43 在跑（若红则钉单提交 5cf9e02c873 "Make environment tables the table a function value holds"）。两条都不是 805；交回后开新卡（#1 亦属 893 的 38 条）。#2 最窄可构建区间 (12-04 案例 d68a519cbdc 入册, 12-21 08:02]。
+## 2026-12-27T26:32+08:00 894 派 lane-exec-unify（空位；D-179 次序：挡发布失败之后）
+- 枝 `lane/C-1216-894-gc-pacing`（树 jvp-split-forward-rules，当尖新开）；内容：mm.gc_pacing 12-16→今天 14 行（5 超时、9 断言；churn 四条超时）先定期望过时还是真变慢，定位后修或按规则 29 改期望；点名慢层（`-Tier slow -Entry …`）；当前底含 75bb7ae 的 prelude 缓存毒同族红记"坏缓存，待 895"。
