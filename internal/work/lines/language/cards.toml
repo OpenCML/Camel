@@ -20,11 +20,6 @@ do = "候选只按签名与 when 挑：builder_generics.cpp 仍按函数体能�
 done = "候选仅由签名+when 定；体错报体错不换候选；声明处 when 重叠按声明判、不靠枚举；规则模板/规则 when 谓词同一件、排调用候选后单独一笔；新用例四后端；-Changed NEW 0；规则 29/30 齐。"
 
 [[card]]
-id = "C-1216-868"
-do = "负常量下标改编译期拒绝后的文档与信息一致：06_expressions.md:74（en:74）、03_data_model.md:114（en:114）、release/principles.cn.md:284 概述句；onnx lowering lowerTake（lowering.cpp:1484-1502）自写消息与注释改用同一处 indexRefusal。"
-done = "上述文档与 onnx 消息/注释对齐编译期拒绝；不改行为；doc-links 0；规则 29 单列（说明改）；树净。"
-
-[[card]]
 id = "C-1216-873"
 do = "847 类型函数应用文字两份：typecall.cpp writtenApplicationText 与 builder_type.cpp visitSpecType 手拼 display → 合成一份：visitSpecType 整理实参后调 writtenApplicationText；长度参数按形参名写、同一函数处理；加一例 Match<[rules]> 一类静态值参数的失败链，两条路同字。"
 done = "src 净行数为负；type_position_error 各条不变；新例两条路同字；-Changed NEW 0；规则 29/30；guards/AST/traces；四后端；树净；枝尖 sha。"
