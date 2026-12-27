@@ -3,40 +3,16 @@ order = 332
 tier = "fast"
 tags = ["feat", "opt", "control"]
 
-# The place the splice takes back from the chain (`resolvePlaceForks`,
-# src/kernel/runtime/draft_inline.cpp). A call that heads its block has no sync predecessor while it does
-# have the statement the block's chain names after it, and the splice used to fall back to the
-# control followers whenever the predecessors were missing -- so every node that merely waited on
-# the call (a read of a `var` it writes, a gate carrying the block's value, the tuple a `let` takes
-# apart) was given a place in the chain beside that one statement. One statement with three such
-# followers is a chain that forks, which is no chain (docs/design/effects/edges.cn.md 5.3), and the
-# seal reported it as an internal error of the pass.
-#
-# These are the three programs of the whole corpus that reached it. What is locked here: the
-# statement the sync edge names follows the body's tail, the nodes that only waited on the call go
-# on waiting on what the call became, the seal reports no fork, and the values are the ones the
-# program computes with nothing but the executor -- to the byte, on every back end.
-
 [defaults]
 kind = "behavior"
 expect_exit = 0
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-# Three arguments of one `println` are calls of a function value whose context argument is a `Ref`
-# handle; each splice left the block's gate beside the statement that really follows. The context
-# argument used to be `with <var total: int>`, which a partial application may not bind any more: a
-# function value from a partial application has nowhere to write a `var` context parameter back
-# (design principles 3.5), and a closure holds the value a name
-# had when it was made, not the name (the rule, items 197 and 198), so `add<t>` was
-# refused at the binding -- by `SemanticDiag::ClosureAssignsCapturedName` (0x03000213) until
-# `VarContextParameterCannotBeBound` (0x03000216) gave the rule its own report. A handle is a value,
-# so the same three calls, the same accumulator and the same chain are still exercised.
-
 [[tests]]
 name = "var_parameter.reference"
 case = "../../../cases/consistency/partial_application/var_parameter.cml"
-desc = "The values with nothing but the executor: three calls through a partial application whose context argument is a `Ref` handle, and the accumulator after them. The context argument is a handle when a `var` context parameter stopped being bindable by a partial application (design principles 3.5; `SemanticDiag::ClosureAssignsCapturedName` was the refusal at `add<t>`); the reading is the one this entry had."
+desc = "The values with nothing but the executor: three calls through a partial application whose context argument is a `Ref` handle, and the accumulator after them -- the context argument is a handle since a `var` context parameter stopped being bindable by a partial application."
 expect_stdout_exact = "1 3 6 6\n16 16\n"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -70,10 +46,6 @@ expect_stdout_exact = "1 3 6 6\n16 16\n"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "std::cxx::inline", "${backend}"]
-
-# The call that builds the tuple of two stream values is destructured by a `let`, so the statement
-# the chain names after it is the `accs` that takes the tuple apart, while the two `println`s after
-# it waited on the call through the control kind alone.
 
 [[tests]]
 name = "fanout_tuple.reference"
@@ -113,19 +85,12 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 args = ["${case}", "std::cxx::inline", "${backend}"]
 
-# The timed loop sits in an arm of a branch, and the place the splice writes for the body's tail is
-# the one the branch's `pick` gave it. The program's own `println` is not in a sync block and nothing
-# depends on it, so its value is never printed: stdout carries the helper's twenty measured rounds
-# and nothing else. What is compared is the shape of those lines -- the round they belong to and the
-# six decimals the timer reports, with the number itself swept out -- the exit code that says the
-# warm-up value and the average and the margin are sane, and the absence of a refused graph.
-
 [[tests]]
 name = "perf_fib_smoke.reference"
 build = ["release"]
 tier = "slow"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
-desc = "The timed helper's twenty rounds with nothing but the executor, and the summary line the case writes after them: the numbers are the measurement, the lines and the exit code are the behavior. The summary used to be dropped -- a bare `->println` statement whose value nobody takes -- and runs now, because a write to a resource outside the program is used by the region it is written in (design principles 3.1)."
+desc = "The timed helper's twenty rounds with nothing but the executor, and the summary line the case writes after them: the numbers are the measurement, the lines and the exit code are the behavior. The summary now runs because a write to a resource outside the program is used by the region it is written in."
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 args = ["${case}", "${backend}"]
@@ -198,21 +163,6 @@ verify_script = """
     assert(summary === 'jit perf fib(20): <T> +/- <T> ms', `the summary line is '${lines[20]}'`)
 }
 """
-
-
-# The chain a spliced body carries is joined into the caller's before the call's place is handed
-# over: a statement of the body that follows nothing in the block is written after the nearest
-# statement it reads, so the body's chain is the one chain a block has and the caller's chain runs
-# through it (docs/design/effects/edges.cn.md 5.3, 5.7). Without the join the pieces of the body's
-# chain stay unreached, and a statement on no chain is a statement that never runs (3.1) -- the
-# caller printed one of the six lines `check` writes.
-#
-# `nn_grad_check` is the case: `check`'s body is four pieces once the call is spliced in, and each
-# piece holds a `println`. What is locked here is the pair of edges, named node to node: every
-# `println` of a spliced copy (the ones outside the definition's cluster) is written after the
-# statement before it and before the statement after it, by a SYNC edge whose same pair also carries
-# the control edge, exactly one of each. The definition's own `println` heads its block and is left
-# out of the count.
 
 [[tests]]
 name = "nn_grad_check.spliced_body_chain_is_one_chain"

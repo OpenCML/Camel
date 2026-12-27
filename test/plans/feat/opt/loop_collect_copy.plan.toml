@@ -1,20 +1,3 @@
-# The private copy a loop state starts from, and the fold that must leave it alone.
-#
-# `test/cases/opt/loop_collect/loop_collect_twice.cml` calls one function twice, and that function
-# collects one residual per round into `[] as float[]`. The loop builder gives that state a private
-# copy of the literal (`:struct/copy_arr`), so the rounds append to the copy in place while the
-# literal stays the constant it is; both calls therefore get three residuals of their own and the
-# program prints `l1 108.0`, `l2 108.0`, `rounds 3`, `residuals [10.0, 2.0, 2.0]`.
-#
-# A fold that put a constant in the place of `:struct/copy_arr` -- which is what `std::cxx::fold` and
-# `opt::fold` both did -- leaves one array for every run of the graph, and the in-place append
-# carries the first call's residuals into the second: the same program prints `l2 216.0` and nine
-# residuals, with no optimization but `fold` in the pipeline. That is the reading these entries lock
-# in, one entry per pipeline the two implementations write (`opt.cml` and `std::cxx`).
-#
-# The four entries are one reading of one program: the same four lines, in four pipelines. A pass
-# that stops folding the private copy leaves all four equal; a fold that folds it again makes each
-# entry after the first print 216.0 and nine residuals.
 
 id = "opt.loop_collect_copy"
 order = 1016
@@ -96,19 +79,6 @@ verify_script = """
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-
-# ---- two private copies in one body, and the sweep that must leave them two ----
-#
-# `test/cases/opt/loop_collect/loop_collect_two_loops.cml` has two loops in one body, each
-# collecting into `[] as float[]`: the two `:struct/copy_arr` calls the builder writes have the same
-# operator, the same type and the same argument, which is the shape a sweep for repeated expressions
-# merges. The three entries below read the same two arrays in three pipelines. The reading is green
-# before and after this change: the two copies already answer `is_written_slot` (their values are
-# what the rounds append to in place), and both sweeps refuse to merge a value that may be written
-# in place -- `opt.cml#cse` through the congruence shape test (`src/kernel/runtime/writings.cpp#DraftWritings::shapeOf`),
-# and `std/cxx/opt/generic.cpp#cseDraft`. The entries lock
-# that judgement on the one operator whose result exists to be written, so a sweep that grew a merge
-# for it would be red here rather than in a number sixty lines away.
 
 [[tests]]
 name = "loop_collect_copy.two_loops_no_pass"

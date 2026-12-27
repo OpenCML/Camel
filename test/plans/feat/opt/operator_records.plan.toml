@@ -1,5 +1,3 @@
-# Copyright (c) the OpenCML Organization
-# SPDX-License-Identifier: MIT
 
 id = "opt.operator_records"
 order = 487
@@ -52,7 +50,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.member_reads"
-desc = "Struct and tuple member reads, by place and by name (`fields_and_access.cml`): 22 OPER nodes over 16 graphs, all 22 of which name an operator. The count is the program's graphs: the 8 the root reaches and the 8 declared functions of the prelude. The two copies this program makes are calls of `:op/copy`, so no node here carries a `gir.data` label where an operator was expected, and the entry pins that absence."
+desc = "Struct and tuple member reads, by place and by name (`fields_and_access.cml`): 22 OPER nodes over 16 graphs (8 the root reaches, 8 declared prelude functions), all 22 naming an operator; the two copies are calls of `:op/copy`, and no node carries a `gir.data` label where an operator was expected."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/fields_and_access.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]
@@ -76,7 +74,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "operator_records.conversions"
-desc = "The control: `conversion_functions.cml` converts both ways and every one of its 10 OPER nodes over 10 graphs names an operator (`missing=0`, `answered=10`); the three same-type conversions (`n as int`, `x as float`, `f as f32`) add no node, since a conversion to the type a value already has is the value itself. The count is the program's graphs: the 2 the root reaches and the 9 declared functions of the prelude, which are part of a built unit's output. A conversion is the first of the four that the front end stopped building as a kind, so this entry says the reading can reach `M == N` on a program -- and that the other three entries' numbers are not a limit of the probe."
+desc = "The control: `conversion_functions.cml` converts both ways and all 10 OPER nodes over 10 graphs name an operator (`missing=0`, `answered=10`); the three same-type conversions add no node. The count is the 2 graphs the root reaches and the 9 declared prelude functions."
 kind = "behavior"
 case = "../../../cases/compile/casts/conversion_functions.cml"
 args = ["${case}", "test::operator_records", "std::nvm"]

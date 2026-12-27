@@ -3,9 +3,6 @@ order = 343
 tier = "fast"
 tags = ["feat", "opt", "dce", "camel", "control"]
 
-# A loop filter's test is a control region result read by the plan, not by a node. The C++ path
-# keeps it in `compile/loop_filter`'s `loop_filter.opt`; this entry runs the Camel dce over the
-# same program, so the same use relation must keep the test when that sweep asks who reads it.
 [[tests]]
 name = "loop_filter.by_camel"
 desc = "The Camel dce keeps a loop filter's test (a control region result no input port names), and the loop runs the same readings as the C++ path."

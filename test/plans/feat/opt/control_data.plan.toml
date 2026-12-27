@@ -9,7 +9,6 @@ expect_exit = 0
 timeout_ms = 8000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-
 [[tests]]
 name = "control_data.unused_argument.reference"
 case = "../../../cases/opt/generic/control_unused_argument.cml"
@@ -21,8 +20,6 @@ verify_script = '''
  assert(input.normalized.stdout.trim() === 'before\nafter', input.normalized.stdout)
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.16 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -36,8 +33,6 @@ verify_script = '''
  assert(input.normalized.stdout.trim() === 'before\nafter', input.normalized.stdout)
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.12 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -51,8 +46,6 @@ verify_script = '''
  assert(input.normalized.stdout.trim() === 'before\nafter', input.normalized.stdout)
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.05 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -66,8 +59,6 @@ verify_script = '''
  assert(input.normalized.stdout.trim() === 'before\nafter', input.normalized.stdout)
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.01 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -128,8 +119,6 @@ verify_script = '''
  }
 }
 '''
-# Slow layer: over the 2 s the fast layer allows -- 2.04 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]

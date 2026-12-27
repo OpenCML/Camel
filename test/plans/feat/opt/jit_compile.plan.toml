@@ -2,7 +2,7 @@ id = "opt.jit_compile"
 order = 1016
 tier = "fast"
 tags = ["feat", "opt", "jit", "tags"]
-desc = "The tag `#jit` is a standard tag of `on func`; which pass reads it is the pass's fact, not the declaration's (a tag declares no readers), so a pipeline that does not hold `jit::compile` runs the program as it is and says nothing about the tag. The plan also holds the reading `jit::compile` leaves in the graph: the call of a `#jit` function is replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones -- and, for a call that binds its callee's `with` parameter, the bound value follows the function on the operator's `with` list, so a tagged function that takes weights is compiled like one that does not. Running the machine code is not asserted here."
+desc = "The tag `#jit` is a standard tag of `on func`; which pass reads it is the pass's fact, so a pipeline without `jit::compile` runs the program as it is. The plan reads the graph `jit::compile` leaves -- the call of a `#jit` function replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones -- and the runs of what it produced."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -20,14 +20,11 @@ expect_output_not_contains = ["TagHasNoReader", "none of the passes it names"]
 
 [[tests]]
 name = "rewrite.jgir"
-desc = "`jit::compile` replaces the call of the `#jit` function with `jit:exec`: the graph the pass hands on holds the operator where the call stood, the function value as its `with` input and the call's argument as its ordinary one, and no call of the function is left. The pipeline is a reading only -- `std::jgir` prints the rewritten graph and `std::nop` drops it, so nothing runs and the machine code the operator would run is not what this test is about."
+desc = "`jit::compile` replaces the call of the `#jit` function with `jit:exec`: the graph holds the operator where the call stood, the function value as its `with` input and the call's argument as its ordinary one, and no call of the function is left. The pipeline is a reading only (`std::jgir`, `std::nop`)."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
 expect_exit = 0
-# The node the call became, the function as its `with` value (`kind: context`, the graph text the
-# constant names), the argument still feeding it, and nothing of the call left: the graph holds no
-# FUNC node for `square`, so the reading is the rewritten graph and not a call plus a note.
 expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "\"function\": {", "\"tupleSlots\": 0", "\"source\": \"g1n0\""]
 expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
 timeout_ms = 60000
@@ -43,7 +40,7 @@ expect_stdout_contains = ["49"]
 
 [[tests]]
 name = "run.exec.no_kernel"
-desc = "`jit:exec` runs where the program runs, so the pass that runs the program is the back end that has to have the machine code: the same program with `jit::compile` in the pipeline, run by the node VM, ends with `JitExecHasNoKernel` -- naming the function, and since the back end named no operator, saying so instead of guessing one -- and never replays the call on the interpreter: the refusal is learned after a compile attempt and before any execution (`src/stdlib/jit/src/module.cpp`). The fault stands at the call the pass rewrote (`println(square(7))`, `11:13`), not at the `func` line of the function that holds it: the node a rewrite writes carries the position of the node it replaced."
+desc = "`std::nvm` has no machine code, so the same program with `jit::compile` in the pipeline ends with `JitExecHasNoKernel` naming the function and the back end, before any execution; the fault stands at the call the pass rewrote (`11:13`), not at the `func` line."
 kind = "negative"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
@@ -67,7 +64,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "run.exec.jit"
-desc = "The same program on the pass whose VM has the code generator switched on (`std::jit`, `hot_threshold=0` so the first call is the hot one): the value is the same 49, and the run carries the code generator's own dump under its `<JIT>` scope -- the instructions it emitted, not a sentence about them -- so the callee was compiled to machine code rather than handed to the interpreter. That the graph version is the one `invoke` prepared is the previous test's line; together they are the count this half is read by."
+desc = "The same program on `std::jit` (`hot_threshold=0`): the value is 49, and the run carries the code generator's `<JIT>` dump, so the callee was compiled to machine code rather than interpreted."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
@@ -116,7 +113,7 @@ expect_output_contains = ["has no machine code for the function"]
 
 [[tests]]
 name = "rewrite.with.jgir"
-desc = "A call that binds its callee's `with` parameter -- the shape a weighted function has -- is compiled like any other call of a `#jit` function: the operator stands where the call stood, the function value is its `with` 0 and the value the call bound is its `with` 1, and no FUNC node is left. The graph is read as JSON (`std::jgir` is the JSON GIR), so the two `with` inputs are read as the two context edges of each operator and the second one must come from the value the call bound -- `with` values reaching the callee, not a place for them."
+desc = "A call binding its callee's `with` parameter (a weighted function) is compiled like any other: the operator stands where the call stood, the function value is its `with` 0 and the bound value its `with` 1, and no FUNC node is left; read as JSON (`std::jgir`), the second `with` input comes from the value the call bound."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
@@ -160,7 +157,7 @@ verify_script = """
 
 [[tests]]
 name = "run.exec.with"
-desc = "The operator hands back the callee's value on the pass that has machine code, with the `with` value the call bound: 21 and 35 are `scale<3>(7)` and `scale<5>(7)`, so the value the callee read at its `with` port is the one the call bound and not a default or a stale one. A run that reached the graph with the wrong `with` value would print a different number; a run that never reached it would refuse."
+desc = "The operator hands back the callee's value with the `with` value the call bound: 21 and 35 are `scale<3>(7)` and `scale<5>(7)`."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
@@ -189,7 +186,7 @@ expect_stdout_contains = ["21", "35"]
 
 [[tests]]
 name = "run.exec.under.fvm"
-desc = "The tag promises the function's machine code, not a faster interpreter: `std::fvm` compiles no call site of its own, yet a `#jit` call is `jit:exec` -- the operator names the function, so the code generator's dump of `hot` is in the log and the value is the one the program printed before the rewrite (`src/stdlib/jit.cml`: a `#jit` function is never replayed on the interpreter). `hot_sync` is the same body declared `sync`, so the tag is read on both."
+desc = "The tag promises the function's machine code, not a faster interpreter: under `std::fvm` a `#jit` call is `jit:exec`, the code generator's dump of `hot` is in the log, the value matches, and `hot_sync` is the same body declared `sync`."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_call.cml"
 args = ["-vv", "${case}", "jit::compile", "std::fvm"]
@@ -200,7 +197,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "run.exec.under.node.vm.refuses"
-desc = "The operator is the function's machine code and nothing else: `std::nvm` is not the fast VM, so there is none to run, and the call is refused -- the diagnostic names the function and says the value the call would have produced is not produced (`src/stdlib/jit.cml`: a `#jit` function is never replayed on the interpreter). Which function it names is the one whose call reached it first: this program calls `hot` before `hot_sync`, and the refusal of the first call ends the run, so the diagnostic points at `hot` and `hot_sync` is never reached -- the `sync` declaration has a program of its own here, and `run.exec.under.node.vm.refuses.sync` reads that one. The position is the call's (`22:13`), not the `func` line of the function that holds it: the node a rewrite writes stands where the node it replaced stood, so it reports from the source position of that node. The same diagnostic covers a build with no code generator."
+desc = "The operator is the function's machine code and nothing else: `std::nvm` refuses the call (`JitExecHasNoKernel`), naming the function whose call reached it first (`hot`; `hot_sync` is never reached), saying the back end named no operator, and reporting from the call's position (`22:13`)."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_call.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
@@ -210,7 +207,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "run.exec.under.node.vm.refuses.sync"
-desc = "The `sync` declaration is not what the tag asks about: `hot_sync` is tagged `#jit` and declared `sync`, the call of it is replaced by `jit:exec` like any other, and `std::nvm` has no machine code to run -- so the refusal names `hot_sync`. The program calls nothing else, which is what makes the name in the diagnostic the answer rather than the first of two, and the position is that call's (`13:13`) for the same reason the other entry's is."
+desc = "The `sync` declaration is not what the tag asks about: `hot_sync` is tagged `#jit`, the call is replaced by `jit:exec` like any other, and `std::nvm` refuses it naming `hot_sync` at the call's position (`13:13`)."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_sync_call.cml"
 args = ["${case}", "jit::compile", "std::nvm"]

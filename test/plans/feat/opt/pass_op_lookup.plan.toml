@@ -3,12 +3,6 @@ order = 335
 tier = "fast"
 tags = ["feat", "opt", "pipeline", "pass-parameters"]
 
-# A pass name resolves through the operator its declaration names (design principles 6.2): the
-# declaration writes `from 'module:name'` after its signature and that URI is the kernel's
-# (src/kernel/execute/pass.cpp, `operatorUriOf` then `findImplementation`). These two entries are
-# the pair that reads it: the same declaration naming a registered kernel and one naming an
-# unregistered URI, and the same name written at the pipeline.
-
 [defaults]
 kind = "behavior"
 case = "../../../cases/opt/pass_op_lookup/plain.cml"
@@ -17,7 +11,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "op.resolves_through_the_declaration"
-desc = "The declaration names the function `alias` and its `from` names the kernel `test:declared`; the pipeline is written `test::alias`. The kernel prints its own name and the parameters the declaration gives, so `test::declared flag=true (given) declared=1` is the reading that the name resolved through `from` -- resolved by `module::function` it would be a kernel `test:alias`, which nothing registers, and the run would be refused."
+desc = "The declaration names the function `alias` and its `from` names the kernel `test:declared`; the pipeline is written `test::alias`, and the run prints `test:declared flag=true (given) declared=1`, which is the name resolved through `from`."
 args = ["-I", ".", "${case}", "test::alias flag=true", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["test::declared flag=true (given) declared=1", "camel-ran-marker"]

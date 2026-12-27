@@ -3,20 +3,6 @@ order = 335
 tier = "fast"
 tags = ["feat", "opt", "control", "dce"]
 
-# A debug observation is a passive write: `debug::print(x)` hands `x` back and writes the observed
-# resource `debug::channel` -- no input is kept used by it, it runs once its input is computed, and
-# it does not travel on a data edge (docs/design-principles.cn.md, `observed`; docs/design/effects/
-# edges.cn.md 3). `unused_effect_chain.cml` writes `let r = (debug::print(5) + debug::print(6)) - 1`
-# and discards `r`; the block hands on the constant 0. The unread value is already gone before any
-# pass runs, and the two observations are not: they stay in the graph as operations, with no chain
-# or gate to the exit.
-#
-# The entries lock three things: the two prints still run in written order through `std::cxx::dce`,
-# `std::opt` and `std::opt std::nvm`; after dce the two observations are still in the graph with the
-# values they were written for while the unread value itself is removed; and the same shape without
-# an observation (`unused_pure_chain`) is still optimized away whole, so "keep everything" cannot
-# pass in place of the fix.
-
 [defaults]
 kind = "behavior"
 expect_exit = 0

@@ -1,5 +1,3 @@
-# Copyright (c) the OpenCML Organization
-# SPDX-License-Identifier: MIT
 
 id = "lit2.node_ports"
 order = 1017

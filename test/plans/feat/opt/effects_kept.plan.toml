@@ -4,21 +4,6 @@ tier = "fast"
 tags = ["feat", "opt", "effects", "inline", "dce", "fold"]
 desc = "A pass never changes which effects run: an effect inside a statement, in an argument the callee never reads, and outside a branch whose other arm is taken"
 
-# The effects a program has are decided by the program, not by a pass (design principles 9.7): what
-# the program's statements, arguments and branch arms read, runs -- on every back end, and through
-# the whole optimizer as well as through the one pass that used to drop it.
-#
-#   dce_effect_under_pure_arithmetic  the effect inside a statement stays when the statement's value
-#                                     is unread (3.4)
-#   inline_argument_effect            an argument's effect stays when the callee never reads the
-#                                     parameter (3.4)
-#   fold_keeps_arm_effect             a value the dropped arm read from outside keeps running: the
-#                                     branch is used as a whole (3.1)
-#   branch_keeps_outer_effect         the same, with the branch's value read by an arithmetic whose
-#                                     other operand is an effect
-#
-# Each entry compares the pass against the same program with no pass at all, on all four back ends.
-
 [defaults]
 kind = "behavior"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -162,26 +147,11 @@ expect_exit = 0
 expect_stdout_exact = "4\n3\n"
 expect_stderr_contains = ["] 1", "] 3"]
 
-# The assertion the rest of this plan cannot make: the output itself. Every entry above compares a
-# pass against the same program with no pass, on four back ends -- but each of them names the bytes it
-# expects, so an effect that goes missing shows up as a wrong line. A program whose effect is left in
-# no chain of its graph has no wrong line to show: it exits 0, its diagnostics are empty, and the
-# lines it no longer prints are simply not there. `nn.mnist` did exactly that -- `std::opt` dropped
-# `Iteration 0` -- and no plan noticed, because `nn.mnist` is run with `std::nop` and compared with
-# nothing.
-#
-# So this one compares the two runs with each other instead of with a golden: same binary, same host,
-# so the numbers cancel out and the check stays true whatever the floats print as. It is a `tool =
-# "node"` test because a plan entry runs one command with one `expect_stdout_*`; comparing two runs
-# byte for byte and naming the line that went missing needs both in one process (see
-# `cases/opt/effects/opt_matches_interpreter/check.mjs`).
 [[tests]]
 name = "opt_matches_interpreter.mnist"
 desc = "`std::opt` prints what the interpreter prints, byte for byte, on `nn.mnist` -- the program where a dissolved branch left its `:io/println` in no chain and the pass silently lost output."
 kind = "behavior"
 tool = "node"
-# One backend, because the check runs the interpreter and the optimizer itself and compares them: the
-# `${backend}` of the other entries would only make it repeat that comparison four times.
 backends = ["nvm"]
 case = "../../../cases/opt/effects/opt_matches_interpreter/check.mjs"
 args = ["${case}", "--camel", "${camel}"]
@@ -191,19 +161,6 @@ expect_output_not_contains = ["[EFFECTS] RED", "[EFFECTS]   lost:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
-# The fold runs the program it was handed. `fold_keeps_inner_fault` is the case where the value the
-# fold takes the last read of may fault: `1 / z > 0` is the condition of the inner branch, the fold
-# prunes the branch above it and nothing reads the comparison any more, so the division is the last
-# read this removal takes. It may fault, so it must still run, and it does: the fault is reported and
-# the program exits 1 instead of printing the arm's 4.
-#
-# The keeper is not a `GATE` here. A gate stands in a value that somebody reads; after the fold
-# nothing reads the folded comparison, and a gate with no value reader and no sync user cannot end a
-# sync edge (src/kernel/runtime/graph_edges.cpp, `canEndSyncEdge`), so `keepThroughValue` cannot build one
-# and the code that took the branch's place waits on the division itself. That wait is the control
-# edge the residue of a pruned branch leaves, which is also why the control edge is still there.
-# Slow layer: over the 2 s the fast layer allows -- 2.61 s of
-# child wall clock.
 tier = "slow"
 [[tests]]
 name = "fold_keeps_inner_fault.reference"
@@ -233,14 +190,6 @@ kind = "negative"
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 
-# The fold's own drawing and run of the branch it prunes: `fold_leaves_no_control_edge` pins what
-# the fold still does to a program whose residue is a control edge on structure -- only the taken
-# arms' observations run, the untaken arm's passive observation does not, and the value is the taken
-# arm's. The residue itself is not removed here: taking the control edge away from the pruned
-# branch's structure takes the division's last read with it (measured: the program prints `4` and
-# exits 4 instead of faulting), because the keeper that should stand in its place cannot be built.
-# The two readings of the removed edge -- no `CTRL` in the drawing, none of the inner three nodes in
-# the run -- are written down here rather than asserted.
 [[tests]]
 name = "fold_leaves_no_control_edge.reference"
 desc = "No pass: the taken arms' two observations run, the untaken arm's passive observation does not, and the program returns the taken arm's value."
@@ -296,18 +245,6 @@ verify_script = """
 }
 """
 
-# "Is an operator the passes write still reachable?" is a number pinned by name: `:enum/tag` and
-# `:enum/field` over `test/cases/opt/defun`, and `:enum/make` pinned to zero, with the writer it
-# would have. A case whose effects the statement chain already reaches needs no redundant keeper;
-# that is not the same as losing an effect credential. One more case means a rule started writing
-# the operator, one fewer means a rule stopped. The denominator is the whole corpus and may grow;
-# the finding is what may not move.
-#
-# The keeper itself is no longer an operator (design principles 3.3, edges.cn.md 5.3): a removal that
-# takes the last use of an observed run hands it to a `GATE`, a node kind with a data port and a sync
-# predecessor, so it holds no URI and has no family here. `fold_keeps_arm_effect` and
-# `branch_keeps_outer_effect` still draw one each, and the arm that waits for the chain place a
-# dissolved branch held is measured by `inline_reduce_in_folded_arm` below.
 [[tests]]
 name = "pass_written.inventory"
 desc = "The operators the passes write, counted by case and pinned by name: `:enum/tag` and `:enum/field` (six and four of the defun cases), and `:enum/make` pinned to zero with the writer it would have."
@@ -315,29 +252,13 @@ kind = "behavior"
 tool = "node"
 case = "../../../cases/opt/pass_written/check.mjs"
 args = ["${case}", "--camel", "${camel}"]
-# One run: the check runs the binary itself over the cases it names.
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["[FAMILY] :enum/tag cases=6 nodes=6", "[FAMILY] :enum/field cases=5 nodes=12", "[FAMILY] :enum/make cases=1 nodes=6", "[FAMILY] ok"]
 expect_output_not_contains = ["[FAMILY] RED"]
 timeout_ms = 300000
 
-
-# Slow layer: over the 2 s the fast layer allows -- 2.79 s of
-# child wall clock.
 tier = "slow"
-# An effect whose place in the chain was the GATE inlined in front of it.
-#
-# `std::cxx::inline` splices an inlined body's tail as a GATE, and `std::cxx::fold` prunes the branch
-# whose chain entered that arm. The gate was left with no wait, and the commit dissolved it as "plain
-# forwarding" -- but a gate with no data user forwards nothing: it was the last reader of the
-# `fold`, and dissolving it took the effect's only place in the chain with it:
-#
-#     graph 'main' has effect node 36 ('std:mark/reduce_arr') with neither a read of its value nor a
-#     place in its chain
-#
-# The gate still goes; the place it held goes to what it read, so the code that used to wait on the
-# gate waits on the effect (src/kernel/runtime/draft.cpp, dissolveUnorderedGates).
 [[tests]]
 name = "inline_reduce_in_folded_arm.reference"
 desc = "No pass: the `fold` in the taken arm runs, and `main` returns 0 without reading it."
@@ -363,39 +284,9 @@ args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = ""
 
-# A write of the program's own state is judged on the graph the pass returns, not on the set of
-# writes the program was given: when a rewrite leaves the variable no longer held by anything the
-# program keeps, its last write is a write nobody can read -- no root of the graph holds it and no
-# port reads it -- and a pass may leave it behind. What is checked is that a deleted write is no
-# root in the result and no port reads it, not that the set of final writes is the same before and
-# after (design principles 9.7).
-#
-#   dead_write_dropped_closure  the closure that captured the cell reaches nothing the program keeps
-#                               (`p.0` reads the tuple's first member alone). The write is a statement
-#                               of its own inside a block and `w` is 0. A write after the closure was
-#                               made is allowed (design principles 3.5): it binds the name and the closure
-#                               keeps the value it took, so the program runs and prints 1. The entries that
-#                               read this case expect that.
-#   dead_write_rooted_closure   the same write, with the closure called in the same `sync` block: the
-#                               value is still read, so it must run, and the program prints the 41
-#                               it wrote
-#
-# The write of `dead_write_rooted_closure` is written **before** the closure is made, because the
-# probe wants the write to reach what the closure reads: a write after the making would bind the name
-# and the closure would go on printing the old value. The dropped sibling keeps its write after the
-# closure and prints the value the capture took (1), which is the answer the design gives.
-#
-# What the dead-write judgement still reads is the program the graph keeps a root for
-# (`dead_write.opt.still_there`), which is not refused: its write reaches a cell the graph names. The
-# two programs that read the judgement on a module's top-level cell (`dead_write_held_by_program`,
-# `dead_write_aggregate_two_members`) went with that cell: a module's top level holds no `var`
-# (design principles 205).
-#
-# The judgement itself has its own reading below (`test::deadwrite`), which prints the answer for
-# each write without a pipeline around it.
 [[tests]]
 name = "dead_write_dropped_closure.reference"
-desc = "No pass: the write stands after the closure `h` was made, and `h` is put into the tuple `(1, h)`. The closure holds the value `c` had when it was made, so the write binds the name and does not reach it: the program prints 1, the value `p.0` gives. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'); the write is a statement of its own inside a block and `w` is 0, and the dead-write judgement is read on `dead_write_held_by_program.cml`."
+desc = "No pass: the write stands after the closure `h` was made; the closure holds the value `c` had when it was made, so the write binds the name and does not reach it, and the program prints 1 (the value `p.0` gives)."
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
@@ -518,17 +409,6 @@ args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = "visit 1\ntwice 1\nvisit 2\ntwice 2\ntotal 30\n"
 
-
-
-# A GATE at the head of a `sync` block's chain holds a place even though nothing waits on it from
-# the front: the statement after it is written after it. `cseDraft`'s constant merge asked a gate
-# only whether it waits on something, so a gate at the head of a chain looked like a plain value and
-# was merged into the constant it forwards -- both compute one value. That put a value where a
-# statement stood, and the print after it kept a control wait only, which orders and does not run
-# (design principles 3.1, 5.7; docs/design/effects/edges.cn.md 1.5, 4.6). The case prints the two
-# positions of the dropped statement side by side, and both runs are held to the same four lines:
-# without the fix the optimizer answers two of them.
-
 [[tests]]
 name = "dropped_value_statement.keeps_its_prints.without_the_pass"
 desc = "No pass: the two dropped-value statements and the two prints after them, all four lines."
@@ -551,7 +431,7 @@ expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
 [[tests]]
 name = "a_statement_before_a_branch_is_ordered_with_its_arm"
-desc = "No pass: the `println` written before `pick`'s branch and the branch that owns the arm's `println` are joined by an edge -- a sync or order edge, or the data edge of the value an arm hands on: the front end's own, which a splice copies and a commit asks about. `println` writes the program's output and orders; `debug::print` is a passive observation, enters no resource set and orders nothing, so it cannot be the positive control here."
+desc = "No pass: the `println` written before `pick`'s branch and the arm's `println` are joined by an edge (sync, order or the value's data edge); `println` writes the output and orders, while `debug::print` enters no resource set."
 kind = "behavior"
 case = "../../../cases/opt/effects/statement_before_branch_is_ordered.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -581,14 +461,6 @@ verify_script = '''
 }
 '''
 
-# A written `each` whose rounds print and whose array the program drops (`let _ =`). The words say
-# the rounds have no order among them, and that says nothing about whether the repetition runs: it
-# runs where the program wrote it, and the region it owns is a statement of its graph
-# (`CarriesOrder::WithRegion`, `nodeStandsForItsRegion`, `is_chain_statement`). The optimizer may
-# therefore drop the unread array and not the rounds that make it, and the prints are the check: a
-# repetition a pass dropped exits 0 and leaves no line to show. The written form is why an EACH is
-# kept at all (`each`/`find`/`race` never fall back to an ordered LOOP), so this is the shape in
-# which the question can be asked.
 [[tests]]
 name = "each_round_effect_kept.reference"
 desc = "No pass: the written `each` prints its three rounds; the array it collects is dropped by `let _`."
@@ -607,8 +479,6 @@ backends = ["nvm"]
 expect_exit = 0
 expect_stdout_exact = "note 1\nnote 2\nnote 3\n"
 
-# The shape the entry above needs: an EACH[collect] over a range or an array, not the ordered LOOP a
-# written repetition used to be lowered to. Drawn as DOT, so the label is the join word.
 [[tests]]
 name = "each_round_effect_kept.shape"
 desc = "The graph of the written repetition is an `EACH[collect]` -- the word's join and the rounds' body -- and not a `LOOP`."
@@ -619,10 +489,6 @@ expect_exit = 0
 expect_stdout_contains = ["EACH[collect]"]
 expect_output_not_contains = ["LOOP for", "LOOP while"]
 
-# A fold beside a written repetition: the write before the folded block keeps its place. The fold
-# hands the place on as a `GATE` that waits on the write and that the statements after the block
-# wait on (`pruneBranch`'s handover runs before its erases), so the blank line prints -- with the
-# one pass that folds, with the whole optimizer, and with the graph read as the fold leaves it.
 [[tests]]
 name = "each_after_a_folded_block.reference"
 desc = "No pass: the blank line of the first write, then the repetition's two rounds."

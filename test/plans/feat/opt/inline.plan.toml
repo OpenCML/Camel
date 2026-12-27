@@ -3,8 +3,6 @@ order = 320
 tier = "fast"
 tags = ["feat", "opt", "inline"]
 
-# ---- 5.7: the body of an inlined `sync` function keeps the chain it brings ----
-
 [[tests]]
 name = "body_chain_verbatim.reference"
 desc = "The corpus without a pass: the caller prints 1, the body prints 101 and 102, then the caller prints the result 4 and 2."
@@ -92,9 +90,6 @@ verify_script = """
     const graph = JSON.parse(input.normalized.stdout).graphs.filter(g=>g.name==='main'||g.name==='__root__').sort((a,b)=>a.name<b.name?1:-1)[0]
     assert(graph, 'main graph missing')
     const gates = graph.nodes.filter(n => n.kind === 'GATE')
-    // The result gate of the last call waits for the call, and the exit gate waits for the result gate:
-    // two gates, each with a wait of its own. What the optimizer must remove is a gate that only
-    // forwards a value, so every gate besides the exit has a sync wait.
     assert(gates.some(n => n.id === graph.exit), 'the result gate is missing')
     assert(gates.filter(n => n.id !== graph.exit).every(n => graph.edges.some(e => e.kind === 'sync' && e.target === n.id)), 'a gate that waits for nothing remained')
     assert(graph.nodes.filter(n => n.label === 'std:io/println').length === 4, 'all four prints must remain')
@@ -141,8 +136,6 @@ expect_exit = 0
 expect_stdout_exact = "1\n11\n203\n4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
-
-
 
 [[tests]]
 name = "consecutive_sync_calls.inline.tf"
@@ -301,7 +294,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "compute_node_size.at_limit.inlined"
-desc = "How small a function is counts its own compute nodes (its OPERs, the calls it makes and its structural nodes), not its constants, its parameters, its GATEs or what an inline splice adds. `main` reaches a loop through `spin` and its own computation is exactly the limit, eight compute nodes: it is still copied into the entry graph, which the entry graph shows as the inline region it gained, and the count of its own region is eight."
+desc = "How small a function is counts its own compute nodes (its OPERs, the calls it makes and its structural nodes), not its constants, parameters, GATEs or what a splice adds. `main` reaches a loop through `spin` and has exactly eight compute nodes, the limit: it is still copied into the entry graph, whose region count is eight."
 kind = "behavior"
 case = "../../../cases/opt/inline/compute_node_size_at_limit.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize", "std::cxx::inline", "std::jgir", "std::nop"]
@@ -426,7 +419,6 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0.512\n1.0\n3.0\n12.0\n-3.0\n"
 timeout_ms = 10000
-
 
 [[tests]]
 name = "arm_entry_after_inline.opt"
@@ -570,7 +562,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n11\n203\n4\n"
 timeout_ms = 10000
 
-
 [[tests]]
 name = "consecutive_sync_calls.simplify.jit"
 tier = "slow"
@@ -640,7 +631,7 @@ timeout_ms = 10000
 [[tests]]
 name = "arm_call_then_effect.inline"
 tier = "slow"
-desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on NodeVM (the println after the call was skipped). / A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on FastVM (skipped). / A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on the JIT (skipped)."
+desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call (`std::cxx::inline` on NodeVM, FastVM and the JIT)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
@@ -659,8 +650,6 @@ assert(Number(answer[1]) === 50000, `the arm call answers ${answer[1]}, expected
 }
 '''
 timeout_ms = 10000
-
-
 
 [[tests]]
 name = "arm_call_then_effect.inline_arm.nvm"
@@ -683,7 +672,6 @@ assert(Number(answer[1]) === 50000, `the arm call answers ${answer[1]}, expected
 }
 '''
 timeout_ms = 10000
-
 
 [[tests]]
 name = "arm_call_then_effect.simplify.fvm"
@@ -727,8 +715,6 @@ assert(Number(answer[1]) === 50000, `the arm call answers ${answer[1]}, expected
 }
 '''
 timeout_ms = 10000
-# Slow layer: over the 2 s the fast layer allows -- 2.01 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -818,7 +804,6 @@ assert(Number(answer[1]) === 50000, `the arm call answers ${answer[1]}, expected
 }
 '''
 timeout_ms = 10000
-# ---- 5.7: the wait a splice writes on the loop of the body runs before its first round ----
 
 [[tests]]
 name = "loop_wait_after_inline.reference"
@@ -845,7 +830,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_wait_after_inline.inline.runs"
-desc = "The splice writes the call's wait on the loop of the body it spliced (a LOOP takes the incoming wait itself). A loop is laid out as one piece and its range must end at the LOOP, so a wait laid out with what only orders -- after that piece -- aborted the plan in a debug build and ran the loop table the check would have stopped in a release one. Every back end must print what the program prints without the pass."
+desc = "The splice writes the call's wait on the loop of the body it spliced: the loop is one layout piece whose range ends at the LOOP, and every back end prints what the program prints without the pass."
 kind = "behavior"
 case = "../../../cases/opt/inline/loop_wait_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
@@ -866,12 +851,11 @@ assert(Number(third[1]) === 12, `L10 prints ${third[1]}, expected 12`)
 }
 '''
 timeout_ms = 10000
-# ---- 5.8: a loop whose nodes are not one range of the plan is refused, in a release build too ----
 
 [[tests]]
 name = "loop_wait_after_inline.two_loops_interleaved.refused"
 tier = "slow"
-desc = "test::interleave_loop_range gives the two loops of a graph an order that interleaves them: a node of the second loop's range is put inside the first's. The first loop's nodes are then not one range either -- the node of the other loop stands between them and the LOOP node -- and the same check must refuse it, naming that node. A check that stopped firing here would have been widened until it says nothing. The node ids and positions the interleave lands on are the layout of the day and are not pinned; the two loops must not interleave, and the refusal names the loop it refused."
+desc = "`test::interleave_loop_range` gives two loops an order that interleaves them; the layout check must refuse it, naming the node of the other loop that stands inside the first loop's range. The node ids and positions are the layout of the day and are not pinned."
 kind = "behavior"
 case = "../../../cases/opt/inline/loop_wait_after_inline.cml"
 args = ["${case}", "test::interleave_loop_range", "std::nvm"]
@@ -883,7 +867,7 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_wait_after_inline.body_node_out_of_range.refused"
 tier = "fast"
-desc = "test::body_node_out_of_range puts the last node of a repetition's body after the LOOP node that ends its round: a round runs [begin, position) and the node at position ends it, so a body node at or past that node would run after the round it belongs to. The check that reads the body's nodes out of the graph must refuse the order and name the node and the range it was measured against -- and it is asked here rather than where the plan is made, because this order is handed over after the fact. This is the case the body's upper edge has: the interleave beside it makes a loop's nodes stop being one range, and this one leaves the range whole and puts a body node outside it. The node id and the position the move lands on are the layout of the day and are not pinned; the refusal's own message names the body node, the position it sits at and the range it is outside."
+desc = "`test::body_node_out_of_range` puts the last node of a repetition's body after the LOOP node that ends its round; the check refuses the order and names the body node, the position it sits at and the range it is outside."
 kind = "behavior"
 case = "../../../cases/opt/inline/loop_wait_after_inline.cml"
 args = ["${case}", "test::body_node_out_of_range", "std::nvm"]
@@ -893,7 +877,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "arm_answer_from_repetition.inline.commits"
-desc = "A helper whose answer is computed inside a `map` is called in the arm of a branch. Inlining it leaves a graph the commit check accepts: the value the repetition yields leaves through the EACH that owns it, so the arm reads the repetition's value and not a node that runs only while the repetition does (the branch-arm invariant, docs/technical/17_graph_rewrite_api_contracts.md 4.1). `std::nop` keeps the spliced graph and runs nothing, which is exactly what the check is asked of it."
+desc = "A helper whose answer is computed inside a `map` is called in the arm of a branch; inlining it leaves a graph the commit check accepts -- the arm reads the repetition's value through the EACH that owns it. `std::nop` keeps the spliced graph and runs nothing."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_answer_from_repetition.cml"
 args = ["${case}", "std::cxx::inline", "std::nop"]
@@ -935,15 +919,13 @@ timeout_ms = 10000
 
 [[tests]]
 name = "b4_sieve.inline.commits"
-desc = "The matrix's sieve program -- branches, loops and a repetition of its own -- inlines, and the graph the splices leave is one the commit check accepts: no part of a repetition is handed to a reader outside it. Before this rule the same program's inline failed with a branch-arm invariant refusal (`GATE … in the body of LOOP … reads GATE … in the body of EACH …`), which is why the lane that first met it was not merged."
+desc = "The matrix's sieve program (branches, loops and a repetition of its own) inlines and the graph the splices leave passes the commit check: no part of a repetition is handed to a reader outside it."
 kind = "behavior"
 case = "../../../../benchmarks/rq1/matrix/b4_sieve.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::nop"]
 expect_exit = 0
 expect_output_not_contains = ["breaks the branch-arm invariant"]
 timeout_ms = 60000
-
-# ---- the caller's own node keeps the caller's type when a body answers with its argument ----
 
 [[tests]]
 name = "arg_node_keeps_caller_type.runs"

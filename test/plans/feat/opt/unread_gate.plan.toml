@@ -9,14 +9,6 @@ expect_exit = 0
 timeout_ms = 10000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-# The graph entries below assert the effect count, and that count is the property, deliberately:
-# `unread_gate.cml` writes five prints, and `effect_value` (three prints in two inlined calls) — the
-# eight `:io/println` operators of the inlined main graph are exactly the program's effects, so the
-# number moves only when an effect is dropped or duplicated, never when an unrelated pass moves nodes
-# or changes the graph's shape. It is kept as a number with this reason written down, not by
-# oversight; `unread_gate.before` asserts the property that makes the case a regression at all (an
-# unread gate exists, and the caller's return anchor is still there) instead of its gate total.
-
 [[tests]]
 name = "unread_gate.before"
 desc = "The setup the dce entries are a regression against: after std::cxx::inline the graph carries a gate whose value has no reader (a discarded call's return) and the caller's return anchor. The gate total is not asserted; what makes the rewrite worth testing is that an unread gate exists to drop and that the exit anchor is still there to keep."

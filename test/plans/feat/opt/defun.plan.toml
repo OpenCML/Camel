@@ -1,7 +1,3 @@
-# The tests below name `std::defunctionalize` to read its own report -- what it lowered, what it
-# refused and why. It is also the first step `std::opt` runs as part of its own definition: a program
-# that writes only `std::opt` gets the form without knowing the name (defun.fixed_before_opt pins
-# that), and naming it is still allowed and still works where it is written.
 
 [[tests]]
 name = "defun.fixed_before_opt"
@@ -33,8 +29,6 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["Defunctionalization gives function values one form without changing results: PASS"]
 timeout_ms = 120000
-# Slow layer: over the 2 s the fast layer allows -- 2.46 s of
-# child wall clock.
 tier = "slow"
 
 [[tests]]
@@ -52,12 +46,6 @@ assert(input.normalized.stderr === '', 'no warning without passes: ' + input.nor
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# Snapshot: the exact `DEFUNCTIONALIZE types=...`/per-family report lines, the `GRAPH_STATS`
-# counting fields and the generated `__g_<n>__` variant names are a diagnostic snapshot of the pass
-# report, not a semantic requirement. The semantic claims are that the program's values form two
-# families (the one-argument family with three variants, `negate` and `square` among them, the
-# two-argument family with one), that no closure is added, that only the shell's call through a
-# value is left and that one match is built per family, with the program printing what it printed.
 [[tests]]
 name = "defun.higher_order.lowered"
 build = ["release"]
@@ -76,7 +64,6 @@ assert(families.length === 2, 'one line per family: ' + JSON.stringify(families)
 assert(families.some((line) => /type='\(x: int\) => int pure' variants='__g_\d+__,negate,square' values=4 calls=1/.test(line)), JSON.stringify(families))
 assert(families.some((line) => /type='\(x: int, y: int\) => int pure' variant='__g_\d+__' values=1 calls=3/.test(line)), JSON.stringify(families))
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
-// The one call through a value that is left is the shell's call of the entry function: the pass
 // writes the values the program wrote, and `defun.fixed_before_opt` pins that the optimizer then
 // makes that one direct too.
 assert(stats.indirect_calls === 1, 'no call through a program value is left: ' + JSON.stringify(stats))
@@ -88,11 +75,6 @@ assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# Snapshot: the exact `DEFUNCTIONALIZE types=1 values=2 calls=1 refused=0` report line and the
-# `GRAPH_STATS` counts are a diagnostic snapshot of the pass report, not a semantic requirement.
-# The semantic claims are that the closure is lowered into one family of two variants (its captures
-# become the variant's data), that no closure remains, that only the shell's call through a value is
-# left and that one match is built, with the program printing what it printed.
 [[tests]]
 name = "defun.captured.lowered"
 build = ["release"]
@@ -144,11 +126,6 @@ expect_exit = 0
 expect_stdout_contains = ["HIGHER ORDER named=16 lambda=104 pairs=[10, 40, 90] taken=25 other=-5"]
 timeout_ms = 15000
 
-# Snapshot: the exact `DEFUNCTIONALIZE types=0 values=0 calls=0 refused=1` and refusal record text,
-# the warning sentence and its `RuntimeDiag` suffix are a diagnostic snapshot of the pass report,
-# not a semantic requirement. The semantic claims are that the family reached through a higher-order
-# operator is refused as a whole, its closure is kept, the warning names the function type and the
-# reason, and the program prints what it printed.
 [[tests]]
 name = "defun.native_map.kept"
 desc = "A higher-order operator calls what it is given inside the operator (zip and map here), so a function value handed to one is not a call this pass can see: that family is refused as a whole, the closure is still there, the program prints the same line, and the warning names the type and the reason."
@@ -173,14 +150,6 @@ assert(warnings[0].endsWith('(name=RuntimeDiag::DefunctionalizationIncomplete, c
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# A function type under a named struct's field is an entry argument. A Holder value cannot be
-# built for this pass (its function field is filled by a node that is not a call), so the family is
-# refused whole by the existing entry rule. Snapshot: the report summary and the refusal record are
-# a diagnostic snapshot of the pass report, not a semantic requirement. The semantic claims are
-# that the mention sees a function type inside a struct field, the family is not lowered, the
-# closure is kept, and the warning names the type and the reason. Before the mention walked struct
-# fields through the same substitution the replacement uses, this family was lowered
-# (`types=1 values=1 calls=1 refused=0`) and the entry signature changed only in part.
 [[tests]]
 name = "defun.struct_field_entry.refused"
 build = ["release"]
@@ -201,8 +170,6 @@ assert(warnings[0].includes("Defunctionalization left '(x: int) => int pure' (th
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# The same shape written anonymously: the function type is a field of the entry parameter's own
-# struct type; the same mention must see it and the same entry rule must refuse the family.
 [[tests]]
 name = "defun.struct_field_entry_anon.refused"
 build = ["release"]
@@ -242,11 +209,6 @@ assert(lines[1] === 'VALUE TAG a=5 b=11', lines[1])
 normalizers = ["strip_ansi"]
 timeout_ms = 8000
 
-# Snapshot: the exact two `DEFUNCTIONALIZE` report lines and the `GRAPH_STATS` counts are a
-# diagnostic snapshot of the pass report, not a semantic requirement. The semantic claims are that
-# the one-valued function type is one variant with no data, that its one call becomes a direct call
-# (the counts move from two direct calls to three, with one call through a value left for the
-# shell), that no closure or dispatch branch is added, and that the program prints what it printed.
 [[tests]]
 name = "defun.value_tag.tag"
 desc = "The pass gives the one-valued function type the enum form (one variant, no data) and turns its one call into a direct call: the counts move from 2 direct / 1 indirect to 3 direct / 1 indirect (the one left is the shell's call of the entry function), no closure and no branch is added, and the program prints the same line."
@@ -280,14 +242,9 @@ expect_stdout_exact = "FAMILY a=42\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# Snapshot: the exact `DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0` summary and the per-family
-# report fields, including variant names, are a diagnostic snapshot of the pass report, not a
-# semantic requirement. The semantic claims are that `() => void` and `() => int` are two families,
-# that both single-function families are rewritten with nothing refused, and that only the shell's
-# call through a value is left, with no closure added and the program printing what it printed.
 [[tests]]
 name = "defun.family_shape.by_structure"
-desc = "A family is the signatures with the same parameters and result, not the ones that are assignable: `() => void` and `() => int` are two families, and both single-function families are rewritten with nothing refused; before the change the assignability closure put those two results in one family, which then stood for two functions and the pass refused it. `(x: int) => int` and its `pure` spelling stay one family, which `defun.value_tag.tag` pins at `types=1`."
+desc = "A family is the signatures with the same parameters and result, not the assignable ones: `() => void` and `() => int` are two families, both single-function families are rewritten, while `(x: int) => int` and its `pure` spelling stay one family (`types=1`)."
 kind = "behavior"
 case = "../../../cases/opt/defun/family_shape.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
@@ -319,15 +276,10 @@ expect_stdout_exact = "DISPATCH p=11 q=12 r=30\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# Snapshot: the exact `DEFUNCTIONALIZE` summary and family report lines (including the generated
-# `__g_<n>__` variant names) and the `GRAPH_STATS` counts are a diagnostic snapshot of the pass
-# report, not a semantic requirement. The semantic claims are that the three functions of one family
-# become one enum with three variants, that one match dispatches the call, that no closure remains
-# and that only the shell's call through a value is left, with the program printing its numbers.
 [[tests]]
 name = "defun.closure_dispatch.lowered"
 build = ["release"]
-desc = "A family of three functions, two of which capture a value, becomes one enum with three variants (the captures are their data) and the call through the parameter becomes one match: the tag reads which variant, its arm takes the captures out of the value and calls the function with them as trailing arguments, and the arm of the function that captured nothing passes none. No closure and no call through a value is left, and the program prints the same three numbers."
+desc = "A family of three functions, two of which capture a value, becomes one enum with three variants (the captures their data) and the call becomes one match; no closure or call through a value is left, and the program prints the same three numbers."
 kind = "behavior"
 case = "../../../cases/opt/defun/closure_dispatch.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
@@ -360,12 +312,6 @@ expect_stdout_exact = "FOLD folded=12 dispatched=12\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# Snapshot: the exact `DEFUNCTIONALIZE` summary and family line (including the generated variant
-# name) and the `GRAPH_STATS` counts are a diagnostic snapshot of the pass report, not a semantic
-# requirement. The semantic claims are that the call whose callee is the written value folds without
-# a match and that the call through the single-variant family is dispatched directly, so no branch
-# is added, no closure remains, only the shell's call through a value is left, and the program
-# prints the same two numbers.
 [[tests]]
 name = "defun.fold_and_dispatch.folded"
 build = ["release"]
@@ -390,12 +336,6 @@ assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
 
-# A value handed to a parameter declared as another function type widens at the call: a lambda that
-# returns the value of its write is written where the parameter says `void`. The two types are one
-# family and one enum here -- the widened parameter swallows the value's family -- so no second form
-# of a function value is left. The two calls that remained: the entry function's own value, which is
-# the shell's and which the pass leaves to the runtime, and, after `std::opt` has taken that one too,
-# nothing.
 [[tests]]
 name = "defun.widened_parameter.merged"
 desc = "A lambda that returns its write is handed to a parameter that says void: the family is lowered into one enum, the call inside the callee dispatches on it, and the program prints what it prints without the pass."
@@ -411,8 +351,6 @@ const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"
 assert(families.length === 1, 'the widened parameter is the value family, not one of its own: ' + JSON.stringify(families))
 const stats = lines.filter((line) => line.startsWith('GRAPH_STATS ')).map((line) => JSON.parse(line.replace('GRAPH_STATS ', '')))
 assert(stats.length === 2, 'two readings: ' + stats.length)
-// After the step, before the optimizer: what is left of a function value is the entry function's
-// own -- the shell builds it and calls it -- and nothing the program wrote.
 assert(stats[0].closures === 1, 'only the entry closure is left: ' + JSON.stringify(stats[0]))
 assert(stats[0].indirect_calls === 1, 'only the entry call is left: ' + JSON.stringify(stats[0]))
 assert(stats[1].closures === 0, 'no closure after the optimizer: ' + JSON.stringify(stats[1]))
@@ -422,16 +360,9 @@ assert(lines[lines.length - 2] === '1 40' && lines[lines.length - 1] === '7 50',
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 
-# The widening the pass writes as a wrapper: the parameter's own type builds values of its own, so
-# turning it into the value family's enum would build them with the wrong tag. The two stay two
-# families, the parameter's family gains a variant that holds the value family's enum, and the
-# wrapper that variant names dispatches over that enum and hands back what the value gives. The
-# parameter's exit is `int` and not `void`, so the lambda written in place is legal: its last
-# statement is taken by the position (design principles 11.3). The `void` shape is the negative
-# entry `new_values.dropped_lambda_in_a_void_position`, refused where the value is written.
 [[tests]]
 name = "defun.widened_parameter.wrapped"
-desc = "A program that widens into a function type which builds values of its own is lowered: the parameter's family gains a variant that holds the value family's enum, the wrapper it names dispatches over that enum and hands back the value, and the program prints what it prints without the pass. The parameter's exit is `int`, so the lambda's last statement is taken; the same lambda at a `void` exit is `SemanticDiag::UnusedPureResult` where it is written."
+desc = "A program that widens into a function type which builds values of its own is lowered: the parameter's family gains a variant holding the value family's enum, the wrapper dispatches over it, and the program prints what it prints without the pass."
 kind = "behavior"
 case = "../../../cases/opt/defun/widened_own_values.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
@@ -448,8 +379,6 @@ const parameter = families.find((line) => line.includes('(x: int) => void'))
 assert(parameter !== undefined && parameter.includes('void_g,wrap$1'), 'the wrapper is a variant of the parameter: ' + parameter)
 const stats = lines.filter((line) => line.startsWith('GRAPH_STATS ')).map((line) => JSON.parse(line.replace('GRAPH_STATS ', '')))
 assert(stats.length === 2, 'two readings: ' + stats.length)
-// After the step, what is left of a function value is the entry function's own -- the shell builds
-// it and calls it -- and nothing the program wrote.
 assert(stats[0].closures === 0, 'no closure is left: ' + JSON.stringify(stats[0]))
 assert(stats[0].indirect_calls === 1, 'only the entry call is left: ' + JSON.stringify(stats[0]))
 assert(stats[1].closures === 0, 'no closure after the optimizer: ' + JSON.stringify(stats[1]))
@@ -459,11 +388,6 @@ assert(lines[lines.length - 1] === 'void_g 1', 'the program prints what it print
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 
-# A `void` call through a widened value whose body prints and gives a value. The wrapper the
-# defunctionalizer writes drops what the valued function gives; the optimizer inlines the wrapper
-# and the body, and the body's print must still run once. The two entries read the same program
-# before and after the inlining (the `plain` chain stops before the optimizer), and both require the
-# body's value to be dropped at the call rather than typed as the call's `void` result.
 [[tests]]
 name = "defun.widened_parameter.void_body_effect.plain"
 desc = "A valued function that prints and returns `x * 10` is widened where a parameter says `(x: int) => void`: the wrapper calls it and drops what it gives. Before any inlining the body's print runs once and the call's `void` result is the wrapper's drop, so the program prints `void_g 1` and `ten 2`."
@@ -514,10 +438,6 @@ assert(JSON.stringify(lines.slice(-2)) === JSON.stringify(['void_g 1', 'ten 2'])
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 
-# Three families, each written inside the next one's signature: a function of the outer type takes a
-# value of the middle one, which takes a value of the inner one. All three are lowered in one pass --
-# the signature that wrote the inner function types says their enums instead, so the call the outer
-# function makes reaches a tag it can dispatch on -- and nothing is routed through a wrapper.
 [[tests]]
 name = "defun.nested_signature.lowered"
 desc = "A program whose signatures hold one another is lowered in one pass: the outer signature says the middle family's enum where it wrote its function type, the middle says the inner one's, the call in the outer function dispatches over the tag, and the program prints what it prints without the pass."
@@ -531,8 +451,6 @@ const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
 assert(/^DEFUNCTIONALIZE types=3 values=6 calls=5 refused=0$/.test(summary), 'three families, together, nothing refused: ' + summary)
 const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"))
 assert(families.length === 3, 'three families: ' + JSON.stringify(families))
-// Each is written inside the next one, and the middle one is not a wrapper: two variants, both of
-// the program's own functions.
 const middle = families.find((line) => line.includes('(f: (x: int) => int, x: int) => int'))
 assert(middle !== undefined && middle.includes("variants='apply,apply_twice'"), 'the middle family holds its own two functions: ' + middle)
 assert(families.every((line) => !line.includes('wrap$')), 'no wrapper is made for any of them: ' + JSON.stringify(families))
@@ -547,8 +465,6 @@ assert(lines[lines.length - 1] === 'NESTED 3 5 5 7', 'the program prints what it
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
-# The pass's own reading of a dispatch it cannot lower: asked for by the parameter `debug`, so a
-# run that does not ask prints nothing.
 [[tests]]
 name = "defun.debug_dispatch"
 tier = "slow"
@@ -574,15 +490,10 @@ expect_output_not_contains = ["[defun] dispatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-# Snapshot: the exact `DEFUNCTIONALIZE` report lines, the generated variant name and the
-# `GRAPH_STATS` counts are a diagnostic snapshot of the pass report, not a semantic requirement.
-# The semantic claims are that the closure reached through the value `twice` calls is lowered as one
-# family with both calls, that the stream is a value and no family names it, that no closure
-# remains, and that the program prints its two lines.
 [[tests]]
 name = "defun.stream.pull_lowered"
 build = ["release"]
-desc = "The function value this program calls is the closure `twice` reaches through the value it was handed, and the pass lowers it: one family of type `(x: int) => int`, one value, both of its calls, nothing refused. The stream in the same program -- `loop ... while ...` in a stream position -- is a value, not a function that returns one, so no family names it: the type it hands out is a recipe read by `prelude::collect`. No closure is left, and the program prints its two lines as written."
+desc = "The function value this program calls is the closure `twice` reaches through the value it was handed: one family of type `(x: int) => int`, one value, both calls, no closure left. The stream value names no family, and the program prints its two lines."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
@@ -621,12 +532,6 @@ assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 15000
 
-# An effect written after a call keeps its place in the chain when the call is inlined. The arm's
-# exit GATE waited on the call and on the `println`; handing the call's place on replaced every wait
-# that gate had with the new place, the print lost the only edge that made it run, and the commit
-# refused the graph (`execute/pass.cpp`: "with neither a read of its value nor a place in its
-# chain"). The two cases below reach the splice by its two roads -- a lowered function value and a
-# devirtualized one -- and are pinned on the pass chain that reads the splice alone.
 [[tests]]
 name = "defun.effect_place_after_inline"
 desc = "An effect written after a call keeps its place in the chain when the call is inlined: the program names the lowering and the splice and nothing after them, so the place the `println` lost is read where it was taken. The value is `with_grad`'s, the shape the report was written on; the pass leaves the gradient family as written, so the call it splices is a devirtualized one."

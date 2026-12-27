@@ -3,44 +3,6 @@ order = 489
 tier = "fast"
 tags = ["feat", "opt", "inline", "order", "camel"]
 
-# The order edge the inline splice owes a body that writes a `var` formal.
-#
-# `camel_inline.plan.toml` reads the recursion rule and the shapes the two inliners agree on. This file
-# reads one rule of the splice itself: a call that writes a variable of the caller, spliced into a block
-# whose chain is carried by data edges, leaves the caller's read and the inlined write touching one
-# resource in one region. The commit check asks for a path between them (design principles 4.1), and the
-# splice writes one -- `addSpliceOrderEdges` (src/kernel/runtime/draft_inline.cpp) now reads the
-# predecessors that feed the call with an ordinary value, not only the control and order ones.
-#
-# Two entries, and the second is the one that says the *same* thing was fixed: the program's output
-# (`3 1`) is what a wrong order would change (`2 1`), and the graph is where the edge has to be, from
-# the caller's `:var/get` to the inlined `:op/assn_l`. A green first entry alone could come from any
-# accidental edge; the second one names the pair.
-#
-# Both readings are the same program the report on this defect took its readings from,
-# shrunk to the smallest shape that refuses: one read before the call, one write inside the callee, and
-# the read's value still live after the call.
-#
-# The next two entries read the order between two call sites of one console-writing function, both
-# inlined. `mark` writes one line and hands back a number; `main` calls it twice, and the two statements
-# are ordered by the block's chain alone, since neither call reads what the other returns. After the
-# optimizer has inlined both, the two `:io/println` nodes are two copies of one body (they share their
-# origin) and an ORDER edge from the first to the second is what keeps the lines in the order the
-# program wrote them. The first entry is the order itself as the program prints it, the second is the
-# graph that carries it, with the boundary check of the pass named as passed.
-#
-# Those two entries hold on the program before this file's subject was fixed as well: they lock an order
-# edge the splice already writes, so they are not the lock for a defect -- a red one there is a defect
-# these entries just found.
-#
-# The last entry is the lock for the defect itself, and it is red without the fix. A body with two
-# groups of `fs` effects -- a `time:timed` group of file reads and four more reads after it -- is
-# inlined at two call sites the program never relates (a path that runs every section and an arm that
-# runs this one). The boundary check used to pair one copy's `time:timed` with the other copy's
-# `load_npy` and read that as an order the program had written, and refused `std::opt` with an internal
-# error on a program the pass handled correctly. Refused before the check learned to tell a body's
-# copies apart, accepted after.
-
 [[tests]]
 name = "camel_inline.order_edge.runs"
 desc = "The program through `opt::inline`: the pass no longer refuses a legal program, and the value the read took is the one from before the inlined write (`3 1`, not `2 1`)."
@@ -53,7 +15,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "camel_inline.order_edge.edge"
-desc = "The graph after the splice: the callee's write of its `var` formal is a value it hands back, so the caller's read of the variable and the inlined write are two values and no order between them is needed. The graph holds no `:var/` operator and no `:op/assn_l`; what orders the caller's use of `k` after the call is the data it reads. (The cell lowering needed an ORDER edge from the read to the write: they touched one cell.)"
+desc = "The graph after the splice: the callee's write of its `var` formal is a value it hands back, so the caller's read and the inlined write are two values needing no order between them; the graph holds no `:var/` operator and no `:op/assn_l`."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/order_edge.cml"
 args = ["${case}", "opt::inline", "std::gir", "std::nop"]
@@ -73,7 +35,7 @@ verify_script = '''
 
 [[tests]]
 name = "camel_inline.two_call_sites.print_in_order"
-desc = "Two call sites of one console-writing function, both inlined by `std::opt`: the two lines come out in the order the program wrote the calls (`MARK one` then `MARK two`), not in the other order and not merged. This locks the ORDER edge the splice writes and its direction; the defect where one body's effects were paired across two call sites is locked by `camel_inline.fs_copies_order` below, not by this entry."
+desc = "Two call sites of one console-writing function, both inlined by `std::opt`: the two lines come out in the order the program wrote the calls (`MARK one` then `MARK two`)."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/ordered_call_sites.cml"
 args = ["${case}", "std::opt", "std::run"]
@@ -152,7 +114,7 @@ verify_script = '''
 '''
 [[tests]]
 name = "camel_inline.effect_without_reader_keeps_the_clock"
-desc = "The clock a `timed` call reads when the caller keeps only the value: `let (xs, _)` reads the first half of the span and nothing reads the span, so the subtraction that would have made it is a value nobody reads -- and the two `time:now` reads under it are the only thing standing between that removal and a clock that runs nowhere. The optimizer has to hand back a graph that still holds the clock (the pass boundary refuses an effect with neither a read nor a chain place), so the printed tree names `time:now`."
+desc = "The clock a `timed` call reads when the caller keeps only the value: the subtraction is a value nobody reads, and the graph the pass hands back still names `time:now` (an effect with neither a read nor a chain place is refused)."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/effect_without_reader_runs.cml"
 args = ["${case}", "std::opt", "std::gir", "std::nop"]
@@ -210,7 +172,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "camel_inline.instance_declares_its_template_effect"
-desc = "A template runs a function given to it through a position that writes console output, and the function handed to it prints and reads a file. This is a positive lock, not a judgement: what a parameter's clause delegates stays the caller's, so the instance is accepted on both sides of the union an instance gets from the call, and the case keeps that shape green under the optimizer without saying whether the union lands."
+desc = "A template runs through a parameter that writes console output a function that prints and reads a file; the instance is accepted on both sides of the union it gets from the call."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/instance_declares_its_template_effect.cml"
 args = ["${case}", "std::opt", "std::nop"]
@@ -220,7 +182,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "camel_inline.instance_signature_holds_template_and_call"
-desc = "The instance an ordinary parameter's clause is read at carries, on its own declared signature, the set its template writes and the set the call brings. `std::jgir` prints each graph's `signature` as the text of its funcType; this entry reads the instance graph's line and asserts it names both -- console output from the template's own body and the file read the function handed to it brings. It is a positive lock: the union is what a clause-less template's inferred signature already carries on the tip that measures it, so the entry keeps that reading green and is not a judgement of where the union is written."
+desc = "The instance's declared signature names both the set its template writes and the set the call brings (console output and the file read); `std::jgir`'s `signature` line is read and pinned."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/instance_signature_holds_template_and_call.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -244,7 +206,7 @@ verify_script = '''
 
 [[tests]]
 name = "camel_inline.instance_declares_the_effect_the_call_brings"
-desc = "A template writes `uses var console` and runs the function it is given, and the function handed to it prints and reads a file. The clause is read as asking for at least console: it names what the template's own statements reach, and what the call through the parameter reaches is added to the instance's type beside it. So the program is accepted, and the instance's declared signature names both -- `std::jgir` prints the funcType text, and this entry pins that line."
+desc = "A template writing `uses var console` that runs a passed function printing and reading a file is accepted, and the instance's declared signature names both effects."
 kind = "behavior"
 case = "../../../cases/opt/camel_inline/instance_declares_the_effect_the_call_brings.cml"
 args = ["${case}", "std::jgir", "std::nop"]

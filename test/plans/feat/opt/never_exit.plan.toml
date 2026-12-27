@@ -4,10 +4,6 @@ tier = "fast"
 tags = ["feat", "opt", "faults", "never", "negative"]
 desc = "A sync main that ends in a node of type never (exit, fail) keeps the output before it under every optimizer pass alone"
 
-# A node of type `never` ends the run (design principles 3.9): no pass may treat the value it does
-# not give as a value a law is written for, or drop what stands before it. The entries run each
-# pass alone, then the default pipeline, on every back end.
-
 [defaults]
 kind = "negative"
 backends = ["nvm", "fvm", "jit", "prl"]
