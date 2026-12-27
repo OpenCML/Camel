@@ -470,7 +470,8 @@ and answers it differently when one probe is mistyped.
 A second question about the build has the opposite shape. Some entries compare a whole stream --
 `expect_stdout_exact`, or a `verify_script` that asserts `stderr === ''`, a line count, or every
 line -- and a Profile build prints its **readings** on stderr: `[camel] live-version-holders`,
-`[prl-join] join_wait_ns=...`, `[prl] threads=...`, and the exit report's `[camel] spaces:` /
+`[prl-join] join_wait_ns=...`, `[prl] threads=...`, the work pool's `WORK_POOL_STATS ...` line (a
+`std::prl` run with `gc_stats=1`), and the exit report's `[camel] spaces:` /
 `blocks-at-peak:` lines. On such a build one of those entries is red for a line the build printed,
 not for anything the program did. The entry says which builds its assertion is meaningful on:
 
