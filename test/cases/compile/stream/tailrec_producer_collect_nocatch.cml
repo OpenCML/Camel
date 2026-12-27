@@ -1,0 +1,41 @@
+/**
+ * A recursive stream producer whose second round faults; the producer itself has no try and no
+ * inner stream: the fault leaves the producer's own frame, the JOIN of its spread segment hands it
+ * on, and the collecting consumer outside the try keeps the elements before it.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func rounds(n: int) => int.. {
+    return if n == 3 then {
+        empty::<int>()
+    } else {
+        if n == 2 then {
+            let bad = value(2)!
+            [n + bad, ...rounds(n + 1)]
+        } else {
+            [n + 1, ...rounds(n + 1)]
+        }
+    }
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let s = try { rounds(0) }
+    let b = s->collect
+    println('count', b->len)
+    loop for e in b do println(show(e))
+    println('end')
+}

@@ -65,10 +65,66 @@ struct LiftedShape {
 LiftedShape liftedShapeOf(camel::core::type::Type *type);
 
 /// The lifted signature of `function`: parameters followed by their tangents, and `F`'s own `with`
-/// list. `movingWith` names the with-list positions that move (bit `i` for the `i`-th). Defined in
-/// `lift_shape.cpp`; `jvpSignature` (`jvp.h`) is this with no moving with-value.
+/// list. `movingWith` names the with-list positions that move (bit `i` for the `i`-th). Its value
+/// places are the lifted form (`liftedValueTypeOf`), the one form a lifted closure holds; the
+/// boundary `Jvp<F>` a source program writes is `jvpBoundarySignature`. Defined in
+/// `lift_shape.cpp`; `jvpSignature` (`jvp.h`) is the boundary, and `liftedValueTypeOf` is this with
+/// the captures moving.
 camel::core::type::FunctionType *
 liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0);
+
+/// The signature of `jvp(f)` at the boundary a source program writes: every value place is the
+/// source's own type (`F`'s parameter type), so the source calls `jvp(f)`'s answer with the values
+/// the source holds. `liftSignature` writes the lifted self there instead; the two agree wherever
+/// the source's value is its own lifted self, and differ when a value place is a function. The
+/// label is `Jvp<F>` with no argument.
+camel::core::type::FunctionType *jvpBoundarySignature(camel::core::type::FunctionType *function);
+
+/// Whether an ordinary parameter of `function` is a function: the boundary `Jvp<F>` and the lifted
+/// form `Lift<F>` then differ, so `jvp(f)` hands out a boundary layer that lifts each function
+/// argument once, while a function of no function parameter hands out its lifted code as it stands.
+bool liftValuesAreFunctions(camel::core::type::FunctionType *function);
+
+/// The bit of `movingWith` that says the **captures** of the lifted function move too
+/// (nested-transforms 2.2/2.4). A closure made in a body captures values the body computed, and
+/// when those depend on the differentiated parameters the closure's lift differentiates through
+/// them: its code gets a second port per captured value that has a tangent space, after the
+/// captures, and the lifted closure is built over `(captures, their tangents)`. The `with`
+/// positions use the low bits, so the flag never collides with a position a `with` list could
+/// reach; it is a flag, not a count, and a signature whose moving values are carries alone is
+/// still a lift (`liftSignature` answers it with no parameter). A closure with no parameter but a
+/// moving capture therefore has a forward transform of its own, which is how a call of it hands
+/// the capture's direction in.
+constexpr uint32_t kMovingCaptures = 1U << 31;
+
+/// The constant a lifted value's type label carries: `Jvp<F, m>`, where `m`'s low 31 bits are the
+/// number of `F`'s leading `with` parameters that move and bit 31 is `kCapturesMoveLabel`. The
+/// label and its expansion are one fact read from two sides: `liftSignature` writes the constant,
+/// and the `Jvp` type function resolves it back, so the two cannot disagree. A label with no moved
+/// prefix and no captures bit is the **boundary** form (`jvpBoundarySignature`): its value places
+/// are the source's own. A label with a moved prefix or the captures bit is the **lifted** form
+/// (`liftSignature`): its value places are the lifted self of each value. The captures bit says the
+/// lifted form is not the source's shape -- the captures move, as they do for a closure the lifted
+/// computation made, or a value place is itself a function, whose lifted self is not the source's
+/// function. It is why a closure of no ordinary parameter has a lifted type of its own only there,
+/// and why a lifted form whose value places are functions does not read as the boundary `Jvp<F>`.
+constexpr int64_t kCapturesMoveLabel = static_cast<int64_t>(kMovingCaptures);
+
+/// The type a value has in a **value** place of a lifted signature: a function is typed by its
+/// lifted self (`liftedShapeOf`), because lifted code holds the lifted closure where the source
+/// held the function, and every other value is its own type. This is the one definition of a
+/// lifted function's value places: `liftSignature` writes it into its signature and a lifted
+/// graph's port nodes are made at the same type, so the signature and the ports cannot disagree.
+camel::core::type::Type *liftedValueTypeOf(camel::core::type::Type *type);
+
+/// The type a value has in the **source** world for value place `i` of a lifted signature: the
+/// original function's own parameter type (`Jvp`/`JvpTangent`'s label names it), which is the
+/// reading that undoes `liftedValueTypeOf` for the value places the lift types by the lifted self.
+/// A `split` half is written in the source world -- its ports and the values it takes are the ones
+/// the source holds -- so it types a value place by this one answer and not by the lifted type the
+/// signature writes. A signature that names no lifted function falls back to its own place, and an
+/// index no value place holds answers null.
+camel::core::type::Type *sourceValueTypeAt(camel::core::type::FunctionType *lifted, size_t i);
 
 /// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
 /// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate

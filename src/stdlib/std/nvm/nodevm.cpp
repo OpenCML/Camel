@@ -3200,7 +3200,25 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                         walk.position     = segment.begin;
                         walk.stopPosition = segment.end;
                         walk.started      = true;
-                        (void)owner_->run(walk);
+                        const WalkOutcome segmentOutcome = owner_->run(walk);
+                        // A segment's walk goes on past the node that faulted, so its frame can
+                        // end carrying a fault instead of a value: the fault is the join's
+                        // answer, not a result to spread. Inside a fault boundary the stream
+                        // hands it on as Fault; outside one it leaves to the report path.
+                        Frame *exitFrame = walk.frame != nullptr ? walk.frame : walk.rootFrame;
+                        const camel::runtime::Program *faultProgram =
+                            walk.closure != nullptr ? walk.closure : program_;
+                        if (segmentOutcome.answer == WalkAnswer::Done && exitFrame != nullptr &&
+                            faultProgram != nullptr && walk.runtimeGraph != nullptr &&
+                            camel::execute::frameHasFaults(*exitFrame)) {
+                            if (const auto *selected = camel::execute::selectCanonicalFrameFault(
+                                    *exitFrame,
+                                    *faultProgram,
+                                    *walk.runtimeGraph);
+                                selected != nullptr) {
+                                throw camel::execute::describeFrameFault(*context_, *selected);
+                            }
+                        }
                     }
                     const slot_t result = frame_->get<slot_t>(segment.resultSlot);
                     const camel::core::type::Type *resultType =

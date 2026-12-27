@@ -1,0 +1,41 @@
+// A differentiated function can take a function **whose own parameter is a function**:
+// `apply(h, f, z) = h(f, z)`, where `h: (g: (y: float) => float, z: float) => float`. The boundary
+// layer lifts both function arguments once (`jvp(h)` and `jvp(f)`), and the lifted body's call of
+// `h` calls the lifted closure the layer handed in; two different `h`s and two different `f`s each
+// answer their own number.
+import rulesets.jvp
+import { jvp } from transforms
+
+func plain(y: float) => float {
+    return y * y
+}
+
+func thrice(y: float) => float {
+    return 3.0 * y
+}
+
+func use(g: (y: float) => float, z: float) => float {
+    return g(z)
+}
+
+func compose(g: (y: float) => float, z: float) => float {
+    return 2.0 * g(z)
+}
+
+func apply(
+    h: (g: (y: float) => float, z: float) => float,
+    f: (y: float) => float,
+    z: float
+) => float {
+    return h(f, z)
+}
+
+func main() sync {
+    let d = jvp(apply)
+    let (a, da) = d(use, plain, 2.0, (), (), 1.0)
+    let (b, db) = d(compose, plain, 2.0, (), (), 1.0)
+    let (c, dc) = d(use, thrice, 2.0, (), (), 1.0)
+    'use/plain={} {}'->format<a, da>->println
+    'compose/plain={} {}'->format<b, db>->println
+    'use/thrice={} {}'->format<c, dc>->println
+}
