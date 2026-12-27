@@ -1,0 +1,18 @@
+id = "compile.module_cache_rule_declarations"
+tier = "fast"
+tags = ["feat", "compile", "module-cache", "rules"]
+desc = "A rule is registered from its declaration and a cached body names it by the module and the name it declares, never by a rule-table number: the int8 ruleset's with-parameter rule works cold and hot, a module declaring a rule of every kind prints the same fields cold and hot, and a body that carries a rule-table number is refused by the writer, which names the rule."
+
+build = ["release"]
+
+[[tests]]
+name = "rule_declarations.kinds_and_guard"
+desc = "Three measurements of the rule cache: the ruleset with a `with`-parameter rule (matmul_int8) runs cold and hot on both back ends with the same output as with the cache off and no RuleInvalid; a module declaring a plain, a type-parameter, a `with`-parameter, a multi-operator and a value-condition rule prints the same rule fields and answers cold and hot with the same record rows; a cached body whose maker passes a rule-table number is refused and the rule is named."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-rule-declarations.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "quant (nvm) cold and hot", "quant (fvm) cold and hot", "kinds (cold and hot)", "forged rule number"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 300000

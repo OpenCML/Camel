@@ -240,7 +240,7 @@ uint64_t registerGenericRule(
     std::vector<std::string> typeParams, std::vector<std::string> withParams,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
     const std::shared_ptr<void> &when, bool lhsTemplate, bool rhsTemplate, bool whenTemplate,
-    std::string moduleKey) {
+    std::string moduleKey, const GenericRuleHead *head) {
     Table &table        = rulesOf(context);
     auto entry          = std::make_shared<GenericRuleEntry>();
     entry->name         = std::move(name);
@@ -255,6 +255,10 @@ uint64_t registerGenericRule(
     entry->rhsTemplate  = rhsTemplate;
     entry->whenTemplate = whenTemplate;
     entry->genericSides = lhsTemplate && rhsTemplate && whenTemplate;
+    if (head != nullptr) {
+        entry->head      = *head;
+        entry->headKnown = true;
+    }
     // The right side's `constas` parameters beyond the rule's `with` parameters are the matched
     // `const` parameters the right side reads at build time: the names a rule application binds
     // (`ruleStaticBindings`, `genericRuleInstanceBound`).
@@ -284,7 +288,7 @@ uint64_t registerGenericRule(
 uint64_t registerMonomorphicRule(
     camel::core::context::Context &context, void *owner, std::string name,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when, std::string moduleKey) {
+    const std::shared_ptr<void> &when, std::string moduleKey, const GenericRuleHead *head) {
     Table &table           = rulesOf(context);
     auto entry             = std::make_shared<GenericRuleEntry>();
     entry->name            = std::move(name);
@@ -297,6 +301,10 @@ uint64_t registerMonomorphicRule(
     entry->lhsTemplate     = false;
     entry->rhsTemplate     = false;
     entry->whenTemplate    = false;
+    if (head != nullptr) {
+        entry->head      = *head;
+        entry->headKnown = true;
+    }
     // The one instance, made here and not on the first ask: the graphs are the declaration's own
     // functions, so there is no tuple to wait for, and an entry with `typeParams` empty and exactly
     // one instance is what `genericRuleInstance` answers without instantiating anything.
@@ -428,24 +436,26 @@ bool ruleLhsSignature(
     return true;
 }
 
-void attachRuleHead(
-    camel::core::context::Context &context, std::string_view name, std::string head, uint32_t arity,
-    bool operatorHead, const std::vector<std::string> &operatorUris) {
-    Table &table            = rulesOf(context);
-    GenericRuleEntry *found = nullptr;
-    for (const auto &entry : table) {
-        if (entry != nullptr && entry->name == name) {
-            found = entry.get();
+GenericRuleEntry *genericRuleEntryOfDeclared(
+    camel::core::context::Context &context, std::string_view moduleKey, std::string_view name) {
+    for (const auto &entry : rulesOf(context)) {
+        if (entry != nullptr && entry->name == name && entry->moduleKey == moduleKey) {
+            return entry.get();
         }
     }
-    if (found == nullptr) {
-        return;
+    return nullptr;
+}
+
+uint64_t declaredRuleId(
+    camel::core::context::Context &context, std::string_view moduleKey, std::string_view name) {
+    const Table &table = rulesOf(context);
+    for (size_t i = 0; i < table.size(); ++i) {
+        const auto &entry = table[i];
+        if (entry != nullptr && entry->name == name && entry->moduleKey == moduleKey) {
+            return i + 1;
+        }
     }
-    found->head.head         = std::move(head);
-    found->head.arity        = arity;
-    found->head.operatorHead = operatorHead;
-    found->head.operatorUris = operatorUris;
-    found->headKnown         = true;
+    return 0;
 }
 
 bool ruleHead(camel::core::context::Context &context, uint64_t ruleId, GenericRuleHead &head) {
