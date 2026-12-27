@@ -554,10 +554,9 @@ struct TypeChecker::Impl {
     /// stays private and leaves this untouched.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
-    /// A rest/with-rest body expanded at a call is walked for its captures only: the original
-    /// body nodes keep their tree records, so the type publishing a static body does for the
-    /// builder is suppressed. A generic instance the walk requests starts its own copy and clears
-    /// this while it walks that copy.
+    /// A rule side is walked for its captures only: its body nodes keep their tree records, so
+    /// the type publishing a static body does for the builder is suppressed. A generic instance
+    /// the walk requests starts its own copy and clears this while it walks that copy.
     bool captureOnly_ = false;
     /// Where capture diagnostics are reported when the body being walked checks into a private
     /// sink. A generic instance body the checker walks reports its captures to the declaring
@@ -914,12 +913,13 @@ struct TypeChecker::Impl {
         }
     };
 
-    /// A body walked for its captures only, in the private overlay: the original body of a
-    /// rest/with-rest declaration expanded at a call, or a rule side read where the rule is
-    /// declared even when its types are not settled. Its records stay in the private overlay, the
-    /// tree keeps only the captured marks D5 writes, and its capture diagnostics go to the
-    /// declaring module's checker sink. The walk shares the instance recursion guard and the
-    /// capture analysis root rule: the body is the lexical root, not the caller.
+    /// A body walked for its captures only, in the private overlay: a rule side read where the
+    /// rule is declared even when its types are not settled. Its records stay in the private
+    /// overlay, the tree keeps only the captured marks D5 writes, and its capture diagnostics go
+    /// to the declaring module's checker sink. The walk shares the instance recursion guard and
+    /// the capture analysis root rule: the body is the lexical root, not the caller. A
+    /// rest/with-rest expansion is not such a body: it is an instance checked into its record and
+    /// walked like any other instance (`InstanceGuard`).
     struct CaptureOnlyGuard {
         Impl &self;
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
@@ -2463,10 +2463,56 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// A rest/with-rest call selected by the resolver: the declaration body is the builder's
-    /// inline expansion, so the checker walks the original body with the fixed parameters, the
-    /// rest pack and the `with` pack at their call-site types. The body's captures are reported
-    /// here and its other diagnostics stay private for the builder's answer. Ordinary and generic
+    /// The two extra identity fields of a template written inside a body: the identity of its
+    /// declaration node, and the key of the instance whose body it is written in (empty when that
+    /// body is not an instance). A module's top-level template has neither.
+    void instanceIdentityFields(
+        const camel::compile::Template *tmpl, std::string &declarationIdentity,
+        std::string &enclosingInstance) {
+        if (tmpl == nullptr) {
+            return;
+        }
+        // The instance is the one whose copy is that body: the record of the copy the walk is in,
+        // when the declaration's enclosing body is a copy, or the record of the copy of a body the
+        // declaration tree names, when the walk is in it.
+        const gct::Tree *funcTree = tmpl->func != nullptr ? gct::Tree::of(tmpl->func) : nullptr;
+        if (funcTree == nullptr) {
+            return;
+        }
+        const gct::Node *declaringBody = funcTree->enclosingFunctionOf(tmpl->func);
+        if (declaringBody == nullptr) {
+            return;
+        }
+        declarationIdentity = std::to_string(funcTree->idOf(tmpl->func));
+        const InstanceRecord *ownBody =
+            generics->table.findByBody(funcTree, funcTree->idOf(declaringBody));
+        if (ownBody != nullptr && ownBody->body == declaringBody) {
+            enclosingInstance = ownBody->key.text;
+            return;
+        }
+        for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend(); ++frame) {
+            if (frame->function == nullptr) {
+                continue;
+            }
+            const gct::Tree *frameTree = gct::Tree::of(frame->function);
+            if (frameTree == nullptr) {
+                continue;
+            }
+            const InstanceRecord *enclosing =
+                generics->table.findByBody(frameTree, frameTree->idOf(frame->function));
+            if (enclosing != nullptr && enclosing->body == frame->function &&
+                enclosing->tmpl != nullptr && enclosing->tmpl->func == declaringBody) {
+                enclosingInstance = enclosing->key.text;
+                return;
+            }
+        }
+    }
+
+    /// A rest/with-rest call selected by the resolver: one call expansion is one instance -- the
+    /// declaration body under the concrete argument types -- so the checker asks the instance
+    /// table for its checked copy, the same copy the builder builds inline at the call; the key
+    /// carries the expanded argument type table. The body's captures are reported here and its
+    /// other diagnostics stay private for the builder's answer. Ordinary and generic
     /// rest, with-rest (the `with` pack), simple `with` arguments and literal `constas` are
     /// covered; pending results, guards, pipes, nested templates, resources, non-literal `constas`
     /// and failed completions are left to the builder with their skip reason.
@@ -2588,84 +2634,36 @@ struct TypeChecker::Impl {
             skip("type");
             return;
         }
-        const auto concrete = [&](Type *type) { return type != nullptr && isConcrete(type); };
-        camel::core::type::FunctionTypeFactory factory;
-        factory.setHasCompileInfo(signature->hasArgNames());
-        if (exitType != nullptr) {
-            factory.setExitType(exitType);
+        // The arguments the pack takes, in argument order: the expanded argument type table of
+        // the instance. A pack's members are the arguments from its position on; the other
+        // parameter list has no pack and none are taken from it.
+        std::vector<Type *> withPackTypes;
+        std::vector<Type *> restPackTypes;
+        if (withPack) {
+            for (size_t k = fixedWith; k < bound.withArgs.size(); ++k) {
+                withPackTypes.push_back(bound.withArgs[k].type);
+            }
         }
-        for (size_t i = 0; i < withCount; ++i) {
-            const std::string name(signature->argNameAt(i));
-            if (withPack && i + 1 == withCount) {
-                std::vector<Type *> members;
-                for (size_t k = fixedWith; k < bound.withArgs.size(); ++k) {
-                    Type *type = bound.withArgs[k].type;
-                    if (!concrete(type)) {
-                        skip("type");
-                        return;
-                    }
-                    members.push_back(type);
-                }
-                factory.addWithArg(name, camel::core::type::TupleType::create(members), false);
-                continue;
+        if (hasRest) {
+            for (size_t k = fixedOrdinary; k < bound.normArgs.size(); ++k) {
+                restPackTypes.push_back(bound.normArgs[k].type);
             }
-            Type *type = instanceType->withTypeAt(i);
-            if (!concrete(type)) {
-                skip("type");
-                return;
-            }
-            factory.addWithArg(
-                name,
-                type,
-                instanceType->withIsVarAt(i),
-                instanceType->withNeedsCompileTimeAt(i));
         }
-        size_t constasBefore = 0;
-        for (size_t p = 0; p < normCount; ++p) {
-            const std::string name(signature->argNameAt(withCount + p));
-            if (signature->normIsConstasAt(p)) {
-                Type *type =
-                    camel::core::type::substituteTypeVars(signature->normTypeAt(p), fullBindings);
-                if (type != nullptr && !extents.empty()) {
-                    type = camel::core::type::substituteExtentValues(type, extents);
-                }
-                if (!concrete(type) || !constas.contains(name)) {
-                    skip("type");
-                    return;
-                }
-                factory.addConstasArg(name, type);
-                ++constasBefore;
-                continue;
-            }
-            if (hasRest && p + 1 == normCount) {
-                std::vector<Type *> members;
-                for (size_t k = fixedOrdinary; k < bound.normArgs.size(); ++k) {
-                    Type *type = bound.normArgs[k].type;
-                    if (!concrete(type)) {
-                        skip("type");
-                        return;
-                    }
-                    members.push_back(type);
-                }
-                factory.addNormArg(name, camel::core::type::TupleType::create(members), false);
-                continue;
-            }
-            const size_t instanceIndex = p - constasBefore;
-            if (instanceIndex >= instanceType->normTypesCount()) {
-                skip("type");
-                return;
-            }
-            Type *type = instanceType->normTypeAt(instanceIndex);
-            if (!concrete(type)) {
-                skip("type");
-                return;
-            }
-            factory.addNormArg(name, type, instanceType->normIsVarAt(instanceIndex));
-        }
-        camel::core::type::OpenFunctionType *synthetic = factory.buildOpen();
+        camel::core::type::OpenFunctionType *synthetic = restCallSignature(
+            signature,
+            fullBindings,
+            extents,
+            withPackTypes,
+            restPackTypes,
+            constas,
+            exitType);
         if (synthetic == nullptr) {
             skip("type");
             return;
+        }
+        std::vector<std::string> expandedArgs;
+        for (Type *type : withPack ? withPackTypes : restPackTypes) {
+            expandedArgs.push_back(type->toString());
         }
         gct::Tree *owner             = gct::Tree::of(tmpl->func);
         gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
@@ -2677,25 +2675,40 @@ struct TypeChecker::Impl {
             tmpl->module->context() != nullptr
                 ? tmpl->module->context()->moduleIdentity(*tmpl->module)
                 : tmpl->module->name();
+        // The expansion is the instance the builder builds: the same key, the expanded argument
+        // type table included, so both sides find the one checked copy.
+        std::string declarationIdentity;
+        std::string enclosingInstance;
+        instanceIdentityFields(tmpl, declarationIdentity, enclosingInstance);
+        const InstanceKey instanceKey = camel::compile::typecheck::instanceKeyOf(
+            declaringModule,
+            tmpl->qualifiedName,
+            tmpl->funcType,
+            tmpl->overload,
+            tmpl->outerBindings,
+            fullBindings,
+            &constas,
+            declarationIdentity,
+            enclosingInstance,
+            &expandedArgs);
         const std::string guardKey = "rest:" + declaringModule + ":" + tmpl->qualifiedName + "#" +
                                      tmpl->overload + ":" + signature->toString();
         if (!canWalkInstance(guardKey, tmpl)) {
             camel::utils::phase::count("typecheck.rest.guard.deferred", 1);
             return;
         }
-        camel::utils::phase::count("typecheck.rest.started.checker", 1);
-        camel::utils::phase::count("typecheck.instance.started.checker", 1);
-        Type *inferredExit = nullptr;
         try {
             InstanceWalkScope walkScope(guardKey, tmpl);
-            if (!source->checkRestCall(
+            // The checker's own request: the capture walk runs with the instance body as its
+            // lexical root and sends its capture diagnostics to the declaring module's sink.
+            InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
+            if (source->restFunction(
                     tmpl->func,
                     synthetic,
                     fullBindings,
+                    instanceKey.text,
                     &constas,
-                    exitType,
-                    site.node,
-                    &inferredExit)) {
+                    site.node) == nullptr) {
                 camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
                 return;
             }
@@ -2703,12 +2716,15 @@ struct TypeChecker::Impl {
             camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
             return;
         }
+        // A declaration that writes no result type states it by its body: the record the
+        // expansion was checked into carries it, and the call records it here.
+        const InstanceRecord *record =
+            generics != nullptr ? generics->table.find(instanceKey.text) : nullptr;
+        Type *inferredExit = exitFromBody && record != nullptr ? record->resultType : nullptr;
         if (inferredExit != nullptr) {
             recordType(site.node, inferredExit);
             recordPending(site.node, false);
         }
-        camel::utils::phase::count("typecheck.rest.checked", 1);
-        camel::utils::phase::count("typecheck.instance.checked", 1);
     }
 
     /// The checker's side of an instance: for a selected, fully bound generic function call,
@@ -3139,41 +3155,10 @@ struct TypeChecker::Impl {
                                                : declaring->name();
         // A template written inside a body is told apart by its declaration node and by the
         // instance whose body it is written in. A module's top-level template carries neither
-        // field. The instance is the one whose copy is that body: the record of the copy the walk
-        // is in, when the declaration's enclosing body is a copy, or the record of the copy of a
-        // body the declaration tree names, when the walk is in it.
+        // field.
         std::string declarationIdentity;
         std::string enclosingInstance;
-        if (const gct::Tree *funcTree = tmpl->func != nullptr ? gct::Tree::of(tmpl->func) : nullptr;
-            funcTree != nullptr) {
-            if (const gct::Node *declaringBody = funcTree->enclosingFunctionOf(tmpl->func);
-                declaringBody != nullptr) {
-                declarationIdentity = std::to_string(funcTree->idOf(tmpl->func));
-                const InstanceRecord *ownBody =
-                    generics->table.findByBody(funcTree, funcTree->idOf(declaringBody));
-                if (ownBody != nullptr && ownBody->body == declaringBody) {
-                    enclosingInstance = ownBody->key.text;
-                } else {
-                    for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend();
-                         ++frame) {
-                        if (frame->function == nullptr) {
-                            continue;
-                        }
-                        const gct::Tree *frameTree = gct::Tree::of(frame->function);
-                        if (frameTree == nullptr) {
-                            continue;
-                        }
-                        const InstanceRecord *enclosing =
-                            generics->table.findByBody(frameTree, frameTree->idOf(frame->function));
-                        if (enclosing != nullptr && enclosing->body == frame->function &&
-                            enclosing->tmpl != nullptr && enclosing->tmpl->func == declaringBody) {
-                            enclosingInstance = enclosing->key.text;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+        instanceIdentityFields(tmpl, declarationIdentity, enclosingInstance);
         const InstanceKey key = instanceKeyOf(
             moduleIdentity,
             tmpl->qualifiedName,
@@ -3619,66 +3604,30 @@ struct TypeChecker::Impl {
     /// template carries the checker's origin and takes the same mode; a request for a rule
     /// binding or a native template still checks a copy privately and discards what it says.
     /// A rest/with-rest declaration body expanded at a call shares that capture root and sink; its
-    /// original body is walked in the private overlay and only the D5 marks reach the tree.
-    bool checkRestCall(
-        const gct::Node *func, camel::core::type::FunctionType *concreteType,
-        const camel::core::type::type_bindings_t &bindings,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType,
-        const gct::Node *call, Type **inferredExit) {
-        if (func == nullptr || func->type() != gct::NodeKind::FUNC || concreteType == nullptr ||
-            gct::Tree::of(func) != &tree) {
-            return false;
-        }
-        gct::node_ptr_t function = const_cast<gct::Node *>(func);
-        CaptureOnlyGuard guard(*this);
-        StaticTypeWalkScope staticWalk(*this);
-        std::optional<TypeOfRoundScope> round;
-        if (call != nullptr) {
-            round.emplace(*this, call, 0);
-        }
-        const auto outerBindings = typeBindings_;
-        try {
-            typeBindings_ = bindings;
-            walkFunctionBody(
-                function,
-                concreteType,
-                exitType,
-                false,
-                false,
-                function,
-                true,
-                constas);
-            // A declaration that writes no result type states it by its body (`tree_map`'s match
-            // over the shape): the records the walk just left in the overlay are what the body
-            // gives, read here before the overlay goes away.
-            if (inferredExit != nullptr && exitType == nullptr) {
-                Type *inferred    = nullptr;
-                bool inconclusive = false;
-                bool openExit     = false;
-                inferExitType(function, inferred, inconclusive, openExit, false);
-                if (!inconclusive && isConcrete(inferred)) {
-                    *inferredExit = inferred;
-                }
-            }
-        } catch (...) {
-            typeBindings_ = outerBindings;
-            throw;
-        }
-        typeBindings_ = outerBindings;
-        return true;
+    /// copy is the instance, and its records are keyed by the call's round. `call` is the call
+    /// node the expansion stands for: the body is walked under that round (not from a fresh round
+    /// path), so the builder reads the records at the same round it builds the expansion in.
+    gct::node_ptr_t restFunction(
+        const gct::Node *func, Type *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas,
+        const gct::Node *call) {
+        return instanceFunction(func, instanceType, bindings, key, constas, nullptr, call);
     }
 
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key,
         const std::map<std::string, camel::core::data::data_ptr_t> *constas,
-        const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas) {
+        const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas,
+        const gct::Node *roundCall = nullptr) {
         if (func == nullptr || func->type() != gct::NodeKind::FUNC || key.empty() ||
             gct::Tree::of(func) != &tree) {
             return nullptr;
         }
         const InstanceRequestOrigin origin = currentInstanceRequestOrigin();
         const char *const side = origin == InstanceRequestOrigin::Checker ? "checker" : "gir";
+        const bool restBody                = roundCall != nullptr;
         const camel::compile::Template *tmpl = templateOfFunction(func);
         if (tmpl == nullptr) {
             camel::utils::phase::count("typecheck.instance.untemplated", 1);
@@ -3729,6 +3678,9 @@ struct TypeChecker::Impl {
         record->resultType   = nullptr;
         record->failure.clear();
         camel::utils::phase::count(std::string("typecheck.instance.started.") + side, 1);
+        if (restBody) {
+            camel::utils::phase::count(std::string("typecheck.rest.started.") + side, 1);
+        }
         const auto recordCounts = [&]() {
             const auto found = overlay_.find(&tree);
             return std::pair<size_t, size_t>{
@@ -3740,7 +3692,18 @@ struct TypeChecker::Impl {
         InstanceGuard guard(*this, checkerTriggered);
         // The body of an instance carries the rounds inside it, not the round of the request that
         // asked for it: its private records are read the same way when the builder builds it.
-        InstanceRoundPathScope roundPaths(*this);
+        // A rest call's expansion is built inline in the caller's body, so its body is walked
+        // under the call's round on the caller's round path instead, and its types are read at
+        // the call-site types the walk binds.
+        std::optional<InstanceRoundPathScope> roundPaths;
+        std::optional<TypeOfRoundScope> restRound;
+        std::optional<StaticTypeWalkScope> restStaticWalk;
+        if (restBody) {
+            restRound.emplace(*this, roundCall, 0);
+            restStaticWalk.emplace(*this);
+        } else {
+            roundPaths.emplace(*this);
+        }
         // The private records this check writes are the record's own, and a re-check starts them
         // from empty; the copy's ordinary records keep going to the tree.
         record->records.clear();
@@ -3874,6 +3837,9 @@ struct TypeChecker::Impl {
             table->noteChecked();
         } else {
             camel::utils::phase::count("typecheck.instance.checked", 1);
+        }
+        if (restBody) {
+            camel::utils::phase::count("typecheck.rest.checked", 1);
         }
         camel::utils::phase::count("typecheck.instance.records.tree", typedAfter - typedBefore);
         camel::utils::phase::count(
@@ -12220,20 +12186,13 @@ gct::node_ptr_t TypeChecker::instanceFunction(
                                   enclosingConstas);
 }
 
-bool TypeChecker::checkRestCall(
-    const gct::Node *function, camel::core::type::FunctionType *concreteType,
-    const camel::core::type::type_bindings_t &bindings,
-    const std::map<std::string, camel::core::data::data_ptr_t> *constas,
-    camel::core::type::Type *exitType, const gct::Node *call,
-    camel::core::type::Type **inferredExit) {
-    return impl_ != nullptr && impl_->checkRestCall(
-                                   function,
-                                   concreteType,
-                                   bindings,
-                                   constas,
-                                   exitType,
-                                   call,
-                                   inferredExit);
+gct::node_ptr_t TypeChecker::restFunction(
+    const gct::Node *function, camel::core::type::Type *instanceType,
+    const camel::core::type::type_bindings_t &bindings, const std::string &key,
+    const std::map<std::string, camel::core::data::data_ptr_t> *constas, const gct::Node *call) {
+    return impl_ == nullptr
+               ? nullptr
+               : impl_->restFunction(function, instanceType, bindings, key, constas, call);
 }
 
 } // namespace camel::compile::typecheck

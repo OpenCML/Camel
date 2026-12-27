@@ -430,14 +430,12 @@ class TypedTree {
 };
 
 /// The type-checking side's source of checked copies for a node the graph builder builds in a
-/// context of its own. A generic function's instance body is the one such node today: its source
-/// tree has no records for the body, and the instance needs a copy whose records are that
-/// instance's. The checker owns the copy and its records; the builder reads the copy.
-///
-/// A rest/with-rest declaration expanded at a call has no copy: the builder builds the original
-/// body in the caller's graph. The checker walks that original body for its captures, with the
-/// fixed parameters, the rest pack and the `with` pack at their call-site types, and leaves its
-/// other records in its private overlay.
+/// context of its own. A generic function's instance body is one such node: its source tree has
+/// no records for the body, and the instance needs a copy whose records are that instance's. A
+/// rest/with-rest call expansion is another: one expansion is one instance -- one copy of the
+/// declaration's body under one set of concrete argument types, one record -- and the builder
+/// builds that copy in the caller's graph. The checker owns the copy and its records; the builder
+/// reads the copy.
 class TypedBodySource {
   public:
     virtual ~TypedBodySource() = default;
@@ -452,18 +450,17 @@ class TypedBodySource {
         const camel::core::type::type_bindings_t &bindings, const std::string &key,
         const std::map<std::string, camel::core::data::data_ptr_t> *constas          = nullptr,
         const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas = nullptr) = 0;
-    /// Walk the original body of a rest/with-rest declaration at a call. `concreteType` carries
-    /// the fixed parameters and the packs as call-site values, `constas` the values its
-    /// compile-time parameters take; `call` is the call node the expansion stands for, under
-    /// which a `typeof` inside the body records its round. `exitType` is the result the
-    /// declaration writes, null when it writes none: the body's own result then settles it, and
-    /// `inferredExit`, when given, receives what the walk read. The return says whether the body
-    /// was walked.
-    virtual bool checkRestCall(
-        const Node *function, camel::core::type::FunctionType *concreteType,
-        const camel::core::type::type_bindings_t &bindings,
-        const std::map<std::string, camel::core::data::data_ptr_t> *constas, Type *exitType,
-        const Node *call = nullptr, Type **inferredExit = nullptr) = 0;
+    /// The copy of a rest/with-rest declaration's body checked for one call expansion, made once
+    /// per `key`. `instanceType` is the expanded concrete signature (the fixed parameters at
+    /// their call-site types, each pack a tuple of its arguments' types), `bindings` the call's
+    /// type arguments (the pack variable bound to its pack included), `constas` the values the
+    /// compile-time parameters take. `call` is the call node the expansion stands for: the body's
+    /// records are keyed by its round, the same round the builder stands in when it builds the
+    /// copy. Null when this source cannot supply one.
+    virtual node_ptr_t restFunction(
+        const Node *function, Type *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
+        const std::map<std::string, camel::core::data::data_ptr_t> *constas, const Node *call) = 0;
 };
 
 } // namespace camel::compile::gct

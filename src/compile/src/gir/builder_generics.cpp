@@ -4417,7 +4417,7 @@ Builder::InstanceArguments Builder::instanceArgumentsOf(
 
 std::string Builder::instanceKeyOf(
     const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
-    const ConstasValues *constas) const {
+    const ConstasValues *constas, const std::vector<std::string> *expandedArgs) const {
     if (tmpl == nullptr || tmpl->funcType == nullptr) {
         return {};
     }
@@ -4441,7 +4441,8 @@ std::string Builder::instanceKeyOf(
                bindings,
                constas != nullptr ? &values : nullptr,
                tmpl->localDeclaration,
-               tmpl->localEnclosing)
+               tmpl->localEnclosing,
+               expandedArgs)
         .text;
 }
 
@@ -4481,6 +4482,34 @@ GCT::node_ptr_t Builder::typedInstanceFunction(
         constas != nullptr ? &values : nullptr,
         &tmpl->localConstas);
     return checked != nullptr ? checked : tmpl->func;
+}
+
+GCT::node_ptr_t Builder::typedRestFunction(
+    const generic_template_ptr_t &tmpl, FunctionType *instanceType, const type_bindings_t &bindings,
+    const std::string &key, const ConstasValues *constas, const GCT::node_ptr_t &call) const {
+    if (tmpl == nullptr || tmpl->func == nullptr) {
+        return nullptr;
+    }
+    gct::Tree *owner = GCT::Tree::of(tmpl->func);
+    if (owner == nullptr) {
+        return nullptr;
+    }
+    gct::TypedBodySource *source = owner->typedBodySource();
+    if (source == nullptr) {
+        return nullptr;
+    }
+    const std::map<std::string, camel::core::data::data_ptr_t> values = constasDataOf(constas);
+    std::optional<typecheck::InstanceRequestScope> checkerCaptureWalk;
+    if (!tmpl->func->ruleBinding() && !tmpl->func->nativeDeclaration()) {
+        checkerCaptureWalk.emplace(typecheck::InstanceRequestOrigin::Checker);
+    }
+    return source->restFunction(
+        tmpl->func,
+        instanceType,
+        bindings,
+        key,
+        constas != nullptr ? &values : nullptr,
+        call);
 }
 
 compile_graph_ptr_t Builder::instantiateGeneric(

@@ -59,14 +59,14 @@ class TypeChecker : public gct::TypedBodySource {
         const std::map<std::string, camel::core::data::data_ptr_t> *enclosingConstas =
             nullptr) override;
 
-    /// Walks the original body of a rest/with-rest declaration expanded at a call for its
-    /// captures (see gct::TypedBodySource::checkRestCall).
-    bool checkRestCall(
-        const gct::Node *function, camel::core::type::FunctionType *concreteType,
-        const camel::core::type::type_bindings_t &bindings,
+    /// The checked copy of a rest/with-rest declaration body for one call expansion (see
+    /// gct::TypedBodySource::restFunction). The copy is made once per canonical `key` and kept
+    /// in the program's instance table with its records.
+    gct::node_ptr_t restFunction(
+        const gct::Node *function, camel::core::type::Type *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key,
         const std::map<std::string, camel::core::data::data_ptr_t> *constas,
-        camel::core::type::Type *exitType, const gct::Node *call = nullptr,
-        camel::core::type::Type **inferredExit = nullptr) override;
+        const gct::Node *call) override;
 
   private:
     struct Impl;
