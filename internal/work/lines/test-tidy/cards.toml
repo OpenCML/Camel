@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-965"
-do = "测试整理续（standing next）：盘点仍手写的各引擎展开与完全重复项（含前批留下的跨计划重复 11 对），逐项写可并/不可并及依据；可并的并成 backends 字段或一条；expanded 名与命令逐字不变对账；不改语义。"
-done = "盘点清单（可并/不可并+依据）；可并项并完；expanded 名逐字不变；-Changed 对 367 NEW 0；规则 29 列条；guards/AST/doc-links；树净/枝尖/merge-tree。"

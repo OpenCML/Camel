@@ -400,3 +400,5 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **957 派**（D-1228-10）：lanes 次序排，lane-loop-delivery 954 交回后接；先 4 例 nvm 确认；成立报改法清单再动大改（先报后改）；不成立写明哪步分开。
 
 ## 2026-12-28T02:57+08:00 关卡 C-1216-961（f6224db2a3）：随快车道落 f6224db2a3；moved 9104→9100 added 3 removed 7 moved 0；stress 一对以名与命令逐字不变对账未跑
+
+## 2026-12-28T04:54+08:00 关卡 C-1216-965（674887333f）：快车道落点（no compile）：clock_stream 三条单引擎展开并成一条 backends，名/命令逐字不变，5/5 与检查绿
