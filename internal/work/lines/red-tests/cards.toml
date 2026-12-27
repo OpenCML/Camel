@@ -56,5 +56,5 @@ done = "修则点名字例绿（四后端）；开卡放行则来源+证据齐�
 
 [[card]]
 id = "C-1216-989"
-do = "7184 新基红 18：autodiff loop 8 例（loop_grad_* 五、loop_residual_grad、loop_stream_readers、stream_param_call_grad）nvm/fvm 全红，prelude.cml:1718 Index 6 out of range；16f3 全过，窗口只 917 动 src；与 977 同症状。"
-done = "18 条四后端稳定绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "D-1228-41：989 是真退步、不等修——整笔撤 917（977d8a785f6d）单独一批。撤后先跑 18 条、modules.autodiff 全组、流与循环、fold、gc_pacing（回撤前预期）；绿即取撤后尖起 369 --publish。"
+done = "撤 917 单独批落；18 条 + modules.autodiff 全组 + 流与循环 + fold + gc_pacing 绿（四后端）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；随撤关 989。"
