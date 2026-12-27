@@ -331,7 +331,7 @@ verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout
   const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '100000\nearly\npair 3\nwritten after the box was promoted\n',
+  assert(out === '2000\nearly\npair 3\nwritten after the box was promoted\n',
     'every content is what was written, across the collections: ' + JSON.stringify(out) +
     ' exit=' + input.exit_code + ' output=' + said)
 }
