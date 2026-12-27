@@ -3465,11 +3465,14 @@ class Builder {
     /// `allowComposite` says the position takes one. `dataNames` answers the names the body
     /// reads; `argumentNames`, when given, answers the arguments the call writes (a value the
     /// build knows where the call stands, which the body's own scope does not hold); `lexicalScope`
-    /// reads the body's names in the module that declared the function it belongs to.
+    /// reads the body's names in the module that declared the function it belongs to. A marked
+    /// `static` step (`staticStep`) is computed even when its operands hold no call of their own:
+    /// an operator the call selected is computed by its kernel over the constants the step is
+    /// given.
     FoldedCall foldConstantCall(
         const GCT::node_ptr_t &call, bool allowComposite = false,
         EvalNameSource dataNames = EvalNameSource::None, bool lexicalScope = false,
-        EvalNameSource argumentNames = EvalNameSource::None);
+        EvalNameSource argumentNames = EvalNameSource::None, bool staticStep = false);
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the

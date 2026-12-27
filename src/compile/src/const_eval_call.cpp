@@ -17,6 +17,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 
 namespace camel::compile::const_eval {
 
@@ -262,6 +263,31 @@ type_bindings_t callTypeBindings(
     return bindings;
 }
 
+/// The checked copy of a call's body for the type bindings the call runs with. A `static loop`
+/// walks its body once per round on the same node, so the record keeps every round's copy by
+/// the bindings it was made for; the record's `checkedBody` is the last round's copy. A call
+/// whose record has one copy only (every site outside a loop) answers from `checkedBody`.
+const GCT::Node *checkedBodyFor(
+    const GCT::TypedTree::ResolutionRecord &resolution, const type_bindings_t &bindings) {
+    if (resolution.instanceCopies.empty() || bindings.empty()) {
+        return resolution.checkedBody;
+    }
+    for (const auto &copy : resolution.instanceCopies) {
+        if (copy.body == nullptr || copy.bindings.size() != bindings.size()) {
+            continue;
+        }
+        bool same = true;
+        for (size_t i = 0; i < bindings.size() && same; ++i) {
+            same = copy.bindings[i].first == bindings[i].first &&
+                   typeEquals(copy.bindings[i].second, bindings[i].second);
+        }
+        if (same) {
+            return copy.body;
+        }
+    }
+    return resolution.checkedBody;
+}
+
 } // namespace
 
 data_ptr_t evaluateCall(
@@ -305,13 +331,36 @@ data_ptr_t evaluateCall(
             "the checker recorded no selection for this call, so the call has no checked body");
     }
     const GCT::TypedTree::ResolutionRecord &resolution = *record->resolution;
-    if (resolution.selectedNode == nullptr || resolution.checkedBody == nullptr) {
+    if (resolution.selectedNode == nullptr) {
         if (data_ptr_t value = fallback(); value != nullptr) {
             return value;
         }
         refuse(name, "the call's selected declaration has no checked body here");
     }
-    const GCT::node_ptr_t body = const_cast<GCT::Node *>(resolution.checkedBody);
+    if (resolution.checkedBody == nullptr) {
+        // A native declaration and an operator rule have no body written in Camel to run here:
+        // those are the only selections that legitimately carry no checked body. A declaration
+        // written in Camel that the checker selected has its body in the record (a function's or
+        // a resource-generic template's declaration body, or the generic instance copy it
+        // checked), so a selection without one is a gap in the checker's records, not a property
+        // of the program: it is the compiler's own error, never a refusal.
+        const GCT::TypedTree::SelectedDecl &selected = record->selected;
+        const bool bodiless = !selected.nativeUri.empty() ||
+                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::Rule ||
+                              selected.kind == GCT::TypedTree::SelectedDecl::Kind::Operator;
+        if (!bodiless) {
+            throw std::logic_error(
+                "const_eval: the selected declaration of '" + name +
+                "' is written in Camel but its record carries no checked body");
+        }
+        if (data_ptr_t value = fallback(); value != nullptr) {
+            return value;
+        }
+        refuse(name, "the call's selected declaration has no checked body here");
+    }
+    const type_bindings_t boundVars =
+        resolution.bindings.empty() ? vars : callTypeBindings(callee, resolution, vars);
+    const GCT::node_ptr_t body = const_cast<GCT::Node *>(checkedBodyFor(resolution, boundVars));
     if (body == nullptr || body->type() != GCT::NodeKind::FUNC || body->size() < 2) {
         refuse(name, "the call's checked body is not a function");
     }
@@ -336,7 +385,7 @@ data_ptr_t evaluateCall(
         // A checked body can still state the type variables of its declaration (a generic
         // instance's copy keeps the header the call's bindings are read against): read its
         // result in the bindings the selection recorded, as the body itself runs.
-        declaredResult = substituteTypeVars(type->exitType(), resolution.bindings);
+        declaredResult = substituteTypeVars(type->exitType(), boundVars);
     }
     if (declaredResult == nullptr && record->selected.signature != nullptr &&
         record->selected.signature->hasExitType()) {
@@ -354,8 +403,6 @@ data_ptr_t evaluateCall(
                 "', not a number, a bool or a string, or an array of them"};
     }
     data_ptr_t value = nullptr;
-    const type_bindings_t boundVars =
-        resolution.bindings.empty() ? vars : callTypeBindings(callee, resolution, vars);
     try {
         value = ConstantEvaluator::runFunction(
             body,
