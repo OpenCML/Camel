@@ -48,3 +48,8 @@ done = "定因是哪笔（951/962/909）并修：nested_signature 不再内部�
 id = "C-1216-979"
 do = "identity each 带梯度的其它拒绝面仍绕开 rewriteEach：keyed、spread、多序列 identity each 带梯度（971 同家族、不在 971 卡面）——按 9.9 核哪些该拒、哪些该补规则，补上同句点名或规则。"
 done = "逐形态有读数（四后端）；该拒的同句、该补的正确梯度；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-985"
+do = "369 新红（无卡）：modules.autodiff_library_reverse :: autodiff.loop_branch.nvm（368 pass→369 fail exit 1；同组 loop_branch.fvm、two_loops.{nvm,fvm} 是旧红）；尖 ff70a0884a，窗口 0b8ea8b2..ff70a0884a。先复跑判稳否，稳则归因到笔，修或开卡放行。"
+done = "修则点名字例绿（四后端）；开卡放行则来源+证据齐、进卡表；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
