@@ -1284,8 +1284,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // type, as it was before.
 
     // A function type is a usable expected type for a lambda when its parameters are
-    // concrete; a type variable in its result says nothing and the body decides
-    // (completeLambdaSignature). Any other type must be concrete.
+    // concrete; a type variable in its result says nothing and the body decides (the
+    // completion the type-checking stage records). Any other type must be concrete.
     const auto usableExpected = [](Type *wanted) {
         if (wanted == nullptr) {
             return false;

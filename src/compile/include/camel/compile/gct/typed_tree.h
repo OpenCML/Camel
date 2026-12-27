@@ -305,6 +305,36 @@ class TypedTree {
     };
     using TypeOfRoundPath = std::vector<TypeOfRound>;
 
+    /// One parameter pack a lambda's list writes (`..xs`, `with <..ws>`): the completed signature
+    /// holds one parameter per member from `first` on, named `<name>_0`, `<name>_1`, ..., and the
+    /// body reads the name as the tuple of them.
+    struct LambdaPack {
+        std::string name;
+        /// The members the pack stands for, in the completed signature's order.
+        std::vector<Type *> members;
+        /// The pack is among the `with` parameters.
+        bool inWith = false;
+        /// Its first member's index among the completed ordinary parameters, or its `with`
+        /// parameters when `inWith`.
+        size_t first = 0;
+    };
+
+    /// A lambda whose signature the position completes (design principles 5.9): the written
+    /// function type with every pack expanded into its members and a `with` list the lambda does
+    /// not write adopted from the position, the packs its list wrote, or the refusal the position
+    /// gives one of its parameters. The graph builder reads this record and completes nothing of
+    /// its own; a lambda that needs no completion has no completion record.
+    struct LambdaCompletion {
+        /// The completed function type; null for a refusal. Its exit is the one the lambda
+        /// writes or the position states, and is absent when the body states it.
+        camel::core::type::FunctionType *signature = nullptr;
+        std::vector<LambdaPack> packs;
+        bool refused = false;
+        std::string refusalName;
+        std::string refusalReason;
+        camel::source::origin_id_t refusalOrigin = camel::source::kInvalidOriginId;
+    };
+
     /// What the type checker knows about one expression node.
     struct TypedNode {
         /// The type of the value the node stands for.
@@ -367,6 +397,11 @@ class TypedTree {
         /// from round to round (`for n in fields T do t.[n]`), by the round path the checker
         /// walked. An empty value is a key the checker reported as not constant in that round.
         std::map<TypeOfRoundPath, std::optional<std::string>> staticAccessRoundKeys;
+        /// The completion of a lambda's signature from the function type of its position; see
+        /// `LambdaCompletion`. Absent where the lambda needed none, or where the position is
+        /// not settled yet (a template body's type variable; a call argument whose call has not
+        /// been selected).
+        std::optional<LambdaCompletion> lambda;
     };
 
     const TypedNode *find(NodeId id) const;

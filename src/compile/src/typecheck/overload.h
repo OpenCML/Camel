@@ -233,6 +233,10 @@ struct Resolution {
     std::vector<std::pair<std::string, std::string>> unmetConditions;
     std::vector<std::string> ambiguity;       // applicable candidates (S4 wording)
     std::vector<std::size_t> undecided;       // candidate indices waiting on a later stage
+    /// For each entry of `undecided`, that candidate's signature with the fit's type bindings
+    /// substituted: the parameters a lambda argument still waiting for this call stands at,
+    /// before the condition the call waits on. Null where no signature was substituted.
+    std::vector<const camel::core::type::FunctionType *> undecidedSignatures;
     int selected = -1;                        // index into candidates; -1 when nothing is selected
     std::vector<camel::core::type::Type *> typeBindings;
     /// The selected generic's whole fit, the literal `constas` values the resolver knows by

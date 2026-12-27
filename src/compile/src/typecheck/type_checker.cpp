@@ -40,6 +40,7 @@
 #include "camel/compile/typecheck/type_checker.h"
 
 #include "../const_eval.h"
+
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -5049,6 +5050,45 @@ struct TypeChecker::Impl {
         return value;
     }
 
+    /// The value type of the module's own top-level function a name reads as a value (`let g =
+    /// twice`): a name read outside a call takes the function value the declaration's written
+    /// signature states, the way `typeOfDeclaration` states it for an imported declaration.
+    /// A name the module's tree declares more than once, or with a declaration this stage cannot
+    /// state (a generic, a native or a rule binding, an open or rest-taking signature), answers
+    /// null.
+    Type *ownFunctionValueType(const std::string &written) {
+        const gct::node_ptr_t root = tree.root();
+        if (root == nullptr) {
+            return nullptr;
+        }
+        const std::string name = moduleLevelName(written);
+        size_t count           = 0;
+        Type *value            = nullptr;
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child == nullptr || child->type() != gct::NodeKind::DECL || !child->isFunc() ||
+                child->name() != name) {
+                continue;
+            }
+            if (child->size() != 1 || child->at(0) == nullptr ||
+                child->at(0)->type() != gct::NodeKind::TYPE || child->nativeDeclaration() ||
+                child->ruleBinding()) {
+                return nullptr;
+            }
+            Type *declared = child->at(0)->dataType();
+            auto *funcType = camel::core::type::asFunctionType(declared);
+            if (funcType == nullptr || !isConcrete(declared) || !funcType->hasExitType() ||
+                !isConcrete(funcType->exitType()) || funcType->hasRest() ||
+                funcType->hasConstas() || funcType->hasWithRest() ||
+                tree.whenOf(child) != nullptr || tree.headTypeParamsOf(child) != nullptr) {
+                return nullptr;
+            }
+            ++count;
+            value = declared;
+        }
+        return count == 1 ? value : nullptr;
+    }
+
     /// The recorded type a computed element's name stands for: the graph builder's temporary
     /// element name or the program's own value binding.
     Type *referenceValueType(const std::string &name) {
@@ -6873,96 +6913,281 @@ struct TypeChecker::Impl {
         write(call, false);
     }
 
-    /// Walk the deferred tuple-parameter lambdas of a selected call with the parameter types of
-    /// its signature. Only positional arguments are matched; names, defaults, packs, rest and
-    /// `with` lists keep the old path. A generic candidate's signature is instantiated with the
-    /// fit the resolver recorded, so `map<func ((a, b)) ...>` has the element type too. This
-    /// fills in the p6 position without widening the instance trigger's gate.
+    /// Record the refusal of a lambda argument the call gives no position: the builder states it
+    /// at the first parameter the position does not determine, exactly as it would state any
+    /// other. The lambda's written type is read the way its walk read it.
+    void recordLambdaRefusal(const gct::node_ptr_t &argument) {
+        if (argument == nullptr || argument->type() != gct::NodeKind::FUNC ||
+            !argument->name().empty() || argument->size() == 0 || argument->at(0) == nullptr) {
+            return;
+        }
+        Type *declared = argument->at(0)->dataType();
+        if (declared != nullptr &&
+            (!typeBindings_.empty() || gct::hasTypeOfPlaceholder(declared))) {
+            if (Type *resolved = resolveTypeOf(declared, argument); resolved != nullptr) {
+                declared = resolved;
+            }
+        }
+        auto *funcType = camel::core::type::asFunctionType(declared);
+        if (funcType == nullptr) {
+            return;
+        }
+        std::optional<gct::TypedTree::LambdaCompletion> completion =
+            completeLambdaSignature(argument, funcType, nullptr);
+        if (!completion.has_value() || !completion->refused) {
+            return;
+        }
+        if (gct::TypedTree::TypedNode *record = writableRecord(argument)) {
+            record->lambda = *completion;
+        }
+    }
+
+    /// Complete the lambdas a call gives a position to: an argument lambda waiting for its call
+    /// (an unwritten parameter, a pack in its `with` list, an unwritten exit it takes from the
+    /// position) is walked with the type of the parameter it stands at. The signature is the one
+    /// the resolver recorded with the fit's bindings, so a generic candidate's variables are
+    /// solved; a position whose exit is the call's result type variable walks the lambda's body
+    /// first and the lambda's exit settles the call, which is fitted again. A call through a
+    /// value (`g(func (x) { ... })`) answers its argument from the value's function type. A call
+    /// that chose no overload over a name with declarations gives its argument lambdas nothing to
+    /// take a position from: the refusal is recorded there, where the builder states it.
     bool completeDeferredLambdaArguments(
         const gct::node_ptr_t &call, const gct::node_ptr_t *withNode, UseSite &site,
         const Resolution &resolution) {
-        if (call == nullptr || resolution.status != Resolution::Status::Selected) {
-            return false;
-        }
-        const Candidate *candidate = resolution.selectedCandidate();
-        if (candidate == nullptr || candidate->signature == nullptr ||
-            (candidate->form != Candidate::Form::CamelFunction &&
-             candidate->form != Candidate::Form::CamelGeneric) ||
-            candidate->decorated || candidate->restParams || candidate->constasParams ||
-            candidate->withRest) {
-            return false;
-        }
-        const camel::core::type::FunctionType *signature = resolution.selectedSignature != nullptr
-                                                               ? resolution.selectedSignature
-                                                               : candidate->signature;
-        if (signature == nullptr || signature->hasRest() || signature->hasConstas() ||
-            signature->hasWithRest()) {
+        if (call == nullptr) {
             return false;
         }
         bool changed        = false;
+        bool fromWaiting              = false;
+        const bool selected           = resolution.status == Resolution::Status::Selected;
+        const FunctionType *signature = nullptr;
+        // A call through a value (`let p = apply; p(func (x) { ... }, 3)`): the position is the
+        // value's own function type, read from what the callee's walk recorded or, where the
+        // callee's name keeps no record, from the binding the name reads.
+        const auto valueCalleeSignature = [&]() -> const FunctionType * {
+            gct::node_ptr_t target = call->size() > 0 ? call->at(0) : nullptr;
+            if (target != nullptr && target->type() == gct::NodeKind::WITH && target->size() > 0) {
+                target = target->at(0);
+            }
+            if (target != nullptr && target->type() == gct::NodeKind::TAPP && target->size() > 0) {
+                target = target->at(0);
+            }
+            Type *calleeType = target != nullptr ? recordedTypeOf(target) : nullptr;
+            const Binding *valueBinding =
+                site.name.empty() ? nullptr : lookupValueBinding(moduleLevelName(site.name));
+            if (calleeType == nullptr && valueBinding != nullptr) {
+                calleeType = valueBinding->type;
+            }
+            return camel::core::type::asFunctionType(calleeType);
+        };
+        const auto valueCalleeCall = [&]() {
+            return site.kind == UseSiteKind::Call &&
+                   (site.name.empty() || lookupValueBinding(moduleLevelName(site.name)) != nullptr);
+        };
+        // Whether a call that chose nothing refuses its argument lambdas: a name with
+        // declarations that no single overload takes (two overloads and no written type, a call
+        // whose arguments fit none) gives them nothing to take a position from. A call through a
+        // value or a call still waiting on a type variable gives no refusal of its own.
+        bool refuse = false;
+        if (selected) {
+            const Candidate *candidate = resolution.selectedCandidate();
+            if (candidate != nullptr && candidate->signature != nullptr && !candidate->decorated) {
+                signature = resolution.selectedSignature != nullptr ? resolution.selectedSignature
+                                                                    : candidate->signature;
+            }
+        } else if (resolution.status == Resolution::Status::Undecided) {
+            // The call is still waiting on a type this stage does not have (a name whose recorded
+            // type is missing, an argument the fit cannot settle). The builder still chooses the
+            // declaration; where the waiting candidates leave one program declaration, or agree
+            // on the signature, its parameters are the position the lambda arguments take.
+            const Candidate *chosen             = nullptr;
+            const FunctionType *chosenSignature = nullptr;
+            const Candidate *own                = nullptr;
+            const FunctionType *ownSignature    = nullptr;
+            size_t ownCount                     = 0;
+            bool agree                          = true;
+            for (size_t entry = 0; entry < resolution.undecided.size(); ++entry) {
+                const size_t index = resolution.undecided[entry];
+                if (index >= resolution.candidates.size()) {
+                    continue;
+                }
+                const Candidate &candidate = resolution.candidates[index];
+                if (candidate.signature == nullptr || candidate.decorated) {
+                    continue;
+                }
+                // The signature the fit's bindings have settled, where the resolver recorded one:
+                // the position's parameters are the types the call fixed, its exit may still be
+                // the variable the condition waits on.
+                const FunctionType *candidateSignature =
+                    entry < resolution.undecidedSignatures.size() &&
+                            resolution.undecidedSignatures[entry] != nullptr
+                        ? resolution.undecidedSignatures[entry]
+                        : candidate.signature;
+                if (chosen == nullptr) {
+                    chosen          = &candidate;
+                    chosenSignature = candidateSignature;
+                } else if (!chosenSignature->equals(
+                               const_cast<FunctionType *>(candidateSignature))) {
+                    agree = false;
+                }
+                if (candidate.node != nullptr) {
+                    own          = &candidate;
+                    ownSignature = candidateSignature;
+                    ++ownCount;
+                }
+            }
+            if (chosen != nullptr && agree) {
+                signature   = chosenSignature;
+                fromWaiting = true;
+            } else if (ownCount == 1 && own != nullptr) {
+                // The candidates disagree: the module's own declaration is the one the builder's
+                // choice reads, and its parameters state the position.
+                signature   = ownSignature != nullptr ? ownSignature : own->signature;
+                fromWaiting = true;
+            }
+        } else if (site.operatorSite) {
+            refuse = false;
+        } else if (site.row.held || !site.localCandidates.empty()) {
+            refuse = resolution.status == Resolution::Status::Ambiguous ||
+                     resolution.status == Resolution::Status::NoMatch;
+        } else if (valueCalleeCall()) {
+            signature = valueCalleeSignature();
+        }
+        if (signature == nullptr && resolution.status == Resolution::Status::Undecided &&
+            valueCalleeCall()) {
+            // The call through a value is still waiting on a type this stage keeps no record
+            // of; the value's function type is the position its argument lambdas take.
+            signature = valueCalleeSignature();
+        }
+        // The position of argument `slot` of a list: its declared parameter, or none past the
+        // fixed ones -- a rest or `with` pack parameter gives its arguments no expected type,
+        // as the builder gives them none.
+        const auto positionAt = [](const FunctionType *type, size_t slot, bool with) -> Type * {
+            const size_t count = with ? type->withTypesCount() : type->normTypesCount();
+            const bool packed  = with ? type->hasWithRest() : type->hasRest();
+            if (packed) {
+                const size_t fixed =
+                    count > 0 ? count - 1 - (with ? 0 : type->normConstasCount()) : 0;
+                if (slot < fixed) {
+                    return with ? type->withTypeAt(slot) : type->normTypeAt(slot);
+                }
+                if (!with && slot < count && type->normIsConstasAt(slot)) {
+                    return type->normTypeAt(slot);
+                }
+                return nullptr;
+            }
+            return slot < count ? (with ? type->withTypeAt(slot) : type->normTypeAt(slot))
+                                : nullptr;
+        };
+        const auto namedSlot = [&](const FunctionType *type,
+                                   const std::string &name,
+                                   bool with) -> std::optional<size_t> {
+            const size_t count = with ? type->withTypesCount() : type->normTypesCount();
+            const size_t base  = with ? 0 : type->withTypesCount();
+            if (!type->hasArgNames()) {
+                return std::nullopt;
+            }
+            for (size_t i = 0; i < count; ++i) {
+                if (base + i < type->argNamesCount() && name == type->argNameAt(base + i)) {
+                    return i;
+                }
+            }
+            return std::nullopt;
+        };
         const auto complete = [&](const gct::node_ptr_t &argument, Type *position) {
-            if (!isDeferredLambdaArgument(argument) || position == nullptr) {
+            if (!isDeferredLambdaArgument(argument)) {
+                return;
+            }
+            if (position == nullptr) {
+                recordLambdaRefusal(argument);
                 return;
             }
             const auto *function = camel::core::type::asFunctionType(position);
-            if (function == nullptr) {
-                return;
-            }
             if (isConcrete(position)) {
                 walkFunction(argument, position, true);
                 return;
             }
-            // The position's exit is still the call's result type variable. Walk the body with
-            // the parameter types the call fixed, then give the call the lambda's exit so the
-            // fit can bind that variable (a map's element type from its function's return).
-            FunctionType *completed = completeDeferredLambdaExit(argument, function);
-            if (completed == nullptr) {
+            if (function == nullptr) {
+                recordLambdaRefusal(argument);
                 return;
             }
-            for (ArgView &arg : site.withArgs) {
-                if (arg.node == argument) {
-                    arg.type = completed;
-                }
+            if (fromWaiting) {
+                // The call's choice waits on a type this stage does not have (the fit left the
+                // variable of the position's exit open, and a `when` condition reads it). The
+                // parameters the fit did settle still state the lambda's own: the body walked
+                // with them states the exit the call waits on, and the completed type is the
+                // record the call's own fit reads.
+                completeDeferredLambdaExit(argument, function);
+                return;
             }
-            for (ArgView &arg : site.normArgs) {
-                if (arg.node == argument) {
-                    arg.type = completed;
+            if (selected) {
+                // The position's exit is still the call's result type variable. Walk the body
+                // with the parameter types the call fixed, then give the call the lambda's exit
+                // so the fit can bind that variable (a map's element type from its function's
+                // return).
+                FunctionType *completed = completeDeferredLambdaExit(argument, function);
+                if (completed == nullptr) {
+                    return;
                 }
-            }
-            changed = true;
-        };
-        const auto positional = [&](const gct::node_ptr_t &owner,
-                                    size_t first,
-                                    const std::vector<std::optional<std::string>> *names) {
-            if (names != nullptr) {
-                for (const auto &name : *names) {
-                    if (name.has_value() && !name->empty()) {
-                        return false;
+                for (ArgView &arg : site.withArgs) {
+                    if (arg.node == argument) {
+                        arg.type = completed;
                     }
                 }
-            }
-            return owner != nullptr && owner->size() > first;
-        };
-        if (withNode != nullptr && *withNode != nullptr) {
-            const auto *names = tree.argumentNamesOf(*withNode);
-            if (positional(*withNode, 1, names)) {
-                for (size_t i = 1; i < (*withNode)->size(); ++i) {
-                    if (i - 1 >= signature->withTypesCount()) {
-                        break;
+                for (ArgView &arg : site.normArgs) {
+                    if (arg.node == argument) {
+                        arg.type = completed;
                     }
-                    complete((*withNode)->at(i), signature->withTypeAt(i - 1));
                 }
+                changed = true;
+                return;
             }
-        }
-        const auto *names = tree.argumentNamesOf(call);
-        if (positional(call, 1, names)) {
-            for (size_t i = 1; i < call->size(); ++i) {
-                if (i - 1 >= signature->normTypesCount()) {
-                    break;
+            // A call through a value whose parameter types are concrete and whose result is
+            // still open: the body decides the result, and the value's type says nothing of it.
+            FunctionType *withoutExit = functionTypeWithoutExit(function);
+            if (withoutExit != nullptr && isConcrete(withoutExit)) {
+                walkFunction(argument, withoutExit, true);
+                return;
+            }
+            recordLambdaRefusal(argument);
+        };
+        const auto completeList = [&](const gct::node_ptr_t &owner, bool with) {
+            if (owner == nullptr || owner->size() <= 1) {
+                return;
+            }
+            const auto *names = tree.argumentNamesOf(owner);
+            for (size_t i = 1; i < owner->size(); ++i) {
+                const gct::node_ptr_t &argument = owner->at(i);
+                if (argument == nullptr || argument->type() == gct::NodeKind::SPRD) {
+                    continue;
                 }
-                complete(call->at(i), signature->normTypeAt(i - 1));
+                std::optional<std::string> written;
+                if (names != nullptr && i - 1 < names->size()) {
+                    written = (*names)[i - 1];
+                }
+                if (signature == nullptr) {
+                    if (refuse && isDeferredLambdaArgument(argument)) {
+                        recordLambdaRefusal(argument);
+                    }
+                    continue;
+                }
+                if (!isDeferredLambdaArgument(argument)) {
+                    continue;
+                }
+                size_t slot = i - 1;
+                if (written.has_value() && !written->empty()) {
+                    if (const auto named = namedSlot(signature, *written, with);
+                        named.has_value()) {
+                        slot = *named;
+                    }
+                }
+                complete(argument, positionAt(signature, slot, with));
             }
+        };
+        if (withNode != nullptr) {
+            completeList(*withNode, true);
         }
+        completeList(call, false);
         return changed;
     }
 
@@ -7419,13 +7644,49 @@ struct TypeChecker::Impl {
                 return;
             }
         }
+        // A lambda written after `->` that leaves its parameter's type out takes it from the
+        // receiver (design principles 5.1, 5.9): the position of its parameter is the value the
+        // pipe hands it. Its walk waits until the arguments are walked, whose types the position
+        // is built from; it is walked below with the other children.
+        const bool pipeLambdaCallee = node->size() > 0 && node->at(0) != nullptr &&
+                                      node->at(0)->type() == gct::NodeKind::FUNC &&
+                                      node->at(0)->name().empty() &&
+                                      !node->at(0)->decoratedBlock() && tree.isPipe(node);
         for (size_t i = 0; i < node->size(); ++i) {
+            if (i == 0 && pipeLambdaCallee) {
+                continue;
+            }
             const bool childBody =
                 node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
             const bool calleeWith = i == 0 && node->at(i)->type() == gct::NodeKind::WITH;
             walk(
                 node->at(i),
                 Place{nullptr, childBody, place.declaredExit, false, calleeWith, i > 0});
+        }
+        if (pipeLambdaCallee) {
+            // The position of the pipe lambda's parameters: the arguments the pipe hands the
+            // call, one each, in the order the call takes them, with a tagged receiver giving
+            // the value it carries (the lambda's parameter holds the payload, not the tag).
+            camel::core::type::FunctionTypeFactory parameters;
+            parameters.setHasCompileInfo(false);
+            bool ready = true;
+            for (size_t i = 1; i < node->size(); ++i) {
+                // The receiver's own record can be empty where the call it stands for was read in
+                // an overlay (a condition-guarded generic call inside an instance); the checker's
+                // own read of the expression has its type, the same way a name read has it.
+                Type *argumentType = node->at(i) != nullptr ? valueTypeOf(node->at(i)) : nullptr;
+                if (argumentType == nullptr) {
+                    ready = false;
+                    break;
+                }
+                if (i == 1) {
+                    if (const auto *tagged = camel::core::type::asTagged(argumentType)) {
+                        argumentType = tagged->payloadType();
+                    }
+                }
+                parameters.addNormArg("", argumentType, false);
+            }
+            walkFunction(node->at(0), ready ? parameters.buildOpen() : nullptr, false);
         }
         if (node->size() == 0) {
             return;
@@ -7450,6 +7711,17 @@ struct TypeChecker::Impl {
                     functionValueCallResult(target, node->size() - 1, nullptr, withNode != nullptr);
                 if (result != nullptr) {
                     recordType(node, result);
+                }
+                if (node->size() > 1 && !pipeLambdaCallee) {
+                    // The argument lambdas such a call gives a position to take it from the
+                    // value's function type, the same way a call through a local value does.
+                    UseSite valueSite;
+                    valueSite.kind   = UseSiteKind::Call;
+                    valueSite.node   = node;
+                    valueSite.callee = target;
+                    valueSite.tree   = &tree;
+                    Resolution valueResolution;
+                    completeDeferredLambdaArguments(node, withNode, valueSite, valueResolution);
                 }
             }
             return;
@@ -7552,6 +7824,18 @@ struct TypeChecker::Impl {
         if (throughTypeVariable && resolution.status == Resolution::Status::NoMatch &&
             resolution.candidates.empty()) {
             resolution.status = Resolution::Status::Undecided;
+            // In an instance the variable names the type the conversion produces (`T(0)` with
+            // `T = int` is an `int`); a call that takes that value as an argument reads the type
+            // from here. The template keeps an open variable and no result.
+            if (boundTypeVariable) {
+                for (const auto &binding : typeBindings_) {
+                    if (binding.first == name && binding.second != nullptr &&
+                        isConcrete(binding.second)) {
+                        resolution.resultType = binding.second;
+                        break;
+                    }
+                }
+            }
         }
         // A call through a value (`let p = len; p('abc')`, a parameter holding a function) has no
         // declaration under the written name to choose from: its callee is a value whose building
@@ -7593,8 +7877,10 @@ struct TypeChecker::Impl {
             }
         }
         recordResolution(node, site, resolution);
-        if (site.kind == UseSiteKind::Call) {
+        if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator) {
             completeDeferredLambdaArguments(node, withNode, site, resolution);
+        }
+        if (site.kind == UseSiteKind::Call) {
             reportVarArgWrites(site, resolution);
         }
         recordArgumentPositions(node, withNode, site, resolution);
@@ -7909,6 +8195,11 @@ struct TypeChecker::Impl {
         Type *valueType = lookupValueType(written);
         if (valueType == nullptr) {
             valueType = importedValueType(written);
+        }
+        if (valueType == nullptr || !typeStageStated(valueType)) {
+            if (Type *own = ownFunctionValueType(written); own != nullptr) {
+                valueType = own;
+            }
         }
         if (valueType != nullptr && typeStageStated(valueType)) {
             recordType(node, valueType);
@@ -9618,148 +9909,317 @@ struct TypeChecker::Impl {
         walkType(head->dataType());
     }
 
-    /// A lambda's parameters that left their type unwritten take it from the function type of the
-    /// position the lambda stands in (design principles 5.9). The graph builder completes the
-    /// written signature before building the body; the checker does the same for the narrow shape
-    /// whose body it can now walk: ordinary parameters, no `with` list, no rest or pack, and a
-    /// concrete function type at the position. Anything else is left to the builder's own
-    /// completion, so a refusal the builder gives there is not duplicated here.
-    camel::core::type::FunctionType *completeLambdaSignature(
-        const gct::node_ptr_t &node, camel::core::type::FunctionType *funcType, Type *position,
-        std::vector<std::pair<std::string, Type *>> *packBindings = nullptr) {
-        if (node == nullptr || funcType == nullptr || !node->name().empty() ||
-            position == nullptr || !isConcrete(position)) {
-            return funcType;
-        }
-        const auto *expected = camel::core::type::asFunctionType(position);
-        if (expected == nullptr) {
-            return funcType;
+    /// The name of parameter `index` of `type`, or the spelling its position gives it when the
+    /// signature records none (`arg0`, ...), as a refusal names the parameter.
+    static std::string lambdaArgName(const FunctionType *type, size_t index) {
+        return type->hasArgNames() && index < type->argNamesCount()
+                   ? std::string(type->argNameAt(index))
+                   : std::format("arg{}", index);
+    }
+
+    /// A lambda's parameters that left their type unwritten, and a pack its `with` list writes
+    /// (`<...ws> (...xs) => ...`), take what they stand for from the function type of the position
+    /// the lambda stands in (design principles 5.9). The completion is what the graph builder
+    /// reads: the written signature with every pack expanded into its members (`ws_0`, `xs_0`,
+    /// ..., a `with` list the lambda does not write adopted from the position), the packs its
+    /// list wrote, or the first parameter the position does not determine, with the name and the
+    /// reason the builder states. The builder completes nothing of its own: a lambda that needs
+    /// no completion has no completion record, and one whose position is not settled yet (a type
+    /// variable of a template's body, a call argument whose call has not been selected) records
+    /// nothing here. Empty when the lambda needs no completion or its position cannot be decided
+    /// yet.
+    std::optional<gct::TypedTree::LambdaCompletion>
+    completeLambdaSignature(const gct::node_ptr_t &node, FunctionType *funcType, Type *position) {
+        using Completion = gct::TypedTree::LambdaCompletion;
+        if (node == nullptr || funcType == nullptr || !node->name().empty()) {
+            return std::nullopt;
         }
         const auto *unwritten = tree.unwrittenParamsOf(node);
-        if (unwritten == nullptr || unwritten->empty()) {
-            return funcType;
+        // A pack among the `with` parameters is open in the same sense a parameter without a
+        // type is: the function type of the position says what it stands for (the pack rule of
+        // design principles 5.6). It is not in the GCT's unwritten list -- that list is about
+        // parameter types -- so it joins the holes here, at its own index (the `with` parameters
+        // are numbered first).
+        const bool withPack = funcType->hasWithRest();
+        std::vector<gct::Tree::UnwrittenParam> holes;
+        if (unwritten != nullptr) {
+            holes = *unwritten;
         }
-        // A lambda whose rest parameter leaves its type unwritten (`(...xs) => body`) stands for
-        // the position's ordinary parameters from its own index on, one parameter each: the graph
-        // builder completes the same shape, naming them `<pack>_0`, `<pack>_1`, ..., and reading
-        // the pack itself as their tuple. The body is walked with that signature and the pack name
-        // bound to the tuple, so the accesses it reads are recorded here like any other body's.
-        // The pack leaves its slot a `void` ordinary parameter and is marked by the unwritten
-        // parameter's `rest` flag, not by a rest slot of the function type: the written type of
-        // such a lambda has no rest slot to read.
-        const bool restHolePresent = std::any_of(
-            unwritten->begin(),
-            unwritten->end(),
-            [](const gct::Tree::UnwrittenParam &p) { return p.rest; });
-        if (restHolePresent && !funcType->hasRest() && !funcType->hasWithRest() &&
-            !funcType->hasConstas() && !expected->hasRest() && !expected->hasWithRest() &&
-            !expected->hasConstas() && funcType->withTypesCount() == 0 &&
-            expected->withTypesCount() == 0 && expected->hasExitType() &&
-            isConcrete(expected->exitType())) {
-            const size_t normCount = funcType->normTypesCount();
-            std::vector<bool> holes(normCount, false);
-            bool restHole = false;
-            for (const gct::Tree::UnwrittenParam &hole : *unwritten) {
-                if (hole.index >= normCount) {
-                    return funcType;
-                }
-                if (hole.rest) {
-                    if (hole.index + 1 != normCount) {
-                        return funcType;
-                    }
-                    restHole = true;
-                } else {
-                    holes[hole.index] = true;
-                }
-            }
-            if (!restHole) {
-                return funcType;
-            }
-            // A position with fewer ordinary members than the lambda writes (the position ends
-            // before the rest parameter) is not completed here: it is the refusal the builder's
-            // completion reports, and reading its type past its end is no completion.
-            if (expected->normTypesCount() < normCount) {
-                return funcType;
-            }
-            for (size_t i = 0; i + 1 < normCount; ++i) {
-                if (holes[i] && !isConcrete(expected->normTypeAt(i))) {
-                    return funcType;
-                }
-            }
-            for (size_t i = normCount - 1; i < expected->normTypesCount(); ++i) {
-                if (!isConcrete(expected->normTypeAt(i))) {
-                    return funcType;
-                }
-            }
-            const std::string base = funcType->hasArgNames()
-                                         ? std::string(funcType->argNameAt(normCount - 1))
-                                         : std::string();
-            camel::core::type::FunctionTypeFactory factory;
-            factory.setHasCompileInfo(funcType->hasArgNames());
-            factory.setExitType(
-                funcType->hasExitType() ? funcType->exitType() : expected->exitType());
-            for (size_t i = 0; i + 1 < normCount; ++i) {
-                const std::string argName =
-                    funcType->hasArgNames() ? std::string(funcType->argNameAt(i)) : std::string();
-                factory.addNormArg(
-                    argName,
-                    holes[i] ? expected->normTypeAt(i) : funcType->normTypeAt(i),
-                    funcType->normIsVarAt(i));
-            }
-            std::vector<Type *> members;
-            for (size_t k = normCount - 1; k < expected->normTypesCount(); ++k) {
-                Type *member = expected->normTypeAt(k);
-                if (member == nullptr) {
-                    return funcType;
-                }
-                members.push_back(member);
-                factory.addNormArg(base + "_" + std::to_string(k - (normCount - 1)), member, false);
-            }
-            camel::core::type::FunctionType *completed = factory.build();
-            if (completed == nullptr || !isConcrete(completed)) {
-                return funcType;
-            }
-            if (packBindings != nullptr && !base.empty()) {
-                packBindings->emplace_back(base, camel::core::type::TupleType::create(members));
-            }
-            return completed;
+        if (withPack) {
+            holes.push_back({funcType->withTypesCount() - 1, node->origin(), true});
+            std::stable_sort(holes.begin(), holes.end(), [](const auto &a, const auto &b) {
+                return a.index < b.index;
+            });
         }
-        if (funcType->hasRest() || funcType->hasWithRest() || funcType->hasConstas() ||
-            expected->hasRest() || expected->hasWithRest() || expected->hasConstas() ||
-            funcType->withTypesCount() != 0 || expected->withTypesCount() != 0 ||
-            funcType->normTypesCount() != expected->normTypesCount()) {
-            return funcType;
+        if (holes.empty()) {
+            return std::nullopt;
         }
-        std::vector<bool> holes(funcType->normTypesCount(), false);
-        for (const gct::Tree::UnwrittenParam &hole : *unwritten) {
-            if (hole.rest || hole.index >= funcType->normTypesCount() ||
-                (hole.index < funcType->withTypesCount())) {
-                return funcType;
-            }
-            holes[hole.index] = true;
+        const auto refused = [&](const gct::Tree::UnwrittenParam &param, std::string reason) {
+            Completion refusal;
+            refusal.refused       = true;
+            refusal.refusalName   = lambdaArgName(funcType, param.index);
+            refusal.refusalOrigin = param.origin;
+            refusal.refusalReason = std::move(reason);
+            return refusal;
+        };
+        if (position == nullptr) {
+            return refused(holes[0], "nothing here expects a function type");
         }
-        for (size_t i = 0; i < holes.size(); ++i) {
-            if (holes[i] && !isConcrete(expected->normTypeAt(i))) {
-                return funcType;
+        // A position that holds one of the template's type variables is the instance's to settle;
+        // the instance walk completes the copy there.
+        if (Type *evaluated = evaluateTypeLayer(position); evaluated != nullptr) {
+            position = evaluated;
+        }
+        if (!isConcrete(position)) {
+            return std::nullopt;
+        }
+        if (position->code() != TypeCode::Function) {
+            return refused(
+                holes[0],
+                std::format(
+                    "the type expected here, '{}', is not a function type",
+                    position->toString()));
+        }
+        const auto *expectedFunc = camel::core::type::asFunctionType(position);
+        const size_t withCount   = funcType->withTypesCount();
+        const size_t total       = withCount + funcType->normTypesCount();
+        // A rest parameter (`(..xs) => body`) stands for the parameters the lambda's list leaves
+        // over: it absorbs the expected type's members from its index on, so it is the one shape
+        // where the lambda's parameter count may be smaller than the expected type's. The flag is
+        // the written parameter's (GCT recorded it), not a difference in arithmetic -- an omitted
+        // parameter type keeps the strict comparison, because a hole that takes one type cannot
+        // stand for several.
+        const gct::Tree::UnwrittenParam *restHole = nullptr;
+        for (const gct::Tree::UnwrittenParam &param : holes) {
+            if (param.rest) {
+                restHole = &param;
+                break;
             }
         }
+        // A lambda takes the `with` list it does not write from the position it stands in as well
+        // (design principles 5.9: the types it does not write come from the function type of the
+        // position). A transform's result declares the differentiated function's own `with` list
+        // -- `Vjp<F>` is `<..WithOf<F>> (..ParamsOf<F>) => ...` -- and the library's `vjp` answers
+        // a lambda written `(..xs) => ...`, so this is the one place the two lists differ: without
+        // adopting the position's list the value would answer `(..ParamsOf<F>)` while the
+        // declaration promises the `with` prefix too, and `vjp(f)<2.0>(3.0)` would pass a `with`
+        // argument to a function with no `with` port. A lambda that *writes* a `with` list of its
+        // own keeps it, and one that writes a different number of them than the position has is
+        // told so below.
+        const size_t expectedWith = expectedFunc->withTypesCount();
+        const size_t adoptedWith  = withCount == 0 && expectedWith > 0 ? expectedWith : size_t{0};
+        // A pack among the `with` parameters stands for the position's `with` list from its own
+        // index on, one `with` parameter each, exactly as an ordinary rest parameter stands for
+        // the ordinary ones: the arity it leaves open is the position's, so the count compared
+        // below is the position's too. A pack is last in the list (the parser refuses one that is
+        // not), so the parameters before it are the written ones.
+        const size_t withPackAt    = withPack ? withCount - 1 : withCount;
+        const size_t effectiveWith = withPack ? expectedWith : withCount + adoptedWith;
+        const size_t expectedTotal = expectedWith + expectedFunc->normTypesCount();
+        if (withPack && expectedWith < withPackAt) {
+            return refused(
+                holes[0],
+                std::format(
+                    "the expected type '{}' has {} `with` parameters and the lambda writes {} "
+                    "before its pack",
+                    expectedFunc->toString(),
+                    expectedWith,
+                    withPackAt));
+        }
+        if (restHole == nullptr) {
+            if (expectedTotal != effectiveWith + funcType->normTypesCount()) {
+                return refused(
+                    holes[0],
+                    std::format(
+                        "the expected type '{}' takes {} parameters and the lambda {}",
+                        expectedFunc->toString(),
+                        expectedTotal,
+                        effectiveWith + funcType->normTypesCount()));
+            }
+        } else if (
+            restHole->index >= withCount &&
+            expectedFunc->normTypesCount() < restHole->index - withCount) {
+            // An ordinary rest parameter stands for the expected type's ordinary members from its
+            // own position on, and for however many there are -- none included -- so the one
+            // thing the position owes it is to reach it. The position is counted among the
+            // expected type's ordinary members: the lambda's `with` parameters are numbered
+            // before them, and a `with` list the lambda writes is never longer or shorter than the
+            // position's (only a pack absorbs a difference, and a pack has its own comparison
+            // above), so counting them here as well would demand `with` members' worth of
+            // ordinary ones that nothing stands in for.
+            //
+            // A pack among the `with` parameters is not this comparison's subject: it sits at a
+            // `with` index, so the position it needs in front of it is a number of `with` members,
+            // which the comparison above already states, and the members past that point are what
+            // it stands for.
+            return refused(
+                *restHole,
+                std::format(
+                    "the expected type '{}' ends before the rest parameter, which stands for the "
+                    "parameters from position {} on",
+                    expectedFunc->toString(),
+                    restHole->index - withCount + 1));
+        }
+        const auto typeAt = [&](size_t index) -> Type * {
+            return index < withCount ? funcType->withTypeAt(index)
+                                     : funcType->normTypeAt(index - withCount);
+        };
+        const auto nameAt = [&](size_t index) -> std::string {
+            return funcType->hasArgNames() ? std::string(funcType->argNameAt(index))
+                                           : std::string{};
+        };
         camel::core::type::FunctionTypeFactory factory;
         factory.setHasCompileInfo(funcType->hasArgNames());
-        if (funcType->hasExitType() && isConcrete(funcType->exitType())) {
-            factory.setExitType(funcType->exitType());
-        } else if (expected->hasExitType() && isConcrete(expected->exitType())) {
-            factory.setExitType(expected->exitType());
+        // The result type: the one written, or the one the expected function type gives. An
+        // expected result that still holds a type variable says nothing, and the body decides.
+        Type *exitType = funcType->hasExitType() ? funcType->exitType() : nullptr;
+        if (exitType == nullptr && expectedFunc->hasExitType() &&
+            !containsTypeVar(expectedFunc->exitType())) {
+            exitType = expectedFunc->exitType();
         }
-        for (size_t i = 0; i < funcType->normTypesCount(); ++i) {
-            std::string argName =
-                funcType->hasArgNames() ? std::string(funcType->argNameAt(i)) : std::string();
-            factory.addNormArg(
-                argName,
-                holes[i] ? expected->normTypeAt(i) : funcType->normTypeAt(i),
-                funcType->normIsVarAt(i));
+        factory.setExitType(exitType);
+        Completion completion;
+        size_t withAdded = 0;
+        size_t normAdded = 0;
+        // The `with` list a lambda does not write is the position's (design principles 5.9), and a
+        // call numbers `with` parameters before the ordinary ones, so the adopted list goes in
+        // first.
+        for (size_t k = 0; k < adoptedWith; ++k) {
+            factory.addWithArg(
+                expectedFunc->hasArgNames() ? std::string(expectedFunc->argNameAt(k))
+                                            : std::string(),
+                expectedFunc->withTypeAt(k),
+                expectedFunc->withIsVarAt(k),
+                expectedFunc->withNeedsCompileTimeAt(k));
+            ++withAdded;
         }
-        camel::core::type::FunctionType *completed = factory.build();
-        return completed != nullptr && isConcrete(completed) ? completed : funcType;
+        size_t hole = 0;
+        for (size_t i = 0; i < total; ++i) {
+            Type *type  = typeAt(i);
+            bool isHole = hole < holes.size() && holes[hole].index == i;
+            if (isHole) {
+                const gct::Tree::UnwrittenParam &param = holes[hole++];
+                if (param.rest && i < withCount) {
+                    // A pack among the `with` parameters stands for the position's `with` list
+                    // from its own index on, one `with` parameter each, named after the pack
+                    // (`ws_0`, `ws_1`, ...) as an ordinary rest parameter names the parameters it
+                    // stands for. The body reads the pack itself as the tuple of them, built where
+                    // the body is, so what it can forward is `ws` and not one name per element.
+                    const std::string base = nameAt(i);
+                    gct::TypedTree::LambdaPack pack;
+                    pack.name   = base;
+                    pack.inWith = true;
+                    pack.first  = withAdded;
+                    for (size_t k = i; k < expectedWith; ++k) {
+                        Type *const expanded = expectedFunc->withTypeAt(k);
+                        if (expanded == nullptr) {
+                            return refused(
+                                param,
+                                "the expected function type does not say what this parameter is");
+                        }
+                        factory.addWithArg(
+                            base + "_" + std::to_string(k - i),
+                            expanded,
+                            expectedFunc->withIsVarAt(k),
+                            expectedFunc->withNeedsCompileTimeAt(k));
+                        pack.members.push_back(expanded);
+                        ++withAdded;
+                    }
+                    if (!base.empty()) {
+                        completion.packs.push_back(std::move(pack));
+                    }
+                    continue;
+                }
+                if (param.rest) {
+                    // The rest parameter stands for the expected type's members from this
+                    // position on: one parameter each, named after the rest parameter (`xs_0`,
+                    // `xs_1`, ...), typed by that member. The single `void` slot the GCT signature
+                    // kept stands for none of them, so nothing is added for it. A rest parameter
+                    // stands for any number of parameters including none, which is why the arity
+                    // check above only requires the expected type to reach this position.
+                    const std::string base = nameAt(i);
+                    // The ordinary parameters the rest hole stands for, and only them: the
+                    // expected type's `with` list is not one of the lambda's parameters (a `with`
+                    // value reaches the body as a value of the function, not as an argument), so
+                    // the range is the expected type's ordinary count, not its total.
+                    gct::TypedTree::LambdaPack pack;
+                    pack.name  = base;
+                    pack.first = normAdded;
+                    for (size_t k = i; k - withCount < expectedFunc->normTypesCount(); ++k) {
+                        Type *const expanded = k < withCount
+                                                   ? expectedFunc->withTypeAt(k)
+                                                   : expectedFunc->normTypeAt(k - withCount);
+                        if (expanded == nullptr) {
+                            return refused(
+                                param,
+                                "the expected function type does not say what this parameter is");
+                        }
+                        factory.addNormArg(base + "_" + std::to_string(k - i), expanded, false);
+                        pack.members.push_back(expanded);
+                        ++normAdded;
+                    }
+                    if (!base.empty()) {
+                        completion.packs.push_back(std::move(pack));
+                    }
+                    continue;
+                }
+                // A hole is filled from a member the position has. A rest parameter, or a pack
+                // among the `with` parameters, is the one shape where the lambda's list may be
+                // longer than what the comparison above measures -- that comparison is about the
+                // hole the shape stands for -- so a parameter written after it asks here whether
+                // the position reaches it at all. Reading past the end instead would take whatever
+                // lies next in the type's storage.
+                const size_t memberAt = i < withCount ? i : i - withCount;
+                const size_t members =
+                    i < withCount ? expectedWith : expectedFunc->normTypesCount();
+                if (memberAt >= members) {
+                    return refused(
+                        param,
+                        std::format(
+                            "the expected type '{}' ends before the parameter at position {}, "
+                            "which the lambda writes",
+                            expectedFunc->toString(),
+                            i + 1));
+                }
+                Type *const wanted = i < withCount ? expectedFunc->withTypeAt(i)
+                                                   : expectedFunc->normTypeAt(i - withCount);
+                if (wanted == nullptr) {
+                    return refused(
+                        param,
+                        "the expected function type does not say what this parameter is");
+                }
+                if (containsTypeVar(wanted)) {
+                    std::vector<std::string> names;
+                    camel::compile::gct::collectTypeVarsWithoutPlaceholders(wanted, names);
+                    return refused(
+                        param,
+                        std::format(
+                            "the expected type '{}' still holds the type variable '{}', which this "
+                            "position does not bind",
+                            expectedFunc->toString(),
+                            names.empty() ? std::string("?") : names.front()));
+                }
+                type = wanted;
+            }
+            if (i < withCount) {
+                factory.addWithArg(
+                    nameAt(i),
+                    type,
+                    funcType->withIsVarAt(i),
+                    funcType->withNeedsCompileTimeAt(i));
+                ++withAdded;
+            } else {
+                factory.addNormArg(nameAt(i), type, funcType->normIsVarAt(i - withCount));
+                ++normAdded;
+            }
+        }
+        completion.signature = factory.buildOpen();
+        // The body builds the ordinary pack's tuple first and the `with` pack's after it.
+        std::stable_partition(
+            completion.packs.begin(),
+            completion.packs.end(),
+            [](const gct::TypedTree::LambdaPack &pack) { return !pack.inWith; });
+        return completion;
     }
 
     /// A rule side (the function the rule declaration marked as `Left`, `Right` or `Condition`) is
@@ -9830,34 +10290,51 @@ struct TypeChecker::Impl {
             }
         }
         auto *funcType = camel::core::type::asFunctionType(declared);
-        // A lambda's unwritten parameters take their type from the position (design principles
-        // 5.9). Complete the narrow shape here, before the concrete check, so the body can be
-        // walked with the same signature the graph builder would complete there. Shapes left to
-        // the builder keep the old early return.
+        // A lambda's unwritten parameters and packs take what they stand for from the function type
+        // of the position the lambda stands in (design principles 5.9). The completion is recorded
+        // for the graph builder, which completes nothing of its own; a refusal is recorded and the
+        // builder states it, so no body is walked here. An argument lambda stands before the
+        // call's overload is resolved, so its position is known only after the call is selected;
+        // such a lambda waits here and the selected call's completion walks it again.
         std::vector<std::pair<std::string, Type *>> packBindings;
-        if (node->name().empty() && funcType != nullptr && position != nullptr) {
-            camel::core::type::FunctionType *completed =
-                completeLambdaSignature(node, funcType, position, &packBindings);
-            if (completed != funcType) {
-                funcType = completed;
-                declared = completed;
-            }
-        }
-        // An argument lambda stands before the call's overload is resolved, so its position is
-        // known only after the call is selected. A lambda that still has unwritten parameters
-        // waits for that position; the selected call's completion walks it again. Without a
-        // position the builder's completion and refusal stand, as before.
-        if (node->name().empty() && position == nullptr) {
+        std::optional<gct::TypedTree::LambdaCompletion> lambdaCompletion;
+        if (node->name().empty() && funcType != nullptr) {
             const auto *unwritten = tree.unwrittenParamsOf(node);
-            const auto *tuples    = tree.tupleParamsOf(node);
-            // An argument lambda's unwritten parameters take their type from the function type the
-            // selected call gives the position. Walking its body before that decision would type
-            // each parameter as the unfilled `void` and record a refusal the builder never asks
-            // for; the selected call walks it again in completeDeferredLambdaArguments.
-            if (unwritten != nullptr && !unwritten->empty() &&
-                (callArgument || (tuples != nullptr && !tuples->empty()))) {
+            const bool needsCompletion =
+                (unwritten != nullptr && !unwritten->empty()) || funcType->hasWithRest();
+            if (needsCompletion && position == nullptr && callArgument) {
                 walkConditionOf(node);
                 return;
+            }
+            if (needsCompletion) {
+                lambdaCompletion = completeLambdaSignature(node, funcType, position);
+            }
+            if (lambdaCompletion.has_value()) {
+                if (gct::TypedTree::TypedNode *record = writableRecord(node)) {
+                    record->lambda = *lambdaCompletion;
+                }
+                // An instance copy's records are the declaring tree's records at the copy's node
+                // ids, and the graph builder builds the copy's lambda from that record. A copy
+                // walked inside the private overlay (a `match type` arm, a static form, a tag
+                // argument) keeps its types private there; the completion the builder builds from
+                // is the walk's answer and is published on the tree's record.
+                if (instanceDepth_ > 0 && gct::Tree::of(node) == &tree &&
+                    tree.idOf(node) != gct::Tree::kInvalidNodeId) {
+                    typed->entry(tree.idOf(node)).lambda = *lambdaCompletion;
+                }
+                if (lambdaCompletion->refused) {
+                    walkConditionOf(node);
+                    return;
+                }
+                if (lambdaCompletion->signature != nullptr) {
+                    funcType = lambdaCompletion->signature;
+                    declared = lambdaCompletion->signature;
+                }
+                for (const auto &pack : lambdaCompletion->packs) {
+                    packBindings.emplace_back(
+                        pack.name,
+                        camel::core::type::TupleType::create(pack.members));
+                }
             }
         }
         if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
@@ -9872,8 +10349,8 @@ struct TypeChecker::Impl {
         if (node->name().empty()) {
             // A lambda's value is the function type it writes (design principles 3.9, 5.9): the
             // parameters it leaves unwritten and the result the position decides stay the graph
-            // builder's until the body check and the call moves. Where the narrow completion
-            // above filled the signature, the record is the completed type the builder would use.
+            // builder's until the body check and the call moves. Where the completion above
+            // filled the signature, the record is the completed type the builder reads.
             recordType(node, declared);
         }
         Type *declaredExit          = funcType->hasExitType() && isConcrete(funcType->exitType())

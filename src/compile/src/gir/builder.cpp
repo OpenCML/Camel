@@ -348,9 +348,8 @@ namespace {
 
 /// The name of parameter `index` of `type`, or the spelling its position gives it when the
 /// signature records none. A signature the transform built may record no names (`hasArgNames()`
-/// false; `argNameAt` guards on it), and a place that needs a spelling -- a diagnostic naming the
-/// parameter, a lookup of the binding a body writes -- must still produce one rather than ask for a
-/// name the type does not have.
+/// false; `argNameAt` guards on it), and a place that needs a spelling -- a lookup of the binding a
+/// body writes -- must still produce one rather than ask for a name the type does not have.
 std::string argNameOrPosition(const FunctionType *type, size_t index) {
     return type->hasArgNames() && index < type->argNamesCount()
                ? std::string(type->argNameAt(index))
@@ -1468,15 +1467,25 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
             reportStaticError(failure, typeLoad->origin());
         }
     }
-    // The signature as the source wrote it, kept for the body: once a lambda's unwritten parameters
-    // are filled and its rest parameter expanded, `funcType` no longer carries the one name the
-    // body writes (`xs` for `xs_0`, `xs_1`, ...), and the tuple that name stands for is built
-    // there.
-    const FunctionType *const written = funcType;
     if (name.empty()) {
         // A lambda's parameters that write no type take it from the function type of the
-        // position the lambda stands in (design principles 5.9).
-        funcType = completeLambdaSignature(gct, funcType, expectedHere);
+        // position the lambda stands in (design principles 5.9). What the position gives the
+        // lambda -- the completed signature, the packs its list wrote, or the parameter it does
+        // not determine -- is the type-checking stage's answer, read here; this builder completes
+        // nothing of its own.
+        const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+        if (record != nullptr && record->lambda.has_value()) {
+            const GCT::TypedTree::LambdaCompletion &completion = *record->lambda;
+            if (completion.refused) {
+                diags_->of(SemanticDiag::LambdaParameterWithoutType)
+                    .atOrigin(completion.refusalOrigin)
+                    .commit(completion.refusalName, completion.refusalReason);
+                throw BuildAbortException();
+            }
+            if (completion.signature != nullptr) {
+                funcType = completion.signature;
+            }
+        }
         // The position may hand back nothing (`with <f: (item: int) => void>`): the value the
         // body of the function written there ends with is dropped, so its last statement is a
         // value nothing takes (design principles 11.3). Which position that is comes from the
@@ -1538,7 +1547,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         // `buildFuncBody` reads whether this body is written in the body being built from where
         // the declaration stands (`writtenInOpenBody`): a lambda or function written here is,
         // and a declaration this same call builds on demand from elsewhere is not.
-        buildFuncBody(gct, graph, funcType, name, tags, written, nullptr);
+        buildFuncBody(gct, graph, funcType, name, tags, nullptr);
         // A `try` block's body is the graph whose exit turns a fault into an error value: the
         // value that exit boxes is the body's own, so the type is read off the node the body
         // returns -- not off `funcType`, which an open signature leaves unset and a written
@@ -1618,261 +1627,6 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
 
     LEAVE("FUNC");
     return graph;
-}
-
-FunctionType *Builder::completeLambdaSignature(
-    const GCT::node_ptr_t &gct, FunctionType *funcType, Type *expected) {
-    const auto *unwritten = GCT::Tree::of(gct)->unwrittenParamsOf(gct);
-    // A pack among the `with` parameters (`<..ws> (..xs) => ...`) is open in the same sense a
-    // parameter without a type is: the function type of the position says what it stands for
-    // (the pack rule of design principles 5.6). It is not
-    // in the GCT's unwritten list -- that list is about parameter types -- so it joins the holes
-    // here, at its own index (the `with` parameters are numbered first).
-    const bool withPack = funcType->hasWithRest();
-    std::vector<GCT::Tree::UnwrittenParam> holes;
-    if (unwritten != nullptr) {
-        holes = *unwritten;
-    }
-    if (withPack) {
-        holes.push_back({funcType->withTypesCount() - 1, gct->origin(), true});
-        std::stable_sort(holes.begin(), holes.end(), [](const auto &a, const auto &b) {
-            return a.index < b.index;
-        });
-    }
-    if (holes.empty()) {
-        return funcType;
-    }
-    // A lambda takes the types it does not write from the function type of the position it
-    // stands in (design principles 5.9). That expected type reaches this point through the one
-    // channel of the expected type (`expected`): an argument to a parameter of function type,
-    // the value of a declared type, or the result of a function whose result type is a function
-    // type.
-    if (expected == nullptr) {
-        const std::string name(argNameOrPosition(funcType, holes[0].index));
-        diags_->of(SemanticDiag::LambdaParameterWithoutType)
-            .atOrigin(holes[0].origin)
-            .commit(name, "nothing here expects a function type");
-        throw BuildAbortException();
-    }
-    if (expected->code() != TypeCode::Function) {
-        const std::string name(argNameOrPosition(funcType, holes[0].index));
-        diags_->of(SemanticDiag::LambdaParameterWithoutType)
-            .atOrigin(holes[0].origin)
-            .commit(
-                name,
-                std::format(
-                    "the type expected here, '{}', is not a function type",
-                    expected->toString()));
-        throw BuildAbortException();
-    }
-    const auto *expectedFunc = tt::as_ptr<FunctionType>(expected);
-    const size_t withCount   = funcType->withTypesCount();
-    const size_t total       = withCount + funcType->normTypesCount();
-    const auto report        = [&](const GCT::Tree::UnwrittenParam &param,
-                                   const std::string &reason) -> void {
-        const std::string name(argNameOrPosition(funcType, param.index));
-        diags_->of(SemanticDiag::LambdaParameterWithoutType)
-            .atOrigin(param.origin)
-            .commit(name, reason);
-        throw BuildAbortException();
-    };
-    // A rest parameter (`(..xs) => body`) stands for the parameters the lambda's list leaves over:
-    // it absorbs the expected type's members from its index on, so it is the one shape where the
-    // lambda's parameter count may be smaller than the expected type's. The flag is the written
-    // parameter's (GCT recorded it), not a difference in arithmetic -- an omitted parameter type
-    // keeps the strict comparison, because a hole that takes one type cannot stand for several.
-    const GCT::Tree::UnwrittenParam *restHole = nullptr;
-    for (const GCT::Tree::UnwrittenParam &param : holes) {
-        if (param.rest) {
-            restHole = &param;
-            break;
-        }
-    }
-    // A lambda takes the `with` list it does not write from the position it stands in as well
-    // (design principles 5.9: the types it does not write come from the function type of the
-    // position). A transform's result declares the differentiated function's own `with` list --
-    // `Vjp<F>` is `<..WithOf<F>> (..ParamsOf<F>) => ...` -- and the library's `vjp` answers a
-    // lambda written `(..xs) => ...`, so this is the one place the two lists differ: without
-    // adopting the position's list the value would answer `(..ParamsOf<F>)` while the declaration
-    // promises the `with` prefix too, and `vjp(f)<2.0>(3.0)` would pass a `with` argument to a
-    // function with no `with` port. A lambda that *writes* a `with` list of its own keeps it, and
-    // one that writes a different number of them than the position has is told so below.
-    const size_t expectedWith = expectedFunc->withTypesCount();
-    const size_t adoptedWith  = withCount == 0 && expectedWith > 0 ? expectedWith : size_t{0};
-    // A pack among the `with` parameters stands for the position's `with` list from its own index
-    // on, one `with` parameter each, exactly as an ordinary rest parameter stands for the ordinary
-    // ones: the arity it leaves open is the position's, so the count compared below is the
-    // position's too. A pack is last in the list (the parser refuses one that is not), so the
-    // parameters before it are the written ones.
-    const size_t withPackAt    = withPack ? withCount - 1 : withCount;
-    const size_t effectiveWith = withPack ? expectedWith : withCount + adoptedWith;
-    const size_t expectedTotal = expectedWith + expectedFunc->normTypesCount();
-    if (withPack && expectedWith < withPackAt) {
-        report(
-            holes[0],
-            std::format(
-                "the expected type '{}' has {} `with` parameters and the lambda writes {} before "
-                "its pack",
-                expectedFunc->toString(),
-                expectedWith,
-                withPackAt));
-    }
-    if (restHole == nullptr) {
-        if (expectedTotal != effectiveWith + funcType->normTypesCount()) {
-            report(
-                holes[0],
-                std::format(
-                    "the expected type '{}' takes {} parameters and the lambda {}",
-                    expectedFunc->toString(),
-                    expectedTotal,
-                    effectiveWith + funcType->normTypesCount()));
-        }
-    } else if (
-        restHole->index >= withCount &&
-        expectedFunc->normTypesCount() < restHole->index - withCount) {
-        // An ordinary rest parameter stands for the expected type's ordinary members from its own
-        // position on, and for however many there are -- none included -- so the one thing the
-        // position owes it is to reach it. The position is counted among the expected type's
-        // ordinary members: the lambda's `with` parameters are numbered before them, and a `with`
-        // list the lambda writes is never longer or shorter than the position's (only a pack
-        // absorbs a difference, and a pack has its own comparison above), so counting them here as
-        // well would demand `with` members' worth of ordinary ones that nothing stands in for.
-        //
-        // A pack among the `with` parameters is not this comparison's subject: it sits at a `with`
-        // index, so the position it needs in front of it is a number of `with` members, which the
-        // comparison above already states, and the members past that point are what it stands for.
-        report(
-            *restHole,
-            std::format(
-                "the expected type '{}' ends before the rest parameter, which stands for the "
-                "parameters from position {} on",
-                expectedFunc->toString(),
-                restHole->index - withCount + 1));
-    }
-    const auto typeAt = [&](size_t index) -> Type * {
-        return index < withCount ? funcType->withTypeAt(index)
-                                 : funcType->normTypeAt(index - withCount);
-    };
-    const auto nameAt = [&](size_t index) -> std::string {
-        return funcType->hasArgNames() ? std::string(funcType->argNameAt(index)) : std::string{};
-    };
-    FunctionTypeFactory factory;
-    factory.setHasCompileInfo(funcType->hasArgNames());
-    // The result type: the one written, or the one the expected function type gives. An
-    // expected result that still holds a type variable says nothing, and the body decides.
-    Type *exitType = funcType->hasExitType() ? funcType->exitType() : nullptr;
-    if (exitType == nullptr && expectedFunc->hasExitType() &&
-        !containsTypeVar(expectedFunc->exitType())) {
-        exitType = expectedFunc->exitType();
-    }
-    factory.setExitType(exitType);
-    // The `with` list a lambda does not write is the position's (design principles 5.9), and a call
-    // numbers `with` parameters before the ordinary ones, so the adopted list goes in first.
-    for (size_t k = 0; k < adoptedWith; ++k) {
-        factory.addWithArg(
-            expectedFunc->hasArgNames() ? std::string(expectedFunc->argNameAt(k)) : std::string(),
-            expectedFunc->withTypeAt(k),
-            expectedFunc->withIsVarAt(k),
-            expectedFunc->withNeedsCompileTimeAt(k));
-    }
-    size_t hole = 0;
-    for (size_t i = 0; i < total; ++i) {
-        Type *type  = typeAt(i);
-        bool isHole = hole < holes.size() && holes[hole].index == i;
-        if (isHole) {
-            const GCT::Tree::UnwrittenParam &param = holes[hole++];
-            if (param.rest && i < withCount) {
-                // A pack among the `with` parameters stands for the position's `with` list from its
-                // own index on, one `with` parameter each, named after the pack (`ws_0`, `ws_1`,
-                // ...) as an ordinary rest parameter names the parameters it stands for. The body
-                // reads the pack itself as the tuple of them, built where the body is
-                // (buildFuncBody), so what it can forward is `ws` and not one name per element.
-                const std::string base = nameAt(i);
-                for (size_t k = i; k < expectedWith; ++k) {
-                    Type *const expanded = expectedFunc->withTypeAt(k);
-                    if (expanded == nullptr) {
-                        report(
-                            param,
-                            "the expected function type does not say what this parameter is");
-                    }
-                    factory.addWithArg(
-                        base + "_" + std::to_string(k - i),
-                        expanded,
-                        expectedFunc->withIsVarAt(k),
-                        expectedFunc->withNeedsCompileTimeAt(k));
-                }
-                continue;
-            }
-            if (param.rest) {
-                // The rest parameter stands for the expected type's members from this position on:
-                // one parameter each, named after the rest parameter (`xs_0`, `xs_1`, ...), typed
-                // by that member. The single `void` slot the GCT signature kept stands for none of
-                // them, so nothing is added for it. A rest parameter stands for any number of
-                // parameters including none, which is why the arity check above only requires the
-                // expected type to reach this position.
-                const std::string base = nameAt(i);
-                // The ordinary parameters the rest hole stands for, and only them: the expected
-                // type's `with` list is not one of the lambda's parameters (a `with` value reaches
-                // the body as a value of the function, not as an argument), so the range is the
-                // expected type's ordinary count, not its total.
-                for (size_t k = i; k - withCount < expectedFunc->normTypesCount(); ++k) {
-                    Type *const expanded = k < withCount ? expectedFunc->withTypeAt(k)
-                                                         : expectedFunc->normTypeAt(k - withCount);
-                    if (expanded == nullptr) {
-                        report(
-                            param,
-                            "the expected function type does not say what this parameter is");
-                    }
-                    factory.addNormArg(base + "_" + std::to_string(k - i), expanded, false);
-                }
-                continue;
-            }
-            // A hole is filled from a member the position has. A rest parameter, or a pack among
-            // the `with` parameters, is the one shape where the lambda's list may be longer than
-            // what the comparison above measures -- that comparison is about the hole the shape
-            // stands for -- so a parameter written after it asks here whether the position reaches
-            // it at all. Reading past the end instead would take whatever lies next in the type's
-            // storage.
-            const size_t memberAt = i < withCount ? i : i - withCount;
-            const size_t members  = i < withCount ? expectedWith : expectedFunc->normTypesCount();
-            if (memberAt >= members) {
-                report(
-                    param,
-                    std::format(
-                        "the expected type '{}' ends before the parameter at position {}, which "
-                        "the lambda writes",
-                        expectedFunc->toString(),
-                        i + 1));
-            }
-            Type *const wanted = i < withCount ? expectedFunc->withTypeAt(i)
-                                               : expectedFunc->normTypeAt(i - withCount);
-            if (wanted == nullptr) {
-                report(param, "the expected function type does not say what this parameter is");
-            }
-            if (containsTypeVar(wanted)) {
-                std::vector<std::string> names;
-                GCT::collectTypeVarsWithoutPlaceholders(wanted, names);
-                report(
-                    param,
-                    std::format(
-                        "the expected type '{}' still holds the type variable '{}', which this "
-                        "position does not bind",
-                        expectedFunc->toString(),
-                        names.empty() ? std::string("?") : names.front()));
-            }
-            type = wanted;
-        }
-        if (i < withCount) {
-            factory.addWithArg(
-                nameAt(i),
-                type,
-                funcType->withIsVarAt(i),
-                funcType->withNeedsCompileTimeAt(i));
-        } else {
-            factory.addNormArg(nameAt(i), type, funcType->normIsVarAt(i - withCount));
-        }
-    }
-    return factory.buildOpen();
 }
 
 void Builder::stampPermissions(node_handle_t operNode) const {
@@ -1959,8 +1713,7 @@ bool Builder::writtenInOpenBody(const GCT::Node *func) const {
 
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
-    const std::string &name, const TagFacts &bodyTags, const FunctionType *written,
-    const ConstasValues *bodyConstas,
+    const std::string &name, const TagFacts &bodyTags, const ConstasValues *bodyConstas,
     const std::vector<GenericValueParameter> *genericValueParameters) {
     // A rule's right side is expanded where the rule is applied: while the pattern is built its
     // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
@@ -2230,113 +1983,61 @@ void Builder::buildFuncBody(
         }
         // A lambda's rest parameter is a value in its body, not only a name for the parameters it
         // stands for: `(..xs) => forward(..xs)` reads a tuple whose members are `xs_0`, `xs_1`, ...
-        // -- the parameters the expansion above made. `written` says which name and which position,
-        // because the completed `funcType` holds the expanded parameters and no longer the one name
-        // the body writes.
+        // -- the parameters the completion above expanded it into. A pack among the `with`
+        // parameters is the same value over the `with` list: `<..ws> (..xs) => ...` reads `ws` as
+        // the tuple of the `with` parameters the position gave the value and `f<..ws>(..xs)`
+        // spreads it into a call of `f`. The type-checking stage recorded which name the list
+        // wrote, in which list the pack stands and where its members begin; the completed
+        // `funcType` holds the expanded parameters and no longer the one name the body writes.
         //
-        // The tuple is built only when the body names it (`graphNamesValue` above): a rest lambda
+        // A pack is built only when the body names it (`graphNamesValue` above): a rest lambda
         // that never reads `xs` gets no node, and its graph is what it was before rest parameters
         // existed. The question is asked of the GCT the body already is, so what it looks for is
         // the NREF or DREF the reference became -- not the source name, which is also in the
         // parameter list -- and it does not enter a nested FUNC, whose names are not this body's.
         //
-        // The condition under which this is wrong, and the one that would go red: the guard answers
-        // "no" for every kind of node it does not look at, so a body that reaches `xs` through a
-        // new kind -- a name reference that is neither NREF nor DREF -- loses the tuple silently.
-        // What moves then is not the node count: the body's read of `xs` stops resolving, and the
-        // red is `UnresolvedReference` in `rest_params.lambda_rest_as_a_value` (and in every other
-        // case whose rest lambda reads its parameter), the same red the binding was added to
-        // remove.
-        if (written != nullptr) {
-            if (const auto *unwritten = GCT::Tree::of(gct)->unwrittenParamsOf(gct)) {
-                for (const auto &param : *unwritten) {
-                    if (!param.rest) {
+        // The tuple is built by `fillStaticValues` rather than here, because a FILL reads the
+        // shape it fills through a `Norm` input and carries the members as `With` inputs
+        // (`builder_static.cpp`). Linking the members alone made a node with no ordinary input,
+        // and the scheduler refused it when the body read the pack as a value -- `(..xs) => xs.[0]`
+        // at run time:
+        //
+        //     Camel Invariant Violation: !normInputs.empty()
+        //     FILL node must have one source input.   (nodevm.cpp, NodeVMSchedPass)
+        //
+        // A pack with no member gets the same node, with nothing to fill: the name is a value in
+        // the body like any other, and a spread of it expands to no argument. Binding it only when
+        // it had a member made the name undeclared instead, so
+        //
+        //     let zero: () => float = (...ys) => add3(1.0, 2.0, ...ys)
+        //
+        // was `UnresolvedReference: 'ys'` in a lambda while the same forwarding in a declaration
+        // (`func pad(...ys) = add3(1.0, ...ys)`, called as `pad()`) answers -- one construct with
+        // two answers, and only the lambda's a refusal. The base value of the empty tuple is a
+        // `Norm` input all the same, so the node is one the scheduler accepts.
+        if (name.empty()) {
+            if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+                record != nullptr && record->lambda.has_value()) {
+                for (const auto &pack : record->lambda->packs) {
+                    if (pack.name.empty() || !graphNamesValue(gct->at(1), pack.name)) {
                         continue;
                     }
-                    const std::string restName(argNameOrPosition(written, param.index));
-                    if (!graphNamesValue(gct->at(1), restName)) {
-                        break;
-                    }
-                    // `param.index` numbers the parameters as the lambda *wrote* them, and the
-                    // completed signature is what the ports are read from: a `with` list the lambda
-                    // took from the position (`completeLambdaSignature`) is in the second and not
-                    // in the first, so the two are subtracted in their own terms.
-                    const size_t writtenWith = written->withTypesCount();
-                    const size_t firstNorm =
-                        param.index >= writtenWith ? param.index - writtenWith : 0;
-                    const auto normPorts = graph->view().normPorts();
+                    const auto ports =
+                        pack.inWith ? graph->view().withPorts() : graph->view().normPorts();
                     std::vector<Type *> parts;
                     std::vector<node_handle_t> members;
-                    for (size_t norm = firstNorm; norm < funcType->normTypesCount(); ++norm) {
-                        if (norm >= normPorts.size()) {
-                            break;
-                        }
-                        members.push_back(graph->view().ref(normPorts[norm]));
-                        parts.push_back(funcType->normTypeAt(norm));
+                    for (size_t i = 0; i < pack.members.size() && pack.first + i < ports.size();
+                         ++i) {
+                        members.push_back(graph->view().ref(ports[pack.first + i]));
+                        parts.push_back(pack.members[i]);
                     }
-                    // The tuple is built by `fillStaticValues` rather than here, because a FILL
-                    // reads the shape it fills through a `Norm` input and carries the members
-                    // as `With` inputs (`builder_static.cpp`). Linking the members alone made a
-                    // node with no ordinary input, and the scheduler refused it when the body
-                    // read the pack as a value -- `(..xs) => xs.[0]` at run time:
-                    //
-                    //     Camel Invariant Violation: !normInputs.empty()
-                    //     FILL node must have one source input.   (nodevm.cpp, NodeVMSchedPass)
-                    //
-                    // A tuple that is only ever spread (`(..xs) => forward(..xs)`) never
-                    // reached the scheduler, which is why the case written for spreading was
-                    // green while reading the same pack was not.
-                    //
-                    // A pack with no member gets the same node, with nothing to fill: the name is a
-                    // value in the body like any other, and a spread of it expands to no argument.
-                    // Binding it only when it had a member made the name undeclared instead, so
-                    //
-                    //     let zero: () => float = (...ys) => add3(1.0, 2.0, ...ys)
-                    //
-                    // was `UnresolvedReference: 'ys'` in a lambda while the same forwarding in a
-                    // declaration (`func pad(...ys) = add3(1.0, ...ys)`, called as `pad()`) answers
-                    // -- one construct with two answers, and only the lambda's a refusal. The base
-                    // value of the empty tuple is a `Norm` input all the same, so the node is one
-                    // the scheduler accepts: the `with` pack below builds the same tuple with no
-                    // member today, and a body that spreads it (`f<..ws>(..xs)` with no `with`
-                    // value past the ones the lambda wrote) has always run.
                     node_handle_t tuple = fillStaticValues(
                         TupleType::create(parts),
                         members,
                         gct,
-                        "gir.lambda.rest.tuple");
-                    insertNode(restName, tuple);
-                    break;
+                        pack.inWith ? "gir.lambda.with.pack" : "gir.lambda.rest.tuple");
+                    insertNode(pack.name, tuple);
                 }
-            }
-        }
-        // A pack among the `with` parameters that the lambda itself wrote (`<..ws> (..xs) => ...`)
-        // is a value in its body for the same reason its rest parameter is: `ws` is the tuple of
-        // the `with` parameters the position gave the value, and `f<..ws>(..xs)` spreads it into a
-        // call of `f`. The pack is not in the unwritten list (that list is about parameter types),
-        // so the name and the index come from the signature as it was written, and the members are
-        // the `with` ports the completion expanded the pack into (`ws_0`, `ws_1`, ...).
-        if (written != nullptr && name.empty() && written->hasWithRest()) {
-            const size_t packIndex = written->withTypesCount() - 1;
-            const std::string packName(argNameOrPosition(written, packIndex));
-            if (graphNamesValue(gct->at(1), packName)) {
-                const auto withPorts = graph->view().withPorts();
-                std::vector<Type *> parts;
-                std::vector<node_handle_t> members;
-                for (size_t w = packIndex; w < funcType->withTypesCount() && w < withPorts.size();
-                     ++w) {
-                    members.push_back(graph->view().ref(withPorts[w]));
-                    parts.push_back(funcType->withTypeAt(w));
-                }
-                // The same construction as the rest parameter above, and for the same reason: a
-                // FILL reads the shape it fills through a `Norm` input, so a set of members linked
-                // as `With` inputs alone is a node the scheduler refuses.
-                node_handle_t tuple = fillStaticValues(
-                    TupleType::create(parts),
-                    members,
-                    gct,
-                    "gir.lambda.with.pack");
-                insertNode(packName, tuple);
             }
         }
         bodyStates_[graph.get()] = BodyState::Open;
