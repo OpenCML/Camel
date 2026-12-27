@@ -47,3 +47,8 @@ done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲�
 id = "C-1216-897"
 do = "缓存读回丢 export tag 声明：tag_reads.all_six×4 在 --no-cache 绿、缓存命中红（TagUndeclared）；删 schedule/std/graph/columns.cmc 后首跑绿、二跑红；cache 代码无 tag 声明序列化（seat-2 证据）。修：tag 声明进记录并读回，或含 tag 声明的单位不命中/不写；补往返回归。"
 done = "tag_reads×4 在冷/热缓存与 --no-cache 下全绿且原文一致；新回归过；guards/AST/traces；规则29/30；树净、sha。"
+
+[[card]]
+id = "C-1216-915"
+do = "unit-cache-readback 的「另一版本」检查不认版本号：把写死的 2/3 换成正则换任意版本为 0，并先断言替换真的发生，下次升版不再红。"
+done = "改 test/tools/unit-cache-readback.test.mjs；本地 65 checks 0 failed；host 冷/热点名 65/0；落 3f4bcd88a4。"
