@@ -654,10 +654,11 @@ ProgramExports::exportedEntity(const Module &module, const Reference &ref) const
 
 void ProgramExports::exportGraph(
     const Module &module, const Reference &ref, std::shared_ptr<void> graph,
-    camel::runtime::GraphId runtimeGraph) {
-    auto &recorded   = exports_[&module].graphs[ref];
-    recorded.compile = std::move(graph);
-    recorded.runtime = runtimeGraph;
+    camel::runtime::GraphId runtimeGraph, bool decoratedAnswer) {
+    auto &recorded           = exports_[&module].graphs[ref];
+    recorded.compile         = std::move(graph);
+    recorded.runtime         = runtimeGraph;
+    recorded.decoratedAnswer = decoratedAnswer;
 }
 
 std::shared_ptr<void>
@@ -681,6 +682,15 @@ ProgramExports::exportedGraph(const Module &module, const Reference &ref) const 
         return std::nullopt;
     }
     return found->second.runtime;
+}
+
+bool ProgramExports::exportedDecoratedAnswer(const Module &module, const Reference &ref) const {
+    const auto entry = exports_.find(&module);
+    if (entry == exports_.end()) {
+        return false;
+    }
+    const auto found = entry->second.graphs.find(ref);
+    return found != entry->second.graphs.end() && found->second.decoratedAnswer;
 }
 
 void ProgramExports::forEachExportedEntity(

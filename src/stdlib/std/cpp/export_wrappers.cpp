@@ -446,11 +446,32 @@ class Outward {
     size_t bindings_ = 0;
 };
 
+/// The signature a wrapper of `entry` gives a C++ caller: the type its declaration writes, or,
+/// for a decorated export, the function type its decorators answered with -- a decorated
+/// function is what its decorators return, and its calls resolve by that type. A decorated
+/// export's graph is the zero-arg factory that made the answer (`ModuleExport::decoratedAnswer`,
+/// `ProgramExports::exportedDecoratedAnswer`), so the answer's type is the graph's exit type.
+/// The wrapper's parameters, its conversions and its call all read this one signature.
+const FunctionType *outwardSignature(const ModuleExport &entry) {
+    if (!entry.decoratedAnswer) {
+        return entry.type;
+    }
+    const FunctionType *factory = entry.graph != nullptr ? entry.graph->funcType() : nullptr;
+    const Type *answer          = factory != nullptr ? factory->exitType() : nullptr;
+    if (answer == nullptr || answer->code() != TypeCode::Function) {
+        throw Unsupported{std::format(
+            "the graph recorded for the decorated export is not a factory that answers with a "
+            "function (its result type is '{}')",
+            answer != nullptr ? answer->toString() : std::string("<none>"))};
+    }
+    return static_cast<const FunctionType *>(answer);
+}
+
 /// One exported function, as the wrapper that calls it.
 std::string wrapperOf(
     const ModuleExport &entry, ProgramParts &parts, Outward &outward,
     const std::string &wrapperName, const std::string &errorReportName) {
-    const auto *fn    = entry.type;
+    const auto *fn    = outwardSignature(entry);
     const auto callee = parts.functionNames.find(entry.graph);
     if (callee == parts.functionNames.end()) {
         throw Unsupported{std::format(
@@ -478,34 +499,49 @@ std::string wrapperOf(
     // The generated function is in the module's namespace, which is the one the wrappers are
     // nested in: the name is written with it, so that the wrapper's own name (the export's)
     // does not hide it.
-    const std::string call = std::format("::program::{}(0{})", callee->second, args);
+    //
+    // A decorated export's graph is not the function the name is: it is the zero-arg factory
+    // the decorators answered with, and calling the factory gives that function value (a call
+    // of a decorated name in the module is the same call of the factory and then of the value).
+    // So the wrapper calls the factory, and the call it makes is of the value, with the
+    // caller's arguments. The factory runs once per wrapper call.
+    std::string prelude;
+    std::string call;
+    if (entry.decoratedAnswer) {
+        prelude = std::format(
+            "        const auto decorated = rt::tailRun(::program::{}(0));\n",
+            callee->second);
+        call = std::format("decorated(0{})", args);
+    } else {
+        call = std::format("rt::tailRun(::program::{}(0{}))", callee->second, args);
+    }
     std::string resultType = "void";
     std::string body;
     if (fallible) {
-        body = std::format(
-            "        const auto value = rt::tailRun({});\n"
-            "        if (value.failed()) {{\n"
-            "            const rt::Error &error = value.error();\n"
-            "            throw FaultError{{\n"
-            "                error.kind.str(),\n"
-            "                error.message.str(),\n"
-            "                error.location.str(),\n"
-            "                {}(error)}};\n"
-            "        }}\n",
-            call,
-            errorReportName);
+        body = prelude + std::format(
+                             "        const auto value = {};\n"
+                             "        if (value.failed()) {{\n"
+                             "            const rt::Error &error = value.error();\n"
+                             "            throw FaultError{{\n"
+                             "                error.kind.str(),\n"
+                             "                error.message.str(),\n"
+                             "                error.location.str(),\n"
+                             "                {}(error)}};\n"
+                             "        }}\n",
+                             call,
+                             errorReportName);
         if (!isVoidType(payload)) {
             resultType = outward.type(payload);
             body += std::format("        return {};\n", outward.toHost(payload, "value.value()"));
         }
     } else if (isVoidType(exit)) {
-        body = std::format("        rt::tailRun({});\n", call);
+        body = prelude + std::format("        {};\n", call);
     } else {
         resultType = outward.type(exit);
-        body       = std::format(
-            "        const auto value = rt::tailRun({});\n        return {};\n",
-            call,
-            outward.toHost(exit, "value"));
+        body       = prelude + std::format(
+                                   "        const auto value = {};\n        return {};\n",
+                                   call,
+                                   outward.toHost(exit, "value"));
     }
     return std::format(
         "/// The exported function `{}`, declared `{}`, as a C++ caller calls it.\n"
@@ -542,7 +578,10 @@ std::vector<ModuleExport> moduleExports(
     // host instance has an entry of its own (one per resource set, named by the template), so
     // that table does not say which one the export stands for: the export table records the
     // graph under the export's name when it makes the instance (`exportGraph`), and that record
-    // is the export's graph here.
+    // is the export's graph here. A decorated export's graph is neither: the decorators'
+    // answer is the zero-arg factory the export table records under the name, with the fact
+    // that it is such an answer (`exportedDecoratedAnswer`), while the plain entry of the name
+    // is the graph of the declaration the decorators were applied to.
     const camel::runtime::EnvTable *table =
         program.envTables() != nullptr ? program.envTables()->table(context->moduleIdentity(*main))
                                        : nullptr;
@@ -593,7 +632,12 @@ std::vector<ModuleExport> moduleExports(
         if (!parts.functionNames.contains(graph)) {
             parts.functionNames[graph] = globals.unique(cppIdentifier(declared.name));
         }
-        exports.push_back(ModuleExport{declared.name, declared.type, graph});
+        exports.push_back(
+            ModuleExport{
+                declared.name,
+                declared.type,
+                graph,
+                context->programExports().exportedDecoratedAnswer(*main, ref)});
     }
     return exports;
 }
@@ -616,7 +660,7 @@ std::string exportWrappers(
         try {
             // The outward signature first: it is what the wrapper says, and what the caller of
             // the module reads. Then the conversions, which can only fail where it did.
-            const auto *fn = entry.type;
+            const auto *fn = outwardSignature(entry);
             if (fn->withTypesCount() > 0) {
                 throw Unsupported{std::format(
                     "it takes {} `with` parameter(s), which a C++ caller cannot supply",

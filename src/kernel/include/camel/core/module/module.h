@@ -567,9 +567,15 @@ class ProgramExports {
     /// reads it by) and `runtimeGraph` is its runtime graph. A name recorded here is an export
     /// of this program like any other; a caller holding the table reads the graph from it rather
     /// than finding a graph of the program by name.
+    ///
+    /// `decoratedAnswer` says the graph is the zero-arg factory the decorators of the exported
+    /// function answered with: calling it gives the function value the name stands for, so a
+    /// caller wraps the name's function by calling that value with the caller's arguments, not
+    /// the graph's own (a decorated export has no parameters). The record is the one place a
+    /// reader of the export table learns that a recorded graph is such an answer.
     void exportGraph(
         const Module &module, const Reference &ref, std::shared_ptr<void> graph,
-        camel::runtime::GraphId runtimeGraph);
+        camel::runtime::GraphId runtimeGraph, bool decoratedAnswer = false);
 
     /// The compile graph recorded for the exported name `ref`, or null when this table records
     /// none for it.
@@ -579,6 +585,11 @@ class ProgramExports {
     /// records none for it.
     std::optional<camel::runtime::GraphId>
     exportedGraph(const Module &module, const Reference &ref) const;
+
+    /// Whether the graph recorded for the exported name `ref` is the zero-arg factory the
+    /// decorators of a decorated export answered with (`exportGraph`); false when this table
+    /// records no graph for the name or records the export's own function.
+    bool exportedDecoratedAnswer(const Module &module, const Reference &ref) const;
 
     /// Calls `visit` for every name `module` brings to this program: the ones this program
     /// declared, then the module's own (native) names that no program name hides.
@@ -615,6 +626,9 @@ class ProgramExports {
         struct Graph {
             std::shared_ptr<void> compile;
             camel::runtime::GraphId runtime = camel::runtime::GraphId::Invalid;
+            /// The graph is the zero-arg factory a decorated export's decorators answered with
+            /// (`ProgramExports::exportGraph`).
+            bool decoratedAnswer = false;
         };
         std::unordered_map<Reference, Graph> graphs;
     };

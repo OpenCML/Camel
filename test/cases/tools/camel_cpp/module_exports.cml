@@ -94,3 +94,32 @@ export func closure_point(tick: (x: int) => int, n: int) => (x: int) => Point {
         return { x: tick(x), y: n }
     }
 }
+
+// A decorated function is what its decorators answer with (`twice` applies the function twice),
+// and the decorator makes that answer in a zero-arg factory graph: the host's call of the
+// wrapper must go through the decorator, so bump(3) is 5 and not 4.
+func twice(f: (x: int) => int) => (x: int) => int {
+    return func (x: int) => int {
+        return f(f(x))
+    }
+}
+
+@twice
+export func bump(x: int) => int {
+    return x + 1
+}
+
+// A decorated export whose function takes a callback of the host: the decorator answers with a
+// function that calls its argument twice, and the wrapper calls that answer with the callback
+// the host handed in (apply(inc, 3) is 5, not 4).
+func twice_caller(g: (f: (x: int) => int pure, v: int) => int pure)
+    => (f: (x: int) => int pure, v: int) => int pure {
+    return func (f: (x: int) => int pure, v: int) => int {
+        return g(f, g(f, v))
+    }
+}
+
+@twice_caller
+export func apply(f: (x: int) => int pure, v: int) => int pure {
+    return f(v)
+}
