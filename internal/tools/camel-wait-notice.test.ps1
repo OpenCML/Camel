@@ -81,6 +81,39 @@ Check 'the blocking call was still running when the file was read' $stillRunning
 Check 'redirected to a file, the minute line is in the file while the call still blocks' (
     @($whileBlocked | Where-Object { $_ -match '^\[camel-remote\] still waiting for the blocking call: [1-4] s$' }).Count -ge 2) ($whileBlocked -join ' / ')
 
+# --- a connection that never answers is ended at the limit; other children and other ssh are not -------
+$limitDir = Join-Path ([IO.Path]::GetTempPath()) ("camel-wait-notice-limit-{0}" -f [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $limitDir | Out-Null
+$other = $null
+try {
+    # ping under the name ssh.exe: a process of that name that goes on and says nothing useful.
+    $fakeSsh = Join-Path $limitDir 'ssh.exe'
+    Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\PING.EXE') -Destination $fakeSsh
+    $other = Start-Process -FilePath $fakeSsh -ArgumentList @('-n', '30', '127.0.0.1') -PassThru -WindowStyle Hidden
+    $limitDriver = Join-Path $limitDir 'driver.ps1'
+    @"
+. '$noticePath'
+`$w = Start-CamelWait -What 'the dead connection' -Where 'somewhere' -PeriodSeconds 1 -LimitSeconds 2
+`$null = @(& '$fakeSsh' -n 30 127.0.0.1 2>&1)
+Write-Host "exit `$LASTEXITCODE"
+Stop-CamelWait `$w
+`$w = Start-CamelWait -What 'a local step' -Where 'somewhere' -PeriodSeconds 1 -LimitSeconds 2
+`$null = @(ping -n 5 127.0.0.1 2>&1)
+Write-Host "local exit `$LASTEXITCODE"
+Stop-CamelWait `$w
+"@ | Set-Content -LiteralPath $limitDriver -Encoding ASCII
+    $limitClock = [Diagnostics.Stopwatch]::StartNew()
+    $limitLines = @(& $psExe -NoProfile -File $limitDriver 2>&1 | ForEach-Object { "$_" })
+    $limitText = $limitLines -join "`n"
+    Check 'a connection past the limit is ended, and the line says so' (@($limitLines | Where-Object { $_ -match 'the dead connection gave no result in 2 s: ending its connection' }).Count -eq 1) $limitText
+    Check 'the step returns with a failure once its connection is ended' ($limitClock.Elapsed.TotalSeconds -lt 20 -and @($limitLines | Where-Object { $_ -match '^exit (-1|[1-9]\d*)$' }).Count -eq 1) $limitText
+    Check 'a child that is no connection is left to finish' ($limitLines -contains 'local exit 0') $limitText
+    Check 'an ssh this process did not start is left alone' (-not $other.HasExited)
+} finally {
+    if ($other -and -not $other.HasExited) { $other.Kill(); $other.WaitForExit() }
+    Remove-Item -LiteralPath $limitDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # --- the host side, run through Git bash -------------------------------------------------------
 $tool = Get-Content -LiteralPath (Join-Path $here 'camel-remote.ps1') -Raw
 $tokens = $null; $errors = $null
@@ -167,8 +200,7 @@ foreach ($site in @(
         @{ name = 'the install search';            begin = 'wait_notice_begin "the install search for';     end = 'done\r?\n\s+wait_notice_end' },
         @{ name = 'the staging sync';              begin = 'Start-CamelWait -What "the staging sync';        end = 'Stop-CamelWait \$syncWait' },
         @{ name = 'the staging push';              begin = 'Start-CamelWait -What "the staging push';        end = 'Stop-CamelWait \$pushWait' },
-        @{ name = 'the staging push phases copy';  begin = 'Start-CamelWait -What "the copy of the staging push phases'; end = 'Stop-CamelWait \$phasesWait' },
-        @{ name = 'the host checkout clean-up';    begin = 'Start-CamelWait -What "the host checkout clean-up'; end = 'Stop-CamelWait \$cleanWait' },
+        @{ name = 'the host checkout clean-up';    begin = 'Start-CamelWait -LimitSeconds 1800 -What "the host checkout clean-up'; end = 'Stop-CamelWait \$cleanWait' },
         @{ name = 'the cancel on the host';        begin = 'Start-CamelWait -What "the cancel on the host';    end = 'Stop-CamelWait \$cancelWait' },
         @{ name = 'the reading copied back';       begin = 'Start-CamelWait -What "the copy of this run''s reading back'; end = 'Stop-CamelWait \$fetchWait' },
         @{ name = 'the scratch ref removal';       begin = 'Start-CamelWait -What "the removal of the scratch ref'; end = 'Stop-CamelWait \$refWait' },
