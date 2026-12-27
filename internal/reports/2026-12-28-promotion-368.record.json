@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 366,
-  "tip": "4f0de4c7e3dfde8df50e6cbf567a5e13eb131429",
+  "promotion": 368,
+  "tip": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/exec/exec_plan.cpp (exec), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_operators.cpp (shared), src/compile/src/typecheck/type_checker.cpp (shared) changed)",
-    "note": "1505 entries of the fast layer declare more than one back end (5043 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1505,
-    "copies": 5043,
+    "why": "all (because src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/kernel/execute/entry_args.cpp (exec), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/fault_propagation.h (exec) and 53 more changed)",
+    "note": "1517 entries of the fast layer declare more than one back end (5079 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1517,
+    "copies": 5079,
     "names": [
       "fvm",
       "inline_fvm",
@@ -114,6 +114,7 @@
       "test/plans/feat/compile/module_cache_definition_expansion.plan.toml",
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
+      "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
@@ -548,16 +549,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 519,
-    "hash": "9ac9abb46daff94c5241a66d20abbf4f30f447bb38a5f752766f92f4db0b46e8"
+    "count": 520,
+    "hash": "3352681ed30a991682401d22d22505c26205d9a553932bada36e8b5d43308dba"
   },
   "jobs": 16,
-  "measured_at": "2026-12-27T11:18:01.116Z",
+  "measured_at": "2026-12-27T21:05:52.187Z",
   "readings": {
-    "total": 10170,
-    "pass": 10063,
-    "fail": 46,
-    "red": 46,
+    "total": 10213,
+    "pass": 10112,
+    "fail": 41,
+    "red": 41,
     "not_run": 0,
     "skip": 56,
     "known": 4,
@@ -570,7 +571,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-27-promotion-365-reds.tsv",
+    "against": "2026-12-28-promotion-367-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -578,7 +579,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
+    "vanished_reds": 5,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -588,7 +589,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-27-promotion-366-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-28-promotion-368-reds.tsv"
   },
   "gpu": {
     "read": false,
@@ -605,47 +606,34 @@
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 16,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [
-      "compile.generic_function_values/generic_function_values.fold_pass_called_directly.nvm",
-      "opt.budget_bound/budget_bound.1024",
-      "opt.budget_bound/budget_bound.2048",
-      "modules.nn/autoencoder.opt.nvm",
-      "modules.autodiff/grad_unexpanded_specialize.macro_simplify.nvm",
-      "modules.autodiff/each_computed_jvp.prl",
-      "modules.autodiff/grad_function_value_parameter.macro",
-      "modules.onnx/export_impure_op",
-      "modules.onnx/export_train_step_frozen",
-      "modules.onnx/export_train_step_branch_tensor",
-      "modules.onnx/export_train_step.fuse.fvm",
-      "modules.onnx/pass_export_float_array",
-      "modules.onnx/pass_export_grad_mean",
-      "modules.onnx/export_grad_matmul_vector",
-      "modules.onnx/pass_export_entry.bound_argument_is_initializer",
-      "transforms/transforms.split_of_a_call_through_a_value"
-    ],
+    "green": [],
     "still_red_not_timeout": []
   },
+  "missing_cases": [
+    "compile.edit_view_ast/editview.check_view_head",
+    "modules.autodiff_library_reverse/autodiff.refuses_nested_grad"
+  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 1183
+    "seconds": 1211
   },
-  "red_table": "internal/reports/2026-12-27-promotion-366-reds.tsv",
-  "red_table_rows": 46,
-  "durations_file": "internal/reports/2026-12-27-promotion-366-durations.tsv",
-  "durations_on": "record/promotion-366-4f0de4c7e3df",
-  "next_promotion_compares_against": "internal/reports/2026-12-27-promotion-366-reds.tsv",
-  "cards_read_at": "4f0de4c7e3dfde8df50e6cbf567a5e13eb131429",
+  "red_table": "internal/reports/2026-12-28-promotion-368-reds.tsv",
+  "red_table_rows": 41,
+  "durations_file": "internal/reports/2026-12-28-promotion-368-durations.tsv",
+  "durations_on": "record/promotion-368-0b8ea8b29bc4",
+  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-368-reds.tsv",
+  "cards_read_at": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
   "cards_at_publish": {
-    "read_at": "4f0de4c7e3dfde8df50e6cbf567a5e13eb131429",
+    "read_at": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "3f4bcd88a490072f442283b5f715c64bcef58a4f",
-  "pushed_develop_sha": "4f0de4c7e3dfde8df50e6cbf567a5e13eb131429",
+  "develop_before": "cb42f6459a4a943799f62a64c1ce45c63cd5b768",
+  "pushed_develop_sha": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
