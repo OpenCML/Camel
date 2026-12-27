@@ -1039,29 +1039,35 @@ bool Builder::declareUnitBeforeParse(
 }
 
 bool Builder::readDeclarationRecord(ModuleUnit &unit) {
-    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
+    const auto trace = [&](const char *why) {
+        if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+            std::fprintf(stderr, "[CACHEPROBE] %s: %s\n", unit.module->name().c_str(), why);
+        }
         return false;
+    };
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
+        return trace("no unit");
     }
     if (!cacheEntryCompiling_ || !cacheAppliesToThisBuilder() ||
         !camel::compile::cache::enabled()) {
-        return false;
+        return trace("no entry build");
     }
     auto &info = program_->cacheUnits_[&unit];
     if (info.declaredFromRecord || info.hit) {
-        return false;
+        return trace("answered already");
     }
     if (context_->mainModule() == unit.module || unit.module->path().empty() || unit.failed) {
-        return false;
+        return trace("entry, pathless or failed");
     }
     if (unitDeclaresRules(unit)) {
-        return false;
+        return trace("rules");
     }
     if (!info.declaredReady || info.declaredInterfaceBytes.empty()) {
-        return false;
+        return trace("no declaration frozen");
     }
     std::string imports;
     if (!importsFingerprintOf(unit, imports)) {
-        return false;
+        return trace("closure not ready");
     }
     camel::compile::cache::UnitCacheKeys keys =
         camel::compile::cache::keysForUnit(unit.module->path());
@@ -1071,23 +1077,28 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         camel::compile::cache::readUnitCache(keys);
     if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit || !reading.recordPresent ||
         !reading.bodyPresent) {
-        return false;
+        return trace(("cache answer " +
+                      std::string(camel::compile::cache::outcomeName(reading.outcome)) + " " +
+                      reading.detail)
+                         .c_str());
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
     // Only a record whose body carries no graph is answered here. A unit whose function graphs
     // are in the record is read at its build, when the units it imports have been built.
     if (!reading.body.graphs.empty() || record.topLevelSegments != 0 ||
         !record.genericInstances.empty() || !record.warnings.empty()) {
-        return false;
+        return trace("a body of graphs or values");
     }
-    if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint ||
-        record.declaredInterface != info.declaredInterfaceBytes) {
-        return false;
+    if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint) {
+        return trace("declared fingerprint differs");
+    }
+    if (record.declaredInterface != info.declaredInterfaceBytes) {
+        return trace("declared bytes differ");
     }
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
     if (owned.size() != declared.size() || record.effects.size() != declared.size()) {
-        return false;
+        return trace("graph counts differ");
     }
     // The effect each declared graph has now, from its declaration alone, is the one the record
     // holds for it: a unit whose declared graphs its body built would differ, and its record is
@@ -1102,11 +1113,11 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             }
         }
         if (graph == nullptr) {
-            return false;
+            return trace("declared graph not owned");
         }
         const camel::core::type::FunctionType *type = graph->funcType();
         if (type == nullptr) {
-            return false;
+            return trace("declared graph has no function type");
         }
         camel::compile::cache::UnitGraphEffect effect;
         effect.localId = static_cast<std::uint32_t>(i);
@@ -1115,10 +1126,10 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
                 type->resources(),
                 effect.resources,
                 resourceDetail)) {
-            return false;
+            return trace("resources cannot be encoded");
         }
         if (exitMangleOf(type) != info.declaredExitMangles[i]) {
-            return false;
+            return trace("exit mangle differs");
         }
         effect.signature = type->closed()->toString();
         effect.freelyArranged =
@@ -1128,7 +1139,19 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             recorded.freelyArranged != effect.freelyArranged || recorded.exitTypeChanged ||
             !recorded.exitType.empty() || recorded.signature != effect.signature ||
             recorded.resources != effect.resources) {
-            return false;
+            if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+                std::fprintf(
+                    stderr,
+                    "[CACHEPROBE] %s: effect %zu recorded '%s'/%s/%d now '%s'/%d\n",
+                    unit.module->name().c_str(),
+                    i,
+                    recorded.signature.c_str(),
+                    recorded.resources.c_str(),
+                    int(recorded.freelyArranged),
+                    effect.signature.c_str(),
+                    int(effect.freelyArranged));
+            }
+            return trace("effect differs");
         }
     }
     camel::compile::cache::UnitInterface settled;
@@ -1139,15 +1162,18 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
             declared,
             settled,
             detail)) {
-        return false;
+        return trace(("settled interface cannot be built: " + detail).c_str());
     }
     settled.templates    = templateInterfaceFacts(unit);
     settled.declarations = declarationInterfaceFacts(unit, true);
     if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
-        return false;
+        return trace("settled fingerprint differs");
     }
     if (declared.empty() && reading.body.interfaceBytes.empty()) {
-        return false;
+        return trace("no body interface bytes");
+    }
+    if (std::getenv("CAMEL_CACHE_PROBE") != nullptr) {
+        std::fprintf(stderr, "[CACHEPROBE] %s: HIT\n", unit.module->name().c_str());
     }
     camel::compile::cache::recordCacheReading(unit.module->name(), reading);
     if (!declared.empty()) {
