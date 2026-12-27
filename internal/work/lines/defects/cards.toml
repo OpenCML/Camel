@@ -68,5 +68,5 @@ done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces�
 
 [[card]]
 id = "C-1216-990"
-do = "nested.hessian 的墙在 split 侧：split(jvp(transpose(split(jvp(f))))) 的 backward 闭包参数图读到参数切向端口（split_internal.h:1366-1379、split.cpp:3091-3107；cause=forward/a tangent port、cause=callee）。定因并修；825 jvp 侧已落集成。"
-done = "nested.hessian 四后端绿、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "split 侧旧墙 C-734/D-1225-172：nested.hessian 的 backward 闭包被放进前一半、读到参数切向端口；按 nested-transforms §2.5 按捕获定归属、在线性一半造；同做 P111（先内联再切）。授权动 split.cpp/split_internal.h；不按构造名/图名分支；先交半页；2h。"
+done = "nested.hessian 四后端绿、摘 known_fail；modules.autodiff 全组、transforms、nested、jvp、split 计划四后端；P111 完成；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

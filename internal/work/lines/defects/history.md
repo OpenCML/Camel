@@ -1403,3 +1403,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T05:45+08:00 关卡 C-1216-962（0b8ea8b29b）：批九落点 0b8ea8b29bc4：ckpt 用例转绿，368 红表不含它；旧期望未动
 
 ## 2026-12-28T05:49+08:00 关卡 C-1216-917（977d8a785f）：落 977d8a785f6d：last 单遍（N 平）；三例 N/2N 峰值与归因；146/136/10 对 368 NEW 0
+## 2026-12-28T07:00+08:00 990 报墙与授权（D-1228-43）：nested.hessian 余墙 = 旧 734/D-1225-172 split 形状；825 枝注释随 990 进批
+- 825 交回前报墙（换底 e7b9c8285c，枝 12673b506f）：lift 语义已落 c1b69cc27e；nested.hessian 四后端红 = split 侧旧墙（trace `REINTERP split … skip=forward construct=a tangent port … why=the value half reads the tangent of parameter 0, which the forward half does not take`）；C-734 旧记录、D-1225-172 裁 (a)。
+- **D-1228-43**：取 (a) 授权 825 继续做 990（可动 split.cpp/split_internal.h，不交回另派）；按 nested-transforms §2.5 split 行：闭包归属由捕获定，捕获里有依赖切向的闭包在线性一半用前向残差+线性的值造、不在前向半造；12-25 的函数成员答复形状不变、Lift/Tangent 不动；**P111**（split 认出提升层→先内联再切）同处同做、撤出任务池；不按构造名/图名分支；**写码前先交半页**（改哪几个函数、各自谁判断归属），限 2h；交回带 modules.autodiff 全组、transforms、nested、jvp、split 各计划四后端；825 枝注释不单独进批、随 990。
