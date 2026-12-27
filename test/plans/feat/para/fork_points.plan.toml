@@ -1,9 +1,5 @@
 tier = "fast"
 
-# The plan's print of its fork points: one line per repetition of the graph, saying how many chains
-# a round's body cuts into and whether the rounds may be arranged freely. The parameter is
-# `std::prl`'s own (`plan_print`), so a run that does not ask writes what it wrote before.
-
 [[tests]]
 name = "prl.fork_points_printed"
 kind = "behavior"
@@ -24,11 +20,6 @@ assert(each.includes('can_split=1'), `the each's rounds are not said to be arran
 }
 """
 
-# An EACH over a counted space whose body's spread is a stream: the rounds' runs are concatenated
-# and delivered as one stream. Its space is not pulled, so the reason the plan names is delivery
-# (`the sequence is delivered as a stream`), not the pulled-space reason of an EACH *over* a
-# stream. The spread is a stream (`...([x, x * 10]->stream)`), so the EACH's value is a stream even
-# though its iteration space is an array.
 [[tests]]
 name = "prl.fork_points_delivered_stream_each"
 kind = "behavior"
@@ -60,10 +51,6 @@ assert(!input.normalized.stderr.includes('FORKPOINT'), `unexpected fork-point li
 }
 """
 
-# A LOOP that carries state from one round to the next cannot have its rounds arranged freely,
-# however many chains its body has. The state is the reason the plan names, and it comes before the
-# shape of the body: `loop_shared_state` carries two states, one of them an array read and updated
-# in two different body chains.
 [[tests]]
 name = "prl.fork_points_loop_with_state"
 kind = "behavior"
@@ -81,11 +68,6 @@ assert(loop.includes('can_split=0'), `a stateful loop's rounds are said to be ar
 }
 """
 
-# A LOOP with no state whose body is not freely arrangeable: a division in each of the body's two
-# chains may fault where it is written. The arrangeable predicate refuses the LOOP, so the rounds
-# may not split even though the body has two independent chains and the chain that adds them. This
-# is the second reason a LOOP can refuse a fork; the state reason above and the one-chain reason
-# are separate.
 [[tests]]
 name = "prl.fork_points_loop_not_arrangeable"
 kind = "behavior"
@@ -105,10 +87,6 @@ assert(loop.includes('can_split=0'), `a loop whose body is not freely arrangeabl
 }
 """
 
-# A LOOP with no state whose body is freely arrangeable: two independent pure chains (`a` and `b`)
-# join in the body's value. The fork point names the two independent chains and the joining chain,
-# and the rounds may be arranged freely; the shared array's updates in `each_shared_array` are the
-# Copy the write proof in `plan_fork_writes` reads.
 [[tests]]
 name = "prl.fork_points_loop_body_two_chains"
 kind = "behavior"
@@ -128,10 +106,6 @@ assert(loop.includes('can_split=1'), `the loop's rounds are not said to be arran
 }
 """
 
-# An EACH whose body is one chain. The body's chain count is not the question for a repetition whose
-# rounds are separate work: the plan still cuts at the repetition, says the body is one chain and
-# says the rounds may be arranged. The old rule refused this body shape; the reading pins that the
-# refusal no longer follows from `chains=1`.
 [[tests]]
 name = "prl.fork_points_one_chain_each"
 kind = "behavior"
