@@ -394,3 +394,7 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-27T27:15+08:00 904 开卡（D-188 构建期求值合成）；881-10 落 d7fd83ce745f
 - C-1216-904：const_eval_call.cpp#evaluateCall 与 builder_when.cpp#evaluateCallAtBuildTime 两套构建期求值可能折出不同答案；留一套（名字与目标由调用处给）、删 builder_when.cpp 那份；880 查出的缺记录先在其处修；判据：同一表达式在常量/数组长度/when 条件三处答案与拒绝理由一致（各一例）。**派 lane-loop-delivery（836 交回后空位）**。
 - 881-10 快车道落 `d7fd83ce745f`（16:37:07；881→d0a810b0ded7；3 plan.toml + 5 docs 到站；builds 0；moved 9105→9105 0/0/0；traces 0）。
+## 2026-12-27T27:25+08:00 898 已提交；881-10b 已开枝；903/904 已起
+- 898（lane-kernel-tidy）：枝 `lane/C-1216-898-overload-value-record`@`cac5ba9552`（16:36:26 «compiler: one value-site choice for an overloaded function name, read by the graph builder»），做读数值位记录；等交回。
+- 881-10b（lane-p6-audit）：枝 `lane/C-1216-881-test-plan-trim-10b`@`144367802e`（16:40:31 «test-tidy: trim plan descriptions and comments in compile root plans»）——root 字母段第一批；等交回。
+- 904（lane-loop-delivery）：枝 `lane/C-1216-904-const-eval-one` 从 c20fbd8541 起，已起。

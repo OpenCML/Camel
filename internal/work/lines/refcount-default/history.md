@@ -625,3 +625,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **886 派 lane-reds-448**（已改绑 dev/886/lane=`lane/C-1216-886-ref-count-last-giveback`，树 prl-584b 从当尖开枝）：核 `.count` 期望陈旧还是归属缺陷、修或更正；三条点名 slow 转绿。
 ## 2026-12-27T26:32+08:00 762 派 lane-graph-fuse（885 交回后回常驻线下一张）
 - 枝 `lane/C-1216-762-count-finalize-jvp`（树 rules-actions，当尖新开）；内容：计数模式 R6/R7 6 条（R6 finalizeValuesAtExit 4：linear.loops::loops.grad_array_loop_fvm；R7 transforms JVP 2），尖上 `--gc kind=count` 复现并修；done：R6/R7 代表转绿、对 357 NEW=0、guards/AST/traces、规则 29/30、树净。点名用干净 stdlib 缓存。
+## 2026-12-27T27:25+08:00 884 已提交（待交回）；762 已开枝
+- 884（lane-fact-layer）：`call-record` 枝 `lane/C-1216-884-stream-for-collect`@`79843617d8`（16:36:17 «compile: a loop delivers the stream its position expects»），树净；交回待。
+- 762（lane-graph-fuse）：枝 `lane/C-1216-762-count-finalize-jvp` 从 bbd7f06d 起（树 rules-actions）。
