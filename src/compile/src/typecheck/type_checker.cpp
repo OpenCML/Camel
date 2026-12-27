@@ -1613,12 +1613,19 @@ struct TypeChecker::Impl {
     // builder. The predicate is a pure function of its type arguments, so the checker reads it
     // here: the condition is walked again under the call's type bindings, its predicate calls
     // resolve to concrete instances with checked bodies, and the shared compile-time evaluator
-    // reads those records. This is asked only for an ordinary call or an explicit type
-    // application, never for an operator site, so operator selection keeps the record it had.
+    // reads those records. This is asked for an ordinary call or an explicit type application.
+    // An operator site walks and answers its condition the same way, so a build-time evaluation
+    // reads the same records and an operator only one candidate fits is selected here; the
+    // condition of an operator the program declares keeps the literal layer's answer, and where an
+    // answer leaves several or none, the site keeps the literal layer's reading and the graph
+    // builder's operator selection decides and reports, as it always did (resolveSite).
     // A condition that needs a runtime value or a form the evaluator refuses stays Unknown.
 
     struct TypeConditionOracle final : ConditionOracle {
         Impl &self;
+        // True for an operator use site: an answer that leaves several or none does not decide
+        // the operator, the builder's operator selection does (resolveSite).
+        bool operatorSite = false;
         explicit TypeConditionOracle(Impl &impl) : self(impl) {}
         OracleAnswer condition(
             const gct::Node *condition, const Candidate *candidate = nullptr,
@@ -1627,6 +1634,14 @@ struct TypeChecker::Impl {
                 literalCondition(condition, candidate, known, &Impl::operatorIdentityOf, &self);
             if (literal != OracleAnswer::Unknown) {
                 return literal;
+            }
+            if (operatorSite && candidate != nullptr &&
+                candidate->form != Candidate::Form::OperatorRule) {
+                // The operator's condition is answered here for a built-in or module operator rule
+                // only: that answer names the kernel a build-time evaluation runs. An operator the
+                // program declares carries its own condition, and that condition's reading, like
+                // its choice, stays the graph builder's operator selection.
+                return OracleAnswer::Unknown;
             }
             const camel::core::module::Module *scope =
                 candidate != nullptr && candidate->module != nullptr ? candidate->module
@@ -2070,8 +2085,18 @@ struct TypeChecker::Impl {
         TypeOracleAdapter typeOracle(*this);
         LiteralConditionOracle literalConditionOracle(&Impl::operatorIdentityOf, this);
         TypeConditionOracle conditionOracle(*this);
-        const bool typeLayerCondition =
-            site.kind == UseSiteKind::Call || site.kind == UseSiteKind::ExplicitTypeApplication;
+        // A call written with an operator group's name (`len(xs)`, `encode(v)`, a program overload
+        // of `range`) is an operator use site: its candidates' conditions are walked and answered
+        // here so a build-time evaluation finds the records the shared evaluator reads and an
+        // operator only one candidate fits is recorded as selected. A condition of an operator the
+        // program declares keeps the literal layer's answer, and an answer that leaves several
+        // candidates or none does not choose the operator: the site keeps the literal layer's
+        // reading of the conditions (the build below) and the builder's operator selection
+        // decides, as before.
+        conditionOracle.operatorSite  = site.kind == UseSiteKind::Operator;
+        const bool typeLayerCondition = site.kind == UseSiteKind::Call ||
+                                        site.kind == UseSiteKind::ExplicitTypeApplication ||
+                                        site.kind == UseSiteKind::Operator;
         WalkConstOracle constOracle(
             [this](const gct::Node *node) { return forwardedConstantOf(node); });
         ResolveEnv env;
@@ -2116,7 +2141,19 @@ struct TypeChecker::Impl {
         } else if (site.row.builtin) {
             ++resolverPreludeRow_;
         }
-        return resolveOverload(site, env);
+        Resolution resolution = resolveOverload(site, env);
+        if (conditionOracle.operatorSite &&
+            (resolution.status == Resolution::Status::Ambiguous ||
+             resolution.status == Resolution::Status::NoMatch ||
+             resolution.status == Resolution::Status::UnmetCondition)) {
+            // The condition answers singled out no operator candidate or several. An operator's
+            // choice and its refusal are the builder's: the literal layer's answers are all the
+            // checker records for the site, so the builder's operator selection runs exactly as
+            // it did when the conditions were not answered here.
+            env.conditions = static_cast<ConditionOracle *>(&literalConditionOracle);
+            resolution     = resolveOverload(site, env);
+        }
+        return resolution;
     }
 
     /// The report the graph builder would give for this call or operator, kept on the checker so
@@ -2330,22 +2367,41 @@ struct TypeChecker::Impl {
                         selectedCandidate->declaration != nullptr
                             ? functionOfDeclaration(*selectedCandidate->declaration)
                             : selectedCandidate->node;
+                } else if (
+                    selectedCandidate->form == Candidate::Form::CamelGeneric &&
+                    selectedCandidate->templateDecl != nullptr &&
+                    isResourceGenericTemplate(*selectedCandidate->templateDecl)) {
+                    // A resource-generic template has no type parameters: its declaration's body
+                    // is the one body every instance is checked from, so a build-time call can
+                    // read it. The builder still instantiates the call for the resources its
+                    // arguments carry; this record only names the body a shared evaluator runs.
+                    facts->checkedBody =
+                        selectedCandidate->declaration != nullptr
+                            ? functionOfDeclaration(*selectedCandidate->declaration)
+                            : selectedCandidate->node;
                 }
             }
             if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                // The same node is walked once per round of a static loop, and each round's
+                // answer replaces the site's record: the checked copies the earlier rounds
+                // selected stay on the record for the evaluation of those rounds.
+                if (record->resolution != nullptr) {
+                    facts->instanceCopies = record->resolution->instanceCopies;
+                }
                 record->resolution = facts;
                 // A call inside an instance copy, or inside a static form the normal pass leaves
                 // to the builder, is checked in the private overlay. The graph builder reads the
                 // call's resolution and selected declaration from the tree record, as it does
                 // for every call the normal pass checked; publish that answer there without
-                // publishing the body's types, which stay the builder's own reading. Operator
-                // identities travel separately (`operatorIdentities_`); predicates are not
-                // builder decisions.
-                const bool builderCall =
-                    kind == UseSiteKind::Call || kind == UseSiteKind::ExplicitTypeApplication;
+                // publishing the body's types, which stay the builder's own reading. A call
+                // written with an operator group's name is a call the builder builds from this
+                // record as well (its native rule or program body, and the operator identity a
+                // build-time evaluation reads); predicates are not builder decisions.
+                const bool builderCall = kind == UseSiteKind::Call ||
+                                         kind == UseSiteKind::ExplicitTypeApplication ||
+                                         kind == UseSiteKind::Operator;
                 const bool conditionAnswer =
-                    publishConditionRecords_ &&
-                    (kind == UseSiteKind::Predicate || kind == UseSiteKind::Operator);
+                    publishConditionRecords_ && kind == UseSiteKind::Predicate;
                 gct::Tree *recordTree = gct::Tree::of(node);
                 if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
                     (builderCall || conditionAnswer) && recordTree != nullptr &&
@@ -3151,6 +3207,23 @@ struct TypeChecker::Impl {
                 record->resolution->instanceType = instanceType;
                 record->resolution->constas      = constas;
                 record->resolution->checkedBody  = checked;
+                // One node walked once per round of a static loop selects its own instance in
+                // each round: the copy made for the round's bindings is kept beside the last
+                // one, so an evaluation of that round runs the copy its types made.
+                auto &copies = record->resolution->instanceCopies;
+                bool known   = false;
+                for (const auto &copy : copies) {
+                    if (copy.body == checked) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    copies.push_back(
+                        gct::TypedTree::ResolutionRecord::InstanceCopy{
+                            resolution.instanceBindings,
+                            checked});
+                }
                 for (const ConstasFrame &frame : constasFrames_) {
                     for (const auto &[name, value] : frame.values) {
                         if (value != nullptr) {

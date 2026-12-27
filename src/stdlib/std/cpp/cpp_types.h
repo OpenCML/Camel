@@ -86,7 +86,12 @@ class ProgramValues {
   public:
     /// The C++ type of a value of `type`, or nothing when std::cpp does not translate it yet.
     /// `void` is "void": the value of a node of that type is not kept.
-    std::optional<std::string> type(const Type *type);
+    ///
+    /// `prefix` names the namespace a spelling for another scope than the program's own is
+    /// written in: it is put before a struct, tuple or enum this module declares (the names the
+    /// declarations introduce), at every depth of a composite. Empty for the program's own body,
+    /// whose declarations are in its namespace.
+    std::optional<std::string> type(const Type *type, std::string_view prefix = {});
 
     /// The C++ representation of values of `type`: for a struct type, the one struct that all
     /// types of its layout share, whichever declaration or literal wrote it (design principles
