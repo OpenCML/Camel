@@ -95,7 +95,10 @@ per program every configuration with its runs, minimum, median, CPU time, exit a
 T_S, T_1, T_P and the three ratios per cluster and over both.
 
 `--stats` adds `stats=true` to the `std::prl` configurations and keeps the scheduler's own
-count next to the time, so a profile build's evidence and its timing come from one run.
+count next to the time: the `[prl]` lines, and with `gc_stats=1` the work pool's
+`WORK_POOL_STATS ...` line -- tokens pushed, popped and taken, the taken-to-started wait, the
+joins' wait and the sums of the own, help and stopped time columns -- so a profile build's
+evidence and its timing come from one run.
 `--camel-flag WORDS` hands camel options to every run, an option and its value together
 (`--camel-flag "--spaces block_mb=8192"`), and `--pass-param PASS:NAME=VALUE` hands a parameter to
 the pass it names, written after that pass word wherever a configuration or the equivalence check's

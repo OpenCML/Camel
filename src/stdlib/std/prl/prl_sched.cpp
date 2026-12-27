@@ -751,7 +751,9 @@ void PrlSchedPass::reportThreads(camel::execute::WorkPool *pool) {
     // another's queue, its stopped time (looking for work, waiting for one, waiting at a join), and
     // its CPU time. The three time columns are one partition of the time the participant was in the
     // pool; `wall_ms` is the run's wall, and the calling thread's row includes what it did before
-    // the pool opened.
+    // the pool opened. The pool's own counters follow on `WORK_POOL_STATS`
+    // (`WorkPool::printStats`): the tokens it was asked to run and where they went, with the sums
+    // of the three time columns.
     const auto append = [](std::string &column, std::size_t i, double ms) {
         if (i != 0) {
             column += ',';
@@ -799,6 +801,16 @@ void PrlSchedPass::reportThreads(camel::execute::WorkPool *pool) {
         total.frameListEmpty,
         total.frameListOver);
     std::cerr << std::format("[prl] waits: gc_gate={}\n", total.gcGateWaits);
+    // The work pool's own counters, one line: the tokens it was asked to run, the tokens its own
+    // workers popped and the tokens another worker took, and the sums of the time columns above
+    // (`src/stdlib/std/exec/include/camel/execute/work_pool.h#WorkPool::printStats`). A run of one
+    // worker has no pool to count, and the line says so instead of reading as an empty pool.
+    if (pool != nullptr) {
+        pool->printStats("prl");
+    } else {
+        std::cerr << "WORK_POOL_STATS pool=prl none: the run had no work pool (one worker), so no "
+                     "token was pushed, popped or taken\n";
+    }
 }
 
 void PrlSchedPass::reportJoinWait() {

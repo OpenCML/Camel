@@ -65,6 +65,8 @@ Camel 的运行时围绕 **Frame**（栈帧）、**Context**（全局/模块上�
 `stats=true` 让一次运行在 stderr 写调度器的读数：
 `[prl] run: task_graphs=<n> workers=<w>`、`[prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`、`[prl] bytecode: graphs=<n> bytecodes=<n> calls=<n> interpreters=<n> appended=<n>`。`task_graphs` 是旧逐节点路径留下的计数，今天恒为 0；旧的粒度字段 `asked`、`taken`、`in_place`、`forced` 也恒为 0，`taken + in_place + forced == asked` 仍成立。`each_asked` 是问过的重复数（一个 `EACH` 或可切的 `LOOP` 在轮数大于 1 时计一次，不是范围数），`each_taken` 是被另一个线程取走并执行了某一轮的范围数，`each_split` 是切下半段的次数；一个重复可以取出很多范围，所以 `each_taken` 可以大于 `each_asked`。这些计数只在 profile 构建里写；Release 构建写 `counts not recorded...` 的说明。`gc_stats` 另打分配器的统计；`wait_stats` 打线程与等待的读数。
 
+`gc_stats` 在 profile 构建里还写 `[prl] threads: count=<n> wall_ms=<w> own_ms=[...] help_ms=[...] stop_ms=[...] cpu_ms=[...]`：每个参与者一格自己的、帮别人的、停着的时间与线程 CPU 时间（毫秒，调用线程是最后一格，含它进池前的时间），随后是工作池自己的计数行 `WORK_POOL_STATS pool=prl threads=<n> forks=<n> selfPops=<n> stolen=<n> takeToStartNs=<n> joinWaitNs=<n> ownNs=<n> helpNs=<n> idleNs=<n>`。这一行的每个字段都是对工作池一次读数（`WorkPoolStats`，窗口是 `windowNs`）的说法：`threads` 是参与者的个数；`forks` 是压进池的记号数，`selfPops` 是记号的属主线程从自己的队列底端取走的数，`stolen` 是别的线程从顶端取走的数（每个记号只会被自己取走或被人偷走一次，所以 `selfPops + stolen <= forks`）；`takeToStartNs` 是被别人取走的记号（`stolen`）从「取到」到「开跑」的纳秒和，`joinWaitNs` 是所有汇合等待的纳秒和。`ownNs`、`helpNs`、`idleNs` 是 `[prl] threads:` 三列对全部参与者的纳秒和：后两列与各行 `help_ms`、`stop_ms` 的和除 1e6 后相等，`ownNs` 不含调用线程进池前的那一段，所以各行的 `own_ms` 之和只会更大。一个 worker 的运行没有工作池，这一行写 `WORK_POOL_STATS pool=prl none: ...`，没有数字。
+
 #### 4.3.1 开销模型
 
 今天没有逐节点的粒度规则，也不按调用深度、图的大小或算子名字决定是否成任务：一条链总是整条执行；一个重复的范围按轮数拆分。一次程序在 `std::prl` 上除算子本身外的花费是：
