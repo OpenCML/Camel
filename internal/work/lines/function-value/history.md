@@ -313,3 +313,8 @@ amed.program 为本程序或 previous；不能，就在说明里写清为什么�
 ## 2026-12-27T10:08+08:00 C-1216-857 关：568 落点 234c8937 后 function.program() 已不存在
 - 857（闭包程序键缺制造者，排在 568 前）：568（S5 wrap）落 234c8937a247；git grep 'function\.program\|function->program' origin/integration -- src test/** rc=1 无命中 → 857 一句关（核过、已不在、关）。无提交；探针工作作废、树净（porcelain 0）、本地/宿主 build run 已停。
 - lane-moved-witness 转做 D-1227-87 补点（649 的 	ableReachedByGraph 空回落 rootTable 是否在猜）：649 代码尚未在尖（c53f409d2f 非祖先），先从当尖按同一 loop 探明哪种图返回 null、根表对不对，结论先报；改法待 649 落点 113 后在尖上另枝（或随 649 换底枝，待定）。
+## 2026-12-27T10:45+08:00 D-1227-93：857 关早了；新卡 C-1216-861（函数值自带完整的表，闭包程序只由图和表决定）
+- 决策者：**857 按"没有 function.program() 了"关掉，关早了**——键漏了制造者这件事还在，只是换了写法。读 234c8937a2：program.cpp:421 closureProgramFor 先按（图，表）去找一个 owner，再用 owner 的整套表建闭包程序（:253、:263 两支），结果却只按（图，表）存进图上的 closures → 两程序共用同一图与表、整套表不同，后来的那个拿到先来的闭包；表为空的函数值仍存在（lambda 没有模块表；程序还没挂表）→ skipClosurePrograms、找两遍 owner、closureRootTable 三层挑选；closureProgramFillMutex 进程级静态锁、运行期状态应归 Context。
+- **新卡 861 do**（200 字）：857 关早了…先交表：哪几处造空表函数值、哪几图名字只有 owner 整套表能解析，各几处；大先报。
+- **新卡 861 done**（189 字）：1. 函数值一造出就带表：lambda 与变换造出的图取持有它的图的表；createAt/createConstantAt/createNative 以外不接受空表，空=内部错误；**C-1216-649 的"查不到回落根表"一并在这里消掉**。2. 一张表自己就能解析到它的图按名字够到的一切：变换从别的模块带进来的名字，在变换产出时写进新表，不靠 owner 整套表补。3. 闭包程序只由（图，表）决定：删 owner 查找、skipClosurePrograms、closureRootTable 及只服务它们的参数；锁与缓存归 Context。先交表；判据：最小例子（两程序共用图与表、其余表不同、各得各的结果）四后端；prl 下闭包程序仍会被回收；-Changed NEW 0；净行数为负。
+- 派：lane-moved-witness（857 原车道，现正探 D-1227-87 tableReachedByGraph 回落）接 861，**D-1227-87 折进 861 第 1 条**；先交表。
