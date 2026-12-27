@@ -31,16 +31,16 @@ const GCT::TypedTree::TypedNode *recordOf(const ConstEvalScope &scope, const GCT
 
 /// Evaluates a call of the declaration the checker selected for it. The call site gives the name
 /// the call writes and the record that selection made (`target`); the evaluator selects nothing
-/// itself and runs the checked body the record names. `arguments` are the call's ordinary
-/// arguments already evaluated, `withArguments` the values its `with` operands give. A record
-/// that names no selection, or a selection with no checked body, is refused through `EvalFailure`;
-/// the evaluator reports that refusal as the call's own.
+/// itself and runs the checked body the record names. `round` is the round path the evaluation
+/// stands in: the operator identity and the checked body are the ones that round's record names.
+/// `arguments` are the call's ordinary arguments already evaluated, `withArguments` the values its
+/// `with` operands give. A record that names no selection, or a selection with no checked body, is
+/// refused through `EvalFailure`; the evaluator reports that refusal as the call's own.
 camel::core::data::data_ptr_t evaluateCall(
-    const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee, const std::string &name,
-    const GCT::TypedTree::TypedNode *target,
+    const GCT::node_ptr_t &call, const std::string &name, const GCT::TypedTree::TypedNode *target,
     const std::vector<camel::core::data::data_ptr_t> &arguments,
     const std::vector<camel::core::data::data_ptr_t> &withArguments, const ConstEvalScope &scope,
-    const camel::core::type::type_bindings_t &vars, std::size_t depth,
-    const ConstEvalRuntime &runtime, bool allowComposite);
+    const GCT::TypedTree::TypeOfRoundPath &round, const camel::core::type::type_bindings_t &vars,
+    std::size_t depth, const ConstEvalRuntime &runtime, bool allowComposite);
 
 } // namespace camel::compile::const_eval

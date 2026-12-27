@@ -2947,6 +2947,26 @@ bool typeStageStated(Type *type) {
     return camel::core::type::containsGraphHandle(type);
 }
 
+/// A call of a rule's maker: the front end's own call that gives a rule its two sides (with its
+/// condition and its `with` values) and makes the `Rule` value. The sides of a rule with type
+/// parameters are the generic functions the rule is instantiated from, and the sides and `with`
+/// values of a rule with `with` parameters are the templates and parameters of the binding
+/// function it stands in: the checker has no function type for those arguments, because the
+/// builder binds them when it settles the maker call before it reads the call's record. The
+/// maker group holds one rule, the maker itself, and the call's value is that rule's exit.
+/// The maker is named by the operator the group holds, never by the group's written name: a
+/// program that declares the same name holds an ordinary group and is not this call.
+bool ruleMakerCall(const Candidate &candidate) {
+    if (candidate.form != Candidate::Form::OperatorRule || candidate.operGroup == nullptr) {
+        return false;
+    }
+    const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
+    const camel::core::OperId maker = candidate.operGroup->operAt(candidate.ruleIndex);
+    return maker != camel::core::kNoOper &&
+           (maker == constructed.ruleMaker || maker == constructed.ruleWhenMaker ||
+            maker == constructed.ruleGenericMaker);
+}
+
 Resolution resolveStage(
     const UseSite &site, const ResolveEnv &env, int stage,
     const std::vector<Candidate> *prepared = nullptr, const BindingPlan *plan = nullptr,
@@ -3404,6 +3424,18 @@ Resolution resolveStage(
         // Undecided stays for the call with no applicable candidate whose fit is still open.
         resolution.status   = Resolution::Status::Selected;
         resolution.selected = static_cast<int>(logical.front());
+    } else if (
+        logical.empty() && resolution.unmetConditions.empty() &&
+        resolution.candidates.size() == 1 && resolution.undecided.size() == 1 &&
+        effectiveSite.kind == UseSiteKind::Operator &&
+        ruleMakerCall(resolution.candidates.front())) {
+        // The front end's rule maker is the one rule its group holds. Its sides and `with` values
+        // have the types the builder settles at the call, not the checker's types, so the fit
+        // stays open where the maker's signature asks for them; the call is that rule, with the
+        // rule's identity and its exit (`Rule`) as the result. The builder answers the selected
+        // rule with the settled arguments.
+        resolution.status   = Resolution::Status::Selected;
+        resolution.selected = 0;
     } else if (
         logical.empty() && resolution.undecided.empty() && resolution.unmetConditions.empty()) {
         resolution.status = Resolution::Status::NoMatch;

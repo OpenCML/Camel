@@ -87,6 +87,30 @@ class TypedTree {
         std::string nativeUri;
     };
 
+    /// One round of a static expansion, as the checker and the graph builder name it: the static
+    /// loop or `static for` node that expands the round, and the round's position. A rest/with-rest
+    /// expansion is one round under its call node. A loop whose rounds the checker cannot count
+    /// (`range`, an array, `indices`) records `kAnyRound`, which matches every position of that
+    /// node; every other round is recorded at its position.
+    struct TypeOfRound {
+        const Node *owner                   = nullptr;
+        uint32_t index                      = 0;
+        static constexpr uint32_t kAnyRound = 0xffffffffu;
+        bool matches(const TypeOfRound &actual) const {
+            return owner == actual.owner && (index == kAnyRound || index == actual.index);
+        }
+        bool operator==(const TypeOfRound &other) const {
+            return owner == other.owner && index == other.index;
+        }
+        bool operator<(const TypeOfRound &other) const {
+            if (owner != other.owner) {
+                return std::less<const Node *>{}(owner, other.owner);
+            }
+            return index < other.index;
+        }
+    };
+    using TypeOfRoundPath = std::vector<TypeOfRound>;
+
     /// What the overload resolver decided about a use site, beyond the declaration it selected:
     /// whether the candidates were exhausted, ambiguous or left to a condition, the entering stage
     /// and operator literal adaptation that produced the answer, the conditions that held and
@@ -134,6 +158,15 @@ class TypedTree {
         /// The selected generic's type variables, by name, and the ordered list of its bindings.
         camel::core::type::type_bindings_t bindings;
         std::vector<Type *> typeBindings;
+        /// The selected answer for each round of a static expansion, by the round path the
+        /// checker walked: the type bindings the round checked with and the checked copy the
+        /// round selected. A body is walked once per round on the same node, so `bindings` and
+        /// `checkedBody` above stand for the last round, and each round's own answer is kept here.
+        struct RoundAnswer {
+            camel::core::type::type_bindings_t bindings;
+            const Node *checkedBody = nullptr;
+        };
+        std::map<TypeOfRoundPath, RoundAnswer> rounds;
         /// The selected candidate's source identity as the resolver saw it: its node, its
         /// declaration template (for a generic), and its unbound written signature. The graph
         /// builder matches these against the graphs and templates of its overload set, since a
@@ -152,15 +185,6 @@ class TypedTree {
         std::map<std::string, camel::core::data::data_ptr_t> constas;
         std::map<std::string, camel::core::data::data_ptr_t> enclosingConstas;
         const Node *checkedBody = nullptr;
-        /// The checked copies the site's selection made, by the bindings each was made for: a
-        /// `static loop` body is walked once per round on the same nodes, so one record stands
-        /// for every round. `checkedBody` above is the last round's copy; a round whose type
-        /// arguments select different bindings finds its own copy here.
-        struct InstanceCopy {
-            camel::core::type::type_bindings_t bindings;
-            const Node *body = nullptr;
-        };
-        std::vector<InstanceCopy> instanceCopies;
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether
@@ -280,30 +304,6 @@ class TypedTree {
         std::vector<NameType> afterElse;
         Type *reopened = nullptr;
     };
-
-    /// One round of a static expansion, as the checker and the graph builder name it: the static
-    /// loop or `static for` node that expands the round, and the round's position. A rest/with-rest
-    /// expansion is one round under its call node. A loop whose rounds the checker cannot count
-    /// (`range`, an array, `indices`) records `kAnyRound`, which matches every position of that
-    /// node; every other round is recorded at its position.
-    struct TypeOfRound {
-        const Node *owner                   = nullptr;
-        uint32_t index                      = 0;
-        static constexpr uint32_t kAnyRound = 0xffffffffu;
-        bool matches(const TypeOfRound &actual) const {
-            return owner == actual.owner && (index == kAnyRound || index == actual.index);
-        }
-        bool operator==(const TypeOfRound &other) const {
-            return owner == other.owner && index == other.index;
-        }
-        bool operator<(const TypeOfRound &other) const {
-            if (owner != other.owner) {
-                return std::less<const Node *>{}(owner, other.owner);
-            }
-            return index < other.index;
-        }
-    };
-    using TypeOfRoundPath = std::vector<TypeOfRound>;
 
     /// One parameter pack a lambda's list writes (`..xs`, `with <..ws>`): the completed signature
     /// holds one parameter per member from `first` on, named `<name>_0`, `<name>_1`, ..., and the
