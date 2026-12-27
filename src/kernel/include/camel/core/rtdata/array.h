@@ -357,11 +357,14 @@ class Array : public rtdata::Object {
         const type::ArrayType *arrayType, slot_t value);
 
     /// A view of `source`'s compact data: `extents` elements starting at `elementOffset`.
-    /// The view shares a source that already has a block; a private inline source is promoted and
-    /// shared with the view, while a shared inline source is snapshotted into the view's own block
-    /// and left inline so making the view never writes what another arm may be reading. A view
-    /// reads what was there when it was made. Only compact arrays can be viewed. The view records
-    /// the site that asked for it.
+    /// The view shares a source that already has a block, whatever the source's count: a view
+    /// only reads the block, and the write side refuses in-place writes to a source or block
+    /// another holder may read. An inline source that is this thread's own counted value
+    /// (count > 0) is promoted and shared with the view; an inline source another arm may read
+    /// (count <= 0, a shared value or an uncounted static constant) is snapshotted into the
+    /// view's own block and left inline, so making the view never writes what another arm may be
+    /// reading. A view reads what was there when it was made. Only compact arrays can be viewed.
+    /// The view records the site that asked for it.
     static Array *view(
         Array *source, std::span<const int64_t> extents, uint64_t elementOffset = 0,
         const std::source_location &site = std::source_location::current());
