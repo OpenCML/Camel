@@ -47,3 +47,9 @@ done = "空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于
 id = "C-1216-937"
 do = "812 只把拒绝说清：带 lambda/闭包的单位仍不缓存（analysis、fs、optim、perf、re、statistics、rulesets.transpose、rulesets.vmap 八单位每次从源码编）。单位体带上声明图引用到的嵌套图，按单位内序号编号，读回与声明图一起重建；只收本单位内写的嵌套图，引别单位图仍按名拒；用户程序带 lambda 的模块同样受益，加一例。"
 done = "八单位冷热都命中；开关缓存产物逐字相同；报八单位热编译前后毫秒；module_cache_nested_graphs 期望由拒绝改为命中；规则 29/30；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-959"
+do = "opt 与 rulesets.probe_missing 仍不能缓存：静态区里的函数型常量（`(d: Graph) => Node[]`，用 `[d, graph::graph]`）不进块格式。让这类静态函数型常量能进块格式（或另路），以 p_opt/p_rules 编译 CPU、52 单位 survey 命中为读数。"
+done = "两单位可缓存且命中；p_opt/p_rules 编译 CPU 降、读数平；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+after = ["C-1216-890"]
