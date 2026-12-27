@@ -370,7 +370,10 @@ expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
-assert(/^DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0$/.test(summary), 'two families, one call through a value, nothing refused: ' + summary)
+// `apply` writes no resource clause, so it is instantiated per resource use -- once for the pure
+// value `ten_g` and once for the console one `void_g` -- and each instance calls its parameter
+// once: two calls through a value are lowered.
+assert(/^DEFUNCTIONALIZE types=2 values=2 calls=2 refused=0$/.test(summary), 'two families, two calls through a value, nothing refused: ' + summary)
 const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"))
 assert(families.length === 2, 'the parameter and the widened value are two families: ' + JSON.stringify(families))
 const widened = families.find((line) => line.includes('(x: int) => int'))
