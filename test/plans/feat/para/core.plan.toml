@@ -3,13 +3,6 @@ order = 350
 tier = "fast"
 tags = ["feat", "para"]
 
-# The entries that run under `--gc-stress` or `--gc-check` to make a heap claim are in the slow
-# layer: they guard that no raw pointer is held across a safepoint while the collector moves objects.
-# One entry in the fast layer starts the collector (`--gc-stress alloc=5,safepoint=1`) to read its
-# counts and makes no heap claim: `concurrent_alloc.prl_rounds`, which asserts that the collections
-# ran and ran inside the flows, not that a value survived them (`concurrent_alloc.prl_gc_stress`
-# below is the guarded form and keeps `verify=both`).
-
 [[tests]]
 name = "bootstrap_medians"
 desc = "Eight bootstrap replicas sorted by one `each` over the sampled arrays: the medians, their mean and their standard deviation are the numbers the same program gives when the replicas are walked one at a time, and the two stage durations are the only lines that differ between runs."
@@ -21,9 +14,6 @@ expect_exit = 0
 expect_stdout_starts_with = "Generating 200000 source values...\nPreparing bootstrap samples sequentially...\nSorting 8 sampled arrays in parallel...\nmedians = [99594, 99942, 99931, 99982, 99714, 99558, 99370, 100466]\nmean = 99819.62\nstdev = 338.95\nsample preparation took "
 expect_stdout_matches = ["^sample preparation took [0-9]+\.[0-9][0-9] seconds$", "^parallel sorting stage took [0-9]+\.[0-9][0-9] seconds$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# 120 s: the serial side (`std::nvm`) shuffles 200000 values and sorts eight 40000-element
-# replicas one after another; the parallel sides are far under a second. The bound is the hang
-# guard, not a timing claim: the case is in the fast layer for its values.
 timeout_ms = 120000
 
 [[tests]]
@@ -37,9 +27,6 @@ cores = 4
 expect_exit = 0
 expect_stdout_exact = "File size: 550 bytes, chunks: 32, chunk size: 18 bytes\nFirst 4 chunk hashes:\n[b1b79551fb995d99dc3895ed1b1f84fe73dd3890179500e78597847caa31ef0a, 2928569d4d65a6f1b6397781ad2718ae53a6c1d411b848484c8e1b002836b0c2, 67735cfb020628d931243eb843b7edd76b71f6afe3fee933cd517546ff3ac5bc, beeeccc06b264d2cee61b2c675069bef01e8d79f6b12abf378078dc3dee9cf21]\nFinal digest = b9fd639a6ae8981145845512a64e046417a7ec5816e76f78e2b707a5db7b27e9\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# 60 s: the work is a few milliseconds -- 550 bytes in 32 chunks -- and what the bound has to
-# cover is the PRL thread pool starting and stopping, which is what the previous reading of this
-# entry spent nearly all of its CPU on. It is a hang detector, not a speed gate.
 timeout_ms = 60000
 
 [[tests]]
@@ -50,12 +37,7 @@ case = "../../../cases/para/core/monte_carlo_pi_small.cml"
 args = ["${case}", "${run_prl}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('Estimated pi = 3.14'), `unexpected output: ${out}`)
-}
-"""
+expect_stdout_contains = ["Estimated pi = 3.14"]
 timeout_ms = 10000
 
 [[tests]]
@@ -94,9 +76,8 @@ timeout_ms = 10000
 
 [[tests]]
 name = "each_timing.prl"
-# Wall-clock time is the assertion: not for a mode that collects at every safepoint.
 sweep = false
-desc = "Uses wall-clock time as a correctness proxy that an `each` of independent sleeps is not serialized under PRL: eight 200 ms sleeps must finish under 1.4 s, one sleep less than the 1.6 s a serialized run cannot go below (the earlier bound, 0.5 s for 120 ms sleeps, assumed about four workers and failed on a 3-core macOS runner)."
+desc = "Wall-clock time as a correctness proxy that an `each` of independent sleeps is not serialized under PRL: eight 200 ms sleeps must finish under 1.4 s, less than the 1.6 s a serialized run cannot go below."
 kind = "behavior"
 case = "../../../cases/para/core/each_timing.cml"
 args = ["${case}", "${run_prl}"]
@@ -138,7 +119,6 @@ expect_exit = 0
 expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
-
 
 [[tests]]
 name = "map_ordered_effects.nvm"
@@ -182,9 +162,6 @@ args = ["${case}", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
-# The bound is the hang guard, not a speed assertion: measured on a 32-core build host at -t 4, this
-# case's own CPU time is 1.1 s against a wall clock of 828 ms -- the work is parallel, so the CPU
-# figure sums its threads and the wall clock is the shorter side by itself. 20 s is the bound.
 timeout_ms = 20000
 
 [[tests]]
@@ -246,14 +223,6 @@ expect_stdout_exact = "keep_keeps_every_round total=80119959000\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-# Graph-level task execution: nodes of one graph with no path between them run concurrently
-# under PRL, calls included. What these entries observe is the scheduler's ability to run two
-# calls at the same time, which is outside the language's determinism guarantee: `rendezvous`
-# is nondeterministic (its result depends on whether a peer is waiting at the same moment), so
-# the expectation is written per back end and no two back ends are held to one number. The two
-# calls reach an `unordered` resource, so the builder writes no order edge between them and the
-# plan runs them at once; `std::nvm` walks one order, so it runs them one after the other and
-# every rendezvous times out. Nothing is timed.
 [[tests]]
 name = "concurrent_calls.nvm"
 tier = "slow"
@@ -333,7 +302,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc"
-desc = "Concurrent calls that allocate (the rounds of an `each`, each sorting and folding a slice of the array, with another `each` keeping the large sums) give the sequential result on nvm, fvm and prl: the twelve sums, the five kept ones, and the sorted array. The rounds run in parallel ranges and the merge sort inside a round runs in place (the granularity rule: a repetition's rounds are its own work); `concurrent_alloc.prl_rounds` reads that shape."
+desc = "Concurrent calls that allocate (the rounds of an `each`, each sorting and folding a slice of the array, with another `each` keeping the large sums) give the sequential result on nvm, fvm and prl: the twelve sums, the five kept ones, and the sorted array. The rounds run in parallel ranges; `concurrent_alloc.prl_rounds` reads that shape."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["-t", "4", "${case}", "${backend}"]
@@ -345,7 +314,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "frame_leaf_arenas.prl"
-desc = "Twenty leaf graphs that return nothing and call nothing but a builtin, entered five times a round from four repetitions of ninety-six rounds at sixteen workers: each printed number is a frame taken from and given back to that leaf's own arena, and the count of kept rounds comes last. The shape is the one whose per-graph record the frame pool fills while its arenas are in use -- a leaf is built with no static slots, so its static area is null for its whole life -- and this entry keeps the run itself: the reading that made the record's rewrite visible is a thread-sanitized run of this same case, which reports that write against the debug fill's read of it."
+desc = "Twenty leaf graphs that return nothing and call nothing but a builtin, entered five times a round from four repetitions of ninety-six rounds at sixteen workers: each printed number is a frame taken from and given back to that leaf's own arena, and the count of kept rounds comes last. The shape is the one whose per-graph record the frame pool fills while its arenas are in use."
 kind = "behavior"
 case = "../../../cases/para/core/frame_leaf_arenas.cml"
 args = ["-t", "16", "${case}", "${run_prl}"]
@@ -382,7 +351,7 @@ timeout_ms = 60000
 [[tests]]
 name = "arm_reads_outer_value.opt_prl"
 tier = "slow"
-desc = "A branch arm that reads values computed outside the branch (through GATE nodes that execute nothing, after std::opt inlined a loop round) waits for them under PRL. The program is scalar, so the granularity rule would run it inline: std::prl fanout_all=true makes every unordered scope a task graph, which is what this test is about."
+desc = "A branch arm that reads values computed outside the branch (through GATE nodes that execute nothing, after std::opt inlined a loop round) waits for them under PRL. The program is scalar, so `std::prl fanout_all=true` makes every unordered scope a task graph."
 kind = "behavior"
 case = "../../../cases/para/core/arm_reads_outer_value.cml"
 args = ["-t", "4", "${case}", "std::opt", "${run_prl_fanout_all}"]
@@ -465,7 +434,7 @@ assert(out.includes('torn reads 0'), 'a read saw half of another call write: ' +
 timeout_ms = 60000
 [[tests]]
 name = "recursion_too_deep"
-desc = "With the limit raised to 1000000, depth(400000) is far deeper than a native stack holds. main and depth are serial, so std::prl runs them on the bytecode interpreter, which keeps direct calls off the native stack: the recursion completes, as on std::fvm (design principles 9.10). The two back ends agree. (Without the option every scheduler stops at 1000: consistency.limits, para.handoff.)"
+desc = "With the limit raised to 1000000, depth(400000) is far deeper than a native stack holds. main and depth are serial, so std::prl runs them on the bytecode interpreter, which keeps direct calls off the native stack: the recursion completes, as on std::fvm."
 kind = "behavior"
 case = "../../../cases/para/core/recursion_too_deep.cml"
 args = ["-t", "4", "--max-recursion-depth", "1000000", "${case}", "${backend}"]
@@ -473,15 +442,13 @@ backends = ["fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_starts_with = "1000\n400000\ndone\n"
-# 400000 calls: under a sweep that collects at every safepoint that would be 400000
-# collections on std::fvm. What such a sweep checked, the other tests check.
 sweep = false
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc.prl_rounds"
-desc = "A repetition's rounds are its own work: the twelve rounds of the `each` are handed to parallel ranges, so the work -- and the allocation inside it -- is on several workers at once, and with the collector forced at every safepoint (alloc=5,safepoint=1) a collection runs while the rounds are out (`collections > 0`, measured at -t 4). The rounds run on the bytecode image, so the gate's `in_flow` count is zero and the profile build's `each_taken > 0` is the reading that a range was taken by another worker. The merge sort inside a round runs in place. Every build reads the collector's counts; the profile build also gives the range counters (`each_asked`, `each_taken`, `each_split`) and, per participant of the work pool, the own, help and stopped time with CPU time, and this entry asserts `each_taken > 0` when that line is written. A Release build says in the same run that it keeps the counters nowhere."
+desc = "A repetition's rounds are its own work: the twelve rounds of the `each` go to parallel ranges, so the work and its allocation run on several workers at once, and with the collector forced at every safepoint a collection runs while the rounds are out (`collections > 0`). A profile build also asserts `each_taken > 0` and the range counters; a Release build says it keeps them nowhere."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "-t", "4", "${case}", "std::prl gc_stats=1 stats=true"]
@@ -576,18 +543,9 @@ assert(summed[0] + slackMs >= pool[6] / 1e6, `ownNs=${pool[6]} ns is more than t
 """
 timeout_ms = 30000
 
-
-# Higher-order operators: the ordered ones (fold, scan, pairwise_fold, pairwise_scan, foreach) run
-# their steps one after another; the unordered ones (map, filter, each) run their rounds in parallel
-# ranges handed out by the threaded bytecode image. Which round shares a range and whether a light
-# map gets a helper depend on time and are not asserted; what is asserted is the result, the order
-# of the ordered steps, and the counters the run reports beside them. A graph with more than one
-# worker runs on that image, so no prl scope reaches the grain rule and every grain field reads
-# zero. The ordered operator is not a special case: the plan puts the join of a step after that
-# step, so the step is not work the caller can run beside anything.
 [[tests]]
 name = "ordered_operators_inline.prl"
-desc = "fold over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. This entry pins that off the steps themselves -- each step prints `ORDER begin i` before its work and `ORDER end i` after it, and the marks must alternate `begin 0 end 0 begin 1 end 1 ...`; a `begin` that arrives before the previous step's `end` is an overlap and fails the entry by name. A graph with more than one worker runs on the threaded bytecode image, where no prl scope reaches the grain rule, so a profile build's `task_graphs` and every grain field read zero; the counters are printed beside the order and asserted only as zeros, while the order marks are the promise. In a release build the counters are not recorded, so the entry asserts the refusal line and still checks the order marks and values."
+desc = "fold over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. The steps print `ORDER begin i` and `ORDER end i` and the marks must alternate; a profile build's grain fields and task graph count read zero, and a release build asserts the counts-not-recorded line."
 kind = "behavior"
 case = "../../../cases/para/core/ordered_operators_inline.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -652,14 +610,9 @@ assert(Number(m[5]) === 4, `four workers were given, the grain line says ${m[5]}
 """
 timeout_ms = 30000
 
-# The other side of the same rule, with a number in it: two pieces of real work that the plan puts
-# in different chains. The caller has one to run while the other is out, so the work is
-# independent; with a worker free it becomes a task graph, and the run says so. This entry exists
-# because `ordered_operators_inline` is a reading of zero -- a zero that would also be produced by a
-# scheduler that never hands anything out.
 [[tests]]
 name = "independent_pair_fork.prl_four_threads"
-desc = "fib(20) + fib(21) in one expression: two calls with no value between them, so the plan puts them in different chains and the arriving thread has one to run while the other is out. With four workers a graph with more than one worker runs on the threaded bytecode image, where the second call is offered to the work pool as a chain token; the prl `task_graphs` and every grain field read zero, and the run still prints the value the linear back ends print. The printed value is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
+desc = "fib(20) + fib(21) in one expression: two calls with no value between them, so the plan puts them in different chains and the arriving thread has one to run while the other is out. With four workers the second call is offered to the work pool as a chain token; the printed value is checked in every build, and a profile build reads the zero grain counters."
 kind = "behavior"
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -699,12 +652,9 @@ assert(pool[2] + pool[3] <= pool[1], `selfPops=${pool[2]} + stolen=${pool[3]} ex
 """
 timeout_ms = 30000
 
-# The same program with one worker: a function, not a shape. The two calls are still independent
-# and the plan still puts them in different chains, but there is no worker to hand the second one
-# to (the reservation keeps one for the caller), so the run takes nothing and the value is the same.
 [[tests]]
 name = "independent_pair_fork.prl_one_thread"
-desc = "The same two independent calls with one worker: the plan is unchanged and the work is still independent, but no worker is free, so the run takes no scope (`taken=0`, `in_place=asked`) and prints the same value. The count moves with the pool, not with the program. The printed value is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
+desc = "The same two independent calls with one worker: the plan is unchanged and the work is still independent, but no worker is free, so the run takes no scope (`taken=0`, `in_place=asked`) and prints the same value. The counts are read in a profile build; a release build asserts the counts-not-recorded line."
 kind = "behavior"
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["-t", "1", "${case}", "std::prl", "gc_stats=1", "stats=true"]
@@ -811,21 +761,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "light 60000 0 4 199 399 3421445\nkept 17142 3 59994 31038796\nsteps 4000 0 111 113 932314209\nroots 3000 0 2999 534809138\nedge 0 [6]\ndone\n"
 timeout_ms = 120000
 
-# The rows a value's count is made of, where a scheduler that only connects what the graph connects
-# can reach them. `make_box` answers a box a call made; `take_late` and `take_now` are two readers
-# of that one handle, and `junk` is an operator with an edge to none of the three. The hold is
-# taken where the call made the box and each reader hands its copy on at its own position, so
-# neither the reader that finishes first nor the operator that runs at once can take the box down
-# while the other reader still has it. Before the placement was fixed the rows were moved off the
-# calls onto the next operator, which no edge orders after either reader: `PLAN_REF_ENTRIES both at
-# 4 retain value 2` with both rows at that same position 4. Read now, the hold is at the producing
-# call's position and each handoff at a reader's own; in this value representation the handoffs end
-# the plan's holds, so all four back ends print 82 and read `created=1 counted=1 released=0 live=1
-# disposed=1`.
 [[tests]]
 name = "concurrent_readers_of_a_call_box"
 tier = "slow"
-desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and hands one reference on at each reader's own position. In this value representation the handoffs end the plan's holds; the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
+desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and hands one reference on at each reader's own position. The box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_readers_of_a_call_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -873,7 +812,7 @@ timeout_ms = 60000
 [[tests]]
 name = "closure_capture_gives_its_box_back"
 tier = "slow"
-desc = "A box a closure carries, in a program that keeps nothing else: `test/cases/para/core/closure_capture_gives_its_box_back.cml` makes the box, captures it, reads it twice through the closure, and drops the closure when `main` returns. In this value representation the closure holds a count on the reference it captured, so the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`); the plan's give-backs end the reads' holds, not the closure's. The four back ends agree on the count."
+desc = "A box a closure carries, in a program that keeps nothing else: the closure makes the box, captures it, reads it twice and is dropped when `main` returns. The closure holds a count on the captured reference, so the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`); the four back ends agree."
 kind = "behavior"
 case = "../../../cases/para/core/closure_capture_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1163,15 +1102,9 @@ expect_stdout_exact = "A\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-# The two entries below read the values a round gets from the frame it runs in, at eight threads and
-# at one. The eight-thread entry's rounds are handed to the parallel ranges; the one-thread entry is
-# its control -- the same values, with no range to take. A graph that holds a repetition is still
-# evaluated with its repetition's node, so a `grain` `asked`/`taken` is not the reading here; the
-# range path's own counters (`each_asked`, `each_taken`) are read in the profile entries of the para
-# handoff plan.
 [[tests]]
 name = "each_block_frame_carries_reads"
-desc = "At `-t 8` the rounds of an `each` run in parallel ranges on the pool, and the frame each range builds carries what its rounds read and not the slots a round binds itself. Four shapes put a value on both sides of that line -- a body reading a local of the enclosing frame, a condition reading one, an array element read beside one, and an inner repetition whose body reads the outer round's element -- and the values are the ones the same program gives when the rounds run one at a time. Judged on the Debug build, whose pool marks a slot never written and whose frame refuses to read one, so a carry that copied a round's own port is a message here rather than a stale value elsewhere. The one-thread entry beside this one is the control: the same values. No scheduler diagnostic is asserted; the parallel path's split is not pinned."
+desc = "At `-t 8` the rounds of an `each` run in parallel ranges on the pool, and the frame each range builds carries what its rounds read and not the slots a round binds itself. Four shapes put a value on both sides of that line, and the values are the ones the same program gives when the rounds run one at a time, judged on the Debug build whose pool marks a slot never written."
 kind = "behavior"
 case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
 args = ["-t", "8", "${case}", "std::prl"]
@@ -1185,7 +1118,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "each_block_frame_carries_reads.one_thread"
-desc = "The same program at one thread: the rounds run one at a time, and the values are the ones the eight-thread entry expects. This is the control for the frame-carry reading; with one worker no range is handed out, so the eight-thread entry's values come from the pool-backed range frames and not from a diagnostic being printed unconditionally."
+desc = "The same program at one thread: the rounds run one at a time, and the values are the ones the eight-thread entry expects; the control for the frame-carry reading."
 kind = "behavior"
 case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
 args = ["-t", "1", "${case}", "std::prl"]
@@ -1284,7 +1217,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "loop_state_call_handoff_count"
-desc = "A call in a loop body passes the loop's state port (`p = f(p)`, `p = f(p, p)`, and a call whose result is dropped while the state is returned unchanged), at 0, 1 and 3 rounds. Under count mode the caller retains a copy for the callee and keeps the loop's base; every counted callee formal has one Handoff row at the call. Output matches mark-sweep."
+desc = "A call in a loop body passes the loop's state port (`p = f(p)`, `p = f(p, p)`, and a call whose result is dropped while the state is returned unchanged), at 0, 1 and 3 rounds. Under count mode every counted callee formal has one Handoff row at the call, and the output matches mark-sweep."
 kind = "behavior"
 case = "../../../cases/para/core/loop_state_call_handoff.cml"
 args = ["--gc", "kind=count", "${case}", "${backend}"]

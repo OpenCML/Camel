@@ -4,60 +4,9 @@ tier = "slow"
 tags = ["feat", "para", "consistency"]
 desc = "The nodes one node waits for have one implementation, and the differential test that pins it: the same seven programs on std::nvm (the reference) and on the parallel scheduler, whose task graph is cut by that implementation, print the same lines in the same order"
 
-# What this plan is for
-# ---------------------
-# "Which nodes must run before this one" used to be worked out in four places that each read the
-# graph's edges themselves: the execution order (src/stdlib/std/exec/graph_runtime_support.cpp,
-# computeExecutionOrder), the parallel scheduler's node-by-node task graph
-# (src/stdlib/std/prl/prl_sched.cpp, connectRuntimeDependencies), its structured plan
-# (the same file, the `collectWaits` of buildStructuredPlan) and the storage-reuse proof of the
-# plan (src/stdlib/std/exec/exec_plan.cpp, planStorageReuse). They are now one function,
-# `camel::execute::executionPredecessorsOf` (include/camel/execute/graph_runtime_support.h), and
-# the four read it, every kind of edge included: the plan waits for the order edge as it waits for
-# the data, control and sync edges, so what is left is one answer and no exception.
-#
-# This entry is the differential test: the same programs, run by std::nvm -- the linear reference,
-# which walks the order the plan computes -- and by the parallel scheduler, whose scopes are cut
-# into tasks exactly along the predecessor edges. Both must print the same lines in the same
-# order, and `expect_stdout_exact` freezes that text here so that a divergence is reported as the
-# first differing line (`describeTextDifference` in test/tools/run-tests.mjs) rather than as a
-# bare "differs".
-#
-# Three configurations of the scheduler are run, because they reach the predecessor edges by
-# different paths, and a change that breaks one need not break the others:
-#
-#   run_prl               the default: every graph runs on the bytecode interpreter, which
-#                         follows the plan's predecessor edges;
-#   run_prl_fanout_all    the comparison reading: every independent chain is handed to the work
-#                         pool whatever the pool is doing (`fanout_all=true`), so the edges are
-#                         what orders it. Measured on six programs with `fanout_all=true`: the
-#                         arm of `sumTo` in branch.cml, the body of `inner` in sync_block.cml and
-#                         `main` in fault.cml are cut into chains; the others are totally ordered.
-#
-# The seven programs cover the shapes the predecessor function has to answer for: a linear chain,
-# a branch (both arms, and the arm's own pure computation, which is where a task graph appears),
-# a loop (its rounds run in order on the scheduler's bytecode path, so this case exercises the
-# ordered rounds and not a task graph cut), a
-# sync block (GATEs forwarding a value along the chain, a block body in a function and in a
-# lambda), a computation that may fault and is caught (`GATE`, the fault becoming an error
-# value), external access (`println`, a module operator, a comprehension and a higher-order
-# call) and two effectful calls that only an order edge orders (`order_edge.cml`: the two calls
-# of `mark` both write the console, the builder orders them in the order they are written, and
-# that edge is the one thing that says which line comes first).
-#
-# The six differential entries compare what two back ends print, which catches an answer that makes
-# a program print the wrong thing and cannot catch an answer that is merely larger than it should
-# be: an extra predecessor that orders two nodes which were already in that order changes no line.
-# What a `sync` block's chain carries is not every statement, either: design principles 3.4 read
-# with 3.1 keeps a pure, infallible call off the chain ("keep a pure, infallible call
-# out of a `sync` block's chain"), so in `linear.cml` the link is written between the statements
-# that print and `step`'s calls are what those statements read rather than what they wait on. The
-# text below is the reading on this side of that change; on the other side the same dump listed
-# `control:` and `sync:` on the pure call's own nodes, which is what the entry held until then.
-# The dump prints three kinds of wait and no fourth: the edge a graph's order carries is its SYNC
-# edge (executionPredecessorsOf reads the data, sync and order predecessors and nothing else), so the
-# blocks below carry the sync entry where a control entry would stand beside it. A GATE's wait is
-# held there -- it is the sync entry, and it is still asserted.
+# The differential of the predecessor answer: the same programs run by std::nvm (the linear
+# reference) and by the parallel scheduler (default and `fanout_all=true`) print the same lines in
+# the same order; three programs also read their predecessor sets node by node from the GIR edges.
 
 [defaults]
 kind = "behavior"
@@ -117,7 +66,7 @@ answer 2 20
 
 [[tests]]
 name = "loop"
-desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states (so each loop prints its whole sequence, not a last state). The scheduler runs the graph with the loop on its bytecode path; the rounds run in order there and the lines must still be the reference's."
+desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states. The scheduler runs the graph with the loop on its bytecode path and the lines must still be the reference's."
 case = "../../../cases/para/exec_pred/loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
@@ -176,7 +125,7 @@ io 5 [2, 4, 6] [2, 5, 10]
 
 [[tests]]
 name = "order_edge"
-desc = "Two effectful calls with nothing between them but an order edge: both write the console, so the builder orders the call written first before the call written second, and the plan must wait for that edge like for any other (it used to run them at once, and the two lines could come out in either order). The first two lines are the edge's answer; the third is the sum the two calls returned."
+desc = "Two effectful calls with nothing between them but an order edge: both write the console, and the plan waits for that edge like for any other. The first two lines are the edge's answer, the third the sum the calls returned."
 case = "../../../cases/para/exec_pred/order_edge.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
@@ -188,7 +137,7 @@ order 30
 
 [[tests]]
 name = "linear.predecessors"
-desc = "The linear chain's predecessor set, read node by node from the GIR edges: what every node that runs waits for, and the kind of edge that says so. The two calls the last line adds are the case's only unordered pair (`# 13 <- [data:10, data:12]`). The chain orders the five printing statements and nothing else -- a pure, infallible call is not a statement of a `sync` block (design principles 3.4 read with 3.1), so `step` is only these nodes' data -- and the order edges the builder writes before the printing statements are in it too, which the plan waits for like NodeVM does."
+desc = "The linear chain's predecessor set, read node by node from the GIR edges: what every node that runs waits for and the kind of edge that says so."
 case = "../../../cases/para/exec_pred/linear.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 verify_script = """

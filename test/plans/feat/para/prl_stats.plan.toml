@@ -1,22 +1,15 @@
 tier = "fast"
 
-# Snapshot: the exact `[prl] grain:` prefix and `asked=`/`taken=`/`in_place=`/`forced=` field
-# names are a diagnostic snapshot of the scheduler's account, not a semantic requirement. The
-# semantic claims are that `stats=true` prints the granularity account in a profile build (a release
-# build reports that the counters are not recorded) and that the line names all four answers.
 [[tests]]
 name = "prl.stats_on"
 kind = "behavior"
 tier = "fast"
-desc = "`std::prl stats=true` says, on one line of stderr, how many scopes of the run reached the granularity question, how many a free worker took, how many ran in place on the thread that reached them, and how many the `fanout_all` comparison reading forced out. It is the rule's own account, and in a profile build the line exists only when the run asks for it; in a release build it is not written, and the entry asserts the refusal line instead."
+desc = "`std::prl stats=true` prints the run's granularity account on stderr in a profile build: how many scopes reached the question, how many a free worker took, how many ran in place, and how many the `fanout_all` reading forced out. A release build does not write the line and the entry asserts the refusal line instead."
 case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// Release and the profile build each give this entry one reading, and exactly one: the
-// counts asserted below, or the line that names what a non-profile build does not keep.
-// Both are the run's own output; the two fragments are quoted from the prints that write it.
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
 const counted = input.normalized.stderr.includes('[prl] grain: ')
 assert(counted !== refused, `the run gave both readings or neither: refused=${refused} counted=${counted}: ${input.normalized.stderr}`)
@@ -28,14 +21,11 @@ assert(input.normalized.stderr.includes('forced='), `no forced= field: ${input.n
 }
 """
 
-# Snapshot: the absence of the exact `[prl] grain:` diagnostic line is a snapshot of the
-# scheduler's default reporting, not a semantic requirement. The semantic claim is that without
-# `stats=true` the run does not print the granularity account.
 [[tests]]
 name = "prl.stats_off"
 kind = "behavior"
 tier = "fast"
-desc = "Without the parameter the run writes no such line: the parameter is the pass's own setting, and adding it leaves every other run's output unchanged."
+desc = "Without `stats=true` the run writes no granularity account line; the parameter is the pass's own setting."
 case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "4", "${case}", "std::prl"]
 expect_exit = 0
