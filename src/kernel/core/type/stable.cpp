@@ -17,6 +17,7 @@
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
 #include "camel/core/type/text.h"
+#include "camel/core/type/typevar.h"
 
 #include <algorithm>
 #include <cstring>
@@ -384,6 +385,11 @@ enum class Tag : std::uint8_t {
     /// declaration is outside a module, so the pair is the only identity it has. A reader resolves
     /// the pair in its own process and gets the type that module registered.
     Native = 35,
+    /// A declared type variable: its name and whether the occurrence binds it. A declaration's
+    /// signature is written over the variables its head names, so a description of a declaration's
+    /// signature states them too; a variable is interned by name and binding mark, and a reader
+    /// gets the same variable its own type table holds.
+    TypeVar = 36,
 };
 
 std::optional<Tag> primitiveTag(TypeCode code) {
@@ -709,6 +715,15 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
     }
     if (const auto primitive = primitiveTag(type->code())) {
         appendByte(out, static_cast<std::uint8_t>(*primitive));
+        return true;
+    }
+    if (type->code() == TypeCode::TypeVar) {
+        const auto *var = static_cast<const TypeVarType *>(type);
+        appendByte(out, static_cast<std::uint8_t>(Tag::TypeVar));
+        if (!appendText(out, var->name(), detail)) {
+            return false;
+        }
+        appendByte(out, var->binder() ? 1u : 0u);
         return true;
     }
     if (const auto *array = asArrayType(type)) {
@@ -1491,6 +1506,19 @@ bool decodeType(
         }
         return true;
     }
+    case Tag::TypeVar: {
+        std::string name;
+        std::uint8_t binder = 0;
+        if (!takeText(in, name, detail) || !takeByte(in, binder) || binder > 1) {
+            return false;
+        }
+        type = TypeVarType::create(name, binder != 0);
+        if (type == nullptr) {
+            detail = "a type variable could not be made";
+            return false;
+        }
+        return true;
+    }
     default:
         break;
     }
@@ -1601,6 +1629,16 @@ bool StableTypeTableWriter::indexOf(TypeId id, std::uint32_t &index, std::string
             why);
         return false;
     }
+    // An entry an adopted table already holds is reused by the description it holds, so a type
+    // keeps the index the rows that named it already state.
+    for (std::size_t at = 0; at < entries_.size(); ++at) {
+        if (entries_[at] == bytes) {
+            const std::uint32_t known = static_cast<std::uint32_t>(at + 1);
+            byId_.emplace(id, known);
+            index = known;
+            return true;
+        }
+    }
     if (entries_.size() >= kResourceCountCeiling) {
         detail = "a unit body names more types than its table counts";
         return false;
@@ -1610,6 +1648,11 @@ bool StableTypeTableWriter::indexOf(TypeId id, std::uint32_t &index, std::string
     byId_.emplace(id, next);
     index = next;
     return true;
+}
+
+void StableTypeTableWriter::adopt(std::vector<std::string> entries) {
+    entries_ = std::move(entries);
+    byId_.clear();
 }
 
 void StableTypeTableWriter::clear() {

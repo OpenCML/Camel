@@ -1,0 +1,59 @@
+/**
+ * Imports every standard library module and every non-probe ruleset, so that the declaration
+ * rows of the units a build of them caches are written and checked against the declarations
+ * they stand for (see module_cache_interface_rows.plan.toml).
+ */
+
+import analysis
+import array
+import autodiff
+import bytes
+import ckpt
+import columns
+import debug
+import env
+import fs
+import graph
+import hash
+import hot
+import io
+import jit
+import json
+import laws
+import math
+import nn
+import onnx
+import opt
+import optim
+import para
+import perf
+import process
+import pyplot
+import python
+import random
+import re
+import rewrite
+import rules
+import schedule
+import sim
+import state
+import statistics
+import std
+import str
+import tensor
+import tensor_definitions
+import test_support
+import this
+import tiles
+import time
+import transforms
+import tree
+import types
+import vjp
+import rulesets.int8
+import rulesets.jvp
+import rulesets.transpose
+import rulesets.vmap
+
+func main() {
+}

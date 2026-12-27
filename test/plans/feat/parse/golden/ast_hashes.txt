@@ -5241,6 +5241,7 @@ dbf04bc3b854372b ok test/cases/modules/stdlib/fault_index.cml
 6b5a638bc4e721d7 ok test/cases/modules/stdlib/fault_variance_short.cml
 c80be600cd4f0eee ok test/cases/modules/stdlib/fault_zip_with.cml
 37c5c8fddd33c883 ok test/cases/modules/stdlib/fold_family.cml
+13036f43aedbd940 ok test/cases/modules/stdlib/interface_rows_all.cml
 ffc71b110ed56e26 ok test/cases/modules/stdlib/math_bits.cml
 c73273ae87743606 ok test/cases/modules/stdlib/math_functions.cml
 f9e91374047a8d15 ok test/cases/modules/stdlib/math_numbers.cml

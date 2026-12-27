@@ -24,9 +24,9 @@
  * The body also carries its unit's type table. A `TypeId` is a handle this process gave a type and
  * means nothing in another process, so a graph block names every type by its index in this table
  * (0 is no type) and the table holds the stable descriptions (`camel/core/type/stable.h`) a reader
- * interns again. The table has one entry per type the unit's blocks name, in the order the writer
- * first met it; a reader builds its own index-to-`TypeId` map from the entries and hands it to each
- * block load.
+ * interns again. The table has one entry per type the unit's declaration rows and its blocks name,
+ * in the order the writer first met it; a reader builds its own index-to-`TypeId` map from the
+ * entries and hands it to each block load and to the reader of a declaration row's signature.
  *
  * The format is canonical: every integer is little-endian (a count, id, index or flag is four
  * bytes; a source offset is eight), every string is a count and then its bytes, and the graphs are

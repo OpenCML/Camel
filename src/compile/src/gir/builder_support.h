@@ -20,6 +20,8 @@
 #include "camel/utils/assert.h"
 
 #include "const_eval.h"
+#include "name_resolver.h"
+#include "name_table.h"
 
 #include <format>
 #include <span>
@@ -250,6 +252,80 @@ inline std::string bytesOfHexText(std::string_view hex) {
         out.push_back(static_cast<char>((digit(hex[i]) << 4) | digit(hex[i + 1])));
     }
     return out;
+}
+
+/// Bytes as the lower-case hex text a record writes for them.
+inline std::string hexOfBytes(std::string_view bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    out.resize(bytes.size() * 2);
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        out[2 * i]     = digits[static_cast<unsigned char>(bytes[i]) >> 4];
+        out[2 * i + 1] = digits[static_cast<unsigned char>(bytes[i]) & 0x0f];
+    }
+    return out;
+}
+
+/// The word a catalogue row's `kind` field writes for a name's kind.
+inline const char *nameKindWord(camel::compile::NameKind kind) {
+    using camel::compile::NameKind;
+    switch (kind) {
+    case NameKind::Value:
+        return "value";
+    case NameKind::Function:
+        return "function";
+    case NameKind::Generic:
+        return "generic";
+    case NameKind::Operator:
+        return "operator";
+    case NameKind::Decorated:
+        return "decorated";
+    case NameKind::OverloadSet:
+        return "overload-set";
+    case NameKind::Type:
+        return "type";
+    case NameKind::TypeFunction:
+        return "type-function";
+    case NameKind::Namespace:
+        return "namespace";
+    case NameKind::Unknown:
+        break;
+    }
+    return "unknown";
+}
+
+/// The word a catalogue row's `forms` field writes for an export form.
+inline const char *exportFormWord(camel::compile::name::ExportForm form) {
+    using camel::compile::name::ExportForm;
+    switch (form) {
+    case ExportForm::None:
+        return "none";
+    case ExportForm::Pass:
+        return "pass";
+    case ExportForm::Decorated:
+        return "decorated";
+    case ExportForm::Functions:
+        return "functions";
+    case ExportForm::Generic:
+        return "generic";
+    case ExportForm::Value:
+        return "value";
+    case ExportForm::Tag:
+        return "tag";
+    case ExportForm::Type:
+        return "type";
+    case ExportForm::NativeOnly:
+        return "native-only";
+    case ExportForm::Resource:
+        return "resource";
+    case ExportForm::OperatorOverloads:
+        return "operator-overloads";
+    case ExportForm::Skip:
+        return "skip";
+    case ExportForm::Unresolved:
+        return "unresolved";
+    }
+    return "none";
 }
 
 } // namespace camel::compile::gir

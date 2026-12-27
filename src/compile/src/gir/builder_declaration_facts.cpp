@@ -23,6 +23,7 @@
 #include "camel/core/source/manager.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/stable.h"
+#include "camel/core/type/typevar.h"
 #include "camel/parse/syntax/lexer.h"
 #include "camel/utils/sha256.h"
 
@@ -61,16 +62,6 @@ std::string canonicalTextHash(const std::string &text) {
     }
     return camel::utils::sha256Hex(canonical);
 }
-std::string hexOfBytes(std::string_view bytes) {
-    static constexpr char digits[] = "0123456789abcdef";
-    std::string out;
-    out.resize(bytes.size() * 2);
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-        out[2 * i]     = digits[static_cast<unsigned char>(bytes[i]) >> 4];
-        out[2 * i + 1] = digits[static_cast<unsigned char>(bytes[i]) & 0x0f];
-    }
-    return out;
-}
 
 /// The key an inferred fact names its declaration row by: the names the row binds, its kind and
 /// the hash of the source text a reader parses. The source text does not move with the bodies or
@@ -106,65 +97,6 @@ std::string keyOfRow(const std::string &row) {
     return rowKey(names, kind, text);
 }
 
-const char *nameKindWord(camel::compile::NameKind kind) {
-    using camel::compile::NameKind;
-    switch (kind) {
-    case NameKind::Value:
-        return "value";
-    case NameKind::Function:
-        return "function";
-    case NameKind::Generic:
-        return "generic";
-    case NameKind::Operator:
-        return "operator";
-    case NameKind::Decorated:
-        return "decorated";
-    case NameKind::OverloadSet:
-        return "overload-set";
-    case NameKind::Type:
-        return "type";
-    case NameKind::TypeFunction:
-        return "type-function";
-    case NameKind::Namespace:
-        return "namespace";
-    case NameKind::Unknown:
-        break;
-    }
-    return "unknown";
-}
-
-const char *exportFormWord(camel::compile::name::ExportForm form) {
-    using camel::compile::name::ExportForm;
-    switch (form) {
-    case ExportForm::None:
-        return "none";
-    case ExportForm::Pass:
-        return "pass";
-    case ExportForm::Decorated:
-        return "decorated";
-    case ExportForm::Functions:
-        return "functions";
-    case ExportForm::Generic:
-        return "generic";
-    case ExportForm::Value:
-        return "value";
-    case ExportForm::Tag:
-        return "tag";
-    case ExportForm::Type:
-        return "type";
-    case ExportForm::NativeOnly:
-        return "native-only";
-    case ExportForm::Resource:
-        return "resource";
-    case ExportForm::OperatorOverloads:
-        return "operator-overloads";
-    case ExportForm::Skip:
-        return "skip";
-    case ExportForm::Unresolved:
-        return "unresolved";
-    }
-    return "none";
-}
 
 std::string leafOf(const std::string &name) {
     const std::size_t at = name.rfind("::");
@@ -314,6 +246,19 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         return facts;
     }
     const camel::source::SourceContext &source = *sourceContext;
+
+    // The unit's type table: a row's `sig` is the index of the declaration's signature in it, and
+    // the inferred facts name their types by the same indices. The writer is the one the body is
+    // written with, so the declared interface, the settled interface and the body share one table.
+    camel::core::type::StableTypeTableWriter *typeTable = nullptr;
+    if (const auto found = program_->cacheUnits_.find(&unit);
+        found != program_->cacheUnits_.end()) {
+        auto &info = found->second;
+        if (!info.interfaceTypes) {
+            info.interfaceTypes = std::make_shared<camel::core::type::StableTypeTableWriter>();
+        }
+        typeTable = info.interfaceTypes.get();
+    }
 
     // The declarations a generic reaches: the body of an exported generic and the facts its names
     // resolve to. They are in the interface under the name they cannot be written by, so a value
@@ -576,27 +521,22 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             usings = joinLines(written, ";");
         }
 
-        // A prelude declaration of a built-in operator that exports nothing (`name:skip`): the
-        // row carries the facts the declaration gives the rule -- the URI its `from` clause names,
-        // the signature with its resources (`encodeStableType`), and the operand counts a call form
-        // states -- so a cache read can give the declaration its rule without parsing it. Whether
-        // the declaration claims a rule of the built-in group or is a rule of the module's own
-        // group depends on the rules that group holds when the declaration is read, not on
-        // anything written here, so the row states both the name and the URI and the reader
-        // decides. A field is written only when the encoded signature decodes without a program's
-        // type context and reads back as the same type: a reader that never asks for the signature
-        // then needs nothing from the program, and a row that does not qualify stays a plain one
-        // and is parsed.
+        // The facts a native declaration's row states: the URI its `from` clause names, the index
+        // of the signature it states (its closed form, the one a rule is held to) in the unit's
+        // type table, and the counts of the call form a call of it states. The signature is not
+        // written as text: the row names its entry in the table a body's types are written in, so
+        // a reader that has the table and its stable description needs no type text of the row.
+        // A row whose declaration the statement cannot be made for stays a plain one and is
+        // parsed: a signature the stable grammar cannot state, a signature carrying a type
+        // variable (the type a generic declaration binds is the declaration's, not a name the
+        // table reads back), a declaration with a condition (a rule the reader would install
+        // without one), an operator whose tag grants permissions or declares a macro, and a URI
+        // that names a pattern or carries a space.
         std::string factFields;
         const bool preludeUnit = context_ != nullptr && context_->preludeModule() != nullptr &&
                                  context_->preludeModule().get() == unit.module.get();
-        if (kind == "operator" && rowNames.size() == 1 && node != nullptr &&
-            node->type() == camel::compile::gct::NodeKind::DECL && node->nativeDeclaration() &&
-            preludeUnit) {
-            const auto form    = exportFormOf.find(rowNames.front());
-            const bool skipped = forms.size() == 1 && forms.front() == rowNames.front() + ":skip" &&
-                                 form != exportFormOf.end() &&
-                                 form->second == camel::compile::name::ExportForm::Skip;
+        if ((kind == "operator" || kind == "pass") && rowNames.size() == 1 && node != nullptr &&
+            node->type() == camel::compile::gct::NodeKind::DECL && node->nativeDeclaration()) {
             camel::core::type::FunctionType *funcType =
                 node->size() > 0 && node->at(0) != nullptr
                     ? camel::core::type::asFunctionType(node->at(0)->dataType())
@@ -608,36 +548,52 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 funcType != nullptr && funcType->hasExitType()
                     ? camel::core::type::asFunctionType(funcType->closed())
                     : nullptr;
-            if (skipped && described != nullptr) {
+            std::string uri;
+            bool usable = described != nullptr && typeTable != nullptr &&
+                          !camel::core::type::containsTypeVar(described) &&
+                          unit.tree->whenOf(node) == nullptr;
+            if (usable) {
+                const auto named = nativeOperatorUri(node);
+                uri    = named.has_value() ? *named : unit.module->name() + ":" + node->name();
+                usable = !uri.empty() && uri.find('*') == std::string::npos &&
+                         uri.find(' ') == std::string::npos;
+            }
+            if (usable && preludeUnit && kind == "operator") {
                 try {
                     const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);
-                    const auto uri          = nativeOperatorUri(node);
-                    if (tagFacts.permissions == 0 &&
-                        !camel::core::tag::declaresMacro(tagFacts.declaration) && uri.has_value() &&
-                        uri->find('*') == std::string::npos &&
-                        uri->find(' ') == std::string::npos) {
-                        std::string encoded;
-                        std::string encodedDetail;
-                        camel::core::type::Type *decoded = nullptr;
-                        std::string decodedDetail;
-                        if (camel::core::type::encodeStableType(
-                                described,
-                                encoded,
-                                encodedDetail) &&
-                            camel::core::type::decodeStableType(
-                                encoded,
-                                decoded,
-                                decodedDetail,
-                                nullptr) &&
-                            decoded != nullptr && decoded->toString() == described->toString()) {
-                            factFields = " uri=" + *uri + " sig=" + hexOfBytes(encoded) +
-                                         " arity=" + std::to_string(described->normTypesCount()) +
-                                         " with=" + std::to_string(described->withTypesCount());
-                        }
-                    }
+                    usable = tagFacts.permissions == 0 &&
+                             !camel::core::tag::declaresMacro(tagFacts.declaration);
                 } catch (const std::exception &) {
                     // A declaration already read: a tag it cannot take was reported there and this
                     // row is a plain one.
+                    usable = false;
+                }
+            }
+            // A rule the facts declare is asked its signature with no declaration table to resolve
+            // a named type in, so only a signature the stable grammar reads back that way is a
+            // fact: the others stay plain rows and are parsed from their source spans.
+            if (usable) {
+                std::string encoded;
+                std::string encodeDetail;
+                camel::core::type::Type *decoded = nullptr;
+                std::string decodeDetail;
+                usable =
+                    camel::core::type::encodeStableType(described, encoded, encodeDetail) &&
+                    camel::core::type::decodeStableType(encoded, decoded, decodeDetail, nullptr) &&
+                    decoded != nullptr && decoded->toString() == described->toString();
+            }
+            std::uint32_t sigIndex = 0;
+            if (usable) {
+                std::string why;
+                if (!typeTable->indexOf(described->typeId(), sigIndex, why) || sigIndex == 0) {
+                    usable = false;
+                }
+            }
+            if (usable) {
+                factFields = " uri=" + uri + " sig=" + std::to_string(sigIndex);
+                if (kind == "operator") {
+                    factFields += " arity=" + std::to_string(described->normTypesCount()) +
+                                  " with=" + std::to_string(described->withTypesCount());
                 }
             }
         }
