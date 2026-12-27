@@ -27,8 +27,8 @@
  * With) only. orderedBefore(a, b)          any path, control edges included (the order the front
  * end gave conflicting effects, design principles 3.3). orderStandingPair(a, b)   the two nodes
  * that stand for `a` and `b` in the innermost region both are judged in, which are the two nodes
- * the order between their accesses is asked of. unorderedOrderPairs(graph)   the pairs of nodes of
- * a graph that conflict and that no path orders, over the whole body at once.
+ * the order between their accesses is asked of. unorderedOrderPairsIn(graph, scope)   the pairs of
+ * nodes of a graph that conflict and that no path orders, over the regions `scope` touches.
  *
  * Computation dependence, resource conflict and asynchronous completion are three different
  * things (design 8.2): the first is the graph's data edges, the second is answered here, the
@@ -437,14 +437,14 @@ std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
 orderStandingPair(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
 /// The pairs of nodes of `graph` that conflict on a resource in the region they stand in and that
-/// no path orders: the order reading of analysis 4.1 over the whole body at once, read by the same
-/// walk the commit's `Order` check reads (`commitViolation`), here with every region touched and
-/// every node in scope. Each pair is `(the smaller node, the larger node)` and the list is sorted,
-/// so two readings of two versions of one graph compare as sets.
+/// no path orders, over the regions `scope` touches: the order reading of analysis 4.1, the same
+/// walk the commit's `Order` check reads (`commitViolation`), exposed for a caller that reads a
+/// graph as a whole. Each pair is `(the smaller node, the larger node)` and the list is sorted, so
+/// two readings of two versions of one graph compare as sets.
 /// A pair the graph does not order is two effects on one resource the program left unordered
 /// (design principles 15, undecided: writes through references outside a sync block).
-std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>>
-unorderedOrderPairs(const ResourceOwner &owner, const GCGraph &graph);
+std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> unorderedOrderPairsIn(
+    const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> scope);
 
 // ---- Which port of a graph an access came through
 // -------------------------------------------------
@@ -759,14 +759,14 @@ class CommitCheckWalks;
 ///     it, so a write spliced deep inside a branch changes what the branch node carries in the
 ///     region outside while neither node of a pair there is one this commit touched.
 ///
-/// What the two questions are asked *of* is the edit, and `before` is what says that: the graph as
-/// the commit started from, when the commit changed existing nodes in place (the caller that has it
-/// passes it; a commit that only made nodes passes nothing). A pair the graph already left
-/// unordered is what the program already was -- the pass boundary's question, not this commit's --
-/// so an in-place edit answers for the pairs that were ordered and are not any more.
+/// The order question is asked of the graph the commit publishes: a program never carries a
+/// conflicting pair of accesses with no path between them (the front end orders every such pair it
+/// builds, and the edit kinds whose cells in `docs/design/graph-editing/README.cn.md` 8.1's table
+/// are empty are theorems that they cannot break that order), so an unordered pair in a commit's
+/// regions is the commit's own doing and no pair a graph started from is passed over.
 ///
-/// A *body* that already reached past its declaration is not the same thing and is not passed over.
-/// The graph a commit starts from is the compiler's own product: the
+/// A *body* that already reached past its declaration is not answered that way and is not passed
+/// over. The graph a commit starts from is the compiler's own product: the
 /// front end built it, or a commit published it after answering for it. One whose body reaches past
 /// the type its own signature declares is a graph the front end accepted beyond its type, and no
 /// program writes that -- so the reading reports it as the compiler's defect
@@ -809,31 +809,12 @@ class CommitCheckWalks;
 /// position). Left null, the graph's own type is the declaration -- the reading a program's
 /// `commit` and every pass take.
 ///
-/// `derivedFrom` is the graph a graph this commit *made whole* was copied from, and `derivedNodes`
-/// the record of which of its nodes the copy has: `derivedNodes[copyRef]` is the source node the
-/// copy's node `copyRef` was copied from, `kInvalidNodeRef` for a node this commit added. A pass
-/// that specializes or clones a graph opens a draft decoded from it, and the session records what
-/// the draft copied when it encodes the copy (`RuntimeGraphDraftSession::noteDerivation`).
-///
-/// Such a graph has no version in the program the commit started from, so `before` is null for it
-/// and every pair it carries is judged as new; but the pairs of accesses the *source* already left
-/// unordered are not this commit's doing, and refusing them would refuse the program for what it
-/// already was -- the reading an edit made in place gets from `before`. What is passed over is
-/// exactly those pairs and no more: only a pair both of whose nodes the copy has (both named in
-/// `derivedNodes`) is exempted, and it is the source's pair that is looked up. A node this commit
-/// added has no source, so any pair it takes part in is judged as it is for a new graph -- a pair
-/// the source did not have, or one the copy cannot name a source for, is refused. An empty record
-/// exempts nothing: the graph keeps the whole new-graph reading. The parameter changes what a copy
-/// owes and nothing else: `mayAlias`, the pair rule of analysis 4.1 and the diagnostic are
-/// untouched, and the source is read for the order question only -- never for the effect one, which
-/// is a question about the body this commit publishes.
 std::optional<CommitViolation> commitViolation(
     const ResourceOwner &program, const GCGraph &graph, std::span<const gc_node_ref_t> made = {},
     std::span<const gc_node_ref_t> changed = {}, const GCGraph *before = nullptr,
     const ResourceOwner *beforeProgram = nullptr, bool asksEffects = true, bool asksOrder = true,
     const EditNote *edits = nullptr, std::size_t editCount = 0, CommitCheckWalks *walks = nullptr,
-    const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false,
-    const GCGraph *derivedFrom = nullptr, std::span<const gc_node_ref_t> derivedNodes = {});
+    const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false);
 
 /// The implementation of `CommitCheckWalks`: one walk per program (the one the commit publishes
 /// and, when there is one, the one it started from), each with the resolver that reads a callee's
@@ -851,7 +832,7 @@ class CommitCheckWalks {
         const ResourceOwner &, const GCGraph &, std::span<const gc_node_ref_t>,
         std::span<const gc_node_ref_t>, const GCGraph *, const ResourceOwner *, bool, bool,
         const EditNote *, std::size_t, CommitCheckWalks *, const camel::core::type::FunctionType *,
-        bool, const GCGraph *, std::span<const gc_node_ref_t>);
+        bool);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
