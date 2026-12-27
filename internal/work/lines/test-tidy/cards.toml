@@ -1,0 +1,5 @@
+[[card]]
+id = "C-1216-980"
+do = "test-tidy 线下一段：扫 test/plans 里剩余的手写多引擎展开（同一用例写多条 nvm/fvm/jit/prl）与完全重复项，能并则并（backends 字段展开）；套件名、命令、期望逐字不变，moved 对账。"
+done = "一轮小样（选一区）：并前后套件名/计数/-Changed/moved 对账；检查绿；树净；不一次铺全树。"
+after = ["C-1216-975"]
