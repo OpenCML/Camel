@@ -1829,11 +1829,19 @@ void Builder::exportDeclarations(bool decorated) {
                         eraseCompileGraphSet(overloads)));
                 continue;
             }
+            const compile_graph_ptr_t decorated = optDecorated.value();
+            const auto answer                   = eraseCompileGraph(decorated);
             program_->exports_->exportEntity(
                 *module_,
                 ref,
-                camel::core::module::detail::EntityAccess::makeDecoratedGraph(
-                    eraseCompileGraph(optDecorated.value())));
+                camel::core::module::detail::EntityAccess::makeDecoratedGraph(answer));
+            // The graph the export stands for is what its decorators answered with: the made
+            // zero-arg factory, which calling gives the function value the name is. The export
+            // table records that graph under the export's name, and that it is such an answer,
+            // so that a wrapper of the export calls the value with the caller's arguments and
+            // not the factory with them. The environment table's plain row for the name stays
+            // the declaration's graph: it is the table a name's calls resolve through.
+            program_->exports_->exportGraph(*module_, ref, answer, decorated->graphId(), true);
             continue;
         }
         if (entry.form == camel::compile::name::ExportForm::Tag) {

@@ -15,7 +15,10 @@
  *     tuple, a struct, a successful and a failed `T!`, a fault, a callback of the host, which
  *     the module fills with its global instance of the resource-generic export, and a function
  *     value the module hands the host; the last two with arrays, optionals, tuples and structs
- *     as their results, each host callback counting its calls so that one call is one call;
+ *     as their results, each host callback counting its calls so that one call is one call; and
+ *     a decorated export, whose graph is the zero-arg factory the decorator answered with, so
+ *     the wrapper calls the factory and then the answer -- once with no callback, once with a
+ *     callback of the host as an argument of the decorated function;
  *   * the host prints exactly `PASS module exports`, and every check inside it holds.
  *
  * Usage: node module_exports.mjs [--camel <path>] (`--camel` is passed by the plan; without it the
@@ -150,6 +153,11 @@ static_assert(
         std::tuple<int64_t, std::string>>);
 static_assert(std::is_same_v<decltype(make_point(int64_t{1}, int64_t{2})), Point>);
 static_assert(std::is_same_v<decltype(safe_div(int64_t{1}, int64_t{1})), int64_t>);
+static_assert(std::is_same_v<decltype(bump(int64_t{1})), int64_t>);
+static_assert(
+    std::is_same_v<
+        decltype(apply(std::function<int64_t(int64_t)>{}, int64_t{})),
+        int64_t>);
 
 int main() {
     check(add(2, 3) == 5, "add(2, 3) is 5");
@@ -171,6 +179,17 @@ int main() {
     check(
         apply_twice([](int64_t x) { return x * 2; }, 5) == 20,
         "a callback of the host called twice");
+
+    // A decorated export: its graph is the zero-arg factory the decorator answered with, and the
+    // wrapper calls the factory for the answer and the answer with the caller's arguments (twice:
+    // (3 + 1) + 1 = 5, not 4).
+    check(bump(3) == 5, "a decorated export goes through its decorator");
+
+    // A decorated export whose function takes a callback of the host: the wrapper calls the
+    // decorator's answer with the callback (twice: 2 * (2 * 3) = 12, not 6).
+    check(
+        apply([](int64_t x) { return x * 2; }, 3) == 12,
+        "a decorated export calls the callback of the host through its decorator");
 
     // A composite result of the host's callback: the wrapper reads the callback's one call once
     // and converts that one value, however many fields the result has.
