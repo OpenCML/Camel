@@ -4554,18 +4554,9 @@ const char *slotRowsRefusalOf(
                 return "loop-components";
             }
             if (loop.delivers) {
-                if (loop.hasCond) {
-                    // A repetition that delivers the rounds of a condition: the rows below answer
-                    // it where they can and refuse the rest by name.
-                    continue;
-                }
-                if (loop.collectionCount != 0) {
-                    return "loop-deliver-collect";
-                }
-                if (loop.stateCount != 0) {
-                    return "loop-deliver-state";
-                }
-                return "loop-deliver";
+                // A repetition that delivers its rounds as a stream: the rows below answer it
+                // where they can, with or without a condition, and refuse the rest by name.
+                continue;
             }
             if (loop.collectionCount != 0) {
                 if (loop.hasCond) {
@@ -5288,9 +5279,15 @@ void planSlotRows(
                     if (valueIsCounted(graph.view(), initial)) {
                         // The state a round starts from is a value the recipe keeps: the frame's
                         // rows for it are the state's own, written where the state's family writes
-                        // them, and these rows do not write them.
-                        refuseDeliver("loop-deliver-state");
-                        return;
+                        // them, and these rows do not write them. A constant of the static area
+                        // has no frame slot to write a row for: the holder the recipe names for it
+                        // keeps it.
+                        const gc_data_idx_t stateSlot =
+                            initial < plan.dataIndexByRef.size() ? plan.dataIndexByRef[initial] : 0;
+                        if (stateSlot > 0) {
+                            refuseDeliver("loop-deliver-state");
+                            return;
+                        }
                     }
                 }
                 for (const gc_node_ref_t port : graph.normPorts()) {
