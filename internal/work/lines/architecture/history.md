@@ -191,3 +191,5 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - `pass.cpp:1502` **不改**（规则的条件与动作在施加时真会执行，去掉规则两侧会漏效应）；把 `program.h` 里 `reachableFrom` 注释改准：它问的是"连同规则两侧会执行到什么"。`pass_applier` 只写结论。
 - 编译期两处不并入，列出即可。
 - **判据收紧**：七处换统一列举后，每个调用点得到的图集合与次序逐一不变，只有 `gir.cpp:277` 可以变并说明；不靠说明放行其他变化；**净行数为负**。→ 已改卡 C-1216-888 的 do/done，已转 lane-kernel-tidy 落改。
+## 2026-12-27T25:20+08:00 D-1227-168 另句：888「七处换成统一列举」＝运行时那五处，编译期两处不动
+- 决策者确认：888 判据里的"七处"指运行时五处统一列举；编译期两处（gir forEachReachableGraph、facts reachableGraphs）不动、只列出。已转 lane-kernel-tidy。
