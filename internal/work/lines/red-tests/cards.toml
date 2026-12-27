@@ -72,3 +72,8 @@ done = "21 条逐条归因并记账（既有/新红、来源提交）；能修�
 id = "C-1216-936"
 do = "keepfn 慢（12-25→12-26 涨窗）与 4dba 无关：属主查询扫 programs_、全局 environmentTableEpoch 令计划失效、闭包戳 memo 被新图清；按三条修（表记所属程序、计划只随自己表变、旧图戳不清）；plain 路整套抄表第四处查清先报；时限不动。"
 done = "定位到引入并修（或按依据改期望/时限，规则 29）；keepfn 点名在 30 s 内完成且不靠放宽；guards/AST/traces；树净 sha。"
+
+[[card]]
+id = "C-1216-940"
+do = "367 新崩：limit.raised.option.nvm SIGSEGV（depth 4000、--native-stack-guard off；fvm/jit/prl 只 exit_code 差异带红）；911 后 RuntimeFault 多 std::string errorLocation_ 成员、深递归每帧变大；收小或移出该成员，四后端该例绿。"
+done = "limit.raised.option 四后端绿（或按依据改期望，规则 29）；崩溃不复现证据；点名前后；规则 30；只点名读数；guards/AST/traces；树净 sha。"
