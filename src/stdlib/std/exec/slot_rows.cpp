@@ -2848,6 +2848,9 @@ void planSlotRows(
             }
         }
         arrivesFull[port.value] = 1;
+        // The port is full from where the repetition's own rows make it (its test), so an arm
+        // inside the body that does not use it has it to give back at the arm's head.
+        producePos[port.value] = port.dropAt;
         if (usesOf[port.value].empty()) {
             dropsAt[port.dropAt].push_back(
                 Row{.kind = Kind::Drop, .from = slotRef(port.slot), .scope = port.dropScope});
