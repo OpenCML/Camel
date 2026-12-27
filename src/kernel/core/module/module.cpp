@@ -322,6 +322,12 @@ void Module::noteImport(
     importSites_.push_back(ImportSite{mod, origin, tokenStart, tokenEnd});
 }
 
+void Module::noteImportFact(
+    const std::string &fullPath, const std::string &asName,
+    std::vector<std::pair<std::string, std::string>> refs) {
+    importFacts_.push_back(ImportFact{fullPath, asName, std::move(refs)});
+}
+
 void Module::noteNamedImport(
     const Reference &ref, const Reference &remote, const module_ptr_t &mod,
     camel::source::origin_id_t origin, size_t tokenStart, size_t tokenEnd) {

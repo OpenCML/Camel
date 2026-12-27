@@ -581,6 +581,19 @@ class Builder {
     /// unit does neither. The one sentence the read side, the write side and the writer's
     /// canonicalization all give.
     std::string ruleCacheReason(const ModuleUnit &unit) const;
+    /// One unit a unit's imports reach: its module's name and source path, and the fingerprints
+    /// of the interface and of the arrangement facts its program entry holds.
+    struct ImportClosureRow {
+        std::string name;
+        std::string path;
+        std::string interfaceKey;
+        std::string arrangementKey;
+    };
+    /// The units this one imports, directly or through the imports of those units, sorted by
+    /// name, interface key and arrangement key; false when one of their interfaces is not known
+    /// yet. A module the compiler is built with has an identity of its own for its interface key
+    /// and no arrangement key.
+    bool importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosureRow> &rows) const;
     /// The canonical fingerprint of the units this one imports, directly or through the imports
     /// of those units, or false when one of their interfaces is not known yet.
     bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
@@ -6133,6 +6146,9 @@ class Builder {
             /// declared graph had then is kept by its mangle (empty when it had none), so the
             /// writer can say whether a body moved it.
             std::string declaredInterfaceFingerprint;
+            /// The declared interface's own bytes, as the writer records them so the read before
+            /// the source is parsed can declare the module from its facts.
+            std::string declaredInterfaceBytes;
             std::vector<std::string> declaredExitMangles;
             /// The body-derived arrangement facts importers key on: for every declared function
             /// graph, whether its body can be arranged freely. It is ready once all of the unit's

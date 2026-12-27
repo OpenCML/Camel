@@ -580,6 +580,19 @@ void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
     // the program's graph builder reports when it is in error.
     const auto origin = ast->load()->origin();
     module_->noteImport(mod, origin, load->tokenRange().start, load->tokenRange().end);
+    {
+        // The statement itself, with what it binds: the cache records it with the unit so the
+        // read before the source is parsed can resolve and replay the import without the AST.
+        std::vector<std::pair<std::string, std::string>> importRefs;
+        importRefs.reserve(refs.size());
+        for (size_t i = 0; i < refs.size(); ++i) {
+            importRefs.emplace_back(load->localOf(i).toString(), inModule(refs[i]).toString());
+        }
+        module_->noteImportFact(
+            fullPath,
+            load->hasAs() ? load->getAs().toString() : std::string(),
+            std::move(importRefs));
+    }
     importedModules_.push_back({ast, mod});
 
     // Import all references if none are specified; otherwise still import the module's

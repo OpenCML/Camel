@@ -215,7 +215,7 @@ function container(fields) {
     const one = (name, value) => `${name} ${value}`
     return (
         [
-            `CAMELCMC ${fields.version ?? 1}`,
+            `CAMELCMC ${fields.version ?? 2}`,
             one('graph', fields.graph ?? 0),
             one('options', fields.options ?? '00000000'),
             one('size', fields.size ?? 0),
@@ -909,7 +909,7 @@ check(
     `exit ${notContainers.status}, stdout ${JSON.stringify(notContainers.stdout)}, rows ${describe(cacheRows(notContainers.stderr))}`
 )
 
-putCache(real.replace('CAMELCMC 1', 'CAMELCMC 2'))
+putCache(real.replace('CAMELCMC 2', 'CAMELCMC 1'))
 const otherVersion = run(['--time-phases'])
 check(
     'a container of another version is a miss',

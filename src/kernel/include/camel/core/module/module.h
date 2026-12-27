@@ -163,6 +163,17 @@ class Module : public std::enable_shared_from_this<Module> {
         size_t tokenEnd;
     };
 
+    /// One `import` statement as it was written: the full module path (with the `::` namespace
+    /// part when the import writes one), the `as` name when it has one, and the names imported by
+    /// name, each with the local name it binds and the name it takes from the module (the
+    /// import's namespace part included). The cache records these with the unit, and the read
+    /// before the source is parsed replays the import from them.
+    struct ImportFact {
+        std::string fullPath;
+        std::string asName;
+        std::vector<std::pair<std::string, std::string>> refs;
+    };
+
     /// A resource this module declares (design effects plan 3.2): `resource NAME` (an ambient
     /// resource of its own), `resource NAME unordered idempotent` (the equalities the accesses of a
     /// call satisfy -- design principles 3.3, "资源修饰词说明写满足哪些等式"), or
@@ -238,6 +249,8 @@ class Module : public std::enable_shared_from_this<Module> {
     std::vector<std::pair<Reference, NamedImport>> namedImports_;
     /// Every import of a module, in the order they were written (see noteImport).
     std::vector<ImportSite> importSites_;
+    /// Every import statement of a module, as it was written (see noteImportFact).
+    std::vector<ImportFact> importFacts_;
     /// Where each type this module declares was declared: the reference it was declared under in
     /// this module (see visitTypeDecl) to the origin of the declaration's name. The compiler
     /// fills it as it declares the types; the language server reads it to answer where a type
@@ -355,6 +368,12 @@ class Module : public std::enable_shared_from_this<Module> {
         size_t tokenEnd);
     /// Every import of a module this module has, in the order they were written.
     const std::vector<ImportSite> &importSites() const { return importSites_; }
+    /// Records an import statement with what it binds (see ImportFact).
+    void noteImportFact(
+        const std::string &fullPath, const std::string &asName,
+        std::vector<std::pair<std::string, std::string>> refs);
+    /// The import statements a module was written with, in the order they were written.
+    const std::vector<ImportFact> &importFacts() const { return importFacts_; }
     /// The names imported by name from more than one module, each with its imports in the
     /// order they were written.
     std::vector<std::pair<Reference, std::vector<NamedImport>>> namesImportedMoreThanOnce() const;

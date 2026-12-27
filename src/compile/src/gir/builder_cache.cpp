@@ -777,13 +777,8 @@ void Builder::freezeStoredTypes() {
     }
 }
 
-bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const {
-    struct Entry {
-        std::string name;
-        std::string interfaceKey;
-        std::string arrangementKey;
-    };
-    std::vector<Entry> entries;
+bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosureRow> &rows) const {
+    rows.clear();
     // A unit's key names every unit whose interface its compile can depend on, not only the units
     // it imports itself: the declarations an imported unit exports can name types and templates its
     // own imports brought in, so the closure of the import graph is what a cached body was built
@@ -814,8 +809,9 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
                 !found->second.arrangementReady) {
                 return false;
             }
-            entries.push_back(
+            rows.push_back(
                 {module->name(),
+                 module->path(),
                  found->second.interfaceFingerprint,
                  found->second.arrangementFingerprint});
             for (const auto &site : module->importSites()) {
@@ -825,11 +821,14 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
             // A module the compiler is built with, not one of this program's units: its identity
             // is the module's, and the compiler's build fingerprint already covers the binary that
             // carries it and the modules it imports in turn.
-            entries.push_back(
-                {module->name(), "module:" + module->name() + ":" + module->path(), {}});
+            rows.push_back(
+                {module->name(),
+                 module->path(),
+                 "module:" + module->name() + ":" + module->path(),
+                 {}});
         }
     }
-    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+    std::sort(rows.begin(), rows.end(), [](const ImportClosureRow &a, const ImportClosureRow &b) {
         if (a.name != b.name) {
             return a.name < b.name;
         }
@@ -838,17 +837,25 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
         }
         return a.arrangementKey < b.arrangementKey;
     });
+    return true;
+}
+
+bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const {
+    std::vector<ImportClosureRow> rows;
+    if (!importsClosureOf(unit, rows)) {
+        return false;
+    }
     std::string text;
-    for (const Entry &entry : entries) {
-        text += std::to_string(entry.name.size());
+    for (const ImportClosureRow &row : rows) {
+        text += std::to_string(row.name.size());
         text += ':';
-        text += entry.name;
-        text += std::to_string(entry.interfaceKey.size());
+        text += row.name;
+        text += std::to_string(row.interfaceKey.size());
         text += ':';
-        text += entry.interfaceKey;
-        text += std::to_string(entry.arrangementKey.size());
+        text += row.interfaceKey;
+        text += std::to_string(row.arrangementKey.size());
         text += ':';
-        text += entry.arrangementKey;
+        text += row.arrangementKey;
         text += ';';
     }
     fingerprint = "imports:sha256:" + camel::utils::sha256Hex(text);
@@ -906,6 +913,7 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
             camel::compile::cache::encodeUnitInterface(declaredIface);
         if (encoded.encoded) {
             info.declaredInterfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.declaredInterfaceBytes       = encoded.bytes;
             info.declaredReady                = true;
         } else {
             declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
@@ -2286,6 +2294,25 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
     reportProgramManifest();
 }
 
+/// The import statements of a module as the record keeps them: one tab-separated line per
+/// statement, the path, the `as` name (empty when there is none) and each named ref's local name
+/// and the name taken from the module. The record renders the line with tabs escaped; the read
+/// before the source is parsed parses it back and replays the import without the AST.
+static std::vector<std::string> importFactLines(const camel::core::module::Module &module) {
+    std::vector<std::string> lines;
+    lines.reserve(module.importFacts().size());
+    for (const camel::core::module::Module::ImportFact &fact : module.importFacts()) {
+        std::string line = "import\t" + fact.fullPath + '\t' + fact.asName;
+        for (const auto &[local, remote] : fact.refs) {
+            line += '\t';
+            line += local;
+            line += '\t';
+            line += remote;
+        }
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
 void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
     if (!cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
         return;
@@ -2841,6 +2868,18 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         record.topLevelSegments             = 0;
         record.functionGraphs               = static_cast<std::uint32_t>(graphs.size());
         record.effects                      = info.effects;
+        record.imports                      = importFactLines(*unit->module);
+        {
+            std::vector<ImportClosureRow> closureRows;
+            if (importsClosureOf(*unit, closureRows)) {
+                for (const ImportClosureRow &row : closureRows) {
+                    record.importUnits.push_back(
+                        row.name + '\t' + row.path + '\t' + row.interfaceKey + '\t' +
+                        row.arrangementKey);
+                }
+            }
+        }
+        record.declaredInterface = info.declaredInterfaceBytes;
         if (unit->diags != nullptr) {
             for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
                 if (warning != nullptr) {
