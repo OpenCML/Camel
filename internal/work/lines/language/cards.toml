@@ -33,3 +33,8 @@ done = "上述文档与 onnx 消息/注释对齐编译期拒绝；不改行为�
 id = "C-1216-873"
 do = "847 类型函数应用文字两份：typecall.cpp writtenApplicationText 与 builder_type.cpp visitSpecType 手拼 display → 合成一份：visitSpecType 整理实参后调 writtenApplicationText；长度参数按形参名写、同一函数处理；加一例 Match<[rules]> 一类静态值参数的失败链，两条路同字。"
 done = "src 净行数为负；type_position_error 各条不变；新例两条路同字；-Changed NEW 0；规则 29/30；guards/AST/traces；四后端；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-875"
+do = "858 残余：装饰导出的宿主包装——其图是装饰器答案（零参工厂图），wrapperOf 只按声明图直调、会生成错 C++；现保留旧行为（环境表 Plain 行=声明图）、属既有缺口 → 包装器识别装饰器答案（零参工厂）并生成正确调用。"
+done = "装饰导出经宿主回调一例跑通（wrapper 生成正确 C++）；-Changed NEW 0；规则 29/30；四后端；树净。"
