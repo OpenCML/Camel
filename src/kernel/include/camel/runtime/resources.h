@@ -25,8 +25,10 @@
  * an effect outside the program that names no resource is the "global" resource and meets every
  * effect. dependsOn(later, earlier)    computation dependence: the data edges (Norm,
  * With) only. orderedBefore(a, b)          any path, control edges included (the order the front
- * end gave conflicting effects, design principles 3.3). requiredOrderings(graph)     every pair of
- * nodes of a graph that conflict, with whether and how the graph orders them.
+ * end gave conflicting effects, design principles 3.3). orderStandingPair(a, b)   the two nodes
+ * that stand for `a` and `b` in the innermost region both are judged in, which are the two nodes
+ * the order between their accesses is asked of. unorderedOrderPairs(graph)   the pairs of nodes of
+ * a graph that conflict and that no path orders, over the whole body at once.
  *
  * Computation dependence, resource conflict and asynchronous completion are three different
  * things (design 8.2): the first is the graph's data edges, the second is answered here, the
@@ -425,22 +427,24 @@ bool dependsOn(const GCGraph &graph, gc_node_ref_t later, gc_node_ref_t earlier)
 /// Any path from `a` to `b`, control edges included.
 bool orderedBefore(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
-/// A pair of nodes of one graph that conflict, and how the graph orders them.
-struct RequiredOrdering {
-    gc_node_ref_t first  = kInvalidNodeRef; // the one the graph runs first, when it orders them
-    gc_node_ref_t second = kInvalidNodeRef;
-    ConflictKind why     = ConflictKind::None;
-    /// The graph orders them (a path from first to second).
-    bool ordered = false;
-    /// The path is a data path (dependsOn): their order needs no control edge.
-    bool byData = false;
-};
+/// The two nodes that stand for `a` and `b` in the innermost region both are judged in: a node
+/// itself when it sits in that region, and the owner of the region around it when it sits under
+/// one. The order between two accesses is asked of these two nodes and not of the nodes
+/// themselves -- a node inside a loop stands in the region around the loop as the loop node, and
+/// the two nodes of a pair are one effect seen at two depths when one thing stands for both (an
+/// owner and what it stands for, two regions of one owner): there is no answer then.
+std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
+orderStandingPair(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
-/// Every conflicting pair of nodes of `graph`, by node order, except pairs in different arms of
-/// one branch (they never both run). A pair the graph does not order (ordered = false) is two
-/// effects on one resource the program left unordered (design principles 15, undecided: writes
-/// through references outside a sync block).
-std::vector<RequiredOrdering> requiredOrderings(const ResourceOwner &owner, const GCGraph &graph);
+/// The pairs of nodes of `graph` that conflict on a resource in the region they stand in and that
+/// no path orders: the order reading of analysis 4.1 over the whole body at once, read by the same
+/// walk the commit's `Order` check reads (`commitViolation`), here with every region touched and
+/// every node in scope. Each pair is `(the smaller node, the larger node)` and the list is sorted,
+/// so two readings of two versions of one graph compare as sets.
+/// A pair the graph does not order is two effects on one resource the program left unordered
+/// (design principles 15, undecided: writes through references outside a sync block).
+std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>>
+unorderedOrderPairs(const ResourceOwner &owner, const GCGraph &graph);
 
 // ---- Which port of a graph an access came through
 // -------------------------------------------------
