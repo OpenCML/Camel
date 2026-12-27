@@ -12,6 +12,7 @@ done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对�
 id = "C-1216-883"
 do = "882 下一步（D-1227-156①）：带模板的单位（含 types）也要能从缓存读回——templates/generic 声明的记录与读回、跳过 parse/gct/declare、types 提前声明。"
 done = "带模板单位（含 types）读回与整源解析等价；-Changed -Build release NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
+after = ["C-1216-970"]
 
 [[card]]
 id = "C-1216-891"
