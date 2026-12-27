@@ -1083,29 +1083,6 @@ void Builder::exportNativeOperators() {
                     .commit(group.name, group.rules.front().first);
                 throw BuildAbortException();
             }
-            if (group.name == "__eq__") {
-                // On a scalar `===` is `==` (design principles 4.2), so the fixed `==` rules the
-                // prelude declares are the scalar rules of `__strict_eq__` as well: they are
-                // added to that group where they are added to this one. The composite entry the
-                // built-in group holds has no fixed signature and stays in `__eq__` alone.
-                const auto strictEntity = builtins->getNativeEntity(Reference("__strict_eq__"));
-                if (!strictEntity.has_value() || !strictEntity->isOperGroup()) {
-                    diags_->of(SemanticDiag::NativeDeclarationNotLoaded)
-                        .atOrigin(group.origin)
-                        .commit("__strict_eq__", group.rules.front().first);
-                    throw BuildAbortException();
-                }
-                const oper_group_ptr_t strict = strictEntity->operGroup();
-                std::set<std::string> present;
-                for (const auto &[uri, resolver] : strict->resolvers()) {
-                    present.insert(uri);
-                }
-                for (const auto &[ruleUri, rule] : group.rules) {
-                    if (rule->fixedSignature() != nullptr && !present.contains(ruleUri)) {
-                        strict->addRule(ruleUri, rule);
-                    }
-                }
-            }
             for (auto &[ruleUri, rule] : group.rules) {
                 entity->operGroup()->addRule(ruleUri, std::move(rule));
             }
