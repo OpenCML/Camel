@@ -25,48 +25,48 @@ done = "该 4 条超时不再贴界（timeout_ms 留足 4x margin）；点名读
 
 [[card]]
 id = "C-1216-905"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G1/G6/G10/G17/G8/G9/G11 七组旧期望/校验器/记录：exemplars int[1]/int[2]、defun ` pure`、cpp rt::Str、inspect --copies 空格、docs 守卫、CacheBodyLoadFailed 缺例、cli NativeDeclarationNotLoaded。逐条判新输出/诊断对错：对则改期望/校验器/记录，错则修实现。"
+done = "七组逐条归因（陈旧期望或代码回归）并处理；改期望/校验器/记录单列规则29；各组点名前后读数；guards/AST/traces；树净 sha。"
 
 [[card]]
 id = "C-1216-906"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G2：linear/loops/zero_leaf_state 的 LOOP 状态值类型文本 `{}`、期望 `Nothing`（候选 ddfd53b2f5、dc4bc2e493、57800a5453，12-26 类型文本系列）；点名复现，二分 12-26 16:00..12-27 07:00 到引入提交，判是显示变更还是丢失别名。"
+done = "G2 归因到引入提交或证明期望陈旧；写明改哪边与规则29 依据；点名前后读数。"
 
 [[card]]
 id = "C-1216-907"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G3/G4/G12 函数值闭包系列（12-26~27，95c8695bab 起）：type_text roundtrip 拼写探针 found[0] 越界；nn/lrit std::opt 报 `callee graph outside the reachable closure`；opt 输出无 main 图。点名复现、二分到引入提交，能并一因就并。"
+done = "三组各自二分到引入提交或归并为一因（写进卡）；修法与影响面；点名前后读数。"
 
 [[card]]
 id = "C-1216-908"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range；mm/capacity perm_query_types）——候选 7088f223cbf（12-21 数组字面量按长度定型）、dd6a7dc7987（spread ranges）；点名复现、二分到引入提交，判匹配与定型哪边错。"
+done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
 
 [[card]]
 id = "C-1216-909"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G7：std::defunctionalize 提交的图触及类型声明之外的效果（apply<pure> 调 announce；four_backends 失败）——候选 resources/commit 机制 f5b05894b9、93fc8dfe31 或 defun 系列；点名复现并二分，判效果检查与 defun 谁错、同一判处。"
+done = "二分到引入提交；修法一处判与规则29；四后端点名前后读数。"
 
 [[card]]
 id = "C-1216-910"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G13/G14 jgir：jgir_loop_state_port 环体区域期望 1 实得 2；sync_block 图次期望 main,inner,lambda 实得 main,lambda,inner（候选 94cd2facb3、gir.cpp、循环降级 e096d15e5d）；点名复现、二分到引入提交。"
+done = "两组二分到引入提交或同一因；修法或期望依据；点名前后读数。"
 
 [[card]]
 id = "C-1216-911"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G15：examples/case-study train edits::break_rate 运行时报 GraphInvalid（train 拿到 Linear、要 float；候选 05399e25026 12-22 编辑块、f62e67b90b 12-27 layer 读法）；点名复现、二分到引入提交，判编辑语义还是类型/标签读法。"
+done = "G15 二分到引入提交；修法或规则29 依据；点名前后读数。"
 
 [[card]]
 id = "C-1216-912"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G16：debugger vjp_div_neg 融合组停点不报（dap_fusion_group 30 项 9 败；候选 e9fc2badd3 12-25 loop 流微分、debugger 融合组读法）；点名复现、二分到引入提交，判 VJP 标签还是 debugger 读法。"
+done = "G16 二分到引入提交；修法或期望依据；点名前后读数。"
 
 [[card]]
 id = "C-1216-913"
-do = "System.Collections.Hashtable.do"
-done = "System.Collections.Hashtable.done"
+do = "G18：capacity.fanout/wide_graph 每遍 >120 s 被杀（干净也如此）；候选函数值系列 95c8695bab、b4ac60c2df、94cd2facb3 大图编译变慢——点名计时、二分 12-16..12-27；graph_space.function_value_keeps_program 边界同族并测。"
+done = "引入提交定位或证明为容量增长；前后时间读数；阈值/样本处置写清；点名。"
 
 [[card]]
 id = "C-1216-914"
