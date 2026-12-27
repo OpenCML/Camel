@@ -17,36 +17,13 @@ timeout_ms = 8000
 
 
 [[tests]]
-name = "native_registers.prl"
+name = "native_registers"
 tier = "slow"
-desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (prl)."
+desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_registers.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_output_contains = ["mix 78 29 267 28", "cmp 101011 100111 1011 10110", "fmix 12.625 -2.125 23", "fcmp 101011 100111 1011 10110"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "native_registers.inline_fvm"
-tier = "slow"
-desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (inline_fvm)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_registers.cml"
-args = ["${case}", "${run_inline_fvm}"]
-expect_exit = 0
-expect_output_contains = ["mix 78 29 267 28", "cmp 101011 100111 1011 10110", "fmix 12.625 -2.125 23", "fcmp 101011 100111 1011 10110"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "native_registers.inline_jit"
-tier = "slow"
-desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (inline_jit)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_registers.cml"
-args = ["${case}", "${run_inline_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["prl", "inline_fvm", "inline_jit"]
 expect_exit = 0
 expect_output_contains = ["mix 78 29 267 28", "cmp 101011 100111 1011 10110", "fmix 12.625 -2.125 23", "fcmp 101011 100111 1011 10110"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -81,36 +58,13 @@ timeout_ms = 8000
 
 
 [[tests]]
-name = "native_calls.prl"
+name = "native_calls"
 tier = "slow"
-desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (prl)."
+desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_calls.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_output_contains = ["wide 55 280 6308", "swap 12 21 12", "rot 654321 216543 321654", "nested 9 30 50"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "native_calls.inline_fvm"
-tier = "slow"
-desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (inline_fvm)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_calls.cml"
-args = ["${case}", "${run_inline_fvm}"]
-expect_exit = 0
-expect_output_contains = ["wide 55 280 6308", "swap 12 21 12", "rot 654321 216543 321654", "nested 9 30 50"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "native_calls.inline_jit"
-tier = "slow"
-desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (inline_jit)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_calls.cml"
-args = ["${case}", "${run_inline_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["prl", "inline_fvm", "inline_jit"]
 expect_exit = 0
 expect_output_contains = ["wide 55 280 6308", "swap 12 21 12", "rot 654321 216543 321654", "nested 9 30 50"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -145,36 +99,13 @@ timeout_ms = 8000
 
 
 [[tests]]
-name = "native_division.prl"
+name = "native_division"
 tier = "slow"
-desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (prl)."
+desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_division.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_output_contains = ["q 92 111 -18 45", "fq 3.0416666666666665 2.408333333333333"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "native_division.inline_fvm"
-tier = "slow"
-desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (inline_fvm)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_division.cml"
-args = ["${case}", "${run_inline_fvm}"]
-expect_exit = 0
-expect_output_contains = ["q 92 111 -18 45", "fq 3.0416666666666665 2.408333333333333"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "native_division.inline_jit"
-tier = "slow"
-desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (inline_jit)."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_division.cml"
-args = ["${case}", "${run_inline_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["prl", "inline_fvm", "inline_jit"]
 expect_exit = 0
 expect_output_contains = ["q 92 111 -18 45", "fq 3.0416666666666665 2.408333333333333"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

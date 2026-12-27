@@ -40,31 +40,13 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "same_resource_order.jit"
+name = "same_resource_order"
 tier = "slow"
-desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`) (jit)."
+desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split('\n')
-assert(lines.length === 2, `expected 2 lines, got ${lines.length}: ${lines.join(',')}`)
-assert(lines[0] === '9', `the first call prints 9, not ${lines[0]} (all: ${lines.join(',')})`)
-assert(lines[1] === '0', `the second call prints 0, not ${lines[1]} (all: ${lines.join(',')})`)
-}
-"""
-timeout_ms = 10000
-
-[[tests]]
-name = "same_resource_order.opt_nvm"
-tier = "slow"
-desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`) (std::opt, then nvm)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/same_resource_order.cml"
-args = ["${case}", "std::opt", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "opt_nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -97,30 +79,13 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "same_resource_order_call.jit"
+name = "same_resource_order_call"
 tier = "slow"
-desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3` (jit)."
+desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3`"
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order_call.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split('\n')
-assert(lines.length === 3, `expected 3 lines, got ${lines.length}: ${lines.join(',')}`)
-assert(lines.join(',') === '1,2,3', `expected 1,2,3, got ${lines.join(',')}`)
-}
-"""
-timeout_ms = 10000
-
-[[tests]]
-name = "same_resource_order_call.opt_nvm"
-tier = "slow"
-desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3` (std::opt, then nvm)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/same_resource_order_call.cml"
-args = ["${case}", "std::opt", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["jit", "opt_nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
