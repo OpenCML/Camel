@@ -2430,6 +2430,10 @@ d017f21f3a19d7e5 ok test/cases/compile/static_expansion/type_identity_unknown.cm
 d989833a14ccff88 ok test/cases/compile/static_expansion/type_position_error_message.cml
 0f8a07fb765ce5c2 ok test/cases/compile/static_expansion/type_position_error_nested.cml
 52a069263cacafa1 ok test/cases/compile/static_expansion/type_position_error_unselected.cml
+852a7d1c2f041be2 ok test/cases/compile/static_expansion/type_position_match_argument.cml
+ec55b11c88bc24c7 ok test/cases/compile/static_expansion/type_position_value_chain.cml
+07fd2c58d13e91c0 ok test/cases/compile/static_expansion/type_position_value_message.cml
+983961fc5346e3a0 ok test/cases/compile/static_expansion/type_position_value_named.cml
 41e588b98b9cd663 ok test/cases/compile/static_expansion/typeof_declaration_type.cml
 991db7ca60616f06 ok test/cases/compile/static_expansion/typeof_derived_type.cml
 ade2a1daae10faf6 ok test/cases/compile/static_expansion/typeof_inferred_not_evaluated.cml
