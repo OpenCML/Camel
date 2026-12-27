@@ -368,8 +368,16 @@ eraseCompileGraphSet(const graph_set_ptr_t &graphs) {
     return erased;
 }
 
-inline camel::core::mm::IAllocator &staticFunctionAllocator(const compile_graph_ptr_t &ownerGraph) {
+/// The allocator a compile graph's static values come from: the graph's arena owns them for the
+/// graph's life and stores them without a count, as it does the constants its static area holds.
+/// A compile-time template made in the counted value heap keeps that heap's count with nothing to
+/// give it back, because the compiler's draft holds no count for a static slot.
+inline camel::core::mm::IAllocator &staticValueAllocator(const compile_graph_ptr_t &ownerGraph) {
     return ownerGraph->arena()->allocator();
+}
+
+inline camel::core::mm::IAllocator &staticFunctionAllocator(const compile_graph_ptr_t &ownerGraph) {
+    return staticValueAllocator(ownerGraph);
 }
 
 inline TupleType *currentClosureTupleType(const compile_graph_ptr_t &graph) {
