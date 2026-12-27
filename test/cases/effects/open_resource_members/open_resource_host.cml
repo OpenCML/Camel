@@ -1,0 +1,16 @@
+// The library test::open_resource_host reads (test/passes/test/open_resource_fill.cpp): two
+// exported functions whose parameters carry open callbacks inside another type. Neither writes a
+// resource clause for the callbacks it takes, so the boundary fills each open position with the
+// global signature (release evaluation 6.6).
+
+/// A tuple of two callbacks: the host has no declaration for either, so both positions are filled
+/// by the host's global signature.
+export func apply_both(pair: ((x: int) => int, (x: int) => int), x: int) => int {
+    return pair.0(x) + pair.1(x)
+}
+
+/// A callback whose exit is another callback: the parameter's own clause and the clause of the
+/// callback it returns are both open positions, and both are filled by the host.
+export func nested_exit(cb: (x: int) => (y: int) => int, x: int) => int {
+    return cb(x)(1)
+}

@@ -1,6 +1,15 @@
+/**
+ * A constant negative row index is a fault at the take call, not a count from the end: the index
+ * names a position, and a negative position is outside the axis (design principles 3.9, 5.4). The
+ * extent being known does not make it a compile-time error; only a position past the extent is
+ * rejected where it is written.
+ */
+
 import { reshape, take } from tensor
 
 func main() sync {
     let t = reshape<[4, 3]>(to_array(0 .. 12))
-    let r = take(t, [-1])
+    let ok = take(t, [1])
+    'take negative ok={}'->format<ok>->println
+    let bad = take(t, [-1])
 }

@@ -40,6 +40,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "index_negative"
+desc = "A constant negative index of a tensor whose extent is in its type is a run-time fault of the subscript, reported as for any array: a negative position is a fault whether or not the length is known, and only a position past the extent is rejected at the call (design principles 3.9)."
+kind = "behavior"
+case = "../../../../cases/modules/tensor/bounds/index_negative.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["ran", "Index -1 is out of range for an array of length 3."]
+expect_output_not_contains = ["not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "slice_untaken_branch"
 desc = "The check does not depend on the branch being taken: an out-of-range slice in an arm the run never enters is still a compile-time error."
 kind = "negative"
