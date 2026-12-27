@@ -117,3 +117,8 @@ done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表�
 id = "C-1216-886"
 do = "慢红 ref.fold_takes_its_initial.count.{nvm,fvm,jit}：count 模式 released=0 live=1 disposed=1 断言 last give-back releases the box 红；锚点正常；3153d91a9b 改 ref.plan.toml 未动此条 → 核 .count 期望陈旧或归属缺陷，修/更正。"
 done = "定因并修或更正该 .count 期望（附 old→new 与依据）；三条点名 slow 转绿；规则 29/30 如有改列出；guards/AST/traces、树净、枝尖 sha、merge-tree。"
+
+[[card]]
+id = "C-1216-948"
+do = "918 余两件（D-1228-1，不急，排函数值/引用计数之后）：每轮 3 次 frame.faultState() 并成 1 次；没有元组的状态槽不排给回行（elided fill 的 give 行按后端 flag 去掉）。"
+done = "loopvar2 每轮 faultState 1 次；elided give 行不再每轮 typeAt；fvm/jit 对 12-11 ≤2× 或逐项数停；规则 29/30；guards/AST/traces；树净。"

@@ -378,3 +378,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-27T23:47+08:00 关卡 C-1216-919（74c2ea9a8e）：落 74c2ea9a8e6b（919-D 962d387c3039）：A/B/C/D 四段；162/163 编译计划；余 1 条 module_cache_nested_graphs 上游新红已记；规则 29/30；guards/AST/traces；树净。
 
 ## 2026-12-27T23:47+08:00 关卡 C-1216-941（74c2ea9a8e）：落 74c2ea9a8e6b：WANT 键按基础名认（+11/−2 verify/gradient_values.mjs）；点名 2/2 PASS；-Changed 163/151/8 NEW 0；8 红旧 loop_gradient；规则 29 无；树净。
+
+## 2026-12-28T00:12+08:00 945 首批规划准（linear 6 组 15→6，含 var_grad 完全重复一对一起删）
+- **945 首批（lane-loop-delivery）**：目录 `test/plans/feat/linear`，预计净 ≈ −130 行，纯 test/plans。盘点 638 计划 9119 条：手写各引擎展开剩 11 组/16 条（linear 6 组/9 条、consistency 3 组/5 条、modules 1/1、para 1/1），多为 00516d5d08（prl 扩展）后新加副本。linear：jit_native：native_registers/native_calls/native_division 各 {prl,inline_fvm,inline_jit}；runtime_negative：recursion_depth_limit {jit,inline_nvm}；same_resource_order：same_resource_order 与 _call 各 {jit,opt_nvm}。另 `var_reference` 剩 1 对完全重复 `var_grad.opt_jit ≡ var_grad.simplify_jit`（同 case/args/期望/slow）→ 删 1 条（slow −1、fast -Changed 条数不变；保留 opt_jit 与 opt_fvm/opt_tf 同族）。**准**：首批按此做、含重复对一起删；交回写明 slow 前后条目数、被删名消失与前名集差、desc 去后端括号逐条列（规则 29）、args `${backend}`、tier 不同不合。**host -NoBuild 点名等发布趟起动后再排**（先别占发布槽）。
