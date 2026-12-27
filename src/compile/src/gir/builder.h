@@ -591,6 +591,12 @@ class Builder {
     /// `readUnitFromTheCache` and `finishUnitCache` each take it at their point.
     std::vector<camel::compile::cache::UnitInterfaceTemplate>
     templateInterfaceFacts(const ModuleUnit &unit) const;
+    /// The unit's non-template declaration facts, and whether they cover its whole declaration
+    /// surface: the names and export entries an importer reads from its name table and the closed
+    /// signatures of its exported plain function declarations. Taken where
+    /// `templateInterfaceFacts` is; a declaration the facts do not carry leaves the flag clear,
+    /// so the unit is declared from its source.
+    camel::compile::cache::UnitDeclarations declarationInterfaceFacts(const ModuleUnit &unit) const;
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;

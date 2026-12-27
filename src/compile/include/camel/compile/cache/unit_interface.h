@@ -27,11 +27,18 @@
  * are carried beside the digest so that a reader can see what the digest was taken over; the
  * digest is the one field the fingerprint reads.
  *
+ * After the templates come the unit's declaration facts (`unit_declarations.h`): the names,
+ * signatures, types, values, tags and body-less declarations an importer reads without the
+ * source, and the source slices of the declarations whose facts are parsed on first use. The
+ * facts are a versioned block of their own; an interface that ends before them is an older one
+ * and is read as a miss.
+ *
  * The interface is part of a unit's own bytes, not a cache key. Its fingerprint is not computed
  * here and no cache key reads these bytes.
  */
 #pragma once
 
+#include "camel/compile/cache/unit_declarations.h"
 #include "camel/core/graph_id.h"
 #include "camel/core/module/module.h"
 
@@ -46,8 +53,10 @@ namespace camel::compile::cache {
 /// The magic an interface starts with, eight bytes of ASCII, then the format's version.
 inline constexpr std::string_view kInterfaceMagic = "CAMELCMI";
 
-/// The interface format's version. Raised when a field changes meaning, never when one is added.
-inline constexpr std::uint32_t kInterfaceVersion = 1;
+/// The interface format's version. Raised when a field changes meaning, never when one is added;
+/// version 2 adds the declaration facts after the template section, so the bytes of an earlier
+/// interface end before their declaration facts and are read as a miss.
+inline constexpr std::uint32_t kInterfaceVersion = 2;
 
 /// A count of interface entries, and a bound on the local graph ids they name, that a corrupt
 /// count or id may not exceed. It is a limit on what a reader will allocate, not on what a module
@@ -98,6 +107,11 @@ struct UnitInterface {
     /// The exported generic templates, in canonical order: by module, qualified name, overload and
     /// signature. A duplicate key is refused.
     std::vector<UnitInterfaceTemplate> templates;
+    /// The unit's non-template declaration facts: the names, signatures, types, values, tags and
+    /// body-less declarations an importer reads, and the source slices of the declarations whose
+    /// facts are parsed on first use. `declarable` says whether these facts cover the unit's
+    /// whole declaration surface.
+    UnitDeclarations declarations;
 };
 
 /// An interface as bytes, or the reason it has none.
@@ -113,7 +127,8 @@ struct UnitInterfaceEncoding {
 /// signature, then the templates sorted by module, qualified name, overload and signature, each
 /// with its reached facts sorted; every integer four bytes little-endian; every string a count and
 /// its bytes. A template section that is empty is written as a count of zero, so bytes without one
-/// are an older format and are refused by `decodeUnitInterface` rather than guessed at.
+/// are an older format and are refused by `decodeUnitInterface` rather than guessed at. The
+/// declaration facts come last, as the bytes `encodeUnitDeclarations` writes for them.
 UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface);
 
 /// The inverse of `encodeUnitInterface`. False when `bytes` is not an interface this format
