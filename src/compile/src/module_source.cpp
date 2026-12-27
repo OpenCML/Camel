@@ -280,14 +280,16 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             return false;
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
+        // The entry program is being compiled from the reading of its source on. The entry's
+        // source may already have been parsed by its reader, and a unit it imports is read with
+        // the program's own builder: the state is noted for every read, not only for a parse here.
+        camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        builder.noteSourceRead(module);
         if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache) {
             // The cache is asked before the source is parsed: a unit whose record carries its
             // declarations completely is declared from them here, and its source is never read
             // for the declarations (camel/compile/cache/unit_cache.h, units.cn.md 4.3). A record
             // that does not answer leaves the module to the source path below.
-            camel::compile::gir::Builder &builder =
-                camel::compile::gir::Builder::of(module.context());
-            builder.noteSourceRead(module);
             std::unique_ptr<GCT::Tree> tree;
             if (builder.declareUnitBeforeParse(asModule(module), tree) && tree != nullptr) {
                 frontEnd->tree              = std::move(tree);
