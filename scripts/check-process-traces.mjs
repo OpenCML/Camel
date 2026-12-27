@@ -173,6 +173,32 @@ function git(...gitArgs) {
   });
 }
 
+// The text of each `<rev>:<path>` in `names`, read by one `cat-file --batch`: one process answers
+// for every file, where a process per file made a long range slow and gave each start its own chance
+// to fail. A name git has no blob for is absent from the answer.
+function blobTexts(names) {
+  const texts = new Map();
+  if (names.length === 0) return texts;
+  const out = execFileSync('git', ['-C', root, 'cat-file', '--batch'], {
+    input: names.join('\n') + '\n',
+    maxBuffer: 1 << 30,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let at = 0;
+  for (const name of names) {
+    const end = out.indexOf(10, at);
+    if (end < 0) break;
+    const head = out.toString('utf8', at, end);
+    at = end + 1;
+    const blob = head.match(/^[0-9a-f]{40,64} (\w+) (\d+)$/);
+    if (!blob) continue;
+    const size = Number(blob[2]);
+    if (blob[1] === 'blob') texts.set(name, out.toString('utf8', at, at + size));
+    at += size + 1;
+  }
+  return texts;
+}
+
 const dirs = [
   'src', 'scripts', 'internal/tools', 'test',
   // The trees that carry the measurements and the write-ups beside the program.
@@ -711,13 +737,22 @@ if (!ranged) {
       }
     }
   }
-  for (const [key, lineSet] of [...added].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    if (!isScanned(key) || lineSet.size === 0) continue;
-    let text;
-    try {
-      text = git('show', `${rangeHead}:${key}`);
-    } catch (error) {
-      unreadable.push(`${key}: ${`${error.stderr ?? error.message}`.trim().split('\n')[0]}`);
+  const read = [...added]
+    .filter(([key, lineSet]) => isScanned(key) && lineSet.size > 0)
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  let texts;
+  try {
+    texts = blobTexts(read.map(([key]) => `${rangeHead}:${key}`));
+  } catch (error) {
+    const why = `${error.stderr ?? error.message}`.trim().split('\n')[0];
+    console.log(`check-process-traces: the files of ${rangeArg} could not be read: ${why}`);
+    console.log('An unreadable range is not an empty one, so nothing is passed on it.');
+    process.exit(2);
+  }
+  for (const [key, lineSet] of read) {
+    const text = texts.get(`${rangeHead}:${key}`);
+    if (text === undefined) {
+      unreadable.push(`${key}: git holds no such file at ${rangeHead}`);
       continue;
     }
     filesRead += 1;
@@ -786,7 +821,7 @@ messageHits.sort((a, b) => a.n - b.n || (a.sha < b.sha ? -1 : 1));
 if (unreadable.length) {
   console.log(`process traces in comments: not read -- ${unreadable.length} file(s) failed to read`);
   for (const u of unreadable) console.log('  ' + u);
-  process.exit(1);
+  process.exit(ranged ? 2 : 1);
 }
 
 // The same for a whole-tree run that read nothing: it proves nothing, so it does not pass. A range
