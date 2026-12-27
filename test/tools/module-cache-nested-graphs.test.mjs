@@ -16,12 +16,14 @@
  *
  * The eight standard-library units the gate blocks -- `analysis`, `fs`, `optim`, `perf`, `re`,
  * `statistics`, `rulesets.transpose`, `rulesets.vmap` -- are each imported by a small entry
- * program: the row of each names its own function graph and its nested graph and the cold and warm
- * rows agree, the unit is not written, and the output and diagnostics are the same bytes in the
- * cold, warm and `--no-cache` runs. The nested graph's generated `__g_N__` name follows the
- * program's numbering, and a warm run reads other units' containers, so the two rows are compared
- * with that number masked; the function graph, the words and the container holding no entry for
- * the unit are the same.
+ * program: the row of each names its own function graph and its nested graph, or the rule a
+ * unit's module declares (the rule-declaration gate runs before a body's graphs are read, so the
+ * two modules that declare a rule are refused there, naming the rule), and the cold and warm rows
+ * agree, the unit is not written, and the output and diagnostics are the same bytes in the cold,
+ * warm and `--no-cache` runs. The nested graph's generated `__g_N__` name follows the program's
+ * numbering, and a warm run reads other units' containers, so the two rows are compared with that
+ * number masked; the function graph, the words and the container holding no entry for the unit are
+ * the same.
  *
  * Run with `node test/tools/module-cache-nested-graphs.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -130,6 +132,27 @@ function withoutGeneratedNumber(detail) {
     return detail.replace(/__g_\d+__/g, '__g_#__')
 }
 
+// A unit whose module declares a rule is refused through the rule-declaration gate before its
+// function graphs are read: a rule identifier names an entry of the rule table of the program that
+// registered the rule, and another program numbers its rules otherwise. Such a row names the rule
+// the module declares; the nested-graph gate is not reached for that unit.
+const RULE_DECLARATION_REFUSAL =
+    /its module declares the rule '([^']+)': a rule identifier names an entry of the rule table of the program that registered the rule, and another program numbers its rules otherwise\)$/
+
+/** Which refusal a run reports for a unit: the named nested one, the rule-declaration one, or none. */
+function refusalState(stderr, unit, unitGraph, rule) {
+    if (rule !== null) {
+        return rowsOf(stderr, unit).some(
+            (row) =>
+                row.name === 'cache.miss' &&
+                RULE_DECLARATION_REFUSAL.exec(row.detail)?.[1] === rule
+        )
+            ? 'rule'
+            : null
+    }
+    return namesNested(stderr, unit, unitGraph) ? 'nested' : null
+}
+
 // --- a function's lambda: the unit is refused, and the row names both graphs --------------------
 
 // `add_to` writes a lambda over its parameter `k`: the lambda is a nested graph owned by the
@@ -214,19 +237,22 @@ check(
 
 // The function graph each unit's miss names: the declared function that writes the lambda the
 // program holds in its graph list that is not one of the unit's. The nested graph's name is the
-// generated `__g_N__` of the reading source, so it is matched by shape and not pinned.
+// generated `__g_N__` of the reading source, so it is matched by shape and not pinned. The third
+// column is the rule a unit's module declares, for the two modules the rule-declaration gate
+// refuses before the nested-graph gate is reached; their row names that rule and no function
+// graph.
 const STDLIB_UNITS = [
-    ['analysis', 'analysis::ports_of'],
-    ['fs', 'fs::read_lines'],
-    ['optim', 'optim::constant'],
-    ['perf', 'perf::timeit'],
-    ['re', 're::replace'],
-    ['statistics', 'statistics::variance_of'],
-    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs'],
-    ['rulesets.vmap', 'rulesets.vmap::vmap_f32'],
+    ['analysis', 'analysis::ports_of', null],
+    ['fs', 'fs::read_lines', null],
+    ['optim', 'optim::constant', null],
+    ['perf', 'perf::timeit', null],
+    ['re', 're::replace', null],
+    ['statistics', 'statistics::variance_of', null],
+    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs', 'add_t'],
+    ['rulesets.vmap', 'rulesets.vmap::vmap_f32', 'vmap_rule_add'],
 ]
 
-for (const [unit, unitGraph] of STDLIB_UNITS) {
+for (const [unit, unitGraph, rule] of STDLIB_UNITS) {
     const dir = path.join(work, `stdlib-${unit}`)
     writeFiles(dir, { main: `import ${unit}\n\nfunc main() sync {\n    println(1)\n}\n` })
     const phaseArgs = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc'), '--time-phases']
@@ -236,20 +262,27 @@ for (const [unit, unitGraph] of STDLIB_UNITS) {
     const warmRows = rowsOf(warm.stderr, unit)
     const coldReason = coldRows.find((row) => !row.detail.includes('no cache file'))
     const warmReason = warmRows.find((row) => !row.detail.includes('no cache file'))
+    const coldState = refusalState(cold.stderr, unit, unitGraph, rule)
+    const warmState = refusalState(warm.stderr, unit, unitGraph, rule)
+    const named =
+        rule === null
+            ? `${unitGraph} 与嵌套图`
+            : `规则声明门（模块声明的规则 '${rule}'，先于嵌套图门）`
     check(
-        `${unit}：冷运行输出对，cache 行点名 ${unitGraph} 与嵌套图，不写容器`,
+        `${unit}：冷运行输出对，cache 行按名拒绝（${named}），不写容器`,
         cold.status === 0 &&
             cold.stdout === '1\n' &&
-            namesNested(cold.stderr, unit, unitGraph) &&
+            coldState !== null &&
             coldRows.every((row) => row.name === 'cache.miss') &&
             containersOf(dir, unit).length === 0,
         `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}`
     )
     check(
-        `${unit}：热运行同一行点名 ${unitGraph} 与嵌套图（与冷同，生成图编号随暖趟读回的容器移动）、仍不写容器、输出不变`,
+        `${unit}：热运行同一行按名拒绝（${named}；与冷同，生成图编号随暖趟读回的容器移动）、仍不写容器、输出不变`,
         warm.status === 0 &&
             warm.stdout === '1\n' &&
-            namesNested(warm.stderr, unit, unitGraph) &&
+            warmState === coldState &&
+            warmState !== null &&
             warmRows.every((row) => row.name === 'cache.miss') &&
             coldReason !== undefined &&
             warmReason !== undefined &&
