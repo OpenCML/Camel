@@ -11,7 +11,6 @@
 
 #include "camel/core/mm/gen.h"
 #include "camel/core/oper_shape.h"
-#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/sequence_use.h"
@@ -188,55 +187,17 @@ bool dependsOn(const rt::GCGraph &graph, GNode ref, GNode param, int depth) {
     return false;
 }
 
-/// Whether `ref` reads the state a loop over the sequence `param` ended at: the loop walks `param`,
-/// keeps each round's element as its one state, starts from `callerDefault` and hands its value out
-/// as the state it reached (`viewOfParam` recognizes the loop value itself); the read of it is
-/// `access(ending(loop), 0)`. With that loop the reader answers the last element, or the default it
-/// started from when the loop made no round: `last_or` written as a loop over the stream.
-bool singlePassLastOr(
-    const rt::ResourceOwner &owner, const rt::GCGraph &graph, GNode ref, GNode param,
-    GNode callerDefault) {
-    if (callerDefault == rt::kInvalidNodeRef || graph.node(ref) == nullptr ||
-        graph.node(ref)->kind != Kind::Oper ||
-        rt::shapeOfOperator(operOf(graph, ref)) != camel::ops::OperShape::Access)
-        return false;
-    const auto norm   = graph.normInputsOf(ref);
-    const auto member = graph.withInputsOf(ref);
-    if (norm.size() != 1 || member.size() != 1 || graph.node(norm.front()) == nullptr ||
-        graph.node(norm.front())->kind != Kind::Oper)
-        return false;
-    const auto &table = camel::core::OperatorTable::instance();
-    const auto ending = table.lookup(camel::core::kEndingOperatorUri);
-    if (!ending.has_value() || operOf(graph, norm.front()) != *ending)
-        return false;
-    const auto ended = graph.normInputsOf(norm.front());
-    if (ended.size() != 1 || graph.node(ended.front()) == nullptr ||
-        graph.node(ended.front())->kind != Kind::Loop)
-        return false;
-    const rt::LoopView view(graph, ended.front());
-    if (view.kind() != core::LoopKind::For || view.stateCount() != 1 || view.collectionCount() != 0)
-        return false;
-    const auto iterable = view.iterable();
-    const auto element  = view.bodyElementParam();
-    if (!iterable || !element || !viewOfParam(owner, graph, *iterable, param, 0))
-        return false;
-    return behind(graph, view.nextState()) == behind(graph, *element) &&
-           behind(graph, view.initialState(0)) == callerDefault;
-}
-
 /// Which question the exit value asks of the sequence `param`, read from the graph and not from a
 /// name: a sequence-use operator over a view of the sequence, a conversion that keeps its operand's
-/// type, a call of a function that asks the same question of its own sequence parameter, an `if`
+/// type, a call of a function that asks the same question of its own sequence parameter, or an `if`
 /// whose condition is a count and whose one arm answers the last value while the other answers the
-/// given default, or the state a single-pass `last_or` loop over the sequence reached.
+/// given default.
 Use answerOf(
     const rt::ResourceOwner &owner, const rt::GCGraph &graph, GNode ref, GNode param,
     GNode callerDefault, int depth) {
     ref = behind(graph, ref);
     if (ref == rt::kInvalidNodeRef || ref == param || depth > 24 || graph.node(ref) == nullptr)
         return Use::None;
-    if (singlePassLastOr(owner, graph, ref, param, callerDefault))
-        return Use::LastOr;
     const auto norm = graph.normInputsOf(ref);
     if (graph.node(ref)->kind == Kind::Oper) {
         const auto oper = operOf(graph, ref);
@@ -315,23 +276,6 @@ bool answersOnlyTheExit(const rt::GCGraph &graph, GNode exitValue) {
         for (auto input : graph.withInputsOf(id))
             if (input != rt::kInvalidNodeRef)
                 stack.push_back(input);
-        // A loop's regions are part of the loop (`liveNodesOf` seeds their ports and results the
-        // same way), so a reader whose loop carries a state the current round does not read yet is
-        // still only the terminal question it appears to be.
-        const camel::graph::NodeKind kind = graph.view().kindOf(id);
-        if (kind == camel::graph::NodeKind::Loop || kind == camel::graph::NodeKind::Each ||
-            kind == camel::graph::NodeKind::Join) {
-            for (const uint32_t region : graph.view().regionsOwnedBy(id)) {
-                if (region == 0)
-                    continue;
-                for (const GNode port : graph.view().regionParameters(region))
-                    if (port != rt::kInvalidNodeRef)
-                        stack.push_back(port);
-                const GNode result = graph.view().region(region).result;
-                if (result != rt::kInvalidNodeRef)
-                    stack.push_back(result);
-            }
-        }
     }
     const GNode special[] = {graph.exitNodeRef(), graph.outputNodeRef(), graph.returnNodeRef()};
     for (auto id : rt::liveNodesOf(graph)) {

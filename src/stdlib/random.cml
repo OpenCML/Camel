@@ -103,12 +103,7 @@ native func normal_array_kernel::<T>(k: Key) => T[...] pure when is_float::<T>()
 #impl(uniform_array_kernel)
 with <shape: int[]>
 export func uniform::<T>(k: Key) => T[...] when is_float::<T>() {
-    // The product of the extents is the state the loop carries; a shape of no extent is one element.
-    let n = if len(shape) == 0 then 1 else {
-        var product = 1
-        loop for extent in shape do { product = product * extent }
-        product
-    }
+    let n = if len(shape) == 0 then 1 else (loop product = 1 for extent in shape do product * extent)->last
     // A comprehension walks what `for` walks, so the integers of the range are the source as
     // they are: each element function is applied to one of them, and the array is the shape the
     // caller asked for.
@@ -133,16 +128,13 @@ func bits62(k: Key, counter: int) => int {
 // 2^62 is thrown away and the next counter is tried.
 func below(k: Key, span: int) => int {
     let limit = 4611686018427387904 / span * span
-    // The state the loop carries is the draw it last accepted: a first draw below `limit` needs no
-    // further one, so the loop makes no round and the answer is that first draw, which is where
-    // `accepted` begins. A round draws again at the next counter and leaves the new draw.
-    var accepted = bits62(k, 0)
-    loop c = 0, v = accepted while v >= limit do {
-        let next = bits62(k, c + 1)
-        accepted = next
-        (c + 1, next)
-    }
-    return accepted % span
+    // The loop's value is one element per draw -- the draw's two states -- so the draw it accepted
+    // is the last element's second state. A first draw below `limit` needs no further one: the loop
+    // makes no round and the answer is that first draw, which is where `v` begins. `bits62` is a
+    // pure function, so asking it again costs a draw and not an effect.
+    let steps = loop c = 0, v = bits62(k, 0) while v >= limit do (c + 1, bits62(k, c + 1))
+    let v = (steps->last_or<(0, bits62(k, 0))>).1
+    return v % span
 }
 
 /// An array of the given shape; element i (row-major) is the scalar `normal` of `fold_in(k, i)`.
@@ -150,12 +142,7 @@ func below(k: Key, span: int) => int {
 #impl(normal_array_kernel)
 with <shape: int[]>
 export func normal::<T>(k: Key) => T[...] when is_float::<T>() {
-    // The product of the extents is the state the loop carries; a shape of no extent is one element.
-    let n = if len(shape) == 0 then 1 else {
-        var product = 1
-        loop for extent in shape do { product = product * extent }
-        product
-    }
+    let n = if len(shape) == 0 then 1 else (loop product = 1 for extent in shape do product * extent)->last
     return reshape<shape>([normal::<T>(fold_in(k, i)) for i in 0 .. n])
 }
 

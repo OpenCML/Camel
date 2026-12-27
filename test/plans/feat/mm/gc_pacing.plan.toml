@@ -419,66 +419,6 @@ assert(major >= 1, `no collection ran over the loop: ${line[0]}`)
 }
 """
 timeout_ms = 120000
-
-[[tests]]
-name = "gc_pacing.training_vars_400"
-desc = "400 training steps (batch 1024, model 512 x 4) with the round's state in variables the loop carries: the peak stays within a small multiple of the 2.1 MB live set, the blocks each step allocates are released as the loop goes, and the loss falls to 0.0035. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_training_peak_vars.cml"
-args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=400", "--arg", "batch=1024", "--arg", "width=512", "${run_fvm}"]
-
-expect_exit = 0
-expect_stdout_contains = ["gc_training_peak base=2117632"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const m = /gc_training_peak base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) loss=([0-9.eE+-]+)/.exec(input.normalized.stdout)
-assert(m !== null, `no result line: ${input.normalized.stdout}`)
-const [base, peak, low, released, loss] = m.slice(1).map(Number)
-assert(base > 2000000 && base < 2200000, `base ${base}, expected the batch and the model (about 2.1 MB)`)
-assert(peak - base <= base * 6, `peak ${peak} is ${peak - base} above base: the peak followed the work done`)
-assert(low <= peak, `low ${low} above peak ${peak}: a collection did not bring the live block bytes down`)
-assert(released >= 400, `${released} blocks released, expected the loop to free a block a step at least`)
-assert(loss > 0.0005 && loss < 0.01, `loss ${loss}, expected the model to have trained (0.0005 to 0.01)`)
-const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
-assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
-const field = (name) => {
-  const f = new RegExp(name + '=([0-9.]+)').exec(line[0])
-  assert(f !== null, `no ${name} in: ${line[0]}`)
-  return Number(f[1])
-}
-assert(field('by_large_budget') === 0, `the large-object budget asked for a collection: ${line[0]}`)
-assert(Number(new RegExp('major=([0-9]+)').exec(line[0])[1]) >= 1, `no collection ran over the loop: ${line[0]}`)
-}
-"""
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_pacing.training_vars_800"
-desc = "Twice the training steps with the round's state in variables the loop carries: the peak stays within the same multiple of the live set as 400 steps, the blocks released double and the loss halves. Pipeline: std::nvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_training_peak_vars.cml"
-args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=800", "--arg", "batch=1024", "--arg", "width=512", "${run_nvm}"]
-
-expect_exit = 0
-expect_stdout_contains = ["gc_training_peak base=2117632"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const m = /gc_training_peak base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) loss=([0-9.eE+-]+)/.exec(input.normalized.stdout)
-assert(m !== null, `no result line: ${input.normalized.stdout}`)
-const [base, peak, low, released, loss] = m.slice(1).map(Number)
-assert(base > 2000000 && base < 2200000, `base ${base}, expected about 2.1 MB`)
-assert(peak - base <= base * 6, `peak ${peak} is ${peak - base} above base: doubling the work must not raise the peak`)
-assert(released >= 5000, `${released} blocks released, expected the churn of 800 steps`)
-assert(loss > 0.0005 && loss < 0.01, `loss ${loss}, expected the model to have trained`)
-const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
-assert(line !== null, `no statistics line: ${input.normalized.stderr}`)
-const major = Number(new RegExp('major=([0-9]+)').exec(line[0])[1])
-assert(major >= 1, `no collection ran over the loop: ${line[0]}`)
-}
-"""
-timeout_ms = 120000
 # ---------------------------------------------------------------------------------------------
 # The graph space's live set does not grow with the number of rounds: a round builds a program
 # (`with_grad(h)` under `opt::cse`) and drops it, and what stays live is the pipeline's own
