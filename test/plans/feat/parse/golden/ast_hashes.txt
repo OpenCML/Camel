@@ -6381,6 +6381,7 @@ ea215a20290e20a0 ok test/cases/trans/macro/runtime_argument_stays_a_call.cml
 506119d3b7307258 ok test/cases/trans/macro/tag_on_block.cml
 6212c8de68f8bbe0 ok test/cases/trans/macro/tag_positions.cml
 12c8742d666cf8f1 ok test/cases/trans/macro/tag_with_argument.cml
+06afe4fa5a7caab9 ok test/cases/trans/nested/captured_plain_shape.cml
 02e6e07282b8b5ee ok test/cases/trans/nested/confusion.cml
 86df1e0f5ec9217c ok test/cases/trans/nested/hessian.cml
 742877257af1d5b6 ok test/cases/trans/nested/nest_cube.cml

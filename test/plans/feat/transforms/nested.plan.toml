@@ -51,9 +51,34 @@ desc = "criterion ①: the same nest with the inner transform written in the lam
 kind = "behavior"
 case = "../../../cases/trans/nested/nest_lambda.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["nest_lambda x=2.0 d2=12.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "nested.captured_plain_shape"
+desc = "A plain function whose shape is the shape of a lifted function -- `(float, float) => (float, float)` is `Lift<(float) => float>` -- captured and called from inside the body `grad` differentiates. `pair(x, 2.0) = (2.0, 2.0x)`, so `r.0 + r.1 = 2.0 + 2.0x` has derivative 2.0 at x = 2.0. The lift of the body lifts the captured value by the capture law; nothing reads the plain function as lifted, because its graph carries no record of a lift (nested-transforms 2.5)."
+kind = "behavior"
+case = "../../../cases/trans/nested/captured_plain_shape.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["captured_plain_shape x=2.0 g=2.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "nested.captured_plain_shape_agrees"
+tier = "slow"
+desc = "The same program on every back end: the gradient is 2.0 on `nvm`, `fvm`, `jit` and `prl`."
+kind = "behavior"
+case = "../../../cases/trans/nested/captured_plain_shape.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["captured_plain_shape x=2.0 g=2.0"]
 timeout_ms = 30000
 
 [[tests]]

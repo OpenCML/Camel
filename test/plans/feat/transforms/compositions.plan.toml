@@ -18,7 +18,7 @@ timeout_ms = 30000
 [[tests]]
 name = "compositions.grad_vmap_f"
 desc = "grad(vmap(f)) with f(x) = x*x at x = [1, 2, 3]: the gradient of sum_j x_j^2 is [2, 4, 6]."
-known_fail = ["nvm", "fvm"]
+known_fail = ["nvm", "fvm", "jit", "prl"]
 known_fail_owner = "the vmap lift of a function lifted by `jvp` (`src/stdlib/transforms/vmap.cpp#vmapSignature`)"
 known_fail_reason = "the outer `jvp` now lifts through `array::flatten<f32>` (`jvp_elements` in `src/stdlib/rulesets/jvp.cml` answers the `elements(xs)` call of `some_elements`) and reaches `vmap(sq)`; lifting that function value recurses into the code of the lifted callee `jvp_of_sq` -- a `jvp` lift writes a value and its tangent as two ordinary parameters, while the vmap lift takes a function of one ordinary parameter -- so the vmap lift refuses with `vmap has no batching for this function` (the reading names `jvp_of_sq`, cause `signature`). A batch of a jvp-lifted function is the composition `vmap` of `jvp`, which is not built; the forward lift recurses into the code the body calls (nested-transforms 2.2)."
 known_fail_msg = "vmap has no batching for this function"
@@ -26,7 +26,7 @@ known_fail_ends_when = { prints = "2.0" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/grad_vmap_f.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 verify_script_path = "./verify/gradient_values.mjs"
