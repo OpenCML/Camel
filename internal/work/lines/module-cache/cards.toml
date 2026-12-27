@@ -43,3 +43,7 @@ id = "C-1216-891"
 do = "同名单位按模块路径认（不按短名）：两个同名 lib 不该让整组和 prelude 都落空；缓存键/查重改用模块路径。"
 done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲突者写明）；五程序量一次报墙钟 ms 与命中数（15 次中位）；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
 
+[[card]]
+id = "C-1216-932"
+do = "882 后续（D-211④）：空程序 prelude 546 行仍逐条 parse（465 行 operator 声明每程序被 claim/graft 用、core tag 类型随 prelude 解析；记录不带签名/来源）。目录只载名、声明首次引用再解析：记录带 claim 签名+tag 类型或改 claim/graft；非 prelude 按名物化增量声明；热五程序≤关。"
+done = "热五程序（p_empty/p_opt/p_rules/p_autodiff/p_multi）15 中位不慢于关缓存；点名计划与逐项毫秒；规则 29/30；guards/AST/traces；树净 sha。"
