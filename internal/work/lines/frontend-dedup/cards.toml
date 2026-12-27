@@ -16,10 +16,10 @@ after = ["C-1216-956"]
 
 [[card]]
 id = "C-1216-1003"
-do = "924 批 4 余量：B1 66（348/349 各 30、498 6 的向量逐元素）与 B3 2（277/283 负例，待 B1 后不进兜底）——checker 补元素级规则面/记录、builder 读记录；A4 3 + 351 1（441/502 的 when 类型谓词未决、模板体谓词位）——补 checker 类型层 when/谓词求值（is_same 等 types.cml 真函数）。"
+do = "924 批 4 余量：B1 66（348/349/498 向量逐元素）与 B3 2（277/283 负例）——checker 补元素级规则面/记录；A4 3+351 1——类型层 when/谓词求值：谓词从建图器提成一份、checker 与 builder 同调（先交半页）；『或』一支真即定；debug::print 无 with 调用应落后一条，核两候选为何都在（一处可修随此卡）。"
 done = "B1 66/B3 2/A4 3/351 1 归零或点名归族；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1005"
-do = "924 余 A6 1（429 op(n)!=null）：写出的 x==null 不是 == 组规则，builder 在 !res 后走 nullComparison→applyTagOperator(TagIsNull) 造 1 元 tag 测试（丢 void 字面量）+!= 取反；记录要能表达「tag 测试+取反」、builder 按记录建；随批 6 删兜底一并定。"
+do = "924 余 A6 1（429 op(n)!=null）：x==null 不是 == 组规则——记录写成对标签的测试、取反写在记录里、builder 照记录造，不留 nullComparison 自判；随批 6 删兜底一并定。"
 done = "429 归零；记录与建图一致；随批 6 删 resolveUnrecordedGroupedCall；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
