@@ -42,3 +42,8 @@ done = "带规则的 opt、rules 命中；五程序各量一次报墙钟 ms 与�
 id = "C-1216-891"
 do = "同名单位按模块路径认（不按短名）：两个同名 lib 不该让整组和 prelude 都落空；缓存键/查重改用模块路径。"
 done = "两同名 lib 程序里 prelude 与其余单位照常命中（除真冲突者写明）；五程序量一次报墙钟 ms 与命中数（15 次中位）；规则 29/30、guards/AST/traces、树净、枝尖 sha、merge-tree。"
+
+[[card]]
+id = "C-1216-928"
+do = "882 后热路径比关缓存慢：15 中位 p_empty 135.7/64.4 ms、p_autodiff 140.8/71.7、p_opt 450.8/365.3；encode 仅 1–10.5 ms，慢在目录逐条 slice 解析（p_empty parse 34.0 vs 5.1、gct 22.0 vs 14.2）；D-166 已记后续卡再改。"
+done = "定并落：热路径 parse 不比关缓存贵（或给出接受的理由）；点名计划 15 中位 hot/off 前后；规则 29/30；guards/AST/traces；树净 sha。"
