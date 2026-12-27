@@ -2,10 +2,9 @@ id = "runtime.clock_stream"
 order = 27
 tier = "fast"
 tags = ["runtime", "time"]
-# A clock stream is a stream like any other: the case pins the planned instants it hands out, what
-# a consumer slower than the period sees, and how a period that is not positive is refused. It runs
-# on the virtual clock, so the planned instants are exact and the same program run again prints the
-# same bytes. It pins nothing about how long a pull takes.
+# A clock stream is a stream like any other: the case pins the planned instants it hands out, what a
+# consumer slower than the period sees, and how a non-positive period is refused. On the virtual clock
+# the planned instants are exact and a rerun prints the same bytes; no pull duration is pinned.
 
 [[tests]]
 name = "clock_stream.planned_instants"
