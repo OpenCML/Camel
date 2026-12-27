@@ -68,6 +68,14 @@
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
  * record says it holds none, and a warm run reads it back and builds the value from its declaration.
  *
+ * The row of a library function that writes a lambda is not an ordinary row either: the function
+ * graph holds a nested graph, which a unit body does not carry (a body holds the unit's declared
+ * function graphs and the graphs of the generic instances it built), so the library is refused by
+ * name in every run and compiled from source, and its `--time-phases` row names the function graph
+ * and the nested graph. A change to a constant inside the lambda leaves the library's interface
+ * alone: the unit in between keeps its entry and the answer still follows the source, because the
+ * library's function is built fresh on each run.
+ *
  * Two checks hold what a record does with tags. A module that declares an exported tag and a
  * function beside it round-trips: the cold run misses the module, the warm run takes its body back
  * as a hit, the record carries the tag declaration, and both print the same answer. A module whose
@@ -1190,6 +1198,104 @@ func main() sync {
         '没有函数图的单位：热运行命中，输出不变',
         warm.status === 0 && warm.stdout === '8\n' && fateOf(warm.stderr, 'lib') === 'cache.hit',
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
+    )
+}
+
+// ---- A library function that writes a lambda: the unit is refused, the answer follows the source --
+//
+// The library function holds a nested graph: a body carries the unit's declared function graphs and
+// the graphs of the generic instances it built, not a nested graph, so the library is refused by
+// name in every run and compiled from source. Changing a constant inside the lambda leaves the
+// library's interface alone: the unit in between keeps its entry and the answer still follows the
+// source, because the library's function is built fresh on each run.
+
+const NESTED_LIB = `export func add_shift(x: int, k: int) => int {
+    let f = func (v: int) => int { v + k }
+    return f(x)
+}
+`
+const NESTED_LIB_CHANGED = `export func add_shift(x: int, k: int) => int {
+    let f = func (v: int) => int { v + k + 100 }
+    return f(x)
+}
+`
+const NESTED_MID = `import { add_shift } from lib
+
+export func twice(x: int) => int {
+    return add_shift(x, 1) + add_shift(x, 2)
+}
+`
+const NESTED_MAIN = `import { twice } from mid
+
+func main() sync {
+    println(twice(10))
+}
+`
+// The row of the nested-graph refusal: the library's graph, the nested graph it holds, that the
+// nested graph is a lambda or closure written inside that function, and why a body does not carry
+// it. Matched as the whole row's reason so a changed wording is a changed expectation.
+const NESTED_REFUSAL =
+    /^lib \(its graph 'lib::add_shift' refers to the nested graph '__g_\d+__' \(a lambda or closure written inside it\), which a unit body does not carry: a body holds the unit's declared function graphs and the graphs of the generic instances it built\)$/
+
+{
+    const dir = path.join(work, 'nested')
+    writeFiles(dir, { lib: NESTED_LIB, mid: NESTED_MID, main: NESTED_MAIN })
+    const refusalOf = (stderr) => rowsOf(stderr, 'lib').find((row) => NESTED_REFUSAL.test(row.detail))
+    const cold = runIn(dir, ['--time-phases'])
+    const coldRefusal = refusalOf(cold.stderr)
+    check(
+        '库里函数写 lambda（嵌套图）：冷运行从源编、答案对，lib 的行点名 lib::add_shift 与嵌套图，不写容器',
+        cold.status === 0 &&
+            cold.stdout === '23\n' &&
+            fateOf(cold.stderr, 'lib') === 'cache.miss' &&
+            coldRefusal !== undefined &&
+            !fs.existsSync(cacheFileOf(dir, 'lib')) &&
+            fateOf(cold.stderr, 'mid') === 'cache.miss',
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(rowsOf(cold.stderr, 'lib'))}`
+    )
+    const warm = runIn(dir, ['--time-phases'])
+    check(
+        '嵌套图单位的热运行：mid 命中，lib 的行与冷逐字同、仍是 miss，仍不写容器，答案不变',
+        warm.status === 0 &&
+            warm.stdout === '23\n' &&
+            fateOf(warm.stderr, 'mid') === 'cache.hit' &&
+            fateOf(warm.stderr, 'lib') === 'cache.miss' &&
+            coldRefusal !== undefined &&
+            refusalOf(warm.stderr)?.detail === coldRefusal.detail &&
+            !fs.existsSync(cacheFileOf(dir, 'lib')),
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
+    )
+    const off = runIn(dir, ['--no-cache'])
+    check(
+        '嵌套图单位关缓存：输出与诊断和冷/热逐字同',
+        off.status === 0 && off.stdout === '23\n' && off.stderr === '',
+        `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}, stderr ${JSON.stringify(off.stderr)}`
+    )
+
+    // Change a constant inside the lambda: the library's declared function signature and its
+    // arrangement facts stand still, so the middle unit's entry is kept; the answer moves because
+    // the library's function is compiled from source on this run.
+    const libSource = path.join(dir, 'lib.cml')
+    const statBefore = fs.statSync(libSource)
+    writeFiles(dir, { lib: NESTED_LIB_CHANGED })
+    const stamp = new Date(Math.max(Date.now(), statBefore.mtimeMs) + 2000)
+    fs.utimesSync(libSource, stamp, stamp)
+    const changed = runIn(dir, ['--time-phases'])
+    check(
+        '改 lambda 体里的常量：mid 仍命中（接口没动），lib 仍按名拒绝并每次从源编，答案跟新源变成 223',
+        changed.status === 0 &&
+            changed.stdout === '223\n' &&
+            fateOf(changed.stderr, 'mid') === 'cache.hit' &&
+            fateOf(changed.stderr, 'lib') === 'cache.miss' &&
+            refusalOf(changed.stderr) !== undefined &&
+            !fs.existsSync(cacheFileOf(dir, 'lib')),
+        `exit ${changed.status}, stdout ${JSON.stringify(changed.stdout)}, rows ${describe(cacheRows(changed.stderr))}`
+    )
+    const offChanged = runIn(dir, ['--no-cache'])
+    check(
+        '改进 lambda 体后关缓存：输出逐字同（223），无诊断',
+        offChanged.status === 0 && offChanged.stdout === '223\n' && offChanged.stderr === '',
+        `exit ${offChanged.status}, stdout ${JSON.stringify(offChanged.stdout)}, stderr ${JSON.stringify(offChanged.stderr)}`
     )
 }
 
