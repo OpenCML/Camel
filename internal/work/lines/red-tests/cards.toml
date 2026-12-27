@@ -42,3 +42,8 @@ done = "点名前后读数；归因提交与依据行；规则 29 单列（或�
 id = "C-1216-922"
 do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
 done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
+
+[[card]]
+id = "C-1216-963"
+do = "947 收尾（D-1228-15）：collectCommitClosure 查不到草稿时按 id 线性扫 drafts_（草稿多时平方；同 id 两份草稿取哪份看散列次序）；建 id→草稿表，同 id 第二份进入时断言。"
+done = "建成 id→草稿表，查不到不再线性扫；同 id 第二份断言；947 点名 13 条 + -Changed 对 367 NEW 0；guards/AST/traces；树净/枝尖/merge-tree。"
