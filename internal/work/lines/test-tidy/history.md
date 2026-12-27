@@ -260,3 +260,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-27T09:46+08:00 C-1216-853 关：随 112 快车道落 45ac5294a0（09:12:40）
 - 112 = 853@a7d46f1363：p1 84734f1ea16e + p2 7d46f1363；--no-build 自判 no compile；diff = 31 文件 +357/−2111 纯 test/plans；moved-entries 9200→9055（47 added、226 removed、0 moved；附注 2 条 declared 2 times 是该枝折叠副本的预期：opt.generic/pruned_branch_keeps_condition_effect.simplify、opt.generic/arms_laid_out_whole.simplify）；guards/plan-fields/diagnostics/registrations/grammar 全 0；traces 0；builds 0 total 281.1 s；日志 D:\Temp\merge-seat-1\b112.log。落点 45ac5294a00df0a67dc031e65edec13814606052，is-ancestor a7d46f1363 rc=0。853 关。12 条 known_fail 留（去处由 860 单列）。
+## 2026-12-27T12:40+08:00 D-1227-103①：859 做法不收（sitecustomize 改所有 Python 子进程）；改为 benchmarks/common/camel.py 拼命令那一处
+- 决策者：**859 不收这个做法**——用 sitecustomize 改写所有 Python 子进程，等于在测试里偷偷换命令行，以后谁都看不出命令为什么不一样。**会往检出里写缓存的只有 benchmarks/common 这一路，它们都经 `benchmarks/common/camel.py` 起 Camel：在那一处拼命令时，环境里有 `CAMEL_TEST_TMPDIR` 就带上 `--cache-dir` 指向它下面。别的 .py 用例源文件在临时目录，不用管；若还有例外，点名，各自改拼命令的那一行。撤 hook，重交。**
+- 859 已交回枝 `8868368296`（run-tests.mjs +8 / 新 python-cache-hook/sitecustomize.py 70 行）——**做法作废**：撤掉 run-tests.mjs 的 PYTHONPATH 注入与 sitecustomize.py；改 benchmarks/common/camel.py 一处拼 `--cache-dir <$CAMEL_TEST_TMPDIR>`（已有缓存选项的别重复加；argv 为 list 形式）；重交读数。

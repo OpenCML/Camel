@@ -219,3 +219,16 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-27T11:25+08:00 115+116 落 4f2c48a2c：835、834 关
 - 批「Merge the batch built at daebcb4e7b4f: lane/C-1216-835-array-length-type, lane/C-1216-834-open-resource-tuples」：09:51:19；p1 296299d0bf04 + p2 daebcb4e7b4f；is-ancestor 835 3b75d22a24 rc=0、834 390b87987 rc=0；diff 20 文件 +1066/−279；merged 2、skipped 0；compile 9/20 → builds 1 296.0 s（slot build-0 增量）；host 生成步 73.1 s、exit 0；total 662.5 s；moved-entries 9055→9060（+5、−0、moved 1：consistency.faults/fault.array_index_negative_constant、…opt.fault…、effects.open_resource_members/{fill_positions_table,host_fill_tuple}、modules.tensor.bounds/index_negative；moved take_negative_is_compile_time→take_negative_faults）；traces 0；日志 D:\Temp\merge-seat-1\b115-116.log。批中尖被 docs+856+fsh-dev 推走一次（4affcd→296299d0bf，无 build 输入），重并后推成。**835、834 两卡关**（835 于 11:22 关、834 于 11:25 关）。
 - 下批：**117 = 856@2f750cbb12 对当尖 4f2c48a2c merge-tree rc=1（两处冲突：program.cpp 的 rebindFunctionValuesInSlot 根值判定段被 568/108c 大改；pass_kernels.test.generated.h 被 834 的 364301ca55 动了 4 行）** → 856 车道换底到当尖、解冲突（按 568 新模型重推根值判定）、重读后交回；**fsh-dev 快车道暂挂**（bcadf35ab5 自测 camel-wait-notice.test.ps1 1 失败：waited 4 s 不在 [23]，已报决策者）；113/114/109 待点名。
+## 2026-12-27T11:55+08:00 D-1227-100：语言第二批开卡 C-1216-862（候选只按签名与 when 挑）
+- 决策者：第二批次、大；**等前端去重在做的那几张**完、**有车道空出来时再接**（按各线次序排、不停下在做的活）。
+- 卡 do（119 字）：现在 uilder_generics.cpp 仍按函数体能否编过挑候选；改为**候选只按签名与 when 挑**。**判据**：体编不过时报体里的错、不换候选；**声明处 when 重叠的检查不靠枚举**。done（102 字）：候选仅由签名+when 定；体错报体错不换候选；声明处 when 重叠按声明判、不靠枚举；新用例（体错不换候选、when 重叠）四后端；-Changed NEW 0；规则 29/30 齐；无既有期望放宽。
+- 派工：**暂不派**（等前端去重在做几张 855/826 等完；空车道 lane-loop-delivery 先待命）。
+## 2026-12-27T12:25+08:00 D-1227-102：开 C-1216-864（负常量下标越出已知长度也在编译期报错）
+- 决策者：835 把"长度已知、下标是负常量"从编译期错误改成运行期故障，依据是参考 expressions 7.1 的"负数是故障"；那句话说的是负数不从尾部数，没有说常量也留到运行期；**types.cn.md 的规则是常量下标越出已知长度即编译期错误，同页切片的端点两侧也都是编译期错误；两侧一条规则：参考页已改清楚**。
+- 改：`globals.cpp`、`layout_ops.cpp`、`utility_ops.cpp` 三处条件**恢复成两侧都查**、三处注释照新文字写；数组、张量、take 的负常量用例改成编译期报错、**保留一条"长度未知的负下标是运行期故障"**；**take 条目改回原名，moved-entries 同改**；**报错文字三处同一份，能收成一个函数就收**。判据：四后端；-Changed NEW 0；期望改动按规则 29 单列。
+- 新卡 **C-1216-864**（language，do 197 字 / done 148 字）；**排队：各线次序、空位再接**（不打断在做车道；当前各车道均忙、lane-loop-delivery 做 863）。收回 835 的 `take_negative_faults` 改名（见 835 历史）。
+## 2026-12-27T12:40+08:00 D-1227-103：862 收进规则模板/规则 when；864 参考页已改；859 做法不收；826 模板与规则用原文字散列
+- **862**（决策者）：**规则模板的实例化与规则 when 谓词也各自开静默试编，是同一件事，收进本卡，排在调用候选之后单独一笔，不另开卡** → 卡 do/done 已改（do 164 字 / done 108 字）。
+- **864**：快车道用 `87779f7435` 即可；**参考页一句已改**（对应 D-1227-102 的 864 那件：types.cn.md 常量下标越界即编译期错误、切片端点两侧同；835 收 `take_negative_faults` 改名照 864 收回）。
+- **859 不收这个做法**（决策者，见 test-tidy 历史）：不用 sitecustomize 改写所有 Python 子进程——改为在 `benchmarks/common/camel.py` 拼命令那一处，环境里有 `CAMEL_TEST_TMPDIR` 就带 `--cache-dir` 指向它下面；别的 .py 用例源文件在临时目录不用管；若还有例外点名、各自改拼命令的那一行；**撤 hook、重交**。
+- **826**（决策者）：**散列按记号序列算，普通函数头、类型、值可以；模板与规则不行**——它们的位置相对自己的声明记，声明里多一个换行，导入方缓存的实例报的行号就错了；**这两类用原文字散列**；**加一例：模板体里加空行后，导入方的故障位置仍对**。
