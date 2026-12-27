@@ -199,3 +199,6 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-27T17:04+08:00 关卡 C-1216-888（cb6d28b43c）：图边枚举统一：Program::graphEdges 取代 ruleGraphs、5 处读改；3 文件 +195/−197；-Changed 1350/1337/5，NEW 0（5 红既存）；guards/traces 0；moved 0/0/0；落 cb6d28b43c9e。
 
 ## 2026-12-27T19:30+08:00 关卡 C-1216-887（eb05bfba86）：39cf6ec980 落 eb05bfba8694（19:26:58，builds 339.6 s，28 文件 +888/−2186）：点名 7/7 PASS；-Changed NEW 0（35 红全 365 表）；fresh plan-fields/process-traces 未取（如实记）；规则 29/30；guards/AST/traces；树净。
+
+## 2026-12-27T32:50+08:00 开 926（严格相等签名在 prelude 自己声明）；887 尾巴
+- **D-1227-206 派工**（决策者 19:40）：887 落点 eb05bfba86 方向对（globals.cpp 少千余行）；**尾巴**：`builder_modules.cpp` 收算子声明处 `if (group.name == "__eq__")` 把相等规则抄给 `__strict_eq__`——按名字特例，且 `__strict_eq__` 的签名在 prelude.cml 查不到。**改**：prelude.cml 里给严格相等、严格不等各写自己的声明，走普通收声明那条路，删这段；若两者规则本应完全相同，就在声明上说明一处引用另一处、不在建图器里抄。**判据**：stdlib 参考页能查到严格相等签名；建图器里不再出现算子名字面量；净行数负。**开卡 C-1216-926（architecture）**；14 车道全忙，等下一辆空出即派（优先 frontend-typing/fmt）。
