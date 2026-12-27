@@ -254,3 +254,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 派 **lane-frontend-typing**（794 换底交回空出；已绑 dev/card=C-1216-873/树 debug-assertions；新枝以卡号开头 `lane/C-1216-873-…`）；**不停下在做的活**（855 仍在 109 落之后）。
 ## 2026-12-27T17:45+08:00 D-1227-136②：842 limits 两条不论红绿交回、单独先落；仍红开归因卡（每层字节、裸底与现在）
 - 减帧一处做完即交回（`limit.raised.option.nvm/.fvm` 无论红绿）；交回须带 D-1227-122 前两点（`nodevm::call` 改后整段；外层开着的消费者帧为何不被 `giveBackOpenLoopsOfEveryFrame` 交还）；仍红 → 归因卡写明每层字节数、裸底（4000 过、4400 崩）与现在；不调用例深度。已转 lane-rule-engine-b。
+## 2026-12-27T18:20+08:00 868 派 lane-p6-audit（消息已发；oversight_bind 换 868 被拒，绑定待换）
+- 860 换底交回后接着 868：从当尖 c74895153bac 开新枝 `lane/C-1216-868-index-refusal-messages`；`src/stdlib/onnx/lowering.cpp:1484-1502 lowerTake` 自写拒绝话与注释 → 同 `indexRefusal`（rtdata/axis.h:119-121）；docs/technical/06_expressions.md:74（en:74）、03_data_model.md:114（en:114）、release/principles.cn.md:284 概览句同步；无行为变化；判据：拒话一处来源、doc-links 0、-Changed 对 364 表 NEW 0、四后端、TREE clean、guards/AST/traces、规则 29 单列、规则 30、树净、merge-tree、枝尖 sha。**oversight_bind 换卡被拒**："2f6bdfe2… 占着常驻线 test-tidy 的名额（1 条，它走后剩 0）：先绑另一条车道顶上；它自己换卡就直接绑新卡，不用先解绑" —— 无空车道可顶，暂按消息派它先做、绑定待换。
