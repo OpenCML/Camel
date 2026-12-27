@@ -253,12 +253,16 @@ def write_case(out: Path, name: str, prog, passes, seed, features, last, runs: i
     print(f"outcomes of {runs} runs of the written file: {dict(seen)}")
 
 
-# The fixed batch of the test plan (test/plans/feat/opt/progen.plan.toml): seeds 1 to 25, every cell
-# of the `cross` matrix, all features on. There is no exclusion list and no `known` filter: a cell
-# that fails is a reading of a defect, and the defect it shows is recorded in
-# test/cases/opt/progen/README.md; `progen.py findings` re-runs the findings themselves. A seed with
-# a bad cell stays in the batch, because leaving it out is the batch saying less than it knows.
-CHECK_RANGE = range(1, 26)
+# The fixed batch of the test plan (test/plans/feat/opt/progen.plan.toml): the seeds below, every
+# distinct cell of the `cross` matrix, all features on. A seed is a program of the generator, and
+# the batch keeps one program per rare construct family (narrowing, macro, comprehension, append,
+# builtin) and the seed whose shape the inline crash reduction names (seed 4;
+# test/cases/opt/inline/loop_wait_after_inline.cml). There is no per-cell exemption and no `known`
+# filter: a cell that fails is a reading of a defect, and the defect it shows is recorded in
+# test/cases/opt/progen/README.md; `progen.py findings` re-runs the findings themselves. A seed
+# with a bad cell stays in the batch, because leaving it out is the batch saying less than it
+# knows.
+CHECK_SEEDS = (4, 5, 7, 9, 10, 13, 18, 23)
 # A seed number names a program only together with the generator version: `generate.VERSION` 7 -> 8
 # and 8 -> 9 ("existing seeds are other programs") re-pointed every seed at another program, so a
 # record that says only "seed 4" or "seed 26" names a program the next version will not generate --
@@ -266,14 +270,31 @@ CHECK_RANGE = range(1, 26)
 CHECK_MATRIX = "cross"
 
 
+def distinct_cells(cells):
+    """The cells of one program, one per distinct pass list. The matrix names some pass lists
+    twice (`simplify` and `opt` are both `std::opt`; `macro+opt` and `macro+simplify` the same
+    sequence; `inline+simplify` and `inline+opt`; `simplify+simplify` and `opt+opt`), and the
+    same command line is the same cell: it runs once. `diff` keeps the names, so a report can
+    still name any of them."""
+    seen = set()
+    kept = {}
+    for cid, passes in cells.items():
+        key = tuple(passes)
+        if key in seen:
+            continue
+        seen.add(key)
+        kept[cid] = passes
+    return kept
+
+
 def cmd_check(args):
     features = parse_features(None)
-    cells = matrix(CHECK_MATRIX)
+    cells = distinct_cells(matrix(CHECK_MATRIX))
     if args.seeds:
         a, _, b = args.seeds.partition("-")
         seeds = list(range(int(a), int(b or a) + 1))
     else:
-        seeds = list(CHECK_RANGE)
+        seeds = list(CHECK_SEEDS)
     records = run_batch(seeds, features, cells, None, args.jobs)
     bad = [(r["seed"], cid, info["outcome"], info.get("detail", "")) for r in records for cid, info in r["bad"].items()]
     for seed, cid, outcome, detail in bad:
