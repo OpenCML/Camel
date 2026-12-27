@@ -160,24 +160,13 @@ timeout_ms = 10000
 
 
 [[tests]]
-name = "gc.born_old.stress.nvm"
+name = "gc.born_old.stress"
 tier = "slow"
-desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (nvm)."
+desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (nvm and fvm)."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_born_old.cml"
-args = ["--gc-stress", "safepoint=1", "--gc", "large_threshold_kb=4", "${case}", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["picked 600 600 64", "mixed 600 600 64"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "gc.born_old.stress.fvm"
-tier = "slow"
-desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (fvm)."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_born_old.cml"
-args = ["--gc-stress", "safepoint=1", "--gc", "large_threshold_kb=4", "${case}", "${run_fvm}"]
+args = ["--gc-stress", "safepoint=1", "--gc", "large_threshold_kb=4", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["picked 600 600 64", "mixed 600 600 64"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

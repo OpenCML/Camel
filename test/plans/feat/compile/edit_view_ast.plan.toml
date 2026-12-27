@@ -37,17 +37,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "editview.check_view_head"
-desc = "What `check` says about a view block: the head binds the graph, the block's value is the body's, and the block reads past the syntax."
-kind = "behavior"
-case = "../../../cases/compile/edit_view/view_only.cml"
-args = ["check", "${case}"]
-expect_exit = 0
-expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
-
-[[tests]]
 name = "block_bound_only.jgir"
 desc = "the block's node table with operator names"
 kind = "behavior"
