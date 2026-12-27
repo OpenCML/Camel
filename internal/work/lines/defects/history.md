@@ -1000,3 +1000,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T08:20+08:00 C-1216-852 关：落 c2ea9c0c1ccf（845+852 批 08:11:04）
 - 852（lane/C-1216-852-nested-grad-expectation @ c0757796d3 合入 d3f3a4b44c25）随批落 c2ea9c0c1ccf857088f90c2396c020fe1ad88f38（08:11:04）；autodiff.refuses_nested_grad 期望改到 783 步2 新句（a call through a function member of a lifted answer…）；规则 29 单列已交（1 文件 +3/−3，plan feat/modules/autodiff_library_reverse.plan.toml，依据 docs/test-plans.md:1937）；-Changed 149/145/4 NEW 0；转绿由 371 核对。
 ## 2026-12-27T08:12+08:00 关卡 C-1216-852（c2ea9c0c1c）：852 落 c2ea9c0c1ccf（08:11:04，852@c0757796d3）；autodiff.refuses_nested_grad 期望改到新句，规则 29 单列（依据 docs/test-plans.md:1937）；-Changed 149/145/4 NEW 0；转绿由 371 核。
+
+## 2026-12-27T12:40+08:00 D-1227-103③：826 散列口径——模板与规则用原文字散列
+- 决策者：**散列按记号序列算，普通函数头、类型、值可以；模板与规则不行**——它们的位置相对自己的声明记，声明里多一个换行，导入方缓存的实例报的行号就错了；**这两类用原文字散列**；**加一例：模板体里加空行后，导入方的故障位置仍对**。
