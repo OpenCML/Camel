@@ -41,22 +41,12 @@ expect_stdout_contains = ["Estimated pi = 3.14"]
 timeout_ms = 10000
 
 [[tests]]
-name = "each_smoke.nvm"
-desc = "Checks NVM accepts a repetition written as `each`, over an array, and executes a compute workload."
+name = "each_smoke"
+desc = "Checks NVM and FVM accept a repetition written as `each`, over an array, and execute a compute workload."
 kind = "behavior"
 case = "../../../cases/para/core/each_smoke.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_exact = ""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "each_smoke.fvm"
-desc = "Checks FVM accepts a repetition written as `each`, over an array, and executes a compute workload."
-kind = "behavior"
-case = "../../../cases/para/core/each_smoke.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -87,22 +77,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "pairwise_fold_sum.nvm"
-desc = "Checks NVM sums with `pairwise_fold` over its fixed merge tree and preserves the expected aggregate."
+name = "pairwise_fold_sum"
+desc = "Checks NVM and FVM sum with `pairwise_fold` over its fixed merge tree and preserve the expected aggregate."
 kind = "behavior"
 case = "../../../cases/para/core/pairwise_fold_sum.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["sum = 136\nexpected = 136"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "pairwise_fold_sum.fvm"
-desc = "Checks FVM sums with `pairwise_fold` over its fixed merge tree and preserves the expected aggregate."
-kind = "behavior"
-case = "../../../cases/para/core/pairwise_fold_sum.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
