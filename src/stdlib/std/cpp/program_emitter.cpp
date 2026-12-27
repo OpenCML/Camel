@@ -3,6 +3,8 @@
 
 #include "program_emitter.h"
 
+#include "export_wrappers.h"
+
 #include "camel/core/error/runtime.h"
 #include "camel/core/module/module.h"
 #include "camel/core/numeric_convert.h"
@@ -811,8 +813,15 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     for (const char *reserved : {"entry", "rt", "std", "main", "depth", "lit", "program"}) {
         globals_.reserve(reserved);
     }
+    if (mode_ == CppEmitMode::Module) {
+        // The host namespace of the outward wrappers is a name in the module's namespace: it is
+        // kept from the generated functions and the generated struct types.
+        globals_.reserve("host");
+        parts_.values.reserve("host");
+    }
 
     std::vector<GCGraph *> roots;
+    std::vector<ModuleExport> exports;
     Entry entry;
     if (program) {
         entry = findEntry(root);
@@ -854,6 +863,10 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
         std::sort(roots.begin(), roots.end(), [](const GCGraph *a, const GCGraph *b) {
             return a->name() < b->name();
         });
+        // The exported functions of the module, each with the graph its wrapper calls; a graph
+        // the roots do not hold yet (a resource-generic export's global instance) is added to
+        // them, so that the generated file defines the function.
+        exports = moduleExports(context_, runtimeProgram, roots, parts_, globals_);
     }
     const std::vector<GCGraph *> functions = collectFunctions(roots);
     for (const auto &[graph, name] : parts_.functionNames) {
@@ -882,6 +895,11 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
         definitions.push_back(std::move(text));
     }
     const std::string entryText = program ? entryFunction(root, entry) : std::string();
+    // The outward face of a module: a wrapper for each non-generic export, in the namespace
+    // `program::host`, written after the functions they call (and after every type they use has
+    // been given its C++ form).
+    const std::string wrappers =
+        mode_ == CppEmitMode::Module ? exportWrappers(exports, parts_, "host") : std::string();
 
     // The file.
     std::string source;
@@ -959,6 +977,12 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     for (const char *header : kStandaloneHeapHeaders) {
         out += std::format("#include \"camel/standalone/{}.h\"\n", header);
     }
+    if (!wrappers.empty()) {
+        // The outward wrappers of a module are written in the standard types a host has.
+        out +=
+            "#include <exception>\n#include <functional>\n#include <optional>\n#include <string>\n"
+            "#include <tuple>\n#include <vector>\n";
+    }
     out += bridged ? "#include \"camel/standalone/bridge.h\"\n\n" : "\n";
     out += std::format("namespace {} {{\n\nnamespace rt = camel::rt;\n", ns);
     // The text of a value of a struct declared here calls appendText on its members: the
@@ -1002,6 +1026,9 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     }
     if (program) {
         out += "\n" + entryText;
+    }
+    if (!wrappers.empty()) {
+        out += "\n" + wrappers;
     }
     out += std::format("\n}} // namespace {}\n", ns);
     if (program) {

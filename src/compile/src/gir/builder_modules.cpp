@@ -1766,6 +1766,25 @@ void Builder::exportDeclarations(bool decorated) {
             continue;
         }
         if (entry.decorated != decorated) {
+            // The second pass runs once the module's bodies are built. A resource-generic export
+            // has no decorated graph to wait for, but it needs a body too: the host cannot inspect
+            // a callback value, so a function exported by the module a program is entered at
+            // keeps one real instance whose open callbacks reach every resource. A host call to
+            // the export then enters the graph the program already holds.
+            if (decorated && currentUnit()->entry &&
+                entry.form == camel::compile::name::ExportForm::Generic) {
+                if (auto optTemplate = templateScope_->get(name); optTemplate.has_value()) {
+                    if (GenericGroup *group = genericGroupOf(optTemplate.value());
+                        group != nullptr) {
+                        for (const generic_template_ptr_t &tmpl : *group) {
+                            if (tmpl != nullptr && tmpl->decl != nullptr &&
+                                camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
+                                ensureGlobalResourceTemplateInstance(tmpl);
+                            }
+                        }
+                    }
+                }
+            }
             continue;
         }
         if (entry.form == camel::compile::name::ExportForm::OperatorOverloads) {
@@ -1880,13 +1899,6 @@ void Builder::exportDeclarations(bool decorated) {
                 for (const generic_template_ptr_t &tmpl : *group) {
                     if (tmpl != nullptr && tmpl->decl != nullptr) {
                         templates.push_back(tmpl->decl);
-                    }
-                    if (decorated && tmpl != nullptr && tmpl->decl != nullptr &&
-                        camel::compile::isResourceGenericTemplate(*tmpl->decl)) {
-                        // The host cannot inspect a callback value: the exported function keeps a
-                        // real instance whose open callbacks reach every resource, so a host call
-                        // enters a graph the export table can name.
-                        ensureGlobalResourceTemplateInstance(tmpl);
                     }
                 }
             }
