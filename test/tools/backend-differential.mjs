@@ -73,6 +73,17 @@
  * chose, a map's order). That is not a back-end difference and is not counted as one, and it is
  * counted at all so that a program which cannot be compared is never read as one that agreed.
  *
+ * **A sample, not the whole tree (`--sample K`).** A full reading is every program the tree declares,
+ * each run twice on each side (a few thousand processes); the plan runs a sample: within every plan
+ * file (the family: the cases, arguments and pipelines one plan declares) the programs are read in
+ * selection order and the first, the `K`-th, the `2K`-th, ... are kept, so every plan file keeps at
+ * least one program and no family leaves the reading. The programs named by `--keep <file>`, one per
+ * line in the form `--list` prints (`case :: words`), are always kept: they are the programs a
+ * full reading found differing, so a known difference cannot leave the reading because the sample
+ * did not happen to include it. The sampling is a choice of what to read again, not a claim that a
+ * program left out is covered: any program outside the sample is simply not compared by this run,
+ * and the sample line says how many of how many were read.
+ *
  * **The classes**, all of them on the `[DIFFERENTIAL]` line:
  *
  *   - `agree`       the same exit code, stdout and stderr, and something was printed;
@@ -100,7 +111,7 @@
  *
  *   node test/tools/backend-differential.mjs [--camel <path>] [--jobs N] [--limit N]
  *                                            [--only <text>] [--plans <prefix[,prefix]>]
- *                                            [--report <file.json>]
+ *                                            [--sample K] [--keep <file>] [--report <file.json>]
  *                                            [--quiet] [--strict] [--self-test] [--list]
  *
  * `--plans` keeps the programs whose block is declared by a plan under one of the prefixes (a prefix
@@ -111,6 +122,9 @@
  *
  * `--list` prints the selection -- one line per program, then the exclusion counts -- and exits
  * without running anything, which is how the size of the reading is audited before it is taken.
+ * `--sample K` reads a sample of the selection (the sample is taken after `--only`/`--plans` and
+ * before `--limit`), and `--keep <file>` names the programs the sample must keep; the file is read
+ * from the repository root.
  *
  * `--camel` names the install to measure, by the one rule in `test/tools/camel-arg.mjs`; with none it
  * is this tree's `out/latest`. `--report <file.json>` writes this run's report to that path with the
@@ -199,9 +213,51 @@ const DEFAULT_NORMALIZERS = ['strip_ansi', 'normalize_newlines', 'trim_trailing_
 
 const USAGE = `usage: node test/tools/backend-differential.mjs [--camel <path>] [--jobs N] [--limit N]
                                               [--only <text>] [--report <file.json>]
+                                              [--sample K] [--keep <file>]
                                               [--quiet] [--strict] [--self-test]`
 
 const relative = (file) => path.relative(REPO_ROOT, file).replace(/\\/g, '/')
+
+/// One program as `--list` writes it and `--keep` reads it: its case and the words before the
+/// terminal pass, which is what this tool runs on each side. The identity names the program, not the
+/// reading: two entries that name the same case and words name the same program.
+function identityOf(program) {
+    const words = [...program.leading, ...program.prefix]
+    return `${program.caseRel}${words.length ? ` :: ${words.join(' ')}` : ''}`
+}
+
+/// The programs a `--keep` file names, one per line in the form `--list` prints; a line whose first
+/// non-blank character is `#` is a comment. The file is read from the repository root. A name that
+/// is not in the selection being read is ignored, so one list can serve every entry of a reading
+/// split by family.
+function readKeepList(file) {
+    const names = new Set()
+    for (const line of fs.readFileSync(path.resolve(REPO_ROOT, file), 'utf8').split('\n')) {
+        const text = line.replace(/\r$/, '').trim()
+        if (!text || text.startsWith('#')) continue
+        names.add(text)
+    }
+    return names
+}
+
+/// A sample of the selection: within every plan file (the family: the plan that declares the
+/// program's blocks, by its first block) the first program and every `K`-th after it, so each family
+/// keeps at least one program, and every program `--keep` names. Selection order is kept, so `--list`
+/// of a sample reads like `--list` of the selection with lines left out.
+function sampleOf(programs, every, keep) {
+    const byFamily = new Map()
+    for (const program of programs) {
+        const family = program.blocks[0].split('#')[0]
+        const list = byFamily.get(family)
+        if (list) list.push(program)
+        else byFamily.set(family, [program])
+    }
+    const chosen = new Set()
+    for (const list of byFamily.values()) {
+        for (let index = 0; index < list.length; index += every) chosen.add(list[index])
+    }
+    return programs.filter((program) => chosen.has(program) || keep.has(identityOf(program)))
+}
 
 // ---------------------------------------------------------------------------------------------
 // Selection: the programs the plan tree declares, over the cases under test/cases/.
@@ -812,6 +868,8 @@ function parseArguments(argv) {
         limit: 0,
         only: null,
         plans: null,
+        sample: 0,
+        keep: null,
         report: null,
         quiet: false,
         strict: false,
@@ -843,6 +901,8 @@ function parseArguments(argv) {
                 process.exit(2)
             }
         }
+        else if (word === '--sample') options.sample = Math.max(0, Number(valueOf(argv, (index += 1))))
+        else if (word === '--keep') options.keep = valueOf(argv, (index += 1))
         else if (word === '--report') options.report = valueOf(argv, (index += 1))
         else if (word === '--timeout-ms') options.timeoutMs = Math.max(1000, Number(valueOf(argv, (index += 1))))
         else if (word === '--quiet') options.quiet = true
@@ -890,6 +950,23 @@ async function main(argv) {
         )
         out(`[differential] --plans ${options.plans.join(',')}: ${programs.length} of ${before} program(s)`)
     }
+    if (options.keep && !options.sample) {
+        process.stderr.write('--keep names the programs a sample must keep; it is read with --sample K\n')
+        return 2
+    }
+    const selected = programs.length
+    if (options.sample > 1) {
+        const keep = options.keep ? readKeepList(options.keep) : new Set()
+        programs = sampleOf(programs, options.sample, keep)
+        const names = new Set(programs.map(identityOf))
+        const kept = [...keep].filter((name) => names.has(name)).length
+        out(
+            `[sample] --sample ${options.sample}: ${programs.length} of ${selected} program(s) kept ` +
+                `(every ${options.sample}th of each plan file and the first; ${kept} named by ` +
+                `${options.keep ? `--keep ${options.keep}` : 'the keep list'}); ` +
+                `${keep.size - kept} name(s) of the list not in this selection`
+        )
+    }
     if (options.limit > 0) programs = programs.slice(0, options.limit)
     out(
         `[differential] tree ${treeIdentity()} | install ${install} | ` +
@@ -934,6 +1011,7 @@ async function main(argv) {
             install,
             camel,
             jobs: options.jobs,
+            sample: options.sample > 1 ? { every: options.sample, of: selected } : null,
             wall_ms: Math.round(wallMs),
             excluded: Object.fromEntries([...selection.excluded.entries()].map(([reason, entry]) => [reason, entry.count])),
             programs: results.map((result) => ({

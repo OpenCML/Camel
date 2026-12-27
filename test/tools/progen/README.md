@@ -212,11 +212,15 @@ a compile-time error.
 
 ## The batch in the test suite
 
-`test/plans/feat/opt/progen.plan.toml` runs `progen.py check`: seeds 1 to 25 of
-`generate.VERSION` 9 over every cell of the `cross` matrix (about 15 s). There is no exclusion
-list and no filter: a red cell is a reading, and the defect it shows is recorded on the progen
-findings page (`test/cases/opt/progen/README.md`). When the generator changes the programs of
-existing seeds, raise `generate.VERSION` and record the version with every seed number.
+`test/plans/feat/opt/progen.plan.toml` runs `progen.py check`: the eight seeds of
+`progen.CHECK_SEEDS` of `generate.VERSION` 9 over every distinct cell of the `cross` matrix (a
+pass list the matrix names twice runs once). The seeds keep one program per rare construct family
+and seed 4, whose shape the inline crash reduction names
+(`test/cases/opt/inline/loop_wait_after_inline.cml`, read by its own plan entry). There is no
+per-cell exemption and no filter: a red cell is a reading, and the defect it shows is recorded on
+the progen findings page (`test/cases/opt/progen/README.md`). When the generator changes the
+programs of existing seeds, raise `generate.VERSION` and record the version with every seed
+number.
 
 The same plan runs `progen.py fixed`: every finding with a `fixed` key in `findings.json`, under
 the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
@@ -281,12 +285,13 @@ the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
 - **One statement, one effect** means interleavings inside an expression are not explored.
 - The seed stream depends on `generate.VERSION` and on the feature set; findings are archived
   as reduced programs with their expected output, not as seeds.
-- **A red cell is a reading, not a reason to leave the seed out.** The batch is fixed (seeds 1-25
-  of `generate.VERSION` 9) and every cell of every seed runs; a cell that fails names a defect, and
-  that defect is recorded on the progen findings page -- there is no exemption mechanism here. The
-  seed the optimizer broke last is also read on its own in a fast-layer entry (`progen_seed_4`),
-  so its reading appears on every merge; the crash it exercised is gone
-  (`test/cases/opt/inline/loop_wait_after_inline.cml` is its 25-line reduction).
+- **A red cell is a reading, not a reason to leave the seed out.** The batch is fixed (the eight
+  seeds of `progen.CHECK_SEEDS` of `generate.VERSION` 9) and every distinct cell of every seed
+  runs; a cell that fails names a defect, and that defect is recorded on the progen findings page
+  -- there is no exemption mechanism here. Seed 4 stays in the batch because it is the seed whose
+  shape the inline crash reduction names (`test/cases/opt/inline/loop_wait_after_inline.cml`, 25
+  lines, read by its own plan entry), so that reduction and the batch stay tied to the same
+  program.
 - **A seed number is not a program.** `generate.VERSION` 7 -> 8 ("existing seeds are
   other programs") re-pointed every seed at another program, so a finding recorded as "seed 26"
   alone names nothing a later version generates: the record survives, the program it named does

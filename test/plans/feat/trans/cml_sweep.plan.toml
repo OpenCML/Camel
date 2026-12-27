@@ -9,7 +9,7 @@ tier = "slow"
 
 [[tests]]
 name = "cml.corpus_sweep"
-desc = "`std::cml` over every `*.cml` under `test/cases`: the sweep line (files / printed / refused / frontend / timeout), one line per refusal family (the diagnostic's reason with names and numbers masked), and the round-trip line (checked / equivalent / not_equivalent / unfaithful). The buckets cover the corpus, so the reading says what the printer refuses and what it prints but does not keep."
+desc = "`std::cml` over every `*.cml` under `test/cases`: the sweep line (files / printed / refused / frontend / timeout), one line per refusal family (the diagnostic's reason with names and numbers masked), and the round-trip line (checked / equivalent / not_equivalent / unfaithful). The printer's run hands the graph to the dump, so each printed case also gives the canonical document of its original graph in that same run; the printed source is compiled and dumped on its own. The buckets cover the corpus, so the reading says what the printer refuses and what it prints but does not keep."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/cml-sweep.mjs"

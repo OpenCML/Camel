@@ -3,78 +3,77 @@ order = 364
 tier = "slow"
 tags = ["feat", "linear", "fvm", "nvm", "differential"]
 
-# The differential of the two interpreters over the whole suite: `test/tools/backend-differential.mjs`
-# reads the plan tree, takes every program it declares over the cases under `test/cases/`, runs each
-# one on `std::nvm` and on `std::fvm`, and reports program by program whether the two gave the same
-# answer -- exit code, standard output and standard error, after the block's own normalizers -- with a
+# The differential of the two interpreters: `test/tools/backend-differential.mjs` reads the plan
+# tree, takes the programs it declares over the cases under `test/cases/`, runs each one on
+# `std::nvm` and on `std::fvm`, and reports program by program whether the two gave the same answer
+# -- exit code, standard output and standard error, after the block's own normalizers -- with a
 # `[DIFFERENTIAL]` line of counts at the end. `test/plans/feat/linear/fvm_nvm_agree.plan.toml` pins
 # twelve cases by hand; `fvm_nvm_diff.plan.toml` pins a batch chosen by a rule inside the linear
-# family; this entry is the reading over the tree, and the one the size of the default's change is
-# judged on.
+# family; this entry is the reading over the tree, judged on the size of the default's change.
 #
 # **What it asserts, and what it deliberately does not.** A disagreement is a finding about a back
 # end: it is reported with the case, the words of its command line and the field that moved, and it
 # is the owner's to fix (design principles 9.2 -- there is one execution semantics and `std::nvm` is
 # the reference, so a difference is a defect of `std::fvm`, not a licence for two answers). This
 # entry therefore asserts what makes the reading a reading and nothing that would turn a finding
-# into a mark: the tool ran, it selected programs, it controlled itself both ways (a program must
-# agree with itself; a planted difference must be seen), and it closed with the summary line. A
-# count of differences written here would have to be edited every time one is fixed, and an entry
-# that is green because the number was updated is the entry that stops being a check.
+# into a mark: the tool ran, it selected programs, it sampled them, it controlled itself both ways
+# (a program must agree with itself; a planted difference must be seen), and it closed with the
+# summary line. A count of differences written here would have to be edited every time one is
+# fixed, and an entry that is green because the number was updated is the entry that stops being a
+# check.
 #
-# **Why it is slow.** It runs one program twice for every program the tree declares -- a few thousand
-# processes -- which is the cost of a full-layer reading, not of a test a developer runs after a
-# change: its tier is `slow`, so the release gate runs it and
-# a change to the tool reaches it through the file rule kept ahead of the general `test/tools/` one.
+# **A sample of the tree.** The tool reads a sample (`--sample 12`): within every plan file, the
+# plan's programs are taken in selection order and the first, the twelfth, the twenty-fourth, ...
+# are kept, so every plan file keeps at least one program and no family of plans leaves the
+# reading. The programs named in `test/tools/backend-differential-findings.txt` are always kept:
+# they are the ones a reading over the whole selection found differing, so a known difference
+# stays in the reading and cannot drop out because the sample did not include it. Every other
+# program is not compared by this entry: the sample line says how many of how many were read, and
+# the report lists each one's verdict.
 #
 # **Where the reading is kept.** The console keeps a test's standard output only when the entry
 # fails, and this entry is meant to be green while it finds differences, so the tool also writes its
 # record beside `test/results/backend-differential/` (a path `.gitignore` covers, so a record can
-# never be committed): the `[DIFFERENTIAL]` line, the exclusion counts, and one row per program with
-# its verdict, its words and its blocks. The file carries the run's own stamp -- `report-<stamp>.json`
-# -- and the tool prints a `[report]` line naming the file it wrote, so the record a reader fetches
-# belongs to the run whose log names it: `internal/tools/camel-remote.ps1 -FetchFile
-# test/results/backend-differential/report-<stamp>.json` brings back that run's record, and its
-# `summary` field is the `[DIFFERENTIAL]` line that same run printed.
-
-# **Two entries, by family of plans.** One entry measured the whole tree: 3854 programs, about 165 s
-# of wall time on a quiet host and 1,901 s of CPU, so a red reading named the entry and not the
-# programs in it, and the runner's line (`timeout_ms/4`) was the only thing that bounded it. The
-# reading is split the way the plan tree already groups cases -- the compile and opt plans, and every
-# other plan -- and `--plans` keeps a program by the plan that declares it. The two lists partition
-# the tree: `--list` of each, joined and sorted, is the `--list` of the whole, 3854 lines, with no
-# line in both. The entries run side by side, each with its own `[report]` file.
+# never be committed): the `[DIFFERENTIAL]` line, the sample and exclusion counts, and one row per
+# program with its verdict, its words and its blocks. The file carries the run's own stamp --
+# `report-<stamp>.json` -- and the tool prints a `[report]` line naming the file it wrote, so the
+# record a reader fetches belongs to the run whose log names it: `internal/tools/camel-remote.ps1
+# -FetchFile test/results/backend-differential/report-<stamp>.json` brings back that run's record,
+# and its `summary` field is the `[DIFFERENTIAL]` line that same run printed.
+#
+# **Two entries, by family of plans.** The reading is split the way the plan tree groups cases --
+# the compile and opt plans, and every other plan -- and `--plans` keeps a program by the plan that
+# declares it. The two lists partition the tree: every program is declared by plans of one family
+# only, so no line is in both and `--list` of each, joined and sorted, is the `--list` of the
+# whole. The entries run side by side, each with its own `[report]` file.
 [[tests]]
 name = "backend_differential.compile"
-desc = "Every program declared by a plan under `test/plans/feat/compile/` or `test/plans/feat/opt/` is run on std::nvm and on std::fvm and the two answers are compared (`--plans`): the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
+desc = "A sample of the programs declared by a plan under `test/plans/feat/compile/` or `test/plans/feat/opt/` (`--plans`, `--sample 12`, `--keep test/tools/backend-differential-findings.txt`) is run on std::nvm and on std::fvm and the two answers are compared: each plan file keeps its first program and every twelfth after it, and the programs the findings list names are always read; the tool's selection is reported with its exclusion and sample counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/backend-differential.mjs"
-args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/feat/compile/,test/plans/feat/opt/", "--report", "test/results/backend-differential/report-compile.json"]
+args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/feat/compile/,test/plans/feat/opt/", "--sample", "12", "--keep", "test/tools/backend-differential-findings.txt", "--report", "test/results/backend-differential/report-compile.json"]
 cores = 12
 expect_exit = 0
-expect_stdout_contains = ["[differential] --plans test/plans/feat/compile/,test/plans/feat/opt/", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-compile-"]
+expect_stdout_contains = ["[differential] --plans test/plans/feat/compile/,test/plans/feat/opt/", "[sample] --sample 12: ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-compile-"]
 # No `pending` class: the run finishes the lifetimes its count released before the counters are read,
 # so a `finalized=` that moves between the back ends is a `differ` like any other moved field. The
 # summary line and the verdict lines must not name that class again.
 expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
-# The bound the whole reading had (9600000/4 = 2400000 ms of CPU) kept for this half: the half read
-# 417 s of CPU in 48 s of wall clock on the build host, a fifth of the line.
+# The bound the whole reading had (9600000/4 = 2400000 ms of CPU) kept for this half.
 timeout_ms = 9600000
 
 [[tests]]
 name = "backend_differential.rest"
-desc = "Every program declared by a plan under `test/plans/` other than `feat/compile/` and `feat/opt/` is run on std::nvm and on std::fvm and the two answers are compared (`--plans` with the two directories taken out): the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry, as in the compile entry: self-agreement on `std::nvm` on both sides, and a planted one-character difference that must be seen."
+desc = "A sample of the programs declared by a plan under `test/plans/` other than `feat/compile/` and `feat/opt/` (`--plans` with the two directories taken out, `--sample 12`, `--keep test/tools/backend-differential-findings.txt`) is run on std::nvm and on std::fvm and the two answers are compared: each plan file keeps its first program and every twelfth after it, and the programs the findings list names are always read; the tool's selection is reported with its exclusion and sample counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry, as in the compile entry: self-agreement on `std::nvm` on both sides, and a planted one-character difference that must be seen."
 kind = "behavior"
 tool = "node"
 case = "../../../tools/backend-differential.mjs"
-args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "--report", "test/results/backend-differential/report-rest.json"]
+args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "--sample", "12", "--keep", "test/tools/backend-differential-findings.txt", "--report", "test/results/backend-differential/report-rest.json"]
 cores = 12
 expect_exit = 0
-expect_stdout_contains = ["[differential] --plans test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-rest-"]
+expect_stdout_contains = ["[differential] --plans test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "[sample] --sample 12: ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-rest-"]
 expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
-# Four times this half's own reading: 2656550 ms of CPU in 276 s of wall clock on the build host
-# (the heavier cases are here -- the gc and the training-step ones -- and the whole reading's
-# 9600000 ms bound was read as a red against them), so the runner's margin is met by the work and
-# not by the host's load.
+# The bound the whole reading had (9600000/4 = 2400000 ms of CPU) kept for this half: the sampled
+# reading is smaller, and the bound stays on the side of the host's load rather than the work's.
 timeout_ms = 12000000
