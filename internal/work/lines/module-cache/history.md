@@ -30,3 +30,5 @@
 - ③ **882 之后第一位（线第二位）= C-1216-890**：记录里按单位内名字存规则、装入时由程序重新编号（同算子按 URI 登记）；带规则的 opt、rules 要能命中（p_opt 命中 8 单位仍不快，余时在它们）。
 - ④ **第二位（线第三位）= C-1216-891**：同名单位按模块路径认、不按短名；两 lib 不该让整组和 prelude 都落空。
 - ⑤ 每完成一项用同五程序量一次，报墙钟毫秒与命中数。**线序：882 → 890 → 891 → 883 → 812。**
+## 2026-12-27T25:55+08:00 新卡 C-1216-895：安装 stdlib/__cmc__ 的 prelude.cmc 被写成坏单位缓存（lane-frontend-typing 报告）
+- 现象：`import { Range } from prelude` 时 `range_count(r)` 返 0、图只剩 `PORT r`；`--no-cache` 或新鲜 stdlib 副本则 5 5。`retained/outline-id-free-3548655410/latest` 15:46、`retained/merge-seat-2-2708786034/latest`（底 278c54f）15:48 都出现过；干净缓存的 `inspect --ops` 不写、普通 compile 只写 types.cmc。**未定谁在何时写坏**（查 `__cmc__` 写入路径、mtime 对时段）。可能是 D-1227-177 的 range×5/prelude_signatures 红的因：lane-loop-delivery 的 836 full -Changed 13 NEW 里也见同形态 range×5，且 836 未落 → 两个来源待用"同安装同缓存条件"对照拆开。**卡 895**：查谁写坏、修、补写-读-用回归；判据 --no-cache 与冷/热逐例同。
