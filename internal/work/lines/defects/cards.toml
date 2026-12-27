@@ -68,7 +68,7 @@ done = "nested.hessian 四后端绿、摘 known_fail；modules.autodiff 全组�
 
 [[card]]
 id = "C-1216-998"
-do = "known_fail 无卡（原 866 已关）：compositions.vmap_grad_f 现四后端 XFAIL，墙=vmap 仍提升 vjp::grad 的体（transforms:first_with_as_param，vjp.cml:192）——vmap 对『没有一个输入随批变』的调用应原样留下、不进被调体（与 jvp 同判据）；先查是判『随批变』没沿实参查还是按被调一律提升，修在该处；留下的梯度函数再被批变 x 调用若再遇墙，先报再做。"
+do = "known_fail 无卡：compositions.vmap_grad_f XFAIL，墙=vmap 仍提升 vjp::grad 的体（first_with_as_param，vjp.cml:192）。vmap 对『无输入随批变』的调用应原样留下、不进被调体（jvp 同判据）；先查判『随批变』没沿实参查还是按被调一律提升，修在该处；留下的梯度函数再被批变 x 调用若遇墙先报再做。"
 done = "vmap 对无随批变输入的调用原样留下（jvp 同判据）；grad_vmap_f/vmap_grad_f 四后端绿摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
@@ -78,7 +78,7 @@ done = "nested.confusion 转绿并摘 known_fail，或按名拒写明；规则 2
 
 [[card]]
 id = "C-1216-1000"
-do = "each 转置（库版求导入口切前必须有）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位置分给各轮；每轮自身元素余切按位置收成数组；各轮都读的外部值（捕获、不变输入）余切按合并树相加不串行；体内调用走「调用代码、捕获作额外参数」不认名。首步普通 collect each；带键/带过滤先按名拒进形态表；转置后仍是 each 不降循环；range 空间不拒；split-each 另卡 1002。"
+do = "each 转置（库版求导入口前提）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位分给各轮；每轮自身元素余切按位收成数组；各轮都读的外部值（捕获、不变输入）余切按合并树相加不串行；体内调用走「调用代码、捕获作额外参数」不认名。首步普通 collect each；带键/带过滤按名拒进形态表；转置后仍是 each 不降循环；split-each 见 1002。"
 done = "grad_vmap_f 四后端转绿（vmap_grad_f 归 998）；线性函数 transpose 直接写、捕获外部值、两层嵌套各一例，内积恒等式 <Jv,u>=<v,J'u> 核；空序列 0 轮余切零一例；转置后图里是 each（图读数断言）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
