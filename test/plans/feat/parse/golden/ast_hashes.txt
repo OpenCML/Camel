@@ -3199,9 +3199,12 @@ c83654bc3bf109da ok test/cases/compile/when_overloads/err_no_when.cml
 0610f944a130551d ok test/cases/compile/when_overloads/err_none_applies.cml
 4adf416608e6b600 ok test/cases/compile/when_overloads/err_overlap.cml
 3deb36faab78b229 ok test/cases/compile/when_overloads/err_same_condition.cml
+eda9f1bc18efb2cc ok test/cases/compile/when_overloads/err_value_guarded_plain.cml
+4e9a476842f1fe93 ok test/cases/compile/when_overloads/err_value_split.cml
 7108aa24b468ed3d ok test/cases/compile/when_overloads/generic.cml
 74a0b6930d6034ca ok test/cases/compile/when_overloads/mixed.cml
 586944db5158f237 ok test/cases/compile/when_overloads/unselected_conversion.cml
+697180b8413b3882 ok test/cases/compile/when_overloads/value_split.cml
 3c80160295aab39d ok test/cases/compile/when_overloads/values.cml
 c084e4a7b5b9fd6b ok test/cases/compile/with_arguments/computed_type.cml
 f39d31d7daeffbcc ok test/cases/compile/with_arguments/fold_library.cml
