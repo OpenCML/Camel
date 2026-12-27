@@ -1348,10 +1348,11 @@ $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' 
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -Reserved).
 $reservedFlag = if ($Reserved) { 1 } else { 0 }
-# The plan width limit for this run: sixteen for a run whose kind is `promote`, eight for every other
-# run (a merge seat in the reserved slot included). A gpu target halves this limit; the separate gpu
-# observation at the end of the plan stage asks for eight at most regardless.
-$planWidthLimit = if ($Kind -eq 'promote') { 16 } else { 8 }
+# The plan width limit for this run: sixteen for a promotion and for a run that carries an approval
+# (the daily slow layer, which has to fit the time cap), eight for every other run (a merge seat in
+# the reserved slot included). A gpu target halves this limit; the separate gpu observation at the end
+# of the plan stage asks for eight at most regardless.
+$planWidthLimit = if ($Kind -eq 'promote' -or $ApprovedBy) { 16 } else { 8 }
 # Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
 # run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
 # says which run the file came from. A path without the run in it was the same for every run, and a
