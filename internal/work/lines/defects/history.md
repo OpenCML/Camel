@@ -1101,3 +1101,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - D-1227-140③：另一空车道从 architecture、prl 按次序取（缺陷名额满不排缺陷）；12:38 时点仅 lane-kernel-tidy 空；arch 863/869 在办、next=列两份实现的概念；prl 唯一开口卡 584（C-461 已关、可做）→ 下一空车道做 584/arch。
 ## 2026-12-27T20:55+08:00 D-1227-141：模块缓存单独立线 module-cache；826/801/808/810/812/816 移出 defects；877 占腾出的名额
 - 新建普通线 **module-cache**（标题"模块缓存"，rank=0、同时最多 1 条车道、done 照决策者原文）；从 defects 移 826、801、808、810、812、816 过去（编号/卡面不改；P30/P64 将来归它）；826 由 lane-fmt 照旧在做（只随卡改线）。**defects 名额腾给 877**（while 少跑几轮）：842 车道（lane-rule-engine-b）若已交回就由它接，没交回派空着的车道、不等。**877 至此归 defects**（原卡已开在 defects；805 仍在 defects 排队）。
+## 2026-12-27T21:20+08:00 877 两次试派 lane-kernel-tidy 均回"接不了"（会话到顶）、已解绑；等 842 车道交回接（rule-engine-b）或下一条交回车道
+- D-1227-141③ 执行：826 随卡移出 defects 后名额腾出、877 已绑 lane-kernel-tidy（仍只 2 个缺陷名额中的 668 在办）；**lane-kernel-tidy 回"接不了"（会话上下文到顶：794 多轮构建+探针耗尽），未动树**；两次（855、877）均如此，**已解绑**；它只读核了 count-mode 树净、在 858 枝、可另起新会话接。**team member 上限 16 满，起不了新会话** → **877 由 842 车道（lane-rule-engine-b）交回后接**（已告它），若它也不行则下一条交回车道接（855 候补 lane-graph-fuse 同类）。候补顺序照 D-1227-141③。
