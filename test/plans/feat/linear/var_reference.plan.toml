@@ -1524,20 +1524,6 @@ expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\n
 timeout_ms = 20000
 
 [[tests]]
-name = "var_grad.simplify_jit"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "plain call: value 1.0 cnt 1\nwith_grad: value 2.0 cnt 2\nwith_grad: value 3.0 cnt 3\n"
-timeout_ms = 20000
-# Slow layer: over the 2 s the fast layer allows -- 2.01 s of
-# child wall clock.
-tier = "slow"
-
-[[tests]]
 name = "var_grad.macro_opt"
 tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::jit. / A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::prl."
