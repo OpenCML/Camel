@@ -3274,6 +3274,23 @@ expect_stdout_contains = ["tape.reverse", "forward.fwd"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
 
+# A loop's delivered stream read by `fold` directly, under `grad`: the fold body is spliced into
+# the derivative graph and its own loop calls the fold's function value in the round body. The
+# statement's incoming order stays on the node that owns that loop, not on a node inside its body
+# (docs/design/effects/edges.cn.md 4.6 and 5.7).
+[[tests]]
+name = "grad_through_stream_fold"
+desc = "`grad` of a function that folds a while-form loop's delivered stream directly with `fold`: the fold is the library loop calling its function value each round, spliced into the derivative graph. At w = 2.0 and x = 3.0 the fold of states [1, 2, 3] is 6, so `w * x + float(total)` gives gradient 3.0 for w and `w * float(total) + x` gives 6.0, on all four back ends."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/grad_through_stream_fold.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[grad] 3.0 6.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
 [[tests]]
 name = "loop_stream_readers.runtime.nvm"
 desc = "The same loop's state run read by `->last`, `fold` and the terminal read (`ending`), for zero, one and three rounds: last 1 -> 2, last 3 -> 4; fold 0 -> 0, fold 1 -> 2, fold 3 -> 9; ending 0 -> initial 1, ending 1 -> 2, ending 3 -> 4; the gradient of w is 1 for last and ending, 0/1/3 for fold."

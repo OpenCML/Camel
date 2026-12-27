@@ -20,6 +20,7 @@
 #include "camel/runtime/draft_inline.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/runtime/control.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/node_operator.h"
 
@@ -196,6 +197,20 @@ appendUniqueRefs(std::span<const gc_node_ref_t> lhs, std::span<const gc_node_ref
 /// behind that entry ran whether the arm was taken or not, and before the statements it was
 /// written after.
 
+/// Whether `input` is a value the node itself produces: a result of one of the control regions it
+/// owns (a loop's state, a branch's arm value, an each's body value) or a port of such a region.
+/// The node runs its regions, so such an input is not a statement before it.
+bool inputProducedByOwnRegion(
+    const ControlRegions &control, gc_node_ref_t node, gc_node_ref_t input) {
+    for (uint32_t region = control.controlOf(input); region != 0;
+         region          = control.parentControl(region)) {
+        if (control.graph().region(region).owner == node) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<gc_node_ref_t> collectExecutableEntryRoots(
     const GCGraph *sourceGraph, const std::vector<gc_node_ref_t> &sourceToCloned) {
     ASSERT(sourceGraph != nullptr, "Runtime inline entry-root discovery requires a source graph.");
@@ -221,16 +236,26 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
     }
 
     std::vector<gc_node_ref_t> roots;
+    const ControlRegions control(*sourceGraph);
     for (auto it = sourceGraph->nodes().begin(); it != sourceGraph->nodes().end(); ++it) {
         const gc_node_ref_t sourceRef = it.ref();
         const GCNode *node            = *it;
         if (!node || !reachable.contains(sourceRef) || !kindFactsOf(node->kind).isExecutableEntry) {
             continue;
         }
+        // A node inside a control region runs with the node that owns the region: it is not a
+        // place the body's own order is written. Attaching the spliced call's predecessors to
+        // it would put an order edge into the region (docs/design/effects/edges.cn.md 4.6).
+        if (control.controlOf(sourceRef) != 0) {
+            continue;
+        }
 
         bool hasNonDataPortInput = false;
         auto scanInputs          = [&](std::span<const gc_node_ref_t> inputs) {
             for (gc_node_ref_t in : inputs) {
+                if (inputProducedByOwnRegion(control, sourceRef, in)) {
+                    continue;
+                }
                 const GCNode *inputNode = sourceGraph->node(in);
                 if (!inputNode) {
                     continue;
@@ -288,15 +313,25 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
     }
 
     std::vector<gc_node_ref_t> roots;
+    const ControlRegions control(sourceDraft);
     for (gc_node_ref_t sourceRef = 0; sourceRef < sourceDraft.nodeSlotCount(); ++sourceRef) {
         const DraftNodeHeader *node = sourceDraft.header(sourceRef);
         if (!node || !reachable.contains(sourceRef) || !kindFactsOf(node->kind).isExecutableEntry) {
+            continue;
+        }
+        // A node inside a control region runs with the node that owns the region: it is not a
+        // place the body's own order is written. Attaching the spliced call's predecessors to
+        // it would put an order edge into the region (docs/design/effects/edges.cn.md 4.6).
+        if (control.controlOf(sourceRef) != 0) {
             continue;
         }
 
         bool hasNonDataPortInput = false;
         auto scanInputs          = [&](std::span<const gc_node_ref_t> inputs) {
             for (gc_node_ref_t in : inputs) {
+                if (inputProducedByOwnRegion(control, sourceRef, in)) {
+                    continue;
+                }
                 const DraftNodeHeader *inputNode = sourceDraft.header(in);
                 if (!inputNode) {
                     continue;
