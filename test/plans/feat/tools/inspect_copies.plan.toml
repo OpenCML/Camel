@@ -172,9 +172,16 @@ verify_script = '''
     f[f.length - 10] === 'in-place' && f[f.length - 8] === 'by-count' &&
     f[f.length - 6] === 'declared' && f[f.length - 4] === 'copied' &&
     f[f.length - 2] === 'undecided'
-  const updates = fields.filter(f => f.length === 4)
+  // An update row is `COPIES <place> <update> <verdict>` (`src/kernel/runtime/storage_reuse.cpp`).
+  // The place is a source location (`file:line:column`) or a node named `<graph>@<node>`, and a
+  // graph's name can be several words for the reason the summary's is read from its tail above, so
+  // the place may be several words too: the verdict is the row's last word and the update's name
+  // the word before it, and a summary ends in its `undecided` count, never in a verdict.
+  const verdicts = ['in-place', 'by-count', 'declared', 'copied', 'undecided']
+  const isUpdate = (f) => f.length >= 4 && verdicts.includes(f[f.length - 1])
+  const updates = fields.filter(isUpdate)
   const summaries = fields.filter(isSummary)
-  const noPlan = fields.filter(f => f.length === 3 && f[2] === 'no-plan')
+  const noPlan = fields.filter(f => f.length >= 3 && f[f.length - 1] === 'no-plan')
   assert(updates.length + summaries.length + noPlan.length === lines.length,
     'every line is an update row, a graph summary or a no-plan: ' + lines.join(' | '))
   // The graph the program runs in is answered for: a summary line (which carries `updates 0` when
