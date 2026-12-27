@@ -1327,6 +1327,44 @@ check(
     fateLine(listingWarm.stderr)
 )
 
+// A unit with no declarations is a record like any other: its catalogue is empty and its body holds
+// no graph. The reader declares it from its record before its source is read (units.cn.md 4.3), so
+// a warm run opens no parse, construction-tree or declaration row for it and prints what a run with
+// the cache off prints.
+{
+    const dir = path.join(work, 'empty-unit')
+    writeFiles(dir, {
+        lib: '// a library with no declaration\n',
+        main: 'import lib\n\nfunc main() sync {\n    println(7)\n}\n',
+    })
+    const cold = runIn(dir, ['--time-phases'])
+    const coldLib = phaseRows(cold.stderr).filter((row) => row.detail === 'lib')
+    check(
+        '空单位：冷运行读其源并写出记录',
+        cold.status === 0 &&
+            cold.stdout === '7\n' &&
+            fateOf(cold.stderr, 'lib') === 'cache.miss' &&
+            coldLib.some((row) => row.name === 'parse'),
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldLib)}`
+    )
+    const warm = runIn(dir, ['--time-phases'])
+    const warmLib = phaseRows(warm.stderr).filter((row) => row.detail === 'lib')
+    check(
+        '空单位：热运行从记录声明，不开 parse/gct/declare 行，命中且输出相同',
+        warm.status === 0 &&
+            warm.stdout === cold.stdout &&
+            fateOf(warm.stderr, 'lib') === 'cache.hit' &&
+            !warmLib.some((row) => row.name === 'parse' || row.name === 'gct' || row.name === 'declare'),
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmLib)}`
+    )
+    const uncached = runIn(dir, ['--no-cache'])
+    check(
+        '空单位：关缓存的运行与命中输出、退出码相同',
+        uncached.status === warm.status && uncached.stdout === warm.stdout,
+        `exit ${uncached.status}, stdout ${JSON.stringify(uncached.stdout)}`
+    )
+}
+
 // The fixture that writes a wrong rule on purpose: its unit is in error, so it is never cached and
 // never answered from a cache; it opens no card.
 const batchDir = path.join(work, 'probe-batch')

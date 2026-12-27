@@ -519,6 +519,14 @@ class Builder {
     /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
     /// this slice does not cache says why in that row.
     bool readUnitFromTheCache(ModuleUnit &unit);
+    /// Takes a unit's record at the end of its declaration, for a unit whose record carries no body
+    /// graph: a unit of declarations only, like a module of types and templates or the ambient
+    /// prelude declared and never built. The record is checked against the declaration just
+    /// frozen -- its declared interface, its settled interface, its declared graphs' effects and
+    /// the closure of its imports -- and a `cache.hit` row is recorded when they agree. A unit
+    /// that declares no function graph is taken from the cache here; a unit whose declared graphs
+    /// are built on demand is not, and its record is written again as before.
+    bool readDeclarationRecord(ModuleUnit &unit);
     /// Notes that the source of `module` is about to be read. When it is the entry module of the
     /// program this context builds, the cache is in force from here: the records of the units
     /// the program imports are read before their source is parsed.
@@ -6200,6 +6208,9 @@ class Builder {
             bool hit            = false;
             bool loaded         = false;
             bool written        = false;
+            // The module was declared from its record before its source was read: the record's
+            // declarations are this unit's, and the read at its declaration has nothing to ask.
+            bool declaredFromRecord = false;
         };
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };

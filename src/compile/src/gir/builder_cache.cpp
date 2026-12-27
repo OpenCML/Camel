@@ -1028,13 +1028,152 @@ bool Builder::declareUnitBeforeParse(
     if (user->diagnostics()->hasErrors()) {
         return false;
     }
+    if (const auto found = program_->units_.find(module.get()); found != program_->units_.end()) {
+        program_->cacheUnits_[found->second.get()].declaredFromRecord = true;
+    }
     tree = std::move(built);
+    return true;
+}
+
+bool Builder::readDeclarationRecord(ModuleUnit &unit) {
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr) {
+        return false;
+    }
+    if (!cacheEntryCompiling_ || !cacheAppliesToThisBuilder() ||
+        !camel::compile::cache::enabled()) {
+        return false;
+    }
+    auto &info = program_->cacheUnits_[&unit];
+    if (info.declaredFromRecord || info.hit) {
+        return false;
+    }
+    if (context_->mainModule() == unit.module || unit.module->path().empty() || unit.failed) {
+        return false;
+    }
+    if (unitDeclaresRules(unit)) {
+        return false;
+    }
+    if (!info.declaredReady || info.declaredInterfaceBytes.empty()) {
+        return false;
+    }
+    std::string imports;
+    if (!importsFingerprintOf(unit, imports)) {
+        return false;
+    }
+    camel::compile::cache::UnitCacheKeys keys =
+        camel::compile::cache::keysForUnit(unit.module->path());
+    keys.importsFingerprint = imports;
+    keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
+    const camel::compile::cache::UnitCacheReading reading =
+        camel::compile::cache::readUnitCache(keys);
+    if (reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit || !reading.recordPresent ||
+        !reading.bodyPresent) {
+        return false;
+    }
+    const camel::compile::cache::UnitRecord &record = reading.record;
+    // Only a record whose body carries no graph is answered here. A unit whose function graphs
+    // are in the record is read at its build, when the units it imports have been built.
+    if (!reading.body.graphs.empty() || record.topLevelSegments != 0 ||
+        !record.genericInstances.empty() || !record.warnings.empty()) {
+        return false;
+    }
+    if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint ||
+        record.declaredInterface != info.declaredInterfaceBytes) {
+        return false;
+    }
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
+    if (owned.size() != declared.size() || record.effects.size() != declared.size()) {
+        return false;
+    }
+    // The effect each declared graph has now, from its declaration alone, is the one the record
+    // holds for it: a unit whose declared graphs its body built would differ, and its record is
+    // an answer for its build.
+    for (std::size_t i = 0; i < declared.size(); ++i) {
+        const DraftGraphBuilder *graph = nullptr;
+        for (const DraftGraphBuilder *candidate : owned) {
+            if (candidate != nullptr &&
+                graphNumber(candidate->graphId()) == graphNumber(declared[i])) {
+                graph = candidate;
+                break;
+            }
+        }
+        if (graph == nullptr) {
+            return false;
+        }
+        const camel::core::type::FunctionType *type = graph->funcType();
+        if (type == nullptr) {
+            return false;
+        }
+        camel::compile::cache::UnitGraphEffect effect;
+        effect.localId = static_cast<std::uint32_t>(i);
+        std::string resourceDetail;
+        if (!camel::compile::cache::encodeUnitResources(
+                type->resources(),
+                effect.resources,
+                resourceDetail)) {
+            return false;
+        }
+        if (exitMangleOf(type) != info.declaredExitMangles[i]) {
+            return false;
+        }
+        effect.signature = type->closed()->toString();
+        effect.freelyArranged =
+            effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(graph));
+        const camel::compile::cache::UnitGraphEffect &recorded = record.effects[i];
+        if (recorded.localId != effect.localId ||
+            recorded.freelyArranged != effect.freelyArranged || recorded.exitTypeChanged ||
+            !recorded.exitType.empty() || recorded.signature != effect.signature ||
+            recorded.resources != effect.resources) {
+            return false;
+        }
+    }
+    camel::compile::cache::UnitInterface settled;
+    std::string detail;
+    if (!camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            exports(),
+            declared,
+            settled,
+            detail)) {
+        return false;
+    }
+    settled.templates    = templateInterfaceFacts(unit);
+    settled.declarations = declarationInterfaceFacts(unit, true);
+    if (camel::compile::cache::interfaceFingerprintOf(settled) != record.interfaceFingerprint) {
+        return false;
+    }
+    if (declared.empty() && reading.body.interfaceBytes.empty()) {
+        return false;
+    }
+    camel::compile::cache::recordCacheReading(unit.module->name(), reading);
+    if (!declared.empty()) {
+        // Declared graphs the program builds on demand: the record carries the graphs of a body
+        // this unit did not build here, so nothing is taken and its record is written again.
+        return true;
+    }
+    info.interfaceBytes         = reading.body.interfaceBytes;
+    info.interfaceFingerprint   = record.interfaceFingerprint;
+    info.interfaceReady         = true;
+    info.graphShape             = true;
+    info.hit                    = true;
+    info.effects                = record.effects;
+    info.effectsReady           = true;
+    info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
+    info.arrangementReady       = true;
+    info.body                   = reading.body;
     return true;
 }
 
 bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr || !cacheReadEnabled_) {
         return false;
+    }
+    // A unit of declarations only whose record answered at its declaration was taken there: the
+    // row is recorded and its body is the empty one, so nothing is asked a second time.
+    if (const auto found = program_->cacheUnits_.find(&unit);
+        found != program_->cacheUnits_.end() && found->second.hit) {
+        return true;
     }
     camel::compile::cache::UnitCacheReading reading;
     const auto record = [&]() {

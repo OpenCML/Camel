@@ -904,6 +904,10 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     // The declarations are complete and their signatures are the ones the bodies will be built
     // against: the interface the cache reads and writes is taken here, before any body exists.
     freezeDeclaredInterface(unit);
+    // A record whose body carries no graph is answered here, for a unit that declares its
+    // functions and builds none of their bodies: a module of types and templates or the ambient
+    // prelude. A unit whose bodies are in its record is read at its build.
+    readDeclarationRecord(unit);
 }
 
 // ---- Step two: build ----
