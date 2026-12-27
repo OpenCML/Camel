@@ -1584,11 +1584,49 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     std::map<GraphId, const Family *> familyOfGraph; // a variant's function -> its family
     std::map<const Family *, ty::EnumType *> enumOfFamily;
     std::vector<Wrapper> wrappers;
-    size_t index = 0;
+    // Every family's enum is declared and named in the table before any variant is typed: a
+    // variant's capture may be a value of another family (a closure that captured a function
+    // value), and the field it is stored in then names that family's enum -- the value the node
+    // holds once the lowering is done. The prototype comes before the definition so a family's own
+    // value can be a capture too; nothing reads a prototype's variants before the commit below
+    // retypes the graphs.
+    std::map<const Family *, ty::EnumDecl *> declOfFamily;
+    {
+        size_t index = 0;
+        for (Family *family : accepted) {
+            const std::string name = "FnValue_" + identifierOf(family->variants.front().name, "f") +
+                                     "_" + std::to_string(index++);
+            ty::EnumDecl *decl     = ty::EnumDecl::create(name, {});
+            ty::EnumType *enumType = decl->prototype();
+            for (TypePlan *member : family->members) {
+                for (ty::Type *type : equivalents[member->type->typeId()]) {
+                    types.replace(type, enumType);
+                }
+
+                types.replace(member->type, enumType);
+                types.replaceFamily(member->type, enumType);
+            }
+            familyOfEnum.emplace(enumType->typeId(), family);
+            enumOfFamily.emplace(family, enumType);
+            declOfFamily.emplace(family, decl);
+        }
+    }
+    // A variant's field is typed as the value stored in it after this pass's lowering: the table's
+    // answer for the capture, the same answer `argumentsOf` reads a capture out by. A function
+    // value therefore stands in the field as its family's enum, and a capture that holds one
+    // inside a tuple or struct is the same type the retype gives the node that holds it. A field
+    // left as the function type it was written with would have the read side trace a tag as a
+    // function (Variant::updateRefs on a published value).
+    const auto fieldTypesOf = [&](const Variant &variant) {
+        std::vector<ty::Type *> fields;
+        fields.reserve(variant.captures.size());
+        for (ty::Type *capture : variant.captures) {
+            fields.push_back(types.apply(capture));
+        }
+        return fields;
+    };
     for (Family *family : accepted) {
-        const std::string name = "FnValue_" + identifierOf(family->variants.front().name, "f") +
-                                 "_" + std::to_string(index++);
-        ty::EnumDecl *decl     = ty::EnumDecl::create(name, {});
+        ty::EnumDecl *decl = declOfFamily.at(family);
         std::vector<ty::EnumVariant> variants;
         for (const Variant &variant : family->variants) {
             ty::EnumVariant declared;
@@ -1597,7 +1635,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 declared.shape = ty::VariantShape::Unit;
             } else {
                 declared.shape      = ty::VariantShape::Tuple;
-                declared.fieldTypes = variant.captures;
+                declared.fieldTypes = fieldTypesOf(variant);
                 declared.fieldOrigins.assign(
                     variant.captures.size(),
                     camel::source::kInvalidOriginId);
@@ -1631,21 +1669,38 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             }
         }
         decl->define(std::move(variants));
-        ty::EnumType *enumType = decl->prototype();
-        for (TypePlan *member : family->members) {
-            for (ty::Type *type : equivalents[member->type->typeId()]) {
-                types.replace(type, enumType);
-            }
-
-            types.replace(member->type, enumType);
-            types.replaceFamily(member->type, enumType);
-        }
-        familyOfEnum.emplace(enumType->typeId(), family);
-        enumOfFamily.emplace(family, enumType);
         for (const Variant &variant : family->variants) {
             // A wrapper variant names its graph in the commit below; until then it has none.
             if (variant.graph != GraphId::Invalid) {
                 familyOfGraph.emplace(variant.graph, family);
+            }
+        }
+    }
+    // Every field of a lowered family's enum names what the value stored there is: no field
+    // type-names a function type this pass lowered, because those values are tags now. A field
+    // that does is this pass's defect (the table answered a capture wrongly), not the program's,
+    // and it is caught here, where the declaration is made, rather than at the publish that
+    // traces the value.
+    {
+        std::vector<const ty::Type *> loweredTypes;
+        for (const Family *family : accepted) {
+            for (const TypePlan *member : family->members) {
+                loweredTypes.push_back(member->type);
+            }
+        }
+        for (const Family *family : accepted) {
+            const ty::EnumDecl *decl = declOfFamily.at(family);
+            for (const ty::EnumVariant &declared : decl->variants()) {
+                for (const ty::Type *field : declared.fieldTypes) {
+                    GUARD(
+                        !mentions(field, loweredTypes),
+                        std::format(
+                            "A variant field of the function-family enum '{}' still names the "
+                            "lowered function type '{}': the value stored there is the tag of "
+                            "that type's family, not a function (a defect of the pass)",
+                            decl->name(),
+                            field != nullptr ? field->toString() : std::string("-")));
+                }
             }
         }
     }

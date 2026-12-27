@@ -5759,6 +5759,7 @@ aea1e0495c2b92a2 ok test/cases/opt/cxx_isolation/inline_closure.cml
 68d37d0d040d6039 ok test/cases/opt/cxx_isolation/paper_figure1.cml
 115bef8943a79e66 ok test/cases/opt/cxx_isolation/subject.cml
 6e3d58cae538a787 ok test/cases/opt/defun/captured.cml
+22e15ab1d611f00e ok test/cases/opt/defun/closure_captures_function.cml
 95e3e6e0d8046b6a ok test/cases/opt/defun/closure_dispatch.cml
 c6b9ddd401bb8791 ok test/cases/opt/defun/effect_place_after_inline.cml
 ec55f101023f9e5c ok test/cases/opt/defun/effect_place_after_inline_plain.cml
