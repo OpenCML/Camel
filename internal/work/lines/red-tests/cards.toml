@@ -41,8 +41,8 @@ done = "21 条逐条归因并记账（既有/新红、来源提交）；能修�
 
 [[card]]
 id = "C-1216-978"
-do = "当尖 std::opt std::jgir std::nop 跑 nested_signature.cml 内部错：函数常量图 twice 不在引用表（graph.cpp:3314）；defun.nested_signature.lowered.nvm 仍红（962 起）；900 的 pass_written.inventory.nvm 余项、909 修后新墙。"
-done = "定因是哪笔（951/962/909）并修：nested_signature 不再内部错、defun.nested_signature.lowered 转绿、pass_written.inventory.nvm 绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "旧红 C-1216-384 余项（非 951/962/909）：std::defun 提交后 main 静态槽 2 是 Function(twice)、引用表缺 59（校验在 59 拒）；std::opt/jgir/nop 与 defun 单跑同句；两入口 nested_signature.lowered.nvm、pass_written.inventory.nvm；定位修并复测。"
+done = "nested_signature 不再内部错、defun.nested_signature.lowered 四后端转绿、pass_written.inventory.nvm 绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-979"

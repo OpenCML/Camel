@@ -402,3 +402,5 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-28T02:57+08:00 关卡 C-1216-961（f6224db2a3）：随快车道落 f6224db2a3；moved 9104→9100 added 3 removed 7 moved 0；stress 一对以名与命令逐字不变对账未跑
 
 ## 2026-12-28T04:54+08:00 关卡 C-1216-965（674887333f）：快车道落点（no compile）：clock_stream 三条单引擎展开并成一条 backends，名/命令逐字不变，5/5 与检查绿
+
+## 2026-12-28T05:53+08:00 关卡 C-1216-980（aaabf1bcb3）：快车道落 aaabf1bcb3ef：fuse_bits.fvm+jit 并一条（128/128 同、-Changed NEW 0、moved 1 added 2 removed）
