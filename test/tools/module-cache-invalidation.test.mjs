@@ -14,10 +14,11 @@
  * The table is the one `docs/design/release/modules/cache.cn.md` asks for: a change to a function
  * body that leaves the interface alone does not invalidate the importer; a comment added elsewhere
  * does not; a change to the interface does; and a change to the arrangement facts of a declared
- * function -- whether a call of it may be arranged freely -- does, even when the interface bytes
- * stay the same. The arrangement row is the reason the record writes `interface` and the
- * arrangement facts separately: the test reads both out of the containers a run wrote and holds
- * the interface still while the arrangement facts move.
+ * function -- whether a call of it may be arranged freely -- does, since the arrangement facts are
+ * part of the interface and its fingerprint (units.cn.md 4.1, 4.2). The arrangement row reads the
+ * library's `interface` and its per-function `freelyArranged` flag out of the containers the run
+ * wrote: both move, and the dependent unit's own interface moves with them because the arrangement
+ * fact of the function that calls the changed one moves too.
  *
  * One more row covers the import closure: a unit that imports a unit which imports another must be
  * invalidated when the interface of the module two imports away moves, even though its own source
@@ -619,7 +620,7 @@ const ROWS = [
     },
     {
         key: 'arrangement',
-        name: '排布事实变了（接口不变）：失效',
+        name: '排布事实变了（接口指纹随之变）：失效',
         files: { lib: LIB, mid: MID, main: MAIN },
         change: { lib: LIB_RECURSIVE },
         target: 'mid',
@@ -627,7 +628,7 @@ const ROWS = [
         invalidates: true,
         before: '12\n',
         after: '12\n',
-        interface: 'unchanged',
+        interface: 'changed',
         arrangement: 'changed',
     },
     {
@@ -921,9 +922,14 @@ for (const row of ROWS) {
             : beforeRecord.record.interface === afterRecord.record.interface,
         `before ${beforeRecord.record.interface}, after ${afterRecord.record.interface}`
     )
+    // The arrangement of the changed function is part of the dependent's interface too: the
+    // function that calls it is no longer freely arrangeable, so the dependent's own interface
+    // moves on the arrangement row and only there.
+    const dependentInterfaceSame =
+        targetBeforeRecord.record.interface === targetAfterRecord.record.interface
     check(
-        `${row.name}: the dependent's own interface fingerprint is unchanged`,
-        targetBeforeRecord.record.interface === targetAfterRecord.record.interface,
+        `${row.name}: the dependent's own interface fingerprint is ${row.arrangement === 'changed' ? 'changed' : 'unchanged'}`,
+        row.arrangement === 'changed' ? !dependentInterfaceSame : dependentInterfaceSame,
         `before ${targetBeforeRecord.record.interface}, after ${targetAfterRecord.record.interface}`
     )
     check(
@@ -937,7 +943,7 @@ for (const row of ROWS) {
         const beforeFlags = beforeRecord.record.effects.map((effect) => effect.freelyArranged).join(',')
         const afterFlags = afterRecord.record.effects.map((effect) => effect.freelyArranged).join(',')
         check(
-            `${row.name}: the library's arrangement facts move while the interface stays`,
+            `${row.name}: the library's arrangement facts move with its interface`,
             beforeFlags === '1' &&
                 afterFlags !== beforeFlags &&
                 afterFlags.split(',').every((flag) => flag === '0'),

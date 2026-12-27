@@ -9,16 +9,19 @@ build = ["release"]
 # program cold, reads it back warm, changes one library source, and reads the fate of the unit in
 # between off `--time-phases`: `cache.hit` when the change must not invalidate, `cache.keymismatch`
 # when it must. The arrangement row reads the library's `interface` and its per-function
-# `freelyArranged` flag out of the containers the run wrote, so it holds the interface still and
-# shows the arrangement facts moving. The closure row has `x` import `y` which imports `z`: `x`'s
+# `freelyArranged` flag out of the containers the run wrote: the arrangement facts are part of
+# the interface and its fingerprint, so both move and the dependent's own interface moves too. The closure row has `x` import `y` which imports `z`: `x`'s
 # own interface and `y`'s interface stay the same while `z`'s interface changes, and `x`'s entry is
 # refused because its imports key names the interfaces of its whole import closure. The value rows
 # give the library and the unit in between a top-level value each: the unit's body carries only
 # its function graphs, the hit builds the values from their declarations, and the capture the body
-# recorded for the library's value is handed to the cached function by its caller, so the answer
-# moves with the library's value while the entry is still taken. In one value row the middle unit
-# reads the library's value itself; in the other it calls a library function that captures the
-# value, so the cached call passes the value to that closure-shaped callee as a With argument.
+# recorded for the library's value is handed to the cached function by its caller. In one value row
+# the middle unit reads the library's exported compile-time constant itself: the constant's whole
+# text is part of the interface fingerprint, so the change both moves the interface and refuses the
+# middle unit's entry, and the answer moves with the recompile. In the other the library keeps its
+# constant unexported and the middle unit calls a library function that captures it: the entry is
+# still taken and the cached call passes the new value to that closure-shaped callee as a With
+# argument.
 # The string-constant row changes only the text a library body returns: an object constant the
 # block carries, rebuilt by its reader. The library compiles again, its interface stands, and the
 # unit in between hits and prints the new text through its cached body.
