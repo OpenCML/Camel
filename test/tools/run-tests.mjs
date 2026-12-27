@@ -8062,7 +8062,8 @@ async function executePlans(plans, options, sharedVars, logDir) {
     ]
     for (const entry of rerunWaiting) {
         const { plan, test } = entry
-        if (cap.tripped) {
+        // The re-runs are test time as well: the clock is read here because the timer is off by now.
+        if (cap.tripped || capReached(cap.startedAt, performance.now(), cap.limitMs)) {
             // No new attempt after the cap: the case that timed out stays red on its first attempt.
             summary.fail += 1
             if (entry.outcome.result.timedOut) summary.timedOut += 1
