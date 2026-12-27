@@ -291,13 +291,19 @@ FunctionType *jvpBoundarySignature(FunctionType *function) {
     return buildLiftSignature(function, 0, false);
 }
 
+/// Whether `jvp(f)`'s boundary answer has a function argument it must lift into the lifted code's
+/// form: a function-typed value place whose lifted self (`liftedValueTypeOf`) differs from the
+/// source's own type. A function of no ordinary parameter has no lifted self and is carried as it
+/// stands, so its place needs no lifting and does not make a layer (`jvp.cpp`,
+/// `boundaryLayerNeeded`).
 bool liftValuesAreFunctions(FunctionType *function) {
     if (function == nullptr) {
         return false;
     }
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        const Type *place = function->normTypeAt(i);
-        if (place != nullptr && place->code() == TypeCode::Function) {
+        Type *const place = function->normTypeAt(i);
+        if (place != nullptr && place->code() == TypeCode::Function &&
+            liftedValueTypeOf(place) != place) {
             return true;
         }
     }
@@ -562,13 +568,17 @@ LiftedShape liftedShapeOf(Type *type) {
     // No tangent space: a function or a tuple. A function's lift is its lifted signature with the
     // **captures moving** (`kMovingCaptures`): a function value a lifted computation produces is a
     // closure its body made, so its captures are values the body computed and their directions
-    // travel in the lifted closure's tuple beside them, and the type label says so. This is what
-    // gives a closure of no ordinary parameter a lifted type at all (its code has no parameter,
-    // so only moving captures make its lift a lift); a zero-parameter closure that is not made by
-    // the lifted computation is carried as it stands (`jvp.cpp`, `liftedValueOf`). A tuple's lift
-    // is the tuple of its members' lifts -- the law applied to each member.
+    // travel in the lifted closure's tuple beside them, and the type label says so. A function
+    // of no ordinary parameter is carried as it stands: the law names no lift for a function with
+    // no value and nothing moving, so its value places keep the source's own type and a call
+    // through it stays the constant call it was (`liftedOperatorType` is null then; `jvp.cpp`,
+    // the call through a value). A `with`-function with no ordinary parameter is the shape this
+    // reads: its `with` is the caller's, not a capture the lifted computation closes over. A
+    // tuple's lift is the tuple of its members' lifts -- the law applied to each member.
     if (type->code() == camel::core::type::TypeCode::Function) {
-        shape.type = liftSignature(tt::as_ptr<FunctionType>(type), kMovingCaptures);
+        FunctionType *const function = tt::as_ptr<FunctionType>(type);
+        shape.type =
+            function->normTypesCount() == 0 ? nullptr : liftSignature(function, kMovingCaptures);
         return shape;
     }
     if (type->code() != camel::core::type::TypeCode::Tuple) {
@@ -643,8 +653,12 @@ LiftedMember liftedMemberOf(Type *member) {
 /// **one** spelling of that type: the lift writes its `jvp(v)` node with it, and a cut writes its
 /// `jvp(lin)` node with it, so neither can drift from the other. The resolver
 /// (`jvp_operator.cpp#jvpOperatorSignature`) writes the boundary form instead, whose value places
-/// are the source's own (`jvpSignature`).
+/// are the source's own (`jvpSignature`). A function the law names no lifted self for (no ordinary
+/// parameter; `liftedShapeOf`) has no forward transform and answers null.
 FunctionType *liftedOperatorType(FunctionType *function) {
+    if (function == nullptr || liftedValueTypeOf(function) == function) {
+        return nullptr;
+    }
     FunctionType *lifted = tt::as_ptr<FunctionType>(liftedValueTypeOf(function));
     if (lifted == nullptr) {
         return nullptr;

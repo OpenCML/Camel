@@ -610,8 +610,11 @@ camel::runtime::GraphId buildBoundaryLayer(
     arguments.reserve(liftedType->normTypesCount());
     for (size_t i = 0; i < places; ++i) {
         const Type *const placeType = boundaryType->normTypeAt(i);
-        if (placeType != nullptr && placeType->code() == TypeCode::Function) {
-            Type *const liftedPlaceType = const_cast<Type *>(liftedType->normTypeAt(i));
+        Type *const liftedPlaceType = const_cast<Type *>(liftedType->normTypeAt(i));
+        // A function place with no lifted self keeps the source's type in lifted code and is
+        // handed on as it stands; only a place whose lifted self differs is lifted here.
+        if (placeType != nullptr && placeType->code() == TypeCode::Function &&
+            !placeType->equals(liftedPlaceType)) {
             const gc_node_ref_t lifted =
                 draft.addOperNode(liftedPlaceType, nullptr, "transforms:jvp");
             draft.setNormInputs(lifted, std::span<const gc_node_ref_t>(&ports[i], 1));
