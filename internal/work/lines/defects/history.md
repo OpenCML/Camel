@@ -1086,3 +1086,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **lane-fact-layer 改派 C-1216-875（language；已绑 dev/card=C-1216-875/枝 lane/C-1216-875-decorated-export-wrapper/树 call-record）**：装饰导出的宿主包装（858 残余；C-1216-875 卡面）——`export_wrappers.cpp` 的 `wrapperOf` 识别装饰器答案（零参工厂图）并生成正确调用；参考 858 的 `ProgramExports`/`moduleExports`/`buildEntryCall` 与 `test/cases/tools/camel_cpp/module_exports.mjs`；判据：装饰导出经宿主回调一例跑通、-Changed 对 364 表 NEW 0、规则 29/30、四后端、guards/AST/traces、树净、merge-tree、枝尖 sha。
 ## 2026-12-27T19:45+08:00 877 开卡：while 外层循环在 catch 后下一次 loopTest 停循环（842 观察，不塞进 114）
 - lane-rule-engine-b 在 D-1227-122③ 两层 try 用例里观察：外层 producer 用 `loop n = 0 while n < 3` 时，内层边界 catch 了 producer 的 fault 后，外层 while 下一次 loopTest 就停（帧留 fault 记录、条件测试读帧不读本轮值；四后端给 count 1/3/end）；外层改 each 给预期（round 0/1/2 继续）。**开 C-1216-877（defects，排队：defects 2 名额满 668/848）**；114 用 each 形态照交不改。待车道定位/判缺陷；要最小例与诊断（probe/nested_diag.cml 命令、四后端、loopConditionFaulted/条件区间扫描相关点）。
+## 2026-12-27T19:55+08:00 877 提到缺陷线下一位（排 805 前）；lane-rule-engine-b 接 842 后同车道做
+- D-1227-139②：877 提到缺陷线下一位、排在 805 前（内层 try 接住故障后外层 while 不停、不报错、少跑几轮=悄悄给错结果，比崩溃更糟）；**接住边界在接住时把故障从帧上取走、条件测试处不加判断**；四后端各一例、外层 while / loop…while / 尾递归三种写法；说明 c2ea9c0c 是否已有。**lane-rule-engine-b 交接 842（114）后同车道接着做**（defects 名额我办）。
+- 836 归因同意（新底自带、裸底 63388562fa 复现、自有 0 新红）；点名出来先看 834（改类型成员填法）→ **当天修、挡发布**；待 lane-graph-fuse 点名结论后开卡转车道。

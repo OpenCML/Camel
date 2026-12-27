@@ -270,3 +270,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-27T19:45+08:00 842（114）进度：tip d86fa96566（20 文件，只比 a3c2bedafb 多测试）；新观察开卡 877
 - lane-rule-engine-b 12:26：tip **d86fa96566**（20 文件，树净；比 a3c2bedafb 只多测试：新用例+plan 条目+ast_hashes 一行）。**12:01 起 host 全量编译 run 120105_32668_yl29 build 471 s 全过**；两轮 -NoBuild 并行（retained 安装 sha256 camel a81e2e610ccc/libcamel 17022d93385d、source fingerprint 0b2f72b4803a）：① -Changed -ChangedBase aabd82b30b 四后端、-Check ast-hashes,check-doc-links,camel-for-ai,stdlib-reference,diagnostics-catalog,check-grammar,plan-fields,process-traces,gate-static（去 clang-syntax：由 host 全量编译覆盖）；② -Plan stream -Tier slow 四后端（四形状 counts）。读数一出即交回并点名 114 单独先落。
 - **D-1227-122③ 新观察**：第一版两层 try 用例（外层 producer 为 `loop n = 0 while n < 3`）四后端一致给 `count 1 / 3 / end`；探针 `probe/nested_diag.cml`（run 121702_62532_kyso）显示外层循环第 0 轮后 round 1 没进——**内层边界 catch 了 producer 的 fault 后，外层带条件的重复（while）下一次 loopTest 就停**（该帧留 fault 记录、条件测试读帧不读本轮值）；外层改 `each for n in [0, 1, 2]`（probe/nested_diag2.cml，run 121856_13316_xel6）给预期：round 0/a 3、round 1/a 3、round 2/a 3、count 3, 3, 4、error:AtTwo、end。**用例按 each 形态提交（注释写明）；while 形态这一观察另开 C-1216-877（defects）**，不塞进 114。D-1227-122①②④ 按 call 改后整段、外层消费者帧为何不被 giveBackOpenLoopsOfEveryFrame 交还（每个入口只交还 at/above 自己 start 的帧）、崩深与每层字节数在交回给。
+## 2026-12-27T19:55+08:00 D-1227-139（842）：晋级时点；877 提位；836 归因同意
+- **① 晋级（定死）**：809+858 落点时，842 读数若已出、已点名 → **先落 114 再起晋级**；没出 → **从落点直接起、不再等**，114 随下一趟。已告 seat-1。
+- **② 877 提到缺陷线下一位、排在 805 前**（内层 try 接住故障后外层 while 不再继续、不报错、少跑几轮=悄悄给错结果，比崩溃更糟）。**由 lane-rule-engine-b 交接 842 后在同一车道接着做**：查清是谁把故障记录留在帧上的；**接住的那个边界应在接住时就把故障从帧上取走；条件测试处不加判断**；**四后端各一例**、三种写法（**外层 while、loop … while、尾递归**）；**说明 `c2ea9c0c` 是否已有**。
+- ③ 836 照常交回；10 条归因同意；点名出来**先看 834**（改类型成员填法）；**当天修、挡发布**。
+- ④ 装饰导出（875 等 858 落点）、git 包（874 补"九个检出"）按已排的走。
