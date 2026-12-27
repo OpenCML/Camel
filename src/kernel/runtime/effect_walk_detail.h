@@ -6,14 +6,14 @@
  * the reader it asks, the reading of an operator's effect it starts each node from, and the walk
  * itself. `effects.cpp` keeps the public entry points and the summaries; a fact kind that computes
  * a summary brings its own reader here (camel/runtime/effects.h has the value and the questions it
- * answers). The two terms a LOOP adds itself are `camel/runtime/loop_effect.h`'s `loopFormEffect`,
+ * answers). The two terms a LOOP adds itself are `camel/facts/loop_effect.h`'s `loopFormEffect`,
  * which `core.arrangeable` reads too.
  */
 
 #pragma once
 
+#include "camel/facts/loop_effect.h"
 #include "camel/runtime/effects.h"
-#include "camel/runtime/loop_effect.h"
 #include "camel/runtime/resources.h"
 
 #include "camel/core/loop_kind.h"
@@ -231,10 +231,15 @@ struct ProgramReader {
         return callClause(graph, ref);
     }
     /// The two bits a LOOP adds itself, for its form and its iteration space (`loopFormEffect`,
-    /// `camel/runtime/loop_effect.h`): a `while` may not end, and a `for` over a stream may fault
+    /// `camel/facts/loop_effect.h`): a `while` may not end, and a `for` over a stream may fault
     /// and may not end.
     EffectSummary loopEffectOf(const Graph *graph, gc_node_ref_t ref) const {
-        return loopFormEffect(graph->view(), ref);
+        const camel::facts::LoopEffectTerms terms =
+            camel::facts::loopFormEffect(graph->view(), ref);
+        EffectSummary out;
+        out.mayFault        = terms.mayFault;
+        out.mayNotTerminate = terms.mayNotTerminate;
+        return out;
     }
     /// The regions a LOOP owns and a round runs: its condition, its filter when the form has one,
     /// and its body.

@@ -25,7 +25,7 @@
  * states, `panic` is the fault fact), and from the graph the node runs when it runs one of this
  * graph's own regions (a branch's arms, a loop's regions); the termination term from the node's
  * own form (`camel/core/loop_kind.h`) and, for a loop, from its iteration space and the fault a
- * pulled stream brings (`camel/runtime/loop_effect.h`, `loopFormEffect` -- the same reading the
+ * pulled stream brings (`camel/facts/loop_effect.h`, `loopFormEffect` -- the same reading the
  * effect walk takes), never from what encloses it. A call is the one node this kind does
  * not answer for: the body it runs is another graph's, and `nodeArrangeable` says why walking it
  * would answer a different question.
@@ -98,7 +98,7 @@ Arrangeable operatorArrangeable(camel::ops::OperId oper);
 /// `core.arrangeable` at any node of `graph`'s view. A branch stands for what runs inside it: its
 /// terms are the conjunction over the nodes of its arms. A loop's are that conjunction over its
 /// regions together with the two bits its own form and its iteration space add
-/// (`camel/runtime/loop_effect.h`, `loopFormEffect`): a `for` over a stream is kept for the fault
+/// (`camel/facts/loop_effect.h`, `loopFormEffect`): a `for` over a stream is kept for the fault
 /// pulling its element may raise and for the end nobody promised, a `while` for the end nobody
 /// promised. A
 /// `Call` and a `Func` node do **not**: what a call runs is another graph's content, and walking

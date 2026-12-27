@@ -82,7 +82,7 @@ expect_stdout_contains = ["ARRANGEABLE_SWEEP files=", "ARRANGEABLE_KIND node_kin
 timeout_ms = 2400000
 
 # The loops, read term by term. `core.arrangeable`'s fault and termination terms for a loop are the
-# effect summary's reading of the loop's form and its iteration space (`camel/runtime/loop_effect.h`,
+# effect summary's reading of the loop's form and its iteration space (`camel/facts/loop_effect.h`,
 # `loopFormEffect`): a `while` fails the end; a `for` over a stream, or over a tuple of streams
 # only, fails the fault and the end (pulling an element runs the producer's body here, and the
 # stream may hand out elements without end); a `for` over several sequences with a counted

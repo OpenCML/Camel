@@ -4,9 +4,9 @@
 /*
  * What a LOOP adds itself to the effect summary, for its form and its iteration space: whether it
  * may fault and whether it may not end (design principles 3.10; evaluation/effect-facts 27-28).
- * One reading of the loop's own two terms, shared by the effect walk (`effect_walk_detail.h`) and
- * by `core.arrangeable` (`facts.cpp`), so the summary of a graph and the answer for one loop cannot
- * disagree about that loop.
+ * One reading of the loop's own two terms, taken from the graph face, shared by the effect walk
+ * (`effect_walk_detail.h`) and by `core.arrangeable` (`facts.cpp`), so the summary of a graph and
+ * the answer for one loop cannot disagree about that loop.
  */
 
 #pragma once
@@ -14,12 +14,18 @@
 #include "camel/core/loop_kind.h"
 #include "camel/core/type.h"
 #include "camel/graph/graph_view.h"
-#include "camel/runtime/effects.h"
+#include "camel/graph/node_kind.h"
 
 #include <cstdint>
 #include <span>
 
-namespace camel::runtime {
+namespace camel::facts {
+
+/// The two terms a LOOP node adds itself for its form and its iteration space.
+struct LoopEffectTerms {
+    bool mayFault        = false;
+    bool mayNotTerminate = false;
+};
 
 /// A `while` has no bound to read and may not end. A `for` and a `for ... while` take their
 /// element from a space that is one value or a tuple of several. An array or an interval is finite
@@ -40,9 +46,9 @@ namespace camel::runtime {
 /// `loopEffectOf`), and `core.arrangeable` reads the same two bits as its fault and termination
 /// terms, so `core.effects`, `core.nodeEffects` and `core.arrangeable` cannot disagree about one
 /// loop.
-inline EffectSummary
+inline LoopEffectTerms
 loopFormEffect(const camel::graph::GraphView &view, const camel::graph::NodeRef ref) {
-    EffectSummary out;
+    LoopEffectTerms out;
     const camel::graph::LoopForm form = view.loopFormOf(ref);
     if (form.kind == camel::core::LoopKind::While) {
         out.mayNotTerminate = true;
@@ -55,8 +61,8 @@ loopFormEffect(const camel::graph::GraphView &view, const camel::graph::NodeRef 
         view.inputs(ref, camel::graph::PortGroup::Normal);
     // The value a chain of gates forwards: the space's type is the one the node behind them holds
     // (as `exec_plan.cpp` reads the same space through `valueBehindGates`).
-    std::uint32_t spaceRef = inputs.empty() ? kInvalidNodeRef : inputs.front();
-    while (spaceRef != kInvalidNodeRef && view.contains(spaceRef) &&
+    std::uint32_t spaceRef = inputs.empty() ? camel::runtime::kInvalidNodeRef : inputs.front();
+    while (spaceRef != camel::runtime::kInvalidNodeRef && view.contains(spaceRef) &&
            view.kindOf(spaceRef) == camel::graph::NodeKind::Gate) {
         const std::span<const camel::graph::NodeRef> norm =
             view.inputs(spaceRef, camel::graph::PortGroup::Normal);
@@ -66,10 +72,10 @@ loopFormEffect(const camel::graph::GraphView &view, const camel::graph::NodeRef 
         }
         const std::span<const camel::graph::NodeRef> with =
             view.inputs(spaceRef, camel::graph::PortGroup::Context);
-        spaceRef = with.empty() ? kInvalidNodeRef : with.front();
+        spaceRef = with.empty() ? camel::runtime::kInvalidNodeRef : with.front();
     }
     const camel::core::type::Type *space =
-        spaceRef == kInvalidNodeRef ? nullptr : view.typeOf(spaceRef);
+        spaceRef == camel::runtime::kInvalidNodeRef ? nullptr : view.typeOf(spaceRef);
     if (space == nullptr) {
         return out;
     }
@@ -102,4 +108,4 @@ loopFormEffect(const camel::graph::GraphView &view, const camel::graph::NodeRef 
     return out;
 }
 
-} // namespace camel::runtime
+} // namespace camel::facts

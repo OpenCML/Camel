@@ -427,7 +427,7 @@ struct AnswerCounts {
     /// One line per LOOP node, in the order the graphs are visited and the view's nodes come: the
     /// four terms the fact answered for that loop. The family row says a loop was kept, not which
     /// term of design principles 3.4 kept it; a loop's fault and termination are its form's and
-    /// its iteration space's (`camel/runtime/loop_effect.h`, `loopFormEffect`), so a case that
+    /// its iteration space's (`camel/facts/loop_effect.h`, `loopFormEffect`), so a case that
     /// pins those two terms reads them here and nowhere else.
     std::vector<std::string> loopLines{};
 };

@@ -61,7 +61,7 @@
  * A LOOP's own two terms are not an operator record's either, and the family row says only that
  * the fact kept the loop, not which term kept it. `answers_loop` prints, for each LOOP node, the
  * terms the fact answered: the two read from the loop's form and iteration space
- * (`camel/runtime/loop_effect.h`, `loopFormEffect` -- the same reading the effect summary takes)
+ * (`camel/facts/loop_effect.h`, `loopFormEffect` -- the same reading the effect summary takes)
  * beside the three the regions give. A `while` fails `terminates`; a `for` over a stream, or over a
  * tuple of streams only, fails `cannot_fault` and `terminates`; a `for` whose several sequences
  * hold a counted component fails only `cannot_fault`; an array, an interval or a tagged tuple is

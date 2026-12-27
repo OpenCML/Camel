@@ -39,6 +39,7 @@
 
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/core_values.h"
+#include "camel/facts/loop_effect.h"
 
 #include "camel/core/loop_kind.h"
 #include "camel/core/operator_table.h"
@@ -49,7 +50,6 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/fact_slots.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/loop_effect.h"
 #include "camel/utils/escape.h"
 
 #include <algorithm>
@@ -2053,7 +2053,7 @@ class ArrangeWalk {
             // the shortest; an array, an interval or a tagged tuple ends with its space. The rest
             // hold until a member of the regions says otherwise, the fifth one (the footprint)
             // with them: the start of the conjunction is AND's identity.
-            const camel::runtime::EffectSummary own = camel::runtime::loopFormEffect(view, ref);
+            const camel::facts::LoopEffectTerms own = camel::facts::loopFormEffect(view, ref);
             Arrangeable terms{true, true, !own.mayFault, !own.mayNotTerminate, true};
             for (const RegionId region : view.regionsOwnedBy(ref)) {
                 terms = andRegions(view, region, terms);
