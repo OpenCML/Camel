@@ -1050,12 +1050,15 @@ function preflightLibraries(options) {
     }
     const started = performance.now()
     const probeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-libprecheck-'))
+    // The probes write their module cache here: the install stays as it was built, so what a case
+    // reads beside the standard library does not depend on the runs before it.
+    const cacheRoot = path.join(probeRoot, 'cache')
     const reds = new Map()
     try {
         for (const library of names) {
             const probeFile = path.join(probeRoot, `import-${library}.cml`)
             fs.writeFileSync(probeFile, `import ${library}\n\nfunc main() => int {\n    return 0\n}\n`)
-            const probe = spawnSync(camelBinary(options), [probeFile, 'std::nop'], {
+            const probe = spawnSync(camelBinary(options), ['--cache-dir', cacheRoot, probeFile, 'std::nop'], {
                 cwd: REPO_ROOT,
                 env: {
                     ...process.env,
@@ -1116,7 +1119,7 @@ function buildHasNoCodeGenerator(options) {
         noCodeGeneratorCache = forced !== '0'
         return noCodeGeneratorCache
     }
-    const probe = spawnSync(camelBinary(options), ['-v', path.join(REPO_ROOT, 'hello.cml'), 'std::jit'], {
+    const probe = spawnSync(camelBinary(options), ['--no-cache', '-v', path.join(REPO_ROOT, 'hello.cml'), 'std::jit'], {
         cwd: REPO_ROOT,
         env: { ...process.env, CAMEL_HOME: camelInstall(options) },
         encoding: 'utf8',
