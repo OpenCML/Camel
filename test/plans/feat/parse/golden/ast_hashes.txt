@@ -5020,6 +5020,7 @@ de957aab625aafeb ok test/cases/modules/rules/requires_nd_target.cml
 7e448a1bfdfb8414 ok test/cases/modules/rules/requires_target.cml
 26ab0a5e4eda8453 ok test/cases/modules/rules/rule_both_heads.cml
 862c932f9490a84d ok test/cases/modules/rules/rule_rhs_closure.cml
+21d27df4cca9499a ok test/cases/modules/rules/rule_rhs_fail.cml
 b0cd0a3cfad4810b ok test/cases/modules/rules/rule_rhs_static_access.cml
 05855ffdae5c3d2e ok test/cases/modules/rules/rule_rhs_static_error.cml
 d2a56e967dc5b8f5 ok test/cases/modules/rules/rule_rhs_static_loop.cml
