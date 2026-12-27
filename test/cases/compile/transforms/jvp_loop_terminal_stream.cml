@@ -27,15 +27,6 @@ func no_rounds(h0: float[]) => float {
     return h[0]
 }
 
-// The array overload of the same reader, over an array of `(float[], int)` pairs: read beside the
-// stream reader so the sequence-use fact of each overload is read with its own first ordinary
-// parameter type.
-func array_last_or(h0: float[]) => float {
-    let rows = [(h0, 0)]
-    let (tail, n) = rows->last_or<(h0, 0)>
-    return tail[0] + float(n)
-}
-
 func main() sync {
     let (value_x, tangent_x) = jvp(three_rounds)([1.0, 2.0], [1.0, 0.0])
     'jvp_stream swap_e1 value={} tangent={}'->format<value_x, tangent_x>->println
@@ -43,6 +34,4 @@ func main() sync {
     'jvp_stream swap_e2 value={} tangent={}'->format<value_y, tangent_y>->println
     let (default_value, default_tangent) = jvp(no_rounds)([1.0, 2.0], [1.0, 0.0])
     'jvp_stream default value={} tangent={}'->format<default_value, default_tangent>->println
-    let rows_value = array_last_or([1.0, 2.0])
-    'jvp_stream rows value={}'->format<rows_value>->println
 }

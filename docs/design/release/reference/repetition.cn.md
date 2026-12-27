@@ -192,7 +192,7 @@ let winner = (each arrived for m in models->stream do ask(m, q))->first   // 最
 | `map` | `each for x in xs do f(x)` |
 | `filter` | `each for x in xs if p(x) do x` |
 | `scan` | `loop acc = init for x in xs do f(acc, x)` |
-| `fold` | `var acc = init; loop for x in xs->stream do { acc = f(acc, x) }; acc`；零轮时是 `init`；内部把输入当流遍历，全程只有一个状态在流动，不存序列，读的是循环的终值而不是序列的末项 |
+| `fold` | `(loop acc = init for x in xs->stream do f(acc, x))->collect->last_or<init>`；零轮时是 `init`；内部把输入当流遍历，全程只有一个状态在流动，不存序列 |
 | `foreach` | `loop for x in xs do f(x)` |
 | `find` | `(each for x in xs->stream if p(x) do x)->first` |
 | `any`、`all` | `find` 不为空；找不到反例 |

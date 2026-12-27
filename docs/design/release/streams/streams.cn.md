@@ -42,8 +42,8 @@ func squares(n: int) => int.. { loop for i in 0..n do i * i }
 func map::<T, U>(xs: T.., with f: (x: T) => U) => U.. { each for x in xs do f(x) }
 func filter::<T>(xs: T.., with p: (x: T) => bool) => T.. { each for x in xs if p(x) do x }
 
-// fold / scan：从左到右、带初值；重复的值是各轮之后状态排成的序列，scan 就是它，fold 读循环的终值、零轮时是初值
-func fold::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A { var acc = init; loop for x in xs do { acc = f(acc, x) }; acc }
+// fold / scan：从左到右、带初值；重复的值是各轮之后状态排成的序列，scan 就是它，fold 取最后一项、零轮时是初值
+func fold::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A { (loop acc = init for x in xs do f(acc, x))->last_or<init> }
 func scan::<T, A>(xs: T.., with f: (acc: A, x: T) => A, with init: A) => A.. { loop acc = init for x in xs do f(acc, x) }
 
 // 对数组走惰性的流处理：前面 ->stream，要值时后面 ->collect

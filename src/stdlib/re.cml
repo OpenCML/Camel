@@ -52,18 +52,13 @@ export func has_match(text: string) => bool {
 /// @example 'a1b22'->find_all<'[0-9]+'>->map<func (m: Match) => string { m.text }>    // ['1', '22']
 with <pattern: string>
 export func find_all(text: string) => Match[] {
-    // The round's states are the matches found so far and the position to read next; the matches
-    // after the last round are read as the variable the body writes.
-    var foundOut: Match[] = []
-    loop found = [] as Match[], next = 0 for step in 0 .. len(text) + 1 if next <= len(text) do {
-        let round = match text->find<pattern, next> {
-            case null => (found, len(text) + 1)
-            case m => (found->append<m>, if m.end > m.start then m.end else m.end + 1)
-        }
-        foundOut = round.0
-        round
-    }
-    return foundOut
+    // The loop's value is one element per round -- the round's two states -- so the states after the
+    // last round are its last element.
+    let (found, next) = (loop found = [] as Match[], next = 0 for step in 0 .. len(text) + 1 if next <= len(text) do match text->find<pattern, next> {
+        case null => (found, len(text) + 1)
+        case m => (found->append<m>, if m.end > m.start then m.end else m.end + 1)
+    })->last
+    return found
 }
 
 // ---- rewriting ----
@@ -73,18 +68,12 @@ export func find_all(text: string) => Match[] {
 /// @example 'a1b22'->replace_with<'[0-9]+', func (m: Match) => string { '<' + m.text + '>' }>    // 'a<1>b<22>'
 with <pattern: string, by: (m: Match) => string>
 export func replace_with(text: string) => string {
-    // The rewritten text and the position read so far are the states the loop carries; the states
-    // after the last round are read as the variables the body writes. A text with no match makes
-    // no round: the rewritten text stays as it is and the read starts at its first position.
-    var outOut = ''
-    var atOut = 0
-    loop out = '', at = 0 for m in text->find_all<pattern> do {
-        let next = (out + text[at..m.start] + by(m), m.end)
-        outOut = next.0
-        atOut = next.1
-        next
-    }
-    return outOut + text[atOut..]
+    let steps = loop out = '', at = 0 for m in text->find_all<pattern> do (out + text[at..m.start] + by(m), m.end)
+    // The loop's value is one element per round -- the round's two states -- so the states after the
+    // last round are its last element. A text with no match makes no round: the rewritten text stays
+    // as it is and the read starts at its first position, which is the pair the loop started from.
+    let (out, at) = steps->last_or<('', 0)>
+    return out + text[at..]
 }
 
 /// text with every match of pattern replaced by the text new, which is taken literally.
@@ -103,16 +92,9 @@ export func replace(text: string) => string {
 /// @example 'a1b22c'->split<'[0-9]+'>    // ['a', 'b', 'c']
 with <pattern: string>
 export func split(text: string) => string[] {
-    // The pieces built so far and the position read so far are the states the loop carries; the
-    // states after the last round are read as the variables the body writes. No match makes no
-    // round, and the pieces and the position the loop started from are the answer.
-    var partsOut: string[] = []
-    var atOut = 0
-    loop parts = [] as string[], at = 0 for m in text->find_all<pattern> do {
-        let next = (concat(parts, [text[at..m.start]]), m.end)
-        partsOut = next.0
-        atOut = next.1
-        next
-    }
-    return concat(partsOut, [text[atOut..]])
+    let steps = loop parts = [] as string[], at = 0 for m in text->find_all<pattern> do (concat(parts, [text[at..m.start]]), m.end)
+    // The value is one element per match, so the pieces and the read after the last match are the
+    // last element; no match makes no round, and the pair the loop started from is the answer.
+    let (parts, at) = steps->last_or<([] as string[], 0)>
+    return concat(parts, [text[at..]])
 }
