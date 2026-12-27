@@ -45,6 +45,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "comparison_after_branch.jit"
+desc = "A comparison whose result is read again after the branch it selects: the JIT fuses a comparison into the branch that follows only while that branch is the result's one reader, so a second reader sees the comparison's boolean on every round, compiled rounds included."
+kind = "behavior"
+case = "../../../cases/linear/jit/comparison_after_branch.cml"
+args = ["${case}", "${run_jit}"]
+expect_exit = 0
+expect_stdout_exact = "11\n11\n20\n20\n20\n20\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "operator_branch_mix.jit"
 desc = "Checks JIT ordering when builtin operators feed branch conditions and arithmetic."
 kind = "behavior"

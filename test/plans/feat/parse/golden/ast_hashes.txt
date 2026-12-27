@@ -3958,6 +3958,7 @@ b033efe2b10e4db5 ok test/cases/linear/faults/subscript_take_index.cml
 64210aee7b5d8594 ok test/cases/linear/jit/branch_join.cml
 fe889158e7e62b21 ok test/cases/linear/jit/builtin_operator_chain.cml
 0f4cdbd72c18d379 ok test/cases/linear/jit/call_chain_hot.cml
+c0bfd8b057771be0 ok test/cases/linear/jit/comparison_after_branch.cml
 d73faaf4d4430bea ok test/cases/linear/jit/comparison_matrix.cml
 d293af4f4c5f771c ok test/cases/linear/jit/fib_recursive.cml
 c79201f7bda6b360 ok test/cases/linear/jit/float_arith.cml
