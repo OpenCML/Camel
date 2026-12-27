@@ -122,6 +122,13 @@ const CUDA_AWARE_MODULES = [
  * neighbours -- providers=["CPUExecutionProvider"] on a model it exports and compares, and
  * ort_absent_refuses is the reading that a missing library is refused before a device is asked for
  * -- so none names a device and the runner's default hides the machine's cards from all of them.
+ * 53 -> 54: `ort_loop_state_unknown_extent` joined the same plan (feat/modules/onnx.plan.toml went
+ * 41 -> 42 of the examined population; the other five plans kept their counts). It is the reading
+ * that a Loop state the body gives a length keeps no extent when the initial value states none:
+ * its case exports the model, checks it with onnx.checker and runs it on ONNX Runtime with
+ * providers=["CPUExecutionProvider"], and it reaches Python as tool = "python" with onnxruntime in
+ * its skip_unless. CPU-only in the way of its neighbours, so it names no device and the runner's
+ * default hides the machine's cards from it: no `cuda_devices = true` needed.
  * 17 -> 34: the five plans under test/plans/gpu/ became fifteen, and their Python tests went
  * 16 -> 33; the thirty-fourth is `resident_graph_transfers` of
  * test/plans/stress/gpu/tiles_regions.plan.toml, which is tagged gpu as well and was the
@@ -135,7 +142,7 @@ const CUDA_AWARE_MODULES = [
  * without a Python test of their own (block_residency, range_metadata, tiles_shapes,
  * host_scalar_conversion) are in the layer by their other cases only and do not move this number.
  */
-    export const EXPECTED_EXAMINED = 53
+    export const EXPECTED_EXAMINED = 54
 export const EXPECTED_DEVICE_LAYER = 34
 
 function walkPlanFiles(dir, out = []) {
