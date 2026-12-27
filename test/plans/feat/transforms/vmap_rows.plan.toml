@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 # `transforms::vmap` (reinterp with the batching rules) against the per-row loop, on the programs of
-# benchmarks/rq3/n2. Each program batches one function over a row of inputs, runs the same function row
-# by row, and prints both results and their largest difference; a batched function that agrees with the
-# loop prints `maxdiff 0.0`. These are the programs the batching table reads, so a change that makes one
-# of them refuse or disagree shows here rather than only in a reading taken later.
+# benchmarks/rq3/n2: each program batches one function over a row of inputs, runs the same function
+# row by row, and prints both results and their largest difference; a batched function that agrees
+# with the loop prints `maxdiff 0.0`.
 
 [[tests]]
 name = "vmap_rows.elementwise"
@@ -79,78 +78,30 @@ expect_stdout_contains = ["maxdiff 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 60000
 
-# The two programs the table reads that are loops, and that `vmap` does not batch yet. A loop is a
-# region of the graph and the value a round carries is a port of that region, so a walk that copies
-# node by node meets the port before the `LOOP` node that owns it; the refusal is read from the loop's
-# condition instead, before the walk. Both loops also deliver their value as a stream the function
-# reads (`r->collect`, `r->last_or`), and `vmap` reads every stream construct as a stream: it asks for
-# the stream before the loop's round count, so the refusal is the named stream sentence (`vmap does
-# not batch a stream-delivering loop yet`, with the unfused-stream reason and the `opt::fuse`
-# rewrite) at the loop's own position. The round-count sentences (`a loop whose round count depends
-# on the example`, `... is computed from the values it carries`) are what a loop that is not a
-# stream reads. Each sentence is a reading of the tier as it stands -- `vmap does not batch ... yet`
-# -- not a statement that the design forbids these loops: the design's answer to rounds that differ
-# per row is the masked loop (run to the slowest row, the rows that finished keep their state, as
-# `docs/design/program-transforms/README.cn.md` records), and that loop is what is not built yet.
-#
-# The named refusal is a plain error raised at the construct (`RuntimeDiag::RuntimeError`), not a walk
-# stop noted by `noteRefusal`, so the run records no `READING_REFUSAL` value: the entries pin the
-# sentence and the position, and the round-count sentence is `expect_output_not_contains` so a green
-# run cannot come from a message that widened back to it. `--trace transforms` was on these commands
-# for the record the old refusal wrote; the named refusal prints its sentence with or without it and
-# records nothing, so the flag is not needed.
-#
-# Read on the workstation (Release build): `vmap_rows.plan.toml --tier fast --backends all` gives
-# `total: 16, pass: 16, fail: 0` -- the refusal is the same sentence and the same position on both
-# back ends.
 [[tests]]
 name = "vmap_rows.loop_count_from_row"
-desc = "A loop whose round count is read from the example, batched: `n2_loop_count_from_row` runs `while i < int(x)` rounds, so the rows do not all run the same number of rounds and one batched loop would have to run to the slowest row with the finished rows masked out. The loop's value is a stream the function collects and the stream is not fused, so `vmap` names the stream before the loop's round count -- `vmap does not batch a stream-delivering loop yet`, with the unfused-stream reason and the `opt::fuse` rewrite -- at the loop's own source position (line 8, column 13), instead of naming a port of the region and pointing at the `vmap` call. The round-count sentence is what a loop that is not a stream reads."
+desc = "A loop whose round count is read from the example, batched: `n2_loop_count_from_row` runs `while i < int(x)` rounds, so the rows do not all run the same number of rounds. The loop's value is an unfused stream, so `vmap` refuses by name (`vmap does not batch a stream-delivering loop yet`) at the loop's own source position (line 8, column 13)."
 kind = "negative"
 case = "../../../../benchmarks/rq3/n2/n2_loop_count_from_row.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
-expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused: run the function through `opt::fuse` (or `std::opt`) first"]
+expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused: run the function through `opt::fuse` (or `std::opt`) first", "n2_loop_count_from_row.cml:8:13"]
 expect_output_not_contains = ["a loop whose round count", "vmap does not batch a port yet"]
-# The position asserted is where the reader has to be sent: the `loop` keyword at 8:13, not the
-# `vmap` call -- the call is the site a refusal written from the walk's stop named, and it sends the
-# reader to `transforms.cml` instead of to the construct.
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stderr
-const site = text.match(/n2_loop_count_from_row\.cml:(\d+):(\d+)/)
-assert(site !== null, `the refusal names no source position: ${text}`)
-const line = Number(site[1])
-const column = Number(site[2])
-assert(line === 8 && column === 13, `the position is ${line}:${column}, and the loop is written at 8:13: ${text}`)
-}
-"""
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.loop_constant_count"
-desc = "A loop whose round count is computed from the values it carries, batched: `n2_loop_constant_count` runs `while i < 3` rounds, where the 3 is read from the value a round carries, so whether every row runs the same number of rounds cannot be read off the body alone. The loop's value is a stream the function collects and the stream is not fused, so `vmap` names the stream before the loop's round count -- `vmap does not batch a stream-delivering loop yet`, with the unfused-stream reason and the `opt::fuse` rewrite -- at the loop's own source position (line 8, column 13). Batching the loop needs the batched loop itself, which the tier does not have yet."
+desc = "A loop whose round count is computed from the values it carries, batched: `n2_loop_constant_count` runs `while i < 3` rounds, where the 3 is read from the value a round carries. The loop's value is an unfused stream, so `vmap` refuses by name (`vmap does not batch a stream-delivering loop yet`) at the loop's own source position (line 8, column 13)."
 kind = "negative"
 case = "../../../../benchmarks/rq3/n2/n2_loop_constant_count.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
-expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused: run the function through `opt::fuse` (or `std::opt`) first"]
+expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused: run the function through `opt::fuse` (or `std::opt`) first", "n2_loop_constant_count.cml:8:13"]
 expect_output_not_contains = ["a loop whose round count", "vmap does not batch a port yet"]
-# Same position rule as the entry above: 8:13 is the `loop` keyword, not the `vmap` call.
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stderr
-const site = text.match(/n2_loop_constant_count\.cml:(\d+):(\d+)/)
-assert(site !== null, `the refusal names no source position: ${text}`)
-const line = Number(site[1])
-const column = Number(site[2])
-assert(line === 8 && column === 13, `the position is ${line}:${column}, and the loop is written at 8:13: ${text}`)
-}
-"""
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 60000
