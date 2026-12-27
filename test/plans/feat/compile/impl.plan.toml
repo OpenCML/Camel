@@ -659,7 +659,7 @@ expect_stdout_exact = "direct=42 value=42\n"
 
 [[tests]]
 name = "impl.when_arms_disjoint"
-desc = "Two declarations of one kernel name with exclusive `when` conditions are overloads: each instance takes the rule whose condition holds -- `i32` runs `test_support:op/when_arms_disjoint_sub_i` (-4), `int` runs `test_support:op/when_arms_disjoint_add_l` (42), and `float` satisfies neither and runs its body `a * b` (437)."
+desc = "Two declarations of one kernel name with exclusive `when` conditions are overloads: `i32` runs `test_support:op/when_arms_disjoint_sub_i` (-4), `int` runs `test_support:op/when_arms_disjoint_add_l` (42), `float` satisfies neither and runs its body `a * b` (437). A compiler refusing the pair as `SemanticDiag::NativeDeclarationOverlap` compiles nothing."
 kind = "behavior"
 case = "../../../cases/compile/native/when_arms_disjoint.cml"
 args = ["${case}", "${backend}"]
