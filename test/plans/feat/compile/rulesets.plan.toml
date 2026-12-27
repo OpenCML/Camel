@@ -67,7 +67,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rulesets_two_types_one_spelling_are_two_laws"
-desc = "Two rules of one key whose parameter types are written the same way and are two types: the module declares `type T = float`, the first rule's head declares a type parameter `T` that wins inside its own declaration, and the second rule's `T` is the module's. Both lists read `T, T` and neither is refused, because the index compares the compiled types -- `(T, T)` at the head's variable against `(float, float)` -- so the table holds both laws under `+/2`."
+desc = "Two rules of one key whose parameter types are written the same way and are two types: the module declares `type T = float`, the first rule's head declares a type parameter `T` that wins inside its own declaration, and the second rule's `T` is the module's. The index compares the compiled types -- `(T, T)` against `(float, float)` -- so the table holds both laws under `+/2`."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.two_types_one_spelling.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
@@ -104,7 +104,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rulesets_arity_of_a_call_counts_its_arguments"
-desc = "A rule whose left side is a call is filed under the head of that call and the number of arguments it writes: `one(a)` is `one/1`, `two(a, b)` is `two/2`, `three(a, b, c)` is `three/3`. The count is the arguments, not the children of the call's bracket node -- those are the same three (bracket, argument list, bracket) for every call, which files all three rules under three and leaves the one- and two-argument rules unreachable by the operator that writes them. The arity is part of the key, so it is pinned through the pass that prints the index: `std::rulesets`."
+desc = "A rule whose left side is a call is filed under the head of that call and the number of arguments it writes: `one(a)` is `one/1`, `two(a, b)` is `two/2`, `three(a, b, c)` is `three/3`. The count is the arguments, not the children of the call's bracket node -- those are the same three for every call, which files all three rules under three; the arity is part of the key, pinned through the pass."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.probe_call_arity.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
@@ -118,7 +118,7 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_lookup_answers_and_says_why_not"
 tier = "slow"
-desc = "The index is asked through `lookupRule(family, head, arity)` -- the function a transform asks -- by the `std::rulesets` pass (`query=`), and the answers are pinned: `-` with one operand in `rulesets.jvp` is `jvp_neg`, `-` with two is `jvp_sub` (two primitives, one token), `-` with three has no rule, and a family no module declares is unknown. The two ways of not finding a rule are named apart, because the repairs differ: write the rule, or import the ruleset. A program that asks nothing prints nothing. The three binding tables are then checked against the index the same pass printed, and nothing in the case counts rules: every binding resolves, asking the index for that key answers the same rule the binding printed, and each family holds exactly the keys its table binds -- so a rule or a binding added to either half is checked as it is added, instead of a written number going red for the one change that cannot be wrong."
+desc = "`lookupRule(family, head, arity)` asked by `std::rulesets` (`query=`) answers: `-` on one operand in `rulesets.jvp` is `jvp_neg`, on two is `jvp_sub`, and a family no module declares is unknown. A miss names its cause apart: write the rule, or import the ruleset. The three binding tables are checked against the index: every binding resolves and each family holds exactly its table's keys."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/compile/rulesets/rulesets_lookup.py"
@@ -130,7 +130,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rulesets_keys_are_derived_and_the_exceptions_are_printed"
-desc = "No operator is bound to a key by hand: `std::rulesets forward=true` prints the operators whose key cannot be derived from the operator itself, each with the reason, and the sentence saying how every other key is derived. Only one operator needs that: `xs[i]` is a bracket form, which is none of `a <op> b`, `<op> a` or `f(a, b)`, so `:op/idx_arr`'s rule is filed under the call `index_into(x, i)`. The lines print on every run of the pass, not only when asked for, because an exception only visible on request is an exception nobody reads. The other half of the reading -- the key an operator's rule is looked up under -- is asked with an operator and no field (`query=std:op/itod`): a conversion's key is the spelling of the destination the registration states (`float` for `std:op/itod`), and an operator that converts nothing has no key at all -- `:var/get` reads a variable, its result is a float, and it must not be given a conversion's key."
+desc = "No operator is bound to a key by hand: `std::rulesets forward=true` prints the operators whose key cannot be derived from the operator. `xs[i]` is a bracket form, so `:op/idx_arr`'s rule is filed under the call `index_into(x, i)`. Asked with an operator and no field (`query=std:op/itod`), a conversion's key is its destination's spelling (`float`); `:var/get` converts nothing and has no key."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_lookup.cml"
 args = ["${case}", "std::rulesets", "forward=true", "query=std:op/itod;std:op/dtol;:var/get;std:op/idx_arr;std:op/idx_arr@3", "${backend}"]
@@ -144,7 +144,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rulesets_probe_missing_says_no_rule_for_div"
-desc = "A ruleset with four of the five scalar primitives answers `no rule` for `/` and a name for the other four. This is the fixture a replacement needs: the missing rule is a property of a test ruleset, not of the production one, so the production rules stay complete. What it pins today is the index's answer and nothing more -- the refusal at the primitive belongs to `reinterp`, which does not exist yet, and the case says so rather than pretending this reading is that refusal."
+desc = "A ruleset with four of the five scalar primitives answers `no rule` for `/` and a name for the other four. The missing rule is a property of a test ruleset, not of the production one, so the production rules stay complete; what it pins is the index's answer and nothing more -- the refusal at the primitive belongs to `reinterp`."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_missing.cml"
 args = ["${case}", "std::rulesets", "query=rulesets.probe_missing|std:op/add_d|2;rulesets.probe_missing|std:op/neg_d|1;rulesets.probe_missing|std:op/mul_d|2;rulesets.probe_missing|std:op/div_d|2", "${backend}"]
@@ -157,7 +157,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rulesets_vmap_elementwise_keys"
-desc = "The `vmap` ruleset files the elementwise tier under the five keys the scalar arithmetic already has: `+`, `-`, `*`, `/` at two operands and `-` at one (`-x` and `x - w` are two primitives that share one token, which is why the operand count is part of the key). `std::rulesets query=` asks the index the way a transform asks it, and the answers are pinned: every key resolves to its `vmap_*` rule and `+` at three operands has no rule. The right side of each rule takes the *lifted* operands and answers the lifted result, which for `vmap` is one batch -- that is what `Lift<T> = RowsOf<T>` says, and the reading beside this one shows the two writings agree bit for bit."
+desc = "The `vmap` ruleset files the elementwise tier under the five keys the scalar arithmetic has: `+`, `-`, `*`, `/` at two operands and `-` at one (the operand count is part of the key). `std::rulesets query=` asks the index as a transform does: every key resolves to its `vmap_*` rule, `+` at three operands has no rule, and a right side takes lifted operands and answers one batch."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_ruleset.cml"
 args = ["${case}", "std::rulesets", "query=rulesets.vmap|std:op/add_d|2;rulesets.vmap|std:op/sub_d|2;rulesets.vmap|std:op/neg_d|1;rulesets.vmap|std:op/mul_d|2;rulesets.vmap|std:op/div_d|2;rulesets.vmap|std:op/add_d|3", "${backend}"]
@@ -170,7 +170,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_elementwise_agrees_with_row_by_row_map"
-desc = "The ruleset alone, with no transform: `array.vmap` is a row-writing `map`, and these are the numbers a batched function has to answer -- `[1.5, 4.0, 6.5, 0.25]` for `x*2.0 + x/2.0 - 1.0`, `[0.375, 6.0, -9.0]` for its negation, and `lift(3.0)` the batch of one row (`[3.0]`). The pairs are compared with each other rather than with a written golden, because what this pins is that the two writings are one computation; `vmap_transform_agrees_with_row_by_row_map` below is the same comparison for the transform that reads this ruleset, and the two readings must agree."
+desc = "The ruleset alone: `array.vmap` is a row-writing `map`, and these are the numbers a batched function has to answer -- `[1.5, 4.0, 6.5, 0.25]` for `x*2.0 + x/2.0 - 1.0`, `[0.375, 6.0, -9.0]` for its negation, and `lift(3.0)` the batch of one row (`[3.0]`). The pairs are compared with each other rather than with a written golden, because what this pins is that the two writings are one computation."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_ruleset.cml"
 args = ["${case}", "${backend}"]
@@ -190,7 +190,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_transform_agrees_with_row_by_row_map"
-desc = "`reinterp<vmap>` -- the transform -- against the row-by-row `map` of the same function: `vmap(f)(xs)` and `xs->map(f)` print the same numbers bit for bit, and so do `vmap(g)(ys)` and `ys->map(g)`. The transform asks `rulesets.vmap` for every primitive of the body and calls the function the rule names with the batches, so the reading beside the values is the count: `asked=4 found=4` for `f` and `asked=5 found=5` for `g`, with the five rules named in the order the walk asked. A ruleset that is written is not a ruleset that is used, and this is the cell that says it was asked."
+desc = "`reinterp<vmap>` against the row-by-row `map` of the same function: `vmap(f)(xs)` and `xs->map(f)` print the same numbers bit for bit. The transform asks `rulesets.vmap` for every primitive of the body and calls the function the rule names with the batches, so the reading beside the values is the count: `asked=4 found=4` for `f` and `asked=5 found=5` for `g`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_elementwise.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -223,7 +223,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_elementwise_after_std_opt"
 tier = "slow"
-desc = "The same program after `std::opt`: `std::opt` extracts each equivalence class's writing into a new node and re-encodes the graph, so the places of a body are not its construction order any more and the places of the nodes it removed are `Dead` rather than gone. The batched writing has to answer what it answered before the pass -- the four values of `vmap_elementwise_without_the_optimizer`, byte for byte -- because the pass changes the graph's shape and not its meaning. The comparison is `exit_code` and `stdout_normalized`, so a refusal (`exit 1` with 'vmap has no batching for this function') and a wrong number are both red here."
+desc = "The same program after `std::opt`: the pass extracts each equivalence class's writing into a new node and re-encodes the graph, so a body's places are no longer its construction order. The batched writing answers the four values of `vmap_elementwise_without_the_optimizer` byte for byte; the comparison covers `exit_code` and `stdout_normalized`, so a refusal and a wrong number are both red."
 kind = "differential"
 case = "../../../cases/compile/transforms/vmap_elementwise.cml"
 args = ["${case}", "std::opt", "std::nvm"]
@@ -244,19 +244,9 @@ expect_output_contains = ["[10.0, 20.0, 30.0, 5.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# Why this pair exists as well as the elementwise one: the two halves of the reading are separate,
-# and measured separate. `vmap_elementwise_after_std_opt` is held by skipping the
-# `Dead` places of the rewrite -- with the `Dead` places skipped and the places still read in id
-# order it is green, because the folds there leave no reader whose operand has a larger id. This
-# body does: the pass writes `5.0` and the two products *after* the place the outer product holds,
-# so a walk in id order meets `(x * 5.0) * 2.0` before the `5.0` inside it and refuses with the
-# reading `REINTERP vmap function=h skip=body construct=- uri=:op/mul_d asked=1 found=1` --
-# `transforms: vmap has no rule for 'std:op/mul_d' (an operand was not lifted)`, which is the red this
-# entry goes to when the order half is taken away again (measured on this branch with
-# `dependencyOrderOf` swapped back for `0 .. nodeCount()` in `vmap.cpp#buildVmapGraph`).
 [[tests]]
 name = "vmap_rewritten_body_after_std_opt"
-desc = "The same program after `std::opt`, compared to `vmap_rewritten_body_without_the_optimizer` on `exit_code` and `stdout_normalized`. The pass rewrites `x * 2.0 + x * 3.0` into `x * 5.0` and leaves the nodes it wrote past the reader they feed, so this is the cell where the *order* a body is read in is what is being held: the transform has to read the folded constant and the product before the outer product, which is not the order of the places. The batched answer has to be `[10.0, 20.0, 30.0, 5.0]`, the same bytes as the run with no pass."
+desc = "The same program after `std::opt`, compared to `vmap_rewritten_body_without_the_optimizer`. The pass rewrites `x * 2.0 + x * 3.0` into `x * 5.0` and leaves the nodes it wrote past the reader they feed, so the *order* a body is read in is held: the transform must read the folded constant and the product before the outer product. The batched answer is `[10.0, 20.0, 30.0, 5.0]`."
 kind = "differential"
 case = "../../../cases/compile/transforms/vmap_rewritten_order.cml"
 args = ["${case}", "std::opt", "std::nvm"]
@@ -268,7 +258,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_batches_the_product_of_two_arrays"
-desc = "`r * r` on a row, batched: `tensor:multiply` is not `:op/mul_d` and it has no token a rule's left side could be written with, so its rule is filed under a call -- `mul_tensor` at two operands -- and the operator is bound to that key where it is declared. The reading says the rule was reached (`asked=1 found=1 missing=0 rules=vmap_rule_mul_tensor`), and the values say the two writings are one computation: `[[1, 2, 3], [4, 5, 6]]` squared is `[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]` row by row and by the transform, and a batch of one row is still one row (`[[4.0, 9.0, 16.0]]`). The batch is `Lift<f32[3]>` = `f32[?, 3]`, one dimension in front of the row, and the transform multiplies the whole batch at once -- the same operator, so the same bits."
+desc = "`r * r` on a row, batched: `tensor:multiply` has no token a rule's left side could be written with, so its rule is filed under a call -- `mul_tensor` at two operands. The rule was reached (`asked=1 found=1 missing=0 rules=vmap_rule_mul_tensor`); `[[1, 2, 3], [4, 5, 6]]` squared is `[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]` both ways, a batch of one row `[[4.0, 9.0, 16.0]]`."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_array_product.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -289,7 +279,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_batches_the_element_of_a_row"
-desc = "`r[0] + r[1]` on a row, batched: `:op/idx_arr` is the one primitive of the elementwise tier that reduces rank, so it is the one whose rule's type parameter is not its operand's type -- a rule is instantiated at the primitive's result type (`f32`), while the value indexed is the row (`f32[3]`). The rule states the row as `T[]` and its batch as `Lift<T[]>` (`f32[?, ?]`), hands back `Lift<T>` (one element per row), and costs one strided read per row. The reading says the rules were reached -- `asked=3 found=3 missing=0 rules=vmap_rule_idx,vmap_rule_idx,vmap_rule_add` -- and the values say the two writings are one computation: `[[1, 2, 3], [4, 5, 6]]` gives `[3.0, 9.0]` both ways, and a batch of one row gives `[15.0]`."
+desc = "`r[0] + r[1]` on a row, batched: `:op/idx_arr` reduces rank, so its rule is instantiated at the result type (`f32`) while the value indexed is the row (`f32[3]`). The reading names them (`asked=3 found=3 missing=0 rules=vmap_rule_idx,vmap_rule_idx,vmap_rule_add`); `[[1, 2, 3], [4, 5, 6]]` gives `[3.0, 9.0]` both ways, a batch of one row `[15.0]`."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_row_element.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -310,7 +300,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_matmul_agrees_with_row_by_row_map"
-desc = "`matmul` batched: the batch is one axis in front of both operands, which is exactly the axes `matmul` already walks as batch axes, so the rule is the operator over the lifted operands -- no row loop, no reshape. `f` multiplies by the matrix it writes (`w = [[1, 2], [3, 4]]`, which is the batch of one row), and the two rows `[[1, 2], [3, 4]]` and `[[5, 6], [7, 8]]` answer `[[7, 10], [15, 22]]` and `[[23, 34], [31, 46]]` -- read by hand from `p + 3q` and `2p + 4q`. The second line is the row-by-row `array.vmap` of the same function and the plan compares the two strings rather than a written golden, because what this pins is that the two writings are one computation; the reading above them says the rule was asked for and answered: `asked=1 found=1 missing=0 rules=vmap_rule_matmul`."
+desc = "`matmul` batched: the batch is one axis in front of both operands, the axes `matmul` already walks, so the rule is the lifted operator. `f` multiplies by `w = [[1, 2], [3, 4]]`, and rows `[[1, 2], [3, 4]]` and `[[5, 6], [7, 8]]` answer `[[7, 10], [15, 22]]` and `[[23, 34], [31, 46]]`. The row-by-row `array.vmap` is compared as a string: `asked=1 found=1 missing=0 rules=vmap_rule_matmul`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_matmul.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -331,7 +321,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_argmax_shifts_the_axis_and_agrees_with_row_by_row_map"
-desc = "The two reductions whose result element is not their operand's, batched: `argmax_axis` and `argmin_axis` take a numeric tensor and answer `int64` positions, so their rules are the ones that show what a batching rule is generic in -- the element the operands are made of, read from an operand by the transform (`firstOperandTypeOf`), not from the node, whose type is the positions. The batch is three rows of `float[2, 3]` -- `[[1, 9, 3], [4, 5, 6]]`, `[[7, 2, 5], [0, 8, 1]]`, `[[2, 2, 1], [3, 1, 3]]` -- so down the columns the largest positions are `[1, 0, 1]`, `[0, 1, 0]`, `[1, 0, 1]`, the smallest ones kept as a row are `[[0, 1, 0]]`, `[[1, 0, 1]]`, `[[0, 1, 0]]`, and along the rows the largest positions are `[1, 2]`, `[0, 1]`, `[0, 0]` (the third row ties, and a tie keeps the earlier position). Each batched result is printed beside the row-by-row `array.vmap` of the same function and the plan compares the pairs; the elements print as integers and every `f` declares `int64[...]`, so positions are compared as positions."
+desc = "`argmax_axis`/`argmin_axis` answer `int64` positions, so their rules read the element from an operand, not from the node, whose type is the positions. Three rows of `float[2, 3]` -- `[[1, 9, 3], [4, 5, 6]]`, `[[7, 2, 5], [0, 8, 1]]`, `[[2, 2, 1], [3, 1, 3]]` -- have their largest positions down columns and along rows pinned, each result printed beside the row-by-row `array.vmap`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_argmax.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -354,7 +344,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_reductions_shift_the_axis_and_agree_with_row_by_row_map"
-desc = "The reductions along an axis, batched: the reduction keeps the axis it reduces -- as an extent of one with `keepdims`, as nothing without it -- and the batch adds one axis in front, so the rule is written in terms of the operator's own axis argument and translates only that argument (`batched_axis`: the row's axis `a` is `a + 1` in the lifted value, and an axis counted from the last stays as written). The batch is three rows of `float[2, 3]` -- `[[1, 2, 3], [4, 5, 6]]`, `[[10, 20, 30], [40, 50, 60]]`, `[[-1, 0, 1], [2, 4, 8]]` -- so the column sums are `[5, 7, 9]`, `[50, 70, 90]`, `[1, 4, 9]`; the row sums kept as a column are `[[6], [15]]`, `[[60], [150]]`, `[[0], [14]]`; the column maxima are `[4, 5, 6]`, `[40, 50, 60]`, `[2, 4, 8]`; the row minima are `[1, 4]`, `[10, 40]`, `[-1, 2]`; the column means are `[2.5, 3.5, 4.5]`, `[25, 35, 45]`, `[0.5, 2, 4.5]`. Every batched result is printed beside the row-by-row `array.vmap` of the same function and the plan compares the pairs, so what is pinned is that the two writings are one computation; the readings say each rule was asked for and answered (`asked=1 found=1` with the rule's own name, five times over)."
+desc = "Reductions along an axis, batched: the axis is kept as an extent of one with `keepdims`, dropped without it, and the batch adds one axis in front, so the rule translates only the operator's axis argument (a row axis `a` is `a + 1`, an axis from the last stays). Column sums are `[5, 7, 9]`, `[50, 70, 90]`, `[1, 4, 9]`; other reductions compare with the row-by-row `array.vmap` (`asked=1 found=1`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_reductions.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -376,7 +366,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_whole_reduction_keeps_the_batch_axis_and_agrees_with_row_by_row_map"
-desc = "A reduction over every axis, batched: `sum(xs)` takes no axis, so there is none of the operator's to move one place in -- the rule keeps the batch axis in front and folds away each axis the row had after it, over the rank the value carries (`shape`), so a batch of `float[3]` rows answers one number per row, `float[?]`. The three rows `[1, 2, 3]`, `[4, 5, 6]` and `[-1, 0, 1]` sum to `6`, `15` and `0`, their means are `2`, `5` and `0`, and their sums doubled are `12`, `30` and `0`. This entry was a refusal before the rules existed -- `asked=1 found=0 missing=1` at `tensor:sum` -- and it is a reading now: `asked=1 found=1 missing=0` for the sum and for the mean, and `asked=2 found=2 missing=0` for the body that sums and then multiplies."
+desc = "A whole reduction, batched: `sum(xs)` takes no axis, so the rule folds each row's axes after the batch axis, a batch of `float[3]` rows answering `float[?]`. Rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` sum to `6`, `15`, `0`, their means are `2`, `5`, `0`, sums doubled `12`, `30`, `0`; `asked=1 found=1 missing=0` for sum and mean, `asked=2 found=2 missing=0` for sum-then-multiply."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_whole_reduction.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -398,7 +388,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_whole_extrema_keep_the_batch_axis_and_agree_with_row_by_row_map"
-desc = "`max(xs)` and `min(xs)` over every element, batched: no axis of the operator's to move one place in, so the rule keeps the batch axis in front and folds away each axis the row had after it -- and IEEE 754-2019 maximum/minimum carry an element and are exactly associative and commutative (design principles 7.7), so the folded answer is the row's own extremum. The rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` answer maxima `3`, `6`, `1` and minima `1`, `4`, `-1`; a row of signed zeros answers `0.0` for the maximum and `-0.0` for the minimum (-0 is below +0); a row holding a NaN answers `nan` for both; and a row of two axes keeps folding until the batch axis is the only one left, so a plane answers its own maximum. The readings name the rule and the element its instance was made at: `asked=1 found=1 missing=0 rules=vmap_rule_max elements=float`, the same for `min`."
+desc = "Whole-tensor `max` and `min`, batched: the rule folds away each axis the row had -- the folded answer is the row's own extremum. Rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` answer maxima `3`, `6`, `1` and minima `1`, `4`, `-1`; signed zeros answer `0.0` and `-0.0`; a NaN row answers `nan`. Readings: `asked=1 found=1 missing=0 rules=vmap_rule_max elements=float`, the same for `min`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_whole_extrema.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -422,7 +412,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_transform_batches_a_call_by_its_callee"
-desc = "A call in the body that the family holds no rule for is answered by the callee batched itself, not walked past and not refused: `g` calls `f`, `rulesets.vmap` is asked by the key a call already has (the callee's name and its argument count) and holds nothing under `f`, so `f` is made once as `reinterp<vmap>` of its graph and the call becomes a call of it with the batch of its argument (design 4.1). The ask is not a hole, so the count reads `asked=2 found=2` for `g` -- the `*` of `f` and the `+` of `g` -- where it used to stop at the call with `asked=1 found=0 missing=1`. The batched answer is the row-by-row answer: `[3.0, 5.0, 7.0]` twice."
+desc = "A call the family holds no rule for is answered by the callee batched itself: `g` calls `f`, `rulesets.vmap` is asked by the key a call already has and holds nothing under `f`, so `f` is made once as `reinterp<vmap>` of its graph and the call becomes a call of it with the batch of its argument. The count reads `asked=2 found=2` for `g`, and the batched answer is `[3.0, 5.0, 7.0]` twice."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_call_batched.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -435,7 +425,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_transform_refuses_a_primitive_of_a_callee"
-desc = "A callee is batched like any function, so what it holds that the family has no rule for refuses by name where it is written: `f` calls `sin`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `sin` in `f` (`uri=math:sin_d`), with the count `asked=1 found=0 missing=1`, not at the call of `f`. The primitive is the one `jvp` refuses by name when no rule answers (`transforms: jvp has no rule for <uri> (<why>)`, `math:sin_d` in both), so a primitive with no law has one example in both transforms, and it is a primitive no family binds -- not a comparison, which the batching family does batch."
+desc = "A callee is batched like any function, so a primitive of it that the family has no rule for refuses by name where written: `f` calls `sin`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `sin` in `f` (`uri=math:sin_d`) with `asked=1 found=0 missing=1`, not at the call of `f`. The same primitive `jvp` refuses by name; it is a primitive no family binds, not a comparison."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -448,7 +438,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vmap_rule_may_not_read_its_pattern_name"
-desc = "A rule of a family whose transform calls only the callee its right side names may not read a name its left side's pattern binds: nothing binds it in a batched graph, because the outer arrow is never called. The refusal is a compile error at the rule, where it is written, and it names the rule and the name: `probe_rule_mul` reads `w`. The fixture `rulesets.probe_batch` is the reachable copy of that shape, the way `rulesets.probe_missing` is a copy of `jvp`'s family with a hole in it."
+desc = "A rule of a family whose transform calls only the callee its right side names may not read a name its left side's pattern binds: nothing binds it in a batched graph, because the outer arrow is never called. The refusal is a compile error at the rule, where it is written, and it names the rule and the name: `probe_rule_mul` reads `w`."
 kind = "negative"
 case = "../../../cases/compile/transforms/vmap_rule_outer_variable.cml"
 args = ["${case}"]
@@ -456,14 +446,9 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuleRightUsesOuterVariable"
 expect_diagnostic_code = "0x03000207"
 expect_stderr_contains = ["probe_rule_mul"]
-# The whole-tensor argmax and argmin, batched: their answer is the row-major position over the row,
-# and no fold of axis positions produces it, so the rule reads the batch as one line instead --
-# `reshape<[shape(xs)[0], -1]>(xs)` puts a row's elements on its last axis and the reduction along
-# that axis counts them. Each batched answer is printed beside the row-by-row array.vmap of the same
-# function and the plan compares the pairs, because what this pins is that the two writings agree.
 [[tests]]
 name = "vmap_whole_argmax_reads_each_row_as_one_line"
-desc = "The whole-tensor argmax and argmin batched: the rule is a reshape of the batch to `[rows, -1]` and a reduction of its last axis, which is one row's elements -- no fold at all, because folding a row's axes answers a position per axis (`argmax` of a `float[2, 3]` row is 5, not `[1, 2]`). The rows `[1, 2, 3]`, `[4, 9, 6]`, `[7, 8, 5]` answer `[2, 1, 1]` for the maximum and `[0, 0, 2]` for the minimum, a row of two axes is counted as one line too (`[1, 0]` for `[[1, 5], [3, 2]]` and `[9, 1]`), and every batched line equals the row-by-row `array.vmap` printed beside it. Readings: `asked=1 found=1 missing=0 rules=vmap_rule_argmax elements=float`, the same for `argmin`. This entry was a refusal (`asked=1 found=0 missing=1`) while the operator had no key."
+desc = "The whole-tensor argmax and argmin batched: the rule is a reshape of the batch to `[rows, -1]` and a reduction of its last axis, one row's elements, not a fold of the row's axes. Rows `[1, 2, 3]`, `[4, 9, 6]`, `[7, 8, 5]` answer `[2, 1, 1]` for the maximum and `[0, 0, 2]` for the minimum. Readings: `asked=1 found=1 missing=0 rules=vmap_rule_argmax elements=float`, the same for `argmin`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_whole_argmax.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -485,16 +470,9 @@ assert(values[4] === '[1, 0]', `the two-axis row answered ${values[4]}`)
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# The row-wise `max` and `min` of a batch are one `reshape` and one axis reduction, not a fold over
-# the row's axes: IEEE 754-2019 maximum carries an element and is exactly associative and
-# commutative (design principles 7.7), so a single pass over the flattened row answers the same bits
-# the fold answered, and the fold was a duplicate. `sum` and `mean` keep their fold: folding rounds
-# the row's axes once each, and one pass over the flattened row rounds once, which is a different
-# number for a float. The readings below are what both spellings printed, bit for bit -- the -0 of a
-# row that holds one, the NaN of a row that holds one, and a row of two axes on both sides.
 [[tests]]
 name = "vmap_row_max_and_min_are_one_pass"
-desc = "The batched `max`/`min` of a row through the batching transform (`vmap` from `transforms`, not the row-by-row helper in `array`, which takes the same values through another path and would prove nothing about a rule): `[[1.0, -0.0, 2.0], [3.0, 5.0, 4.0], [nan, 1.0, 2.0]]` answers `[2.0, 5.0, nan]` and `[-0.0, 3.0, nan]`, a row of two axes answers `[6.0, nan]` and `[1.0, nan]`, and an `int` batch answers `[5, 4]` and `[1, 0]`. The control beside them is `sum`, which keeps its fold (two roundings of a float row are not one), so its `[3.0, 12.0, nan]` is unchanged. The readings name the rule that answered -- `asked=1 found=1 missing=0 rules=vmap_rule_max elements=float`, the same for `vmap_rule_min`, for `elements=int`, and `rules=vmap_rule_sum elements=float` for the control -- which is what makes this the transform's path. The helper the fold used to be (`fold_max_axes`, `fold_min_axes`) is gone: `deleted_row_reduction_helpers.mjs` asserts the names are not in the ruleset and that the two keys still name their callees, so the replacement is the operator and the key is intact."
+desc = "The batched `max`/`min` of a row through the batching transform: `[[1.0, -0.0, 2.0], [3.0, 5.0, 4.0], [nan, 1.0, 2.0]]` answers `[2.0, 5.0, nan]` and `[-0.0, 3.0, nan]`; the control `sum` keeps its fold. The readings name the rule that answered (`asked=1 found=1 missing=0` with the rule's own name), and the row-reduction helpers are gone, asserted by name."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_row_reductions.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -505,20 +483,9 @@ expect_output_contains = ["[2.0, 5.0, nan]", "[-0.0, 3.0, nan]", "[3.0, 12.0, na
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The layout tier writes its axis, its target shape or its permutation in angle brackets, and that
-# argument is a `with` parameter of the operator, not an ordinary operand -- the transform used to
-# hand a rule only the norm inputs, so `reshape`'s call was built with one argument against a callee
-# with two. It now hands over the ports in port order (the normal ones, then the context ones), and
-# the six readings below are the same rules answering where they used to fail with
-# `has 1 args, target graph ... has 2 norm ports`. `reshape<[2, 2]>` of a four-element row is a 2x2
-# and three of them at once are `[3, 2, 2]`; `unsqueeze<0>` and `unsqueeze<-1>` put the row's axis of
-# extent one first and last; `transpose` and `permute<[1, 0]>` answer the same thing because a batch's
-# last two axes are the row's; `concat<1>` of a 2x2 row with itself is a 2x4 row; `dim<1>` is one
-# extent per row. The row-wise reshape printed beside the batch is the same numbers without the
-# batch's axis -- the batch's first row *is* that value.
 [[tests]]
 name = "vmap_layout_ops_are_batched_through_their_written_arguments"
-desc = "The six layout operators whose axis or shape is a `with` argument, batched through the transform: `reshape<[2, 2]>` of a row of four is a 2x2 and three rows at once are `[3, 2, 2]` (`[[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]], [[9.0, 1.0], [2.0, 3.0]]]`), `reshape<[2, 2, 1]>` keeps the trailing axis of extent one, `unsqueeze<0>` and `unsqueeze<1>` put it first and last, `transpose` and `permute<[1, 0]>` both answer `[[[1.0, 3.0], [2.0, 4.0]], [[5.0, 7.0], [6.0, 8.0]]]`, `concat<1>` joins a row to itself into a 2x4, and `dim<1>` answers `[2, 2]`. The row's own reshape is printed beside the batch as the control. Each reading names its rule: `rules=vmap_rule_reshape`, `vmap_rule_unsqueeze`, `vmap_rule_transpose`, `vmap_rule_permute`, `vmap_rule_concat`, `vmap_rule_dim`, all `elements=float`."
+desc = "The six layout operators whose axis or shape is a `with` argument, batched: `reshape<[2, 2]>` of a row of four, three rows at once is `[3, 2, 2]`; `unsqueeze<0>` and `unsqueeze<1>` put it first and last; `transpose` and `permute<[1, 0]>` transpose each row; `concat<1>` joins a row to itself into a 2x4; `dim<1>` answers `[2, 2]`. Each reading names its rule, beside the row's own reshape as control."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_layout_ops.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -529,32 +496,9 @@ expect_output_contains = ["[[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]], 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# Why the `std::opt` pair above is `vmap_elementwise` and not this case, measured and not reasoned:
-# `width(r) = dim<1>(r)` is folded by the pass to the constant `2`, and a body whose *whole answer*
-# is a constant is a different defect from the order a walk reads a body in. The constant is lifted
-# to the batch of one row (`liftConstant`), and one row is answered where the caller's batch has as
-# many rows as it has -- `println(vmap(width)(planes))` prints `[2]` after the pass where the same
-# program with no pass prints `[2, 2]`. It is not the pass that does this: `vmap((x: float) => 3.0)`
-# over a `float[4]` prints `[3.0]` with no pass at all (measured on b72d59535, and on
-# after the walk was put in dependency order). A differential pair here would compare
-# two answers that differ for that reason and could never be green, so the case is left out of the
-# pair and the defect is left where it is: it is not an order, and answering it is
-# -- spreading a one-row batch over an unknown number of rows needs a node this tier cannot write
-# today (`rulesets.vmap#vmap_dim` writes that spread per row, in Camel, over `shape(xs)[0]`). The
-# question is written up for the author, with the three ways to answer it and the default this change
-# works by until then:
-#
-# What the pair above does prove about this case: after the walk was made to read the nodes in the
-# order the graph's own edges impose, `width`'s four places are read as the two nodes that are there
-# (`kinds=2/2`, no refusal) where the walk in id order refused the whole transform on the `Dead`
-# places of the fold (`skip=body construct=a node of another kind`, `asked=0 found=0`).
-#
-# And the cell that pins what is done about the one-row answer *until* the author rules: the same
-# program under `std::opt` is refused by name instead of answering `[2]`. It is a refusal cell, not a
-# pair, because the right answer is not known yet; when the rule lands this entry changes with it.
 [[tests]]
 name = "vmap_refuses_an_answer_of_one_row"
-desc = "`vmap(width)(planes)` after `std::opt`: the pass folds `width(r) = dim<1>(r)` to the constant `2`, so the body's whole answer is a constant and the lift of it is the batch of one row. One row is not the batch the caller has (`planes` has two), and no node of the batched graph spreads one row over it, so the transform refuses instead of handing back a one-row array: `skip=body construct=an answer of one row` and `transforms: vmap has no batching for this function.`, exit 1. The eight lines before `width` are asserted as they are printed, so the refusal is still the *tenth* reading and not an earlier one. What the answer should be -- a batch of `[2, 2]`, as the same program answers with no pass -- is settled."
+desc = "`vmap(width)(planes)` after `std::opt`: the pass folds `width(r) = dim<1>(r)` to `2`, so the body's answer is a constant, lifted as the batch of one row. One row is not the batch the caller has (`planes` has two), so the transform refuses: `skip=body construct=an answer of one row` and `transforms: vmap has no batching for this function.`, exit 1. The lines before `width` are asserted as printed."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_layout_ops.cml"
 args = ["--trace", "transforms", "${case}", "std::opt", "std::nvm"]
@@ -562,16 +506,9 @@ expect_exit = 1
 expect_output_contains = ["[[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]], [[9.0, 1.0], [2.0, 3.0]]]", "[[[1.0, 3.0], [2.0, 4.0]], [[5.0, 7.0], [6.0, 8.0]]]", "[[[1.0, 2.0, 1.0, 2.0], [3.0, 4.0, 3.0, 4.0]], [[5.0, 6.0, 5.0, 6.0], [7.0, 8.0, 7.0, 8.0]]]", "skip=body construct=an answer of one row"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-#
-# `where`'s first operand is a condition, not a value arm: its element is `bool` and the answer's
-# element is the arms'. The transform used to instantiate a rule on the first port, so `where` was
-# asked for a `bool` rule and refused (`No candidate of 'vmap_where' applies to (bool[?, ...], ...)`).
-# It now reads the first port that is not a condition, and the reading says which element the rule
-# was made for: `elements=float`, not `bool`. The mask and the second arm are constants of the row's
-# shape, so they are the batch of one row and broadcast -- the batch's rows are the row-wise answers.
 [[tests]]
 name = "vmap_where_is_instantiated_on_the_value_arms"
-desc = "`where(cond, a, b)` batched: a constant mask `[true, false, true]` over `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` answers `[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]` and with a constant second arm `[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]`; the row-wise `where` printed beside them is `[1.0, 20.0, 3.0]`, the same numbers without the batch's axis. The reading is `asked=1 found=1 missing=0 rules=vmap_rule_where elements=float` -- instantiated on the arms' element, not on the condition's `bool`."
+desc = "`where(cond, a, b)` batched: a constant mask `[true, false, true]` over `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` answers `[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]` and with a constant second arm `[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]`. The reading is `asked=1 found=1 missing=0 rules=vmap_rule_where elements=float` -- instantiated on the arms' element, not on the condition's `bool`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_where_condition.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -581,18 +518,9 @@ expect_exit = 0
 expect_output_contains = ["[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]", "[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]", "[1.0, 20.0, 3.0]", "rules=vmap_rule_where elements=float"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# The batching index has two doors, and this entry is the second door of the table below: a program
-# with one body per key asks the transform for each, and the check compares what the transform
-# answers with what the table prints. `printed=20 looked=20 hit=18` is the reading: the table holds
-# twenty keys, the index answers all twenty with the same rule names, and the program's eighteen
-# bodies reach eighteen of them (`mul_tensor/2` and `index_into/2` have no source spelling -- they
-# are the keys of a rule's own right side). The eight keys that a reader of the *tail* of a long
-# stdout does not see -- the five arithmetic tokens and `argmax/1`, `argmax_axis/3`, `argmin/1` --
-# are asserted by name, because a table that prints twenty-seven rows and is read as twelve is the same
-# table as a table of twelve to anyone who reads the tail.
 [[tests]]
 name = "ruleset_index_agrees_with_the_transform"
-desc = "Both doors of the batching index, compared on one program: the table `std::rulesets` prints (196 rows over 178 keys, `RULESET rulesets.vmap <head>/<arity> -> <rule> (rhs <callee>)`), the answers `lookupRule` gives for the same keys (`LOOKUP ... -> <rule>`), and the `asked=1 found=1 missing=0 rules=<rule>` readings the transform prints for the twenty-five primitives a body reaches. All three have to say the same thing: every answer is the table's rule for that key, and every hit is a row of the table with the same rule name -- except the eighteen keys that hold two laws (the whole reduction and the reduction over an axis, one name), where the singular lookup refuses by design and the transform asks the plural one and chooses by the operands' ports. The eight keys a tail-reading of the output does not show (`*/2`, `+/2`, `-/1`, `-/2`, `//2`, `argmax/1`, `argmin/1`, `sum/1`) are asserted by name."
+desc = "The batching index's two doors, on one program: the table `std::rulesets` prints, the answers `lookupRule` gives for the same keys, and the transform's `asked=... rules=<rule>` readings for the primitives a body reaches. All three agree: every answer is the table's rule for that key -- except the eighteen keys that hold two laws, where the singular lookup refuses and the plural one is asked."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
@@ -602,13 +530,9 @@ expect_stdout_exact = "keys=178 looked=178 hit=25 six_eights=8 first=argmax/1 la
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
-# The table itself, once, with nothing else in the output: twenty lines in key order. A key added or
-# dropped is red here, which is the half of the pair that the plan report cannot show on its own --
-# a long stdout is elided as `omitted N line(s) above`, so a reader counting the visible rows of a
-# twenty-row table reads twelve.
 [[tests]]
 name = "ruleset_index_table_is_the_whole_index"
-desc = "The whole `rulesets.vmap` table, compared as text with the table recorded for it: a row added, dropped or reordered is red here, which is the half of the pair that the plan report cannot show on its own -- a long stdout is elided as `omitted N line(s) above`, so a reader counting the visible rows of a long table reads the wrong number. The table is recorded whole in `golden/rulesets/vmap_index_table.txt` because the table is what the check is about; the entry asserts the checker's verdict."
+desc = "The whole `rulesets.vmap` table, compared as text with the table recorded for it: a row added, dropped or reordered is red here, which is the half of the pair that the plan report cannot show on its own -- a long stdout is elided as `omitted N line(s) above`. The table is recorded whole in `golden/rulesets/vmap_index_table.txt`; the entry asserts the checker's verdict."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_table.mjs"
@@ -619,7 +543,7 @@ timeout_ms = 40000
 
 [[tests]]
 name = "vmap_fold_helpers_are_gone"
-desc = "The two fold helpers the row-wise `max` and `min` used are deleted from `stdlib/rulesets/vmap.cml`, and what replaced them is the operator: `max<1, false>(reshape<[shape(xs)[0], -1]>(xs))` and the same with `min_axis`. The keys `max/1` and `min/1` still name `vmap_max` and `vmap_min` -- the deletion is a helper's, not a key's -- and `sum`/`mean` still fold, because a float row folded twice is two roundings and flattened once is one."
+desc = "The two fold helpers the row-wise `max` and `min` used are deleted from `stdlib/rulesets/vmap.cml`, and what replaced them is the operator: `max<1, false>(reshape<[shape(xs)[0], -1]>(xs))` and the same with `min_axis`. The keys `max/1` and `min/1` still name `vmap_max` and `vmap_min` -- the deletion is a helper's, not a key's -- and `sum`/`mean` still fold."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/deleted_row_reduction_helpers.mjs"
@@ -628,15 +552,9 @@ expect_exit = 0
 expect_stdout_contains = ["deleted_helpers: ok"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# A capture is part of the *function value*, and the transform has to copy it. `make(3.0)` answers
-# `(x) => x + c` with `c` in the value's closure; the walk of the body used to answer every port with
-# the batch parameter, so the capture read `x` and `x + c` computed `2x` -- `[2.0, 4.0, 6.0]` where
-# the answer is `[4.0, 5.0, 6.0]`, printed in silence (author's review of 2026-11-02, high-2). The
-# capture now enters the batched graph as a constant, lifted the way a constant written in the body is
-# lifted, in the source graph's capture order.
 [[tests]]
 name = "vmap_reads_a_captured_value"
-desc = "A function that captures a value, batched: `vmap(make(3.0))` over `[1.0, 2.0, 3.0]` answers `[4.0, 5.0, 6.0]` -- `1+3, 2+3, 3+3`, hand-computed -- because the capture is a constant of the batched graph and not the batch element it was answered with before (`[2.0, 4.0, 6.0]`, the defect the author's review reports). The second line is the same defect with two captures: `make2(2.0, 1.0)` answers `(x) => x * a + b`, so the batch is `[3.0, 5.0, 7.0]` and both captures are read in their own order rather than both folding into the batch (`[2.0, 6.0, 12.0]` before). The reading beside them is the count: one primitive asked and answered for `+` and two for `*` then `+`, the rule names in the order the walk asked."
+desc = "A function that captures a value, batched: `vmap(make(3.0))` over `[1.0, 2.0, 3.0]` answers `[4.0, 5.0, 6.0]`, because the capture is a constant of the batched graph, not the batch element. The second line is the same with two captures: `make2(2.0, 1.0)` answers `(x) => x * a + b`, so the batch is `[3.0, 5.0, 7.0]`. The reading beside them is the count: one for `+`, two for `*` then `+`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_capture_is_a_constant.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -647,14 +565,9 @@ expect_output_contains = ["rules=vmap_rule_add", "elements=float", "[4.0, 5.0, 6
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# A conversion is a primitive like any other, so the batching family needs a rule for it and the
-# rule's key is the *destination* type's spelling: `f32(x: float)` and `f32(x: int)` are both `f32`
-# at one operand (`camel/core/forward.h#ruleKeyOf`), and which source a rule admits is the
-# condition's business, not the index's. `f32(c)` on a captured `float` is `std:op/dtof`, and a batched
-# answer that had no rule for it refused the whole body (`vmap has no rule for 'std:op/dtof'`).
 [[tests]]
 name = "vmap_batches_a_conversion"
-desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, which is what the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the first of them `vmap_rule_f32` -- the conversion's rule -- and the line `same=true` is the comparison of the two answers element by element, so an answer that dropped the conversion or applied it to the batch element fails on the numbers rather than on the text."
+desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, as the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the first `vmap_rule_f32` -- the conversion's rule."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_conversion_is_an_element.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -665,20 +578,9 @@ expect_output_contains = ["rules=vmap_rule_f32", "same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# A loop is a region of the graph, and the value a round carries is a port of that region: a walk
-# that copies node by node reaches those ports before the `LOOP` node that owns them (the node takes
-# the body's result). The refusal is therefore read from the loop rather than from the node the walk
-# stopped on, and what it is read from is the condition's dependency cone -- the batch, a value the
-# loop carries, or neither -- for a loop that is not a stream. This loop's value is a stream the
-# function reads its last value from, and `vmap` asks for the stream before the cone, so the entry
-# pins the stream sentence (`vmap does not batch a stream-delivering loop yet`, with the unfused
-# stream reason and the `opt::fuse` rewrite) at the loop's own position. It is a reading of the tier
-# as it stands -- `vmap does not batch ... yet` -- not a statement that this shape is outside the
-# design: the design's answer to rounds that differ per row is the masked loop (run to the slowest
-# row, the rows that finished keep their state), and that loop is what is not built yet.
 [[tests]]
 name = "vmap_does_not_batch_a_loop_whose_round_count_reads_the_row"
-desc = "A loop whose round count is read from the example is named, and not batched yet: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])` of them, and one batched loop would have to run to the slowest row with the finished rows masked out -- the masked loop the design names, which is not built yet. The loop's value is a stream the function reads its last value from and the stream is not fused, so `vmap` names the stream before the loop's round count -- `vmap does not batch a stream-delivering loop yet`, with the unfused-stream reason and the `opt::fuse` rewrite -- at the loop's own source position: line 20, column 13, the `loop` keyword the region is read from, with the span of the whole loop expression under it. The position is the point: the region's ports are reached before the `LOOP` node that owns them, so a refusal written where the walk stopped had no position to give (`a port`, raised at the `vmap` call) and sent the reader to `transforms.cml` instead of to the loop."
+desc = "A loop whose round count is read from the example is named: `counted` runs `while i < int(x)` rounds, so row `j` would run `int(xs[j])`, and one batched loop would run to the slowest row, finished rows masked. The loop's stream is unfused, so `vmap` names the stream before the round count -- `vmap does not batch a stream-delivering loop yet` -- at the loop's source position: line 20, column 13."
 kind = "negative"
 case = "../../../cases/compile/transforms/vmap_loop_count_from_row.cml"
 args = ["${case}", "${backend}"]
@@ -700,11 +602,6 @@ assert(line === 20 && column === 13, `the position is ${line}:${column}, and the
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The label takes no copy, so the capture-loss defect it was written for (a clone that declared none
-# of the graph's captures, every read answering the zero of its slot) cannot happen the same way; the
-# same class of failure is now a cut that drops a parameter, and the entry reads that: a labeled
-# function's cut keeps the parameters it is given and computes the body again, so a call at c = 3.0
-# answers 4.0 and not 1.0.
 [[tests]]
 name = "remat_keeps_a_captured_value"
 desc = "A function that captures a value through a `with` parameter, declared `#recompute`: the cut of its lift keeps the parameters -- `x` and `c` -- and computes `x + c` again on the backward pass, so a call at c = 3.0 answers value 4.0 and tangent 1.0, where a capture dropped from the cut would answer with the zero of its slot. The cut says `recompute=1`."
@@ -717,17 +614,9 @@ expect_exit = 0
 expect_output_contains = ["remat capture value=4.0 tangent=1.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
-# A rule's right side is a function value (`x + w => (dx, dw) => dx`), so the result type of the
-# rule's `__rhs` signature is a closure type -- and a function type built on that path interned
-# itself and left its result out of the type table, so the result's `typeId()` was 0. `0` is
-# `kNoTypeId`, which every `TypeId` key in the runtime and the optimiser reads as one and the same
-# type, so this is not a cosmetic hole. The reading is per component and not a count: `std::rulesets
-# sig=true` prints one line per component of every `<rule>__rhs` signature, and every line has to
-# say `interned=yes` -- no `no` (a type the table does not hold) and no `absent` (a signature that
-# declares no such component), because `jvp`'s rules all state a result and all their parameters.
 [[tests]]
 name = "ruleset_rhs_signature_components_are_interned"
-desc = "Every component of every rule's right-side signature is a type the type table holds, read one component at a time. The right side of a rule is a function value, so the signature's result is a closure type, and the closure type a rule instance's signature held was interned itself but not its result: `() => 0.0`'s signature had a result whose `typeId()` was 0, and `0` is the word `kNoTypeId`, which the runtime's `TypeId` keys cannot tell apart from another such type. `std::rulesets sig=true` prints `SIG <graph> <exit|with i|norm i> interned=yes|no|absent type=<text>` for every component of every `<rule>__rhs` graph, and the entry asserts every one of those lines: none is `no`, none is `absent`, and each of the rule's own lines is named."
+desc = "Every component of a rule's right-side signature is a type the table holds. A rule's right side is a function value; its closure type was interned but not its result: `() => 0.0`'s result had `typeId()` 0, which is `kNoTypeId`. `std::rulesets sig=true` prints `SIG ... interned=yes|no|absent` for every component of each `<rule>__rhs` graph, and every line is asserted: none `no` or `absent`."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_signature_interned.cml"
 args = ["${case}", "std::rulesets", "sig=true"]
@@ -755,26 +644,17 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rulesets_rule_heads_twice_is_idempotent"
-desc = "Reading one ruleset module's collected heads twice in one process answers the same batch both times (`first=1 second=1 same=yes`), and filing that batch twice leaves one rule under the key (`indexed=1 duplicates=0`): a module built a second time in the same process must see its heads rather than an emptied pool, and the index already ignores the same name filed again. The real table the program imports is printed beside it and must stay at its own size."
+desc = "Reading one ruleset module's collected heads twice in one process answers the same batch both times (`first=1 second=1 same=yes`), and filing that batch twice leaves one rule under the key (`indexed=1 duplicates=0`): a module built a second time in the same process must see its heads rather than an emptied pool. The real table the program imports is printed beside it and must stay at its own size."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rule_heads_twice_is_idempotent.cml"
 args = ["${case}", "test::rule_heads_twice", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
-# The count is the size of the `rulesets.jvp` table the program imports, so it follows that
-# table: it is one more reading of the table's own size, beside the two reads the case is about.
 expect_output_contains = ["RULEHEADS-TWICE first=1 second=1 same=yes indexed=1 duplicates=0 family=rulesets.jvp rules=640"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# A module's exported operator group is a name another module can write. `tensor` exports `multiply`
-# -- the operator group the sign `*` stands for, declared under the word the definition carries --
-# and this program imports that word and calls it, so the two lines it prints are the two writings of
-# one operator: `multiply(x, w)` and `x * w`. The second entry is the same mechanism where a law is
-# what reads the name: a rule's left side written as the call is filed under the group's URI
-# (`tensor:multiply/2`) as well as under the word as written, which is what an operator's law needs
-# when the operator has no token a left side could be written with.
 [[tests]]
 name = "exported_group_name_is_callable_from_another_module"
 desc = "`import { multiply } from tensor` makes the exported group a callable name in this program: `multiply(x, w)` on two `f32[3]` answers `[3.0, 8.0, 15.0]`, the same bytes `x * w` answers -- `tensor:multiply` is the array product, exported under the word `multiply` beside the sign it is declared with, and the name is a call like any other."
@@ -788,7 +668,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "exported_group_name_heads_a_law"
-desc = "A rule's left side written as the call of the imported name is filed under the operator the group is: `std::rulesets` prints `RULESET rulesets.exported_group_name tensor:multiply/2 -> product_law` and `RULESET rulesets.exported_group_name multiply/2 -> product_law` -- the group's URI, and the word as written. `tensor_control_law` is the same file's control, filed under the scalar product's rows (`std:op/mul_f/2` and its siblings), so the reading says this module's rules reach the index at all."
+desc = "A rule's left side written as the call of the imported name is filed under the operator the group is: `std::rulesets` prints two rows, `tensor:multiply/2 -> product_law` and `multiply/2 -> product_law` -- the group's URI, and the word as written. `tensor_control_law` is the same file's control, filed under the scalar product's rows, so the module's rules do reach the index."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.exported_group_name.cml"
 args = ["${case}", "std::rulesets"]
@@ -797,14 +677,9 @@ expect_output_contains = ["RULESET rulesets.exported_group_name tensor:multiply/
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# A module is a ruleset by what it declares. This pair is one file's bytes under two names -- one
-# that begins with `rulesets.` and one that does not -- and both runs have to show the same rows of
-# the index. The family token is the one thing that differs, so each entry names its own rows and
-# the pair is what says the two runs differ in nothing else: the module wrote rules, so its rules
-# are filed.
 [[tests]]
 name = "ruleset_declared_rules_are_indexed_under_any_name"
-desc = "A module whose name begins with `rulesets.` is the easy half: it writes two rules with call heads (`one(a)`, `two(a, b)`), so the index holds one key per rule, and `std::rulesets` prints both rows under the module's name. The reading beside it is the same bytes under a name that does not begin with `rulesets.`, and it has to print the same two rows. The trailing `2` is the program's own output: a rule set module is also a program that runs."
+desc = "A module whose name begins with `rulesets.` is the easy half: it writes two rules with call heads (`one(a)`, `two(a, b)`), so the index holds one key per rule, and `std::rulesets` prints both rows under the module's name. The reading beside it is the same bytes under a name that does not begin with `rulesets.`, and it has to print the same two rows."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.declared_rules_are_indexed.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
@@ -817,7 +692,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "ruleset_declared_rules_are_indexed_under_a_name_that_is_not_one"
-desc = "The same bytes as `ruleset_declared_rules_are_indexed_under_any_name`, under a name nothing singles out: `declared_rules_are_indexed_plain` writes the same two rules and has to be read as a rule set all the same. The rows are the same two keys and the same two rule names as the sibling entry's, so an index that files by what a module declares answers the pair alike; an index that files by what the module is called answers this one with no row at all, and the program's own `2` is the whole of its output."
+desc = "The same bytes as `ruleset_declared_rules_are_indexed_under_any_name`, under a name nothing singles out: `declared_rules_are_indexed_plain` writes the same two rules and has to be read as a rule set all the same. The rows are the same two keys and the same two rule names as the sibling entry's, so an index that files by what a module declares answers the pair alike."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/declared_rules_are_indexed_plain.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
@@ -830,7 +705,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "ruleset_the_optimizer_brings_the_laws_it_lives_on"
-desc = "`stdlib/rules.cml` is the optimizer's own library of laws, and it declares rules like any other module: a program that runs `std::opt` builds it, so the table `std::rulesets` prints after the pass holds a family named `rules`. The program here declares no rule of its own, which is what makes this a reading of what the pass carries rather than of what the file wrote. The entry asks for one row of that family and not for a count: an index that files a module by what it declares answers with one, and an index that files a module by the name it expects answers with no such row."
+desc = "`stdlib/rules.cml` is the optimizer's own library of laws, and it declares rules like any other module: a program that runs `std::opt` builds it, so the table `std::rulesets` prints after the pass holds a family named `rules`. The entry asks for one row of that family and not for a count."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/ruleset_optimizer_laws.cml"
 args = ["${case}", "std::opt", "std::rulesets", "std::nop"]
@@ -841,7 +716,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rulesets_a_rule_set_uses_its_own_generic_rule_in_its_body"
-desc = "A rule-set module's body uses one of its own generic jvp rules: the rule is a law whose sides answer the value and the tangent closure, two result types by design. The family fact is read from the module's construction tree before the body is built, so the rule registered while the body is built already knows it is part of a rule set and the use in the same body instantiates it instead of refusing it as an ordinary rule with two result types."
+desc = "A rule-set module's body uses one of its own generic jvp rules: the rule is a law whose sides answer the value and the tangent closure, two result types by design. The family fact is read before the body is built, so the rule registered while the body is built already knows it is part of a rule set and the use in the same body instantiates it."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.uses_its_own_generic_rule.cml"
 args = ["${case}", "${backend}"]

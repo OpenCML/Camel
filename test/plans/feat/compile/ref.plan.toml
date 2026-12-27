@@ -1,52 +1,12 @@
-# `Ref<T>` is a handle the core provides: one resource per value (design principles 3.3, "handle
-# types"), created by `ref`, read by `get`, written by `set` and `update`, and passed as a value.
-#
-# The type's content may be any type but a `Ref`: a reference that can hold a reference would let
-# two boxes hold each other's handles, the count would never reach zero, and the program's values
-# would no longer be reclaimed by counting alone. The rule looks one layer at a time into what `T`
-# holds -- the type itself, a field, an element, a variant's payload, what a function takes and
-# returns, and the values a closure captures -- and each of the refusals below has a control
-# beside it that must stay legal, so a refusal cannot be green for the wrong reason.
-#
-# A closure's captures are not in its type, so that part of the walk follows the graph the value
-# was built as, and it follows it for as many layers as the chain of captures has: a closure may
-# capture a closure that captured a closure, and the reference can be at the bottom. A layer the
-# walk cannot read is refused and not passed -- a capture it cannot see may be the one holding the
-# reference, and one box that holds one is never freed. `ref.holds_ref_closure_deep` and
-# `ref.holds_ref_closure_unreadable` are the two halves of that: a reference three layers down, and
-# a capture whose graph is the caller's, both of which used to compile and run with no report.
-#
-# The same is true wherever the closure sits: a record's field, a tuple's part, an array's element,
-# and any nesting of those hold the closure instead of the box holding it directly, and the type
-# walk says only that a function is in there. Those three are the members of one `FILL` node, so
-# the walk reads them the same way and reaches the closure wherever it is; a container it cannot
-# read and cannot show to hold no function is refused too. `ref.holds_ref_closure_in_struct`,
-# `ref.holds_ref_closure_in_collection` and `ref.holds_ref_closure_in_struct_unreadable` are the
-# three containers, again with a control beside them.
-#
-# Two references made in one body are two resources: no order edge joins the operations on one to
-# the operations on the other, while two operations on one reference keep the order they are
-# written in. One entry runs the program (the read of `same` answers 22 only if the order is
-# there) and the `inspect --gir` entry reads the edges themselves: that reading would silently
-# disappear -- with nothing failing -- if the operations were put back on one module cell.
-#
-# `state.cml` declares the operators; the kernels are C++ (modules/state). The four operations
-# declare what they touch on the handle (operator contract), so `get` is a read and `set`/`update`
-# are writes of the resource the handle value names.
 
 id = "compile.ref"
 order = 1011
 tier = "fast"
 tags = ["feat", "compile", "effects", "state", "ref"]
 
-# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
-# pointer is held across a safepoint while the collector moves objects.
-
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
-
-# ---- the content: any type, and the reference's own resource ----
 
 [[tests]]
 name = "ref.float"
@@ -124,8 +84,6 @@ verify_script = '''
 }
 '''
 
-# ---- the content: no Ref, one layer at a time ----
-
 [[tests]]
 name = "ref.closure_deep_capture_control"
 desc = "The control of `ref.holds_ref_closure_deep`: a three-layer chain of captures whose bottom value is a plain integer goes into a reference and answers 42 through the call. The walk follows what each closure took, so this is the program that says the refusal three layers down is about the reference at the bottom and not about the depth or about a capture the walk declined to read."
@@ -183,7 +141,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.holds_ref_closure_deep"
-desc = "The same rule three layers in: the closure that goes into the reference captured a closure, which captured a closure, which holds the reference. A function type does not spell its captures, so the walk has to follow what each closure took, one layer at a time, instead of stopping at the second layer: this program was accepted with no report at all, which is one box that can never be freed. The report names the value the reference is reached through and the closures the walk went through to reach it."
+desc = "The same rule three layers in: the closure that goes into the reference captured a closure, which captured a closure, which holds the reference. A function type does not spell its captures, so the walk follows what each closure took, one layer at a time, instead of stopping at the second layer; the report names the value the reference is reached through and the closures the walk went through."
 kind = "negative"
 case = "../../../cases/compile/ref/err_holds_ref_closure_depth.cml"
 args = ["${case}"]
@@ -205,7 +163,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.holds_ref_closure_unreadable"
-desc = "The other half of the walk, the one that has to refuse instead of pass: the closure put into the reference captured a function value whose graph this program does not hold (`f` is a parameter, so what it captured is the caller's). The walk cannot see inside it, so it cannot show that no reference is in there. This program used to compile and run (exit 42, no report); it is refused now, and the report says which value the walk could not read rather than claiming it found a reference."
+desc = "The other half of the walk, the one that has to refuse instead of pass: the closure put into the reference captured a function value whose graph this program does not hold (`f` is a parameter, so it captured the caller's). The walk cannot see inside it, so it cannot show that no reference is in there; the program is refused, and the report says which value it could not read."
 kind = "negative"
 case = "../../../cases/compile/ref/err_holds_ref_closure_unread.cml"
 args = ["${case}"]
@@ -224,11 +182,6 @@ verify_script = '''
     'the report says why an unread capture is refused: ' + text)
 }
 '''
-
-# ---- the content: a container that holds a closure ----
-#
-# All three used to compile and run with no report, and the control beside them answers 42, 42 and
-# 1 on all four backends, so a refusal here cannot be green for the wrong reason.
 
 [[tests]]
 name = "ref.closure_in_container_control"
@@ -315,8 +268,6 @@ verify_script = '''
 }
 '''
 
-# ---- two references are two resources ----
-
 [[tests]]
 name = "ref.content_survives_collection"
 tier = "slow"
@@ -340,7 +291,7 @@ verify_script = '''
 [[tests]]
 name = "ref.boxes_are_counted"
 tier = "slow"
-desc = "A box's whole lifetime is a count, so the count is read: `--gc-check foreign` prints the blocks made, released and still live when the program stops. A thousand boxes are made and one is kept. The case holds the runtime to the arithmetic -- every box counted (`created` >= 1001), each block released or live and counted once (`created` = `released` + `live`), and the exit releasing exactly what was live (`disposed` = `live`) -- and not to one number: `released` is what a running collection freed, and the backends do not agree on it (an interpreter may still reach a box through the frame that made it)."
+desc = "A box's lifetime is a count, so the count is read: `--gc-check foreign` prints the blocks made, released and still live at exit. A thousand boxes are made and one is kept; the case holds the runtime to the arithmetic -- `created` >= 1001, `created` = `released` + `live`, `disposed` = `live` -- not to one number, since `released` is what a running collection freed and backends may differ."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_are_counted.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -383,7 +334,7 @@ verify_script = '''
 [[tests]]
 name = "ref.boxes_loop_ten"
 tier = "slow"
-desc = "The same place makes ten boxes, one per element of a range, and each is dead when its element is done. `--gc-check foreign` reads the counters at exit: the boxes went (`released` >= 1) and the ones still counted are not the range's (`live` <= 10). `ref.boxes_loop_thousand` is the same program over a range a hundred times longer, and its `live` is read beside this one's: a mechanism that never freed anything while the program ran would answer the longer range with a hundred times more live blocks."
+desc = "The same place makes ten boxes, one per element of a range, and each is dead when its element is done. `--gc-check foreign` reads the counters at exit: the boxes went (`released` >= 1) and the ones still counted are not the range's (`live` <= 10). `ref.boxes_loop_thousand` is the same program over a range a hundred times longer, and its `live` is read beside this one's."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -421,7 +372,7 @@ verify_script = '''
 [[tests]]
 name = "ref.boxes_loop_thousand"
 tier = "slow"
-desc = "The same program as `ref.boxes_loop_ten` over a range a hundred times longer: a thousand boxes made in one place, one per element, dead when the element is done. The judgement is the pair of readings: `live` here must be the size of `live` there (not a hundred times it) while the thousand are released (`released` >= 900), because a box is freed when its last handle goes and the element's handle goes with the element."
+desc = "As `ref.boxes_loop_ten`, over a range a hundred times longer: a thousand boxes made in one place, one per element, dead when the element is done. The judgement is the pair of readings: `live` here must be the size of `live` there (not a hundred times it) while the thousand are released (`released` >= 900), because a box is freed when its last handle goes and the element's handle with it."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_thousand.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -458,16 +409,10 @@ verify_script = '''
 }
 '''
 
-# Item 5 (the plan writes a CALL's and a FILL's rows where a back end runs them) makes the boxes
-# come back: the count reaches zero, `released` follows `created`, and the leak this comment was
-# written around is gone. The bound stays `live <= 3` and is not tightened to an equality here,
-# because the reading under these flags (`--gc-stress`, where the collector also frees
-# what the count has not released) has not been taken again: a bound guessed from another run's
-# flags is not a reading. `live` is what the collector left, not what the count gave back.
 [[tests]]
 name = "ref.boxes_made_per_call_ten"
 tier = "slow"
-desc = "`live` = 0 is not reached and not asserted: a call makes a box and drops it, ten times over, and 2 blocks are still counted at exit (3 on nvm), because the handle count does not follow the holders yet. What this entry asserts instead: `created` >= 11, `created` = `released` + `live`, `live` <= 3, `disposed` = `live`. Its pair `ref.boxes_made_per_call_thousand` is the same program over a range a hundred times longer and reads the same size, so the number of live blocks does not follow the number of calls whose boxes are over."
+desc = "`live` = 0 is not reached and not asserted: a call makes a box and drops it, ten times over, and 2 blocks are still counted at exit (3 on nvm). What this entry asserts instead: `created` >= 11, `created` = `released` + `live`, `live` <= 3, `disposed` = `live`; its pair `ref.boxes_made_per_call_thousand` is the same program over a range a hundred times longer and reads the same size."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -563,7 +508,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.unrelated_order"
-desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER or SYNC edge in graph `apart` (the operations on `a` and on `b` are unrelated). In graph `same` the two writes to one reference keep their written order -- the earlier write is before the later one -- and the read has exactly one SYNC predecessor, the later of those writes. The body is not `sync`, so the edges are the resource's and not the block's."
+desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER or SYNC edge in graph `apart` (the operations on `a` and `b` are unrelated). In graph `same` the two writes to one reference keep their written order -- the earlier write before the later -- and the read has exactly one SYNC predecessor, the later write. The body is not `sync`, so the edges are the resource's."
 kind = "behavior"
 case = "../../../cases/compile/ref/refs_unrelated.cml"
 args = ["${inspect_gir}", "${case}"]
@@ -642,30 +587,9 @@ verify_script = '''
 }
 '''
 
-# ---- two names of one handle ----
-#
-# Design principles 3.3, handle types: a handle is a run-time value, so two
-# names may be one handle. Two same-typed handle names in one function (`Ref<T>` with the same `T`,
-# or one named reference type) are one resource, and the accesses through them keep the order they are
-# written in, unless the values are provably different.
-#
-# `main` hands one reference to one call twice, so inside the callee the two parameters are two
-# names of one box and nothing in the body tells them apart. They used to be two resources keyed by
-# their position: `write_then_read` answered `12` on all four backends -- the read ran before the
-# write that was written before it -- and no ORDER edge was in either graph. The key of a handle a
-# body received is now its handle type (`Builder::handleKeyOf`, `handleOrderKeyOf`), so two
-# same-typed names are one resource.
-#
-# `param_and_fresh` is the control for the "unless" half: a box the body makes is provably not the
-# box a parameter names, so no order edge joins the read of the one to the write of the other.
-# Two *different* references handed in through two same-typed parameters are ordered all the same,
-# and that is what the rule allows: from inside the body the values are not provably different, and
-# proving it would take a callee specialized on which arguments are one value (design principles
-# 3.5 records the same gap for two `var` arguments).
-
 [[tests]]
 name = "ref.one_box_two_names"
-desc = "One reference handed to one call twice: inside the callee the two `Ref<int>` parameters may name one box, so their accesses keep the written order. `read_then_write` (read first, write second) answers the old content, `12`; `write_then_read` (write first, read second) answers the new content, `22`; the same read then write in a `sync` body answers `1` there too; a box the body makes is provably not the parameter's, so it answers `12` whatever the order. All four backends must agree."
+desc = "One reference handed to one call twice: inside the callee the two `Ref<int>` parameters may name one box, so their accesses keep written order. `read_then_write` answers the old content, `12`; `write_then_read` the new content, `22`; the same read then write in a `sync` body answers `1` too; a box the body makes is provably not the parameter's and answers `12` in either order."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_one_box_two_names.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -684,7 +608,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.one_box_two_names_order"
-desc = "The same program through `camel inspect --gir`: the two same-typed handle parameters are one resource. `read_then_write` holds exactly one edge, an ORDER from its read to the write after it; `write_then_read` holds exactly one edge, a SYNC from its write to the read that consumes it; `param_and_fresh` holds no ORDER and no SYNC edge -- a box the body made is provably not the caller's. Both directions are the written order, and no second edge joins the nodes of either body."
+desc = "The same program through `camel inspect --gir`: the two same-typed handle parameters are one resource. `read_then_write` holds one ORDER edge from its read to the later write; `write_then_read` holds one SYNC edge from its write to the read that consumes it; `param_and_fresh` holds no ORDER and no SYNC edge -- a box the body made is provably not the caller's; no second edge joins the nodes."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_one_box_two_names.cml"
 args = ["${inspect_gir}", "${case}"]
@@ -744,23 +668,9 @@ verify_script = '''
 }
 '''
 
-# ---- one call reading one handle and writing another ----
-#
-# A call that reads one handle parameter and writes another of the same type reaches one resource
-# through two accesses of different modes. The call is one node, so its two accesses share a key:
-# keeping only one of them would turn the call into a read and drop both edges that tie it to the
-# reads around it. The call's signature keeps both modes; the key of the call merges them into the
-# wider access, the way the effect checker merges two uses of one resource (design principles 3.3,
-# reference: evaluation 6.9).
-#
-# `span` reads its first parameter, calls `touch` (which reads its first and writes its second),
-# then reads its second parameter. All three names are the same handle type, so the call is both a
-# read and a write of one box: the read before it takes an ORDER edge to the call, and the read
-# after it waits for the call's write by a SYNC edge.
-
 [[tests]]
 name = "ref.call_reads_and_writes_order"
-desc = "One call `touch` reads its first handle parameter and writes its second; `span` hands it two same-typed names it cannot tell apart, so the call reads and writes one resource. `camel inspect --gir` shows exactly one ORDER edge from the read before the call to the call, and exactly one SYNC edge from the call to the read after it: both accesses of the call, one read and one write of the same key, stay in its footprint. No other ORDER or SYNC edge joins the three nodes."
+desc = "One call `touch` reads its first handle parameter and writes its second; `span` hands it two same-typed names it cannot tell apart, so the call reads and writes one resource. `camel inspect --gir` shows one ORDER edge from the read before the call to the call and one SYNC edge from the call to the read after it: both accesses, a read and a write of the same key, stay in its footprint."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_call_reads_and_writes.cml"
 args = ["${inspect_gir}", "${case}"]
@@ -820,28 +730,10 @@ verify_script = '''
 }
 '''
 
-# ---- a marked operator's position: the references that come back there ----
-
-# A marked operator calls its element function once per element, so a reference that function
-# captures is used *at the operator's own position*: the plan lays that reference's give-back row
-# there, and the element function's end (`foreach`) or the node's own value (`fold`) is where the
-# row runs. The two programs are the two shapes -- a closure that packs the handle into itself, and
-# an accumulator that *is* the handle.
-#
-# Each entry reads the two sides in one pipeline and holds them to each other: `test::plan_refs`
-# prints the table while the graph is compiled, then the back end runs it. The pairing asserted is
-# "as many give rows at the marked position as the table says come back there", and the reading of
-# the run is taken **without `--gc-stress`**: under stress the collector settles the account after
-# the program stops and a back end that ran no row at all reads the same numbers, which is how a
-# missing count survived the `live <= 3` assertion
-# (the reading kept in this repository's history). The two entries
-# are what std::fvm's and std::jit's bytecode SCHD instruction was short by, and what the plan's own
-# give-back skipped as the node's take-over.
-
 [[tests]]
 name = "ref.foreach_gives_back"
 tier = "slow"
-desc = "A `foreach` whose element function captures a reference: the BIND that builds the closure is the captured handle's last use, so the plan gives the handle's producing reference back there and the closure holds its own count; the operator's position retains the array and hands the closure and the array on, and the call's own answer is a scalar the count does not own, so the plan lays no row for it, with no packed or marked operator row. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one reads `released=1 live=0 disposed=0`."
+desc = "A `foreach` whose element captures a reference: the BIND that builds the closure is the handle's last use, so the plan gives the producing reference back there and the closure holds its own count; the operator's position retains the array and hands both on, and the call's answer is a scalar the count does not own, so it has no row. The marking collector keeps the box until exit disposes it."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -942,7 +834,7 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box hands the box's producing reference on at position 4, the operator gives the closure back at 5; the result and the last value are scalars the count does not own, so they have no row. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is green because the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
+desc = "A `fold` whose `initial` is a reference, returning its accumulator: the node makes the box and takes its producing reference over, so there is no give-back row and no marked row; the FUNC that captures the box hands it on at 4, the operator gives the closure back at 5, the result and last value are scalars the count does not own, so they have no row. The marking collector keeps the box until exit."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1005,7 +897,7 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial.count"
 tier = "slow"
-desc = "The same `fold` under `--gc kind=count` on nvm, fvm and jit, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`). The fold picks between the initial box and the loop result; the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
+desc = "The same `fold` under `--gc kind=count` on nvm, fvm and jit, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 released=1 live=0 disposed=0`, `found=1 missing=0`). The fold picks between the initial box and the loop result; the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit"]
@@ -1066,20 +958,11 @@ verify_script = '''
     'the count anchor found the box and missed none: ' + line)
 }
 '''
-# ---- a fault before the last use of a box the frame holds ----
-#
-# The plan prefetches one reference for each use beyond the producing one and keeps how many of
-# those copies have not come back in the frame. A fault can stop the uses before their give-backs
-# run. `ref.fault_copies` has two arms, one use each, so one prefetched copy is outstanding;
-# `ref.round_fault_held` has one use, so the frame holds only the producing reference. In both the
-# empty stream's `last` faults before the branch, and the unwind has to return everything the frame
-# holds: `released=1 live=0 disposed=0`, not the `released=0 live=1 disposed=1` of a copy left
-# counted until the exit disposes it.
 
 [[tests]]
 name = "ref.fault_copies.count"
 tier = "slow"
-desc = "A box made in a round and read once by each arm of a branch, with an empty stream's `last` faulting before the branch: the plan prefetched one copy for the arm that does not run, and the frame holds the producing reference and that copy. Under `--gc kind=count` on nvm, fvm and jit the unwind returns both (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the copy count is returned it gives back only the producing reference (`released=0 live=1 disposed=1`), which is the fault path this entry pins."
+desc = "A box made in a round and read once by each arm of a branch, with an empty stream's `last` faulting first: the plan prefetched one copy for the arm that does not run. Under `--gc kind=count` on nvm, fvm and jit the unwind returns both (`released=1 live=0 disposed=0`); a copy count never returned gives back only the producing reference (`released=0 live=1 disposed=1`)."
 kind = "negative"
 case = "../../../cases/compile/ref/ref_fault_copies.cml"
 backends = ["nvm", "fvm", "jit"]
@@ -1111,7 +994,7 @@ verify_script = '''
 [[tests]]
 name = "ref.round_fault_held.count"
 tier = "slow"
-desc = "A box made in a round with one use, in a branch after an empty stream's `last`; the read faults before the branch, so the use never runs and the frame holds only the producing reference. Under `--gc kind=count` on nvm, fvm and jit the unwind returns it (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the frame gives its held slots back it leaves the box counted until the exit disposes it (`released=0 live=1 disposed=1`)."
+desc = "A box made in a round, in a branch after an empty stream's `last`; the read faults before the branch, so the use never runs and the frame holds only the producing reference. Under `--gc kind=count` on nvm, fvm and jit the unwind returns it (`created=1 released=1 live=0 disposed=0`); a frame not giving its held slots back leaves the box counted until exit (`released=0 live=1 disposed=1`)."
 kind = "negative"
 case = "../../../cases/compile/ref/ref_round_fault_held.cml"
 backends = ["nvm", "fvm", "jit"]
@@ -1139,19 +1022,6 @@ verify_script = '''
     'the count anchor found the box and missed none: ' + line)
 }
 '''
-
-# ---- a box an array holds, read through an element ----
-#
-# The reference plan counts an operator's output as a value born with a reference of its own and
-# gives that reference back where the value is last read (camel/runtime/exec_plan.h, "The
-# references that come back"). An element read makes no such value: `Array::getSlot` answers the
-# slot the array holds (src/kernel/builtin/operators/struct.cpp#__index_arr__) and takes no reference for
-# it, so the array is what holds the box. Read as a producer, `xs[0]` looked like a value born at
-# the index, and the plan gave back a reference nobody had taken: the box was released while the
-# array still held it, a write through it ran on a released handle, and `state::get` answered "the
-# value is not a reference". `lib/std/exec/exec_plan.cpp#forwardsItsValue` now says the element read
-# forwards, as it already said for `:enum/field` -- the same defect, the same shape of answer. A row
-# of a higher-rank array stays a producer's value: the operator makes that one (a view or a copy).
 
 [[tests]]
 name = "ref.array_element"
@@ -1231,11 +1101,9 @@ verify_script = '''
 name = "ref.counted_sites_are_a_diagnostic"
 build = ["release"]
 tier = "slow"
-desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry is the half that says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints one `PLAN_REF_SITES` line per site, on stderr, in the diagnostic's own shape, and prints none of them on stdout. Without this entry `sites < 0` would also hold for a dump that was simply removed, which is why the two are read together."
+desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints one `PLAN_REF_SITES` line per site, on stderr, in the diagnostic's own shape, and none on stdout."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
-# A back end that compiles: std::nvm runs the nodes and compiles nothing, so it has no sites to
-# print and the five entries above assert that absence instead.
 backends = ["fvm"]
 args = ["--trace", "plan", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
@@ -1256,24 +1124,6 @@ verify_script = '''
     JSON.stringify(logged.slice(0, 3)))
 }
 '''
-
-# ---- the read that must stay kept: the ruler W1 has to keep green ----
-#
-# `state:get` reads a box, it does not write it, so design principles 3.3 makes it pure -- and the
-# order a read still owes is the footprint's, not the promise's: a read of a box some write reaches
-# must stay where the program put it. Today three different answers keep it, and the purity question
-# and the order question are two cards: the declaration layer still calls `get` effectful, so the
-# builder's ordering walk sees it as an effect and lays the ORDER edge, and the arrangeable fact
-# keeps the node. The question after that one makes the declaration layer answer pure, and the one
-# after *that* makes the ordering walk ask the footprint instead of "is this an effect"
-# (`gir/builder_resources.cpp#orderEffectsOnOneResourceIn`). This entry is the ruler both of those
-# must keep green: in every one of these functions the box is written before it is read, so where the
-# read stands is not free.
-#
-# The reading is the arrangeable fact's own census (`test::facts_compare`, one row per node kind and
-# operator): both `state:get` nodes of this program are kept, and a change that makes either free is
-# a change that lost the order. The program's own output (`r2=0 r2b=0`) is not read here: another
-# entry of this file owns it.
 
 [[tests]]
 name = "ref.write_then_read_is_kept"
@@ -1303,8 +1153,6 @@ verify_script = '''
 }
 '''
 timeout_ms = 20000
-
-# ---- the atomic operations: one access of the reference each ----
 
 [[tests]]
 name = "ref.fetch_add"
@@ -1408,13 +1256,9 @@ verify_script = '''
 }
 '''
 
-# V2 counts a reference the value representation stores: a box held by a tuple or struct field, or
-# by the place a `var` parameter hands in and back, is still counted when the program stops. The
-# plan's give-backs end the holds it took for the reads; they do not end the holder that is the
-# aggregate or the place, so these entries read the box as live at exit and disposed there.
 [[tests]]
 name = "ref.tuple_member_read_twice"
-desc = "Two reads of one element of a tuple that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. The second read used to find the box released (`a Ref box that is still read has been released`) on every back end, because the plan gave a reference back for each read and took none."
+desc = "Two reads of one element of a tuple that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. A plan that gives a reference back for each read and takes none lets the second read find the box released (`a Ref box that is still read has been released`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1427,7 +1271,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "ref.struct_field_read_twice"
-desc = "Two reads of one field of a struct that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. The second read used to find the box released (`a Ref box that is still read has been released`) on every back end, because the plan gave a reference back for each read and took none."
+desc = "Two reads of one field of a struct that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. A plan that gives a reference back for each read and takes none lets the second read find the box released (`a Ref box that is still read has been released`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_struct_field_read_twice.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1541,8 +1385,6 @@ expect_exit = 0
 expect_stdout_contains = ["2\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-
-# ---- a named reference type: `type X& = T`, `type X&`, `type X& of P` ----
 
 [[tests]]
 name = "ref.named_counter"

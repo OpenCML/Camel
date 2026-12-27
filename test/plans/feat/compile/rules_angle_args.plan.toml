@@ -1,44 +1,3 @@
-# The angle-bracket arguments of a rule's two sides 
-#
-# `reshape<shape>(x)` and `softmax<axis>(x)` state the parameter that decides which function they
-# are in `<>` (design principles 4.4), and `mean<axis, keepdims>(xs)` -- the operator's other
-# spelling -- states the same kind of value in parentheses. A rule names its data in parentheses
-# only, so the two operators that state it in `<>` cannot be written as rules that carry it:
-#
-#   * the builder asks a `with` argument to be a compile-time value
-#     (`src/compile/src/gir/builder_generics.cpp#Builder::ruleWithArgumentValue`), and a value position's
-#     `<...>` is a context argument and nothing else (design principles 5.6) -- so the shape and the
-#     axis can only be *stated* by a rule, never bound from the node it matches;
-#   * a rule's right side that names `reshape<[2, 2]>(dx)` used to be refused outright
-#     (`modules/transforms/rule_expand.cpp#findRuleRightSide`, "passes a context argument of its
-#     own"); it is copied now, with its angle argument carried like an operand (4fb738332);
-#   * the transposed walk used to refuse an operator with more than two operands before it looked at
-#     what each position was (`skip=arity uri=tensor:mean_axis operands=3`). That count is gone
-#: a law names its operator's ports and says which of them answer a cotangent, and
-#     `mean_axis_t`'s second and third names are positions no cotangent is asked of because `int` and
-#     `bool` have no tangent space.
-#
-# Three readings, three case files, one `main` each (`rules_angle_args_reshape.cml`,
-# `rules_angle_args_softmax.cml`, `rules_angle_args_mean_transpose.cml`). They shared one program
-# until this split, and a program stops at its first failure: `reshape` and `softmax` answered
-# correctly (`value=30.0 tangent=5.0`, `value=1.5 tangent=-0.25`) while the third line's transposed
-# walk ended the run, so the two correct answers could only be reported as part of a red one. A case
-# that asserts three things fails once, and that one failure hides which part was right.
-#
-# The reshape reading is now two files too, for a reason of its own: `[2, 2]` is the shape the law
-# itself used to write, so the first one cannot tell a law that bound the operator's second port from
-# a law that stated it. `rules_angle_args.reshape_shape` reshapes to `[8, 2, 8]` -- a shape no law's
-# text could have stated -- and is the reading that separates them (measured 2026-11-20: the law as
-# written answered `reshape<[2, 2]>(dx)` and the program stopped at
-# `DimensionMismatch: [128] -> [2, 2]`).
-#
-# Every number below is derived by hand in its case's own header, not read off any run.
-#
-# The mean reading is now two files, and the pair is the rule: the
-# parameter's shape is either in the type -- `x: float[2, 3]`, and the pullback is built and answers
-# its cotangent -- or it is not -- `x: float[...]`, and the program is refused with the sentence that
-# says to write it, which is what `transpose_needs_parameter_shape` pins. The adjoint of a linear map
-# needs the shape of its domain; that is the language's rule, not the transform's progress.
 
 [[tests]]
 name = "rules_angle_args.reshape"
@@ -54,23 +13,8 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.reshape_shape"
-desc = "The reading `rules_angle_args.reshape` cannot take: `jvp` of `f(x) = sum(reshape<[8, 2, 8]>(x))` on x = [1.0 ... 128.0] along dx = [0.5] * 128, with the number derived by hand in the case's own header -- f = 128 * 129 / 2 = 8256.0, and a reshape moves no element, so f' = 128 * 0.5 = 64.0. `[2, 2]` is the one shape a law's text could have stated, so `reshape<[2, 2]>` answered `rules_angle_args.reshape` whether the pattern bound the operator's second port or wrote a constant there; `[8, 2, 8]` is a shape only a law that names the port can answer, and the law that stated it handed back `reshape<[2, 2]>(dx)` and stopped the program at `DimensionMismatch: [128] -> [2, 2]`."
+desc = "The reading `rules_angle_args.reshape` cannot take: `jvp` of `f(x) = sum(reshape<[8, 2, 8]>(x))` on x = [1.0 ... 128.0] along dx = [0.5] * 128 -- f = 128 * 129 / 2 = 8256.0, and a reshape moves no element, so f' = 128 * 0.5 = 64.0. The law that names the port answers `reshape<[8, 2, 8]>(dx)`; a law writing the constant answers `[2, 2]` and stops at `DimensionMismatch: [128] -> [2, 2]`."
 kind = "behavior"
-# The case sits under `test/cases/compile/transforms/` and not beside its three siblings: when it was
-# added, the autodiff migration ledger recorded `total`, `library` and `array` as numbers
-# (`scripts/autodiff-migration-ledger.mjs`), and a case added under `test/cases/modules/autodiff/`
-# moved them -- recording a new value is a change to an expectation outside `test/plans/`, which the
-# lane that added this reading may not make. **That reason is gone:** the ledger now
-# records the paths of the cases that pass, so a new case is a name `--record` adds rather than a
-# denominator somebody has to re-decide, and a case that does not pass is simply not part of that
-# floor. The reading stays where its plan is; the directory says nothing about the ledger either way.
-# Reading the same number is the point; the directory is not.
-#
-# What that costs is `--changed`, and only in the harmless direction (2026-11-20
-# 04:2x): a change to this case selects `feat/compile/transforms.plan.toml` by the directory rule,
-# not this plan -- and the explicit `case` below is what guarantees the reading is reached whenever
-# `feat/compile` runs at all. A selection that is too wide runs a few extra cases; only one that is
-# too narrow can lose a reading, and this is not that. Do not read the directory as a misfiling.
 case = "../../../cases/compile/transforms/rules_angle_args_reshape_shape.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -93,7 +37,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.softmax_without_its_axis"
-desc = "`softmax(t, axis?: int)` applies the axis it is given and means the operand's last position when it is given none, so `softmax(x)` carries one port where `softmax<2>(x)` carries two, and a law's parameters are the operator's ports: the spelling with the axis omitted has a law of its own (`jvp_softmax_axis_omitted`) and not a constant written into the law that names the axis -- that one would answer a configuration the graph does not state. That law spells the default as `len(shape(x)) - 1`, a position counted from 0, because `-1` is an axis the operators refuse. The program lifts `sum(softmax(x) * W)` at `x = [[1, 1], [1, 1]]` along `dx = [[1, 0], [0, 0]]`: each row's softmax is `[0.5, 0.5]`, the value is `1.5 + 3.5 = 5.0` and the tangent is `-0.25` (the first row's `y * (dx - sum(y * dx))` is `[0.25, -0.25]`, weighted by `[1, 2]`), done by hand in the case's header. It was refused at the port count before the law was written."
+desc = "`softmax(t, axis?: int)` applies its axis and means the last position when given none; a law's parameters are the operator's ports, so the omitted-axis spelling has its own law (`jvp_softmax_axis_omitted`) spelling the default as `len(shape(x)) - 1`, counted from 0. The case lifts `sum(softmax(x) * W)` at `x = [[1, 1], [1, 1]]` along `dx = [[1, 0], [0, 0]]`: value 5.0, tangent -0.25."
 kind = "behavior"
 case = "../../../cases/compile/transforms/softmax_without_its_axis.cml"
 args = ["${case}", "${backend}"]
@@ -105,7 +49,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.softmax_axes"
-desc = "`jvp` of `f(x) = sum(softmax<axis>(x) * W)` on `x = float[2, 2, 2]` of zeros along `dx = W = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]`, once for each of the three axes: `value=18.0 axis0=16.0 axis1=4.0 axis2=1.0`, derived by hand in the case's own header as `(1/4) * sum over pairs of (dx_e - dx_p)^2`. `jvp_softmax` wrote `<1>` in its own left side, so it answered the middle axis of this operand and refused the other two by name; the law names the axis as its last parameter now, which is `jvp_reshape`'s and `jvp_permute`'s shape. Three axes, one law: an implementation that writes a constant answers one of the three and a correct one answers all."
+desc = "`jvp` of `f(x) = sum(softmax<axis>(x) * W)` on `x = float[2, 2, 2]` of zeros along `dx = W = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]`, once for each of the three axes: `value=18.0 axis0=16.0 axis1=4.0 axis2=1.0`, derived by hand (`(1/4) * sum over pairs of (dx_e - dx_p)^2`). The law names the axis as its last parameter: three axes, one law, where a constant answers one of the three."
 kind = "behavior"
 case = "../../../cases/compile/transforms/softmax_axis_jvp.cml"
 args = ["${case}", "${backend}"]
@@ -117,7 +61,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.log_softmax_axes"
-desc = "The same three axes for `log_softmax`: `axis0=32.0 axis1=8.0 axis2=2.0`, each twice the softmax's, derived by hand in the case's own header (`(1/2) * sum over pairs of (dx_e - dx_p)^2`, since the log softmax tangent scales by `exp(y) = 1/2` and not by `y`). `jvp_log_softmax` wrote `<0>`, so it answered the first axis of a rank-1 input and refused the rest by name; it names the axis now. The value is not pinned -- it is `-log(2) * 36` and not a binary fraction -- so the three tangents are the whole reading."
+desc = "The same three axes for `log_softmax`: `axis0=32.0 axis1=8.0 axis2=2.0`, each twice the softmax's, derived by hand in the case's header (`(1/2) * sum over pairs of (dx_e - dx_p)^2`, since the log softmax tangent scales by `exp(y) = 1/2`). The law names the axis; the value is not pinned (`-log(2) * 36`, not a binary fraction), so the three tangents are the whole reading."
 kind = "behavior"
 case = "../../../cases/compile/transforms/log_softmax_axis_jvp.cml"
 args = ["${case}", "${backend}"]
@@ -129,7 +73,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.log_softmax_non_uniform_lane"
-desc = "The case that says which formula the forward `log_softmax` law is, on the one input where the two candidates disagree. `dy_i = dx_i - sum<axis,true>(p * dx)_i` with `p = exp(y)` is the jacobian `I - 1 pᵀ`; the transposition's shape `dx_i - p_i * sum<axis,true>(dx)` is `I - p 1ᵀ` and belongs to `stdlib/rulesets/transpose.cml#log_softmax_t`. They are equal when and only when every `p_j` is equal, so a constant lane -- `rules_angle_args.log_softmax_axes`, whose `x` is all zeros -- is blind to the difference and cannot tell a wrong law from a right one. Here `x = [1, 2, 3]` and `dx = [1, 1, 1]`: with `p` summing to 1 the forward reading answers `1 - 1 = 0` at every position, and the transposition's reading answers `1 - 3p = [0.7299082804888587, 0.2658145868356071, -0.9957228673244654]` -- the numbers `log_softmax_gradient_through_the_engine.cml` records, because its `d` is the reverse direction's answer for a cotangent of ones. The reading is two booleans and not digits (`zeros=true misread=false` forward, `zeros=false misread=true` for the transposition's shape) so that no machine-epsilon value is pinned: `sum(abs(tangent))` is `6e-16` one way and `1.9914` the other."
+desc = "Which forward `log_softmax` law is right, where the two candidates disagree: `dy_i = dx_i - sum<axis,true>(p * dx)_i` with `p = exp(y)` is the jacobian `I - 1 pᵀ`, the transposition's shape `I - p 1ᵀ`, equal only when every `p_j` is equal. With `x = [1, 2, 3]`, `dx = [1, 1, 1]` the forward reading answers 0 and the transposition's `[0.7299082804888587, 0.2658145868356071, -0.9957228673244654]`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml"
 args = ["${case}", "${backend}"]
@@ -141,7 +85,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.softmax_after_layout"
-desc = "The `attention` block's chain differentiated end to end: `reshape<[8, 2, 8]>` then `permute<[1, 0, 2]>` then `softmax<2>`, on `x = float[8, 16]` of zeros along `dx = [0..127]` with the weight `w = [1..128]` of shape `float[2, 8, 8]`. Values `1032.0` and `84.0`, both derived by hand in the case's own header. This is the reading the tree could not take: the two laws in front of the softmax bound the call's own angle (`float[2, 8, 8]` is the shape only that reshape and that permutation produce), and `jvp_softmax` wrote `<1>`, so the lift refused the third node -- `REINTERP jvp function=mix skip=rule uri=tensor:softmax`. Pinned as the numbers and as the absence of a refusal, so the day the lift is refused again this entry goes red and prints the sentence."
+desc = "The `attention` block's chain differentiated end to end: `reshape<[8, 2, 8]>` then `permute<[1, 0, 2]>` then `softmax<2>`, on `x = float[8, 16]` of zeros along `dx = [0..127]` with the weight `w = [1..128]` of shape `float[2, 8, 8]`. Values `1032.0` and `84.0`; the lift answers the third node, pinned as the numbers and the absence of a refusal."
 kind = "behavior"
 case = "../../../cases/compile/transforms/softmax_axis_after_layout.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -154,7 +98,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.mean_axis_transpose"
-desc = "`transpose` of `f(x) = sum(mean<0, false>(x) * [1, 2, 3])` at ct = 1.0, with `x: float[2, 3]`: every position of `xs` that fed lane k gets w[k] / 2, so the answer is read element by element as `[[0.5, 1.0, 1.5], [0.5, 1.0, 1.5]]` -- not as its sum, which is 6.0 and which the wrong law `(ct) => ct` also reaches with `[1.0, 2.0, 3.0]`. The parameter's shape is in the type because the transposed function is handed the cotangent and nothing else, and the lane length the law reads comes from there: 6 positions over 3 lanes is 2 ."
+desc = "`transpose` of `f(x) = sum(mean<0, false>(x) * [1, 2, 3])` at ct = 1.0, with `x: float[2, 3]`: every position of `xs` that fed lane k gets w[k] / 2, so the answer is read element by element as `[[0.5, 1.0, 1.5], [0.5, 1.0, 1.5]]` -- not as its sum, 6.0, which the wrong law `(ct) => ct` also reaches. The lane length the law reads comes from the parameter's type: 6 positions over 3 lanes is 2."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/rules_angle_args_mean_transpose.cml"
 args = ["${case}", "${backend}"]
@@ -167,7 +111,7 @@ timeout_ms = 30000
 [[tests]]
 name = "transpose_needs_parameter_shape"
 build = ["release"]
-desc = "The negative of the reading above: the same function declared `x: float[...]`. The type states no shape, the transposed function is handed the cotangent alone, and no value in the program carries the shape the law reads `xs` for -- so `transpose(loss_mean)` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, whose sentence names the parameter and says to write the shape in the type. A transposition is the adjoint of a linear map, and the adjoint needs the shape of its domain; the program must not run, and the repair is the declaration."
+desc = "The negative of the reading above: the same function declared `x: float[...]`. The type states no shape, the transposed function is handed the cotangent alone, and no value carries the shape the law reads `xs` for, so `transpose(loss_mean)` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, whose sentence names the parameter and says to write the shape in the type."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/transpose_needs_parameter_shape.cml"
 args = ["${case}", "${backend}"]
@@ -177,13 +121,6 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TransposeNeedsParameterShape"
 expect_stderr_contains = ["[Error]: The transpose of 'loss_mean' needs the shape of the parameter 'x', and the type 'float[...]' does not state it.", "Write the extents the parameter's value has in its declaration"]
 expect_stdout_not_contains = ["transpose should have been refused, and it answered"]
-# The reading names the step it stopped at by position (`node=`), so the position is `<>` and the
-# rest of the line stays exact: the function, the skip's own word, the operator URI, the parameter's
-# index and the type that states no shape. Nothing else in either stream names that node -- the
-# sentence belongs to the *function* (`RuntimeDiag::TransposeNeedsParameterShape`, asserted above)
-# and prints no node at all -- so this line can only be pinned by position, and `<>` says so
-# honestly: what identifies the step here is what it is (`uri=tensor:sum`) and what it owes
-# (`param=0`, a `float[...]`), not where it sits.
 verify_script = """
 ({ input, assert }) => {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')

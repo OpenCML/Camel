@@ -1,20 +1,9 @@
 id = "compile.module_cache_readback"
 tier = "fast"
 tags = ["feat","compile","module-cache"]
-desc = "The module cache at the graph builder, as a run shows it: a unit is asked about after its module is declared and its imports are known, a unit is written beside its source and taken on the next run -- a unit with a top-level value included, whose body holds its function graphs while the hit builds the values from their declarations and hands the captures the body recorded to those graphs -- and the report says the fate of each unit without changing what a reader sees."
+desc = "The module cache at the graph builder, as a run shows it: a unit is asked about after its module is declared and its imports are known, a unit is written beside its source and taken on the next run -- a top-level value included, whose hit builds the values from their declarations and hands its graphs the captures the body recorded -- and the report says each unit's fate."
 
 build = ["release"]
-
-# The container's format is `src/compile/src/cache/unit_cache.cpp`; the read point is the graph
-# builder, which asks after the module is declared and its imports are known, and the write point is
-# after the runtime graphs exist. This case's `lib` holds a top-level value: it is written and taken
-# like a function-only unit, and the entry module is never cached. The capture its exported function
-# has on the value is handed to the cached graph by the caller, so the warm run prints what the cold
-# run prints. The key order and the loading of a body are exercised by
-# `test/tools/unit-cache-readback.test.mjs` -- the source key in both of its stages, the size and the
-# time first and the content only once one of them moved -- and the same harness holds the cold,
-# warm and `--no-cache` runs to the same bytes and shows that a unit whose top-level value holds a
-# lambda is still compiled from source.
 
 [[tests]]
 name = "plain.readback_miss"
@@ -38,7 +27,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "phases.readback_miss"
-desc = "the `--time-phases` report carries one `cache.*` row per unit and every row of this case's units says the unit was compiled from its source: the run starts with no cache file beside either unit, so the imported unit -- top-level value included -- and the entry module both miss, and no row of theirs claims a unit was read back; the ambient type library may be read from the installation's own cache and its row is not this case's"
+desc = "the `--time-phases` report carries one `cache.*` row per unit and every row of this case's units says the unit was compiled from its source: the run starts with no cache file beside either unit, so the imported unit -- top-level value included -- and the entry module both miss; the ambient type library may be read from the installation's own cache and its row is not this case's"
 kind = "behavior"
 case = "../../../cases/compile/module_cache_readback/main.cml"
 args = ["--time-phases", "${case}", "std::nvm"]
@@ -63,7 +52,7 @@ assert(
 
 [[tests]]
 name = "reader.container_readback"
-desc = "the container's read side, the write side and the builder's use of both: a function-only unit's container is written by a cold run, the next run hits it and skips its `gir` row, a top-level-value unit is written and taken the same way with its values built from their declarations and its captures handed to its cached graphs, a unit whose top-level value holds a lambda is not written and compiles from source, the cold, warm and `--no-cache` runs print the same bytes, the five module-import snapshot cases keep one canonical graph over five separate processes each, a body of another version or with an unreadable type table entry is a miss that compiles from source without an internal error, a body whose internal callee is redirected is refused by the pre-hit trial load and the unit compiles from source, a body whose operator table is emptied while its blocks name operators is refused by the same trial load and the unit compiles from source, a refusal is visible only as a `cache.keymismatch` row under `--time-phases` and a `log WARN` under `-v`, the cold compile overwrites the entry and the next run hits the new body, the hit, invalidated and cold forms print the same bytes and reach the same canonical graph, the entry diagnostic produced while the imported unit falls back keeps the unified rich text and single JSON array shape (a refused cache entry produces no cache diagnostic; its trace is the row and the warning above), a unit whose graph names a native type a module registered is written and taken from its body on the next run, and a hand-written or key-mutated container is a miss that changes nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)."
+desc = "Container read and write sides: function-only and top-level-value units are written cold and hit warm with the same bytes as `--no-cache`; a top-level value holding a lambda is not written; a body of another version, a redirected callee or an emptied operator table is a miss; a refusal is only a `cache.keymismatch` row and a `log WARN`; a hand-written or key-mutated container changes nothing."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"

@@ -4,17 +4,6 @@ tier = "fast"
 tags = ["feat", "compile", "effects", "regions"]
 desc = "The roots a region has (design principles 3.1): a write to a resource outside the program runs because the region it is written in runs."
 
-# Design principles 3.1, "区域的根" (docs/design/effects/analysis.cn.md 3.4, `regionRoot`): a write to a
-# resource outside the program is used by the region it is written in, so a running region runs it
-# although nothing reads what it produces. the rule names this case first
-# ("非同步函数里的打印不执行"): with `main` not written `sync`, its three prints printed nothing and
-# reported one warning per line, a warning that is gone: a statement that does not run is not reported at all.
-#
-# The rule is read from the resource a write names and never from the operator's name, so the second
-# case writes `rng` through `seed` rather than the console. The two remaining cases are the boundary:
-# the warning is not silenced -- it names what really does not run (a region whose owner runs
-# nothing, and a read nothing needs).
-
 [[tests]]
 name = "region_roots.plain_body"
 desc = "A body that is not a sync block holds three bare prints: a running region runs the writes it holds, so all three run in the order they are written and nothing is reported. The four back ends print the same bytes."
@@ -70,7 +59,7 @@ assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diag
 timeout_ms = 20000
 [[tests]]
 name = "region_roots.a_loop_that_writes_runs"
-desc = "A loop written in a body is one of that body's writes when what runs inside it writes (design principles 3.1: `算子、调用、分支、循环一样`), so the body's `GATE` reads it and the loop runs even though nothing needs its value: three rounds, three lines, no diagnostic. It used to be the negative case next door -- the loop nobody needed was not started and the warning named it -- and the rule removed the reading that made a loop's running conditional on its value being read."
+desc = "A loop written in a body is one of that body's writes when what runs inside it writes, so the body's `GATE` reads it and the loop runs even though nothing needs its value: three rounds, three lines, no diagnostic. The negative shape is the loop nobody needs, which is not started and reported."
 kind = "behavior"
 case = "../../../cases/compile/region_roots/dead_loop.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -86,7 +75,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement"
-desc = "A branch written as a statement runs with the region it is written in (design principles 3.1, 3.7): an `if` without `else` has no value, so nothing can need it into the execution and nothing can leave it out of one, and the external writes in the arm it takes are roots of that arm. In a body that is not a `sync` block the whole branch -- the arm that is taken and the print in it -- used to be dropped from the graph and reported, while the same branches in a `sync` body ran all along. The arm the branch does not take still does not run, a `match` written as a statement runs its case, a branch written inside another one's arm waits for the outer arm, and a branch whose value is taken reads as it did."
+desc = "A branch written as a statement runs with the region it is written in: an `if` without `else` has no value, so nothing can need it into execution, and the external writes in the arm it takes are roots of that arm. In a body that is not `sync` the arm taken and its print are dropped and reported; the arm not taken does not run and a `match` written as a statement runs its case."
 kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_statement.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -106,7 +95,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement_kinds"
-desc = "What an arm of a branch written as a statement holds, side by side (design principles 3.1, 3.3): `println` runs as a root of the arm's region, `state::set` written as the arm's value runs because the JOIN reads that value, an assignment to a `var` is not an effect and makes the variable 2 as the arm's value says (the rule), and a pure computation runs nothing and reports nothing. The body is not a `sync` block, which is the shape the branch's running was missing."
+desc = "What an arm of a branch written as a statement holds, side by side: `println` runs as a root of the arm's region, `state::set` written as the arm's value runs because the JOIN reads that value, an assignment to a `var` is not an effect and makes the variable 2 as the arm's value says, and a pure computation runs nothing and reports nothing. The body is not a `sync` block."
 kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_statement_kinds.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -125,7 +114,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement_untaken"
-desc = "The reverse judgement on the same rule (design principles 3.1; the author's `R2`): the arm of `if false` is not taken, so its write does not run -- and nothing is reported either, because the branch itself runs and its arms are regions of a branch in the execution. An arm that is not taken is a choice not taken, not an effect dropped; the same program with a `sync` body has always read this way, and the two readings now agree. What the warning still names is a region that does not run at all, which `region_roots.dead_loop` and `region_roots.read_only` pin."
+desc = "The reverse judgement on the same rule: the arm of `if false` is not taken, so its write does not run -- and nothing is reported either, because the branch itself runs and its arms are regions of a branch in the execution. An arm that is not taken is a choice not taken, not an effect dropped; the same program with a `sync` body reads the same way."
 kind = "negative"
 case = "../../../cases/compile/region_roots/branch_statement_untaken.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -142,7 +131,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_value_dropped"
-desc = "A branch whose value nobody reads, next to `region_roots.branch_statement`: `let unused = if ...` gives the branch a name nobody reads, but the branch joins no value -- both arms end in `println`, which gives back nothing -- so it is a statement of the region it is written in, and the arm it takes runs with it (design principles 3.1, 3.7: a region's writes are its roots). The condition holds, so the program prints `a`, and nothing is reported. The reading it is written against -- a branch whose value is taken by nobody does not run -- has no sentence of the design behind it: the shape is one the rule for a branch written as a statement does not reach, and the silence rested on the region-write walk not recording a region whose own exit is one of its writes; that walk names the owner of such a region."
+desc = "A branch whose value nobody reads, next to `region_roots.branch_statement`: `let unused = if ...` gives the branch a name nobody reads, but the branch joins no value -- both arms end in `println`, which gives back nothing -- so it is a statement of the region it is written in, and the arm it takes runs with it. The condition holds, so the program prints `a`, and nothing is reported."
 kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_value_dropped.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -159,7 +148,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement_condition"
-desc = "The condition of a branch statement does not decide whether the branch is one (design principles 3.1, 3.7): a branch written as a statement is one whatever its condition holds -- a literal, a parameter, an operator or a call -- and the arm it takes runs. The mark that says `the value of this statement nobody takes` used to be cleared while the condition's own operators were built and never put back, so a branch behind `x > 0` or `positive(x)` was lowered as a branch that joins a value (its JOIN carried `string`, not `void`) and dropped from the graph again, while `if true then ...` in the same body ran. Which of the two a program got was a property of how its condition was written, and no property of the program."
+desc = "The condition of a branch statement does not decide whether the branch is one: a branch written as a statement is one whatever its condition holds -- a literal, a parameter, an operator or a call -- and the arm it takes runs. A branch behind `x > 0` or `positive(x)` is lowered as a branch that joins a value and dropped from the graph, while `if true then ...` in the same body runs."
 kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_statement_condition.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -193,16 +182,6 @@ assert(input.diagnostics.length === 0, `nothing is reported, got ${input.diagnos
 """
 timeout_ms = 20000
 
-# The writing-freedom reading of the same rule (design principles 3.1): the writes of a region are the inputs of its one `GATE`, and no edge joins them, so
-# 2026-11-17): the writes of a region are the inputs of its one `GATE`, and no edge joins them, so
-# two writings that put two writes to two different resources in the two possible orders are **one**
-# canonical document. Read by `test/tools/writing-freedom.mjs`; the two cases are
-# `test/cases/compile/region_roots/write_order_{print,seed}_first.cml`.
-#
-# It is the reading the rule it replaces could not produce: chaining the writes into the region's exit
-# made the second write wait on the first, so swapping the two lines changed the graph. And it is the
-# half `region_roots.resource_write` cannot see: that case says the write runs, this one says it is not
-# ordered against the other.
 [[tests]]
 name = "region_roots.writing_freedom_of_two_writes"
 desc = "Two writes of one body to two different resources, written in the two possible orders, are one canonical graph: the region's writes are siblings -- the inputs of one `GATE` -- and neither is ordered against the other (design principles 3.1, 3.4)."

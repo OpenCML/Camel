@@ -4,17 +4,10 @@ tier = "fast"
 tags = ["feat", "compile", "semantic", "negative", "modules", "import"]
 desc = "Imports that used to compute with the wrong value or crash the compiler: now correct programs, or located compile-time errors"
 
-# Design principles 10.1 (modules). No program here may crash.
-
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast", ":?:?"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-
-# ---- D1: an imported function that uses a value of the top level of its own module ----
-# All modules build into one root graph and a capture is bound to the value it captures
-# (design principles 10.1): these used to be ImportedFunctionUsesModuleValue (and before that,
-# a silent use of the importer's value of the same name).
 
 [[tests]]
 name = "imports.d1_shadow"
@@ -89,9 +82,6 @@ args = ["check", "--diag-format", "short", "${case}"]
 expect_exit = 0
 expect_output_not_contains = ["Error", "Warn"]
 
-# ---- D2: using an exported value ----
-# Exported values are nodes of the program's one root graph (design principles 10.1).
-
 [[tests]]
 name = "imports.d2_value"
 desc = "`export let` used by the importing module (it crashed the compiler, then was ConstructNotSupported)."
@@ -128,9 +118,6 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
 expect_stdout_exact = "2\n"
 
-# ---- D3: modules that import each other ----
-# Supported (design principles 10.1): loading declares every module before any body is built.
-
 [[tests]]
 name = "imports.d3_mutual"
 desc = "a imports b, b imports a, their functions call each other (it crashed the compiler, then was ImportCycle)."
@@ -157,8 +144,6 @@ case = "../../../cases/compile/module_imports/d3_ring.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
 expect_stdout_exact = "8\n"
-
-# ---- D5: two imports of one name ----
 
 [[tests]]
 name = "imports.d5_conflict"
@@ -269,8 +254,6 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
 expect_stdout_exact = "2\n"
 
-# ---- D4: std::cpp and a computed top-level value ----
-
 [[tests]]
 name = "imports.d4_cpp_computed"
 desc = "A top-level value that is computed (`let k = seven()`) is computed before main starts (design principles 10.1): std::cpp makes the root graph a function of the program, `top_level`, that computes it and calls main with it; neither call counts towards the recursion limit (it crashed the old emitter, and was then refused)."
@@ -290,11 +273,6 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["rt::tailRun(main_(0, 10));"]
 
-#  ---- whose directory an import resolves in ----
-# put the importing module's own directory ahead of the global search roots, so that
-# stdlib/rules.cml's `import graph` finds stdlib/graph.cmo and not a same-named program of the
-# entry directory. pins both sides of that rule in one directory holding a graph.cml.
-
 [[tests]]
 name = "imports.entry_dir_wins"
 desc = "A program's own `import graph` takes the graph.cml next to it, not stdlib/graph.cmo: the entry directory still wins for the entry's own imports."
@@ -312,13 +290,6 @@ case = "../../../cases/compile/module_imports/importer_scope/opt.cml"
 args = ["--diag-format", "short", "${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "42\n"
-
-#  ---- -I / --include adds module search roots ----
-# Documented order since (design principles 10.2, docs/cli.md): a module's own directory,
-# then each -I directory in the order given, then CAMEL_PACKAGES, then
-# the standard library; the entry program follows the same rule, so the entry file's directory is
-# its own directory and is not a root for another module. `-I` paths are resolved against the
-# entry file's directory, like CAMEL_PACKAGES, hence the `../roots/...` paths here.
 
 [[tests]]
 name = "imports.include_root_only"
@@ -393,13 +364,6 @@ args = ["--diag-format", "short", "${case}"]
 envs = ["CAMEL_PACKAGES=../packages"]
 expect_exit = 0
 expect_stdout_exact = "200\n"
-
-#  ---- the import order of design principles 10.2 ----
-# A module's import looks in its own directory, then the module roots (-I in the order given,
-# CAMEL_PACKAGES), then the standard library; the entry program follows the
-# same rule. The fixtures live under import_order/: before this change the entry file's directory
-# was the first global root, so a library's import fell back to it (`helper+root` where the
-# module root said `root1`) and the import cache was keyed by name (two `lib`s printed `1 1`).
 
 [[tests]]
 name = "imports.order_library_own_dir"
@@ -492,21 +456,6 @@ args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_output_contains = ["name=SyntaxDiag::UnexpectedToken", "Unexpected '/'", "expected a name"]
 
-#  ---- a relative spelling is a name, never a path ----
-# The grammar writes a relative module name as one to three leading dots before a dotted name
-# (`moduleName: ('.' | '..' | '...')? IDENTIFIER ('.' IDENTIFIER)*`), and the dots drop that many
-# components from the importing module's own name (design principles 10.2). The resolved name is
-# looked up in the importing module's own directory and then the module roots; a spelling that
-# drops more components than the name has names nothing. Its spelling then reached the lookup as
-# a path: `..lib` became `//lib`, so the diagnostic reported `/` and `/lib` among the directories
-# it tried (and omitted `/` once a lib.* could be found there), and `moduleFileExists` could see a
-# file at the root. Measured with a module placed at `/lib.cml`: the import still failed and
-# loaded nothing, because an unresolved spelling produced no candidate at all. The pins below
-# therefore assert that the diagnostic never names those paths; the file at `/` was used for the
-# measurement only and is not a fixture. Fixtures
-# live under import_order/relative_name/; the `lib.cml` beside the programs makes the difference
-# between "no such name" and "found beside the importer" visible.
-
 [[tests]]
 name = "imports.relative_name_too_deep_is_not_a_path"
 desc = "`import ..lib` in the entry program (`main`, one component) names nothing: ModuleNotFound explains that the prefix drops more components than the name has and that no directory was searched. It must not name / or /lib, the filesystem paths the spelling produced when read as a path."
@@ -592,8 +541,6 @@ case = "../../../cases/compile/module_imports/import_order/relative_name/main_li
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
 expect_stdout_exact = "local-lib\n"
-
-# ---- D6: port names of a function that captures, in std::rgir ----
 
 [[tests]]
 name = "imports.d6_rgir_port_names"

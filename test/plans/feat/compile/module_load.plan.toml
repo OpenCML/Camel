@@ -4,15 +4,10 @@ tier = "fast"
 tags = ["feat", "compile", "semantic", "modules", "import"]
 desc = "Loading in three steps: modules import each other, the top level does not depend on its order, values that depend on themselves are errors"
 
-# Design principles 10.1 and 10.2; docs/design/graph-model/README.cn.md 3.9.4 (declare, build,
-# link) and 3.9.5 (the two kinds of cycle).
-
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
-
-# ---- The top level does not depend on the order it is written in ----
 
 [[tests]]
 name = "load.order_values"
@@ -137,8 +132,6 @@ case = "../../../cases/compile/module_load/value_cycle_modules.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_output_contains = ["cycle_x.cml:4:16: [Error]: The value 'cycle_y::y' depends on itself: cycle_y::y (cycle_y.cml:4:8) -> x (cycle_x.cml:4:8) -> cycle_y::y", "name=SemanticDiag::ModuleValueCycle", "name=SemanticDiag::ImportedModuleHasErrors"]
-
-# ---- Modules that import each other ----
 
 [[tests]]
 name = "load.mutual"

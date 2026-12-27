@@ -1,12 +1,10 @@
 id = "compile.module_cache_rule_instances"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "A generic rule instance's condition runs a function of a unit the cache served: the instance's own program loads the hit units' bodies into itself before anything is encoded, so the condition calls the loaded graph of the declaration a hit left as an empty placeholder. Two shapes: the condition calls a function of one hit unit which calls another function of the same unit, and the condition calls a function of one hit unit which calls a function of another hit unit; each runs cold (the units compile from source and write containers) and warm (the units are taken from the cache and the condition still runs) on the four back ends fvm, nvm, jit and prl, and the answers of the cache off, the cold run and the warm run are compared byte for byte."
+desc = "A generic rule instance's condition runs a function of a unit the cache served: the program loads the hit units' bodies into itself before anything is encoded, so the condition calls the loaded graph where a hit left an empty placeholder. Two shapes (the callee in the same unit, and in another hit unit) each run cold and warm on fvm, nvm, jit and prl, and cache-off, cold and warm answers match."
 
 build = ["release"]
 
-# The cases are `test/tools/module-cache-rule-instances.test.mjs`. Each run uses `--cache-root-only`
-# with a cache directory of its own, so the unit's own container is the only one read.
 [[tests]]
 name = "rule_instances.readback"
 desc = "a generic rule instance whose condition calls functions of hit units (same unit and across two units) runs cold and warm on the four back ends, each hit unit answers cache.hit on the warm run, and the cache off, the cold run and the warm run print the same bytes"

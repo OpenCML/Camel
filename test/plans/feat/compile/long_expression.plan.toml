@@ -1,22 +1,3 @@
-# The one thing that must not happen to a long expression: the process dying of a signal, or its
-# answer moving with the stack the process happens to have left.
-#
-# Both builders count expression layers and refuse the layer past a fixed limit of 448. A
-# left-associative chain of `n` operands nests `n` layers, so the first refused layer is 449:
-# it is reached at a binary node for a chain longer than 449 operands, and at the innermost
-# operand for a chain of exactly 449. The two old long cases are named by their `+` count, so
-# they hold 5001 and 4586 operands; their first refused nodes are at line 2 column 22349 and
-# 20311. Both chains are refused there in every process. The count leaves at least 56 layers
-# below the depth at which the Release stack guard stopped a variable chain in the calibration
-# (504 operands); the remaining-stack guard is still asked at every layer, but only as the last
-# resort for a stack that cannot hold the counted limit, and no longer decides where either
-# shape stops.
-#
-# What is asserted is the layer and the position, not the stack left. `var_chain_200` is a chain
-# of 201 operands (the file is named by its `+` count), far below the count: it stays green, the
-# other half being that the limit does not refuse a legal program. The near-threshold cases pin
-# the boundary: 448 operands are built, 449 are refused at the innermost operand. Five separate
-# processes each compile the two long chains and must report the same position.
 
 [[tests]]
 name = "compile.long_expression.var_chain_200"
