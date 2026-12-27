@@ -159,3 +159,6 @@
 - 决策者 D-1228-36/37：970 (B) 批准、可写第一步；行事实按类分笔合（先算子与 pass 517 行，再类型/值/非导出函数，再泛型模板与规则边，再标签与资源）、**类型一律引用记录内类型表编号**（换掉行里 `sig=` 文本）、含义变了就抬版本、泛型模板只存名字/类型参数/约束/签名/体跨度（体用到时才读源）；每合一笔报五个程序热/关毫秒，第一笔前后各报命中单位 parse、gct 两段；14 单位列清单、每轮报还剩几个。
 - **清单（14，不进 970）**：**嵌套图 `__g_*` 9**（analysis、fs、optim、statistics、perf、re、rulesets.jvp、rulesets.vmap、rulesets.transpose）→ **C-1216-812**；**静态区常量 3**（opt、hot、random）→ **C-1216-808**；**prelude 1**（声明的函数图有 body、未在此建）+ **str 1**（graph 6：region form port 不是图节点）→ **C-1216-810**。rulesets.probe_* 是探针、不计。**当前剩 14。**
 - 970 step 1 起：kernel-tidy；检查机制=编译器测试专用 env 开关（冷构建全部 stdlib→行重建名字表 vs 源码 `buildModuleNames`+`readExports` 逐项比对），不进定时/合并/晋级闸。
+
+## 2026-12-28T06:08+08:00 关卡 C-1216-816（31d224eb14）：快车道落 31d224eb146d（816 1588173562→d901d67b97c3）：根壳按壳规则比、壳静态字节不比；52 checks 0 failed；40 字节遗留开 988。
+- 816 交回（lane-prl-each）：test-only 1 文件（`test/tools/module-cache-graph-compare.test.mjs`，+56/−9；p1 62be6101e785 + p2 d901d67b97c3，builds 0，moved 9111→9111）；根壳比形 slots/nodes/payloadWords/edges/emitted + refs cold≥warm；规则 29 两条放宽点名：(a) 壳 refs 允许 cold>warm（principles 84/71）、(b) 壳静态区字节总数不比（Rule[] 顶层值命中时由声明重建，71/84；spec 无直接条目，按口径记）；读数 run 20261228_055712_19508_yqs9 52 checks 0 failed；遗留 40 字节（hot/opt/rules 根壳 static warm 比冷少 40）→ C-1216-988。
