@@ -1399,3 +1399,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T05:39+08:00 关卡 C-1216-975（f6b6822ab3）：快车道落 f6b6822ab3a6：pass_written pin 按现行真值（tag 0/field 2/make 1）；规则 29 八条；check 逻辑未改
 
 ## 2026-12-28T05:39+08:00 关卡 C-1216-976（f6b6822ab3）：快车道落 f6b6822ab3a6：删 editview.check_view_head 死映射；refuses_nested_grad 假缺例归 981
+
+## 2026-12-28T05:45+08:00 关卡 C-1216-962（0b8ea8b29b）：批九落点 0b8ea8b29bc4：ckpt 用例转绿，368 红表不含它；旧期望未动
