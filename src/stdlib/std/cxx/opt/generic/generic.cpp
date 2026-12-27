@@ -420,10 +420,12 @@ std::optional<std::vector<std::vector<gc_node_ref_t>>> branchArmNodes(
 /// The statements of one block are one chain (docs/design/effects/edges.cn.md 5.3), but they do not
 /// always arrive as one: a splice lays the body it moved in inside the arm of a branch, and a prune
 /// moves that arm's code back out, so a block collects the code of several bodies with one head and
-/// one tail of its own each. The fragments are joined here, in the order they were laid out,
-/// skipping a join that would close the chain on itself: layout order is not dependency order, and
-/// a fragment that already waits on a later one is left where it is rather than made part of a
-/// cycle. Returns the head and the tail of the chain the block's statements make, or two invalid
+/// one tail of its own each. The fragments are joined here in dependency order: a fragment that
+/// waits on another follows it, since the join writes a sync edge to the head of the fragment
+/// placed after, and a fragment placed before what it waits on would leave the two in no order that
+/// runs. Node order is not that order -- a statement's argument can be computed by a fragment whose
+/// node ids are lower than the statement's, and the argument's fragment is the one that has to come
+/// first. Returns the head and the tail of the chain the block's statements make, or two invalid
 /// refs when they do not make one.
 std::pair<gc_node_ref_t, gc_node_ref_t>
 joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t anchor) {
@@ -449,9 +451,11 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
         return none;
     }
     std::vector<gc_node_ref_t> tails;
+    std::vector<std::vector<gc_node_ref_t>> fragments;
     bool joinable = true;
     for (gc_node_ref_t head : heads) {
         gc_node_ref_t tail = head;
+        std::vector<gc_node_ref_t> fragment{head};
         std::unordered_set<gc_node_ref_t> walked{head};
         for (;;) {
             gc_node_ref_t next = kInvalidNodeRef;
@@ -473,11 +477,13 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
                 break;
             }
             tail = next;
+            fragment.push_back(next);
         }
         if (!joinable) {
             break;
         }
         tails.push_back(tail);
+        fragments.push_back(fragment);
     }
     if (!joinable || tails.size() != heads.size()) {
         return none;
@@ -487,23 +493,60 @@ joinBlockFragments(camel::runtime::GraphTransaction &transaction, gc_node_ref_t 
     const auto waitsOn = [&](gc_node_ref_t from, gc_node_ref_t target) {
         return draft.waitsOn(from, target, camel::runtime::GraphDraft::WaitEdges::DataAndSync);
     };
-    bool joined = true;
-    for (size_t i = 1; i < heads.size(); ++i) {
-        if (waitsOn(tails[i - 1], heads[i])) {
-            joined = false;
-            continue;
+    // The fragments in the order they can be chained: a fragment that waits on another follows it.
+    // A fragment may wait on any node of another, not only on its head, and the wait can be through
+    // a node of the other fragment's chain (the taken arm's `format` waiting for the `idx_arr` that
+    // computes its argument is such a wait). Fragments that do not wait on each other keep the
+    // order their heads were laid out in.
+    std::vector<size_t> chainOrder;
+    std::vector<bool> placed(fragments.size(), false);
+    while (chainOrder.size() < fragments.size()) {
+        size_t next = fragments.size();
+        for (size_t i = 0; i < fragments.size() && next == fragments.size(); ++i) {
+            if (placed[i]) {
+                continue;
+            }
+            bool waitsOnOther = false;
+            for (size_t j = 0; j < fragments.size() && !waitsOnOther; ++j) {
+                if (j == i || placed[j]) {
+                    continue;
+                }
+                for (gc_node_ref_t from : fragments[i]) {
+                    if (waitsOnOther) {
+                        break;
+                    }
+                    for (gc_node_ref_t to : fragments[j]) {
+                        if (waitsOn(from, to)) {
+                            waitsOnOther = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!waitsOnOther) {
+                next = i;
+            }
         }
-        const gc_node_ref_t exit = draft.appendChainStatement(heads[i], tails[i - 1]);
+        if (next == fragments.size()) {
+            return none; // the fragments wait on one another: no chain order exists
+        }
+        placed[next] = true;
+        chainOrder.push_back(next);
+    }
+    gc_node_ref_t chainHead = heads[chainOrder.front()];
+    gc_node_ref_t chainTail = tails[chainOrder.front()];
+    for (size_t k = 1; k < chainOrder.size(); ++k) {
+        const size_t i = chainOrder[k];
+        if (waitsOn(chainTail, heads[i])) {
+            return none;
+        }
+        const gc_node_ref_t exit = draft.appendChainStatement(heads[i], chainTail);
         if (exit == kInvalidNodeRef) {
-            joined = false;
-            continue;
+            return none;
         }
-        tails[i - 1] = exit;
+        chainTail = tails[i];
     }
-    if (!joined) {
-        return none;
-    }
-    return {heads.front(), tails.back()};
+    return {chainHead, chainTail};
 }
 
 bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pick) {
@@ -737,6 +780,14 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                 slot == join) {
                 continue;
             }
+            // The arm's own code is not a place the branch stood in: the arm's tail gate is one of
+            // the branch's predecessors (it is where the branch reads its arms' values), and the
+            // statements of the arm are reached through it. Splicing the arm's head in after a
+            // node of the arm closes the arm's chain on itself -- the head already reaches the
+            // tail through the arm -- and a chain that waits on its own end never runs its head.
+            if (inArm(slot) || slot == armChainTail) {
+                continue;
+            }
             gc_node_ref_t heir = kInvalidNodeRef;
             size_t count       = 0;
             for (gc_node_ref_t user : draft.syncUsersOf(slot)) {
@@ -751,12 +802,14 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                 // between two blocks: the arm's tail runs with this block and the successor does
                 // not. The commit refuses that graph (design principles 17, 4.1: a node reads only
                 // nodes that run whenever it does), so the branch is left standing instead. The
-                // same reading as `inArmRegion` above: it is the control region a node runs with
-                // that decides, not the region id (`Inline`, `Block` and `Dead` are not control
-                // regions).
-                if (armChainTail != kInvalidNodeRef && draft.alive(armChainTail) &&
-                    controlRegionOf(draft.nodeRegion(user)) !=
-                        controlRegionOf(draft.nodeRegion(armChainTail))) {
+                // region to read the successor against is the one the arm's code runs with once
+                // the branch is gone: its tail still sits in the arm's own region, which the
+                // dissolve removes, so it is the branch's own region that says where the arm's
+                // statements will run. The same reading as `inArmRegion` above: it is the control
+                // region a node runs with that decides, not the region id (`Inline`, `Block` and
+                // `Dead` are not control regions).
+                if (controlRegionOf(draft.nodeRegion(user)) !=
+                    controlRegionOf(draft.nodeRegion(pick))) {
                     continue;
                 }
                 heir = user;
