@@ -359,3 +359,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-27T24:20+08:00 D-1227-157：慢层被 30 分钟截断 701 项 → 点名补跑（同提交同安装 -Jobs 16、截断不放宽）；两趟合一份表与记录；卡 878 面改
 - 今日整树慢层（seat-2，8826c7d331，run 20261227_132657_36352_e2o4，8 并发、-NoBuild）**被 30 分钟截断、未跑 701 项** → 不能当 daily 读数写 record。
 - 决策者令（D-157）：① **点名补跑这 701 项**：同一提交 8826c7d331、同一安装、**并发 16**、照样受 30 分钟截断；**两趟合成一份 daily-all 表与记录、写明是两趟**；截断不放宽。② 自动起跑卡（878）照此写：并发 16；截断后剩下隔一趟点名补一次，补完仍有剩逐名列在记录里、不当作通过。③ 报：两趟各用多久、**CPU 时间最多的 20 条**（并发 8 跑 30 分钟还剩三分之一多，看哪些条目占着）。已令 seat-2 不整树重跑、改点名补跑；卡 878 do/done 已改（并发 16、隔趟点名补一次、两趟合表写明、剩的逐名记录不算通过；done 加两趟用时与 CPU 前 20）。
+## 2026-12-27T25:15+08:00 车道写文件落主检出：插件按绑定 worktree 设会话工作目录（卡 892）
+- D-1227-172 查：12-27 那次命令是 lane-graph-fuse 06:50:48Z `Set-Location 'D:\Projects\Camel-wt\rules-actions'; … [IO.File]::WriteAllText('test\cases\compile\stream\tailrec_producer_collect_fault.cml', …)`（同条 nocatch/plan）→ 同一原因（.NET 相对路径落进程 cwd＝会话默认目录＝主检出；`Set-Location` 不改进程 cwd）。DSH 能力：per-session 持久 `workingDirectory`（`dsh-working-directory` 服务，`ctx.workingDirectory.set(agent,dir)`；`dsh-tool-pwsh:636` 默认 workdir=`workingDirectory.ensure(agent)`）；`spawn_teammate` 现无 cwd 参数（子会话继承父 header.cwd）；`tools/pre-execute` waterfall 与 `ctx.tools.guard` 可拦执行前（文本认命令有漏有误）。
+- D-1227-173：**只做一**（插件在绑定/换树/重绑时把该会话工作目录设为绑定行 worktree；解绑不改回、留原树），**不做二**；判据加一条「绑定后同会话相对路径写文件落工作树」；要重启才生效先合入、等自然重启。**卡 C-1216-892**（短卡）已开，等车道空位派。
