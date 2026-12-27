@@ -44,3 +44,18 @@ after = ["C-1216-951", "C-1216-958"]
 id = "C-1216-966"
 do = "批四 890 带入的当日新红：modules.rules_quant 的 rules.quant_int8 五用例×nvm/fvm 报 RuleInvalid: Rule 'matmul_int8' has no head recorded；带 --cache-dir 时红、无缓存与 939/pin 带缓存绿 → 缓存的规则记录缺 rule head；在 890 记录 v4/命中比较里补回"
 done = "rules.quant_int8 五用例 nvm/fvm 绿；规则 head 经缓存读回正确；-Changed 对 367 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-971"
+do = "过滤 computing each 过活动 stream/数组（p15/p18/p19）运行期 IndexOutOfRange，无点名拒绝（703 称已点名拒）；根因：pullback.cpp:2363 eachIsTheElement 把体=元素的 EACH 放进 identityEaches_，:2387 跳过 rewriteEach（:3503 过滤点名拒）；判该点名拒绝或补位置规则。"
+done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-972"
+do = "过滤 loop 收流/数组（p4/p13/p16）报 PassInternalError「Runtime graph 'X.fwd' has region 1 whose result is not a node of the graph」，无点名拒绝；for-clause 过滤（builder_control.cpp:2617 Keep）建图后区域结果不在图里；判图造错还是该点名拒绝。"
+done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-973"
+do = "autodiff 拒绝句给 p6（同函数直接读本函数产生器流）的出路建议「先跑 opt::fuse/std::opt」，实测 std::opt 仍同句拒绝——建议无出路；核实出路或改文案（先证再改）。"
+done = "出路与文案一致且有实测；规则 29 若改说明逐条列；guards/AST/traces；树净/枝尖/merge-tree。"
