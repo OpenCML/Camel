@@ -265,3 +265,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - 859 已交回枝 `8868368296`（run-tests.mjs +8 / 新 python-cache-hook/sitecustomize.py 70 行）——**做法作废**：撤掉 run-tests.mjs 的 PYTHONPATH 注入与 sitecustomize.py；改 benchmarks/common/camel.py 一处拼 `--cache-dir <$CAMEL_TEST_TMPDIR>`（已有缓存选项的别重复加；argv 为 list 形式）；重交读数。
 ## 2026-12-27T14:40+08:00 113+859 并批起（859 判有编译输入）
 - 859 快车道 EXIT=10（未推、未改尖）：merge-batch 判**有编译输入**（`compile: 1 of the batch's 3 file(s) reach the build: test/cases/modules/tiles/transformer_training_step.py`；"a build reads this batch, so it does not land without one"）。按协调者"若判要编译排进这批也行"：**859 并入 113 起同一编译批（只这两枝）**：10:56:2x 起、起时尖 `21ca0898be34`（10:54 尖 5da53e9b83）；113=649@e7b3ea0937（2 笔、20 文件 +1617/−51；merge-tree 对尖 rc=0 树 b191e85d6938）+ 859@5ea26d96dc（1 笔、3 文件 +33/−4：camel.py/compile/bench.py/transformer_training_step.py；rc=0 树 9ad77a1e4450）；--atomic --push，日志 D:\Temp\merge-seat-1\b113-859.log；落点待报。109 暂缓（等 794 换底新 sha）；114 一到即单独先落（若 113+859 在编，不并发起，等它落或叫停）。
+## 2026-12-27T11:08+08:00 关卡 C-1216-859（b8f202a0f3）：859 随批落 b8f202a0f3fe（11:07:17；859@5ea26d96dc rc=0；3 文件 +33/−4：camel.py 一处拼 --cache-dir、两处例外点名；8/7/1 只 one_sgd_update 旧 GPU 红；TREE clean、门 0）。
+
+## 2026-12-27T15:35+08:00 859 随 113+859 批落 `b8f202a0f3fe`（关）
+- 859（`lane/C-1216-859-py-cache-root`@5ea26d96dc）：快车道判有编译输入（transformer_training_step.py）→ 并进 113 编译批、随批落 b8f202a0f3fe（11:07:17；p1=4359dfb0394f、p2=71d4d2144fdd；859@5ea26d96dc rc=0；3 文件 +33/−4：camel.py 一处拼 --cache-dir、两处例外点名；builds 1 152.1 s；moved 9064→9066 +2）。**859 关**。

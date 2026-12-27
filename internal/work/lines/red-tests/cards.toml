@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-649"
-do = "设备范围内只服务形状/计划/控制的主机侧运算被要求设备程序（并 C-642/C-643/C-644：plan-only range/helper、loop-result struct 算子、optional/tag 算子）。先交半页判据：哪些值留主机、按值流向判（不按算子名列白名单）；批复后写码；不许只给 CPU 放行、不许拆用例。"
-done = "半页判据获批+修；5 例绿；-Changed new=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-679"
 do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
