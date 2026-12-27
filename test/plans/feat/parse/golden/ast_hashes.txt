@@ -5567,6 +5567,10 @@ a1ded0655245bca4 ok test/cases/modules/tiles/place_foreign_outside.cml
 cc462d54789aad72 ok test/cases/modules/tiles/placement_hash_gpu.cml
 edd398a8e5b0b89c ok test/cases/modules/tiles/placement_query.cml
 edae27f278943f59 ok test/cases/modules/tiles/plan.cml
+e8f7e706a153f9b5 ok test/cases/modules/tiles/plan_i32_equality_guard.cml
+fd12aa0943cf1ed1 ok test/cases/modules/tiles/plan_i32_sum_shape.cml
+372f738a5f35457a ok test/cases/modules/tiles/plan_less_equal_guard.cml
+8f3de2066d7628b8 ok test/cases/modules/tiles/plan_modulo_guard.cml
 277ac5ec121a8ef5 ok test/cases/modules/tiles/projected_closures.cml
 7d8296ca7a37f0b7 ok test/cases/modules/tiles/public_pass.cml
 c725150c89419622 ok test/cases/modules/tiles/range_plan_axes.cml

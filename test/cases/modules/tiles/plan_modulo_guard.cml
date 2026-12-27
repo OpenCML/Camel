@@ -1,0 +1,26 @@
+/// A plan remainder decides which arm a device program keeps. The remainder is evaluated with
+/// the operator's own host kernel: an even rank adds 1.0, an odd rank adds 2.0, on the device
+/// and on the host alike.
+///
+/// Red when: `%` over plan constants is refused as an operator with no device program.
+
+import tiles
+import { shape } from tensor
+import { download, run_preferred_resident, source } from tiles
+
+func even_rank(x: f32[...]) => f32[...] {
+    let rank = len(shape(x))
+    return if (rank % 2) == 0 then x + 1.0 else x + 2.0
+}
+
+func main() sync {
+    let flat = [[1.0, 2.0]] as f32[1, 2]
+    let deep = [[[1.0, 2.0]]] as f32[1, 1, 2]
+    // Lines 0 and 1 are the device's and the host's rank-2 value, lines 2 and 3 the rank-3 pair.
+    println(download(run_preferred_resident<even_rank>(flat)))
+    println(even_rank(flat))
+    println(download(run_preferred_resident<even_rank>(deep)))
+    println(even_rank(deep))
+    // The source of the rank-2 program: the remainder and the equality folded at specialization.
+    println(source<even_rank>(flat))
+}
