@@ -10748,7 +10748,12 @@ struct TypeChecker::Impl {
         bindFunctionDeclaration(node);
         walkTagArguments(node);
         walkExtentCalls(node);
-        if (node->nativeDeclaration() || node->size() < 2 || node->ruleBinding()) {
+        // A rule's binding function (`with <tile: int> rule ...`) is a function like any other
+        // one: its `with` parameters are bound to the types it writes, and its body -- the maker
+        // call that makes the rule value (`__rule_generic`) -- is walked and recorded here like
+        // any other body. The graph builder builds the rule's value from the maker call's record;
+        // without this walk the call had none and the builder answered it from the rule's maker.
+        if (node->nativeDeclaration() || node->size() < 2) {
             walkConditionOf(node);
             return;
         }
