@@ -2,25 +2,50 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The declaration facts of a unit's interface: what an importer reads of the unit's top-level
- * declarations without the source. A unit whose facts are complete can be declared from its
- * interface alone; `declarable` says whether this unit's facts are complete, and a unit whose
- * declaration is outside the facts (a decorated function, a rule, a type other than the plain
- * forms) is not declarable and is compiled from its source as before.
+ * The declaration facts of a unit's interface: the catalogue of the unit's top-level declarations
+ * an importer reads, and the facts inferred for them.
  *
- * The facts are canonical text lines, one fact each, grouped by the part of the interface they
- * belong to. A line is a kind word, the qualified name, and the fields the reader of that fact
- * reads, written `key=value` separated by single spaces in the order the writer writes them; a
- * value that carries spaces is written last. The bytes are the fields: every non-constant part
- * of an interface fingerprint is bytes here, so a changed fact moves every importer's key, and a
- * source position or a comment is not a fact and is not written. The format puts each group's
- * lines in order and keeps one of a repeated line, as the template reached facts are.
+ * The catalogue lists one declaration per line, and only the declarations that are part of the
+ * interface: the exported ones, those a generic reaches (exported or not), and those a load has to
+ * register (a rule, a `#ruleset` type, a decorated declaration). A declaration that is neither
+ * exported nor reached is no part of the interface and has no line here.
  *
- * The source-slice facts (a `when` condition, a generic declaration's signature) carry what the
- * reader needs to parse that one declaration later: its span in the unit's source file, the
- * namespace block it stands in, the `using` bindings in effect there, the hash of the declaration
- * text, and the names it reaches with what each resolves to. The span is written, and is not part
- * of the fingerprint: see `unit_interface.h`.
+ * A line names the declarations the declaration text binds (`names`), the kind of each (`kind`),
+ * the export form of each (`forms`), the byte range its text occupies in the unit's source
+ * (`span`), the hash of the text that is the fingerprint's (`hash`), the hash of the text a reader
+ * parses for it (`text`), the namespace path it stands in (`ns`), the `using` bindings in effect
+ * there (`using`), and whether a load has to parse it (`load`).
+ *
+ * A plain declaration's text hash is taken over its tokens in order, each followed by a newline:
+ * the comments and the white space between them are no part of it (units.cn.md 4.2: positions and
+ * comments are not part of the interface fingerprint). A template (a generic function) and a rule
+ * are the exception: their text hash is taken over the raw source text of the declaration, because
+ * the positions a template's instance records and a rule's sides have are relative to their
+ * declaration, and a newline added to it moves every such position (units.cn.md 4.2). `text` and
+ * `hash` are the same for every declaration except a value whose fingerprint is its type.
+ *
+ * What is the declaration text: for a non-generic function its head only (`func`, name, type
+ * parameters, parameters with their defaults, the result and the `when` condition: the text before
+ * the body's `{`), so that a body change moves no fingerprint; for every other declaration (a
+ * type, a generic function, a body-less declaration, a tag, a resource, a rule) the whole
+ * declaration text. A top-level value is the exception the interface names: its fingerprint text
+ * is its type (or its whole text when it is a compile-time constant a caller folds in), while the
+ * text a reader parses is always the whole declaration.
+ *
+ * The row's span and its parsed text's hash are carried by the interface but are no part of the
+ * fingerprint (they are grouped with the parser's other inputs, the namespace and the `using`
+ * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, and every
+ * inferred fact.
+ *
+ * The inferred facts (`inferred`) are what a declaration does not write and a consumer reads:
+ * the result type a body inferred, the effect summary, the arrangement fact, the top-level values a
+ * function reaches and the type of an exported top-level value. They are canonical text lines, one
+ * fact each; an inferred type is the stable type's hex.
+ *
+ * The rows and the inferred lines are canonical: sorted, without repeats, one fact a line. The
+ * interface fingerprint is taken over a projection of them (see `unit_interface.h`): the position,
+ * the namespace, the `using` bindings and the parsed text's hash are carried by the interface but
+ * are no part of the fingerprint.
  */
 
 #pragma once
@@ -36,33 +61,17 @@ namespace camel::compile::cache {
 inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 
 /// The declaration facts' format version. Raised when a field changes meaning, never when one is
-/// added.
-inline constexpr std::uint32_t kDeclarationsVersion = 1;
+/// added. Version 3 is the catalogue and the inferred facts.
+inline constexpr std::uint32_t kDeclarationsVersion = 3;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {
-    /// Whether the unit's declarations are all in these facts: a unit whose flag is clear is
-    /// declared from its source and its facts are only what the writer could read.
-    bool declarable = false;
-    /// The top-level names an importer reads: kind, qualified name, whether the export list
-    /// names the name, and the flags the reader needs (a `when` clause, parameter defaults). An
-    /// unexported declaration nobody reaches is no part of the interface.
-    std::vector<std::string> names;
-    /// The export list's entries: the form of each exported name.
-    std::vector<std::string> exports;
-    /// The closed signatures of the unit's exported plain function declarations: name, the
-    /// written signature and whether it is exported.
-    std::vector<std::string> functions;
-    /// The type declarations.
-    std::vector<std::string> types;
-    /// The top-level values and compile-time constants.
-    std::vector<std::string> values;
-    /// The tags the unit declares and the tag uses on its declarations.
-    std::vector<std::string> tags;
-    /// The body-less declarations (operators and passes) and the operator facts a load replays.
-    std::vector<std::string> natives;
-    /// The declarations whose facts are a source slice parsed on first use.
-    std::vector<std::string> slices;
+    /// The catalogue: one line per declaration the interface carries, its fields written
+    /// `key=value` and separated by single spaces.
+    std::vector<std::string> rows;
+    /// The inferred facts: the result type, effect summary, arrangement fact, reached top-level
+    /// values and value types a declaration does not write.
+    std::vector<std::string> inferred;
 };
 
 /// The facts as bytes, or the reason they have none.
@@ -72,8 +81,8 @@ struct UnitDeclarationsEncoding {
     std::string detail;
 };
 
-/// The facts as bytes: magic, version, the declarable flag, then one section per group (a count
-/// and its lines). Every group is written in canonical order and without repeats; a fact that is
+/// The facts as bytes: magic, version, then the catalogue rows and the inferred facts (a count and
+/// its lines each). Every group is written in canonical order and without repeats; a fact that is
 /// empty or does not sort after the one before it is refused, so two equal facts write one byte
 /// string.
 UnitDeclarationsEncoding encodeUnitDeclarations(const UnitDeclarations &declarations);

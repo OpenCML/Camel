@@ -98,31 +98,17 @@ bool checkGroup(const std::vector<std::string> &lines, const char *group, std::s
 
 UnitDeclarationsEncoding encodeUnitDeclarations(const UnitDeclarations &declarations) {
     UnitDeclarationsEncoding answer;
-    std::vector<std::string> names     = declarations.names;
-    std::vector<std::string> exports   = declarations.exports;
-    std::vector<std::string> functions = declarations.functions;
-    std::vector<std::string> types     = declarations.types;
-    std::vector<std::string> values    = declarations.values;
-    std::vector<std::string> tags      = declarations.tags;
-    std::vector<std::string> natives   = declarations.natives;
-    std::vector<std::string> slices    = declarations.slices;
-    if (!canonicalGroup(names, "name", answer.detail) ||
-        !canonicalGroup(exports, "export", answer.detail) ||
-        !canonicalGroup(functions, "function", answer.detail) ||
-        !canonicalGroup(types, "type", answer.detail) ||
-        !canonicalGroup(values, "value", answer.detail) ||
-        !canonicalGroup(tags, "tag", answer.detail) ||
-        !canonicalGroup(natives, "native", answer.detail) ||
-        !canonicalGroup(slices, "slice", answer.detail)) {
+    std::vector<std::string> rows     = declarations.rows;
+    std::vector<std::string> inferred = declarations.inferred;
+    if (!canonicalGroup(rows, "catalogue", answer.detail) ||
+        !canonicalGroup(inferred, "inferred", answer.detail)) {
         return answer;
     }
     std::string &bytes = answer.bytes;
     bytes.reserve(64);
     putString(bytes, kDeclarationsMagic);
     putU32(bytes, kDeclarationsVersion);
-    putU32(bytes, declarations.declarable ? 1u : 0u);
-    const std::vector<std::string> *groups[] =
-        {&names, &exports, &functions, &types, &values, &tags, &natives, &slices};
+    const std::vector<std::string> *groups[] = {&rows, &inferred};
     for (const std::vector<std::string> *group : groups) {
         putU32(bytes, static_cast<std::uint32_t>(group->size()));
         for (const std::string &line : *group) {
@@ -148,23 +134,8 @@ bool decodeUnitDeclarations(
                  ", and this build reads " + std::to_string(kDeclarationsVersion);
         return false;
     }
-    std::uint32_t declarable = 0;
-    if (!cursor.u32(declarable) || declarable > 1u) {
-        detail = "the declaration facts carry no declarable flag";
-        return false;
-    }
-    declarations.declarable            = declarable != 0;
-    std::vector<std::string> *groups[] = {
-        &declarations.names,
-        &declarations.exports,
-        &declarations.functions,
-        &declarations.types,
-        &declarations.values,
-        &declarations.tags,
-        &declarations.natives,
-        &declarations.slices};
-    const char *groupNames[] =
-        {"name", "export", "function", "type", "value", "tag", "native", "slice"};
+    std::vector<std::string> *groups[] = {&declarations.rows, &declarations.inferred};
+    const char *groupNames[]           = {"catalogue", "inferred"};
     for (std::size_t g = 0; g < std::size(groups); ++g) {
         std::uint32_t count = 0;
         if (!cursor.u32(count)) {
