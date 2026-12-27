@@ -37,3 +37,13 @@ done = "四条正例四后端转绿摘 known_fail（backends 扩四后端列规�
 id = "C-1216-950"
 do = "consistency.entry/entry.error_json 四后端红：stderr 是 diag JSON 数组后又多一个「[]」（729 B），verify 的 JSON.parse 报 Unexpected non-whitespace after JSON position 726；367 表旧红无卡。定位多出的 [] 谁写，修或按规则改期望。"
 done = "四后端转绿；规则 29 逐条列（无放宽）；guards/AST/traces；树净、枝尖 sha、merge-tree。"
+
+[[card]]
+id = "C-1216-952"
+do = "rewrite_declaration_import.cml 走 `${case} std::nop`：导入模块 load 期 SIGSEGV rc=139（Builder::buildModuleBody+0x118←buildUnits←buildProgram）；基 33736283d4 同崩（非 924）；367 表无此红无卡，真计划 check 不崩。修崩点、不按名例外。"
+done = "定位并修 buildModuleBody 崩点（不按名例外）；补一条 std::nop 用例四后端；规则 29/30；guards/AST/traces；树净、枝尖 sha、merge-tree。"
+
+[[card]]
+id = "C-1216-951"
+do = "compositions.hessian_of_a_quadratic 四后端仍拒（not one of the leading ones）：callee 是 autodiff:grad 的答复（梯度闭包，码只在运行时建），F=<a,b>()=>float 的 liftSignature 1/2 同型、jvpKernel 分不出；按 951 方向先核签名再试，不按名例外。"
+done = "四后端转绿（五个数）或规格判拒并改期望（规则 29 列依据）；规则 30；guards/AST/traces；树净、枝尖 sha、merge-tree。"

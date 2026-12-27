@@ -127,3 +127,8 @@ done = "loopvar2 每轮 faultState 1 次；elided give 行不再每轮 typeAt；
 id = "C-1216-949"
 do = "849 余下：uncovered 946→0（each-keep 186、each-delivers 105、loop-collect-states 101、packed 88、loop-filter 73 等 7 族，sweep22 表）；filter/each-cond、五刻/三处、LoopShape、step 6/7、规格表；850 等两数都 0。"
 done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不了的图报来；-Changed NEW 0；净行数与 exec_plan.cpp 总行数；树净。"
+
+[[card]]
+id = "C-1216-953"
+do = "936 落地两笔（0bb59e26d7+936；programForFacts 走图持有者行、Store::named_ 按图→行键图、ClosureMemo、freeRecordedBulk）使大宽图编译超线性回归：wide30000 nop 11.4→13.63（+19~23%），12000 +12%；920 不背；939 省约 2.2 s 被它吃掉。定位哪笔哪处，改回线性或说明代价。"
+done = "wide 30000/12000 编译不高于 pin 无补丁（或规格允许差值并写明）；五程序墙钟不慢；规则 29/30；guards/AST/traces；树净、枝尖 sha、merge-tree。"
