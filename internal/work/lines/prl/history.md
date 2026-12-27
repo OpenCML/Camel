@@ -347,3 +347,5 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 
 ## 2026-12-27T17:55+08:00 844 落 `9178fedc89dd`（关）
 - 「Merge the batch built at b7da70575be7: lane/C-1216-844-work-pool-stats」：11:49:50、EXIT=0；p1 `c4f5c6b7e393` + p2 `b7da70575be7`；is-ancestor 844 `dc34e9d0053a` rc=0；diff vs p1 7 文件 +75/−6；merged 1 skipped 0；compile 2/7 → builds 1 136.3 s（ccache）；host 生成 71.3 s；total 481.1 s；moved 9069→9069 0/0/0；批中尖被 docs 推走一次（b9e891b68097→c4f5c6b7e393，4 笔 docs 无 build 输入）重并后推成；traces 3 commits 1 read/2 merges not read/0 traces；日志 D:\Temp\merge-seat-1\b844.log。**844 关。**
+## 2026-12-27T23:00+08:00 584 改派：lane-nvm-residual 抽去 880（挡发布）；584 回队列等下一空车道
+- D-1227-153① 令 880 优先：lane-nvm-residual 刚接的 584（P4/P5 速度）未开工即抽下、回队列；584 仍 prl 线 open，等下一空车道（842/848/876 交回的车道已各有 855/877/837/881/882）。
