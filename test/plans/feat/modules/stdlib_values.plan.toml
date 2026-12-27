@@ -313,23 +313,11 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 # byte, so a kernel that answers one thing and a writer that answers another is the red.
 
 [[tests]]
-name = "stdlib.math.abs_smallest_int.nvm"
-desc = "`abs` of the smallest `i32` answers the value itself -- the negation wraps, so `abs(-2147483648)` is `-2147483648` and the equality holds -- and the interpreter's kernel is where the wrap has to be: `std::abs` of that value is undefined behaviour, and a build of it answered a positive number."
+name = "stdlib.math.abs_smallest_int"
+desc = "`abs` of the smallest `i32` answers the value itself -- the negation wraps, so `abs(-2147483648)` is `-2147483648` and the equality holds -- and the interpreter's kernel is where the wrap has to be: `std::abs` of that value is undefined behaviour, and a build of it answered a positive number. The bytecode VM reaches the same operator kernel, so the value and the equality are the same two lines."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/abs_smallest_int.cml"
-backends = false
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["-2147483648", "0", "-9223372036854775808"]
-
-[[tests]]
-name = "stdlib.math.abs_smallest_int.fvm"
-desc = "The same program on std::fvm: the bytecode VM reaches the same operator kernel, so the value and the equality are the same two lines."
-kind = "behavior"
-case = "../../../cases/modules/stdlib/abs_smallest_int.cml"
-backends = false
-args = ["${case}", "std::fvm"]
-expect_exit = 0
+backends = ["nvm", "fvm"]
 expect_stdout_contains = ["-2147483648", "0", "-9223372036854775808"]
 
 [[tests]]

@@ -2562,12 +2562,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "divide_by_zero.inline_jit"
-desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (inline_jit)."
+name = "divide_by_zero"
+desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end."
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/runtime/divide_by_zero.cml"
-args = ["${case}", "${run_inline_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["inline_jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -2647,23 +2648,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "divide_by_zero.prl"
-desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (prl)."
-tier = "slow"
-kind = "negative"
-case = "../../../cases/linear/runtime/divide_by_zero.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 16
-expect_output_contains = ["Attempted division by zero."]
-expect_output_not_contains = ["Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
 name = "float_divide_by_zero_hot"
 desc = "Float division by zero in a function the interpreters run (arithmetic and self recursion, already run once with a nonzero divisor): the quotient 1.0/0.0 is the IEEE `inf` the definition gives, the program prints `after` and exits 0 -- not the located DivisionByZero (nvm)."
 kind = "behavior"
@@ -2680,44 +2664,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "float_divide_by_zero_hot.prl"
-desc = "Float division by zero in a function the parallel scheduler runs (arithmetic and self recursion, already run once with a nonzero divisor): the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero (prl)."
+name = "float_divide_by_zero_hot"
+desc = "Float division by zero in a function the parallel scheduler runs, or std::cxx::inline has inlined into its caller and the bytecode VM or the JIT runs (arithmetic and self recursion, already run once with a nonzero divisor): the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero."
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
-expect_stdout_exact = '''0.5
-inf
-after
-'''
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "float_divide_by_zero_hot.inline_fvm"
-desc = "Float division by zero in a function std::cxx::inline has inlined into its caller, run on the bytecode VM: the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero (inline_fvm)."
-tier = "slow"
-kind = "behavior"
-case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
-args = ["${case}", "${run_inline_fvm}"]
-expect_exit = 0
-expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
-expect_stdout_exact = '''0.5
-inf
-after
-'''
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "float_divide_by_zero_hot.inline_jit"
-desc = "Float division by zero in a function std::cxx::inline has inlined into its caller, run on the JIT: the quotient is `inf`, the program prints `after` and exits 0 -- not the located DivisionByZero (inline_jit)."
-tier = "slow"
-kind = "behavior"
-case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
-args = ["${case}", "${run_inline_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["prl", "inline_fvm", "inline_jit"]
 expect_exit = 0
 expect_output_not_contains = ["Attempted division by zero.", "Floating point exception", "RuntimeDiag::DivisionByZero"]
 expect_stdout_exact = '''0.5
@@ -2756,38 +2709,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "divide_min_by_minus_one.prl"
-desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (prl)."
+name = "divide_min_by_minus_one"
+desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it."
 tier = "slow"
 kind = "behavior"
 case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
-expect_output_not_contains = ["Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "divide_min_by_minus_one.inline_fvm"
-desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (inline_fvm)."
-tier = "slow"
-kind = "behavior"
-case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
-args = ["${case}", "${run_inline_fvm}"]
-expect_exit = 0
-expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
-expect_output_not_contains = ["Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "divide_min_by_minus_one.inline_jit"
-desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (inline_jit)."
-tier = "slow"
-kind = "behavior"
-case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
-args = ["${case}", "${run_inline_jit}"]
+args = ["${case}", "${backend}"]
+backends = ["prl", "inline_fvm", "inline_jit"]
 expect_exit = 0
 expect_output_contains = ["quotient -9223372036854775808 -9223372036854775808", "remainder 0", "after"]
 expect_output_not_contains = ["Floating point exception"]
