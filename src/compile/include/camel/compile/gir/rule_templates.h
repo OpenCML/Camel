@@ -379,12 +379,18 @@ bool ruleLhsSignature(
     camel::core::context::Context &context, uint64_t ruleId,
     const camel::core::type::FunctionType *&lhs, const camel::core::type::FunctionType *&condition);
 
-/// Attaches the declaration's head to the last rule registered under `name`: the program that files
-/// a module calls this for every rule it resolved, after the head's operator groups are known. A
-/// name no rule took is ignored; the rule value itself is unchanged.
-void attachRuleHead(
-    camel::core::context::Context &context, std::string_view name, std::string head, uint32_t arity,
-    bool operatorHead, const std::vector<std::string> &operatorUris);
+/// The rule a module declares under `name`: the entry whose module key is `moduleKey` and whose
+/// name is `name`, or null when this context holds no such rule. A rule's value names its
+/// declaration this way -- the module key and the name the declaration writes -- so a rule value
+/// built in any program reaches the entry of the table of the program it runs in, and no rule
+/// table number has to be written into a graph.
+GenericRuleEntry *genericRuleEntryOfDeclared(
+    camel::core::context::Context &context, std::string_view moduleKey, std::string_view name);
+
+/// The id of that rule, or 0 when this context holds no such rule: what the rule value a maker
+/// builds keeps (`genericRuleKernel`), resolved in the program that runs it.
+uint64_t declaredRuleId(
+    camel::core::context::Context &context, std::string_view moduleKey, std::string_view name);
 
 /// The head attached to the rule registered under `ruleId`, whether the declaration wrote an
 /// operator token or a call, and the operator URIs its root is filed under. Answers false when the
@@ -431,12 +437,17 @@ bool ruleNodeTypeTuples(
 /// and condition sides (`false, true, false`). The `constas` parameters of the right side's
 /// template beyond the rule's `with` parameters are its bound names
 /// (`GenericRuleEntry::boundParams`).
+///
+/// `head`, when given, is the head the declaration wrote as the program resolved it
+/// (`fileRuleHeads` resolves it, `resolvedRuleHeads`): the entry is registered with its head known
+/// from the moment it exists, the same in every program that loads the module. A rule the
+/// declaration names has its head given; a rule a body makes has none.
 uint64_t registerGenericRule(
     camel::core::context::Context &context, void *owner, std::string name,
     std::vector<std::string> typeParams, std::vector<std::string> withParams,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
     const std::shared_ptr<void> &when, bool lhsTemplate = true, bool rhsTemplate = true,
-    bool whenTemplate = true, std::string moduleKey = {});
+    bool whenTemplate = true, std::string moduleKey = {}, const GenericRuleHead *head = nullptr);
 
 /// Register a rule whose head declares **no** type parameters: one law, one instance, made from the
 /// two graphs the declaration already built. `lhs`/`rhs`/`when` are the sides' builders
@@ -450,7 +461,8 @@ uint64_t registerGenericRule(
 uint64_t registerMonomorphicRule(
     camel::core::context::Context &context, void *owner, std::string name,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when, std::string moduleKey = {});
+    const std::shared_ptr<void> &when, std::string moduleKey = {},
+    const GenericRuleHead *head = nullptr);
 
 /// The place, in its rule's `instances`, of the instance of `ruleId` at `types` with the `with`
 /// values `with`: the pair is instantiated once and kept, and asking twice answers the same place.

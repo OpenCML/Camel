@@ -1199,7 +1199,7 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         // action block (`=> edit { … }`) has a block whose effect type is checked here, the same
         // way a condition's is; the plain maker is therefore read too.
         const bool plain = maker == constructed.ruleMaker;
-        // `__rule_generic(name, two_way, needs, consts, <the id of its templates>)`: a rule whose
+        // `__rule_generic(name, two_way, needs, consts, <the key of its module>)`: a rule whose
         // head declares type parameters has no condition function to look at here, because what
         // its sides are is decided per type tuple. Its template's body is scanned instead, and the
         // instance it was asked for is checked where it is made.

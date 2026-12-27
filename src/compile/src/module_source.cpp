@@ -131,6 +131,13 @@ module_ptr_t asModule(UserDefinedModule &module) { return module.shared_from_thi
 struct OwnProgramStart {
     explicit OwnProgramStart(UserDefinedModule &m) : module(m) {
         UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(module, true);
+        // The context keeps this program's builder for as long as it keeps the context's graph
+        // build session. A declaration registers the module's rules in the context's rule table
+        // with this builder as their owner (`registerDeclaredRules`), and rule values made and
+        // rewritten later resolve them there: a program whose declarations reached that table has
+        // to outlive the build that made them, the resolution a host call makes included. The
+        // builder owns what the module's graphs refer to.
+        module.context()->programBuildSessions().push_back(builder);
     }
     ~OwnProgramStart() {
         UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(module, false);
@@ -556,8 +563,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         root = built;
         // The context keeps the builder of this program of its own for as long as it keeps the
-        // context's graph build session; the builder owns what the module's graphs refer to.
-        module.context()->programBuildSessions().push_back(builder);
+        // context's graph build session (OwnProgramStart): the builder owns what the module's
+        // graphs refer to.
         // The module is not marked built: this program's exports are this program's, and another
         // program that loads the module (the one being transformed, another pass) declares it into
         // its own export table (task). The front end (parse, GCT) is done, which is what the

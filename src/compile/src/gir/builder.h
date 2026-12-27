@@ -630,7 +630,26 @@ class Builder {
     /// and the head as written when nothing places it. This is the resolution `fileRuleHeads` files
     /// the index under and the record writes the rule's identity from, so a cold build, a hit and
     /// a record's check all read the same answer.
+    ///
+    /// The answer is resolved once, when the module is declared (`registerDeclaredRules`), and kept
+    /// on the unit: a rule's entry is registered with the head of its declaration at that same
+    /// moment, before any body exists and the same for a cold build and for a cache hit.
     std::vector<camel::core::RuleObject> resolvedRuleHeads(const ModuleUnit &unit);
+    /// The rule of `name` the module declares, with the head resolved as `resolvedRuleHeads` does,
+    /// or null when the module declares no rule of that name.
+    const camel::core::RuleObject *
+    resolvedRuleHeadOf(const ModuleUnit &unit, std::string_view name);
+    /// The resolution `resolvedRuleHeads` computes once for the unit: the rules of the module's
+    /// pool, each with the operator URIs its head resolves to in this program.
+    std::vector<camel::core::RuleObject> computeResolvedRuleHeads(const ModuleUnit &unit);
+    /// Registers the entry of every rule of the module that is instantiated -- one whose head
+    /// declares type parameters or `with` parameters, or whose right side reads a matched `const`
+    /// parameter under a `static` step -- from its declaration: the entry is made once per module
+    /// loaded, at the module's name phase, with the head, the sides and the family fact the
+    /// declaration carries, before any body is built. The maker of such a rule names it by its
+    /// module and its name; `settleGenericRuleMaker` finds this entry and writes no number of the
+    /// rule table into the body, so a cached body is the same bytes in every program.
+    void registerDeclaredRules(ModuleUnit &unit);
     /// The rule rows a record of this unit carries: one per declared rule, by identity (module key,
     /// name, head, operator-head flag, operand count, operator head URIs), sorted so two records of
     /// the same rules write the same bytes. Empty for a unit that declares none.
@@ -925,6 +944,11 @@ class Builder {
         // (`ruleset_tag.h`, `program.cpp`); the rules registered while the body is built read it
         // from the unit.
         bool declaresRuleSet = false;
+        // The rules the module declares with their heads resolved (`resolvedRuleHeads`), computed
+        // once when the module is declared: registering its rules, writing a record's rule rows and
+        // checking a record's rows against the module all read this one answer.
+        mutable std::vector<camel::core::RuleObject> resolvedRules;
+        mutable bool resolvedRulesDone = false;
         // Whether the unit's body registered a rule (a rule template the rule table of this
         // program holds by an identifier the body carries, or a rule value its maker was handed
         // one for). A rule identifier names an entry of the table of the program that registered
@@ -933,6 +957,13 @@ class Builder {
         // The names of the rules the unit's body registered, as their declarations wrote them:
         // what a cache refusal names when it says why the unit is not cached.
         std::vector<std::string> ruleNames;
+        // The rules of the module that are instantiated (a type parameter, a `with` parameter, or
+        // a side that is a template): the rules whose entry the module's declaration registers
+        // (`registerDeclaredRules`), and the ones `fileRuleHeads` requires an entry for. A plain
+        // rule's entry is registered beside its value (`settleRuleMaker`); a rule with a
+        // condition and no template side is an ordinary rule whose value carries its sides, and
+        // no table holds it.
+        std::set<std::string> declaredRuleEntries;
         // Whether the module is the entry of the program.
         bool entry = false;
         // Its top-level declarations to build, in the order they are written, and the value
@@ -2605,6 +2636,13 @@ class Builder {
     // The type parameters of a template in declaration order: the head names first, then the
     // variables its signature writes that the head did not declare.
     std::vector<std::string> typeParameterNames(const generic_template_ptr_t &tmpl) const;
+    /// The names of the `constas` parameters a template's functions declare, in the order the
+    /// declaration writes them: a rule's `with` parameters are those, and every function the rule
+    /// becomes takes one per parameter. Empty when the declaration does not declare `expected` of
+    /// them, which is how the maker learns that the values it was given are not the ones the rule
+    /// takes (design principles 5.4, 5.5).
+    std::vector<std::string>
+    constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) const;
     // Registers the generic functions declared directly in the block `exec`, before anything
     // in the block is built: a call may precede the declaration.
     void registerGenericTemplates(const GCT::node_ptr_t &exec);
@@ -2683,10 +2721,12 @@ class Builder {
     // ---- A generic rule where a rule is expected (rewrite design 2 (second version) 8.5) ----
     /// `__rule_generic('name', two_way, needs, consts, <the sides>)`, the maker of a rule whose
     /// head declares type parameters: its sides are generic functions, and a generic function has
-    /// no value to give. The maker takes their *templates* instead, which are registered under an
-    /// id the rule value keeps (camel/compile/gir/rule_templates.h); the call becomes
-    /// `__rule_generic('name', two_way, needs, consts, id)` and resolves as the `Rule` it is. Does
-    /// nothing when the call is not that shape, and the maker's own resolution reports it.
+    /// no value to give. The maker takes their *templates* instead, which the declaration
+    /// registered under the rule's own name (camel/compile/gir/rule_templates.h); the call becomes
+    /// `__rule_generic('name', two_way, needs, consts, <the key of the declaring module>)` and
+    /// resolves as the `Rule` it is, the rule value resolving the pair (module key, name) in the
+    /// table of the program it runs in. No number of that table enters the graph. Does nothing
+    /// when the call is not that shape, and the maker's own resolution reports it.
     void settleGenericRuleMaker(
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &normTypes,
         const GCT::node_ptr_t &call);

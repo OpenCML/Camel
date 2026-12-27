@@ -890,6 +890,13 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
             unit.declarations.push_back(std::move(declaration));
         }
         exportDeclarations(false);
+        // Whether the module marks a type with the standard `#ruleset` tag is read from the
+        // construction tree here, after the names and tag exports are in place and before any body
+        // (and its rule entries) exists: the rules registered while the body is built read it from
+        // the unit, and so does the entry of every rule that is instantiated, registered here from
+        // its declaration (`registerDeclaredRules`) -- the same step cold and on a cache hit.
+        unit.declaresRuleSet = camel::compile::gir::moduleDeclaresRuleSet(*module, exports(), tree);
+        registerDeclaredRules(unit);
         // A namespace block whose tags no declaration there can take reports at the tag, even
         // when no declaration of the block reached tagFactsOf (an empty or non-function block).
         try {
@@ -901,11 +908,6 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     } catch (Diagnostic &d) {
         diags_->add(std::move(d));
     }
-    // Whether the module marks a type with the standard `#ruleset` tag is read from the
-    // construction tree here, after the names and tag exports are in place and before any body
-    // (and its rule entries) exists: the rules a body instantiates carry the family fact from
-    // the moment they are registered.
-    unit.declaresRuleSet = camel::compile::gir::moduleDeclaresRuleSet(*module, exports(), tree);
     // The declarations are complete and their signatures are the ones the bodies will be built
     // against: the interface the cache reads and writes is taken here, before any body exists.
     freezeDeclaredInterface(unit);
@@ -2267,10 +2269,39 @@ bool Builder::pruneToTheProgram() {
     return true;
 }
 
+std::vector<camel::core::RuleObject> Builder::resolvedRuleHeads(const ModuleUnit &unit) {
+    if (unit.failed || unit.module == nullptr) {
+        return {};
+    }
+    if (!unit.resolvedRulesDone) {
+        unit.resolvedRules     = computeResolvedRuleHeads(unit);
+        unit.resolvedRulesDone = true;
+    }
+    return unit.resolvedRules;
+}
+
+const camel::core::RuleObject *
+Builder::resolvedRuleHeadOf(const ModuleUnit &unit, std::string_view name) {
+    if (unit.failed || unit.module == nullptr) {
+        return nullptr;
+    }
+    if (!unit.resolvedRulesDone) {
+        unit.resolvedRules     = computeResolvedRuleHeads(unit);
+        unit.resolvedRulesDone = true;
+    }
+    for (const camel::core::RuleObject &rule : unit.resolvedRules) {
+        if (rule.name == name) {
+            return &rule;
+        }
+    }
+    return nullptr;
+}
+
 /// The rules a unit's module declares, with the operator URIs each head resolves to in this
 /// program: the resolution `fileRuleHeads` files the index under, the writer writes a record's
 /// rule rows from and the hit checks the record's rows against, so all three read one answer.
-std::vector<camel::core::RuleObject> Builder::resolvedRuleHeads(const ModuleUnit &unit) {
+/// Resolved once per unit (`resolvedRuleHeads`) and kept on the unit.
+std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const ModuleUnit &unit) {
     // What each rule's left side names, resolved here: this is the phase where the module's names
     // are in scope and its operator groups exist, and the answer is a fact about the declaration,
     // not about an instance. The head is a token or a callee as the declaration wrote it
@@ -2417,19 +2448,29 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
     }
     if (!rules.empty()) {
         const std::string ruleset = unit.module->name();
-        // The head a declaration wrote, recorded beside the templates it compiled to: the match
-        // site files an engine instance at the node it is matched at, and the node's root is its
-        // operator or its call. For an operator token the head names the operator group's URIs;
-        // for a call it names the callee, whether a function of the program or a function-typed
-        // parameter of the law.
+        // Every instantiated rule of a declaration has its entry -- and with it its head -- from
+        // the moment the module is declared (`registerDeclaredRules`): the head is registered with
+        // the entry, not attached to it afterwards. A rule of the declaration's list that is
+        // instantiated and has no entry here is an internal error, not a rule filed without a
+        // head: the match site files an engine instance at a node by the head, and a rule whose
+        // head is unknown cannot be filed. A rule with no template side is an ordinary rule: its
+        // entry is made beside its value (`settleRuleMaker`), or it has none and needs none (its
+        // value carries its sides).
+        const std::string moduleKey = context_->moduleIdentity(*unit.module);
         for (const camel::core::RuleObject &rule : rules) {
-            camel::compile::gir::attachRuleHead(
-                *context_,
-                rule.name,
-                rule.head,
-                rule.arity,
-                camel::core::overloadableOperatorGroup(rule.head, rule.arity).has_value(),
-                rule.lhsOperatorUris);
+            if (!unit.declaredRuleEntries.contains(rule.name)) {
+                continue;
+            }
+            if (camel::compile::gir::genericRuleEntryOfDeclared(*context_, moduleKey, rule.name) ==
+                nullptr) {
+                unit.diags->of(camel::core::error::InternalDiag::UnknownInternalError)
+                    .commit(
+                        std::format(
+                            "the rule '{}' of module '{}' has no entry in the rule table when the "
+                            "module's heads are filed, though the declaration registers one",
+                            rule.name,
+                            unit.module->name()));
+            }
         }
         // The key is the operator and how many operands it was given, not the token alone:
         // `-x` and `x - w` are two primitives (`__neg__` and `__sub__`) that write the same
@@ -2492,6 +2533,153 @@ void Builder::fileRuleHeads(ModuleUnit &unit) {
             }
         }
         unit.failed = inError(&unit);
+    }
+}
+
+void Builder::registerDeclaredRules(ModuleUnit &unit) {
+    if (unit.module == nullptr || unit.failed) {
+        return;
+    }
+    const std::string moduleKey = context_->moduleIdentity(*unit.module);
+    // The sides of a rule that is instantiated are templates: the declaration's own functions
+    // (`name__lhs`, `name__rhs`, `name__when`) are generic functions or functions of a `constas`
+    // parameter, and the top level of the module holds their templates (`registerGenericTemplates`,
+    // read before this). A rule whose left side and condition are ordinary functions and whose
+    // right side is a template reads a matched `const` parameter under a `static` step; an
+    // ordinary rule has no template side at all and is registered beside its value
+    // (`settleRuleMaker`), after its value exists.
+    const auto templateOf = [&](const std::string &name) -> generic_template_ptr_t {
+        const auto group = genericAt(name);
+        return group.has_value() ? group->one() : nullptr;
+    };
+    const auto graphOf = [&](const std::string &name) -> compile_graph_ptr_t {
+        for (const auto &declaration : unit.declarations) {
+            if (declaration == nullptr || declaration->graph == nullptr) {
+                continue;
+            }
+            if (std::find(declaration->names.begin(), declaration->names.end(), name) !=
+                declaration->names.end()) {
+                return declaration->graph;
+            }
+        }
+        return nullptr;
+    };
+    const auto withCountOf = [](const generic_template_ptr_t &tmpl) {
+        size_t count = 0;
+        if (tmpl != nullptr && tmpl->funcType != nullptr) {
+            for (size_t i = 0; i < tmpl->funcType->normTypesCount(); ++i) {
+                if (tmpl->funcType->normIsConstasAt(i)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    for (const camel::core::RuleObject &rule : resolvedRuleHeads(unit)) {
+        if (genericRuleEntryOfDeclared(*context_, moduleKey, rule.name) != nullptr) {
+            continue;
+        }
+        const generic_template_ptr_t lhsTmpl = templateOf(rule.name + "__lhs");
+        const generic_template_ptr_t rhsTmpl = templateOf(rule.name + "__rhs");
+        if (lhsTmpl == nullptr && rhsTmpl == nullptr) {
+            continue; // an ordinary rule: its entry is registered beside its value
+        }
+        // An instantiated rule's entry is this module's declaration to make: the name is recorded
+        // before the entry is asked for, so a registration that does not make it answers here and
+        // at `fileRuleHeads` with the rule named instead of leaving the rule value to find no
+        // entry.
+        unit.declaredRuleEntries.insert(rule.name);
+        const bool allTemplates = lhsTmpl != nullptr;
+        std::vector<std::string> typeParams;
+        std::vector<std::string> withParams;
+        std::shared_ptr<void> lhs;
+        std::shared_ptr<void> rhs;
+        std::shared_ptr<void> when;
+        if (allTemplates) {
+            withParams = constasParameterNames(lhsTmpl, withCountOf(lhsTmpl));
+            typeParams = typeParameterNames(lhsTmpl);
+            lhs        = lhsTmpl;
+            rhs        = rhsTmpl;
+            if (const generic_template_ptr_t whenTmpl = templateOf(rule.name + "__when");
+                whenTmpl != nullptr) {
+                when = whenTmpl;
+            }
+        } else {
+            lhs  = graphOf(rule.name + "__lhs");
+            rhs  = rhsTmpl;
+            when = graphOf(rule.name + "__when");
+        }
+        // The head the declaration wrote, resolved as the index, the record and the hit read it
+        // (`resolvedRuleHeads`).
+        GenericRuleHead head;
+        head.head  = rule.head;
+        head.arity = rule.arity;
+        head.operatorHead =
+            camel::core::overloadableOperatorGroup(rule.head, rule.arity).has_value();
+        head.operatorUris = rule.lhsOperatorUris;
+        // Where the rule is written: the declaration of the rule's value, or of its function of the
+        // `with` parameters. A report about the rule's condition points here from wherever the
+        // instance that revealed the effect is made.
+        camel::source::origin_id_t where = camel::source::kInvalidOriginId;
+        if (const auto value = unit.values.find(rule.name); value != unit.values.end()) {
+            if (value->second != nullptr && value->second->gct != nullptr) {
+                where = value->second->gct->origin();
+            }
+        } else {
+            for (const auto &declaration : unit.declarations) {
+                if (declaration != nullptr && declaration->gct != nullptr &&
+                    declaration->gct->ruleBinding() &&
+                    std::find(declaration->names.begin(), declaration->names.end(), rule.name) !=
+                        declaration->names.end()) {
+                    where = declaration->gct->origin();
+                    break;
+                }
+            }
+        }
+        const uint64_t ruleId         = allTemplates ? registerGenericRule(
+                                                           *context_,
+                                                           static_cast<void *>(this),
+                                                           rule.name,
+                                                           std::move(typeParams),
+                                                           std::move(withParams),
+                                                           lhs,
+                                                           rhs,
+                                                           when,
+                                                           true,
+                                                           true,
+                                                           true,
+                                                           moduleKey,
+                                                           &head)
+                                                     : registerGenericRule(
+                                                           *context_,
+                                                           static_cast<void *>(this),
+                                                           rule.name,
+                                                           {},
+                                                           {},
+                                                           lhs,
+                                                           rhs,
+                                                           when,
+                                                           false,
+                                                           true,
+                                                           false,
+                                                           moduleKey,
+                                                           &head);
+        GenericRuleEntry *const entry = genericRuleEntry(*context_, ruleId);
+        if (entry == nullptr ||
+            genericRuleEntryOfDeclared(*context_, moduleKey, rule.name) != entry) {
+            unit.diags->of(camel::core::error::InternalDiag::UnknownInternalError)
+                .commit(
+                    std::format(
+                        "the rule '{}' of module '{}' was registered as rule table entry {}, but "
+                        "the "
+                        "name the declaration writes does not resolve to that entry",
+                        rule.name,
+                        unit.module->name(),
+                        ruleId));
+            continue;
+        }
+        entry->where   = where;
+        entry->ruleSet = unit.declaresRuleSet;
     }
 }
 

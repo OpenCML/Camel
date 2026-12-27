@@ -718,9 +718,8 @@ std::vector<std::string> Builder::typeParameterNames(const generic_template_ptr_
 /// becomes takes one per parameter. Empty when the declaration does not declare `expected` of
 /// them, which is how the maker learns that the values it was given are not the ones the rule
 /// takes (design principles 5.4, 5.5).
-namespace {
 std::vector<std::string>
-constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) {
+Builder::constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) const {
     std::vector<std::string> names;
     if (tmpl == nullptr || tmpl->funcType == nullptr) {
         return names;
@@ -736,7 +735,6 @@ constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) {
     }
     return names;
 }
-} // namespace
 
 node_handle_t Builder::anonymousTemplateOf(const GCT::node_ptr_t &func) {
     Type *type             = func->at(0)->dataType();
@@ -1301,50 +1299,62 @@ void Builder::settleGenericRuleMaker(
     } else if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
         moduleKey = context_->moduleIdentity(*currentUnit()->module);
     }
-    const uint64_t ruleId = allTemplates ? registerGenericRule(
-                                               *context_,
-                                               static_cast<void *>(this),
-                                               std::move(name),
-                                               std::move(typeParams),
-                                               std::move(withParams),
-                                               sides[0],
-                                               sides[1],
-                                               sides.size() == 3 ? sides[2] : nullptr,
-                                               true,
-                                               true,
-                                               true,
-                                               moduleKey)
-                                         : registerGenericRule(
-                                               *context_,
-                                               static_cast<void *>(this),
-                                               std::move(name),
-                                               std::move(typeParams),
-                                               {},
-                                               graphs[0],
-                                               sides[1],
-                                               sides.size() == 3 ? graphs[2] : nullptr,
-                                               false,
-                                               true,
-                                               false,
-                                               moduleKey);
-    if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
-        unit->holdsRuleId = true;
-        unit->ruleNames.push_back(ruleName);
+    // The declaration registered the rule's entry when the module was declared
+    // (`registerDeclaredRules`): the entry, with the head, the sides and the family fact of the
+    // declaration, is there for a cold build and a cache hit alike. The maker names the rule by
+    // the module key and the name the declaration writes, and the rule value resolves them in the
+    // program that runs it (`genericRuleKernel`), so nothing of the rule table enters the graph. A
+    // rule the body makes has no declaration: its entry is registered here, as it always was, and
+    // the unit that holds such a body is never cached (`ruleCacheReason`).
+    if (genericRuleEntryOfDeclared(*context_, moduleKey, ruleName) == nullptr) {
+        const uint64_t ruleId = allTemplates ? registerGenericRule(
+                                                   *context_,
+                                                   static_cast<void *>(this),
+                                                   name,
+                                                   std::move(typeParams),
+                                                   std::move(withParams),
+                                                   sides[0],
+                                                   sides[1],
+                                                   sides.size() == 3 ? sides[2] : nullptr,
+                                                   true,
+                                                   true,
+                                                   true,
+                                                   moduleKey)
+                                             : registerGenericRule(
+                                                   *context_,
+                                                   static_cast<void *>(this),
+                                                   name,
+                                                   std::move(typeParams),
+                                                   {},
+                                                   graphs[0],
+                                                   sides[1],
+                                                   sides.size() == 3 ? graphs[2] : nullptr,
+                                                   false,
+                                                   true,
+                                                   false,
+                                                   moduleKey);
+        if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
+            unit->holdsRuleId = true;
+            unit->ruleNames.push_back(ruleName);
+        }
+        if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
+            // Where the rule is written: a report about its condition points here from wherever the
+            // instance that revealed the effect is made.
+            entry->where = call->origin();
+            // The family fact was read from the module's construction tree before its body was
+            // built, so the entry already knows its rule set when a use in the same body
+            // instantiates it.
+            entry->ruleSet = currentUnit()->declaresRuleSet;
+        }
     }
-    if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
-        // Where the rule is written: a report about its condition points here from wherever the
-        // instance that revealed the effect is made.
-        entry->where = call->origin();
-        // The family fact was read from the module's construction tree before its body was built,
-        // so the entry already knows its rule set when a use in the same body instantiates it.
-        entry->ruleSet = currentUnit()->declaresRuleSet;
-    }
-    const data_ptr_t idValue =
-        tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(ruleId)));
-    const node_handle_t idNode = currGraph_->addStaticDataNode(idValue);
-    rememberConstant(idNode, idValue);
-    registerNodeOrigin(context_, idNode, call, "gir.rule.generic");
-    // The rule value keeps the id of its templates and the values it was bound to, and the maker is
+    // The module key, a fact of the declaration and not of the program: the maker keeps the rule
+    // value's name (its first argument) and the key of the module that declares it, and the rule
+    // value resolves the pair against the table of the program it runs in.
+    const data_ptr_t moduleValue   = tt::as_shared<Data>(std::make_shared<StringData>(moduleKey));
+    const node_handle_t moduleNode = currGraph_->addStaticDataNode(moduleValue);
+    rememberConstant(moduleNode, moduleValue);
+    registerNodeOrigin(context_, moduleNode, call, "gir.rule.generic");
+    // The rule value keeps the name of its module and the values it was bound to, and the maker is
     // called with them: what a rule that is instantiated holds is not a function of the program
     // being built, so nothing of the declaration enters this graph but those (design principles
     // 5.5; the rule on generic-rule-instantiation).
@@ -1355,12 +1365,12 @@ void Builder::settleGenericRuleMaker(
         normTypes.begin() + static_cast<ptrdiff_t>(firstValue),
         normTypes.end());
     normInputs.resize(kFixed + 1 + values.size());
-    normInputs[kFixed] = Argument{idNode, call, std::nullopt};
+    normInputs[kFixed] = Argument{moduleNode, call, std::nullopt};
     for (size_t i = 0; i < values.size(); ++i) {
         normInputs[kFixed + 1 + i] = values[i];
     }
     normTypes.resize(kFixed + 1 + valueTypes.size());
-    normTypes[kFixed] = Type::Int64();
+    normTypes[kFixed] = Type::String();
     for (size_t i = 0; i < valueTypes.size(); ++i) {
         normTypes[kFixed + 1 + i] = valueTypes[i];
     }
@@ -1413,6 +1423,22 @@ void Builder::settleRuleMaker(
     } else if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
         moduleKey = context_->moduleIdentity(*currentUnit()->module);
     }
+    // The head of the declaration, resolved as the index and the record read it: the entry is
+    // registered with its head known, the same in every program that loads the module. A rule the
+    // body makes is in no declaration and has no head to know.
+    const camel::core::RuleObject *declaredRule =
+        currentUnit() != nullptr ? resolvedRuleHeadOf(*currentUnit(), ruleName) : nullptr;
+    GenericRuleHead head;
+    const GenericRuleHead *headFacts = nullptr;
+    if (declaredRule != nullptr) {
+        head.head  = declaredRule->head;
+        head.arity = declaredRule->arity;
+        head.operatorHead =
+            camel::core::overloadableOperatorGroup(declaredRule->head, declaredRule->arity)
+                .has_value();
+        head.operatorUris = declaredRule->lhsOperatorUris;
+        headFacts         = &head;
+    }
     const uint64_t ruleId = registerMonomorphicRule(
         *context_,
         static_cast<void *>(this),
@@ -1420,14 +1446,15 @@ void Builder::settleRuleMaker(
         sides[0],
         sides[1],
         sides.size() == 3 ? sides[2] : nullptr,
-        moduleKey);
+        moduleKey,
+        headFacts);
     if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
         unit->holdsRuleId = true;
         unit->ruleNames.push_back(ruleName);
-    }
-    if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
-        entry->where   = call->origin();
-        entry->ruleSet = currentUnit()->declaresRuleSet;
+        if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
+            entry->where   = call->origin();
+            entry->ruleSet = unit->declaresRuleSet;
+        }
     }
 }
 
