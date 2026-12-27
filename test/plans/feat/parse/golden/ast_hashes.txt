@@ -1414,6 +1414,7 @@ ae6e8b49d1abb909 ok test/cases/compile/generics/nested.cml
 6f57a5f799e8d608 ok test/cases/compile/generics/pipelines.cml
 03c512f11dd82ca8 ok test/cases/compile/generics/recursive.cml
 59ac9c22d65c6459 ok test/cases/compile/generics/stdlike.cml
+7fdf5203e083e080 ok test/cases/compile/generics/two_instances_own_records.cml
 a8ce8c3826947c77 ok test/cases/compile/generics/type_func.cml
 1e4a54a5190e42c6 ok test/cases/compile/generics/type_import.cml
 6212c8352de5f54f ok test/cases/compile/generics/type_lib.cml
@@ -2367,6 +2368,7 @@ ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 9c4830cd759da264 ok test/cases/compile/static_expansion/static_for_marked_sequence.cml
 f737b0b441056894 ok test/cases/compile/static_expansion/static_for_marked_sequence_unknown_extent.cml
 637ee56432096ad6 ok test/cases/compile/static_expansion/static_for_not_composite.cml
+f56da0a173bedb85 ok test/cases/compile/static_expansion/static_for_rounds_select_overloads.cml
 8dfdcaf31275e987 ok test/cases/compile/static_expansion/static_for_wildcard.cml
 37b45c87d6d28ad0 ok test/cases/compile/static_expansion/static_key_in_a_guarded_body.cml
 bddeb13e9ff51fdb ok test/cases/compile/static_expansion/static_key_marked_call.cml
