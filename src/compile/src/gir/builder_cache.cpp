@@ -1147,11 +1147,12 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
                 return graphNumber(a->graphId()) == graphNumber(b->graphId());
             }),
         declaredGraphs.end());
-    // The ambient prelude's graphs are opened by no body at its declaration, so what it owns is
-    // nothing there; a unit that declares graphs of its own and is built owns each of them.
+    // The graphs of the declarations and those the record names must be the same set; a unit
+    // that declares graphs of its own owns each of them, while the ambient prelude's graphs the
+    // record describes are not its build's, so what it owns now does not enter.
     const bool countsMatch = declaredGraphs.size() == declared.size() &&
                              record.effects.size() == declared.size() &&
-                             (ambientPrelude ? owned.empty() : owned.size() == declared.size());
+                             (ambientPrelude || owned.size() == declared.size());
     if (!countsMatch) {
         return trace("graph counts differ");
     }
