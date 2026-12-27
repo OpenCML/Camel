@@ -896,3 +896,8 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 ## 2026-12-28T01:22+08:00 关卡 C-1216-918（696a4b8d3a）：落 696a4b8d3a4（918-3，含 918-2；批 d667eab4e41）：三段（loop plan 每轮不查事实库、execPlan 收参删兜底；第三段 scalarPorts/bodyGatePosition/loop_frame）；loopvar2 2M fvm 0.125→0.100（−20%）、jit −13%、prl −22%，未到 2× 按 D-226 停；数组期望按实际长度；余两件开 948；规则 29/30；guards/AST/traces；树净。
 
 ## 2026-12-28T01:22+08:00 关卡 C-1216-936（0e50cbae1a）：落 0e50cbae1a3（批 d667eab4e41）：keepfn 平方原因（ClosurePrograms::find 头扫、属主两问、全局 epoch）+ 批释放/named_ 行索引（3d3e252561+78705b47b1）；keepfn 点名 13.94 s 墙 PASS（30000 时限不动）；规则 29/30；guards/AST/traces；树净。
+
+## 2026-12-28T01:50+08:00 报点：953 开（936 宽图回归）、918/936 卡重关
+- **918@696a4b8d3a4、936@0e50cbae1a3 卡重关**（批 d667eab4e41；此前"已关未进提交"被 reset 冲掉）。
+- **953 开**：939 handback 发现 936 两笔（0bb59e26d7+936：programForFacts 图持有者行、Store::named_ 图→行键、ClosureMemo、freeRecordedBulk）导致宽图超线性回归（tip+patch wide30000 nop 13.63 vs pin 11.4；936 枝 tip 78705b47b192 13.63 vs pin 11.4；12000 +12%、30000 +19~23%；920 不负责）；939 的 wide 收益（nvm 30000 16.05→13.34）被吃回 13.63；D-1228-8：936/939 同路，wide 与 keepfn 两组数一起量，找两头不退的写法，不为一头撤另一头；lane-kernel-tidy。
+- 947（lane-reds-448）：枝 lane/C-1216-947-commit-closure（worktree prl-584b，base 33736283d42d），等交回。

@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-954"
-do = "test-tidy 下一批：同层子集并 4 组（tagged pipeline.fallible slow、faults recursion_depth_hot fast、para/core each_smoke 与 pairwise_fold_sum fast）→ backends 展开；跨计划重复 11 对等定留哪侧；stream 28 对与改名 39 组不做。"
-done = "净行数为负；-Changed 选条数与结果前后一致；moved 0；traces 0；规则 29/30；树净 sha。"
