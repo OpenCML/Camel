@@ -80,5 +80,5 @@ done = "点名例四后端绿；二分到引入提交或证明无退步；规则
 
 [[card]]
 id = "C-1216-943"
-do = "076e63b27a33 新红：opt.generic specialize_dim_name_grow.no_instance（assertion \"verification exited 1\"）；371 时绿；点名复现、二分到引入提交、修回（或按依据改）。"
+do = "076e63b27a33 新红：opt.generic specialize_dim_name_grow.no_instance（assertion \"verification exited 1\"）；371 时绿；点名复现、二分到引入提交、修回（或按依据改）。重开：940 落点 deab064116 仍红（856 revert 已在内，此前关错）。"
 done = "该例多后端绿或按依据改期望（规则 29 逐条）；二分到引入提交；规则 30；guards/AST/traces；树净 sha。"
