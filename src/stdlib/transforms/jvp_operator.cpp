@@ -374,9 +374,10 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The reading is part of the interface (jvp.h): a graph the caller cannot name yet is a graph
     // nobody can check. It goes to the diagnostic side (`readings.h`), not to the program's output:
     // the walk that explains a refusal must not land among the numbers the program prints.
-    // Every derivative reads only fused streams (streams note 2.10/R7). Running the library pass
-    // is the caller's step (`opt::fuse` or `std::opt`): the entry does not run it, and
-    // `buildJvpGraph` refuses an unfused stream construct with the pass to run first.
+    // Every derivative reads only streams fusion has removed (streams note 2.10/R7). Running the
+    // library pass is the caller's step: the entry does not run it, and `buildJvpGraph` refuses an
+    // unfused stream construct with the limit of what the pass removes and the route a derivative
+    // can read (a terminal reader's finished state).
     // The boundary `Jvp<F>` a source program writes: no moved prefix and no captures bit. A
     // function with a function value place answers a layer over its lifted graph
     // (`buildJvpBoundaryGraph`); the lifted form -- a lifted closure's own `jvp(v)`, a `split`
