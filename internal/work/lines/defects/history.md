@@ -1209,3 +1209,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **762 批起**（18:22，尖 1c7508457b6c）。
 - **903**（lane-p6-audit）：after-run 5 红（progen_check/progen_fixed/agree/narrow_one_program_twenty_times/every_fault_program_says_what_fvm_says；links 与 progen_seed_4 已删），CPU：compile 169.6 / rest 486.0 / corpus 1237.1 / arrangeable 1224.1 / agree 327.3 / faults 101.8 / progen_check 86.2；对照 sweep 发现自己的分类错：51 个"printer 没打源只有 jgir"程序被按 printed 计（空源被 roundtrip 当程序比，造 2 条假 DIFFERENT）→ 已改"printed 必须 printer 打了源"；固定树读 1362/2950/1415/0（ROUNDTRIP 1074/977/97/0/288，DIFFERENT 385），与旧工具侧并排 pass1 探针一致（±1 为 module import 程序 8 并行既有抖动）；integration 又动（849 落）→ 枝已换底 ab619dff5c→tip 270d043fc5，旧读数作废，正重跑 16 条 + 重做旧/新 sweep 对照（~20 min）。
 - **918**（lane-graph-fuse）：已 bind 开工（894 时限/块大小归因）。
+## 2026-12-27T30:40+08:00 762 落 e493165ed6 并关；917 派 lane-fact-layer（884 重读后接）
+- **762 落**：`e493165ed6be392af86d0be255b0950cf5a3a605`（seat-1 批 18:27:14，EXIT=0；`is-ancestor 76d29c4354` rc=0；1 文件 exec_plan.cpp +12/−20；moved 0）。**762 关**（commit e493165ed6，remote origin）。
+- **917 派 lane-fact-layer**：D-1227-195"空出的 defects 名额给 917，不要再等"；它交回 884 换底重读后开 `lane/C-1216-917-last-or-single-pass` 从当时尖、bind dev/917/`call-record`。
+- **候选**：887（换底重读中）、884（换底 749de60791 重读中）、905（最终 10 条+agree 在读）、903（换底 ab619dff5c 重跑）、902（缩范围单层 jvp(f)）、916（when 值位用例）、918（894 归因）、861（clean cache 重读）、855（(b)）、897（tag 记录）、904（统一求值器）、899（钉 6e6eb7bcd43 修）、849-b、907（①③ 机制）。
