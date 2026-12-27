@@ -464,9 +464,10 @@ export func vmap::<T, U>(f: (row: T) => U) => (xs: RowsOf<T>) => U[] {
 
 // ---- native atoms and kernels ----
 
-// The flat view: the elements of an array of any rank in row-major order, as an array of one
-// dimension (a layout kernel; for a contiguous array it shares the data block).
-native func elements::<T>(xs: T[...]) => T[] pure from 'array:elements'
+/// The flat view: the elements of an array of any rank in row-major order, as an array of one
+/// dimension (a layout kernel; for a contiguous array it shares the data block).
+/// @example ([[1, 2], [3, 4]] as int[2, 2])->elements    // [1, 2, 3, 4]
+export native func elements::<T>(xs: T[...]) => T[] pure from 'array:elements'
 
 // The reductions along an axis are the tensor module's operators (`tensor:sum_axis` and its five); this module imports them rather than declaring a second spelling of each.
 

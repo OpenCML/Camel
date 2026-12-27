@@ -5295,6 +5295,20 @@ rather than a call form of `map`.
 - Example: `vmap(func (x: float) { x * x })([0.0, 1.0, 2.0])` gives `[0.0, 1.0, 4.0]`
 - Example: `vmap(func (r: f32[3]) { r[2] * r[2] })([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])` gives `[9.0, 36.0]`
 
+### Native atoms and kernels
+
+#### `elements`
+
+```camel
+elements: (xs: T[...]) => T[] pure
+```
+
+The flat view: the elements of an array of any rank in row-major order, as an array of one
+dimension (a layout kernel; for a contiguous array it shares the data block).
+
+- A native operator of this module: an opaque node, pure.
+- Example: `([[1, 2], [3, 4]] as int[2, 2])->elements` gives `[1, 2, 3, 4]`
+
 <a id="math"></a>
 
 ## `math`: numbers and bits
