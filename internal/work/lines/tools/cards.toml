@@ -1,14 +1,4 @@
 [[card]]
-id = "C-1216-867"
-do = "test/tools/parsecheck/check.py 重记快照（窄重记与整批重记）时，对新增和变动的行所指的文件跑一次 format 检查：changed、unstable、dropped、duplicated、unplaced 任一非 0 就拒绝写入，逐个点名文件。自测：会被格式器改掉语法树的小文件被拒、正常文件照写；820a3f09a3 两例在旧格式器安装上必须被拒；不改快慢层条目。"
-done = "重记时查 format 往返：任一非 0 拒写并逐个点名；自测（坏文件拒、好文件照写、旧格式器安装上 820a3f09a3 两例被拒）；快慢层条目未改；guards/AST/traces；规则 29/30；树净；交回。"
-
-[[card]]
 id = "C-1216-878"
 do = "promote 发布后起每天一趟慢层：离上次记录满 20h 在发布提交起 slow（无 stress），并发 16，批准号 D-1216-30；落 <日期>-daily-all-<sha>-reds.tsv+record，比上一份只列新增红/转绿；30 分钟截断后剩项隔趟点名补一次（并发 16），两趟合一份表写明，仍剩逐名列记录、不算通过；dailyAll 匹配带提交号记录、30h 无新记录提醒。"
 done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影响发布）；插件自测加例（带提交号记录能认出）；报告含两趟各用时与 CPU 时间最多的 20 条；今天手动一趟在发布提交（或 8826c7d331）经 camel-remote 报 hostname/用时/与 12-16 比新增红数。"
-
-[[card]]
-id = "C-1216-929"
-do = "stdlib 参考页应列算子声明：scripts/stdlib-reference.mjs 无条件跳过 func operator 声明（==、=== 等不列），使用者查不到；让参考页列出算子声明（列法/分组/链接与现页一致），不动声明语义。"
-done = "参考页含算子声明（==、=== 等），--verify-ops 仍过；点名前后条目数；规则 29/30；guards/AST/doc-links；树净 sha。排杂项之后。"
