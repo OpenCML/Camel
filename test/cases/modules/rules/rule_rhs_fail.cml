@@ -1,0 +1,152 @@
+/**
+ * A rule's right side whose constant term is a fault the program itself raises, `fail(...)`.
+ * The term is computed where the rule is applied (reference graph 3.5; technical 46_rules 2), so
+ * the application is void: the program keeps the value it could not rewrite (`3` at `a = 3`),
+ * `rewrites` is 0, and `why_not` gives the fault's message. The right side does not have to write
+ * `static`: a constant that faults abandons the application whether or not a step was marked.
+ *
+ * The reason is the fault's own message when the program gave one (a `fail` without a message
+ * passes none, and the reason ends there); a fault whose kind the program did not choose is
+ * the rule's constant failing -- an empty kind, or an operator the constant faults on (`1 / 0`).
+ * A rule beside it whose right side does not fault still fires (`6` at `a = 3`).
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, rewrite, why_not } from rewrite
+
+rule refuse(x: int) {
+    x + 0 => fail('UserRefusal', 'the rule refuses this rewrite')
+}
+
+rule refuse_silent(x: int) {
+    x + 0 => fail('UserRefusal')
+}
+
+rule refuse_nameless(x: int) {
+    x + 0 => fail('', 'the rule refuses without a kind')
+}
+
+rule refuse_div(x: int) {
+    x + 0 => 1 / 0
+}
+
+rule double(x: int) {
+    x + 0 => x * 2
+}
+
+func target(a: int) => int {
+    return a + 0
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
+}
+
+func main() sync {
+    println(target(3))
+}
+
+export func why_not_message::<F>(p: F) => F! spelling sync {
+    return match p->run<[refuse], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<refuse, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}
+
+export func why_not_silent::<F>(p: F) => F! spelling sync {
+    return match p->run<[refuse_silent], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<refuse_silent, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}
+
+export func why_not_nameless::<F>(p: F) => F! spelling sync {
+    return match p->run<[refuse_nameless], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<refuse_nameless, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}
+
+export func why_not_div::<F>(p: F) => F! spelling sync {
+    return match p->run<[refuse_div], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<refuse_div, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println('why_not error: ', e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}
+
+export func double_fires::<F>(p: F) => F! {
+    return p->rewrite<[double]>
+}
