@@ -47,3 +47,8 @@ done = "counts 模式不再漏报该 tuple（或说明非泄漏并改记法）�
 id = "C-1216-902"
 do = "嵌套求导：jvp.cpp 八处按类型名判已提升（isInstanceOfTypeFunction(Jvp)/isLiftedSelf）应删（规格2.5 提升后函数值只有一种形式）。先探针 jvp(jvp(f))（f 捕获函数、返回闭包各一例）对手算；错则先修，对则说明为何对。再收成一处：走图记本层做出/源码拷来，不按类型名。split 侧同类一并看。"
 done = "探针错则修、对则说明；判断收一处且无按类型名；split 侧同类处理或说明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"
+
+[[card]]
+id = "C-1216-917"
+do = "取循环末态把每轮状态全留内存：prelude.cml:1653/1664 的 last/last_or 是 collect 再取末；改成逐个走只留当前（fold/尾递归；last 先取首个再走、空流仍 IndexOutOfRange），不许 collect；查优化里认 collect+last 形状处一并改到新形状。"
+done = "gc_training_peak 恢复原 last_or 写法与循环变量写法两种都留、都过；步数加倍峰值不变；四后端；benchmarks 循环用例点名前后不慢；规则29/30、guards/AST/traces、树净 sha。"
