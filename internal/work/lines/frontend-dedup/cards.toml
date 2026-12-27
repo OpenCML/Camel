@@ -12,3 +12,8 @@ done = "未命中 0；src 里重选代码与 callTypeBindings 为 0；-Changed N
 id = "C-1216-898"
 do = "名字作函数值/函数类型实参位置的重载选择（builder_operators.cpp#overloadValueFor）改读检查器已写的 Value 位记录：.selected（kind/declaration/nativeUri/signature）选定哪一个，建图器不再按 expected 重选；建值图、settledAnswerOf 问规则答案保留；删旧选路循环。"
 done = "overloadValueFor 不再遍历候选按 expected 选；-Changed 无新红；净行数为负；guards/AST/traces；规则 29/30；树净；枝尖 sha。"
+
+[[card]]
+id = "C-1216-904"
+do = "构建期求值合成一份：const_eval_call.cpp evaluateCall 与 builder_when.cpp evaluateCallAtBuildTime 两套（按名字/算子/体）可能折出不同答案。留一套，名字与目标由调用处给；删 builder_when.cpp 那份；880 查出的缺记录先在其处修。判据：同一表达式在常量/数组长度/when 条件三处答案与拒绝理由一致，各一例。"
+done = "两套合一（evaluateCall 唯一）；三处同答案同理由各一例四后端；-Changed NEW 0；规则 29/30；guards/AST/traces；树净、枝尖 sha。"
