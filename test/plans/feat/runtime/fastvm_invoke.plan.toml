@@ -2,11 +2,9 @@ id = "runtime.fastvm_invoke"
 order = 24
 tier = "fast"
 tags = ["runtime", "fvm"]
-# The fast VM's entry for a caller that holds a graph and its arguments (`FastVMSchedPass::invoke`):
-# the node VM's `callGraph` on the other machine, and what a program that calls a scheduling pass
-# reaches. What a case can read is the whole of what the entry promises about being called twice --
-# the answer twice, and one call that found the version's bytecode already built -- and the pass
-# throws when that is not what happened, so the failure names the counts.
+# The fast VM's entry for a caller that holds a graph and its arguments (`FastVMSchedPass::invoke`): the
+# node VM's `callGraph` on the other machine. A case can read the answer twice and that the second call
+# finds the version's bytecode already built; the pass throws when that is not what happened.
 
 [[tests]]
 name = "fastvm_invoke.twice"

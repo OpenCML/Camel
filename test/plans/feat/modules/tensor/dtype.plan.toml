@@ -2,7 +2,7 @@ id = "modules.tensor.dtype"
 order = 367
 tier = "fast"
 tags = ["feat", "modules", "tensor", "types"]
-desc = "A tensor's element type is the one the program writes (design/arrays-memory, P4 \"element type exact\"): f64[...] holds f64, i32[...] holds i32 and bf16[...]/f16[...] hold two bytes of their own reduced type end to end — creation, arithmetic, reduction, to_bytes/from_bytes — with no storage dtype a written type is replaced with. A conversion into bf16 or f16 rounds to nearest, ties to even, once; one the program writes needs no numeric permission, because `change_precision` governs a computation the compiler moves to lower precision (design principles 7.2-7.3), and reading it back into a wider type is exact. A kernel that computes in f32 only refuses the other element types at the call, naming the operator, the argument type and the set it takes, instead of narrowing. f32 programs keep their bytes."
+desc = "A tensor's element type is the one the program writes: f64[...] holds f64, i32[...] holds i32 and bf16[...]/f16[...] hold two bytes of their own reduced type end to end. A conversion the program writes into bf16 or f16 rounds once to nearest, ties to even, and reads back exactly into f32. A kernel computing only in f32 refuses other element types at the call; f32 programs keep their bytes."
 
 # The element type is the one written, through every step of the value's life.
 
@@ -32,12 +32,10 @@ expect_stdout_exact = "2147483646\n16\n[255, 255, 255, 127, 1, 0, 0, 0, 254, 255
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The adjoint of an operator on an exact-typed tensor is of that element type too: a gradient is
-# read at the width its type names, so a kernel that fills at another width answers with a number
-# that is not the derivative.
+# The adjoint of an operator on an exact-typed tensor is of that element type: a gradient read at another width is not the derivative.
 [[tests]]
 name = "gather_grad_f64"
-desc = "`sum(w[labels])` on a `f64[...]` (w = [[1, 2, 3], [-4, 5, -6]], labels = [1, 0]) has adjoint 1.0 at every element: each row enters the loss once, so the gradient sums to 6.0 and each row to 3.0. The scalar broadcast that starts the pullback used to fill f32, so the same buffer read as f64 summed to 3 * 2^-7 = 0.0234375 (six f32 1.0s: one row as f32 pairs, one row from the bytes past its end), with no error. The plain sum's gradient is pinned beside it because both start from that broadcast."
+desc = "`sum(w[labels])` on an `f64[...]` (w = [[1, 2, 3], [-4, 5, -6]], labels = [1, 0]) has adjoint 1.0 at every element: each row enters the loss once, so the gradient sums to 6.0 and each row to 3.0. The plain sum's gradient is pinned beside it: both start from a pullback whose scalar broadcast fills the tensor's own element type, not f32."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/gather_grad_f64.cml"
 args = ["${case}", "${backend}"]
@@ -48,14 +46,11 @@ expect_stdout_exact = "total=1.0 grad_sum=6.0\ngather=1.0 grad_sum=6.0 row0=3.0 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# bf16 and f16 are stored element types of their own: two bytes, and every kernel computes
-# in f32 and rounds once. A conversion into them is written by the program, so it needs no numeric
-# permission: `change_precision` governs a computation the compiler moves to lower precision
-# (design principles 7.2-7.3).
+# bf16 and f16 are stored element types of their own: two bytes; kernels compute in f32 and round once. A conversion the program writes needs no numeric permission (`change_precision` governs compiler-introduced lowering, design principles 7.2-7.3).
 
 [[tests]]
 name = "bf16_storage"
-desc = "`bf16[...]` and `f16[...]` hold two bytes per element and their own rounding: 0.1 is bf16 0x3DCD ([205, 61]) and f16 0x2E66 ([102, 46]), reading either back into f32 is exact (0x3DCD0000 is [0, 0, 205, 61], not the f32 0.1, which is [205, 204, 204, 61]), a bf16 sum of [1, 2^-8] rounds the exact halfway 1 + 2^-8 to 1 (ties to even), and 3 * 1.0078125 rounds 3.0234375 to 3.03125 (ties to even). A bf16 tensor backed by f32 storage would be 4 bytes and would print the f32 0.1."
+desc = "`bf16[...]` and `f16[...]` hold two bytes per element and their own rounding: 0.1 is bf16 0x3DCD ([205, 61]) and f16 0x2E66 ([102, 46]), and reading either into f32 is exact (0x3DCD0000 is [0, 0, 205, 61], not the f32 0.1, which is [205, 204, 204, 61]); a bf16 sum of [1, 2^-8] rounds the halfway 1 + 2^-8 to 1 and 3 * 1.0078125 rounds to 3.03125 (ties to even)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_storage.cml"
 args = ["${case}", "${backend}"]
@@ -66,11 +61,10 @@ expect_stdout_exact = "2\n[205, 61]\n[0, 0, 205, 61]\n[205, 204, 204, 61]\n2\n[1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The conversion the previous revision refused for want of the permission: the program writes it,
-# so it is accepted, and it rounds once into the element type.
+# A written conversion is accepted and rounds once into the element type.
 [[tests]]
 name = "bf16_cast_no_permission"
-desc = "A conversion into bf16 written by the program carries no tag and is accepted: it is the precision the program asked for, not a precision the compiler introduces, so no numeric permission is involved. 0.1 stores the nearest bf16 0x3DCD ([205, 61]) and reads back into f32 as 0x3DCD0000 ([0, 0, 205, 61]), not as the f32 0.1. The previous revision refused this line with SemanticDiag::PrecisionChangeNotPermitted."
+desc = "A conversion into bf16 written by the program is accepted with no tag and no numeric permission, because it is the precision the program asked for, not one the compiler introduces: 0.1 stores the nearest bf16 0x3DCD ([205, 61]) and reads back into f32 as 0x3DCD0000 ([0, 0, 205, 61])."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_cast_no_permission.cml"
 args = ["${case}", "${backend}"]
@@ -94,12 +88,10 @@ expect_stdout_exact = "[205, 61]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The rounding itself, on values that separate the rules: an exact halfway value, the largest
-# finite value, and a value above the overflow threshold. The expectations are the properties of
-# correct rounding, decoded from the bytes the case prints, not the kernel's word for it.
+# Rounding on values that separate the rules: an exact halfway, the largest finite value, one above the overflow threshold.
 [[tests]]
 name = "bf16_cast_boundaries"
-desc = "A written conversion into bf16 or f16 rounds once to nearest, ties to even, and overflows to infinity instead of flushing: 0.1 stores the nearest value (bf16 0x3DCD, f16 0x2E66); the exact halfway values 1 + 2^-8 and 1 + 2^-11 store 1.0, the even neighbour; 3.3895314e38 stores the largest finite bf16 0x7F7F while 3.4e38 and 65520.0 store +infinity (bf16 0x7F80, f16 0x7C00) rather than the largest finite value; 65504.0 stores the largest finite f16 0x7BFF; and reading any stored element back into f32 is exact. No tag is written anywhere in the case."
+desc = "A written conversion into bf16 or f16 rounds once to nearest, ties to even, and overflows to infinity instead of flushing: 0.1 stores bf16 0x3DCD / f16 0x2E66; the halfway values 1 + 2^-8 and 1 + 2^-11 store 1.0, the even neighbour; 3.3895314e38 stores the largest finite bf16 0x7F7F while 3.4e38 and 65520.0 store +infinity (bf16 0x7F80, f16 0x7C00); 65504.0 stores the largest finite f16 0x7BFF."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_cast_boundaries.cml"
 args = ["${case}", "${backend}"]
@@ -192,7 +184,7 @@ verify_script = '''
 
 [[tests]]
 name = "spatial_kernel_refuses_an_integer_tensor"
-desc = "The spatial kernels take f32 and f64 tensors and no other element type: an integer tensor is refused at the call with RuntimeDiag::OperandTypeUnsupported, naming the operator, the argument's element type and the supported set, and it is never narrowed to f32 (design principles 5.1, 13.1). It used to be `conv2d` refusing f64 -- f64 is one of the two element types the kernels are instantiated for now, so the refusal this entry pins is the other side of the same set."
+desc = "The spatial kernels take f32 and f64 tensors and no other element type: an integer tensor is refused at the call with RuntimeDiag::OperandTypeUnsupported, naming the operator, the argument's element type and the supported set, and is never narrowed to f32 (design principles 5.1, 13.1)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/f32_only.cml"
 args = ["${case}"]
@@ -215,8 +207,7 @@ expect_stdout_exact = "10.0\n20.0\n0.0\n4.0\n[0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# An f32 program that predates this change, whose bytes are pinned on their own here: the element
-# type change cannot move f32 storage, signed zero or NaN payloads without failing this.
+# An f32 program whose bytes are pinned on their own: f32 storage, signed zero and NaN payloads.
 [[tests]]
 name = "f32_program_bytes_unchanged"
 desc = "The existing binary_bytes program (modules.tensor) prints the same bytes as before the element-type change: f32 signed zero, an int64 value that f32 cannot hold, bool bytes, an empty tensor and a view of the same block."
@@ -228,11 +219,10 @@ expect_stdout_exact = "[0, 0, 128, 63, 0, 0, 32, 192, 0, 0, 0, 0, 0, 0, 0, 128]\
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# The f32 arm of the broadcast gradient, pinned bit for bit: the f64 arm of `sum_to` is new, and
-# the f32 one has to keep the additions at f32's width and the same bytes.
+# The f32 arm of the broadcast gradient, pinned bit for bit: additions stay at f32's width.
 [[tests]]
 name = "f32_broadcast_grad"
-desc = "The f32 reading of the broadcast gradient (sum(x * p0) with p0 broadcast over rows, gradient reduction tensor:sum_to) with values f32 cannot hold exactly: d/dx is the row broadcast of p0 = [[0.1, 0.3, 0.7], [0.1, 0.3, 0.7]] and d/dp0 the column sums [1.1, 0.8, 1.0]. The f64 arm added to sum_to leaves these bytes exactly as they were, so an arm that routed f32 through an f64 accumulator or narrowed f64 into an f32 result fails here."
+desc = "The f32 reading of the broadcast gradient (`sum(x * p0)` with p0 broadcast over rows, reduction `tensor:sum_to`) on values f32 cannot hold exactly: d/dx is the row broadcast of p0 = [[0.1, 0.3, 0.7], [0.1, 0.3, 0.7]] and d/dp0 the column sums [1.1, 0.8, 1.0]. Routing f32 through an f64 accumulator or narrowing f64 into f32 would move these bytes."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/f32_broadcast_grad.cml"
 args = ["${case}", "${backend}"]
@@ -243,22 +233,10 @@ expect_stdout_exact = "gx [[0.1, 0.3, 0.7], [0.1, 0.3, 0.7]]\ngp [1.1, 0.8, 1.0]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# `%` over numeric arrays of the reduced element types. bf16 and f16 are floating types on par
-# with f32 (7.3), so the remainder of two of their arrays is their own operator applied
-# elementwise — computed in f32, rounded once into the element type — not a reduced-precision
-# case. Before the kernel existed the same lines were refused at the call:
-#
-#   bf16_modulo.cml:34:33: [Error]: No matching function found for argument types: <>
-#     (bf16[], bf16[]); operator '%' is not defined for these operand types. ...
-#   bf16_modulo.cml:40:37: [Error]: ... (f16[], f16[]) ...
-#   bf16_modulo.cml:46:49: [Error]: ... (float[], float[]) ...
-#   bf16_modulo.cml:50:48: [Error]: ... (i32[], i32[]) ...
-#
-# (SemanticDiag::NoMatchingFunction for all four: none of the element types had `%` before the
-#  kernel existed, and the message named the operand types in every case.)
+# `%` over numeric arrays of the reduced element types: the language's truncated remainder, computed in f32 and rounded once, the operands' own element type.
 [[tests]]
 name = "bf16_modulo"
-desc = "`%` over numeric arrays of the reduced element types: 7.5 % 2.0 is 1.5, -7.5 % 2.0 is -1.5, 7.5 % -2.0 is 1.5 and 1.0 % 4.0 is 1.0 for bf16 and for f16 — the language's truncated remainder (camel::utils::remainder), the sign of the left operand, with no flooring. The result's element type is the operands' own, so four elements are eight bytes through `to_bytes` and the patterns are bf16 0x3FC0/0xBFC0/0x3F80 ([192, 63], [192, 191], [128, 63]) and f16 0x3E00/0xBE00/0x3C00 ([0, 62], [0, 190], [0, 60]): an implementation answering in f32 would report sixteen bytes and f32 patterns. The same definition is written for f64 and i32 arrays (-1.5, -1) and for an array with a literal operand, which takes the element type (design principles 5.1): -7.5 % 2.0 is -1.5 and 7.5 * 2.0 is 15.0 with the array's element type bf16 — the literal used to be read as a bool through the scalar operand, which printed -0.0 and 7.3e-40 for those two lines."
+desc = "`%` over numeric arrays of the reduced element types, the language's truncated remainder (sign of the left operand): 7.5 % 2.0 is 1.5, -7.5 % 2.0 is -1.5, 7.5 % -2.0 is 1.5, 1.0 % 4.0 is 1.0 for bf16 and f16; the result is the operands' own element type: four elements are eight bytes, bf16 0x3FC0/0xBFC0/0x3F80 and f16 0x3E00/0xBE00/0x3C00. f64/i32 arrays and a literal operand follow the same rule."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_modulo.cml"
 args = ["${case}", "${backend}"]
@@ -275,7 +253,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "npy_element_type"
-desc = "`load_npy` reads an f32 `.npy` as `f32[...]` (`load_npy::<f32>`) and the tree's only int64 `.npy` as `i64[...]` (`load_npy::<i64>`), each with the file's extents (3 and 2 elements); a third load writes no type argument at all and takes the element type from the declared type of the position it stands in (`let typed: f32[...] = load_npy(p)`). The result used to have no element type the program could state, and the only spelling was the untyped `load_npy(p)`."
+desc = "`load_npy` reads an f32 `.npy` as `f32[...]` (`load_npy::<f32>`) and the tree's only int64 `.npy` as `i64[...]` (`load_npy::<i64>`), each with the file's extents (3 and 2 elements); a third load writes no type argument and takes the element type from the declared type of the position it stands in (`let typed: f32[...] = load_npy(p)`)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/npy_element_type.cml"
 args = ["${case}"]
@@ -286,7 +264,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "npy_dtype_mismatch"
-desc = "An int64 `.npy` read as `load_npy::<f32>(p)` is a RuntimeDiag::RuntimeError at the call, at the position of the type argument the call writes (`npy_dtype_mismatch.cml:9:21`), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`). No element type used to be declared, so a file of any element type loaded as-is and the mismatch could not be reported at all (design principles 5.1, 5.5)."
+desc = "An int64 `.npy` read as `load_npy::<f32>(p)` is a RuntimeDiag::RuntimeError at the call, at the position of the type argument the call writes (`npy_dtype_mismatch.cml:9:21`), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`) (design principles 5.1, 5.5)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_dtype_mismatch.cml"
 args = ["${case}"]
@@ -298,7 +276,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "npy_no_element_type"
-desc = "`load_npy(p)` with no type argument, standing where no element type is expected, does not resolve: the element type is the one type variable no parameter mentions, so the call is refused (No matching function found, `SemanticDiag::NoMatchingFunction`) and the candidates print the five element types a `.npy` file can hold, each with the type argument it takes (`<tensor:load_npy_f32>: ::<float32>(path: string) => float32[...]`). This call used to compile and returned a tensor whose element type was whatever the file held (design principles 5.5)."
+desc = "`load_npy(p)` with no type argument, where no element type is expected, does not resolve: the element type is the one type variable no parameter mentions, so the call is refused (`SemanticDiag::NoMatchingFunction`) and the candidates print the five element types a `.npy` file can hold, each with its type argument (`<tensor:load_npy_f32>: ::<float32>(path: string) => float32[...]`)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_no_element_type.cml"
 args = ["${case}"]
@@ -314,7 +292,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "npy_generic_wrapper"
-desc = "A generic function declares its result as `T[...]` and forwards the element type to a typed loader (`func read_as::<T>(p: string): T[...] { return load_npy::<T>(p) }`), and each call reads the file at the caller's element type: `read_as::<f32>` on the f32 `.npy` gives 3 elements and `read_as::<i64>` on the tree's only int64 `.npy` gives 2. This is the spelling the P4 deletion step keeps: no signature writes the bare `Tensor` name, and the element type is a type variable of the head (design principles 5.1, 5.2, 5.5)."
+desc = "A generic function declares its result as `T[...]` and forwards the element type to a typed loader (`func read_as::<T>(p: string): T[...] { return load_npy::<T>(p) }`), and each call reads the file at the caller's element type: `read_as::<f32>` gives 3 elements and `read_as::<i64>` gives 2. The element type is a type variable of the head; no signature writes bare `Tensor`."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/npy_generic_wrapper.cml"
 args = ["${case}"]
@@ -325,7 +303,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "npy_generic_wrapper_mismatch"
-desc = "The element type a generic wrapper declares reaches the load: `read_as::<f32>` on the int64 `.npy` is the same fault as a direct `load_npy::<f32>`, a RuntimeDiag::RuntimeError reported at the call inside the wrapper (`npy_generic_wrapper_mismatch.cml:9:20` is the `load_npy::<T>(p)` of its body, with `T` instantiated to f32) and naming the file's element type and the declared one (`the file holds i64 and the program declares f32`). A wrapper that erased the element type would load the file instead (design principles 5.1, 5.5)."
+desc = "The element type a generic wrapper declares reaches the load: `read_as::<f32>` on the int64 `.npy` is the same fault as a direct `load_npy::<f32>`, a RuntimeDiag::RuntimeError at the call inside the wrapper (`npy_generic_wrapper_mismatch.cml:9:20`, the body's `load_npy::<T>(p)` with `T` = f32), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_generic_wrapper_mismatch.cml"
 args = ["${case}"]
@@ -334,12 +312,7 @@ expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_output_contains = ["the file holds i64 and the program declares f32", "npy_generic_wrapper_mismatch.cml:9:20"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-# A scalar operand beside a reduced-precision tensor: the literal takes the element type the
-# operator declares (design principles 5.1), and the operand is read as the two-byte pattern of
-# that type, which is the same bytes an element of it occupies (camel/core/rtdata/half.h). Held in
-# a wider member of the operand's storage, every line below answers with the element 9.18e-40 (the
-# bf16 pattern 0x0001) or, on the addition side, with 10: the tensor's elements and the number the
-# program wrote met as two different values, and nothing was diagnosed.
+# A scalar operand beside a reduced-precision tensor: the literal takes the element type the operator declares (design principles 5.1) and is read as the two-byte pattern of that type (camel/core/rtdata/half.h).
 [[tests]]
 name = "reduced_scalar_operand"
 desc = "A literal and an f32 value beside a `bf16[...]` or a `f16[...]` are read in the element type: `sum(b * 2.0)` is 20, `sum(b + 2.0)` is 18, `sum(h * 2.0)` is 20, `sum(where(b > 2.0, b, 0.0))` is 7, and a tensor on the right reads by the same rule (`sum(2.0 - b)` is -2). Read through a wider member of the storage, the products were 9.18e-40 and the sums 10."
@@ -353,7 +326,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "f64_variable_beside_f32_tensor"
-desc = "A value that carries an element type is that type: a float variable beside an f32 tensor is a mixed pair with no arm (design principles 5.1), and the call is refused rather than narrowed into one. Only a literal takes its element type from the context it is written in, which is what keeps `x * 0.5` with an f32 x a single-width call; the same holds for an f64 array whose extents no fact pins down, refused for its element type whatever is known of the shape."
+desc = "A value that carries an element type is that type: a float variable beside an f32 tensor is a mixed pair with no arm (design principles 5.1), refused rather than narrowed; only a literal takes its element type from context, which keeps `x * 0.5` with an f32 x a single-width call. The same holds for an f64 array whose extents no fact pins down."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/f64_variable_beside_f32_tensor.cml"
 args = ["${case}"]
@@ -423,7 +396,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "mask_written_conversion"
-desc = "The two writings a mask is read with once the conversion is written: `where(mask, x, 0.0)` selects what the mask keeps, and `x * f32(mask)` reads the mask as the number it stands for. Both compute in the tensor's element type - four bytes an element in `to_bytes`, the width the tensor states and not the wider one the pair could have been read at - and both answer the numbers the mask idiom always gave."
+desc = "The two writings that read a mask through a written conversion: `where(mask, x, 0.0)` selects what the mask keeps, and `x * f32(mask)` reads the mask as the number it stands for. Both compute in the tensor's element type -- four bytes an element in `to_bytes` -- and both answer the numbers the mask idiom gives."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/mask_written_conversion.cml"
 args = ["${case}", "${run_nvm}"]
@@ -492,7 +465,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_mask_elementwise"
-desc = "The mask an accuracy counts is an array: `===` compares elementwise, so its result is a `bool` array of the operands' shape (design principles 4.2), and a mask is not a number, so the ones and zeros are read by a conversion the program writes (design principles 5.1). `float(hits)` and the selection `where(hits, 1.0, 0.0)` read the same numbers, and the reduction over the array they produce is ordinary: the mask that agrees nowhere counts 0, the one that agrees at two of four positions counts 2 and agrees 0.5."
+desc = "The mask an accuracy counts is an array: `===` compares elementwise, so its result is a `bool` array of the operands' shape (design principles 4.2); a mask is not a number, so the ones and zeros are read by a conversion the program writes. `float(hits)` and `where(hits, 1.0, 0.0)` read the same numbers: the nowhere-agreeing mask counts 0 and one agreeing at two of four positions counts 2 (0.5)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/array_mask_elementwise.cml"
 args = ["${case}", "${run_nvm}"]
@@ -503,7 +476,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "whole_value_equality"
-desc = "`==` on two arrays compares them by content and answers one `bool`, the elementwise comparison reduced (design principles 4.2), so its result is not an array: an array type is refused for it while the scalar reading is accepted. The type written here is `bool[]`, one dimension, which a `bool` is not -- the open rank `bool[...]` would take it, because rank zero is the element itself (design principles 5.4). The elementwise comparison a mask needs is `===`, whose result is the array this refusal is about."
+desc = "`==` on two arrays compares them by content and answers one `bool`, the elementwise comparison reduced (design principles 4.2), so its result is not an array: an array type is refused for it. The type written is `bool[]`, one dimension, which a `bool` is not; the open rank `bool[...]` would take it, because rank zero is the element itself (design principles 5.4)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/whole_value_equality.cml"
 args = ["${case}"]

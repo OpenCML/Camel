@@ -2,19 +2,12 @@ id = "runtime.timed"
 order = 26
 tier = "fast"
 tags = ["runtime", "time"]
-# One measured call on every backend that runs bytecode. `timed` reads the clock and runs the
-# function value it is given through the running backend's function-call service, so what each of
-# these pins is that the call happens (the result) and that a span was measured (it is positive).
-#
-# The operator refuses on a thread with no `callsGraphs` execution scope, with
-# `native subgraph invocation requires a callsGraphs execution scope` (camel/execute/function_call.h).
-# No backend does that today: `std::fvm`'s interpreter loops, `std::jit`'s native-operator call and
-# the interpreter a `std::prl` graph is handed to all reach `invokeNativeOperator`, which installs
-# the scope, so `std::prl` measures a call as well. The refusal stays a clause of the operator and
-# is not a case here, because a case would need a backend that does not exist yet.
-#
-# The durations are not compared against anything: the host's load is not this case's business, and
-# a positive span is the whole claim a plan can make on a loaded machine.
+# One measured call on every backend that runs bytecode: `timed` reads the clock and runs the function
+# value it is given through the running backend's function-call service, so each entry pins that the
+# call happens (the result) and that a span was measured (it is positive). The operator refuses on a
+# thread with no `callsGraphs` execution scope (`native subgraph invocation requires a callsGraphs
+# execution scope`, camel/execute/function_call.h), which no backend does today. Durations are not
+# compared against anything: a positive span is the whole claim.
 
 [[tests]]
 name = "timed"

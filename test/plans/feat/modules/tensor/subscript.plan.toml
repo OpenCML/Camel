@@ -39,7 +39,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "slice_rank2"
-desc = "A subscript slice of the first dimension of a tensor of rank 2 or more is the core's one slice (design principles 5.4: every `slice(...)` call is the core's): the rows the range names, every element of the other dimensions taken at the coordinate it has. A step of 1 along the first dimension of a compact array is a run of the block, so the slice is a view sharing it (design principles 5.4); it no longer waits for the native array work."
+desc = "A subscript slice of the first dimension of a tensor of rank 2 or more is the core's one slice (design principles 5.4: every `slice(...)` call is the core's): the rows the range names, every element of the other dimensions taken at the coordinate it has. A step of 1 along the first dimension of a compact array is a run of the block, so the slice is a view sharing it."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_rank2.cml"
 args = ["${case}"]
@@ -50,7 +50,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "slice_multidim"
-desc = "A subscript that writes its bounds on a dimension other than the first (`m[:, 1:3]`) is the core's one slice with that dimension as its axis (design principles 5.4): the shape keeps the first extent and the second one becomes the range's, the sum of the elements is 16.0, and the distance to the same elements written out by hand is 0.0, so bounds read on the first dimension instead fail on all three readings."
+desc = "A subscript that writes its bounds on a dimension other than the first (`m[:, 1:3]`) is the core's one slice with that dimension as its axis (design principles 5.4): the shape keeps the first extent and the second one becomes the range's, the sum of the elements is 16.0, and the distance to the same elements written out by hand is 0.0."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_multidim.cml"
 args = ["${case}"]
@@ -61,7 +61,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "slice_multidim_rank3"
-desc = "The same on a tensor of rank 3, on two different dimensions (design principles 5.4): `c[:, :, 3:0:-1]` writes a negative step on the last dimension and `c[:, 1:3, :]` a range on the middle one. Each is the core's slice with that axis, so the shapes are [2, 3, 3] and [2, 2, 4], the sums are 234.0 and 232.0, and both distances to the elements written out by hand are 0.0. A step of 1 shares the block and a step of -1 does not, and the value and the shape are the readings either way."
+desc = "The same on a tensor of rank 3, on two different dimensions (design principles 5.4): `c[:, :, 3:0:-1]` writes a negative step on the last dimension and `c[:, 1:3, :]` a range on the middle one. Each is the core's slice with that axis: the shapes are [2, 3, 3] and [2, 2, 4], the sums are 234.0 and 232.0, and both distances to the elements written out by hand are 0.0."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/slice_multidim_rank3.cml"
 args = ["${case}"]
@@ -83,7 +83,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "index_other_dimension"
-desc = "A subscript that names a range on one dimension and a position on another (`m[:, 0]`): each written dimension is one node of the core's, each naming the axis the subscript wrote it on, lowered from the last written dimension back (design principles 5.4). The position drops its dimension and every other one is kept whole, so the first column of an `f32[2, 3]` is an `f32[2]` -- `column`'s parameter states exactly that, so the call needs no conversion -- and its sum is 5.0."
+desc = "A subscript that names a range on one dimension and a position on another (`m[:, 0]`): each written dimension is one node of the core's, each naming the axis the subscript wrote it on, lowered from the last written dimension back (design principles 5.4). The position drops its dimension and every other one is kept whole, so the first column of an `f32[2, 3]` is an `f32[2]`, and its sum is 5.0."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/index_other_dimension.cml"
 args = ["${case}"]
@@ -138,7 +138,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "index_adjoint"
-desc = "The adjoints of both index forms on a dimension other than the first (design principles 5.4, 9.9): the position `m[:, 0]` scatters a column's gradient back along axis 1 (`:tangent/scatter_add_arr`) and the take `m[:, [1, 1]]` scatters each column's gradient into the column it came from, adding where the index repeats (`:tangent/scatter_take_arr`). The values are 4.0 and 12.0, the gradients sum to 2.0 and 4.0, and their products with the gradients written out by hand are 2.0 and 8.0."
+desc = "The adjoints of both index forms on a dimension other than the first: the position `m[:, 0]` scatters a column's gradient back along axis 1 (`:tangent/scatter_add_arr`) and the take `m[:, [1, 1]]` scatters each column's gradient into the column it came from, adding where the index repeats (`:tangent/scatter_take_arr`). The values are 4.0 and 12.0, and the gradients sum to 2.0 and 4.0."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/subscript/index_adjoint.cml"
 args = ["${case}"]
@@ -180,9 +180,7 @@ expect_stdout_exact = "core_slice_adjoint value=9.0 grad_sum=3.0 grad_dot=3.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-# The same chain on a value whose length the type does not state: `x[1:4]` with `x: f32[]` is the
-# core's slice on the flip line too, so this pair measures the core's chain itself, before and after
-# the scatter kernel learned to create its result with the tangent's array type.
+# The same chain on a value whose length the type does not state: `x[1:4]` with `x: f32[]` is the core's slice on the flip line too.
 [[tests]]
 name = "core_slice_adjoint_open"
 desc = "The core's slice on a rank-1 value whose length is not stated (`x[1:4]`, `x: f32[]`) and its adjoint: `sum(x[1:4])` is 9.0 and the gradient sums to 3.0. Before the fix this refused with `sum: Unsupported Tensor dtype`, because the scatter created its result with bare slots."
@@ -289,11 +287,7 @@ expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# A slice along an axis that is not the first: the core's own function form, called without the
-# module's `slice` in scope, so the core's rule is the one that answers. The type the call has is
-# what the parameter it is passed to states, which is how a static extent is observed in this
-# language (the same idiom as si_computed_slice, whose computed axis keeps `?` and whose diagnostic
-# is unchanged).
+# A slice along an axis that is not the first: the core's own function form, called without the module's `slice` in scope so the core's rule answers; the call's type is what the parameter states.
 [[tests]]
 name = "slice_axis_constant_bounds"
 desc = "A slice of `m: f32[3, 4]` along axis 1 with the constant bounds 1 and 3 is an `f32[3, 2]`: the axis the slice does not cut keeps its stated length and the axis it cuts states the two positions the bounds and the step give it, so `row(a: f32[3, 2])` takes it with no conversion ."

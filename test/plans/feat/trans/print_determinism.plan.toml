@@ -3,15 +3,13 @@ order = 343
 tier = "slow"
 tags = ["feat", "trans", "dump", "determinism"]
 
-# The same input prints the same bytes: `std::gir` draws a node's order predecessors from the
-# graph's own array, and the graph writes that array by the predecessor's number, so it does not
-# matter in what order a rewrite appended them or how the heap fell on a given run. Before the
-# array was canonical, the 472 lines of this case came out in two orders (five ORDER edges of one
-# node moved) about once in ten runs of the same binary.
+# The same input prints the same bytes: `std::gir` draws a node's order predecessors from the graph's own
+# array, which is written by the predecessor's number, so the order a rewrite appended them in and the
+# heap layout of a run do not show in the dump.
 
 [[tests]]
 name = "gir_prints_one_hash"
-desc = "Twenty runs in twenty processes of one program print one dump: same lines, same order, one SHA-256. The case is a by-reference capture program (the family the two orders were observed on; the file the case was written against, `var_capture_reference.cml`, is a refusal program and can no longer be dumped at all), and the dump is long enough (over a hundred lines) that a printer with nothing to do cannot pass this."
+desc = "Twenty runs in twenty processes of one program print one dump: same lines, same order, one SHA-256. The case is a by-reference capture program whose dump is long enough (over a hundred lines) that a printer with nothing to do cannot pass."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/print_determinism.py"

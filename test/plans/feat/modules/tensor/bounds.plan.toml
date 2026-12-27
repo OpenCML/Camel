@@ -5,7 +5,7 @@ tags = ["feat", "modules", "tensor", "diagnostics"]
 
 [[tests]]
 name = "slice_const"
-desc = "A slice whose constant bounds lie outside a statically known extent is a compile-time error (it used to return an empty tensor)."
+desc = "A slice whose constant bounds lie outside a statically known extent is a compile-time error."
 kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/slice_const.cml"
 args = ["${case}"]
@@ -17,7 +17,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "index_const"
-desc = "A constant index outside a statically known extent is a compile-time error (it used to stop the running program after earlier effects)."
+desc = "A constant index outside a statically known extent is a compile-time error."
 kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/index_const.cml"
 args = ["${case}"]
@@ -89,7 +89,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "slice_runtime"
-desc = "With an unknown extent, a slice bound outside the axis is a located run-time fault, SliceOutOfRange, as for an array (design principles 3.9; the kernel used to clamp). An end before the start is the empty range (3.9): slice(b, 0, 1, 0) is shape [0]."
+desc = "With an unknown extent, a slice bound outside the axis is a located run-time fault, SliceOutOfRange, as for an array (design principles 3.9). An end before the start is the empty range (3.9): slice(b, 0, 1, 0) is shape [0]."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/bounds/slice_runtime.cml"
 args = ["${case}"]
@@ -100,7 +100,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tuple_index"
-desc = "A tuple element past the end of the tuple is a compile-time error (the compiler used to crash)."
+desc = "A tuple element past the end of the tuple is a compile-time error."
 kind = "negative"
 case = "../../../../cases/compile/bounds/tuple_index.cml"
 args = ["${case}"]

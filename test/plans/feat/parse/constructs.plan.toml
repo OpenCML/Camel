@@ -2,7 +2,7 @@ id = "parse.constructs"
 order = 310
 tier = "fast"
 tags = ["feat", "parse", "constructs"]
-desc = "The parser's construct corpus: one small case for each construct the grammar supports that the older parse cases did not exercise on their own. The AST snapshot (frontend.ast_snapshot) reads the rest of the repository as well, so a construct that appears only in stdlib or an example is hashed there too; this corpus is what gives each construct a file that is one construct, compiled and run, and a construct no case here writes is one whose own reading and value nothing pins."
+desc = "The parser's construct corpus: one small case for each construct the grammar supports; each case is also a program that is compiled and run, so the construct is exercised from the parse tree through to the value."
 
 # Every case is also a program that compiles and runs, so the construct it is about is exercised
 # from the parse tree through GCT to the value, not only hashed by the AST snapshot. A `fact`
@@ -123,7 +123,7 @@ expect_stdout_contains = ["hello, Camel!", "pi = 3.50", "nested: <inner 42>", "b
 
 [[tests]]
 name = "constructs.match_guard"
-desc = "The guard of a match case (`case p when c => body`) in every pattern form: a literal and several alternatives, the wildcard, an enum's tuple and struct variants (the guard reads the names they bind), and the `T?` / `T!` patterns. The guard is a child of the case, after the arm, and the value a guard refuses goes to the cases written after it."
+desc = "The guard of a match case (`case p when c => body`) in every pattern form: a literal and several alternatives, the wildcard, an enum's tuple and struct variants (the guard reads the names they bind), and the `T?` / `T!` patterns. A refused guard goes to the cases written after it."
 kind = "behavior"
 case = "../../../cases/parse/constructs/match_guard.cml"
 args = ["${case}"]
@@ -132,7 +132,7 @@ expect_stdout_contains = ["30", "20", "6.0", "0.0", "4.0", "-0.5", "-1.0", "2", 
 
 [[tests]]
 name = "constructs.resource_modifiers"
-desc = "The modifier a resource declaration carries after its name: `readonly` (`resource graph readonly`, design principles 9.12: it is only ever read) beside the `unordered` the grammar already had. `camel inspect --ast` prints `ResourceDecl: graph readonly` for it, so the word the parser read is in the tree and in what the tree prints."
+desc = "The modifier a resource declaration carries after its name: `readonly` (`resource graph readonly`) beside `unordered`. `camel inspect --ast` prints `ResourceDecl: graph readonly` for it."
 kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifiers.cml"
 args = ["${case}"]
@@ -141,7 +141,7 @@ expect_stdout_contains = ["42"]
 
 [[tests]]
 name = "constructs.resource_modifier_absent"
-desc = "The control of `constructs.resource_modifiers`: the same program with no modifier on its declarations still parses, runs and prints the same value, and `camel inspect --ast` prints `ResourceDecl: graph` -- the same name, no modifier. The two cases differ in those words alone, so this is the reading that says the modifier is seen rather than dropped."
+desc = "The control of `constructs.resource_modifiers`: the same program with no modifier still parses, runs and prints the same value, and `camel inspect --ast` prints `ResourceDecl: graph` with no modifier. The two cases differ in those words alone, so the modifier is seen rather than dropped."
 kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifier_absent.cml"
 args = ["${case}"]
@@ -150,7 +150,7 @@ expect_stdout_contains = ["42"]
 
 [[tests]]
 name = "constructs.resource_modifier_in_ast"
-desc = "What the two declarations above say, read in one place: `camel inspect --ast` of `resource_modifiers.cml` prints `ResourceDecl: graph readonly` and `ResourceDecl: spelling readonly`, and the AST of `resource_modifier_absent.cml` prints `ResourceDecl: graph` and `ResourceDecl: spelling` and no `readonly` anywhere. A reading that could not tell one file's declaration from the other's would have added a word nothing keeps."
+desc = "`camel inspect --ast` of `resource_modifiers.cml` prints `ResourceDecl: graph readonly`, `ResourceDecl: spelling readonly` and `ResourceDecl: log_sink unordered`."
 kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifiers.cml"
 args = ["${inspect_ast}", "${case}"]
@@ -160,7 +160,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifier_absent_in_ast"
-desc = "The other half of `constructs.resource_modifier_in_ast`: `camel inspect --ast` of the control prints `ResourceDecl: graph` and `ResourceDecl: spelling`, and no `readonly` at all. The pair is the positive control the modifier needs: with the word and without it are two different readings, so the difference is in the tree and not in the case file's name."
+desc = "The other half of the pair: `camel inspect --ast` of the control prints `ResourceDecl: graph` and `ResourceDecl: spelling`, and no `readonly` at all. With the word and without it are two different readings, so the difference is in the tree and not in the case file's name."
 kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifier_absent.cml"
 args = ["${inspect_ast}", "${case}"]
@@ -171,7 +171,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifiers_all_words"
-desc = "The six words a resource declaration may write after its name (design principles 3.3, the resource effect system): `unordered`, `idempotent`, `overwriting`, `readonly`, `observed` and `exclusive`. `camel inspect --ast` prints each declaration with the word it wrote, and `cell_v` wrote `overwriting idempotent` while the tree prints its words in the canonical order (`idempotent overwriting`), so the reading says the words are a set and the order is the tree's. `overwriting` with `idempotent` is a combination the semantic layer accepts: a write that replaces an earlier one satisfies idempotence by construction."
+desc = "The six words a resource declaration may write after its name: `unordered`, `idempotent`, `overwriting`, `readonly`, `observed` and `exclusive`. `camel inspect --ast` prints each declaration with the word it wrote, with `overwriting idempotent` printed in canonical order `idempotent overwriting`, so the words are a set and the order is the tree's."
 kind = "behavior"
 case = "../../../cases/effects/resource_modifier_words.cml"
 args = ["${inspect_ast}", "${case}"]
@@ -181,7 +181,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifiers_all_words_run"
-desc = "The five words a declaration may still write compile and run: `unordered`, `idempotent`, `overwriting`, `readonly` and `observed`, one of the declarations carrying two, are a program and print its value. `exclusive` is not among them -- the compiler refuses it at the word (`compile.atomic/exclusive.word_is_refused`) -- so the case that runs is the five accepted words and not the six the parser reads. The words are about what a pass may do with the effects on the resource, not about the values the program computes, so nothing about the output changes."
+desc = "The five words a declaration may still write compile and run: `unordered`, `idempotent`, `overwriting`, `readonly` and `observed`, one declaration carrying two, print 42. `exclusive` is refused at the word (`compile.atomic/exclusive.word_is_refused`)."
 kind = "behavior"
 case = "../../../cases/effects/resource_modifier_words_run.cml"
 args = ["${case}"]
@@ -191,7 +191,7 @@ expect_stdout_contains = ["42"]
 [[tests]]
 name = "constructs.resource_modifier_not_in_the_graph"
 tier = "slow"
-desc = "Where the modifier is *not* seen, recorded so nobody reads its absence as a regression: `std::gir` prints the graph, and a resource declaration is not a node of it -- the dump names operators, ports, regions and exits, and says nothing about a resource or its modifier. So a `graph readonly` declaration reaches `std::gir` as the same graph as `graph` with no modifier, and the declaration's own reading is `camel inspect --ast` (`constructs.resource_modifier_in_ast`). This entry fails if the graph dump ever starts carrying declarations, which is the point: then the two readings have to agree on purpose."
+desc = "Where the modifier is not seen: `std::gir` prints the graph and a resource declaration is not a node of it, so a `graph readonly` declaration reaches `std::gir` as the same graph as `graph` with no modifier. This entry fails if the graph dump ever starts carrying declarations."
 kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifiers.cml"
 args = ["${case}", "std::gir", "std::nop"]

@@ -22,8 +22,8 @@ desc = "A pass that does not execute (`std::nop`), called from a program, is sti
 kind = "behavior"
 case = "../../../cases/runtime/pass_call/non_executing_pass_in_program.cml"
 args = ["${case}"]
-# The call is a failure, and the failure is the run's: the pass reported it and the program stops,
-# where an execution pass that merely leaves no program hands a value back and exits 0.
+# The call is a failure, and the failure is the run's: the pass reported it and the program stops, where
+# an execution pass that merely leaves no program hands a value back and exits 0.
 expect_exit = 1
 expect_stdout_exact = ""
 expect_stderr_contains = ["Pass 'std::nop' failed with an internal error", "RuntimeDiag::PassInternalError"]

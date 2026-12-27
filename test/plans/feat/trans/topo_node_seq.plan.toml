@@ -3,14 +3,11 @@ order = 346
 tier = "fast"
 tags = ["feat", "trans", "dump"]
 
-# The topo dump is the printer that reads the *execution* order: a program's graphs in the order the
-# plan gives them, a graph's nodes in its topological sequence, and a node's two input lists by their
-# own indices. Nothing else printed it, so a change to how it walks a graph had no reading to fail.
-#
-# The case prints six graphs: the program's own, the function that builds an adder, the closure it
-# returns, and one graph per lambda in `main`. Two of them hold a `BIND` whose with inputs are the
-# values it captured, and `main` calls through a value rather than a name, so a golden here shows the
-# cross-graph references and the with-capture lists the walk has to reach, in one small document.
+# The topo dump is the printer that reads the execution order: a program's graphs in plan order, a graph's
+# nodes in topological sequence, and a node's two input lists by their own indices. The case prints six
+# graphs: the program's own, the function that builds an adder, the closure it returns, and one graph per
+# lambda in `main`; two hold a `BIND` whose with inputs are the captured values and `main` calls through a
+# value, so a golden shows the cross-graph references and with-capture lists in one document.
 
 [[tests]]
 name = "closure.tns"

@@ -2,55 +2,35 @@ id = "runtime.oper_shape"
 order = 384
 tier = "fast"
 tags = ["feat", "runtime", "oper", "shape", "witness"]
-desc = "A construction answers one shape whether the program writes the operator's call (`fill`) or the form the front end still builds (FILL), because the classification asks the operator the node names and not its kind; a conversion, a copy and a member read have one form only, since the four node kinds that wrote them are gone (CAST, COPY and the ACCS that `t.0` used to build are `:op/cast`, `:op/copy` and `:op/access` now)."
-# `test::oper_shape` prints one line per form the program uses and, after them, the count of nodes
-# that named each form: the shape line compares the two writings of one operation (one line however
-# many nodes made it), and the count is what holds both writings in place. No program can see the
-# classification, and a back end's answer for it is a decision about the operator, which is what
-# this plan pins.
-#
-# The red condition is the decision itself. A reader that answered from the node kind alone would
-# print `shape=none` on the operator-built nodes, so the plan's failure names the operator's half
-# and not a program that stopped building the kinds it used to.
-#
-# The case runs to completion (`expect_exit = 0`): the reading is one `[OPER_SHAPE]` line per form
-# the program writes, the construction among them twice (the `fill` call and the aggregate), and the
-# line the program itself prints. `expect_stdout_not_contains` is the answer that says the
-# classification lost an operation, so it is checked against a reading that has forms in it.
+desc = "A construction answers one shape whether the program writes the operator's call (`fill`) or the form the front end still builds (FILL), because the classification asks the operator the node names and not its kind; a conversion, a copy and a member read have one form only (`:op/cast`, `:op/copy` and `:op/access`/`:op/access_key`), since the four node kinds that wrote them are gone."
+# `test::oper_shape` prints one line per form the program uses and, after them, the count of nodes that
+# named each form: the shape line compares the two writings of one operation and the count holds both
+# writings in place. A reader that answered from the node kind alone would print `shape=none` on the
+# operator-built nodes.
 [[tests]]
 name = "runtime.oper_shape.the_operator_and_the_kind_answer_one_shape"
-desc = "The program writes one construction twice -- `fill((0, 0), a, b)` and the aggregate `(a, b)` -- and the two forms answer one shape, `construction`, though only one of them carries the FILL kind; a copy, a member read by place and one by name, and the entering a declared `int[...]` return makes answer their shapes off the operator each node names. A form answerable only as `shape=none` is the classification reading the node kind alone, which is this entry's red."
+desc = "The program writes one construction twice -- `fill((0, 0), a, b)` and the aggregate `(a, b)` -- and the two forms answer one shape, `construction`, though only one carries the FILL kind; a copy, a member read by place and one by name, and entering a declared `int[...]` return answer their shapes off the operator each node names. A form answerable only as `shape=none` is the red."
 kind = "behavior"
 case = "../../../cases/runtime/oper_shape/two_forms_one_shape.cml"
 args = ["${case}", "test::oper_shape"]
 expect_exit = 0
-# The six forms the case writes, and the line the program prints: the case compiled, so the pass ran
-# and the program ran, and every one of these lines is a reading rather than a refusal.
+# The six forms the case writes and the line the program prints: the case compiled and ran, so every
+# one is a reading rather than a refusal.
 expect_stdout_contains = ["[OPER_SHAPE] oper=std:op/fill shape=construction", "[OPER_SHAPE] oper=std:op/copy shape=clone", "[OPER_SHAPE] oper=std:op/access shape=access", "[OPER_SHAPE] oper=std:op/access_key shape=access", "[OPER_SHAPE] oper=std:op/enter shape=entering", "5 3 5 2 1 7 5"]
-# A form answerable only as "not one of the four" is the revert this case exists for. With the case
-# compiling, this reads the six forms above: a classifier that answered off the kind alone would
-# print `shape=none` on every `oper=` line and this would be the assertion that says so.
+# A form answerable only as "not one of the four" is the revert this case exists for; a classifier that
+# answered off the kind alone would print `shape=none` on every `oper=` line.
 expect_stdout_not_contains = ["shape=none", "not ok"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 # The registry behind the answer above, checked directly: the shape a statement writes, the shape a
 # reader gets back off the record, and the refusal a completed record gives a second, different
-# statement.
-#
-# What that refusal looks like when a *load* meets it is `SemanticDiag::OperatorShapeConflict`
-# (code 0x03000220): the module-load funnel catches the exception and reports it as a diagnostic
-# naming the operator, the item and the two values, at the path of the module whose load stated it
-# and with no line or column (a shape is stated from C++, so the statement has no source line --
-# the report prints `?:?` for the position it cannot give and a note saying whose load it was). No
-# case can raise that one: no program states a shape, so there is nothing here to assert it with.
-# The code is therefore listed in `scripts/diagnostics-catalog.mjs` under `NO_POSITIVE_CASE`, with
-# the reason, rather than left out of the counts silently. None of it is visible to a program, so nothing in a case can stand in for it: a
-# `stateShape` that took the second statement would leave the four operators' shapes as whatever was
-# registered last, and the `oper=` lines above would keep matching while the registry drifted.
+# statement. The load funnel reports that exception as `SemanticDiag::OperatorShapeConflict` (code
+# 0x03000220), listed under `NO_POSITIVE_CASE` in `scripts/diagnostics-catalog.mjs` because no case can
+# raise it: no program states a shape.
 [[tests]]
 name = "runtime.oper_shape.the_registry_states_one_shape"
-desc = "`declareShape` states a shape at an operator and `shapeOfOperator` reads it back off the record; before the record is completed a later statement stands; after it is completed the same statement is a repetition and a different one is refused, naming both shapes, with the published shape left as it was. The refusal also carries the operator, the item and both values as fields, which is what the load turns into the conflict diagnostic. It also asks whether the load published the record of an operator a program can call (`:op/fill`): the answers about the record hold with or without a load ever publishing one, that one does not."
+desc = "`declareShape` states an operator's shape and `shapeOfOperator` reads it back; an incomplete record lets a later statement stand, a completed one treats the same statement as a repetition and refuses a different shape, naming both and keeping the published shape unchanged. The refusal carries the operator, the item and both values. The answers also hold whether or not a load publishes `:op/fill`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_float.cml"
 args = ["${case}", "test::oper_shape"]
@@ -59,15 +39,12 @@ expect_stdout_contains = ["[SHAPE_REGISTRY] unstated_is_none ok", "[SHAPE_REGIST
 expect_stdout_not_contains = ["not ok"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-# A conversion written as the operator it is: `cast::<f32[6], f32[]>` names `:op/cast` and a pair
-# of types the language allows *and* runs (the extent and the rank fit), so the reading has the line
-# the rest of this plan has been missing -- `oper=:op/cast shape=conversion`. Nothing in the four
-# node kinds reaches it: the CAST kind is gone, and `float(x)`, the writing a program would reach
-# for, is a CALL of the prelude's own `float` function. This entry is what makes the conversion shape
-# readable at all, and it is the pair, not a second name table, that the line rests on.
+# A conversion written as the operator it is: `cast::<f32[6], f32[]>` names `:op/cast`, a pair of types
+# the language allows and runs, so the reading has `oper=:op/cast shape=conversion`; the CAST kind is
+# gone and `float(x)` is a CALL of the prelude's own `float`.
 [[tests]]
 name = "runtime.oper_shape.a_conversion_written_as_the_operator"
-desc = "`cast::<f32[6], f32[]>(a)` builds an OPER node naming `:op/cast` and runs: six elements of a fixed rank into the open rank of the same element type. `test::oper_shape` reads the shape off the operator's record, so the reading carries `oper=:op/cast shape=conversion` -- the line the four node kinds cannot produce any more, since CAST is gone and `float(x)` is a CALL -- beside the `[SHAPE_REGISTRY]` half that answers the same registry for a URI no program can call."
+desc = "`cast::<f32[6], f32[]>(a)` builds an OPER node naming `:op/cast` and runs: six elements of a fixed rank into the open rank of the same element type. `test::oper_shape` reads `oper=:op/cast shape=conversion` -- a line the four node kinds cannot produce, since CAST is gone and `float(x)` is a CALL -- beside the `[SHAPE_REGISTRY]` half for a URI no program can call."
 kind = "behavior"
 case = "../../../cases/runtime/oper_shape/cast_pair_conversion.cml"
 args = ["${case}", "test::oper_shape"]
@@ -77,16 +54,12 @@ expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-# The conversion the entry above reads is the call form; `as` is the other writing of the same
-# operator, and the plan read only one of them -- a builder that stopped naming `std:op/cast` for a
-# program's own cast left the call's line matching. The case writes the operator once and the
-# reading counts two nodes of it, so the number pinned here is the reading and not the writing: the
-# second node is not named by this reading, and the case's own graph output (`std::gir`) is what
-# names it. Either way a count that moves is a red line -- a writing that is no longer built takes
-# one node away, and a node built twice is the answer this comment cannot give yet.
+# `as` is the other writing of the same operator, and a builder that stopped naming `std:op/cast` for a
+# program's own cast left the call form's line matching. The case writes the operator once and the
+# reading counts two nodes of it; a count that moves is a red line.
 [[tests]]
 name = "runtime.oper_shape.a_conversion_written_as_its_own_cast"
-desc = "`t as f32[2, 3]` -- an open rank converted to a shaped one by the program's own cast -- builds an OPER node naming `:op/cast`, so the reading carries `oper=:op/cast shape=conversion` from that writing too; the count it carries is two, this case's reading, and where the second node comes from is left to a graph reading rather than to this sentence. The call form `cast::<T, U>` is the other writing of the same operator, read by the entry above."
+desc = "`t as f32[2, 3]` -- an open rank converted to a shaped one by the program's own cast -- builds an OPER node naming `:op/cast`, so the reading carries `oper=:op/cast shape=conversion` from that writing too. The count it carries is two, this case's reading; the call form `cast::<T, U>` is the other writing, read by the entry above."
 kind = "behavior"
 case = "../../../cases/compile/array_alias/as_shape_check.cml"
 args = ["${case}", "test::oper_shape", "std::nvm"]
@@ -96,11 +69,9 @@ expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-# The shape no entry carried: a refinement. A `T[...]` read as its element is the shape check the
-# compiler writes (`std:op/refine_extent`, stated as `Refining` where the operator is registered), and
-# the same program writes the entering at the argument, so both rank-zero edges are read as shapes
-# and not only as operator names. One node of each, which is the count's half of the reading: a
-# program that writes the check twice, or not at all, changes `nodes=1`.
+# A refinement: a `T[...]` read as its element is `:op/refine_extent`, stated as `Refining`, and a `T`
+# handed to a `T[...]` position is `:op/enter`; one node of each, so a program that writes the check
+# twice or not at all changes `nodes=1`.
 [[tests]]
 name = "runtime.oper_shape.a_refinement_answers_its_own_shape"
 desc = "A `T[...]` read as a `T` is `:op/refine_extent` -- a check of the value's extents, which may stop the program, and not a conversion -- and a `T` handed to a `T[...]` position is `:op/enter`; the reading carries `refining` and `entering`, one node each, so a reader that folded a refinement into a conversion or an entering is red here."
@@ -113,10 +84,8 @@ expect_stdout_not_contains = ["shape=none", "not ok", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-# The member read the third entry reads as a call of `access_key::<T, U><key>` has a writing the plan
-# never read: the field a program names (`s.x`), which the compiler lowers to the same operator. The
-# count is left out on purpose -- the read sits inside an expression whose other reads the builder
-# may compose, so how many nodes it makes is a reading to take before a count is pinned.
+# The member read `access_key::<T, U><key>` has a writing the plan never read: the field a program names
+# (`s.x`), which the compiler lowers to the same operator. The count is left out on purpose.
 [[tests]]
 name = "runtime.oper_shape.a_member_read_by_name_is_the_operator"
 desc = "`c[1].y` -- a field read by name on an element of a runtime array -- builds an OPER node naming `:op/access_key`, so the reading carries `access` for the member read the compiler spells, beside the call form of the same operator the third entry reads."

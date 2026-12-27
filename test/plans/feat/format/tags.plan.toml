@@ -3,20 +3,13 @@ order = 322
 tier = "fast"
 tags = ["feat", "format", "formatter", "comments", "tags"]
 
-# A declaration's tags (`#impl(...)`, `#macro`, `#[...]`) are written before it, in its front
-# matter, so its first token is the `#` of the first tag. A doc comment written above the tag stands
-# above the declaration and `commentsBefore` writes it before the tag; one written between the tag
-# and the keyword stands inside the declaration, where no visitor and no list looks, and the
-# formatter used to write it at the end of the file - which is a second AST, not a formatting.
-#
-# Both orders are pinned here, where the property lives: the formatter must write a declaration's
-# comment and its tags in the order the reader wrote them, whichever way round that is.
-# verify/tag_and_doc_order.mjs asserts that the comments and the tag lines of the output are the
-# comments and the tag lines of the case, in the same order, that the output is a fixed point, and
-# that the case really writes a tag against a comment (a case that kept them apart would pin
-# nothing). The same files are read by camel-parsecheck fmtcheck over every .cml of the tree
-# (test/plans/feat/parse/frontend.plan.toml), which counts a comment the formatter could not place
-# and refuses another AST.
+# A declaration's tags (`#impl(...)`, `#macro`, `#[...]`) are written before it, so its first
+# token is the `#` of the first tag. A doc comment written above the tag stays above the
+# declaration; one written between the tag and the keyword stays inside the declaration.
+# Both orders are pinned here: the formatter writes a declaration's comment and its tags in
+# the order the reader wrote them. verify/tag_and_doc_order.mjs asserts that the comments and
+# tag lines of the output are those of the case in the same order, that the output is a fixed
+# point, and that the case really writes a tag against a comment.
 
 [[tests]]
 name = "format.tag_above_doc_comment"

@@ -2,7 +2,7 @@ id = "runtime.range_function_value"
 order = 384
 tier = "fast"
 tags = ["feat", "runtime", "repetition", "range", "function_value"]
-desc = "`map` over a Range hands a callback that is a function value -- a named function whose body is too big to inline into the round -- the range's element, not the round's index. `(1 .. 5)->map<pure>` printed `p=0 p=1 p=2 p=3` and `[0, 1, 2, 3]` while the same program with an inlinable callback printed `[1, 2, 3, 4]`; the reading here is the same either way, on nvm, fvm and prl, for a written range and for a range that is a value."
+desc = "`map` over a Range hands a callback that is a function value -- a named function whose body is too big to inline into the round -- the range's element, not the round's index, on nvm, fvm and prl, for a written range and for a range that is a value."
 
 [defaults]
 kind = "behavior"
