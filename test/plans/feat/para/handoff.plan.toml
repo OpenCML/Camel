@@ -4,20 +4,12 @@ tier = "fast"
 tags = ["feat", "para", "consistency"]
 desc = "The parallel scheduler runs serial graphs on the bytecode interpreter (design principles 9.10): same output, faults and recursion limit as the other back ends The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
-# std::prl hands every graph with nothing to parallelise to a bytecode interpreter of the
-# calling thread (docs/technical/06_runtime_and_execution.md, 4.3.3). These tests check the
-# boundary between the two: output, the fault of the smallest index from serial code in map
-# elements, the recursion limit counted across the boundary, and the collector with several
-# threads inside interpreters.
-
 [defaults]
 kind = "behavior"
 args = ["${case}", "${backend}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["not reached", "Segmentation fault", "dumped core"]
 timeout_ms = 60000
-
-# --- the shapes -------------------------------------------------------------------------------
 
 [[tests]]
 name = "shapes"
@@ -32,7 +24,7 @@ expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 [[tests]]
 name = "shapes.prl_counts"
 tier = "slow"
-desc = "Under std::prl the serial graphs of the program did run as bytecode: in a profile build the statistics line of the hand-off (std::prl gc_stats=1) shows the compiled graphs, hosted calls and interpreters, and this entry asserts that at least seven graphs compiled and that hosted calls were made. In a release build the statistics line is not written, and the entry asserts the refusal line instead."
+desc = "Under `std::prl` the serial graphs ran as bytecode: in a profile build the hand-off's statistics line shows the compiled graphs, hosted calls and interpreters, and this entry asserts that at least seven graphs compiled and hosted calls were made. A release build writes no statistics line and the entry asserts the counts-not-recorded line instead."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
 expect_exit = 0
@@ -60,8 +52,6 @@ args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "$
 expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
-# --- faults raised in serial code -----------------------------------------------------------
-
 [[tests]]
 name = "fault_deep"
 tier = "slow"
@@ -76,14 +66,6 @@ expect_diagnostic_line = 31
 expect_diagnostic_column = 36
 expect_stdout_starts_with = "Attempted division by zero. / 305\nAttempted division by zero. / 305\nAttempted division by zero. / 305\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
-
-# --- the width of the pool does not choose the fault ------------------------------------------
-#
-# One program at 1, 2, 4 and 8 workers. Each entry pins the same fault -- `RuntimeDiag::IndexOutOfRange`
-# at the read in `late`, the message naming index 105 -- so four green entries are four runs that
-# reported the same fault: what a run shows is not decided by how many workers it had. `std::fvm` runs
-# beside `std::prl` in every one of them and is compared with it (`diagnostics`, `stdout`), which is
-# the serial scheduler's reading of the same program.
 
 [[tests]]
 name = "fault_after_caught.width_1"
@@ -130,20 +112,9 @@ expect_diagnostic_column = 36
 expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
 
-# --- a later fault that finishes first does not win -------------------------------------------
-#
-# `fault_slow_earliest`: element 5 of the row runs a long loop and only then reads index 105, while
-# elements 9 and 13 read their out-of-range index at once. The later elements therefore fault first,
-# and a rule that reported the fault it saw first would name 109; both entries require index 105, the
-# fault of the smallest index. The rule is the one the concurrent element calls already follow: a
-# fault is described where the element raised it and never recorded there, and of the faults of
-# elements that ran at once the one of the smallest element index is reported (stdlib/std/prl/
-# prl_sched.h, `raiseFault`; design principles 3.6), by the outer index first for nested operators --
-# nothing compares a clock.
-
 [[tests]]
 name = "fault_slow_earliest"
-desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place. The rule is the one the concurrent element calls follow -- of the faults of elements that ran at once, the one of the smallest element index is reported (prl_sched.h, `raiseFault`) -- so no clock decides which fault is shown."
+desc = "A later element faults first and the run still reports the fault of the smallest index, with eight workers: std::fvm and std::prl name the same fault, text and place."
 kind = "negative"
 case = "../../../cases/para/handoff/fault_slow_earliest.cml"
 args = ["-t", "8", "${case}", "${backend}"]
@@ -186,12 +157,6 @@ expect_diagnostic_column = 36
 expect_stdout_starts_with = "start\n"
 expect_output_contains = ["Index 105 is out of range"]
 
-# A fault that an earlier map's elements raised and the program caught must not stand in for the
-# fault of this map's smallest index: each repetition weighs the faults of its own elements, by their
-# index, and a fault another repetition caught is not one of them (and if it were weighed across the
-# run, which one is reported would depend on timing). Four workers, and the same program on the other
-# back ends.
-
 [[tests]]
 name = "fault_after_caught"
 desc = "A caught fault of an earlier map's elements does not stand in for the fault of this map's smallest index, with four workers."
@@ -222,10 +187,6 @@ expect_diagnostic_column = 36
 expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
 
-# The same program at four workers over twenty consecutive runs: each run has its own processes and
-# its own pool, so the fault of the smallest index is read once per run rather than once per pool.
-# Every diagnostic must name index 105, the smallest index of the row; a run that reported the caught
-# fault of the earlier map, or the fault of a larger index that finished first, would differ.
 [[tests]]
 name = "fault_after_caught.twenty_runs"
 tier = "slow"
@@ -239,14 +200,6 @@ expect_stdout_contains = ["same minimal index in 20/20 runs: Index 105", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 180000
-
-# --- the recursion limit across the boundary ------------------------------------------------
-#
-# depth_across: A levels of a recursion the scheduler evaluates (a map below it), then a map
-# element, then B levels of a serial recursion that runs as bytecode. A + B + 4 calls are open
-# at the bottom -- the call of `map` itself counts, since `map` is a function of the prelude --
-# and the default limit of 1000 is reached at the same call on every back end, with the
-# hand-off and without it.
 
 [[tests]]
 name = "depth_across.fits"
@@ -301,33 +254,9 @@ expect_diagnostic_line = 21
 expect_diagnostic_column = 38
 expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 
-# --- the granularity rule and the repetition's own counters ------------------------------------
-#
-# The scheduler runs every graph on the bytecode interpreter, so no graph reaches the old
-# node-by-node granularity rule: its four scope fields (`asked`, `taken`, `in_place`, `forced`)
-# read zero and `taken + in_place + forced == asked` still holds. The same line carries the
-# repetition counters for the ranges the interpreter hands out:
-#
-#   [prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> \
-#                     each_asked=<n> each_taken=<n> each_split=<n>
-#
-# `each_asked` counts the repetitions asked about, `each_taken` the ranges another worker took,
-# and `each_split` the ranges split on the way; a take follows its split. One worker takes and
-# splits nothing.
-#
-# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once. The one-worker entry runs that case
-# through the single image path, where the scope fields are zero.
-#
-# The four- and eight-worker entries run `map_chunks.cml` instead: a loop over elements (`map`,
-# `filter` and `each` over arrays of thousands, a recursion and a fold over the results), and
-# `map_chunks_double.cml`, the same program at twice the elements and twice the rounds
-# (`verify/grain_scale.mjs`). Both run through the hand-off, so the scope fields are zero and the pair
-# is read in the repetition fields: `each_asked` above zero, `each_taken` above zero and
-# `each_split >= each_taken` on the pool; a pool of one takes and splits nothing. The scope fields'
-# ledger and the width the run was given are asserted on both halves of the pair.
 [[tests]]
 name = "grain.four_threads"
-desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): `[prl] grain: asked=<n> taken=<n> in_place=<n> forced=<n> workers=<w> mask=<m> each_asked=<n> each_taken=<n> each_split=<n>`. The program is a loop over elements (`map`, `filter` and `each` over arrays of thousands, a recursion and a fold over the results), read twice: this case, and `map_chunks_double.cml`, the same program with twice the elements and twice the rounds (`verify/grain_scale.mjs`). More than one worker runs the independent region chains through the bytecode hand-off, so no graph reaches the prl granularity rule and its fields read `asked=0 taken=0 in_place=0 forced=0` on both halves of the pair. The new path's fields say the repetitions were asked about and a range was split and taken: `each_asked>0`, `each_taken>0` and `each_split>=each_taken`. `taken + in_place + forced == asked` is asserted in both readings, `forced=0` because `fanout_all` was not asked for, and `workers` is the four the run was given."
+desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): no graph reaches the prl granularity rule, so the scope fields read `asked=0 taken=0 in_place=0 forced=0`, while `each_asked>0`, `each_taken>0` and `each_split>=each_taken` on both sizes of the pair (`verify/grain_scale.mjs`); `taken + in_place + forced == asked` holds, `forced=0`, and `workers=4`."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -336,7 +265,7 @@ verify_timeout_ms = 60000
 
 [[tests]]
 name = "grain.one_thread"
-desc = "The same reading at one worker. Since the single-threaded path runs every graph through the bytecode image, no scope reaches the prl grain rule: in a profile build the line is written and reads `asked=0 taken=0 in_place=0 forced=0 workers=1`. In a release build this entry asserts the refusal line instead."
+desc = "The same reading at one worker: the single-threaded path reaches no prl scope, so a profile build's line reads `asked=0 taken=0 in_place=0 forced=0 workers=1`; a release build asserts the counts-not-recorded line instead."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "1", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -365,7 +294,7 @@ assert(forced === 0, `forced=${forced}: fanout_all was not asked for`)
 
 [[tests]]
 name = "grain.eight_threads"
-desc = "The same repetition reading at eight workers, and the same pair of sizes (`verify/grain_scale.mjs`): the pool's width does not turn the bytecode hand-off back toward prl scopes, so the scope fields read `asked=0 taken=0 in_place=0 forced=0` at eight workers too, on both `map_chunks.cml` and `map_chunks_double.cml`. A range is still split and taken by another worker at this width: `each_asked>0`, `each_taken>0` and `each_split>=each_taken` in both readings. The scope fields' ledger `taken + in_place + forced == asked` holds, `forced=0` because `fanout_all` was not asked for, and `workers` is the eight the run was given. The element bodies, 5.87 items on average and 13 at most, never reach the prl rule here: they are repetition rounds on the new path."
+desc = "The same repetition reading at eight workers, on both sizes of the pair (`verify/grain_scale.mjs`): the scope fields stay `asked=0 taken=0 in_place=0 forced=0`, while `each_asked>0`, `each_taken>0` and `each_split>=each_taken`; `taken + in_place + forced == asked` holds, `forced=0`, and `workers=8`."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -375,7 +304,7 @@ verify_timeout_ms = 60000
 [[tests]]
 name = "grain.mask_is_the_process_own"
 cores = 4
-desc = "The width reading is the case's own, taken from the process rather than inferred from outside it. The entry declares `cores = 4`, so its process starts pinned to four cores; `std::prl stats=true` makes the run print the granularity line with `mask=<c>` -- the cores the process may run on, read by the process from its own affinity -- and this entry asserts `mask` is the four it was pinned to and that `workers` is no larger than it. The runner's `[INFO] cores=<declared> mask=<reported>` line copies this number and does not measure again, so the two lines agree because there is one reading, not because two agree. A run that could not be pinned reads a wider mask and the assertion names it. The width reading is the profile build's; a release build records none, so there the entry asserts the refusal line instead."
+desc = "The width reading is the case's own: the entry declares `cores = 4`, so its process starts pinned to four cores, and the granularity line's `mask` must be 4 and `workers` no larger than it (and 4). A release build asserts the counts-not-recorded line instead."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 expect_exit = 0
@@ -402,12 +331,10 @@ assert(workers === 4, `${workers} worker(s), not the four the run was given`)
 }
 """
 
-# --- the walk unwinds past a call it handed out ------------------------------------------------
-
 [[tests]]
 name = "fault_with_two_calls_out"
 tier = "slow"
-desc = "Two independent calls are handed out, and the first one's join raises its fault while the second is still out, so the run unwinds past a handed-out call and the walk has to wait for it and give its frame back first. `test/cases/para/handoff/fault_with_two_calls_out.cml` isolates the fault with `attempt`, then runs the same two-call shape again: the caught message is the first call's division by zero, and the second round reads 16 on the same frame pool. The frame pool has no reading a plan can take, so the behaviour is the judgement -- that round runs on the pool the unwind gave its frames back to, and a frame it had not waited for is one the next activation is handed while a worker still writes it."
+desc = "Two independent calls are handed out and the first one's join raises its fault while the second is still out: the run unwinds past a handed-out call, waits for it and gives its frame back. The caught message is the first call's division by zero, and the same two-call shape run again reads 16 on the same frame pool."
 case = "../../../cases/para/handoff/fault_with_two_calls_out.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -470,15 +397,11 @@ assert(ended < caught, 'the independent call ended after the catch: ' + JSON.str
 }
 """
 
-# --- the frame's bytes: three readings, one number ----------------------------------------------
-
-# --- a graph created while the program runs, on the single-threaded path ----------------------
-
 [[tests]]
 name = "runtime_graph_appended"
 tier = "slow"
 build = ["profile"]
-desc = "With one worker `std::prl` compiles every graph the program reaches into its image and runs the entry graph on the calling thread's interpreter (design principles 9.10, prl-single-path 407). `scalar_grad` builds a gradient graph while it runs and calls it; the interpreter appends that graph and its reachable helpers to the image and enters them there. The hand-off's own statistics line, written by the profile build alone, counts the graphs appended after the build: `appended` must be at least one. `std::fvm` already compiles the same runtime graph in its own late-bytecode table; this is the reading that the parallel interpreter's image does it too."
+desc = "With one worker `std::prl` builds its image for every graph the program reaches; `scalar_grad` builds a gradient graph while it runs and calls it, and the interpreter appends that graph and its reachable helpers to the image. The profile build's hand-off statistics must count at least one `appended` graph; `std::fvm` compiles the same runtime graph in its late-bytecode table."
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -498,7 +421,7 @@ assert(Number(m[5]) >= 1, `the runtime gradient graph was not appended to the im
 name = "runtime_graph_appended.jit"
 tier = "slow"
 build = ["profile"]
-desc = "The run-time graph of `runtime_graph_appended` under `std::prl jit=true`: `jit_append` keeps the gradient function value `grad(f)<3.0>` and calls it three times. The first call appends its graph to the image, the second call reaches the JIT's one-call threshold and compiles the appended graph, and the third call runs that machine code. The profile statistics must count the appended graph and the JIT must report the appended graph compiled and cached: appending a graph must not leave machine code of an entry the run is executing cleared."
+desc = "The run-time graph of `runtime_graph_appended` under `std::prl jit=true`: `jit_append` keeps the gradient function value and calls it three times; the first call appends its graph, the second compiles it, the third runs the machine code. The profile statistics count one appended graph and the JIT reports it compiled and cached."
 case = "../../../cases/para/handoff/jit_append.cml"
 args = ["-vv", "-t", "1", "${case}", "std::prl", "jit=true", "gc_stats=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -518,7 +441,7 @@ assert(/compiled & cached graph/.test(stderr), `the appended graph was not compi
 name = "commit_made_no_append"
 tier = "slow"
 build = ["profile"]
-desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and no call of the program reaches the published one. With one worker `std::prl` builds the image for the program the pass hands on: the entry wrapper, `main` and the three functions it calls -- five entries, none of them the made graph. The entry wrapper holds a function value of `main` that names the program the commit produced, so when the run calls `main` through it the image is built for that program, and no graph of the program before the commit is appended: the appended count is zero. Per-program entries remain the rule: a graph version held by more than one program has one entry per program, because a by-name callee is read in the running program's table. The negative control is that the appended count is zero and the image keeps its five entries: a made or otherwise uncalled graph appended for the program, or a prior-program graph compiled again, would raise one of the two numbers. A graph the commit really edits is entered through the new program instead: `commit_made_then_edit_takes_int` reads 43 where the old program returns 42, with nothing appended."
+desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and no call of the program reaches the published one. The image is built for the program the pass hands on (the entry wrapper, `main` and the three functions it calls), so the appended count is zero and the image keeps its five entries."
 case = "../../../cases/opt/commit_checks/port_type.cml"
 args = ["-t", "1", "${case}", "test::commit_made_order", "${run_prl_gc_stats1}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -534,17 +457,6 @@ assert(Number(m[1]) === 5, `the image has entries beyond the five graphs the run
 assert(Number(m[5]) === 0, `the appended count is not zero: ${stderr}`)
 }
 """
-
-# --- the control for the negative control: edit a graph the run really calls ---------------------
-#
-# `commit_made_no_append` publishes a made graph, then runs a program that reaches none of it; the
-# entry wrapper's value for `main` names the program the commit produced, so the run never enters
-# a graph the commit edited. That says nothing about whether an edited, called graph is entered
-# through the old or the new program. This entry edits
-# the really-called `takes_int` after the same made-graph commit and reads the value the run writes
-# with `-o`: the new body returns 43 where the program before the edit returns 42. An old value
-# would be the prior program's graph running, not a duplicate compile. (Editing `main` itself was
-# read the same way out of plan: it returns 41, so an edited entry graph also runs the new copy.)
 
 [[tests]]
 name = "commit_made_then_edit_takes_int"
@@ -565,7 +477,7 @@ assert(value === '43', `the edited takes_int body did not run (the old program r
 
 [[tests]]
 name = "frame.bytes"
-desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple, the table the frame pool hands frames out by), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the formula returning one byte too many, so the number is pinned by reading it instead of by a program that would be wrong more slowly, or not at all. The formula is written once (`ActiveFrameStore::frameBytesOf`), so the three readings agree by construction and a wrong constant moves all of them together: what the pass's comparisons still catch is a graph and a layout disagreeing about the slot count and a cached size that is not the one the layout makes, and what catches the constant is the absolute reading here -- the header is 48 bytes, a storage slot is 8, each storage slot has a four-byte unreturned-copy count after the slots, a repetition's frame also has a four-byte borrow mark per storage slot (the marks its range frames use, `loopBorrowedFlags`), a loop-owned state base adds its pointer and count word after the fault word, and one fault-state pointer word follows the counts, so the whole is rounded to 8 bytes: with `storage = max(1, slots)` (a runtime data tuple that names slots already reserves slot 0 as the no-runtime-storage sentinel and the compiled back end's activation pointer; a graph with no runtime data tuple names none and still gets that word for the same pointer), the tail before the fault word is `8 * storage + 4 * storage + (loopBorrowedFlags ? 4 * storage : 0)` rounded to 8, then an 8-byte fault word and `12 * loop_owned + 4` when there are loop-owned slots; an unflagged frame with no loop-owned slots is `56 + 12 * storage` (plus one four-byte pad when `storage` is odd), and a flagged frame is `56 + 16 * storage`. For two slots this reads 80, not the 88 of the earlier formula that reserved two pointer words and no sentinel. `test::frame_bytes` prints `borrowed` and `loop_owned` so the verifier follows this same tail instead of assuming a frame has no marks. Changing the frame's header, the sentinel, or the fault tail means changing that line deliberately; that is the point of writing it down."
+desc = "`test::frame_bytes` walks every graph of the program and compares the three readings of a frame's byte size: `GCGraph::frameSize()`, `ActiveFrameStore::frameBytesOf(layout)` and the size cached at finalization. The absolute check adds a 48-byte header, 8 per storage slot, a four-byte count and borrow mark per slot, a loop-owned base's pointer and count word, and an 8-byte fault word, rounded to 8."
 kind = "behavior"
 build = ["release", "profile"]
 case = "../../../cases/para/handoff/shapes.cml"
@@ -608,7 +520,7 @@ assert(summary === `FRAME_BYTES checked=${readings.length} agree=yes`, `the summ
 
 [[tests]]
 name = "frame.bytes.debug"
-desc = "The Debug reading of `frame.bytes`: the same three frame-size readings on a Debug binary. `sizeof(Frame)` is 56 there rather than 48 because `rtdata::Object` carries the Debug-only `debugSite_` and `debugThread_` fields, so a frame has a 56-byte header and the formula is `64 + 12 * storage` (plus the same four-byte pad for an odd `storage`, and with a repetition's borrow flags `64 + 16 * storage`) instead of the Release/Profile `56 + 12 * storage` (`56 + 16 * storage` with flags). The program, the three-reading comparison and the absolute check are the Release entry's; only the header constant is the Debug build's own."
+desc = "The Debug reading of `frame.bytes`: the three readings agree and the absolute check holds on a Debug binary, where `sizeof(Frame)` is 56 (the Debug-only `debugSite_` and `debugThread_` fields on `rtdata::Object`) and the formula is `64 + 12 * storage`."
 kind = "behavior"
 build = ["debug"]
 case = "../../../cases/para/handoff/shapes.cml"
@@ -650,7 +562,7 @@ assert(summary === `FRAME_BYTES checked=${readings.length} agree=yes`, `the summ
 name = "grain.each_nested_range"
 tier = "slow"
 build = ["profile"]
-desc = "A repetition inside another repetition's round, read from the new path's own counters in a profile build (`std::prl stats=true`): the outer `each` reads a stream, so it is pulled one round at a time and is not split, while the inner `each` over three counted rounds runs in parallel ranges. The grain line's `each_asked` is the inner repetition asked about and `each_taken` counts a range another worker took; both are greater than zero, and `each_split` is at least `each_taken`. The behavior entries beside this plan read the same case's prints and count."
+desc = "A repetition inside another repetition's round: the outer `each` reads a stream and is not split, while the inner `each` over three counted rounds runs in parallel ranges. In a profile build `each_asked>0`, `each_taken>0` and `each_split>=each_taken` with `workers=8`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
 args = ["--threads", "8", "${case}", "std::prl stats=true"]
@@ -673,11 +585,6 @@ assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${ea
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
-# A LOOP that can split and does: the body has two independent pure chains and their sum, and the
-# rounds collect a value, so the loop's value is the array of the rounds' results. The case computes
-# `86*i + 61` in round `i`; reading the whole array asserts that the ranges' collection tapes are
-# merged by index, not by the order the rounds finished. The profile entry beside the behavior entry
-# reads the range counters and requires a range to be taken by another worker.
 [[tests]]
 name = "grain.loop_collect_by_index"
 kind = "behavior"
@@ -703,7 +610,7 @@ name = "grain.loop_collect_taken"
 tier = "slow"
 build = ["profile"]
 kind = "behavior"
-desc = "The same split LOOP read from the profile build's own counters (`std::prl stats=true`, eight workers): the rounds are collected by index as in the behavior entry, and the grain line's `each_asked` and `each_taken` are greater than zero, with `each_split` at least `each_taken`. The body has no state, so the LOOP is a fork point whose ranges the pool can take."
+desc = "The same split LOOP read from the profile build's own counters at eight workers: the rounds are collected by index, and `each_asked>0`, `each_taken>0`, `each_split>=each_taken`."
 case = "../../../cases/para/handoff/loop_collect_by_index.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 cores = 8

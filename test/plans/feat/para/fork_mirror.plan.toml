@@ -1,16 +1,9 @@
 tier = "fast"
 
-# The image the parallel scheduler compiles carries chain marks, an LBEG cut flag and the lock pair
-# of a `do atomic` round. None of them changes what the sequential image (std::fvm's) runs: the
-# mirror pass takes the marks out, reads through them, and compares the remaining instructions one
-# by one. What these entries pin is that the two images are still the same program after those
-# instructions are dropped, and that each kind is actually present in the image it is dropped from
-# (a mirror that silently dropped nothing would still say ok=yes).
-
 [[tests]]
 name = "prl.fork_mirror.chains"
 kind = "behavior"
-desc = "Two images of `map_ordered_effects`: std::fvm's and the parallel scheduler's. The parallel image carries the fork points of the plan's chains; dropping the marks and resolving the pcs they name leaves the same instructions. `locks=0` says this case has no `do atomic` round, so the lock pair below is read on a case that does."
+desc = "Two images of `map_ordered_effects`: std::fvm's and the parallel scheduler's. The parallel image carries the plan's chain marks; dropping them and resolving the pcs leaves the same instructions. This case has no `do atomic` round."
 case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::fork_mirror", "std::nop"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -32,7 +25,7 @@ assert(numbering.includes(' ATOMICLOCK=62 ATOMICUNLOCK=63'), `the lock opcodes a
 [[tests]]
 name = "prl.fork_mirror.atomic_lock"
 kind = "behavior"
-desc = "The parallel image of an `each` whose body is one `do atomic` block carries ATOMICLOCK at the round's start and ATOMICUNLOCK before its LEND; std::fvm's image has neither. The mirror drops the pair, reads the LEND back to the same instruction, and reports the two images equal, while the summary counts that the pair was there."
+desc = "The parallel image of an `each` whose body is one `do atomic` block carries ATOMICLOCK at the round's start and ATOMICUNLOCK before its LEND; std::fvm's image has neither. The mirror drops the pair and reports the two images equal, counting that the pair was there."
 case = "../../../cases/effects/atomic_each_rounds_counted.cml"
 args = ["${case}", "test::fork_mirror", "std::nop"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -56,7 +49,7 @@ assert(graph !== undefined, `no graph names one lock and one unlock: ${input.nor
 [[tests]]
 name = "prl.fork_mirror.second_call_at_first_call_head"
 kind = "behavior"
-desc = "The two recursive calls of `mergesort` are independent: the chain holding the second call is emitted at the head of the chain holding the first, so a FORK at that head names the second call's chain. The test asserts that one pair and does not count the graph's FORK instructions."
+desc = "In `mergesort` the chain holding the second recursive call is emitted at the head of the chain holding the first, so a FORK at that head names the second call's chain. The test asserts that pair only."
 case = "../../../cases/para/core/merge_sort_small.cml"
 args = ["${case}", "test::fork_mirror", "std::nop"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
