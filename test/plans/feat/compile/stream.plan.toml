@@ -42,7 +42,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_value"
-desc = "A range is a value of the library's own type `Range` (design principles 5.4): `to_range(1, 5, 1)` writes the three numbers down, `to_array` is the one conversion from it to the integers it names, and `is_empty` says whether it names any. Nothing is imported: the prelude's exports are the last layer, so the type and the three functions come along with the built-in rules it declares (10.2). A `for` over a range walks its own `__iter__` whatever the step: the negative one counts down, and a range that names no integer runs no round."
+desc = "A range is a library `Range` value: `to_range(1, 5, 1)` writes the three numbers, `to_array` converts it to the integers it names, and `is_empty` says whether it names any. Nothing is imported: the prelude's exports are the last layer. A `for` over a range walks its own `__iter__` whatever the step: the negative one counts down, and an empty range runs no round."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_value.cml"
 args = ["${case}"]
@@ -54,7 +54,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.inorder_array_leaf"
-desc = "An `inorder` whose leaves give `[]` and whose node flattens its parts: a match built at an `int..` result has a leaf arm of the array literal `[]`, and the empty literal and the flattening both take the stream the position states (design principles 5.4; design/release streams 3). An array enters a stream position as the stream it is read as; the empty array has no element of its own and takes the one the position states. The match's arms are built at that position, so the leaf arm is a stream before the arms join."
+desc = "An `inorder` whose leaves give `[]` and whose node flattens its parts: a match built at an `int..` result has a leaf arm of the array literal `[]`, and the empty literal and the flattening both take the stream the position states. An array enters a stream position as the stream it is read as; the empty array has no element of its own and takes the one the position states."
 kind = "behavior"
 case = "../../../cases/compile/stream/inorder_array_leaf.cml"
 args = ["${case}"]
@@ -66,7 +66,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.array_in_stream_positions"
-desc = "An array in a stream position is that array as the stream the position reads (design principles 5.4; design/release streams 3): a `return` under `int..`, the arms of an `if` at that result, an annotated declaration (an empty literal, a non-empty literal and a variable array), and an argument of a stream-only function all take the stream the position states, the argument both for a concrete element and for the element a generic function binds. No conversion is written; the position inserts the stream, and an array overload still answers an array argument."
+desc = "An array in a stream position is that array as the stream the position reads: a `return` under `int..`, the arms of an `if` at that result, an annotated declaration (empty, non-empty and variable arrays), and an argument of a stream-only function all take the stream the position states, concrete and generic alike. No conversion is written and an array overload still answers an array argument."
 kind = "behavior"
 case = "../../../cases/compile/stream/array_in_stream_positions.cml"
 args = ["${case}"]
@@ -91,8 +91,6 @@ expect_output_not_contains = ["UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# The name form of `count` and `find` over a range: the prelude declares them with a body, and a
-# call that writes the function in angle brackets resolves it there.
 [[tests]]
 name = "stream.range_count_find"
 desc = "count and find of the integers a range names, written in angle brackets"
@@ -148,7 +146,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_signature"
-desc = "A stream type stands where any type stands: a parameter, a result, a function type and a generic signature all take one, and the suffix is read left to right with no special case - `int?..` is the stream of a nullable int, `int..?` the possibly absent stream, `int[3]..` the stream of three-element arrays and `int[...]..` the stream of open-rank arrays, while `int[...]` keeps its own reading. None of these parsed before: `func count(s: int..)` was MissingComma at the `..`."
+desc = "A stream type stands where any type stands: a parameter, a result, a function type and a generic signature all take one, and the suffix is read left to right with no special case - `int?..` is the stream of a nullable int, `int..?` the possibly absent stream, `int[3]..` the stream of three-element arrays and `int[...]..` the stream of open-rank arrays, while `int[...]` keeps its own reading."
 kind = "behavior"
 case = "../../../cases/compile/stream/type_signature.cml"
 args = ["${case}"]
@@ -234,7 +232,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_in_container"
-desc = "A container's elements are values held by it whose number is dynamic, and a stream is a region's input read where it is consumed, so the suffix applies to a whole type and an array of streams is refused by name (SemanticDiag::StreamInContainer). `int..[3]` is read left to right as `(int..)[3]`: the dimension is read against the stream, and the refusal names the stream and the container. The type is never built, so a dimension that makes no sense cannot reach the array builder either."
+desc = "A container's elements are values held by it whose number is dynamic, and a stream is a region's input read where it is consumed, so the suffix applies to a whole type and an array of streams is refused by name (`SemanticDiag::StreamInContainer`). `int..[3]` is read left to right as `(int..)[3]`: the dimension is read against the stream, and the refusal names the stream and the container."
 kind = "negative"
 case = "../../../cases/compile/stream/type_in_container.cml"
 args = ["${case}"]
@@ -250,7 +248,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_in_collection"
-desc = "The same rule where the container is a map or a set: a container's elements are values held by it whose number is dynamic, and a stream is a region's input read where it is consumed, so a map's value and a set's element cannot be one, and the refusal is StreamInContainer - not the key rule's 'no order', which would name a reason that is not the one. Both are reported in one run: the map first, the set after it."
+desc = "The same rule where the container is a map or a set: a map's value and a set's element cannot be a stream, and the refusal is `StreamInContainer` -- not the key rule's 'no order', which would name a reason that is not the one. Both are reported in one run: the map first, the set after it."
 kind = "negative"
 case = "../../../cases/compile/stream/type_in_collection.cml"
 args = ["${case}"]
@@ -280,16 +278,9 @@ expect_output_not_contains = ["UnknownInternalError", "Warning", "Unexpected"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# The tag compares signatures by type identity, and a stream is one of the types that identity
-# compares: `(a: int, b: int) => int` and `(a: int, b: int..) => int` are different functions. The
-# kernel a tag names has to be a body-less declaration of the function's own module, and a test
-# module has no native side, so the pair is made in a scratch declaration module out of the installed
-# `test_support.cmo`; the driver writes that file, runs the program that imports it, and reads the
-# refusal out of the diagnostics array. Line and column belong to the driver's own file, so they are
-# not pinned there.
 [[tests]]
 name = "stream.type_impl_signature"
-desc = "`#impl` matches the kernel's signature to the function's by type identity (design principles 10.4), and a stream type is one of the types that identity compares: a kernel declared `(a: int, b: int) => int` and a function written `(a: int, b: int..) => int` are different functions, so the tag is refused with SemanticDiag::ImplSignatureMismatch and the refusal prints the stream in the signature it names. The kernel has to be a body-less declaration of the tag's own module, which a test module is not, so the driver makes that module in a scratch directory: the installed `test_support.cmo` carries the operator and a `.cml` beside it declares the kernel and writes the function over the stream type, one module holding both sides of the tag."
+desc = "`#impl` matches the kernel's signature to the function's by type identity, and a stream type is one of the types that identity compares: a kernel declared `(a: int, b: int) => int` and a function written `(a: int, b: int..) => int` are different functions, so the tag is refused with `SemanticDiag::ImplSignatureMismatch` and the refusal prints the stream in the signature it names."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/stream/type_impl_signature.mjs"
@@ -300,7 +291,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "stream.comp_operand_generic"
-desc = "An operand of `..` whose type is not settled: `ident` is generic, and nothing at this position says which instance it is - the composition stands in a `let` with no declared type - so it is refused by that name. The refusal is the composition's own diagnostic, and it says what the old one did not: which operand is the generic function, that the type arguments name the instance, and that an expected function type for the whole expression settles it. With such a type the same program passes - stream.comp_expected_type - and the refusal no longer prints `void` as if it were the operand's type or reaches CompOperandMismatch, which stays for operands `...` cannot take at all."
+desc = "An operand of `..` whose type is not settled: `ident` is generic, and nothing at this position says which instance it is -- the composition stands in a `let` with no declared type -- so it is refused by that name. The refusal says which operand is the generic function, that the type arguments name the instance, and that an expected function type for the whole expression settles it."
 kind = "negative"
 case = "../../../cases/compile/stream/comp_operand_generic.cml"
 args = ["${case}"]
@@ -332,7 +323,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.comp_expected_type"
-desc = "`f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 4.2), so the function type the position expects is the type that lambda would have: it gives the composition its input - the parameter of `f` - and its output - the result of `g` - and it instantiates a generic operand where it stands, exactly as the lambda's calls are instantiated under that type. `let h: (x: int) => int = (x) => ident(ident(x))` passed before this, so the composition must too. It used to be CompOperandMismatch at the `...`, with the operand printed as `void`."
+desc = "`f <> g` is the lambda `func (x) { g(f(x)) }`, so the function type the position expects is the type that lambda would have: it gives the composition its input (the parameter of `f`) and output (the result of `g`), and instantiates a generic operand where it stands like the lambda's calls. `let h: (x: int) => int = (x) => ident(ident(x))` is the same value."
 kind = "behavior"
 case = "../../../cases/compile/stream/comp_expected_type.cml"
 args = ["${case}"]
@@ -344,7 +335,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.comp_chain"
-desc = "The expected type reaches every link of a chain: `f <> g <> h` is `func (x) { h(g(f(x))) }`, so the composition's input types `f`, what `f` returns types `g`, what `g` returns types `h`, and the result the position expects is what `h` gives. The three operands of this case take three different instances (`wrap::<int>`, `head::<int>`, `wrap::<int>`), which a distribution that handed them one and the same type could not produce. The lambda written out is the same value."
+desc = "The expected type reaches every link of a chain: `f <> g <> h` is `func (x) { h(g(f(x))) }`, so the composition's input types `f`, what `f` returns types `g`, what `g` returns types `h`, and the result the position expects is what `h` gives. The three operands take three different instances (`wrap::<int>`, `head::<int>`, `wrap::<int>`), which one shared type could not produce."
 kind = "behavior"
 case = "../../../cases/compile/stream/comp_chain.cml"
 args = ["${case}"]
@@ -356,7 +347,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.comp_lambda_equivalence"
-desc = "The equivalence is the whole rule, so it is read off one program: the composition and the lambda it stands for are written in the same two positions - a declared value and the argument of a function whose parameter names the function type - and the four readings must agree. A distribution that reached only one of those positions, or that gave the composition a type of its own, shows here and not in a case that pins one number."
+desc = "The equivalence is the whole rule, so it is read off one program: the composition and the lambda it stands for are written in the same two positions -- a declared value and the argument of a function whose parameter names the function type -- and the four readings must agree."
 kind = "behavior"
 case = "../../../cases/compile/stream/comp_lambda_equivalence.cml"
 args = ["${case}"]
@@ -417,7 +408,7 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_not_materialised"
 tier = "slow"
-desc = "Two million rounds under an 8 MB heap cap: the rounds are the integers a repetition hands out one at a time, so no array of the interval is built, where an `int[]` of it (16 MB) is refused with RuntimeDiag::MemoryExhausted. This is the observable half of `a loop over two million rounds builds no array`. A loop over a counted range hands the sequence of its states as an array (`docs/design/release/reference/repetition.cn.md`), so this case walks the stream its rounds make and reads the final state the carried `var` holds after the loop."
+desc = "Two million rounds under an 8 MB heap cap: the rounds are the integers a repetition hands out one at a time, so no array of the interval is built, where an `int[]` of it (16 MB) is refused with `RuntimeDiag::MemoryExhausted`. The loop walks the stream its rounds make and reads the final state the carried `var` holds after the loop."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop_not_materialised.cml"
 args = ["--gc", "heap_limit_mb=8", "${case}", "std::nvm"]
@@ -425,10 +416,7 @@ expect_exit = 0
 expect_stdout_starts_with = "2000000\n"
 expect_output_not_contains = ["MemoryExhausted", "UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 40000
-
 
 [[tests]]
 name = "stream.interval_own_range"
@@ -460,7 +448,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.interval_cml"
-desc = "`std::cml` prints a program that holds a range value (design principles 4.2, 5.4): `1 .. (n + 1)` is written as the interval it is, a `let` of a `Range` carries no annotation -- `1..(n + 1)` is a `Range` by what `..` is -- and `.step` is read off the value. This entry used to pin the printer's refusal, because a `Range` carries `int?` ends and the value is a tagged/nullable tuple the printer would not print; the nullable tuple is what this reading's change taught it, which is the end condition the refusal named. The round trip of the printed program is pinned by feat.trans.cml, over this same case."
+desc = "`std::cml` prints a program that holds a range value: `1 .. (n + 1)` is written as the interval it is, a `let` of a `Range` carries no annotation -- `1..(n + 1)` is a `Range` by what `..` is -- and `.step` is read off the value. A `Range` carries `int?` ends, and the printer prints the nullable tuple they are; the round trip of the printed program is pinned by feat.trans.cml, over this same case."
 kind = "behavior"
 case = "../../../cases/trans/cml/interval.cml"
 args = ["${case}", "std::cml", "std::nop"]
@@ -471,7 +459,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.len_of_range"
-desc = "The length of a range is the number of integers its record names, read from its three fields (design principles 4.2): `1..4` names 3, `range(0, 10, 3)` names 4 and `range(10, 0, -3)` names 4 as well -- both directions of the step -- and a range whose ends meet names none, which is the answer `is_empty` gives the same value. The count is `range_count`'s and not an array's: `len` and `is_empty` both ask it, so neither builds an array to measure a range and the two cannot disagree about a range with no rounds."
+desc = "The length of a range is the number of integers its record names, read from its three fields: `1..4` names 3, `range(0, 10, 3)` names 4 and `range(10, 0, -3)` names 4 as well -- both directions of the step -- and a range whose ends meet names none, which is the answer `is_empty` gives the same value. `len` and `is_empty` both ask `range_count`, so neither builds an array to measure a range."
 kind = "behavior"
 case = "../../../cases/compile/stream/len_of_range.cml"
 args = ["${case}", "std::nvm"]
@@ -481,7 +469,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.nullable_value_cml"
-desc = "Accepting a `T?` is accepting a type and a value, and the value is the payload (design principles 3.9): `let a: int? = 3` prints `let a: int? = (3 as int?)` -- the type is named because `T?` is a type the language writes, the value is the payload that enters it, and the position boxes the payload -- and `let b: string? = 'q'` prints the same shape. What is *not* printed is a tuple: `(3,)` is a one-element tuple and not a `T?`. The payload is checked by the same `checkType`, so a payload the printer cannot write is still refused: what changed is the tuple's own answer, not the answer for what it carries."
+desc = "Accepting a `T?` is accepting a type and a value, and the value is the payload: `let a: int? = 3` prints `let a: int? = (3 as int?)` -- the type is named, the value is the payload that enters it, and the position boxes the payload -- and `let b: string? = 'q'` prints the same shape. `(3,)` is a one-element tuple and not a `T?`; a payload the printer cannot write is still refused."
 kind = "behavior"
 case = "../../../cases/trans/cml/nullable_value.cml"
 args = ["${case}", "std::cml", "std::nop"]
@@ -492,7 +480,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.nullable_null_cml"
-desc = "The counter-reading to `stream.nullable_value_cml`: a `T?` that holds nothing is not a value this printer writes, and the refusal names the node. The language reaches a `T?`'s emptiness through the operator that tests its tag -- `??` on an absent value is `:op/tag_is_null` -- so the graph holds an operator node and not a `null` constant, and the program is refused there. Widening the printer to name `T?` must not widen it to invent a value that is not there: `constantText`'s `null` arm is reachable only from a constant the graph holds, and this is why no case here reaches it."
+desc = "The counter-reading to `stream.nullable_value_cml`: a `T?` that holds nothing is not a value this printer writes, and the refusal names the node. The language reaches a `T?`'s emptiness through the operator that tests its tag -- `??` on an absent value is `:op/tag_is_null` -- so the graph holds an operator node and not a `null` constant, and the program is refused there."
 kind = "negative"
 case = "../../../cases/trans/cml/nullable_null.cml"
 args = ["${case}", "std::cml", "std::nop"]
@@ -504,7 +492,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.struct_let_annotation_cml"
-desc = "The dropped annotation is the interval's own, not every `let`'s: a `Range` carries no annotation because `1..(n + 1)` is a `Range` by what `..` is, while `{ x: 1, y: 2 }` is an unnamed struct unless the declaration names its type (design principles 5.2), so a `let` of a named struct still writes `: Point`. A widening that dropped this too would print a value of an unnamed type where the program had a named one."
+desc = "The dropped annotation is the interval's own, not every `let`'s: a `Range` carries no annotation because `1..(n + 1)` is a `Range` by what `..` is, while `{ x: 1, y: 2 }` is an unnamed struct unless the declaration names its type, so a `let` of a named struct still writes `: Point`."
 kind = "behavior"
 case = "../../../cases/trans/cml/struct_let_annotation.cml"
 args = ["${case}", "std::cml", "std::nop"]
@@ -516,7 +504,7 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_cml"
 tier = "slow"
-desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: the loop collects the states its rounds leave into an array, which this version of the printer does not print. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by stream.interval_loop. When the printer learns arrays collected by a repetition, this entry becomes the `for i in a..b` spelling it had."
+desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: the loop collects the states its rounds leave into an array, which this version of the printer does not print. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by `stream.interval_loop`."
 kind = "negative"
 case = "../../../cases/compile/stream/interval_loop.cml"
 args = ["${case}", "std::cml", "std::nop"]
@@ -653,7 +641,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.step_value_other_signature"
-desc = "No function value is a stream: `T..` names the sequence a repetition leaves, or a view of a sequence, and a function value is neither, so a function value where a stream is expected is refused whatever its signature -- the step shape a stream once held included. The lambda writes no resource clause, so its type carries what its body was measured to reach -- it touches nothing, which is `pure` -- and the refusal quotes the type it has."
+desc = "No function value is a stream: `T..` names the sequence a repetition leaves, or a view of a sequence, and a function value is neither, so a function value where a stream is expected is refused whatever its signature. The lambda writes no resource clause, so its type carries what its body was measured to reach -- it touches nothing, which is `pure` -- and the refusal quotes the type it has."
 kind = "behavior"
 case = "../../../cases/compile/stream/step_value_signature.cml"
 args = ["${case}"]
@@ -783,7 +771,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.while_effects"
-desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with, so the exact output is the reading. The stream and the array read the same -- four asks for three elements, one for an empty one -- because the condition is judged first and the producer`s round runs only where it holds. `drain` and `drainArray` both read the sequence of the states after the rounds (`docs/design/release/reference/repetition.cn.md:36`) -- a loop over a stream leaves it as a loop over an array does -- so each reads that sequence`s last entry, and each answers the state the loop was written with where there is no round (`docs/design/release/structures/delivery.cn.md:99`)."
+desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with. The stream and the array read the same -- four asks for three elements, one for an empty one. `drain` and `drainArray` both read the states after the rounds, so each reads that sequence's last entry, and each answers the state the loop was written with where there is no round."
 kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["${case}"]
@@ -979,11 +967,9 @@ expect_diagnostic_name = "SemanticDiag::CompOperandMismatch"
 expect_diagnostic_code = "0x030001E1"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-# `for` is an overloadable operator (design principles 4.3), so a type of a program says
-# how a loop walks it, and a plain function named `iter` no longer stands where the operator stands.
 [[tests]]
 name = "stream.operator_for_user_type"
-desc = "A named type says how a `for` walks it with `func operator for(v: V): T..` (design principles 4.3): the declaration lands in the operator group `__iter__`, as `func operator []` lands in `__idx__`, and `for x in v` is the call that group resolves for `v`'s type. The operator answers a stream, and a stream is the sequence a repetition leaves -- so a second loop consumes it again from its first element: the program counts 2, 3, 4 and prints 234, then walks it again and counts the three rounds, printing 3. It also pins that the loop reaches the type`s own operator at all, which is what the requirement asked for."
+desc = "A named type says how a `for` walks it with `func operator for(v: V): T..`: the declaration lands in the operator group `__iter__`, and `for x in v` is the call that group resolves for `v`'s type. The operator answers a stream, so a second loop consumes it again from its first element: the program counts 2, 3, 4 and prints 234, then walks it again and prints 3."
 kind = "behavior"
 case = "../../../cases/compile/stream/operator_for_user_type.cml"
 args = ["${case}"]
@@ -994,7 +980,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.operator_for_not_a_plain_function"
-desc = "A plain function named `iter` is a name like any other and does not stand where the operator stands: `for` calls the operator group `__iter__` (design principles 4.3), and the ordinary function is called only where a program writes its name. The program declares `iter(r: Range)` that always answers ten rounds from 100; the loop over `0 .. 3` still walks the range's own operator and prints 0, 1, 2 as the digits they are built into, 12, while the explicit call to `iter(0 .. 0)` reads the function's ten rounds. The loop over the range hands the sequence of the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so the digits read there are that sequence's last entry; the loop over `iter(0 .. 0)` has a stream for its iterable, whose loop leaves the same kind of sequence, so that line reads its last entry too."
+desc = "A plain function named `iter` is a name like any other and does not stand where the operator stands: `for` calls the operator group `__iter__`. The program declares `iter(r: Range)` that always answers ten rounds from 100; the loop over `0 .. 3` still walks the range's own operator and prints 12, while the explicit call to `iter(0 .. 0)` reads the function's ten rounds."
 kind = "behavior"
 case = "../../../cases/compile/stream/operator_for_not_a_plain_function.cml"
 args = ["${case}"]
@@ -1014,15 +1000,9 @@ expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-# The prelude is one layer for the whole program, not a layer of the entry module (design
-# principles 10.2). A program's other modules are built as libraries, which is what every module of
-# the standard library is, and `stdlib/random.cml` and `stdlib/str.cml` write `to_array` in them
-# without an import. This case pins that reading for both a plain body and a generic one: the
-# generic body's names are checked at its declaration (`resolveGenericTemplateNames` ->
-# `valueNameExists`), before any instance exists, so it is the stricter of the two.
 [[tests]]
 name = "stream.prelude_in_module"
-desc = "A module that is not the program's entry -- the shape every module of the standard library has -- calls `to_array`, a function the prelude declares with a body and exports under its own name, and neither file imports `prelude`: the module's body resolves it as the entry's body does (design principles 10.2, the last layer). The second function is generic, so its body is also checked where it is declared, before any instance exists: `count::<float>` is built from a body whose `to_array` was in scope already. The program prints the integers of `0 .. 3` and the length of the interval `0 .. 3` counted inside the module."
+desc = "A module that is not the program's entry -- the shape every module of the standard library has -- calls `to_array`, a function the prelude declares and exports under its own name, and neither file imports `prelude`: the module's body resolves it as the entry's body does. A generic function's body is checked where it is declared too: `count::<float>` is built with `to_array` already in scope."
 kind = "behavior"
 case = "../../../cases/compile/stream/prelude_in_module.cml"
 args = ["${case}"]
@@ -1042,9 +1022,6 @@ expect_exit = 0
 expect_stdout_contains = ["[2, 4, 6]\n[0, 2, 4, 6]\n642"]
 timeout_ms = 20000
 
-# The same names called from a module that is not the entry, in the call form (`x->map<f>`): a
-# Range's `map`, `filter` and `fold` are the prelude's declarations beside the array's rules, and
-# the module writes no import for them.
 [[tests]]
 name = "stream.range_methods_from_module"
 desc = "A Range's `map`, `filter`, `fold` and a comprehension over it are reached from a module that is not the entry and imports no prelude name: `(0 .. 3)->map<twice>` is `[0, 2, 4]`, `(0 .. 5)->filter<even>` is `[0, 2, 4]`, `(0 .. 4)->fold<add, 0>` is `6`, and `[x * 2 for x in 0 .. 3]` is `[0, 2, 4]`."
@@ -1056,14 +1033,9 @@ expect_stdout_exact = "[0, 2, 4]\n[0, 2, 4]\n6\n[0, 2, 4]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# Design `docs/design/release/structures/delivery.cn.md` 3.3: a finite range is a finite iteration
-# space and the repetition hands out the array; the rounds are `(b - a + step - 1) / step`, which
-# the compiler has from the two ends, so the counted form is what it writes
-# (`LoopIterableForm::Interval`) and only a range with no end is a stream. The reading is the LOOP
-# node's own form in the canonical document plus the array the same run hands out.
 [[tests]]
 name = "stream.loop_over_interval_is_counted"
-desc = "A `loop` over a finite interval is the counted form of a repetition, not a stream: the rounds are the interval's own count `(b - a + step - 1) / step`, which the compiler has from the two ends, so every LOOP node of the program says `iterable = interval`, asks no condition region, and carries the two ends and the step instead of a function value (no `FnValue` residue in the node or its type). The rounds a counted interval gives are the count itself: `0 .. 3` is three rounds and `1 .. 7` is six, which the run says by the length of the array each loop hands out. The canonical document is read because the form the compiler chose is the fact, and the lengths are read because the count is what the form promises."
+desc = "A `loop` over a finite interval is the counted form of a repetition: the rounds are the interval's own count `(b - a + step - 1) / step`, so every LOOP node of the program says `iterable = interval` and carries the two ends and the step instead of a function value (no `FnValue` residue). `0 .. 3` is three rounds and `1 .. 7` is six, read by the length of the array each loop hands out."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_over_interval.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
@@ -1112,13 +1084,9 @@ for (const node of loops) {
 """
 timeout_ms = 20000
 
-# The same design line for the comprehension, which is the other half of the two repetitions: the
-# iteration space is a finite range, so what it hands out is the array of the rounds' results and its
-# length is the round count. This entry is the guard that the two repetitions keep one answer, and it
-# is written as the same reading as the entry above so the two are compared line by line.
 [[tests]]
 name = "stream.comprehension_over_interval_yields_array"
-desc = "A comprehension over a finite range (`[i * i for i in 0 .. n]`) is a finite iteration space that hands out the array of the rounds' results, so its length is the round count `(b - a + step - 1) / step` (design `release/repetition/values.cn.md` 3.3): its LOOP is the counted form, asks no condition, and collects one array, and the run says the length -- three rounds give three values. The reading is the same one the `loop` statement's entry takes, so the two repetitions can be compared without translating between two readings."
+desc = "A comprehension over a finite range (`[i * i for i in 0 .. n]`) is a finite iteration space that hands out the array of the rounds' results, so its length is the round count `(b - a + step - 1) / step`: its LOOP is the counted form, asks no condition, and collects one array, and three rounds give three values. The reading is the same one the `loop` statement's entry takes."
 kind = "behavior"
 case = "../../../cases/compile/stream/comprehension_over_interval.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
@@ -1164,13 +1132,9 @@ assert(loop.collectionCount === 1, `the loop hands out one collected array, got 
 """
 timeout_ms = 20000
 
-# The two spellings that walk the same integers: the interval written in the head, and a range held
-# in a variable. A range is one iteration space however it is spelled (design principles 4.2), so
-# the two walks are the same counted form -- the rounds are the range's count and a round's element
-# is the range's integer of that round -- and the answer is 15 either way.
 [[tests]]
 name = "stream.interval_value_is_counted"
-desc = "A range held in a variable is walked by index, as the interval written in the head is (design principles 4.2): `let r: Range = 0 .. n; loop s = 0 for i in r do s + i` reads the range's count for its rounds and the range's integer of each round for the element, so its LOOP is the counted form -- `iterable = interval`, no condition region -- exactly like `for i in 0 .. n` beside it. Both answer 15: what the loop walks is a range in both spellings, and a value of it is not a second kind of walk."
+desc = "A range held in a variable is walked by index, as the interval written in the head is: `let r: Range = 0 .. n; loop s = 0 for i in r do s + i` reads the range's count for its rounds and the range's integer of each round for the element, so its LOOP is the counted form -- `iterable = interval`, no condition region -- exactly like `for i in 0 .. n` beside it. Both answer 15."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval_value_is_counted.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
@@ -1214,8 +1178,6 @@ assert(counted.every(n => n.loop.conditionRegion === undefined), `neither walk a
 """
 timeout_ms = 20000
 
-# And the range with no end: it names no rounds, so the counted form has no count to read and the
-# walk refuses where it would have begun -- the same refusal `to_array` gives an open range.
 [[tests]]
 name = "stream.open_range_has_no_rounds"
 desc = "A range with no end names no rounds (design principles 4.2): a `for` over one asks the value how many integers it holds, and `range_count` faults `RangeWithoutEnd` at the end it does not have, so the loop refuses before its first round instead of counting on for ever. The refusal names the fault and the end that is missing, and no round of the loop runs."
@@ -1375,7 +1337,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "stream.loop_paired_stream_space"
-desc = "A `loop` whose space is several sequences, one of them a stream: a round takes one element of every component by position -- the counted component read at the round's number, the stream pulled one element -- and the rounds end when the bound is reached or the stream has nothing left. Two arrays' worth of `xs` and three elements of the stream run two rounds, and the value is the run of the states after each round (repetition 2.1, `scan`): 13 after the first, 35 after the second, so `[13, 35]` on every back end. The space has a stream component, so the loop delivers a stream and the case collects it (repetition 5)."
+desc = "A `loop` over several sequences, one a stream: a round takes one element of every component by position -- counted components read at the round's number, the stream pulled one element -- and the rounds end when the bound is reached or the stream has nothing left. Two arrays' worth of `xs` and three stream elements run two rounds: 13 after the first, 35 after the second, so `[13, 35]`."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "${backend}"]
@@ -1388,7 +1350,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.consumer_compiled.jit"
-desc = "A graph that consumes its own delivered stream is compiled: the count graph that hands a stream out as its result is declined, while the paired loop in `main` writes its recipe through the runtime helper and `main` compiles, and the library `collect` loop consuming that stream compiles with its own runtime helper. Only a graph whose result is a stream is declined, because its recipe is what the caller receives and its rounds run in the caller's activity (design/release streams, the back ends); a delivering loop whose stream stays inside its graph does not refuse the graph. The paired loop still prints `[13, 35]`. The count is carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
+desc = "A graph that consumes its own delivered stream is compiled: the count graph that hands a stream out as its result is declined, while the paired loop in `main` writes its recipe through the runtime helper and `main` compiles, and the library `collect` loop consuming it compiles too. Only a graph whose result is a stream is declined. The paired loop still prints `[13, 35]`. Profile build only."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
@@ -1415,7 +1377,7 @@ verify_script = '''
 
 [[tests]]
 name = "stream.consumer_own_path.fvm"
-desc = "The fast VM opens the two region consumptions the program has: the paired loop pulls the producer `count`'s stream in one activity (two pulls, one per round), and the library `collect` loop pulls the paired loop's delivered stream in a second (three pulls: two elements and the final pull that learns the end). Across the two activities the five producer pulls are 2 + 3, the program never hands to the node VM, and it prints the paired loop's value. The three counts are carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
+desc = "The fast VM opens the program's two region consumptions: the paired loop pulls the producer `count`'s stream in one activity, and the library `collect` loop pulls the delivered stream in a second (three pulls: two elements and the end pull). The five producer pulls are 2 + 3, and it prints the paired loop's value. Runs only on the profile build."
 kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
@@ -1440,7 +1402,7 @@ verify_script = '''
 
 [[tests]]
 name = "stream.loop_paired_stream_space.graph_state"
-desc = "The graph and the plan count the same states for the loop whose space is several sequences with a stream: the shortest counted component's upper bound is linked after the space, and it is not a state; the body's stream ports are not state ports either. `test::loop_inputs` prints the graph's count and the plan's record and layout side by side, so the main graph's paired loop has `state=1`, `plan_state=1` and `plan_layout_state=1`, and the same run still prints `[13, 35]`. The reading turns red on the graph side if the bound is counted as a state (it would say `state=2` while the plan says 1), and on the plan side if the layout the plan keeps is not the loop's shape; the run itself aborts on a state the plan does not give the loop."
+desc = "The graph and the plan count the same states for a loop over several sequences, one a stream: the shortest counted component's upper bound is linked after the space, and it is not a state. `test::loop_inputs` prints graph count and plan record and layout side by side, so the main graph's paired loop has `state=1`, `plan_state=1` and `plan_layout_state=1`, and the same run still prints `[13, 35]`."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "test::loop_inputs", "std::nvm"]
@@ -1488,7 +1450,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.collect_a_stream"
-desc = "A stream's positions as a value: `s->collect` is the library function whose body is the comprehension `[x for x in s]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs, which is the element type that is not a scalar. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects. / The same two ways of consuming a stream on the fast VM: the conversion that fills an array and the walk that runs a round per element reach the same elements."
+desc = "A stream's positions as a value: `s->collect` is the library function whose body is the comprehension `[x for x in s]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects."
 kind = "behavior"
 case = "../../../cases/compile/stream/collect_a_stream.cml"
 args = ["${case}", "${backend}"]
@@ -1527,7 +1489,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "stream.value_position"
-desc = "A stream does not stand where a value is read (repetition 5, docs/design/release/reference/repetition.cn.md:107): `println` takes a `T`, and a type parameter reads a value while a stream is read by the place that consumes it. The refusal is its own diagnostic -- SemanticDiag::StreamInValuePosition -- and its help writes the repair the page writes: `->collect` builds the stream's array, and a `loop` reads the stream."
+desc = "A stream does not stand where a value is read: `println` takes a `T`, and a type parameter reads a value while a stream is read by the place that consumes it. The refusal is its own diagnostic -- `SemanticDiag::StreamInValuePosition` -- and its help writes the repair: `->collect` builds the stream's array, and a `loop` reads the stream."
 kind = "negative"
 case = "../../../cases/compile/stream/value_position.cml"
 args = ["${case}"]
@@ -1593,7 +1555,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "stream.type_resources"
-desc = "A stream type carries the resource its producer reaches: `type Lines = int.. uses fs` names a stream whose pull reads `fs`, `lines` returns it, and the same stream is consumed in a `loop` and passed to a parameter that asks for `int.. uses fs`. The four consumers print the same elements in order; recording the resource on the stream type changes what the consumers reach, not what the program prints."
+desc = "A stream type carries the resource its producer reaches: `type Lines = int.. uses fs` names a stream whose pull reads `fs`, `lines` returns it, and the same stream is consumed in a `loop` and passed to a parameter that asks for `int.. uses fs`. The four consumers print the same elements in order; recording the resource on the stream type changes what the consumers reach, not the program's output."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}"]
@@ -1605,7 +1567,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_printed"
-desc = "The resource clause is part of a stream type's spelling and identity: `std::jgir` prints `(n: int) => (int.. uses fs) pure` for `lines`, `(n: int) => (int.. pure) pure` for `plain` (whose open return is resolved from the pure loop it returns) and for `quiet`, and `(s: (int.. uses fs)) => int uses [var console, fs]` for `consume`. The clause stays visible in every position of a function signature, and the producer's own signature stays `pure`: the stream's resource is what its pull reaches, not what defining it does."
+desc = "The resource clause is part of a stream type's spelling and identity: `std::jgir` prints `(n: int) => (int.. uses fs) pure` for `lines`, `(n: int) => (int.. pure) pure` for `plain` and for `quiet`, and `(s: (int.. uses fs)) => int uses [var console, fs]` for `consume`. The producer's own signature stays `pure`: the stream's resource is what its pull reaches, not what defining it does."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1634,7 +1596,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_footprint"
-desc = "Where a stream is pulled, the consumer node reaches the stream's resource: the `loop` over `s` is `read ambient fs; result unknown; external`, `consume`'s loop is the same, and the calls of `consume` carry `read ambient fs` beside their `write ambient console`. The producer `lines` touches nothing itself. In the non-sync block the write `touch` and the loop are ordered by that conflict (`RESOURCES order main <touch> <loop> resource ordered by control`), and no node or footprint of the consumers still says `unknown (any)` or `conservative`."
+desc = "A node that pulls a stream reaches the stream's resource: the `loop` over `s` is `read ambient fs; result unknown; external`, `consume`'s loop is the same, and the calls of `consume` carry `read ambient fs` beside their `write ambient console`. In the non-sync block the write `touch` and the loop are ordered by that conflict (`RESOURCES order main <touch> <loop> resource ordered by control`)."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}", "test::resources"]
@@ -1684,7 +1646,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_each"
-desc = "An `each` is a consumer as well: `each for x in s` reads the stream's resource at the each node, `mapped` returns a stream whose type carries the same resource, and `prelude::collect` reads it when it collects. With `touch` writing `fs` before the each and the collection after it, the program runs to completion and prints the stream's elements followed by its length at the position the program wrote."
+desc = "An `each` is a consumer as well: `each for x in s` reads the stream's resource at the each node, `mapped` returns a stream whose type carries the same resource, and `prelude::collect` reads it when it collects. With `touch` writing `fs` before the each and the collection after it, the program runs to completion and prints the stream's elements followed by its length at the position written."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}"]
@@ -1696,7 +1658,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.type_resources_each_printed"
-desc = "The resource follows a stream through a generic instance: `mapped` is `(s: (int.. uses fs)) => (int.. uses fs) uses fs`, the instance of `prelude::collect` is `(s: (int.. uses fs)) => int[] uses fs` and its name itself carries `uses fs`, and `main` names `var fs` beside `var console` because the each pulls the stream. The element type stays `int`; the resource is part of the stream type's identity, so the instance is the one for a stream that reads `fs`."
+desc = "The resource follows a stream through a generic instance: `mapped` is `(s: (int.. uses fs)) => (int.. uses fs) uses fs`, the instance of `prelude::collect` is `(s: (int.. uses fs)) => int[] uses fs` and its name itself carries `uses fs`, and `main` names `var fs` beside `var console` because the each pulls the stream. The element type stays `int`."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1724,7 +1686,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.type_resources_each_footprint"
-desc = "The node that reaches the stream's resource is where its stream is pulled: `main`'s each and `mapped`'s each are EACH nodes, and `prelude::collect` reaches it at the collecting LOOP its comprehension builds. Their footprints carry `read ambient fs` and not `unknown (any)`; `main`'s footprint carries the write of `touch` and the console writes. In the non-sync block the write `touch` and `main`'s each receive the order edge the conflict gives (`RESOURCES order main <touch> <each> resource ordered by control`), so the pull follows the write."
+desc = "The node that reaches the stream's resource is where its stream is pulled: `main`'s each and `mapped`'s each are EACH nodes, and `prelude::collect` reaches it at the collecting LOOP its comprehension builds. Their footprints carry `read ambient fs`; `main`'s footprint carries the write of `touch` and the console writes. In the non-sync block `touch` and `main`'s each are ordered by the conflict."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}", "test::resources"]
@@ -1788,7 +1750,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resources_footprint"
-desc = "A generic stream function that writes no resource clause takes the resources of each call: two calls of `mapped`, one whose callback reads `fs` and one whose callback writes a module-local `network` resource, leave the consumer `each` of the first reading `fs` and the consumer of the second reaching `network` as its own resource. The two instances and their consumers carry no `unknown (any)` or `conservative` access, and `main`'s footprint names both resources."
+desc = "A generic stream function that writes no resource clause takes the resources of each call: two calls of `mapped`, one whose callback reads `fs` and one whose callback writes a module-local `network` resource, leave the consumer `each` of the first reading `fs` and the consumer of the second reaching `network`. The two instances and their consumers carry no `unknown (any)` or `conservative` access."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources.cml"
 args = ["${case}", "test::resources"]
@@ -1822,7 +1784,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resources_printed"
-desc = "With no resource clause the generic `mapped` has one instance per call's resources: `std::jgir` prints a return `(int.. uses fs)` for the call whose callback reads `fs` and `(int.. uses var network)` for the one that writes the module-local `network`; the instances differ and no open `int..` remains. The native `stream` declaration says the pull reaches nothing, so the mapped instances carry only their callbacks' resources, and `main` names `fs`, `var network` and `var console`."
+desc = "With no resource clause the generic `mapped` has one instance per call's resources: `std::jgir` prints a return `(int.. uses fs)` for the call whose callback reads `fs` and `(int.. uses var network)` for the one that writes the module-local `network`; no open `int..` remains. The native `stream` declaration says the pull reaches nothing, so the instances carry only their callbacks' resources."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1882,7 +1844,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resource_passthrough"
-desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint names no resource. The resource-only `relay` is likewise filled from the actual argument it is called with, `stream([7, 8])`, so its consumer reaches no unnamed resource; an open stream is never filled with a guess of `pure`."
+desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint names no resource. The resource-only `relay` is likewise filled from the actual argument it is called with, so its consumer reaches no unnamed resource; an open stream is never guessed `pure`."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resource_passthrough.cml"
 args = ["${case}", "test::resources"]
@@ -1913,7 +1875,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.resource_join_arms_footprint"
-desc = "A branch's stream reaches the union of its arms: `choose` returns an open stream whose arms read `fs` and write the module-local `network`, `choose_loop` does the same through open loop producers, and `consume` reads a local branch between the same two producers. Every consumer `each` of a branch value reaches `read ambient fs; rmw ambient network; external` whether the selector is `true` or `false`; the call-only branch definition stays pure and no open or unnamed access remains."
+desc = "A branch's stream reaches the union of its arms: `choose` returns an open stream whose arms read `fs` and write the module-local `network`, `choose_loop` does the same through open loop producers, and `consume` reads a local branch between them. Every consumer `each` of a branch value reaches `read ambient fs; rmw ambient network; external` whether the selector is `true` or `false`."
 kind = "behavior"
 case = "../../../cases/compile/stream/resource_join_arms.cml"
 args = ["${case}", "test::resources"]
@@ -1995,7 +1957,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.ending_rounds"
-desc = "A delivering loop's terminal read carries the terminal value beside the number of elements its consumption delivered: `(terminal, rounds)`. A loop's positions are the states its head declares (`i`), while its terminal is its whole state `(i, state)`: a zero-round loop ends with its initial states and zero rounds, three rounds leave `(3, 20)` and deliver `[1, 2, 3]`, and a condition that stops after two rounds leaves `(2, 10)` and delivers `[1, 2]`. `test::loop_terminal_record` exposes the whole ending record to the state read's consumer. Four schedulers."
+desc = "A delivering loop's terminal read carries `(terminal, rounds)` -- the terminal value beside the number of elements its consumption delivered. A zero-round loop ends with its initial states and zero rounds, three rounds leave `(3, 20)` and deliver `[1, 2, 3]`, and a condition that stops after two rounds leaves `(2, 10)` and delivers `[1, 2]`. Four schedulers."
 kind = "behavior"
 case = "../../../cases/compile/stream/ending_rounds.cml"
 args = ["${case}", "test::loop_terminal_record", "${backend}"]
@@ -2009,7 +1971,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.ending_rounds_join"
-desc = "A followed-by JOIN's ending record reports the joined stream: the terminal the last segment ends with and the sum of every segment's delivered elements. The first segment delivers two elements and ends at `(2, 10)`; the last segment is a stream of two more elements ending at `(2, 200)`. The state read after the first loop makes the ending's `(terminal, rounds)` type; `test::loop_terminal_record` points that read at the JOIN, so the joined record is `((2, 200), 4)` and the JOIN delivers four elements. Four schedulers."
+desc = "A followed-by JOIN's ending record reports the last segment's terminal and the sum of the segments' delivered elements. The first segment delivers two elements and ends at `(2, 10)`; the last segment is a stream of two more elements ending at `(2, 200)`. The state read points at the JOIN, so the joined record is `((2, 200), 4)` and the JOIN delivers four elements. Four schedulers."
 kind = "behavior"
 case = "../../../cases/compile/stream/ending_rounds_join.cml"
 args = ["${case}", "test::loop_terminal_record", "${backend}"]
@@ -2080,7 +2042,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.try_stream_collect_fault"
-desc = "A `try` stream over a loop whose body faults in the middle, consumed by the collecting comprehension: the collecting loop keeps its state and the array it collects while the producer's activation unwinds -- only the frames and loops that activation opened come back -- and the failed round is the failed element where the producer stopped, which is where the stream ends. The expectation follows from the stream's rule (a fault becomes one failed element at the position it reached) and the loop's stop: rounds n = 0 and n = 1 yield 1 and 2, round n = 2 yields the failed element, and the three are collected."
+desc = "A `try` stream over a loop whose body faults in the middle, consumed by the collecting comprehension: the collecting loop keeps its state and array while the producer's activation unwinds, and the failed round is the failed element where the producer stopped, which is where the stream ends. Rounds n = 0 and n = 1 yield 1 and 2, round n = 2 yields the failed element, and the three are collected."
 kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_collect_fault.cml"
 args = ["${case}", "${backend}"]
@@ -2122,7 +2084,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.try_stream_producer_collect"
-desc = "A collecting loop open inside the producer's own frame (the root frame of the producer's activation, which a store keeps outside the frame pool) when the round's body faults: the producer's activation gives back the stored root itself -- the collecting loop's state and array, the delivering loop, the held values -- once, and the failed round is the failed element where the producer stopped. The expectation follows from the stream's rule: the round's value is n + 1 -- the inner comprehension reads indices 0, 1 and n, so rounds n = 0 and n = 1 see only good values and yield 1 and 2 -- round n = 2 reads value(2) inside the comprehension, which faults, so that is the failed element, and the stream ends there."
+desc = "A collecting loop open inside the producer's own frame when the round's body faults: the producer's activation gives back the stored root itself once, and the failed round is the failed element where the producer stopped. The round's value is n + 1: rounds 0 and 1 yield 1 and 2, round 2 reads value(2) inside the comprehension, which faults, so that is the failed element."
 kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_producer_collect.cml"
 args = ["${case}", "${backend}"]
@@ -2150,7 +2112,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.collect_fault_no_try"
-desc = "No `try`: the producer's loop faults at its second round and the fault reaches the top through both entries. The collecting comprehension's frame (a frame the program's own activation pushed) and the producer's frame give back what they held once on the way out, and the run reports the fault -- the fault's sentence names where it happened, and the positions after the collect do not run. The old code gave back the consumer's still-running collecting loop and released its state tuple under it before the next round read it."
+desc = "No `try`: the producer's loop faults at its second round and the fault reaches the top through both entries. The collecting comprehension's frame (a frame the program's own activation pushed) and the producer's frame give back what they held once on the way out, and the run reports the fault -- the fault's sentence names where it happened, and the positions after the collect do not run."
 kind = "negative"
 case = "../../../cases/compile/stream/stream_collect_fault_no_try.cml"
 args = ["${case}", "${backend}"]
@@ -2165,7 +2127,7 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.fault_collect_counts"
 tier = "slow"
-desc = "The four fault-in-the-middle shapes -- a loop, `unfold` and an `each` over an array, each inside `try` and collected, and a collecting loop open inside a producer's own frame when its round body faults -- run thirty turns under `--gc-stress` with `--gc-check verify=both`: every turn's frames, loop state, collected array and failed element give back the counts they took exactly once, the collector's verification at each forced collection finding none leaked and none given back twice. The expected output is thirty turns' lengths and the end line: each shape delivers two good elements and the failed one before its stream ends (counts 3 3 3 3)."
+desc = "Four fault-in-the-middle shapes -- a loop, `unfold` and an `each`, each inside `try` and collected, and a collecting loop inside a producer's own frame when its round faults -- run thirty turns under `--gc-stress` with `verify=both`: every turn gives back exactly the frames, loop state and failed element it took, and each shape yields two good elements and the failed one before the stream ends."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_fault_collect_counts.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
@@ -2242,7 +2204,7 @@ verify_script = '''
 
 [[tests]]
 name = "stream.shared_detach"
-desc = "Two pure consumers are open in the same round: the outer loop reads one element, then its body sums the whole stream again through `heavy` before asking for the next. The inner reader runs to the end, the outer reader falls more than the window behind, detaches and replays the producer from the start for its own position. The outer loop adds the inner sum to every element, so a detached reader still answers the value the node VM reads: 2080 + 64 * 2080 = 135200."
+desc = "Two pure consumers share a round: the outer loop reads one element, then sums the whole stream through `heavy` before asking for the next. The inner reader runs to the end, the outer falls more than the window behind, detaches and replays the producer from the start. The outer loop adds the inner sum to every element, so a detached reader still answers 2080 + 64 * 2080 = 135200."
 kind = "behavior"
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "1", "${case}", "${backend}"]

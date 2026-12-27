@@ -1,10 +1,4 @@
-# Copyright (c) the OpenCML Organization
-# SPDX-License-Identifier: MIT
 
-# The program transforms read only a function in which every value has one writing. Each entry
-# family has its positive control (the same body without a saturation) and its refusal (the body
-# saturated, so one value has two writings). A refusal names several writings, the first value and
-# the extraction the caller has to run first; it neither extracts nor runs per writing.
 id = "compile.single_writing_entry"
 order = 1018
 tier = "fast"

@@ -3,27 +3,6 @@ order = 399
 tier = "fast"
 tags = ["feat", "compile"]
 
-# The lowering of a `var`: a name is a name for values, so a read takes the value the name stands for
-# and a write rebinds it. No cell is made anywhere, and nothing is folded back afterwards.
-#
-# The shapes this plan reads are the ones a rebinding has to carry across a region:
-#
-# - an arm: a `var` declared outside a branch, written in an arm and read after the branch. The
-#   branch's JOIN carries it -- the arm that wrote hands its value over, the arm that wrote nothing
-#   hands the value the declaration had before the branch -- and what an arm binds is only that
-#   arm's, so the next arm starts from the value the branch was entered with (`arm_crossing`,
-#   `arm_nested`, `arm_loop_dispatch`);
-# - a loop: the loop head carries the `var` its body writes as a port (`loop_carried`, `writeback`);
-# - a call: a `var` parameter is a value that goes in and comes back with the callee's result, and
-#   the call rebinds the argument's name or writes its place (`var_parameters`, `fannkuch`);
-# - a closure: it holds the value a name had where it was made, not the name (`closure_value`).
-#
-# The program's own text is what each entry pins. `arm_nested` writes the same `var` in arms of an
-# `if` written inside the else arm of another: `classify(-5)` takes `n < 0` and writes 0,
-# `classify(0)` takes the else block and its inner `n == 0` arm and writes 1, `classify(9)` takes the
-# else block and the inner else arm and writes 2 -- one write on each path, and one read of each
-# result after both branches, so the answer is `0 1 2`.
-
 [defaults]
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -136,7 +115,7 @@ expect_stdout_exact = "1\n5\n[10, 21, 32] 30\n101 102\n"
 [[tests]]
 name = "ssa_lowering.no_cell"
 kind = "behavior"
-desc = "`two_writes_in_arm.cml` up to the graph and no further (`std::gir` prints it, `std::nop` drops it): two functions, two `var`s each, an `if` per function, and each arm hands the names it wrote to the branch's JOIN, so the graph holds no `:var/` operator at all. The count is of the operator namespace's name, not of nodes: a node total moves whenever any lowering changes, while \"is there a `:var/` operator\" is the question itself."
+desc = "`two_writes_in_arm.cml` up to the graph and no further (`std::gir` prints it, `std::nop` drops it): two functions, two `var`s each, an `if` per function, and each arm hands the names it wrote to the branch's JOIN, so the graph holds no `:var/` operator at all. The count is of the operator namespace's name, not of nodes."
 case = "../../../cases/compile/ssa_lowering/ssa_path_write/two_writes_in_arm.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
@@ -167,7 +146,6 @@ expect_exit = 0
 expect_stdout_contains = ["std:struct/append_arr", "GRAPH_STATS", "\"branches\":1", "\"loops\":1"]
 expect_stdout_not_contains = ["assn_owned"]
 
-
 [[tests]]
 name = "ip.legal_shape_ssa"
 kind = "behavior"
@@ -186,7 +164,6 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["pick(1) = 7 pick(3) = 3", "half(1) = 207 half(3) = 101"]
-
 
 [[tests]]
 name = "probe.branch_carry.tuple.ssa"

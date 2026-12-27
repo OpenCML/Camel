@@ -2,7 +2,7 @@ id = "compile.tags"
 order = 226
 tier = "fast"
 tags = ["feat", "compile", "tags", "attributes", "semantics"]
-desc = "The tag mechanism of design principles 6.2: `tag name(params) on positions` declares a name of the module's entity namespace, `tag group = [a, b]` a group of tags, and `#name`, `#name(args)` and `#[a, b(v)]` write a tag before a function, a type declaration, a struct field or a block. A declaration declares type parameters and a condition the way a function does (`tag vjp::<F>(rule: F) on func when is_function::<F>()`). Tags of `on nodes` become node attributes of the region they precede (an inner same-name tag with a parameter wins); tags of `on func`, `on type` and `on field` belong to the declaration and are printed by `camel inspect --tags` (the C++ query is tag::ofDeclaration / tag::ofField). Writing a tag where its declaration does not list it, an undeclared tag, a wrong number of arguments, a non-constant argument, an argument that is not of the kind its parameter declares, and a parameter of a kind a tag cannot carry yet are located errors at the tag."
+desc = "`tag name(params) on positions` declares a module tag, `tag group = [a, b]` a group; `#name`, `#name(args)` and `#[a, b(v)]` write a tag on a function, type, field or block. Tags of `on nodes` become node attributes of the region they precede; declaration tags print in `camel inspect --tags`. Unlisted or undeclared tags, wrong arguments and an unsupported parameter kind are located at the tag."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -25,7 +25,7 @@ assert(text === '7', JSON.stringify(text))
 
 [[tests]]
 name = "decl.tags"
-desc = "`camel inspect --tags` prints the tags of the core (`standard tags:`, which is the table a tool reads to know what a declaration may carry), then the declaration of every tag of the program (its positions, parameters and readers), and, for each declaration a tag was written on, the facts it carries: a function, a type and a field (`Bits.0`); a tag of `on nodes` is not on the declaration of its function."
+desc = "`camel inspect --tags` prints the tags of the core (`standard tags:`, which a tool reads to know what a declaration may carry), then the declaration of every tag of the program (its positions, parameters and readers), and, for each declaration a tag was written on, the facts it carries: a function, a type and a field (`Bits.0`); a tag of `on nodes` is not on the declaration of its function."
 kind = "behavior"
 case = "../../../cases/compile/tags/decl.cml"
 args = ["inspect", "--tags", "${case}"]
@@ -362,7 +362,6 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 const lines = out.split('\n')
-// A cluster's name is a dot identifier whose job is to merge the nodes of one region, and its
 // `_rN` is that region's index in the region table -- the same allocation-order number the
 // compact view prints, so it moves for the same reason and is not what the fact says. Compare
 // the two clusters as identities: two Block regions, the inner one's cluster written inside the
@@ -585,7 +584,7 @@ expect_output_contains = ["The tag 'rule' cannot take 'Wide' as an argument: it 
 [[tests]]
 name = "argument_rule_binding"
 kind = "behavior"
-desc = "A tag whose argument is a rule with `with` parameters: its name is a function of them and the declaration carries the rule mark, so a use of the name as a value is a `Rule` and the program compiles and runs. The declaration carries the rule mark, and a use of its name becomes the call that binds the with-parameters, so the tag argument is a rule by the same judgement `rule_argument` exercises. Locked because the path with `with` parameters had no case; it does NOT guard the FUNC branch of `declarationOf`, which is unreachable today."
+desc = "A tag whose argument is a rule with `with` parameters: its name is a function of them and the declaration carries the rule mark, so a use of the name as a value is a `Rule` and the program compiles and runs. A use of its name becomes the call that binds the with-parameters."
 case = "../../../cases/compile/tags/rule_binding_argument.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -671,14 +670,6 @@ args = ["${case}"]
 expect_exit = 0
 expect_output_contains = ["1 2"]
 
-# The matrix is the two orders on the declarations a tag can be written on and `export` can carry:
-# a type and a function. A data declaration is not in it, and the reason is in the parser rather
-# than in what is worth measuring: the tags are read in front of the declaration, and the word after
-# them is read as a rule, a type, a fact or a block -- everything else falls to the function
-# declaration, so `#tag let ...` and `#tag export let ...` are refused where they are read. A cell
-# for it would be a refused program, and a refused program says nothing about which of the two
-# orders is read.
-
 [[tests]]
 name = "tag_export_order_type_tags_first"
 desc = "/// `export #probe type T = int`: the tag stands between `export` and the type it is written on."
@@ -721,7 +712,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "namespace_tags.declarations"
-desc = "A tag written on a namespace block belongs to the functions and types declared in the block and in nested blocks; a tag of a declaration wins over the block's, and a tag of an inner block wins over an outer block's. The point of the block's tags is the declaration's fact: `camel inspect --tags` prints `namespace_tags::layer=3` for a function with its own tag, `=1` for one that inherits the outer block's, `=5` for one that inherits an inner block's, and the type-only tag reaches only the types (`Shape`, `Triple`)."
+desc = "A tag on a namespace block belongs to the functions and types declared in it and in nested blocks; a tag of a declaration wins over the block's, and an inner block's tag wins over an outer's. `camel inspect --tags` prints `namespace_tags::layer=3` for a function's own tag, `=1` inherited from the outer block, `=5` from an inner block; the type-only tag reaches only the types (`Shape`, `Triple`)."
 kind = "behavior"
 case = "../../../cases/compile/tags/namespace_tags.cml"
 args = ["inspect", "--tags", "${case}"]
@@ -1023,4 +1014,3 @@ const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
 assert(lines.join('|') === '5', JSON.stringify(lines))
 }
 """
-

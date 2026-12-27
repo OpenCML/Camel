@@ -272,7 +272,6 @@ const indent = lines[at - 1].match(/^\s*/)[0]
 const end = lines.findIndex((line, i) => i > at && line === indent + "}")
 assert(end > at, "the graph of pairUp has no end")
 const nodes = lines.slice(at, end).filter((line) => /\[label=".*", type=/.test(line))
-// A member read is the operator that reads the member, not the node kind a read used to wear:
 // `:op/access` reads an element by position, `:op/access_key` a field by name.
 const labels = nodes
   .filter((line) => /label="std:op\/access(_key)?"/.test(line))
@@ -483,7 +482,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence"
-desc = "`static loop` walks a sequence written after `in`. The constant interval `a..b` is read half-open as `..` is everywhere else, the trip count is the interval's and not any tuple's, an empty interval unrolls to no round, a `let` bound once to a constant is a bound the compiler knows, the iteration variable is a compile-time constant used as a value and as a `t.[i]` key at once, and one sequence loop nests in another."
+desc = "`static loop` walks a sequence written after `in`. The constant interval `a..b` is read half-open as `..` is everywhere else, the trip count is the interval's and not any tuple's, an empty interval unrolls to no round, a `let` bound once to a constant is a bound the compiler knows, and the iteration variable is a compile-time constant used as a value and as a `t.[i]` key at once."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence.cml"
 args = ["${case}", "std::fvm"]
@@ -562,7 +561,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_forms"
-desc = "The sequence of a `static loop` is decided by one rule, not a list of spellings: an expression built only from compile-time constants through pure operations that cannot fail is worked out and unrolled. `range(a, b, step)` with constant arguments walks `a, a + step, ...` (a negative step walks downwards), an array literal and a `let` bound once to an array walk by element, and an element that is not an integer is still a compile-time constant of the array's element type -- a string element is a `t.[s]` key by its own text."
+desc = "The sequence of a `static loop` is decided by one rule: an expression built only from compile-time constants through pure operations is worked out and unrolled. `range(a, b, step)` with constant arguments walks `a, a + step, ...` (a negative step walks downwards), an array literal and a `let` bound once to an array walk by element, and an element may be a string, a `t.[s]` key by its text."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_forms.cml"
 args = ["${case}", "std::fvm"]
@@ -786,7 +785,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_head_tags"
-desc = "The head names three things when the element has three: `fields T` gives the field's name, its type and its tags, so `for n, F, tags in fields T` walks. `tags` is the field's tags as a compile-time struct (one field per tag, named by the tag, holding the record of that tag's arguments): `tags.width.w` reads the value of `#width(8)` and is a compile-time constant (it may be the key of a `t.[…]`), `fields typeof(tags)` has one field for the tagged field and none for the untagged one, a tag with no arguments is the empty record `{}`, and naming fewer parts (`for n in fields T`, `for n, F in fields T`) is legal."
+desc = "The head names three things when the element has three: `fields T` gives the field's name, its type and its tags, so `for n, F, tags in fields T` walks. `tags` is a compile-time struct, a field per tag holding the tag's arguments: `tags.width.w` reads the value of `#width(8)` and may be the key of a `t.[…]`, a tag with no arguments is the empty record `{}`, and naming fewer parts is legal."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_head_tags.cml"
 args = ["${case}", "std::fvm"]
@@ -979,7 +978,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "type_expression_positions"
-desc = "Every type position takes a type expression, not only a type name (design principles 5.6): one program writes the computed type `Tangent<(float, ...)>` in each of them -- after `:` in a parameter, in a let and in a struct type, after `as`, inside `::<...>` at a call, as the `match type` subject, as a `case` pattern, after `fields`, inside a type function's angle brackets, and after `type X =`. A position later narrowed back to a name alone fails here instead of in the program that needed it."
+desc = "Every type position takes a type expression, not only a type name: one program writes the computed type `Tangent<(float, ...)>` after `:` in a parameter, in a let and in a struct type, after `as`, inside `::<...>` at a call, as the `match type` subject, as a `case` pattern, after `fields`, inside a type function's angle brackets, and after `type X =`."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_expression_positions.cml"
 args = ["${case}", "std::fvm"]
@@ -990,7 +989,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "literal_head_type_expression"
-desc = "The head of a same-shape comprehension is a type position and takes a type expression: `Tangent<(float, int)> { ... }` names the computed type `(float, ())`, gives the kind and the field names, and each member takes the type of that round's value. The same head on two floats gives two floats. Before this change only a name path was looked for ahead, so the head of `Tangent<...> { ... }` was read as a value and the program did not build."
+desc = "The head of a same-shape comprehension is a type position and takes a type expression: `Tangent<(float, int)> { ... }` names the computed type `(float, ())`, gives the kind and the field names, and each member takes the type of that round's value; the same head on two floats gives two floats."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/literal_head_type_expression.cml"
 args = ["${case}", "std::fvm"]
@@ -1218,7 +1217,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "match_type_tag_selects_marked_types"
-desc = "A tag pattern selects the types whose declaration carries the tag: `#leaf` on one structure makes it a leaf, the untagged structure is still a structure, a scalar falls to `_`, and two tag patterns are two different cases. A case written after a tag pattern is not reported as unreachable, and a type function body asks the same question of the type layer and gets the same answer. An exported type declaration carries a tag written before the `export` and one written after it alike."
+desc = "A tag pattern selects the types whose declaration carries the tag: `#leaf` on one structure makes it a leaf, the untagged structure is still a structure, a scalar falls to `_`, and two tag patterns are two different cases. A case written after a tag pattern is not reported as unreachable, and a type function body asks the type layer the same question."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_tag.cml"
 args = ["${case}", "std::fvm"]
@@ -1391,7 +1390,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "typeof.same_number_in_two_modules"
-desc = "The number a placeholder is named by is the position of its expression inside the tree that wrote it, so two modules' first `typeof` are both `typeof#0`. The type layer compares a type variable by its name, so those two are one object there; what keeps them apart is that the front end asks the writing tree. Here the two instances are built by this program and resolved one after the other through that one shared object, and each answers the type of its own module's expression -- a `string` and a `float[]` -- while this program's own `typeof#0` answers an `int`."
+desc = "A placeholder's number is its expression's position in its tree, so two modules' first `typeof` are both `typeof#0`. Sharing a name, the type layer would make them one object; the front end asks the writing tree. The instances are built and resolved through it; each answers its own module's expression type (`string`, `float[]`), while this program's `typeof#0` answers `int`."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_same_number.cml"
 args = ["${case}", "${backend}"]
@@ -1404,7 +1403,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms"
-desc = "A generic function's result is the `typeof` of a static access, and the access key is written as a literal, a constant name, a pure function call, or a nested static fold. The literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is a `constas` parameter and is called directly, because a declaration with a `constas` parameter has no function value. Each call gives the member's value, and `is_same` reads the result type the front end settled for the call: the checker settles all four key forms with the shared compile-time evaluator and writes the key on the access record; the graph builder reads that key and does not evaluate it."
+desc = "A generic function's result is the `typeof` of a static access; its key is a literal, constant name, pure call or nested static fold. Literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is `constas`. Each call gives the member's value, and `is_same` reads its type: the checker settles all four key forms with the compile-time evaluator."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::fvm"]
@@ -1476,7 +1475,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "static_call_settled"
-desc = "A `static` call over constants is done while the graph is built and gives the value the same function gives at run time: integer quotient and remainder (negative operands included), a float quotient, a comparison and a power. A `static` call with an argument the build does not know is expanded at the call: the argument stays the code that computes it, the body is built there, and the program gives the same value it gives at run time (design principles 6.5)."
+desc = "A `static` call over constants is done while the graph is built and gives the value the function gives at run time: integer quotient and remainder (negative operands included), a float quotient, a comparison and a power. A `static` call with an unknown argument is expanded at the call: the argument stays the code that computes it, the body is built there, and the program gives the same value."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_settled.cml"
 args = ["${case}", "${backend}"]
@@ -1533,7 +1532,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_known_fault"
-desc = "A `static` call is expanded where it stands: the effect of its body stays the code that does it, and a computation whose inputs the build knows is computed there. The argument the call gives is known, so the body's `10 / a` is a computation the build knows, and its failure is the marked step that cannot be done: a compile-time error where the marked call stands, naming the call and the reason -- not a run-time fault -- and the effect does not run (design principles 6.5)."
+desc = "A `static` call is expanded where it stands: the effect of its body stays the code that does it, and a computation whose inputs the build knows is computed there. The argument is known, so the body's `10 / a` is a known computation, and its failure is a compile-time error where the marked call stands, naming the call and the reason -- and the effect does not run."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_known_fault.cml"
 args = ["${case}"]
@@ -1547,7 +1546,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_effectful_not_evaluable"
-desc = "A `static` call of a function whose body does something is expanded: the effect stays the code that does it, and a marked step inside the body is settled where it is written. The expansion bound `a` to the known `0`, so every argument of the inner `static fail(a)` is known and its computation fails: a compile-time error where that inner marked step stands, naming `fail` and the reason, not the outer call; the effect does not run (design principles 6.5)."
+desc = "A `static` call of an effectful function is expanded: the effect stays the code, and a marked step inside the body is settled where it is written. The expansion bound `a` to `0`, so every argument of the inner `static fail(a)` is known and its computation fails: a compile-time error where that inner marked step stands, naming `fail` and the reason, not the outer call; the effect does not run."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_effectful_not_evaluable.cml"
 args = ["${case}"]
@@ -1747,7 +1746,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_function_value"
-desc = "A `static` call does not need a declaration's name: a function literal and a function value are specialized -- the body the value holds is built at the call, over the values the call gives it, its captured names included. `f` is a literal, `add` a named function kept in a value, `g` a literal closed over a value, `nested` a nested declaration closed over one, an inline literal is called at once, and `outer` calls a nested function from inside a `static for` that binds the captured name itself: the body reads the value the closure captured, not the caller's compile-time name (design principles 6.5)."
+desc = "A `static` call needs no name: a function literal and a function value are specialized -- the body the value holds is built at the call, over the values it is given and its captures. `f` is a literal, `add` a named function in a value, an inline literal called at once, and `outer` calls a nested function from a `static for` that binds the captured name: the body reads the captured value."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_function_value.cml"
 args = ["${case}", "${backend}"]
@@ -1760,7 +1759,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_function_value_graph"
-desc = "The known part of a specialized `static` call is computed while the graph is built: `static f(4)` over `x * 3`, `static add(5)` over `x + 100`, `static g(4)` over the captured `b`, `static nested(10)` over `x - b` and the inline literal call `(func (x: int) => int { return x + 1 })(3)` leave one DATA node each for `12`, `105`, `11`, `3` and `4` in `main`, and no arithmetic operator of those bodies is left there; the six `println` effects stay the operators they are written as, and in `outer` the addition `sum + static inner(3)` over the `var` `sum` keeps one addition per round (design principles 6.5)."
+desc = "The known part of a specialized `static` call is computed at graph build: `static f(4)` over `x * 3`, `static add(5)` over `x + 100`, `static g(4)` over the captured `b` and `static nested(10)` over `x - b` leave one DATA node each for `12`, `105`, `11` and `3` in `main`, and no arithmetic operator of those bodies remains; the six `println` effects stay the operators they are written as."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_function_value.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1859,7 +1858,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_array_values"
-desc = "An array of numbers is a compile-time value: a call whose result is an array is settled while the graph is built, an array argument is read by its elements, and a known array's length and positions come from its value. The value keeps the shape its elements give it where the call's declared result type leaves the extent open, while a result that states its extent keeps that shape too. A literal whose elements were computed is resolved like any other argument."
+desc = "An array of numbers is a compile-time value: a call whose result is an array is settled while the graph is built, an array argument is read by its elements, and a known array's length and positions come from its value. The value keeps the shape its elements give it where the call's declared result type leaves the extent open, while a result that states its extent keeps that shape too."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_array_values.cml"
 args = ["${case}", "std::fvm"]
@@ -1951,7 +1950,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_rounds"
-desc = "A `typeof` inside a static expansion is answered for the round it is built in: a rest body expanded once per call, a rest call inside a static loop, nested `fields` loops whose outer round changes the inner count and the body's `typeof`, and a `range`/`indices` loop whose rounds the checker cannot count and records as one any-round answer. The builder reads each answer by its round path instead of inferring the operand's type again."
+desc = "A `typeof` inside a static expansion is answered for the round it is built in: a rest body expanded once per call, a rest call inside a static loop, nested `fields` loops whose outer round changes the inner count and the body's `typeof`, and a `range`/`indices` loop whose rounds the checker cannot count and records as one any-round answer. The builder reads each answer by its round path."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_rounds.cml"
 args = ["${case}", "std::fvm"]
