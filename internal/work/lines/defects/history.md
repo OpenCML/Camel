@@ -1151,3 +1151,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-27T25:30+08:00 880 落 43c1305903、366 起；卡 880 关
 - 落点 `43c13059035bdeed397a1764f025a23343940dbd`（15:27:50，EXIT=0；批 p1 fe89f12ef7f4 + p2 fa40a649b5，diff 2 文件 +35，builds 1 64.7 s，total 447.1 s，moved 0/0/0，一次推成）。**366** job `20261227-072859-43c13059`，tip 43c1305903，`start --publish --jobs 16`。880 交回读数：换底后新尖 run 20261227_145937_40196_yria 4 plans/6 entries 全 PASS；原尖 -Changed 7992→7890/44/54 NEW 0；枝 fa40a649b5（底 2d7de8946b，range-diff =）；guards/AST/规则 29 无。
 - 卡 C-1216-880 关（commit 43c1305903）。
+## 2026-12-27T25:55+08:00 新卡 C-1216-896：count 模式 --gc-check counts 另有 1 个 compile 期 2 槽空 tuple（lane-reds-448 旁证）
+- 886 探针旁证：`--gc-check counts,foreign` 另报 leak=1 的 2 槽空 tuple（type_ 空、0 轮也有、foreign 不见），创建点 `builder_control.cpp:6670` `Builder::collectLoopAppends` 的 `Tuple::create(2, autoSpace())` 模板占位（编译期创建、count=1；运行时克隆 graph_encode.cpp:840 是 count=0 静态值）。不属 886（886 只修 loop_driver.h#takeLoopRound 多 retain，`f68f26b8b58c`）。**卡 896**：定位该不该有、修或改记法。
