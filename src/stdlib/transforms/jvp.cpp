@@ -472,11 +472,16 @@ camel::core::type::Type *liftedCaptureTypeOf(camel::core::type::Type *type) {
 
 /// The closure layout of a lifted graph: each capture at its lifted value type (a function capture
 /// is its lifted self, `liftedValueTypeOf`, the value the lift closes it over), then -- when the
-/// captures move (`kMovingCaptures`, `lift.h`) -- the direction of each capture that has a tangent
-/// space, in the same order. The direction of a capture takes its space from the capture's own
-/// type, not from the lifted type.
+/// captures move (`kMovingCaptures`, `lift.h`) -- the **direction** of **every** capture, in the
+/// same order, typed by the **parameter law** (`lift.h#liftTangentOf`): the capture's tangent space
+/// where it has one, its own type for a discrete value (`int` at zero), and the empty tuple where
+/// the user's gradient has no place (`string`, a function). Every capture has a slot whether or not
+/// it has a tangent space: the closure then halves into values and directions by position exactly
+/// as a lifted signature's parameters do, and the reader of a direction is the parameter-law
+/// reader (`valuePortsOf`, `liftedParametersOf`, `splitHalvesWith`). One definition, read by the
+/// closure's type, the closure ports a lift declares and the closure a lift fills.
 const camel::core::type::TupleType *
-movingClosureTypeOf(const camel::core::type::TupleType *closure, bool capturesMove) {
+liftedCaptureLayoutOf(const camel::core::type::TupleType *closure, bool capturesMove) {
     if (closure == nullptr) {
         return nullptr;
     }
@@ -491,15 +496,39 @@ movingClosureTypeOf(const camel::core::type::TupleType *closure, bool capturesMo
     const size_t captures = members.size();
     if (capturesMove) {
         for (size_t i = 0; i < captures; ++i) {
-            const camel::core::TangentSpaceAnswer space =
-                camel::core::tangentSpaceOf(closure->typeAt(i));
-            if (space.hasSpace()) {
-                members.push_back(space.space);
+            camel::core::type::Type *const direction = liftTangentOf(closure->typeAt(i));
+            if (direction == nullptr) {
+                return nullptr;
             }
+            members.push_back(direction);
         }
     }
     return !lifted && members.size() == captures ? closure
                                                  : camel::core::type::TupleType::create(members);
+}
+
+/// The captures a lifted closure holds, as nodes: the lifted value of each capture, then -- when
+/// the captures move (`liftedCaptureLayoutOf`) -- the direction of **every** capture in the same
+/// order. `directionOf(i)` answers capture `i`'s direction node; nothing answers an empty list when
+/// it cannot build one, because a closure whose type has a direction slot and whose bind has no
+/// node there is a closure whose layout is a lie. One function builds both ends of every lifted
+/// closure, so the layout its type states and the captures its bind holds cannot drift apart.
+template <typename DirectionOf>
+std::optional<std::vector<gc_node_ref_t>> liftedClosureCaptureNodesOf(
+    const std::vector<gc_node_ref_t> &valueNodes, bool capturesMove, DirectionOf directionOf) {
+    std::vector<gc_node_ref_t> nodes = valueNodes;
+    if (!capturesMove) {
+        return nodes;
+    }
+    nodes.reserve(valueNodes.size() * 2);
+    for (size_t i = 0; i < valueNodes.size(); ++i) {
+        const gc_node_ref_t direction = directionOf(i);
+        if (direction == rt::kInvalidNodeRef) {
+            return std::nullopt;
+        }
+        nodes.push_back(direction);
+    }
+    return nodes;
 }
 
 /// The identity of the function values a closure carries: the code graph of each function member,
@@ -686,45 +715,49 @@ camel::runtime::GraphId buildClosureLayer(
     draft.setDeclarationFacts(function.declarationFacts());
     const std::vector<gc_node_ref_t> captures =
         function.view().ports(camel::graph::PortGroup::Capture);
+    const camel::core::type::TupleType *const closureType = function.closureType();
+    const camel::core::type::TupleType *const layout =
+        capturesMove && closureType != nullptr ? liftedCaptureLayoutOf(closureType, true) : nullptr;
     std::vector<gc_node_ref_t> closurePorts;
     closurePorts.reserve(captures.size() * 2);
-    for (const gc_node_ref_t capture : captures) {
-        const rt::GCNode *const face = nodeOf(function, capture);
+    for (size_t i = 0; i < captures.size(); ++i) {
+        const rt::GCNode *const face = nodeOf(function, captures[i]);
         camel::core::type::Type *type =
             face != nullptr ? const_cast<camel::core::type::Type *>(face->dataType()) : nullptr;
         if (type == nullptr) {
             return rt::kInvalidGraphId;
         }
         if (capturesMove) {
-            type = liftedCaptureTypeOf(type);
+            if (layout == nullptr || i >= layout->size()) {
+                return rt::kInvalidGraphId;
+            }
+            type = const_cast<camel::core::type::Type *>(layout->typeAt(i));
         }
         const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
         draft.appendClosureNode(port);
         closurePorts.push_back(port);
     }
     if (capturesMove) {
-        for (const gc_node_ref_t capture : captures) {
-            const rt::GCNode *const face        = nodeOf(function, capture);
-            const camel::core::type::Type *type = face != nullptr ? face->dataType() : nullptr;
-            if (type == nullptr) {
-                continue;
+        // Every capture has a direction slot (`liftedCaptureLayoutOf`), typed by the parameter
+        // law: the tangent space where it has one, the value's own type where it is discrete, and
+        // the empty tuple where it has no gradient. The direction nodes follow the closed values in
+        // the same order, so the closure halves into values and directions by position.
+        for (size_t i = 0; i < captures.size(); ++i) {
+            if (layout == nullptr || captures.size() + i >= layout->size()) {
+                return rt::kInvalidGraphId;
             }
-            const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(type);
-            if (!space.hasSpace()) {
-                continue;
-            }
+            camel::core::type::Type *const direction =
+                const_cast<camel::core::type::Type *>(layout->typeAt(captures.size() + i));
             const gc_node_ref_t port =
-                draft.addPortNode(space.space, draft.allocateRuntimeSlot(space.space));
+                draft.addPortNode(direction, draft.allocateRuntimeSlot(direction));
             draft.appendClosureNode(port);
             closurePorts.push_back(port);
         }
     }
-    if (!closurePorts.empty()) {
-        if (const camel::core::type::TupleType *closureType = function.closureType()) {
-            draft.setClosureType(
-                const_cast<camel::core::type::TupleType *>(
-                    capturesMove ? movingClosureTypeOf(closureType, true) : closureType));
-        }
+    if (!closurePorts.empty() && closureType != nullptr) {
+        draft.setClosureType(
+            const_cast<camel::core::type::TupleType *>(
+                capturesMove ? liftedCaptureLayoutOf(closureType, true) : closureType));
     }
     // What `member` is bound over: the closure layout its lift declares -- the lifted captures the
     // layer lifted, or, in the lifted form, the lifted closure's own layout.
@@ -1574,6 +1607,87 @@ struct JvpLift {
             return zero;
         }
         return rt::kInvalidNodeRef;
+    }
+    /// The direction a move hands a value of `type` when the value itself cannot move: the zero of
+    /// the slot the **parameter law** gives it (`lift.h#liftTangentOf`), with `value` its copy (a
+    /// discrete array's zero is read off its shape, an aggregate's members are read from it). The
+    /// zero of its tangent space where it has one (`zeroConstantFor`), the zero of its own type
+    /// for a discrete value (`discreteZeroOf`), a member-by-member construction for an aggregate
+    /// whose members are mixed or have spaces, and an empty tuple where the user's gradient has no
+    /// place (`string`, a function). Every capture has a direction slot (`liftedCaptureLayoutOf`),
+    /// so the invalid ref here is a refusal from somewhere the lift cannot write, not a slot left
+    /// out.
+    gc_node_ref_t zeroDirectionOf(Type *type, gc_node_ref_t value) {
+        if (type == nullptr) {
+            return rt::kInvalidNodeRef;
+        }
+        camel::core::type::Type *const directionType = liftTangentOf(type);
+        if (directionType == nullptr) {
+            return rt::kInvalidNodeRef;
+        }
+        if (directionType->code() == TypeCode::Tuple &&
+            static_cast<const camel::core::type::TupleType *>(directionType)->size() == 0) {
+            return transaction.edit().materializeStaticValue(
+                camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
+                    ::Tuple::create(0, mm::autoSpace())),
+                emptyTupleType());
+        }
+        gc_node_ref_t zero = zeroConstantFor(type);
+        if (zero != rt::kInvalidNodeRef) {
+            // `zeroConstantFor` answers at the type the machinery's tangent space has; the slot
+            // is the parameter law's, and a zero of another type is not the zero this hands.
+            const rt::DraftNodeHeader *const written = transaction.edit().header(zero);
+            if (written != nullptr && written->dataType != nullptr &&
+                written->dataType->equals(directionType)) {
+                return zero;
+            }
+            zero = rt::kInvalidNodeRef;
+        }
+        if (value != rt::kInvalidNodeRef) {
+            zero = zeroOfValueAtRunTime(value, type);
+            if (zero != rt::kInvalidNodeRef) {
+                return zero;
+            }
+        }
+        zero = discreteZeroOf(type, value);
+        if (zero != rt::kInvalidNodeRef) {
+            return zero;
+        }
+        if (type->code() == TypeCode::Tuple || type->code() == TypeCode::Struct) {
+            std::vector<gc_node_ref_t> members;
+            const size_t count = camel::core::aggregateSize(type);
+            members.reserve(count);
+            bool complete = true;
+            for (size_t j = 0; j < count && complete; ++j) {
+                Type *const memberType    = camel::core::aggregateElement(type, j);
+                gc_node_ref_t memberValue = rt::kInvalidNodeRef;
+                if (value != rt::kInvalidNodeRef) {
+                    memberValue = addRead(value, memberType, static_cast<uint32_t>(j));
+                }
+                const gc_node_ref_t memberZero = zeroDirectionOf(memberType, memberValue);
+                complete                       = memberZero != rt::kInvalidNodeRef;
+                if (complete) {
+                    members.push_back(memberZero);
+                }
+            }
+            if (complete) {
+                return fillWithPayload(directionType, {}, members);
+            }
+        }
+        return rt::kInvalidNodeRef;
+    }
+    /// The direction node a lifted closure hands for capture `member` of `type`
+    /// (`liftedCaptureLayoutOf`): the capture's own direction where the walk has one (`tangentOf`),
+    /// and the zero of the parameter law's slot otherwise (`zeroDirectionOf`). Every capture has a
+    /// slot, so every capture has a direction here.
+    gc_node_ref_t captureDirectionOf(gc_node_ref_t member, Type *type) {
+        if (type == nullptr) {
+            return rt::kInvalidNodeRef;
+        }
+        if (member < tangentOf.size() && tangentOf[member] != rt::kInvalidNodeRef) {
+            return tangentOf[member];
+        }
+        return zeroDirectionOf(type, member < copyOf.size() ? copyOf[member] : rt::kInvalidNodeRef);
     }
     /// The value and the tangent of a loop's value read member by member, for a loop whose value
     /// mixes states with a tangent space and states without one: the lift carries it as the tuple
@@ -3151,24 +3265,30 @@ std::optional<bool> JvpLift::liftPort(
         return std::nullopt;
     }
     // A value the body captured from where it was written: it enters by the port made
-    // for it above, and it does not move -- the same rule the `with` parameter one arm
-    // up follows (design principles 9.9's ruleset: `reinterpret<jvp>` lifts a captured
-    // value to a zero tangent), so its tangent is the zero of its own type and there is
-    // no second port to hand a direction in.
+    // for it above. Its tangent is the direction the closure's maker handed for it -- the
+    // port of a moving capture, or the zero of its own type where the closure does not
+    // move -- but only for a capture the walk can turn (a tangent space, or an aggregate
+    // of them): every capture has a direction slot (`liftedCaptureLayoutOf`), and a
+    // discrete value's slot holds the zero of its own type, which is no tangent to hand a
+    // primitive (design principles 9.9's ruleset: `reinterpret<jvp>` lifts a captured
+    // value to a zero tangent).
     const auto captured = capturePortOf.find(ref);
     if (captured != capturePortOf.end()) {
         copyOf[ref] = captured->second;
-        if (const auto moving = captureTangentPortOf.find(ref);
-            moving != captureTangentPortOf.end()) {
-            // A capture of a closure made in a body that moves: its direction is the
-            // port the closure's maker filled.
-            tangentOf[ref] = moving->second;
-        } else if (camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
-            tangentOf[ref] = zeroConstantFor(node->dataType());
-            if (tangentOf[ref] == rt::kInvalidNodeRef) {
-                // An extent the type leaves open: the zero is the value's shape, made
-                // where the value is (see `zeroOfValueAtRunTime`).
-                tangentOf[ref] = zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+        if (camel::core::tangentSpaceOf(node->dataType()).hasSpace() ||
+            camel::core::hasPartialTangent(node->dataType())) {
+            if (const auto moving = captureTangentPortOf.find(ref);
+                moving != captureTangentPortOf.end()) {
+                // A capture of a closure made in a body that moves: its direction is the
+                // port the closure's maker filled.
+                tangentOf[ref] = moving->second;
+            } else {
+                tangentOf[ref] = zeroConstantFor(node->dataType());
+                if (tangentOf[ref] == rt::kInvalidNodeRef) {
+                    // An extent the type leaves open: the zero is the value's shape, made
+                    // where the value is (see `zeroOfValueAtRunTime`).
+                    tangentOf[ref] = zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+                }
             }
         }
         copied[ref] = true;
@@ -4556,12 +4676,13 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     if (codeProgram == nullptr) {
         return std::nullopt;
     }
-    // The lifted code closes over its captures and, after them, each capture's direction
-    // (`movingClosureTypeOf`): the closure the lifted value carries is `(captures, directions)`.
-    // The captures this lift received from outside take the zero of their type as their
-    // direction (skeleton 6.1); a capture computed in the body would carry this layer's
-    // direction, and that is the lift of a closure the body made, not this one. The call's
-    // moving `with` positions are parameters of the lifted code beside them.
+    // The lifted code closes over its captures and, after them, the direction of **every** capture
+    // (`liftedCaptureLayoutOf`): the closure the lifted value carries is `(captures, directions)`
+    // by position. The captures this lift received from outside take the direction the enclosing
+    // closure hands them where it moves (its direction port), and the zero of their parameter-law
+    // slot otherwise; a capture computed in the body would carry this layer's direction, and that
+    // is the lift of a closure the body made, not this one. The call's moving `with` positions are
+    // parameters of the lifted code beside them.
     const uint32_t moving = kMovingCaptures | withMoving;
     std::string key       = std::to_string(rt::toValue(code->id()));
     key += "|";
@@ -4598,45 +4719,54 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     if ((slots == nullptr) != (types == nullptr)) {
         return std::nullopt;
     }
-    const auto nodeOfClosureValue = [&](size_t index) -> gc_node_ref_t {
+    const auto captureRefOfClosureValue = [&](size_t index) -> gc_node_ref_t {
         const slot_t value = slots->slotAt(index);
         for (size_t at = 0; at < captureRefs.size() && at < closureSlots->size(); ++at) {
-            if (closureSlots->slotAt(at) != value) {
-                continue;
-            }
-            const auto liftedPort = capturePortOf.find(captureRefs[at]);
-            if (liftedPort != capturePortOf.end()) {
-                return liftedPort->second;
+            if (closureSlots->slotAt(at) == value) {
+                return captureRefs[at];
             }
         }
         return rt::kInvalidNodeRef;
     };
-    std::vector<gc_node_ref_t> captures;
+    const auto nodeOfClosureValue = [&](size_t index) -> gc_node_ref_t {
+        const gc_node_ref_t source = captureRefOfClosureValue(index);
+        if (source == rt::kInvalidNodeRef) {
+            return rt::kInvalidNodeRef;
+        }
+        const auto liftedPort = capturePortOf.find(source);
+        return liftedPort != capturePortOf.end() ? liftedPort->second : rt::kInvalidNodeRef;
+    };
+    std::vector<gc_node_ref_t> values;
     if (types != nullptr) {
+        values.reserve(types->size());
         for (size_t i = 0; i < types->size(); ++i) {
             const gc_node_ref_t node = nodeOfClosureValue(i);
             if (node == rt::kInvalidNodeRef) {
                 return std::nullopt;
             }
-            captures.push_back(node);
-        }
-        for (size_t i = 0; i < types->size(); ++i) {
-            const Type *captureType = types->typeAt(i);
-            if (captureType == nullptr || !camel::core::tangentSpaceOf(captureType).hasSpace()) {
-                continue;
-            }
-            const gc_node_ref_t node = nodeOfClosureValue(i);
-            gc_node_ref_t direction  = zeroConstantFor(const_cast<Type *>(captureType));
-            if (direction == rt::kInvalidNodeRef) {
-                direction = zeroOfValueAtRunTime(node, const_cast<Type *>(captureType));
-            }
-            if (direction == rt::kInvalidNodeRef) {
-                return std::nullopt;
-            }
-            captures.push_back(direction);
+            values.push_back(node);
         }
     }
-    const gc_node_ref_t made = transaction.edit().addBindNode(once.member, type, captures);
+    const auto directionOf = [&](size_t at) -> gc_node_ref_t {
+        const gc_node_ref_t source    = captureRefOfClosureValue(at);
+        const Type *const captureType = types != nullptr ? types->typeAt(at) : nullptr;
+        if (source == rt::kInvalidNodeRef || captureType == nullptr) {
+            return rt::kInvalidNodeRef;
+        }
+        // The direction the enclosing closure hands for this capture: its own port where the
+        // enclosing closure moves, and the zero of the parameter-law slot where it does not.
+        if (const auto moving = captureTangentPortOf.find(source);
+            moving != captureTangentPortOf.end()) {
+            return moving->second;
+        }
+        return zeroDirectionOf(const_cast<Type *>(captureType), values[at]);
+    };
+    const std::optional<std::vector<gc_node_ref_t>> captures =
+        liftedClosureCaptureNodesOf(values, types != nullptr, directionOf);
+    if (!captures.has_value()) {
+        return std::nullopt;
+    }
+    const gc_node_ref_t made = transaction.edit().addBindNode(once.member, type, *captures);
     liftedSelves.insert(made);
     transaction.edit().addDependency(once.member);
     return made;
@@ -4672,10 +4802,11 @@ std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type
         return std::nullopt;
     }
     // The captures, lifted where they are function values (`liftedValueOf`, the same place a fill
-    // reads them), then the direction of each capture that has a tangent space -- the layout the
-    // lifted code's closure declares (`(captures, directions)`, `liftBind`).
-    std::vector<gc_node_ref_t> captures;
-    captures.reserve(bound->captures.size() * 2);
+    // reads them), then the direction of **every** capture -- the layout the lifted code's closure
+    // declares (`(captures, directions)`, `liftBind`). The direction is the capture's own where the
+    // walk has one, the zero of its parameter-law slot otherwise (`captureDirectionOf`).
+    std::vector<gc_node_ref_t> values;
+    values.reserve(bound->captures.size());
     for (const gc_node_ref_t member : bound->captures) {
         if (member >= function.nodeCount() || !copied[member]) {
             return std::nullopt;
@@ -4691,27 +4822,20 @@ std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type
                 captured = liftedValue;
             }
         }
-        captures.push_back(captured);
+        values.push_back(captured);
     }
-    for (const gc_node_ref_t member : bound->captures) {
-        const rt::GCNode *face = nodeOf(function, member);
-        Type *memberType       = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
-        if (memberType == nullptr || !camel::core::tangentSpaceOf(memberType).hasSpace()) {
-            continue;
-        }
-        gc_node_ref_t direction = tangentOf[member];
-        if (direction == rt::kInvalidNodeRef) {
-            direction = zeroConstantFor(memberType);
-        }
-        if (direction == rt::kInvalidNodeRef) {
-            direction = zeroOfValueAtRunTime(copyOf[member], memberType);
-        }
-        if (direction == rt::kInvalidNodeRef) {
-            return std::nullopt;
-        }
-        captures.push_back(direction);
+    const auto directionOf = [&](size_t at) -> gc_node_ref_t {
+        const gc_node_ref_t member = bound->captures[at];
+        const rt::GCNode *face     = nodeOf(function, member);
+        Type *const memberType = face != nullptr ? const_cast<Type *>(face->dataType()) : nullptr;
+        return captureDirectionOf(member, memberType);
+    };
+    const std::optional<std::vector<gc_node_ref_t>> captures =
+        liftedClosureCaptureNodesOf(values, true, directionOf);
+    if (!captures.has_value()) {
+        return std::nullopt;
     }
-    const gc_node_ref_t made = transaction.edit().addBindNode(*liftedCode, type, captures);
+    const gc_node_ref_t made = transaction.edit().addBindNode(*liftedCode, type, *captures);
     liftedSelves.insert(made);
     transaction.edit().addDependency(*liftedCode);
     return made;
@@ -5234,43 +5358,36 @@ std::optional<bool> JvpLift::liftCall(
             discardBranches();
             return std::optional<bool>(fail(refusal));
         }
-        std::vector<gc_node_ref_t> captures;
+        std::vector<gc_node_ref_t> values;
         if (bound) {
+            values.reserve(bound->captures.size());
             for (const gc_node_ref_t member : bound->captures) {
                 if (member >= function.nodeCount() || !copied[member]) {
                     discardBranches();
                     return std::optional<bool>(fail(refusal));
                 }
-                captures.push_back(
+                values.push_back(
                     valueOf[member] != rt::kInvalidNodeRef ? valueOf[member] : copyOf[member]);
             }
-            if (capturesMove) {
-                for (const gc_node_ref_t member : bound->captures) {
-                    const rt::GCNode *memberFace = nodeOf(function, member);
-                    Type *memberType             = memberFace != nullptr
-                                                       ? const_cast<Type *>(memberFace->dataType())
-                                                       : nullptr;
-                    if (memberType == nullptr ||
-                        !camel::core::tangentSpaceOf(memberType).hasSpace()) {
-                        continue;
-                    }
-                    gc_node_ref_t direction = tangentOf[member];
-                    if (direction == rt::kInvalidNodeRef) {
-                        direction = zeroConstantFor(memberType);
-                    }
-                    if (direction == rt::kInvalidNodeRef) {
-                        direction = zeroOfValueAtRunTime(copyOf[member], memberType);
-                    }
-                    if (direction == rt::kInvalidNodeRef) {
-                        discardBranches();
-                        return std::optional<bool>(fail(refusal));
-                    }
-                    captures.push_back(direction);
-                }
-            }
+        }
+        // When the captures move (`kMovingCaptures`), the lifted code closes over the direction of
+        // **every** capture after the values (`liftedCaptureLayoutOf`), each the capture's own
+        // where the walk has one and the zero of its parameter-law slot otherwise.
+        const auto directionOf = [&](size_t at) -> gc_node_ref_t {
+            const gc_node_ref_t member   = bound->captures[at];
+            const rt::GCNode *memberFace = nodeOf(function, member);
+            Type *const memberType =
+                memberFace != nullptr ? const_cast<Type *>(memberFace->dataType()) : nullptr;
+            return captureDirectionOf(member, memberType);
+        };
+        const std::optional<std::vector<gc_node_ref_t>> captures =
+            liftedClosureCaptureNodesOf(values, capturesMove, directionOf);
+        if (!captures.has_value()) {
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
         }
         const gc_node_ref_t liftedValue =
-            transaction.edit().addBindNode(*liftedCode, movedType, captures);
+            transaction.edit().addBindNode(*liftedCode, movedType, *captures);
         liftedSelves.insert(liftedValue);
         transaction.edit().addDependency(*liftedCode);
         if (const std::optional<bool> stop = finishCall(liftedValue, movedType, movingWith)) {
@@ -6506,8 +6623,8 @@ std::optional<bool> JvpLift::liftBind(
     if (!bound) {
         return std::nullopt;
     }
-    std::vector<gc_node_ref_t> captures;
-    captures.reserve(bound->captures.size());
+    std::vector<gc_node_ref_t> values;
+    values.reserve(bound->captures.size());
     for (const gc_node_ref_t member : bound->captures) {
         if (member >= function.nodeCount() || !copied[member]) {
             return std::nullopt;
@@ -6526,30 +6643,27 @@ std::optional<bool> JvpLift::liftBind(
                 captured = lifted;
             }
         }
-        captures.push_back(captured);
+        values.push_back(captured);
     }
     GraphId target = bound->target;
     Type *bindType = const_cast<Type *>(node->dataType());
-    if (movingClosureFills.contains(ref)) {
-        for (const gc_node_ref_t member : bound->captures) {
-            const rt::GCNode *memberFace = nodeOf(function, member);
-            Type *memberType =
-                memberFace != nullptr ? const_cast<Type *>(memberFace->dataType()) : nullptr;
-            if (memberType == nullptr || !camel::core::tangentSpaceOf(memberType).hasSpace()) {
-                continue;
-            }
-            gc_node_ref_t direction = tangentOf[member];
-            if (direction == rt::kInvalidNodeRef) {
-                direction = zeroConstantFor(memberType);
-            }
-            if (direction == rt::kInvalidNodeRef) {
-                direction = zeroOfValueAtRunTime(copyOf[member], memberType);
-            }
-            if (direction == rt::kInvalidNodeRef) {
-                return std::nullopt;
-            }
-            captures.push_back(direction);
-        }
+    const bool capturesMove = movingClosureFills.contains(ref);
+    // A closure whose captures move closes over the direction of **every** capture after the
+    // values (`liftedCaptureLayoutOf`): the capture's own direction where the walk has one, the
+    // zero of its parameter-law slot otherwise (`captureDirectionOf`).
+    const auto directionOf = [&](size_t at) -> gc_node_ref_t {
+        const gc_node_ref_t member   = bound->captures[at];
+        const rt::GCNode *memberFace = nodeOf(function, member);
+        Type *const memberType =
+            memberFace != nullptr ? const_cast<Type *>(memberFace->dataType()) : nullptr;
+        return captureDirectionOf(member, memberType);
+    };
+    const std::optional<std::vector<gc_node_ref_t>> captures =
+        liftedClosureCaptureNodesOf(values, capturesMove, directionOf);
+    if (!captures.has_value()) {
+        return std::nullopt;
+    }
+    if (capturesMove) {
         target = movingClosureConstants.at(ref).lifted;
         // The lifted fill is typed by the lifted code's own signature (`liftSignature` with the
         // captures moving): the value the body holds is the lifted closure, whose type is the
@@ -6561,7 +6675,7 @@ std::optional<bool> JvpLift::liftBind(
             }
         }
     }
-    copyOf[ref] = transaction.edit().addBindNode(target, bindType, captures);
+    copyOf[ref] = transaction.edit().addBindNode(target, bindType, *captures);
     if (movingClosureFills.contains(ref) && bindType != nullptr &&
         bindType->code() == TypeCode::Function) {
         // A closure the lifted code made over moving captures is the lifted self of the closure the
@@ -6718,6 +6832,12 @@ bool JvpLift::run() {
     {
         const std::vector<gc_node_ref_t> captures =
             function.view().ports(camel::graph::PortGroup::Capture);
+        const bool capturesMove                               = (movingWith & kMovingCaptures) != 0;
+        const camel::core::type::TupleType *const closureType = function.closureType();
+        const camel::core::type::TupleType *const layout =
+            capturesMove && closureType != nullptr && closureType->size() == captures.size()
+                ? liftedCaptureLayoutOf(closureType, true)
+                : nullptr;
         for (size_t at = 0; at < captures.size(); ++at) {
             gc_node_ref_t original = captures[at];
             captureRefs.push_back(original);
@@ -6730,9 +6850,14 @@ bool JvpLift::run() {
             }
             // The capture's port is a value place of the lifted code: a function capture is the
             // lifted closure the lift closes it over (`liftedValueTypeOf`, the closure layout
-            // `movingClosureTypeOf` declares), a capture of any other type its own value.
+            // `liftedCaptureLayoutOf` declares), a capture of any other type its own value.
             const camel::core::type::Type *const sourceCaptureType = captureType;
-            captureType              = liftedCaptureTypeOf(captureType);
+            const camel::core::type::Type *const liftedType =
+                layout != nullptr ? layout->typeAt(at) : liftedCaptureTypeOf(captureType);
+            if (liftedType == nullptr) {
+                continue;
+            }
+            captureType              = const_cast<camel::core::type::Type *>(liftedType);
             const gc_node_ref_t port = transaction.edit().addPortNode(
                 captureType,
                 transaction.edit().allocateRuntimeSlot(captureType));
@@ -6742,36 +6867,39 @@ bool JvpLift::run() {
             }
             capturePortOf[original] = port;
         }
-        // The captures that move: each capture with a tangent space gets a port of its tangent
-        // after the captured values, in the same order, so the lifted closure tuple is
-        // `(captures..., tangents...)`.
-        const bool capturesMove = (movingWith & kMovingCaptures) != 0;
+        // The captures that move: **every** capture gets a direction port after the captured
+        // values, in the same order, so the lifted closure tuple is `(captures..., directions...)`
+        // and halves by position (`liftedCaptureLayoutOf`). The direction's type is the parameter
+        // law's (`liftTangentOf`): the tangent space where the capture has one, its own type where
+        // it is discrete, and `()` where the user's gradient has no place.
         if (capturesMove) {
-            for (gc_node_ref_t original : captures) {
+            for (size_t at = 0; at < captures.size(); ++at) {
+                gc_node_ref_t original        = captures[at];
                 const rt::GCNode *captureNode = nodeOf(function, original);
                 camel::core::type::Type *captureType =
                     captureNode != nullptr ? captureNode->dataType() : nullptr;
                 if (captureType == nullptr) {
                     continue;
                 }
-                const camel::core::TangentSpaceAnswer space =
-                    camel::core::tangentSpaceOf(captureType);
-                if (!space.hasSpace()) {
+                const camel::core::type::Type *const directionType =
+                    layout != nullptr ? layout->typeAt(captures.size() + at)
+                                      : liftTangentOf(captureType);
+                if (directionType == nullptr) {
                     continue;
                 }
+                camel::core::type::Type *const direction =
+                    const_cast<camel::core::type::Type *>(directionType);
                 const gc_node_ref_t port = transaction.edit().addPortNode(
-                    space.space,
-                    transaction.edit().allocateRuntimeSlot(space.space));
+                    direction,
+                    transaction.edit().allocateRuntimeSlot(direction));
                 transaction.edit().appendClosureNode(port);
                 captureTangentPortOf[original] = port;
             }
         }
-        if (!capturePortOf.empty()) {
-            if (const camel::core::type::TupleType *closureType = function.closureType()) {
-                transaction.edit().setClosureType(
-                    const_cast<camel::core::type::TupleType *>(
-                        movingClosureTypeOf(closureType, capturesMove)));
-            }
+        if (!capturePortOf.empty() && closureType != nullptr) {
+            transaction.edit().setClosureType(
+                const_cast<camel::core::type::TupleType *>(
+                    liftedCaptureLayoutOf(closureType, capturesMove)));
         }
     }
     loopGiveUp = nullptr;
@@ -6843,12 +6971,14 @@ bool JvpLift::run() {
             continue;
         }
         // A closure whose captures move is lifted over the lifted code, which takes each capture
-        // and its direction (`kMovingCaptures`).
+        // and its direction (`kMovingCaptures`). Every capture has a direction slot
+        // (`liftedCaptureLayoutOf`), so a moving capture is enough whatever its type: a discrete
+        // capture's direction is the zero of its own type and does not make the closure stay a
+        // source closure.
         for (const gc_node_ref_t member : bound->captures) {
             const rt::GCNode *captured =
                 member < function.nodeCount() ? nodeOf(function, member) : nullptr;
-            if (captured == nullptr || !mayMove[member] || captured->dataType() == nullptr ||
-                !camel::core::tangentSpaceOf(captured->dataType()).hasSpace()) {
+            if (captured == nullptr || !mayMove[member] || captured->dataType() == nullptr) {
                 continue;
             }
             const rt::GCGraph *codeGraph = graphProgram->graph(bound->target);

@@ -1368,14 +1368,23 @@ struct Half {
             // value is one like any other -- and `makeCopy` takes those out of the tuple before it
             // gets here, so a parameter port that reaches this point is one the cut does not carry.
             if (!tangent) {
+                const auto [parameter, isTangent] = parameterOfPort(source->funcType(), index);
+                // The value half reads a port of the second half of the signature it was built
+                // from. That half is the parameter law's tangents -- and, in a closure code's
+                // regrouped signature (`closureCodeAsParams`), the captures' directions beside
+                // them. Not every slot there is a tangent of a parameter: a discrete capture's
+                // direction is its own type at zero and a function's is `()`. The refusal says
+                // which slot it is rather than calling every slot a tangent.
                 return refuseAt(
                     refusal,
                     source->view(),
                     ref,
-                    "a tangent port",
-                    "the value half reads the tangent of parameter " +
-                        std::to_string(parameterOfPort(source->funcType(), index).first) +
-                        ", which the forward half does not take");
+                    "a parameter port",
+                    isTangent
+                        ? "the value half reads the tangent of parameter " +
+                              std::to_string(parameter) + ", which the forward half does not take"
+                        : "the value half reads the value of parameter " +
+                              std::to_string(parameter) + ", which its ports do not carry");
             }
             return refuseAt(
                 refusal,

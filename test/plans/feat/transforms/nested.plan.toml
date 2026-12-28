@@ -88,14 +88,10 @@ desc = "criterion ③ of the author's four readings: the Hessian of f(x) = x0^3 
 kind = "behavior"
 case = "../../../cases/trans/nested/hessian.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["hessian g=[21.0,12.0] row0=[12.0,6.0] row1=[6.0,4.0]"]
-known_fail = ["nvm"]
-known_fail_owner = "the jvp lift's rule for a call that hands a tangent to a `with` parameter (`src/stdlib/transforms/jvp.cpp#JvpLift::refuseMovingWith`)"
-known_fail_reason = "the outer `jvp` refuses the call of `df0__first_with_as_param` -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter` (a function value takes the value as its `with` parameter #0; the reading names `df0__first_with_as_param`, cause `callee`). Each row's inner gradient is a call through a function value whose code is known, so nested-transforms 2.2 has the transform recurse into it, and the weight reaches it as a `with` value."
-known_fail_ends_when = { passes = "nested.hessian" }
-known_fail_note = "criterion ③ of the author's four readings. Not one of the four elements is produced today, so the matrix is not partly right: the first row dies before any number is printed. The expectation stays at the values worked out by hand (g = [21, 12], H = [[12, 6], [6, 4]] at (2, 3)) rather than moving to a reading: a number moved to match a refused composition would let the case pass on nothing."
 timeout_ms = 30000
 
 [[tests]]

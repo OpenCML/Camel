@@ -21,6 +21,7 @@
 #include <format>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 
 namespace camel::transforms {
 
@@ -154,21 +155,16 @@ closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
     }
     const std::span<const gc_node_ref_t> held =
         view.inputs(with.front(), camel::graph::PortGroup::Context);
-    // The closure holds the captured values and then a direction for each of them: every capture
-    // has a tangent space, or the lifted closure has no direction for it and the call is not one
-    // this reads.
+    // The closure holds the captured values and then a direction for **every** capture, in the same
+    // order (`jvp.cpp#liftedCaptureLayoutOf`): the layout halves by position, whatever the
+    // capture's type, and a direction is the capture's tangent space, its own type at zero for a
+    // discrete value, or the empty tuple where the user's gradient has no place. Only the count is
+    // read here; what the halves hold is checked where the captures are read as parameters
+    // (`buildClosureCodeAsParams`).
     if (held.size() % 2 != 0) {
         return std::nullopt;
     }
-    const size_t captures = held.size() / 2;
-    for (size_t i = 0; i < captures; ++i) {
-        const camel::core::type::Type *type = view.typeOf(held[i]);
-        if (type == nullptr ||
-            !camel::core::tangentSpaceOf(const_cast<camel::core::type::Type *>(type)).hasSpace()) {
-            return std::nullopt;
-        }
-    }
-    return ClosureCallShape{with.front(), norm.size() / 2, captures};
+    return ClosureCallShape{with.front(), norm.size() / 2, held.size() / 2};
 }
 
 /// The arguments of a call through a closure, in the order of the lifted signature of its code with
@@ -408,7 +404,7 @@ struct ExitHalves {
         /// of the lifted closure's capture list).
         std::vector<gc_node_ref_t> valueCaptures;
         /// The captures' directions: the lifted closure's capture ports after the values, one per
-        /// capture that has a tangent space.
+        /// capture (`jvp.cpp#liftedCaptureLayoutOf`), whatever the capture's type.
         std::vector<gc_node_ref_t> directionCaptures;
         /// The tuple type of the directions -- the type of the slot the backward half answers for
         /// this member, read from the lifted closure's capture ports.
@@ -439,8 +435,10 @@ struct ExitHalves {
 /// The member is `jvp(v)` for a function member (the lift writes a function's lift where the value
 /// is read); `v` is the function value of the un-lifted world, and its type is the un-lifted
 /// function the forward half answers. A closure the lift made over moving captures holds, after its
-/// value captures, one direction per capture with a tangent space; the code it lifts is its
-/// target's lineage, and how many captures are values is the primal code's own closure port count.
+/// value captures, one direction for **every** capture (`jvp.cpp#liftedCaptureLayoutOf`: the
+/// capture's tangent space, its own type at zero for a discrete value, `()` where the user's
+/// gradient has no place); the code it lifts is its target's lineage, and how many captures are
+/// values is the primal code's own closure port count.
 /// Any other function value (a named function, a parameter, a closure the lift did not make over
 /// moving captures) is copied as it stands; its capture tangents slot is the empty tuple.
 bool readFunctionAnswer(
@@ -498,9 +496,9 @@ bool readFunctionAnswer(
         return true;
     }
     // The captures of the lifted closure are its code's closure ports: the value captures come
-    // first, then one direction per capture that has a tangent space. How many are values is the
-    // primal code's own closure port count, so the two are read against the same list the lift
-    // read.
+    // first, then one direction for **every** capture (`liftedCaptureLayoutOf`). How many are
+    // values is the primal code's own closure port count, so the two are read against the same
+    // list the lift read.
     const size_t values = primal->closureNodes().size();
     if (bound->captures.size() < values) {
         why =
@@ -5437,6 +5435,30 @@ const rt::GCGraph *buildClosureCodeAsParams(ClosureScope &scope, const rt::GCGra
             return header != nullptr ? const_cast<camel::core::type::Type *>(header->dataType)
                                      : nullptr;
         };
+        // The closure's second half is the direction of each capture from the one definition the
+        // lift writes (`lift.h#liftTangentOf`): the capture's tangent space, its own type at zero
+        // for a discrete value, `()` where the user's gradient has no place. The parameters this
+        // graph declares are the lifted signature's (value places, then tangents); the captures
+        // join the values before them and their directions join the tangents after them. A
+        // direction whose type is not that law's answer is a closure layout this transform did
+        // not write, and halving it into values and directions would read the wrong half.
+        for (size_t j = 0; j < captures; ++j) {
+            camel::core::type::Type *const valueType = typeOfNode(cloned.closureNodes[j]);
+            camel::core::type::Type *const directionType =
+                typeOfNode(cloned.closureNodes[captures + j]);
+            camel::core::type::Type *const expected =
+                valueType != nullptr ? liftTangentOf(valueType) : nullptr;
+            if (valueType == nullptr || directionType == nullptr || expected == nullptr ||
+                !directionType->equals(expected)) {
+                throw std::logic_error(
+                    std::format(
+                        "closure code '{}': direction {} of capture {} is not the parameter law's "
+                        "tangent of the captured value",
+                        source.name(),
+                        captures + j,
+                        j));
+            }
+        }
         for (size_t i = 0; i < half; ++i) {
             params.emplace_back(own->normTypeAt(i), false);
         }
