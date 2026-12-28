@@ -1991,3 +1991,13 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - lane-moved-witness（1091）：585d7c1c3d 的 -Changed（基 ccaf）跑完：`total 4125, pass 4109, fail 7, skip 9`；**`[NEW] 2`**：`compile.cpp_timed timed`（test0 没带工具编译器环境 CXX=clang++/PATH/LD_LIBRARY_PATH，单独重跑已 PASS——环境事故、非新红）与 `defun defun.native_map.kept`（reported `(item: int)` 期望 `(x: int)`；旧 `members.front()` 在 ccaf 也是 item → 族成员选取，非期望改动）。正在改「无变体族的报告成员选记录拒绝的声明成员（而非 front/文本/首见）」；当前尖 `edec9e16a2`（基 ccaf）已重建，等 test0 跑 4 个点名条目（test0 现由 fn-values-r2/1095 占，03:19:15 起）；确认后冷热同形 + 全量 -Changed → 交回。**批 6 不等它；进批 7。**
 - **批 6 已点名 seat-1 起（2 枝）**：1093@aa540948fc + 1078@8aa818df92（974 r9 若在起前交回可加第 3 枝）；只编译、对届时尖 67864c06f7 重核 merge-tree。**批 7 候**：974 r9、1058、1050、1096、1091、1082、1095。
 - 观察：origin/integration 出现 `1754b522eb Merge the batch built at fead07faf6af: fsh-dev`（fsh-dev 按快车道合的，仅 docs/internal/tools；非我起；随后我 docs 推 67864c06f7 覆盖其上）。
+
+## 2026-12-29T03:24+08:00 关卡 C-1216-1068（5b17507d84）：1068 落 5b17507d845b（合并 075d32bd0d46）：修复 4/4；D-1229-22 探针 200k→400k 悬崖 200k–250k，400k 3/3 在 free_list.h 空闲链（记 518，不另开卡）。
+
+## 2026-12-29T03:26+08:00 D-1229-22 探针结果（lane-fact-layer，run 49308，03:22 PROBE_DONE）；1068 关
+- 探针：基于 **937a82ff68 源码**（4 文件 revert 成 pre-fix 的 dirty 树）、pre-fix 二进制 02:47 建、base=830337c780 内容；**200k/400k 两行**：
+  - **200k（0.84 s，线性段末）**：gdb 采样落在 **VM 循环**（positionReleasesProducedValue ← FastVMSchedPass::callBorrowed ← callBorrowed ← FastVMSchedPass::call ← applyPassesDetailed）；**无分配器帧**——分配没走空闲链。
+  - **400k（190.4 s）**：**3/3 采样落在 `camel::core::mm::FreeListAllocator::alloc`**（← GrowableFreeListAllocator::alloc ← GenerationalAllocatorWithGC::allocElderUnlocked ← GenerationalAllocatorWithGC::alloc ← makeSizedAt<Tuple>；1M@3s 那次是 makeSizedAt<Variant>，6s 是 <Tuple>）→ **与 772 的 free_list.h 空闲链同类 → 记 518、不另开卡**。
+- 旁证曲线（plain std::fvm，墙钟 s）：100k 0.386 / 150k 1.334 / 200k 0.838 / **250k 22.681** / 300k 148.649 / 400k 190.417（exit 0、未超时；load 66–82，小 n 有噪声）。**悬崖在 200k–250k 之间（≈22 万轮；250k 已跳 27×）**——与「第一次 major GC 前 bump 线性、之后走地址序空闲链」一致。
+- 如实说明：① 200k 的 25%/50% 样本 gdb 启动偏移标定偏小、采在 ld.so 启动，只有 75%（delay 0.64s）是真样本（VM 循环）；400k 三个（95.22/189.93/190.28s）都是真样本。② 本趟 std::profile 的 gc: 行没进 stdout，未抓 major 计数（函数归属不依赖；若决策者要可再补 200k/300k 两点 profile ~2min）。
+- 落点核：**5b17507d845b**（第二父 f1798b2958ae）；树净；无跑着的 job；探针文件不在树里（host 副本 camel-work/.tmp/C-1216-1068/cliff_probe.out、本地 D:\Temp\c922\cliff_probe.host.out）。**1068 已关（落点=提交）。**
