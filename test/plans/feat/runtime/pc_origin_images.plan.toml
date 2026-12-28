@@ -2,16 +2,17 @@ id = "runtime.pc_origin_images"
 order = 393
 tier = "fast"
 tags = ["feat", "runtime", "fvm", "source", "witness"]
-desc = "A graph's instruction origins belong to the code image that holds its pc: releasing an image and reusing its range answers none for a pc with no row, a newer image without a row does not fall back to an older one, and a long run of compiles holds no more rows than the code that is live."
+desc = "A graph's instruction origins belong to the code image that holds its pc: releasing an image and reusing its range answers none for a pc with no row, a newer image without a row does not fall back to an older one, a long run of compiles holds no more rows than the code that is live, and the fast VM's own invoke-retire-reinvoke path drops the range rows through the lease hook and lays them again on the reused range."
 
 # `test::pc_origin_images` drives the debug map the way the fast VM does: it opens code images,
 # publishes a graph's rows per range, gives a range back when its version is freed, releases an
-# image when its bytecode is replaced, and asks what a pc answers. The four readings are the
-# release-and-reuse answer, the newest-image-owns-pc answer, the empty-origin range replacement and
-# the long-run row count.
+# image when its bytecode is replaced, and asks what a pc answers. The readings are the
+# release-and-reuse answer, the newest-image-owns-pc answer, the empty-origin range replacement,
+# the long-run row count, and one case whose `main` graph is compiled and run through the fast VM's
+# invoke twice with the version's entries retired in between.
 [[tests]]
 name = "runtime.pc_origin_images.released_ranges_answer_none"
-desc = "A graph's instruction rows belong to the code image they were published in: releasing the first image drops its rows, the second lays the graph at the same range with rows for one pc only, so a pc of that range with no row answers none instead of the released image's origin, and a publish or release naming the released image changes nothing. When two open images hold the same pc, the newest one answers, and giving its range back leaves the older one the holder. A version whose compile gave no instruction an origin still registers its range, so the rows of the version before it answer none through it. Over sixty-four rounds of opening an image, publishing two rows and giving the range back, the row count stays at the live version's rows and ends at zero."
+desc = "A graph's instruction rows belong to the code image they were published in: releasing the first image drops its rows, the second lays the graph at the same range with rows for one pc only, so a pc of that range with no row answers none instead of the released image's origin, and a publish or release naming the released image changes nothing. When two open images hold the same pc, the newest one answers, and giving its range back leaves the older one the holder. A version whose compile gave no instruction an origin still registers its range, so the rows of the version before it answer none through it. Over sixty-four rounds of opening an image, publishing two rows and giving the range back, the row count stays at the live version's rows and ends at zero. Last, the fast VM compiles the case's `main` graph through invoke, the version's entries are retired so each lease hook releases its range and rows (a pc that answered an origin answers none), the next invoke compiles the graph into the freed range and the rows return with the count unchanged, and destroying the pass leaves no rows."
 kind = "behavior"
 case = "../../../cases/runtime/pc_origin_images/released_ranges_answer_none.cml"
 args = ["${case}", "test::pc_origin_images"]
@@ -26,9 +27,12 @@ expect_stdout_exact = """[PC_ORIGIN] twice image_a_100=910001 image_a_101=910002
 [PC_ORIGIN] range reused_300=0 reused_301=910012 reused_302=0 reused_305=0 reused_rows=1
 [PC_ORIGIN] image first_401=910002 first_404=910003 first_rows=3
 [PC_ORIGIN] image range_gone_400=0 range_gone_404=910003 range_gone_rows=1 released_404=0 released_rows=0
+[PC_ORIGIN] long_run iterations=64 max_rows=2 end_rows=0 queried_origin=910001
+[PC_ORIGIN] fvm first_rows_positive=1 released_rows_zero=1 released_origin_zero=1 reused_same_start=1 reused_origin_restored=1 reused_rows_same=1 end_rows_zero=1
 [PC_ORIGIN] ok
 """
-# The pass says MISSING when a code image id was handed out twice; the reading cannot be made then.
+# The pass says MISSING when a code image id was handed out twice, the fast VM reading had no
+# source context, or one of its readings disagrees (that line names the counts).
 expect_stdout_not_contains = ["[PC_ORIGIN] MISSING"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

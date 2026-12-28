@@ -22,18 +22,29 @@
  *     range holds are the version's own.
  *   - A long run of compiles and frees holds the rows of the code that is still live and no more:
  *     the count of rows does not climb with the number of compiles.
+ *
+ * The last reading is the fast VM's own path: the pass invokes the case's `main` graph through
+ * `invoke`, the version's entries are retired so each lease releases its range and rows, a pc
+ * that answered an origin answers "none", the next `invoke` compiles the graph into the freed
+ * range and the rows come back with the count unchanged.
  */
 
 #include "camel/passes/test/pc_origin_images.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/graph_id.h"
 #include "camel/core/source/manager.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/reachable.h"
+
+#include "fvm/fastvm.h"
+#include "fvm/version_state.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <initializer_list>
+#include <memory>
 #include <ostream>
 #include <string_view>
 #include <unordered_map>
@@ -265,6 +276,117 @@ PcOriginImagesTestPass::apply(const camel::runtime::Program *program, std::ostre
                 maxRows,
                 map.pcOriginRowCount(),
                 queried));
+    }
+
+    // The fast VM's own path: invoke compiles the case's `main` graph into the pass's image and
+    // publishes its rows. Retiring the version's entries drops each lease, whose hook gives the
+    // range back and drops its rows: a pc that answered an origin answers none. The next invoke
+    // compiles the graph into the range the release freed, the rows come back, and the count of
+    // rows does not grow. Destroying the pass releases its image and leaves no rows behind.
+    {
+        const auto source = context_ ? context_->sourceContext() : nullptr;
+        // The reading is the graph named `main`: the program's root is the entry graph that calls
+        // it, and the call the entry graph makes is not the compile this reading is about.
+        camel::runtime::GCGraph *graph = nullptr;
+        if (program != nullptr && program->root() != nullptr) {
+            for (camel::runtime::GCGraph *reached :
+                 camel::runtime::collectReachableGraphs(*program, program->root())) {
+                if (std::string_view(reached->name()) == "main") {
+                    graph = reached;
+                }
+            }
+        }
+        if (!source || graph == nullptr) {
+            say(os,
+                "MISSING: the pass has no source context or no main graph for the fast VM "
+                "reading.");
+        } else {
+            camel::source::DebugMap &map = source->debugMap();
+            const std::size_t rowsBefore = map.pcOriginRowCount();
+            auto vm                      = std::make_shared<FastVMSchedPass>(context_);
+            (void)vm->invoke(context_, program, graph, {}, {}, {});
+            camel::runtime::FastVmVersionState &state = camel::runtime::fastVmStateOf(*graph);
+            camel::runtime::FastVmCodeEntry *first = state.findEntry(program, program->envTables());
+            std::size_t firstStart                 = 0;
+            std::size_t firstLength                = 0;
+            if (first != nullptr && first->entryPc > 0 && first->graphLength > 0) {
+                firstStart  = static_cast<std::size_t>(first->entryPc - 1);
+                firstLength = static_cast<std::size_t>(first->graphLength - 1);
+            }
+            const std::size_t firstRows            = map.pcOriginRowCount();
+            std::size_t probePc                    = firstStart;
+            camel::source::origin_id_t firstOrigin = camel::source::kInvalidOriginId;
+            for (std::size_t pc = firstStart; pc < firstStart + firstLength; ++pc) {
+                const camel::source::origin_id_t origin = map.pcOrigin(graph->id(), pc);
+                if (origin != camel::source::kInvalidOriginId) {
+                    probePc     = pc;
+                    firstOrigin = origin;
+                    break;
+                }
+            }
+            // The version is the graph and every graph the compile reached from it: retiring each
+            // graph's entries drops its lease, and the hooks give their ranges back.
+            for (camel::runtime::GCGraph *reached :
+                 camel::runtime::collectReachableGraphs(*program, graph)) {
+                camel::runtime::fastVmStateOf(*reached).retireEntriesExcept(
+                    nullptr,
+                    nullptr,
+                    [](camel::runtime::FastVmCodeEntry &) {});
+            }
+            const std::size_t releasedRows                  = map.pcOriginRowCount();
+            const camel::source::origin_id_t releasedOrigin = map.pcOrigin(graph->id(), probePc);
+            (void)vm->invoke(context_, program, graph, {}, {}, {});
+            camel::runtime::FastVmCodeEntry *second =
+                state.findEntry(program, program->envTables());
+            const std::size_t secondStart = second != nullptr && second->entryPc > 0
+                                                ? static_cast<std::size_t>(second->entryPc - 1)
+                                                : 0;
+            const std::size_t reusedRows  = map.pcOriginRowCount();
+            const camel::source::origin_id_t reusedOrigin = map.pcOrigin(graph->id(), probePc);
+            vm.reset();
+            const camel::source::origin_id_t endOrigin = map.pcOrigin(graph->id(), probePc);
+            const bool firstHadRows =
+                firstRows > rowsBefore && firstOrigin != camel::source::kInvalidOriginId;
+            const bool releasedNone       = releasedRows == rowsBefore;
+            const bool releasedOriginGone = releasedOrigin == camel::source::kInvalidOriginId;
+            const bool reusedSameStart =
+                first != nullptr && second != nullptr && secondStart == firstStart;
+            const bool reusedOriginBack = reusedOrigin == firstOrigin;
+            const bool reusedRowsSame   = reusedRows == firstRows;
+            const bool endRowsGone      = map.pcOriginRowCount() == rowsBefore &&
+                                          endOrigin == camel::source::kInvalidOriginId;
+            say(os,
+                std::format(
+                    "fvm first_rows_positive={} released_rows_zero={} released_origin_zero={} "
+                    "reused_same_start={} reused_origin_restored={} reused_rows_same={} "
+                    "end_rows_zero={}",
+                    firstHadRows ? 1 : 0,
+                    releasedNone ? 1 : 0,
+                    releasedOriginGone ? 1 : 0,
+                    reusedSameStart ? 1 : 0,
+                    reusedOriginBack ? 1 : 0,
+                    reusedRowsSame ? 1 : 0,
+                    endRowsGone ? 1 : 0));
+            if (!firstHadRows || !releasedNone || !releasedOriginGone || !reusedSameStart ||
+                !reusedOriginBack || !reusedRowsSame || !endRowsGone) {
+                say(os,
+                    std::format(
+                        "MISSING: fvm rows before={} first={} released={} reused={} end={} "
+                        "first_start={} second_start={} first_origin={} released_origin={} "
+                        "reused_origin={} end_origin={}",
+                        rowsBefore,
+                        firstRows,
+                        releasedRows,
+                        reusedRows,
+                        map.pcOriginRowCount(),
+                        firstStart,
+                        secondStart,
+                        firstOrigin,
+                        releasedOrigin,
+                        reusedOrigin,
+                        endOrigin));
+            }
+        }
     }
 
     say(os, "ok");
