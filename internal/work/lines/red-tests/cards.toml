@@ -9,16 +9,6 @@ do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range�
 done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
 
 [[card]]
-id = "C-1216-1066"
-do = "std::cpp 流类型拼写缺口（922 余红 5 例）：linear/loops/{arm_loops,captures,effects,shapes}、trans/cpp/narrow_argmax 因 std::cpp has no spelling for a stream type refused；给拼写或按规格证明不该如此，使 5 例 agree_with_fvm 转 same。"
-done = "5 例 agree_with_fvm same；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1082"
-do = "std::cpp 流构造缺口：带流的元组空间（take/first/流上 zip 等 (s, range) 空间）、JOIN（... 几段接成一条）与流值进本机算子——按位置点名 op/kind 拒，或按规格给译法。"
-done = "点名前后读数；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1114"
 do = "1080 余步（after 1086）：rewrite.cml:276/292/306 三例（fixpoint<simplify, 8>、optional<simplify>、first<simplify, simplify>，GenericArgumentsMismatch）等 1086 落点后转绿；gate-static 13/13（现 12/13，唯红 #7 即这 3 条）。"
 done = "gate-static 13/13；3 条 @example 在现语义下编过；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
@@ -28,3 +18,8 @@ after = ["C-1216-1086"]
 id = "C-1216-1117"
 do = "agree_with_fvm 基上红（1082 交回披露）：test/tools/cppexec/expect.txt:415 的 field_name_missing.cml 在基上被类型层 NativeDeclarationForeignOperator 拒（不是程序），agree 1 红非 1082；按现语义处理该 expect 行（改负例或移出）并重录。"
 done = "该 expect 行按现语义改好或移出并记原因；agree_with_fvm 该红转绿或记明；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1119"
+do = "679 只记不改：src/kernel/include/camel/runtime/loop.h:141-142 注释称源码 loop 值不带 collection slot，与 GIR 矛盾（源码 loop 值带 collection slot，679 第一层根因）。改注释对齐 GIR，核 loop.h 与设计页同类说法。"
+done = "注释与 GIR/设计一致、无同类残留；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
