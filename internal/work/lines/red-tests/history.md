@@ -1067,3 +1067,5 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 
 ## 2026-12-28T21:52+08:00 912 bisect 进展：980ad、cab 两父/子均 30/30 绿（非入口）；转 7026 父 06b4c055fe / 子 7026e52abf
 - `980ad437fba`（run `20261228_212126_15660_vj2f`）：`[SUMMARY] total: 1, pass: 1, fail: 0`、exit 0、tip 980ad437fba、binary sha256 550bf33d37a3；`cab08799ff5`（run `20261228_214223_59312_d3dz`）：`[SUMMARY] total: 1, pass: 1, fail: 0`、exit 0、tip cab08799ff5、binary sha256 80af313fdbb5 → cab 的 closure 程序改动不是入口。按计划跑 **7026 父 `06b4c055fe` / 子 `7026e52abf`**（06b4 在 e9fc(15:56)/555e 之前、7026 parent 不含 e9fc）：06b4 绿/7026 红 → 判 7026 面自身引入；06b4 红 → 06b4 之前再对半；两者都绿 → e9fc 补一点读数证伪。之后按 D-178 等 1052 落点换底一次 → 目标 `debugger.dap_fusion_group` 重测 + guards/AST/traces + merge-tree → 交回 → 下一批。
+
+## 2026-12-28T22:12+08:00 关卡 C-1216-1038（0182b71327）：0182 批合入；cuBLAS 日志乱码名文件修因见 red-tests history。
