@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace camel::transforms {
@@ -174,6 +175,83 @@ bool ReinterpWalk::run() {
     auto &draft       = transaction.edit();
     draft_ = std::make_unique<DraftAdapter<std::remove_reference_t<decltype(draft)>>>(draft);
     draft.setFuncType(signature_);
+
+    // A node the walk keeps as the source wrote it (a call or operator nothing of whose inputs
+    // varies with the batch, answering a value the batch does not spread over: `keepsAsSource`) is
+    // written again on the source's own values. Those values are read from the source graph, from
+    // the closure tuple the walk was handed, or from a node kept earlier in the same walk: a
+    // constant the lift wrote as a batch of one row is not the value the source held, and a
+    // function value the lift wrote as the lifted function of its graph is not the closure the
+    // source computed. Each is written into the copy when it is first needed, once.
+    struct SourceValue {
+        enum class Form : uint8_t { None, Static, Graph };
+        Form form     = Form::None;
+        slot_t value  = 0;
+        GraphId graph = {};
+        Type *type    = nullptr;
+    };
+    std::vector<SourceValue> sourceValue(function->nodeCount());
+    std::vector<gc_node_ref_t> sourceChain(function->nodeCount(), rt::kInvalidNodeRef);
+    const auto sourceOf = [&](gc_node_ref_t ref) -> gc_node_ref_t {
+        if (ref >= function->nodeCount()) {
+            return rt::kInvalidNodeRef;
+        }
+        if (sourceChain[ref] != rt::kInvalidNodeRef) {
+            return sourceChain[ref];
+        }
+        const SourceValue &held = sourceValue[ref];
+        gc_node_ref_t made      = rt::kInvalidNodeRef;
+        if (held.form == SourceValue::Form::Static) {
+            made = draft.materializeBorrowedStaticValue(held.value, held.type);
+        } else if (held.form == SourceValue::Form::Graph) {
+            made = draft.addFuncNode(held.graph, held.type);
+            if (made != rt::kInvalidNodeRef) {
+                draft.addDependency(held.graph);
+            }
+        }
+        sourceChain[ref] = made;
+        return made;
+    };
+    const auto sourceKnown = [&](gc_node_ref_t ref) {
+        return ref < function->nodeCount() && (sourceValue[ref].form != SourceValue::Form::None ||
+                                               sourceChain[ref] != rt::kInvalidNodeRef);
+    };
+    // Every value the node takes is one the walk can write again as the source had it, and none of
+    // them varies with the batch: the node is the source's own node, computed once, and the rule
+    // set is asked nothing about it -- a call of a function that does not vary, like the gradient
+    // function of `vmap(grad(f))`, is not a call whose body is lifted.
+    const auto everyInputKept = [&](gc_node_ref_t ref) {
+        for (gc_node_ref_t input : function->normInputsOf(ref)) {
+            if (input >= function->nodeCount() || !lift_[input].valid() || !lift_[input].constant ||
+                (!lift_[input].unlifted && !sourceKnown(input))) {
+                return false;
+            }
+        }
+        for (gc_node_ref_t input : function->withInputsOf(ref)) {
+            if (input >= function->nodeCount() || !lift_[input].valid() || !lift_[input].constant ||
+                (!lift_[input].unlifted && !sourceKnown(input))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    // A value the walk kept as the source wrote it has no lifted form, so a node the walk lifts
+    // cannot take it: the batched graph has no node that spreads one row over the caller's batch.
+    // That is refused where the node is met, by name, rather than written as a node of another
+    // type than its operands.
+    const auto meetsKeptValue = [&](gc_node_ref_t ref) {
+        for (gc_node_ref_t input : function->normInputsOf(ref)) {
+            if (input < function->nodeCount() && lift_[input].valid() && lift_[input].unlifted) {
+                return true;
+            }
+        }
+        for (gc_node_ref_t input : function->withInputsOf(ref)) {
+            if (input < function->nodeCount() && lift_[input].valid() && lift_[input].unlifted) {
+                return true;
+            }
+        }
+        return false;
+    };
     std::vector<gc_node_ref_t> batchPort;
     for (size_t i = 0; i < signature_->normTypesCount(); ++i) {
         Type *const type         = const_cast<Type *>(signature_->normTypeAt(i));
@@ -417,7 +495,15 @@ bool ReinterpWalk::run() {
                     const gc_node_ref_t made  = draft.addMemberReadNode(memberType, read->place);
                     const gc_node_ref_t whole = lift_[read->value].chain;
                     draft.setNormInputs(made, std::span<const gc_node_ref_t>(&whole, 1));
-                    lift_[ref] = Lift{made, rt::kInvalidNodeRef, lift_[read->value].constant};
+                    // A member the tuple holds as the source wrote it (a function value the walk
+                    // kept) is read as the source's own value, of the source member type; a member
+                    // the lift spread over the batch is read as its lifted type.
+                    const Type *sourceMemberType = function->view().typeOf(ref);
+                    lift_[ref]                   = Lift{
+                        made,
+                        rt::kInvalidNodeRef,
+                        lift_[read->value].constant,
+                        sourceMemberType != nullptr && memberType == sourceMemberType};
                     ++copiedKinds;
                     noteLifted(ref);
                     continue;
@@ -428,15 +514,27 @@ bool ReinterpWalk::run() {
                 const auto liftFunctionValue = [&](gc_node_ref_t at,
                                                    const rt::GCGraph *graph,
                                                    GraphId graphId,
-                                                   const ::Tuple *closure) -> bool {
+                                                   const ::Tuple *closure,
+                                                   std::string_view name = {}) -> bool {
                     FunctionType *liftedSignature = nullptr;
                     std::string valueWhy          = "the value names no graph of the program";
+                    if (graph == nullptr && !name.empty()) {
+                        // The value names its own graph -- a function a transform made at run time
+                        // lives in the program that transform built, and the walk's program does
+                        // not hold it. Name the graph, so the reader knows which value stopped the
+                        // lift.
+                        valueWhy = "the value names graph `" + std::string(name) +
+                                   "`, which the program the walk builds in does not hold";
+                    }
                     const std::optional<GraphId> lifted =
                         graph != nullptr
                             ? liftedFunction(*graph, graphId, closure, liftedSignature, valueWhy)
                             : std::nullopt;
                     if (!lifted.has_value()) {
-                        if (stop.origin == camel::source::kInvalidOriginId) {
+                        // A walk of the value's code that stopped wrote its own place, construct
+                        // and reason; keep them. Only a value whose code was never walked is
+                        // described by `valueWhy`.
+                        if (stop.why.empty() && stop.construct.empty() && stop.uri.empty()) {
                             stopAt(at, "", "a function value", valueWhy);
                         }
                         return false;
@@ -509,7 +607,10 @@ bool ReinterpWalk::run() {
                                     : nullptr,
                                 fn != nullptr && fn->graph() != nullptr ? fn->graph()->id()
                                                                         : GraphId{},
-                                fn != nullptr ? fn->tuple() : nullptr);
+                                fn != nullptr ? fn->tuple() : nullptr,
+                                fn != nullptr && fn->graph() != nullptr
+                                    ? std::string_view(fn->graph()->name())
+                                    : std::string_view{});
                         } else {
                             Lift out;
                             lifted = host_.liftConstant(*this, ref, type, value, out, why);
@@ -524,6 +625,10 @@ bool ReinterpWalk::run() {
                             complete = false;
                             break;
                         }
+                        // The value as the source had it: a constant the walk can write again, so a
+                        // node nothing of whose inputs varies can be built on it.
+                        sourceValue[ref] =
+                            SourceValue{SourceValue::Form::Static, value, GraphId{}, type};
                         ++copiedKinds;
                         break;
                     }
@@ -568,10 +673,18 @@ bool ReinterpWalk::run() {
                                     : nullptr,
                                 fn != nullptr && fn->graph() != nullptr ? fn->graph()->id()
                                                                         : GraphId{},
-                                fn != nullptr ? fn->tuple() : nullptr)) {
+                                fn != nullptr ? fn->tuple() : nullptr,
+                                fn != nullptr && fn->graph() != nullptr
+                                    ? std::string_view(fn->graph()->name())
+                                    : std::string_view{})) {
                             complete = false;
                             break;
                         }
+                        sourceValue[ref] = SourceValue{
+                            SourceValue::Form::Static,
+                            *constant,
+                            GraphId{},
+                            constantType};
                         ++copiedKinds;
                         break;
                     }
@@ -592,10 +705,66 @@ bool ReinterpWalk::run() {
                     }
                     lift_[ref]          = out;
                     lift_[ref].constant = true;
+                    sourceValue[ref] =
+                        SourceValue{SourceValue::Form::Static, *constant, GraphId{}, constantType};
                     ++copiedKinds;
                     break;
                 }
                 case camel::graph::NodeKind::Oper: {
+                    // An operator nothing of whose inputs varies with the batch, answering a value
+                    // the batch does not spread over: it is kept as the source wrote it -- the same
+                    // operator, on the source's own values -- and the rule set is asked nothing
+                    // about it (the same rule a call of a function that does not vary follows).
+                    {
+                        const Type *answerType = function->node(ref)->dataType();
+                        const auto *body       = function->nodeBodyAs<rt::GCOperBody>(ref);
+                        if (body != nullptr &&
+                            host_.keepsAsSource(const_cast<Type *>(answerType)) &&
+                            everyInputKept(ref)) {
+                            std::vector<gc_node_ref_t> arguments;
+                            std::vector<gc_node_ref_t> withArguments;
+                            bool everyValue = true;
+                            for (gc_node_ref_t input : function->normInputsOf(ref)) {
+                                const gc_node_ref_t held = sourceOf(input);
+                                everyValue = everyValue && held != rt::kInvalidNodeRef;
+                                arguments.push_back(held);
+                            }
+                            for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                                const gc_node_ref_t held = sourceOf(input);
+                                everyValue = everyValue && held != rt::kInvalidNodeRef;
+                                withArguments.push_back(held);
+                            }
+                            if (everyValue) {
+                                const gc_node_ref_t made = draft.addOperNode(
+                                    const_cast<Type *>(answerType),
+                                    nullptr,
+                                    body->uri());
+                                if (!arguments.empty()) {
+                                    draft.setNormInputs(made, arguments);
+                                }
+                                if (!withArguments.empty()) {
+                                    draft.setWithInputs(made, withArguments);
+                                }
+                                lift_[ref]       = Lift{made, rt::kInvalidNodeRef, true, true};
+                                sourceChain[ref] = made;
+                                ++copiedKinds;
+                                break;
+                            }
+                        }
+                    }
+                    if (meetsKeptValue(ref)) {
+                        stopAt(
+                            ref,
+                            "an operator",
+                            function->nodeBodyAs<rt::GCOperBody>(ref) != nullptr
+                                ? std::string(function->nodeBodyAs<rt::GCOperBody>(ref)->uri())
+                                : std::string(),
+                            "an operand does not vary with the batch and the walk kept it as the "
+                            "source wrote it, while the operator itself is lifted: the batched "
+                            "graph has no node that spreads one row over the caller's batch");
+                        complete = false;
+                        break;
+                    }
                     Lift out;
                     if (!host_.liftPrimitive(*this, ref, out)) {
                         complete = false;
@@ -607,9 +776,20 @@ bool ReinterpWalk::run() {
                 }
                 case camel::graph::NodeKind::Func: {
                     Type *valueType = function->node(ref)->dataType();
-                    if (valueType != nullptr && valueType->code() == TypeCode::Function) {
-                        const auto *named =
-                            program->calleeOf(program->tableForGraph(*function), *function, ref);
+                    // The callee graph the node names, where it names one.
+                    const auto *named =
+                        program->calleeOf(program->tableForGraph(*function), *function, ref);
+                    // A node whose type is the callee's own function type is the source's value
+                    // naming that function (a function value). A node of the callee's answer type
+                    // is a call of the callee: a call answering a function is a call, read like any
+                    // other -- it answers a function value when nothing of its inputs varies with
+                    // the batch and the walk keeps it (`keepsAsSource`), not because its answer is
+                    // a function.
+                    const bool valueNode =
+                        valueType != nullptr && valueType->code() == TypeCode::Function &&
+                        (named == nullptr || valueType == named->funcType() ||
+                         const_cast<Type *>(valueType)->equals(named->funcType()));
+                    if (valueNode) {
                         if (named == nullptr ||
                             !named->view().ports(camel::graph::PortGroup::Capture).empty()) {
                             stopAt(
@@ -622,21 +802,68 @@ bool ReinterpWalk::run() {
                             complete = false;
                             break;
                         }
-                        if (!liftFunctionValue(ref, named, named->id(), nullptr)) {
+                        if (!liftFunctionValue(ref, named, named->id(), nullptr, named->name())) {
                             complete = false;
                             break;
                         }
+                        sourceValue[ref] =
+                            SourceValue{SourceValue::Form::Graph, 0, named->id(), valueType};
                         ++copiedKinds;
                         break;
                     }
                     // A call of a function of the program: the rule set is asked first, by the
                     // callee's name; a call it holds nothing for is a call of the callee lifted
                     // itself.
-                    const auto *callee =
-                        program->calleeOf(program->tableForGraph(*function), *function, ref);
+                    const auto *callee = named;
                     if (callee == nullptr) {
                         ++stop.asked;
                         stopAt(ref, "a call", "a call", "the call names no graph of the program");
+                        complete = false;
+                        break;
+                    }
+                    // A call nothing of whose inputs varies with the batch, answering a value the
+                    // batch does not spread over: the call is kept as the source wrote it -- the
+                    // same callee graph, on the source's own values -- and its body is not entered.
+                    const Type *answerType = function->node(ref)->dataType();
+                    if (host_.keepsAsSource(const_cast<Type *>(answerType)) &&
+                        everyInputKept(ref)) {
+                        std::vector<gc_node_ref_t> arguments;
+                        std::vector<gc_node_ref_t> withArguments;
+                        bool everyValue = true;
+                        for (gc_node_ref_t input : function->normInputsOf(ref)) {
+                            const gc_node_ref_t held = sourceOf(input);
+                            everyValue               = everyValue && held != rt::kInvalidNodeRef;
+                            arguments.push_back(held);
+                        }
+                        for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                            const gc_node_ref_t held = sourceOf(input);
+                            everyValue               = everyValue && held != rt::kInvalidNodeRef;
+                            withArguments.push_back(held);
+                        }
+                        if (everyValue) {
+                            const gc_node_ref_t call =
+                                draft.addFuncNode(callee->id(), const_cast<Type *>(answerType));
+                            draft.addDependency(callee->id());
+                            if (!arguments.empty()) {
+                                draft.setNormInputs(call, arguments);
+                            }
+                            if (!withArguments.empty()) {
+                                draft.setWithInputs(call, withArguments);
+                            }
+                            lift_[ref]       = Lift{call, rt::kInvalidNodeRef, true, true};
+                            sourceChain[ref] = call;
+                            ++copiedKinds;
+                            break;
+                        }
+                    }
+                    if (meetsKeptValue(ref)) {
+                        stopAt(
+                            ref,
+                            "a call",
+                            callee->name(),
+                            "an argument does not vary with the batch and the walk kept it as the "
+                            "source wrote it, while the call itself is lifted: the batched graph "
+                            "has no node that spreads one row over the caller's batch");
                         complete = false;
                         break;
                     }
@@ -708,6 +935,169 @@ bool ReinterpWalk::run() {
                     break;
                 }
                 case camel::graph::NodeKind::Call: {
+                    // A call through a value nothing of whose inputs varies with the batch,
+                    // answering a value the batch does not spread over: kept as the source wrote
+                    // it, on the source's own callee value and arguments (the same rule the direct
+                    // call and the operator follow).
+                    {
+                        const Type *answerType = function->node(ref)->dataType();
+                        if (host_.keepsAsSource(const_cast<Type *>(answerType)) &&
+                            everyInputKept(ref)) {
+                            std::vector<gc_node_ref_t> withArguments;
+                            std::vector<gc_node_ref_t> arguments;
+                            bool everyValue = true;
+                            for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                                const gc_node_ref_t held = sourceOf(input);
+                                everyValue = everyValue && held != rt::kInvalidNodeRef;
+                                withArguments.push_back(held);
+                            }
+                            for (gc_node_ref_t input : function->normInputsOf(ref)) {
+                                const gc_node_ref_t held = sourceOf(input);
+                                everyValue = everyValue && held != rt::kInvalidNodeRef;
+                                arguments.push_back(held);
+                            }
+                            if (everyValue && !withArguments.empty()) {
+                                const gc_node_ref_t made =
+                                    draft.addCallNode(const_cast<Type *>(answerType));
+                                if (!arguments.empty()) {
+                                    draft.setNormInputs(made, arguments);
+                                }
+                                draft.setWithInputs(made, withArguments);
+                                lift_[ref]       = Lift{made, rt::kInvalidNodeRef, true, true};
+                                sourceChain[ref] = made;
+                                ++copiedKinds;
+                                break;
+                            }
+                        }
+                    }
+                    // The callee value is the first `with` input of a call through a value. One the
+                    // walk kept as the source wrote it is a function value the batch does not
+                    // spread over, and its code is the closure the source computed (the answer of
+                    // another graph or operator): a call of it with arguments the batch carries
+                    // lifts the value at run time -- the transform applied to the value itself,
+                    // then a call through its answer. That is the shape jvp writes where the code
+                    // of a callee value is the answer of another graph (`JvpLift::liftCall`,
+                    // `transforms:jvp` on the closure value, then the call): the run time lifts
+                    // the code the value's closure holds and binds its captures. The value is
+                    // constant here, so its captures are constants of that lift (`vmap`: a
+                    // capture is a constant of the batched body).
+                    {
+                        const auto withInputs = function->withInputsOf(ref);
+                        const gc_node_ref_t callee =
+                            withInputs.empty() ? rt::kInvalidNodeRef : withInputs.front();
+                        const bool calleeKept = callee < function->nodeCount() &&
+                                                lift_[callee].valid() && lift_[callee].unlifted;
+                        if (calleeKept) {
+                            const char *const operatorUri = host_.valueLiftOperator();
+                            const gc_node_ref_t source    = sourceOf(callee);
+                            const rt::GCNode *calleeNode  = function->node(callee);
+                            const Type *const calleeValueType =
+                                calleeNode != nullptr ? calleeNode->dataType() : nullptr;
+                            FunctionType *const calleeType =
+                                calleeValueType != nullptr &&
+                                        calleeValueType->code() == TypeCode::Function
+                                    ? tt::as_ptr<FunctionType>(const_cast<Type *>(calleeValueType))
+                                    : nullptr;
+                            FunctionType *const liftedCallee =
+                                operatorUri != nullptr && calleeType != nullptr
+                                    ? host_.liftedSignature(calleeType)
+                                    : nullptr;
+                            if (liftedCallee == nullptr || source == rt::kInvalidNodeRef) {
+                                stopAt(
+                                    ref,
+                                    "a call",
+                                    "a call through a value",
+                                    "the callee value does not vary with the batch and the walk "
+                                    "kept it as the source wrote it, while an argument does: the "
+                                    "batched graph has no operator to apply to that value, or no "
+                                    "lifted signature for its type, so the code its closure holds "
+                                    "cannot be lifted at run time");
+                                complete = false;
+                                break;
+                            }
+                            // The arguments are the lifted ones the static call passes: a batch
+                            // where the argument varies, a batch of one row where it does not.
+                            // A value the walk kept as the source wrote it has no lifted form to
+                            // pass, so an argument like that is refused by name below.
+                            std::vector<gc_node_ref_t> liftedWith;
+                            bool everyArgument = true;
+                            for (size_t at = 1; at < withInputs.size() && everyArgument; ++at) {
+                                const gc_node_ref_t input = withInputs[at];
+                                everyArgument = input < function->nodeCount() &&
+                                                lift_[input].valid() && !lift_[input].unlifted;
+                                if (everyArgument) {
+                                    liftedWith.push_back(lift_[input].chain);
+                                }
+                            }
+                            std::vector<gc_node_ref_t> arguments;
+                            for (const gc_node_ref_t input : function->normInputsOf(ref)) {
+                                if (!everyArgument) {
+                                    break;
+                                }
+                                everyArgument = input < function->nodeCount() &&
+                                                lift_[input].valid() && !lift_[input].unlifted;
+                                if (everyArgument) {
+                                    arguments.push_back(lift_[input].chain);
+                                }
+                            }
+                            if (!everyArgument) {
+                                stopAt(
+                                    ref,
+                                    "a call",
+                                    "a call through a value",
+                                    "an argument does not vary with the batch and the walk kept "
+                                    "it as the source wrote it, while the call itself is lifted: "
+                                    "the batched graph has no node that spreads one row over the "
+                                    "caller's batch");
+                                complete = false;
+                                break;
+                            }
+                            Type *const resultType = host_.liftedType(
+                                const_cast<Type *>(function->node(ref)->dataType()));
+                            if (resultType == nullptr) {
+                                stopAt(
+                                    ref,
+                                    "a call",
+                                    "a call through a value",
+                                    "the rule set has no lifted type for the call's answer");
+                                complete = false;
+                                break;
+                            }
+                            const gc_node_ref_t liftedValue =
+                                draft.addOperNode(liftedCallee, nullptr, operatorUri);
+                            draft.setNormInputs(
+                                liftedValue,
+                                std::span<const gc_node_ref_t>(&source, 1));
+                            // The call's first `with` input is the lifted callee (the operator's
+                            // answer); the rest are the arguments the source call passed in the
+                            // `with` list.
+                            std::vector<gc_node_ref_t> withArguments;
+                            withArguments.push_back(liftedValue);
+                            withArguments.insert(
+                                withArguments.end(),
+                                liftedWith.begin(),
+                                liftedWith.end());
+                            const gc_node_ref_t call = draft.addCallNode(resultType);
+                            if (!arguments.empty()) {
+                                draft.setNormInputs(call, arguments);
+                            }
+                            draft.setWithInputs(call, withArguments);
+                            lift_[ref] = Lift{call};
+                            ++copiedKinds;
+                            break;
+                        }
+                    }
+                    if (meetsKeptValue(ref)) {
+                        stopAt(
+                            ref,
+                            "a call",
+                            "a call through a value",
+                            "an argument does not vary with the batch and the walk kept it as "
+                            "the source wrote it, while the call itself is lifted: the batched "
+                            "graph has no node that spreads one row over the caller's batch");
+                        complete = false;
+                        break;
+                    }
                     // A call through a value: the callee value is the first `with` input, and its
                     // lift is the lifted function; the call is a call of it with the lifted
                     // arguments.

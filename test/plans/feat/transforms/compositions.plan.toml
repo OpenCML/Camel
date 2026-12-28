@@ -36,15 +36,15 @@ timeout_ms = 30000
 name = "compositions.vmap_grad_f"
 tier = "slow"
 desc = "vmap(grad(f)) with the same f and the same batch: [2, 4, 6] again, bit for bit the same as grad(vmap(f)) -- swapping the two axes must not change the answer."
-known_fail = ["nvm", "fvm"]
-known_fail_owner = "the vmap lift's operator rules (`src/stdlib/transforms/vmap.cpp#VmapHost::liftPrimitive`)"
-known_fail_reason = "the outer `vmap` reads the body of the function it is handed -- the library's `grad` -- and stops at `transforms:first_with_as_param` (the reading names `vjp::grad<<w: f32> () => f32 pure>`, cause `body`), which the lift answers `vmap has no rule for`. nested-transforms 2.2 has the transform recurse into a closure's code, so every operator that code calls needs its rule."
-known_fail_msg = "vmap has no rule for `transforms:first_with_as_param`"
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "the vmap lift's capture of a function value a transform made at run time (`src/stdlib/transforms/reinterp_walk.cpp#ReinterpWalk::run`, `liftFunctionValue` in the capture branch; the walk resolves the value's graph in its own program only)"
+known_fail_reason = "the outer `vmap` keeps the call `vjp::grad(sq)` as the source wrote it -- nothing it takes varies with the batch and its answer is a function value, which the batch does not spread over -- and the kept call is lifted at run time by `transforms:vmap`. The gradient closure captures `forward`, the split forward half `split_transpose(jvp(first_with_as_param(sq)))` made, and lifting that capture resolves the function value's graph in the walk's own program only: `forward`'s graph lives in the program the split built, which the walk's program does not hold, so the lift stops at `a function value` with `the value names graph ..., which the program the walk builds in does not hold`. Behind that lookup, the lift of `forward`'s body meets `a closure`: the body builds `lin` over the residual `w`, which is a batch under `vmap`, and the elementwise tier lifts no closure made in the body. That second wall is recorded on its own."
+known_fail_msg = "which the program the walk builds in does not hold"
 known_fail_ends_when = { passes = "compositions.vmap_grad_f" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/vmap_grad_f.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 verify_script_path = "./verify/gradient_values.mjs"

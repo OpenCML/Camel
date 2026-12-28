@@ -427,6 +427,35 @@ class VmapHost final : public WalkHost {
     FunctionType *liftedSignature(FunctionType *function) override {
         return vmapMemberSignature(function);
     }
+    /// `vmap` is a transform the run time applies to a function value (`vmapKernel`): the value's
+    /// closure names its code, and the kernel lifts that code with the value's captures. The lifted
+    /// signature is the one a lifted callee takes (`vmapMemberSignature`, every port a row), the
+    /// same signature `liftedSignature` answers for a callee the walk lifts by its code.
+    const char *valueLiftOperator() const override { return "transforms:vmap"; }
+
+    /// A function value is not a value the batch spreads over: its lift is its lifted self (the
+    /// code of the function lifted with its captures), not a row of values the rules batch. A node
+    /// answering one, nothing of whose inputs varies with the batch, is kept as the source wrote
+    /// it: the rule set has no row for it and the body that would answer it is not entered (the
+    /// call of a function that does not vary, like the gradient function of `vmap(grad(f))`).
+    bool keepsAsSource(Type *answer) override {
+        if (answer == nullptr) {
+            return false;
+        }
+        if (answer->code() == TypeCode::Function) {
+            return true;
+        }
+        if (answer->code() == TypeCode::Tuple) {
+            const auto *tuple = tt::as_ptr<camel::core::type::TupleType>(answer);
+            for (size_t i = 0; i < tuple->size(); ++i) {
+                if (!keepsAsSource(tuple->typeAt(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
 
     bool liftConstant(
         ReinterpWalk &walk, gc_node_ref_t node, Type *type, slot_t value, Lift &out,
@@ -1072,7 +1101,8 @@ VmapGraph buildVmapGraph(
 
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
-    const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family) {
+    const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family,
+    FunctionType *answerSignature) {
     // Which batch signature the value has. The two readers of "this function is a lift" each answer
     // what it can see. A value's type carries the `Jvp` label only when the lift was made from a
     // closed signature, and `vmapSignature` reads that label. A lift of a declaration is built from
@@ -1089,6 +1119,16 @@ VmapGraph buildVmapGraph(
         if (signature == nullptr && graphType != nullptr &&
             liftedSourceOf(*function, *context).code != nullptr) {
             signature = vmapMemberSignature(graphType);
+        }
+        // A call the walk wrote (`transforms:vmap` on a function value the body computes, whose
+        // type the public `vmap` signature does not batch -- it refuses a `with` parameter and
+        // takes one ordinary parameter): the type the call was answered with is the lifted
+        // signature of the value's type, the one a callee lifted by its code takes. Nothing of
+        // the source's type names that batch, and the call being the source's own lifted body
+        // says it. A call the resolver typed never reaches this: `vmapSignature` answers it.
+        if (signature == nullptr && answerSignature != nullptr && graphType != nullptr &&
+            answerSignature->equals(vmapMemberSignature(graphType))) {
+            signature = answerSignature;
         }
     }
     // The built graph's direct calls name graphs of the program the source value lives in: the

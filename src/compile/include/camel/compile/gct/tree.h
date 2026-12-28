@@ -52,6 +52,8 @@
 #include "camel/compile/literal.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
+#include "camel/core/resource_semantics.h"
+#include "camel/core/tag_param_type.h"
 
 namespace camel::core::module {
 class Module;
@@ -104,6 +106,14 @@ struct NamespaceTagScope {
     bool hasType = false;
 };
 
+/// A tag parameter as its declaration states and resolves it: the name it is written with and
+/// the kind the module's resolver gives it. A Value parameter carries the type; the other kinds
+/// carry none, and the written type text is never a fact a row keeps.
+struct DeclaredAuxParam {
+    std::string name;
+    camel::core::tag::ParamType type;
+};
+
 /// A tag or resource declaration of the module. The declaration lowers to no node: the GCT build
 /// registers the tag or resource in the module and nothing else of it survives in the tree. Its
 /// name, where it is written and whether the module exports it are kept here for the declaration
@@ -116,6 +126,30 @@ struct DeclaredAux {
     /// declaration written at the module's top level. It is the path a reader writes the
     /// declaration back into: the name already says the path of the name, this says the block.
     std::vector<std::string> namespacePath;
+
+    // The tag's facts as its declaration states them; empty for a resource. The rows keep these
+    // parsed facts, not the written type text: a reader renders a Value parameter's type from
+    // the unit's type table.
+    /// The positions the tag applies to, the `camel::core::tag::Positions` bits.
+    std::uint8_t tagOn = 0;
+    /// The tag's parameters: names, and the kind each resolves to. `tagParams[i].type` is filled
+    /// in the second pass (`resolveTagParamTypes`), once the module's types and imports exist.
+    std::vector<DeclaredAuxParam> tagParams;
+    /// The type parameters the tag declares (`::<F>`), as written.
+    std::vector<std::string> tagTypeParams;
+    /// The type parameters the condition requires to be functions.
+    std::vector<std::string> tagFunctionTypeParams;
+    /// The member tags of an alias group, qualified; empty for an ordinary tag.
+    std::vector<std::string> tagAliases;
+    /// The condition text, without the `when` word; empty when the declaration carries none.
+    std::string tagWhen;
+
+    // The resource's facts as its declaration states them; empty for a tag.
+    /// The modifiers the declaration writes, one bit per `AST::kResourceModifierWords` entry
+    /// (the same order the kernel record is filled in).
+    camel::core::sem::ResourceModifiers resourceModifiers;
+    /// The members of a group, as written; empty for a single resource.
+    std::vector<std::string> resourceMembers;
 };
 
 /// One entry of the list written after `atomic` (design concurrency, layer 4): a resource the
@@ -183,6 +217,12 @@ class Tree {
     void addTagDeclaration(DeclaredAux declaration);
     /// The tag declarations of the module, in declaration order.
     const std::vector<DeclaredAux> &tagDeclarations() const { return tagDeclarations_; }
+    /// Records the resolved kind (and Value type) of each parameter of the tag declaration `name`:
+    /// the second pass of the build resolves them after the module's types and imports exist. The
+    /// declaration is the one the build added under that name; nothing happens for a name no tag
+    /// declaration carries.
+    void setTagParamTypes(
+        const std::string &name, const std::vector<camel::core::tag::ParamType> &types);
     /// Records one `resource` declaration the GCT build registered in the module.
     void addResourceDeclaration(DeclaredAux declaration);
     /// The resource declarations of the module, in declaration order.

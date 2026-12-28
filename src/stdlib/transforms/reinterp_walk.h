@@ -47,6 +47,12 @@ struct Lift {
     /// A lift of a value that does not vary with what the transform spreads over (a constant under
     /// `vmap`): a fine operand, and a wrong answer for the whole function.
     bool constant = false;
+    /// `chain` is the source's own value, of the source type, and not a `Lift<T>`: a node the walk
+    /// kept as the source wrote it, because nothing of its inputs varies with the batch and the
+    /// rule set has no row for its answer (`WalkHost::keepsAsSource`). It reads the same at every
+    /// row, and it is not a one-row batch: a node the walk lifts has no way to spread it over the
+    /// batch the caller has, so a lifted node that would take it as an operand is refused by name.
+    bool unlifted = false;
 
     bool valid() const { return chain != camel::runtime::kInvalidNodeRef; }
 };
@@ -249,6 +255,14 @@ class WalkHost {
     /// The lifted signature of a function of the program, or nullptr when it has none.
     virtual camel::core::type::FunctionType *
     liftedSignature(camel::core::type::FunctionType *function) = 0;
+    /// The operator that lifts a function value at run time -- the transform applied to the value
+    /// itself, answering its lifted form -- or nullptr for a host that has no such operator. A host
+    /// that answers one lets a call through a function value the body computes (a value held as the
+    /// source wrote it, with arguments the walk lifts) be lifted: the batched graph applies the
+    /// operator to the value and calls its answer. That is the shape `jvp` writes where the code of
+    /// a callee value is the answer of another graph (`JvpLift::liftCall`: `transforms:jvp` on the
+    /// closure value, then a call through the answer), and the one place the walk writes it.
+    virtual const char *valueLiftOperator() const { return nullptr; }
     /// A constant of a type the walk does not lift itself (neither a function nor a tuple).
     virtual bool liftConstant(
         ReinterpWalk &walk, camel::runtime::gc_node_ref_t node, camel::core::type::Type *type,
@@ -262,6 +276,16 @@ class WalkHost {
     virtual bool liftCallByRule(
         ReinterpWalk &walk, camel::runtime::gc_node_ref_t node, const std::string &name, Lift &out,
         bool &handled) = 0;
+    /// Whether a node answering a value of this type is kept as the source wrote it when nothing
+    /// of its inputs varies with what the transform spreads over: the rule set has no row for its
+    /// answer, and the body that would answer it is not entered. `vmap` answers yes for a function
+    /// value -- the batch spreads over no function, and the lifted code of a function the source
+    /// computes is not something the rule set can answer for. A host that answers no lifts every
+    /// node the way it always lifted it.
+    virtual bool keepsAsSource(camel::core::type::Type *answer) {
+        (void)answer;
+        return false;
+    }
     /// Whether `lift` may stand as the answer of the function: false, with the stop filled, for a
     /// lift that does not carry what the caller spreads.
     virtual bool

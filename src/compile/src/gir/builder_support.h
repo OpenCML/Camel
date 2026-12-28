@@ -13,6 +13,7 @@
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/source/ids.h"
+#include "camel/core/tag_param_type.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
@@ -24,6 +25,7 @@
 #include "name_table.h"
 
 #include <format>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -326,6 +328,41 @@ inline const char *exportFormWord(camel::compile::name::ExportForm form) {
         return "unresolved";
     }
     return "none";
+}
+
+/// The kind word a tag parameter's resolved kind is written with in a declaration row, and the
+/// kind a row's word names: one table, so the writer of a row and the check that reads it cannot
+/// disagree. The words are lower-case source words; the written type text is never a field.
+inline const char *tagParamKindWord(camel::core::tag::ParamTypeKind kind) {
+    using camel::core::tag::ParamTypeKind;
+    switch (kind) {
+    case ParamTypeKind::Value:
+        return "value";
+    case ParamTypeKind::Function:
+        return "function";
+    case ParamTypeKind::TypeParameter:
+        return "type-parameter";
+    case ParamTypeKind::Unresolved:
+        break;
+    }
+    return "unresolved";
+}
+
+inline std::optional<camel::core::tag::ParamTypeKind> tagParamKindFromWord(std::string_view word) {
+    using camel::core::tag::ParamTypeKind;
+    if (word == "value") {
+        return ParamTypeKind::Value;
+    }
+    if (word == "function") {
+        return ParamTypeKind::Function;
+    }
+    if (word == "type-parameter") {
+        return ParamTypeKind::TypeParameter;
+    }
+    if (word == "unresolved") {
+        return ParamTypeKind::Unresolved;
+    }
+    return std::nullopt;
 }
 
 } // namespace camel::compile::gir

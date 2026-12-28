@@ -114,8 +114,18 @@ VmapGraph buildVmapGraph(
 /// once: `vmapSignature` on the graph's type, or, for a graph whose signature is a lift of an open
 /// declaration (no label can stand on it; the record `liftedSourceOf` reads names it), the batch of
 /// that lifted signature (`vmapMemberSignature`).
+///
+/// `answerSignature` is the type the call was answered with, when the caller wrote the operator
+/// node itself: the lift's shared walk writes `transforms:vmap` on a function value the body
+/// computes, answered with the lifted signature of its type (`vmapMemberSignature`, every port a
+/// row), and a `with` parameter is no reason for that signature to be refused -- the lifted callee
+/// takes each port as a row and the call hands a batch per row, the same way a callee lifted by
+/// its code is called. It is used only where the graph's own type names no batch signature, and
+/// only when it is that lifted signature of the graph's type; a source-written `vmap(f)` resolves
+/// through `vmapSignature` and never reaches it.
 VmapGraph buildVmapGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
-    const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family);
+    const ::Tuple *captured, std::ostream &os, const camel::core::RuleFamily &family,
+    camel::core::type::FunctionType *answerSignature = nullptr);
 
 } // namespace camel::transforms
