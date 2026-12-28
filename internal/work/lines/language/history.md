@@ -409,3 +409,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - lane-fmt 已按 D-1229-71 动工：撤 prelude 三条声明/钩子/tensor 导出改名（导出恢复 `__add__` 等）；内核/八宽度/回绕/整数除幂保留；候选入口加「数字数组操作数+语言自带运算符组（`+ - * / % ^`、一元负、`< <= > >= === !==`）且本单元未 import tensor → 按正常 import 路装 tensor（noteImport/noteImportFact/importDefaultRefsFromMod/命名空间，缓存键闭包随之）」；`typesCanAgree` 已改 occurs check + rank 交集（open-rank rank 0 与元素型相遇、固定秩不同/常量 extent 不同为不相交），`when_arms_overlap_module.mjs` 加 D/E/F 三读；host build 在跑。
 - 答**卡面**：以 docs/notes6 现 `language/cards.toml`（D-1229-71 文）为准；规则 29/30、guards/AST/traces 仍作数。**「1063 的 24 条随之转绿」= P14 池带来的旧句**——1063 早先已闭（无代码；66 条 `is_*::<Rule>` 转 1047 第 4 步），树里无 24 条清单；**不作判据**，交回以 `-Changed` 对 384/385 表 NEW 0 为准，另写一句 1063 相关残余；已报决策者（默认作废）。
 - 答**ONNX/C++ 与八宽度**：照其落法——**八宽度落在四后端用例**（含除零、回绕、`^`）；转 C++ 一例、ONNX 一例；ONNX 例含 add/mul/div 与能则 mod，mod 的 ONNX lowering 缺就补并写明、补不上列卡点报；`^` 别丢；import tensor 与裸用两种写法都要点到；四个观测（空程序不慢、用到报冷热 ms、tensor 依赖环核查、原则 7.7 与 arrays.cn.md 6.1 各补一句）别漏。
+
+## 2026-12-29T06:58+08:00 D-1229-75：[language] 1089「1063 的 24 条」作废、不作判据（NEW 0 就行）；八宽度用例合成一两个文件
+- **「1063 的 24 条」作废，不作判据；`-Changed` 对表 NEW 0 就行。** **八种宽度的用例合成一两个文件，别按宽度各开一条。** 卡 1089 done 已改（去掉 24 条、加"用例合成一两个文件"）；已转 lane-fmt。

@@ -12,4 +12,4 @@ after = ["C-1216-1086"]
 [[card]]
 id = "C-1216-1119"
 do = "679 只记不改：src/kernel/include/camel/runtime/loop.h:141-142 注释称源码 loop 值不带 collection slot，与 GIR 矛盾（源码 loop 值带 collection slot，679 第一层根因）。改注释对齐 GIR，核 loop.h 与设计页同类说法。"
-done = "注释与 GIR/设计一致、无同类残留；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+done = "注释与 GIR/设计一致、无同类残留；编过+便宜检查（guards/AST/traces/doc-links）；树净/枝尖/底/merge-tree。"
