@@ -515,7 +515,7 @@ func every_field_plain::<T>() => bool {
 /// (`RowsOf<T>`), and the batching family names it -- a constant or a captured value becomes a batch
 /// of one row, which every rule broadcasts over the batch it meets.
 /// @example lift(3.0)    // [3.0]
-/// @example is_same::<lift::<f32[3]>, f32[?, 3]>()    // true
+/// @example is_same::<RowsOf<f32[3]>, f32[?, 3]>()    // true
 export func lift::<T>(x: T) => RowsOf<T> {
     let one: RowsOf<T> = [x]
     return one
