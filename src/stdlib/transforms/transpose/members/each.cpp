@@ -31,7 +31,7 @@
  * `pullback.cpp#sumGradientArray`, built by its shape and not by calling a function named
  * `pairwise_fold`.
  *
- * An EACH whose rounds are keyed, filtered or arrived, whose space is neither one array nor one
+ * An EACH whose rounds are filtered or arrived, whose space is neither one array nor one
  * counted interval (a stream, a tuple that pulls from one), or whose value is not one round result
  * per element has no transpose, and is refused by name before a node is built. What each of those
  * shapes is, and why it has no transpose, is said on the cases of `TransposeRefusalCause` and in
@@ -288,7 +288,6 @@ bool MemberWalk::nodeEach(gc_node_ref_t ref, const camel::runtime::GCNode *node)
 
     // ---- the shape of the node, refused by name before a node is built ----
     uint32_t bodyRegionOld = 0;
-    bool keyed             = false;
     bool filtered          = false;
     for (uint32_t r = 1; r < function->regionCount(); ++r) {
         const rt::GCRegion *const part = function->region(r);
@@ -297,17 +296,9 @@ bool MemberWalk::nodeEach(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         }
         if (part->kind == rt::GCRegionKind::EachBody) {
             bodyRegionOld = r;
-        } else if (part->kind == rt::GCRegionKind::EachKey) {
-            keyed = true;
         } else if (part->kind == rt::GCRegionKind::EachCond) {
             filtered = true;
         }
-    }
-    if (keyed) {
-        refuse(TransposeRefusalCause::EachKeyed);
-        os << " node=" << ref << " origin=" << regionOrigin
-           << " why=the-rounds-are-grouped-by-a-key\n";
-        return false;
     }
     if (filtered || each.join == rt::EachJoin::Keep) {
         refuse(TransposeRefusalCause::EachFiltered);

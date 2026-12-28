@@ -137,8 +137,6 @@ const char *transposeRefusalWord(TransposeRefusalCause cause) {
         return "law-answer-shape";
     case TransposeRefusalCause::CalleeBuiltFromAParameter:
         return "callee-built-from-a-parameter";
-    case TransposeRefusalCause::EachKeyed:
-        return "each-keyed";
     case TransposeRefusalCause::EachFiltered:
         return "each-filtered";
     case TransposeRefusalCause::EachArrived:
