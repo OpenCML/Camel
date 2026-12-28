@@ -861,3 +861,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T05:24+08:00 D-1229-62/63：1097→lane-loop-delivery（先只读复分表）、1113→1098、1111 往后；1089 force 同意、1090 照派
 - D-1229-62：前端去重常驻线一条车道都没有、1097 没人接（删三段旧选择的第一步）；空出第一条车道→1097、第二条→1098。D-1229-63 更正：**1089 强制绑定同意、不停这条线；1090 照派；1113 做完后接 1097、不接 1111（1111 小，往后放）**。
 - 执行：lane-loop-delivery（1062 交回后空出）→ **1097**（先只读列牵连面/复分表；枝 lane/C-1216-1097-… 自届时尖 b1f622aa37）；lane-kernel-tidy 1113 交回后 → **1098**（不是 1097、不是 1111）；1111 往后放。
+
+## 2026-12-29T05:13+08:00 关卡 C-1216-1096（ed76295d4b）：批 11 落 ed76295d4b；225/225 PASS（-Tier all -Backends all）；旧底 -Changed NEW 0 对 381；规则 29 无改期望；ast-hashes/rule-proofs exit 0；转 1089。
+
+## 2026-12-29T05:13+08:00 关卡 C-1216-1062（ed76295d4b）：批 11 落 ed76295d4b；新底点名 735/478/0、-Backends all 729/722/0；旧底 -Changed NEW 0 对 379；D-1229-21 walkCall 归 operatorWritten；转 1118→1097。
