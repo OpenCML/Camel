@@ -635,12 +635,15 @@ void Builder::checkFunctionParameterUses(const FunctionType *funcType, const GCT
 void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const std::string name = gct->name();
     FunctionType *funcType = asFunctionType(gct->at(0)->dataType());
-    // The URI's prefix is the module's name: one module, one name, and it is the one its file
-    // gives it (design principles 10.1), so a declaration in it stands for an operator of the
-    // module it is written in (rule 4).
-    std::string uri = currentUnit()->module->name() + ":" + name;
-    if (auto tagged = nativeOperatorUri(gct); tagged.has_value()) {
-        uri = std::move(*tagged);
+    // The URI's prefix names the module the declaration stands for (design principles 10.1): the
+    // declaration in it is an operator of the module it is written in (rule 4), and the key it
+    // is filed under is the module's identity and the name (`name_table.cpp#moduleQualifiedKey`),
+    // so two modules of one name keep their own operators. A written `from` is the URI as
+    // written: it names the operator's protocol.
+    std::string uri   = camel::compile::name::moduleQualifiedKey(*currentUnit()->module, name);
+    const auto tagged = nativeOperatorUri(gct);
+    if (tagged.has_value()) {
+        uri = *tagged;
     }
     if (uri.find(':') == std::string::npos) {
         diags_->of(SemanticDiag::InvalidOperatorURI).atOrigin(gct->origin()).commit(uri);
@@ -901,13 +904,16 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     //
     // Naming another module's operator is refused here: that operator's own module is where its
     // signature belongs, and replacing its resolver from here would be one module writing
-    // another's signature.
+    // another's signature. The refusal is about a written `from` that names a protocol; a
+    // declaration with none is filed under the module's own key
+    // (`name_table.cpp#moduleQualifiedKey`), which names this module and no other.
     {
         const std::string protocol = uri.substr(0, uri.find(':'));
         const bool declaresForCore = camel::core::isCoreOperatorUri(uri) &&
                                      context_->preludeModule() != nullptr &&
                                      currentUnit()->module == context_->preludeModule();
-        if (!protocol.empty() && !declaresForCore && protocol != currentUnit()->module->name()) {
+        if (tagged.has_value() && !protocol.empty() && !declaresForCore &&
+            protocol != currentUnit()->module->name()) {
             const auto protocols = currentUnit()->module->operatorProtocols();
             if (std::find(protocols.begin(), protocols.end(), protocol) == protocols.end()) {
                 diags_->of(SemanticDiag::NativeDeclarationForeignOperator)

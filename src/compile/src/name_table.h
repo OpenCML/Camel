@@ -218,6 +218,14 @@ class NameTable {
     std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleNames>> modules_;
 };
 
+/// The key a module gives one of its own names on the machine side: a name a module gives its
+/// declarations and the things they name (a body-less declaration's operator, a pass's call, a
+/// module variable's resource) is filed under the module's identity and the name
+/// (`src/kernel/core/type/text.cpp#moduleIdentityText`, `@entry/a/lib.cml:edit`), so two modules of
+/// one name keep apart; a module with no identity to ask for keeps its name. A written `from` is
+/// not this key. The text a person reads stays the module's name (`Module::name`).
+std::string moduleQualifiedKey(const camel::core::module::Module &module, const std::string &name);
+
 /// The names a top-level value statement binds: `let x = ...` (NREF), `var x = ...` (VARI of an
 /// NREF), `let a, b = ...` and the unpacking forms (an EXEC of NREFs, the first of which may be
 /// a temporary the compiler names with a number).

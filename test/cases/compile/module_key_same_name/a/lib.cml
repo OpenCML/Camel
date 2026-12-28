@@ -1,0 +1,25 @@
+/**
+ * A module named `lib` in directory `a`: it declares a type `P`, the operator `+` of `P`, a maker
+ * of `P` and a pass named `edit`. The `lib` of directory `b` declares the same names with other
+ * answers; each `one` unit calls the declarations of the `lib` beside it.
+ */
+import { exit, add_constant, replace } from graph
+import { is_function } from types
+
+export type P = { n: int }
+
+export func operator +(x: P, y: P) => P {
+    return { n: x.n + y.n + 10 }
+}
+
+export func mk(n: int) => P {
+    return { n: n }
+}
+
+// The transform of this module: the function it is applied to answers the constant 100.
+export func edit::<F>(f: F) => F! when is_function::<F>() {
+    return edit d from f {
+        let made = add_constant::<int>(d, 100)
+        replace(exit(d)!, made)
+    }
+}

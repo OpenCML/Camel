@@ -2480,7 +2480,10 @@ void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
         } else {
             expected.usable  = true;
             const auto named = nativeOperatorUri(node);
-            expected.uri = named.has_value() ? *named : unit.module->name() + ":" + node->name();
+            expected.uri =
+                named.has_value()
+                    ? *named
+                    : camel::compile::name::moduleQualifiedKey(*unit.module, node->name());
             if (expected.uri.empty() || expected.uri.find('*') != std::string::npos ||
                 expected.uri.find(' ') != std::string::npos) {
                 expected.usable = false;

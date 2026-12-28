@@ -1738,6 +1738,11 @@ cbe2708f4c197b63 ok test/cases/compile/module_imports/same_name_overload/b/lib.c
 b74f8a044204823e ok test/cases/compile/module_imports/same_name_value/main.cml
 5bcbb32fb7b79b58 ok test/cases/compile/module_imports/same_name_value/a/lib.cml
 7bf8d0aad1f8c390 ok test/cases/compile/module_imports/same_name_value/b/lib.cml
+518d91bbbe7bf31e ok test/cases/compile/module_key_same_name/main.cml
+4f01bdc05e7493ea ok test/cases/compile/module_key_same_name/a/lib.cml
+fc1bd81648b565dd ok test/cases/compile/module_key_same_name/a/one.cml
+037cea5133d6878f ok test/cases/compile/module_key_same_name/b/lib.cml
+fc1bd81648b565dd ok test/cases/compile/module_key_same_name/b/one.cml
 b53f14b0d34dbb10 ok test/cases/compile/module_load/cycle_x.cml
 d2fabe3f0e81c5e9 ok test/cases/compile/module_load/cycle_y.cml
 61bb398a02db6f82 ok test/cases/compile/module_load/imported_main.cml
