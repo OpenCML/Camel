@@ -24,17 +24,21 @@ more than the birth space holds. The last tests set a heap limit that the progra
 check the diagnostic.
 """
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/mm/gc/gc_live_large.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
 [[tests]]
 name = "gc_soak.mark_sweep.3000"
 desc = "3000 steps around a live table of 20,000 rows with the default collector (nvm): the elder space holds the table plus one budget of garbage, at most two segments. / 3000 steps around a live table of 20,000 rows with the default collector (fvm): the elder space holds the table plus one budget of garbage, at most two segments. / 3000 steps around a live table of 20,000 rows with the default collector (prl): the elder space holds the table plus one budget of garbage, at most two segments."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_soak.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=3000", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_soak total=1120992"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -56,13 +60,10 @@ timeout_ms = 60000
 [[tests]]
 name = "gc_soak.mark_sweep.12000.fvm"
 desc = "12000 steps around a live table of 20,000 rows with the default collector (fvm): the elder space holds the table plus one budget of garbage, at most two segments."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_soak.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=12000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_soak total=4684040"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -80,14 +81,10 @@ timeout_ms = 60000
 [[tests]]
 name = "gc_live_large.mark_sweep"
 desc = "48 MB of small objects kept alive while temporaries are built and dropped (mark-sweep, nvm): the elder space grows beyond its first segment and is collected. / 48 MB of small objects kept alive while temporaries are built and dropped (mark-sweep, fvm): the elder space grows beyond its first segment and is collected. / 48 MB of small objects kept alive while temporaries are built and dropped (mark-sweep, prl): the elder space grows beyond its first segment and is collected."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=48", "--arg", "reps=10", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_live_large blocks=81 total=339135"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -100,7 +97,6 @@ const field = (name) => {
 assert(field('elder_segments') >= 2, `the elder space grew: ${line[0]}`)
 }
 """
-timeout_ms = 120000
 
 
 
@@ -109,35 +105,22 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_prl_blocked_worker.mark_sweep"
 desc = "One worker of a parallel map sleeps 1.2 s inside an operator while five allocate 150 MB (mark-sweep, two threads): the collector gives up waiting for it and the others go on allocating; nothing fails or waits for the sleeper."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_prl_blocked_worker.cml"
 args = [ "-t", "2", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "millis=1200", "--arg", "rounds=4000", "${run_prl_gc_stats1}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_prl_blocked_worker sums=[1, 260000, 264000, 256000, 260000, 264000]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
 
 [[tests]]
 name = "gc_heap_limit.mark_sweep"
 desc = "A live set of 256 MB under a heap limit of 64 MB (mark-sweep, nvm): the program stops with MemoryExhausted, which names the space, the usage, the limit and the variable that raises it. / A live set of 256 MB under a heap limit of 64 MB (mark-sweep, fvm): the program stops with MemoryExhausted, which names the space, the usage, the limit and the variable that raises it."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "heap_limit_mb=64", "${case}", "--arg", "mb=256", "--arg", "reps=10", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_output_contains = ["MemoryExhausted", "The auto space (run-time values) is exhausted", "of the limit of 64.0 MB are in use", "--gc heap_limit_mb="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
 
 
 [[tests]]
 name = "gc_heap_limit.mark_sweep.fits"
 desc = "16 MB alive and 300 rounds of garbage under the same limit (mark-sweep): the limit bounds what is alive, not what is allocated."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_live_large.cml"
 args = ["--gc", "heap_limit_mb=64", "${case}", "--arg", "mb=16", "--arg", "reps=300", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gc_live_large blocks=27 total=236916"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000

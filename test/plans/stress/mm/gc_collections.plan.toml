@@ -202,12 +202,10 @@ expect_stdout_contains = ["\"ok\":true", "400 305471 v1 v399 v144", "400 576520 
 [[tests]]
 name = "gc.collfuzz"
 desc = "Random programs over maps and sets (test/tools/collfuzz/collfuzz.py), whose reference answer the generator computes on Python dicts and sets, under collection stress: 4 programs on std::nvm, std::fvm and std::prl, under the default tree, the flat table and trees of tiny tables, with the non-moving and with the moving collector, a collection requested every third allocation and at every safepoint and the heap verified before and after each. Every run prints the reference answer and every verification is ok."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/collfuzz/collfuzz.py"
 args = ["${case}", "check", "--seeds", "0:4", "--ops", "40", "--size", "16", "--matrix", "gc"]
 envs = []
-expect_exit = 0
 expect_stdout_contains = ["72 of 72 runs agree with the reference", "PASS"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 600000

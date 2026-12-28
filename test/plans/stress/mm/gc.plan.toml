@@ -31,15 +31,18 @@ tags = ["feat", "mm", "gc"]
 # The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
 # pointer is held across a safepoint while the collector moves objects.
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "gc.verify_stress_nvm"
 tier = "slow"
 desc = "Checks GC verification and deterministic stress requests can run at NVM safepoints and at FVM call-boundary safepoints."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_fib10.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["\"ok\":true", "Fibonacci(10) = 55"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_duration_seconds"]
 timeout_ms = 10000
@@ -48,22 +51,17 @@ timeout_ms = 10000
 name = "gc.verify_stress_prl"
 tier = "slow"
 desc = "Checks GC verification and deterministic stress requests can run across PRL scheduler safepoints."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_prl_scheduler.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["\"ok\":true", "prl_scheduler a=25 b=36 sum=61"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "gc.snapshot_json"
 tier = "slow"
 desc = "Checks the GC snapshot pass exposes assertion-friendly counters and root-source data."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_fib10.cml"
 args = ["${case}", "std::gc::snapshot"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const payload = JSON.parse(input.stdout)
@@ -80,54 +78,42 @@ verify_script = """
     assert(payload.regions.some((region) => region.name === "elderGenSpace"), "expected elder region")
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "gc.config_and_summary"
 tier = "slow"
 desc = "Checks GC configuration and human-readable summary diagnostic passes stay composable."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_fib10.cml"
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "verify=both",  "${case}", "std::gc::config", "std::gc::summary", "std::gc::snapshot"]
-expect_exit = 0
 expect_stdout_contains = ["\"allocInterval\": 7", "GC summary", "mode: major", "\"regions\""]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "gc.manual_collect_passes"
 tier = "slow"
 desc = "Checks the explicit major GC diagnostic pass runs and leaves the graph executable."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_heap_workload.cml"
 args = ["--gc-check", "verify=both", "${case}", "std::gc::major", "std::gc::verify", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\":\"gc.major\"", "\"kind\":\"gc.verify\"", "gc_heap boxes=16 first=5 last=36 mapped3=9"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "gc.foreign_resource_lifetime"
 tier = "slow"
 desc = "Checks foreign-resource dispose/finalize and rooted/pinned handle accounting while the heap is collected and verified."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_fib10.cml"
 args = ["--gc-check", "verify=both",  "${case}", "std::gc::foreign_resource"]
-expect_exit = 0
 expect_stdout_contains = ["\"ok\":true", "\"kind\":\"gc.foreign_resource\""]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "gc.tuple_trace_guard"
 tier = "slow"
 desc = "The collector's trace compares a tuple value's member count with its type's: two against two runs and the program goes on, three against two stops the process with both counts in the message. A guard that reports a disagreement and then reads the type's array anyway is worse than no guard, so the case also asserts that the mismatch did not return."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-tuple-trace.mjs"
 args = ["${case}", "test/cases/mm/gc/gc_fib10.cml"]
-expect_exit = 0
 expect_stdout_contains = ["agree: two members, a type of two -- exit 0", "mismatch: three members, a type of two --", "the guard is silent on agreement and stops on a disagreement"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
@@ -136,13 +122,10 @@ timeout_ms = 120000
 name = "gc.macro_constants.stress"
 tier = "slow"
 desc = "Object constants produced by std::macro survive collection with the heap checked before and after every one"
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_macro_constants.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "prl", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["[(1, one), (4, more)] [beta, gamma]", "[[beta, gamma], [beta, gamma, delta]]", "(7, more) 2"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 
@@ -152,25 +135,19 @@ timeout_ms = 10000
 name = "gc.born_old.stress"
 tier = "slow"
 desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (nvm and fvm)."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_born_old.cml"
 args = ["--gc-stress", "safepoint=1", "--gc", "large_threshold_kb=4", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["picked 600 600 64", "mixed 600 600 64"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "gc.born_old.stress.prl"
 tier = "slow"
 desc = "A large array filled with freshly allocated strings by plain stores (random.sample, shuffle) keeps them across collections (prl)."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_born_old.cml"
 args = ["--gc-stress", "safepoint=1", "--gc", "large_threshold_kb=4", "--threads", "${cores}", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["picked 600 600 64", "mixed 600 600 64"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -181,13 +158,10 @@ name = "gc.jit_object_constant.default"
 tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "Both graphs compile on std::jit and the constants they hold read the same afterwards."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_jit_constants.cml"
 args = ["-vv", "${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'count'", "compiled & cached graph 'tag'"]
 expect_stdout_contains = ["leaf 50", "leaf 60 200", "leaf 70 200"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -196,38 +170,29 @@ name = "gc.rewrite_condition_keeps_drafts_rooted"
 # the slow tier is what let the rooting regression this guards against land unnoticed.
 tier = "slow"
 desc = "A rule with a `when` condition rewrites a program of several functions while a collection runs at every safepoint: the condition is Camel code, so the rewrite session must keep the static values of every draft it has opened rooted until the commit reads them again, not only those of the draft being rewritten."
-kind = "behavior"
 case = "../../../cases/modules/rules/when_target.cml"
 args = [ "${case}", "when_rules::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["7 10 5 12", "10 2.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "gc.saturation_condition_keeps_drafts_rooted"
 # Fast layer: the same reason as the case above, measured at the same cost.
 desc = "The saturation engine with a conditional rule over a program that holds string constants: the drafts of the graphs saturated before the last one keep their static values across the safepoints the conditions reach."
-kind = "behavior"
 case = "../../../cases/modules/rules/extract_boundary.cml"
 args = [ "${case}", "extract_boundary::check", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "tabled nodes 33 unread constants 0\nextracted nodes 3 unread constants 0\nay by\n"
 tier = "slow"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "gc.runtime_graph_constants"
 tier = "slow"
 desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 
@@ -235,13 +200,10 @@ timeout_ms = 120000
 name = "gc.macro_round_lifetime.stress"
 tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["-12.0 -12.0 24.0", "[2, 3, 2] 12.0 120.0", "\n-12.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 
@@ -251,11 +213,8 @@ timeout_ms = 30000
 name = "gc.view_frame_store.stress"
 tier = "slow"
 desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs / An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (fvm, whose callback calls out and so reaches a call-boundary safepoint)."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_view_frame_store.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["{\"ok\":true,\"kind\":\"gc.verify\"}", "24 24 10"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
