@@ -101,6 +101,7 @@ void camelRegisterPass_graphFacesKernel(); // test/passes/test/graph_faces.cpp
 void camelRegisterPass_graphReleaseKernel(); // test/passes/test/graph_release.cpp
 void camelRegisterPass_implBodyKernel(); // test/passes/test/impl_body.cpp
 void camelRegisterPass_indexSemanticsKernel(); // test/passes/test/index_semantics.cpp
+void camelRegisterPass_indirectEntryKernel(); // test/passes/test/indirect_entry.cpp
 void camelRegisterPass_inlineUseDropKernel(); // test/passes/test/inlineuse.cpp
 void camelRegisterPass_inlineUseKernel(); // test/passes/test/inlineuse.cpp
 void camelRegisterPass_interleaveLoopRangeKernel(); // test/passes/test/loop_range.cpp
@@ -180,7 +181,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 156; }
+constexpr std::size_t kernelCount() { return 157; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

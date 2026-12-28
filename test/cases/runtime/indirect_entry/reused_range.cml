@@ -1,0 +1,24 @@
+// The case of `test::indirect_entry`: an entry graph calls `main` through a function value, and
+// `filler`/`filler2` are separate functions the pass compiles after retiring the entry that call
+// site cached. `main` prints once on each entry, so its output shows whether the second call
+// reached it or the pc the retired entry's range had given back.
+
+func filler() => int {
+    // The first run leaves two ranges: a low hole where an earlier closure compile lived, and the
+    // range of the entry the call site cached. Two fillers take them both, so whichever entry the
+    // site cached, its range holds different code before the next call.
+    let total = (loop acc = 0 for i in 0 .. 5 do acc + i)->last
+    return total
+}
+
+func filler2() => int {
+    let total = (loop acc = 0 for i in 0 .. 5 do acc + i)->last
+    return total
+}
+
+func main() sync {
+    // The branch and the print keep `main`'s bytecode longer than `filler`'s, so the freed range is
+    // big enough for `filler` to take; the branch also keeps the loop's value in use.
+    let total = (loop acc = 0 for i in 0 .. 5 do acc + i)->last
+    if total > 0 then println('MAIN')
+}
