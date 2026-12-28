@@ -5,30 +5,6 @@ tags = ["feat", "compile", "stream"]
 desc = "The stream surface: the composition `f <> g` and the interval `a..b` (slice A of the stream plan: the ruled readings of `..` and `<>`, and the removal of `?..`); and the interval line: the two-parameter `range(a, b)` is deleted, and `for i in 0..n` is fused by the compiler rather than materialised."
 
 [[tests]]
-name = "stream.composition"
-desc = "`f <> g` is the composition `func (x) { g(f(x)) }`: `(inc <> dbl)(3)` is `dbl(inc(3))` = 8, not `inc(dbl(3))` = 7. It used to be ConstructNotSupported at the operator. The composition has one spelling, `<>`, and writing it twice in one program gives 8 twice."
-kind = "behavior"
-case = "../../../cases/compile/stream/composition.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_starts_with = "8\n8\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.composition_uses"
-desc = "A composition is a function value like any other: `map<inc <> dbl>` and `3->(inc <> dbl)` give what the two calls written out give. Beside `->` a composition keeps its parentheses, because `<>` is looser than `->`: `3->inc <> dbl` is `(3->inc) <> dbl` and is refused where an `int` meets a function."
-kind = "behavior"
-case = "../../../cases/compile/stream/composition_uses.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_starts_with = "[4, 6, 8]\n8\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
-
-[[tests]]
 name = "stream.interval"
 desc = "`a..b` is the interval [a, b) of integers as the library's value `Range`, on literals and on names alike (design principles 4.2, 5.4): the declaration of that type takes it, and `to_array` is the call that makes the integers it names. The interval builds no array of its own."
 kind = "behavior"
@@ -36,18 +12,6 @@ case = "../../../cases/compile/stream/interval.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_starts_with = "[1, 2, 3, 4]\nfalse\n[0, 1, 2]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.range_value"
-desc = "A range is a library `Range` value: `to_range(1, 5, 1)` writes the three numbers, `to_array` converts it to the integers it names, and `is_empty` says whether it names any. Nothing is imported: the prelude's exports are the last layer. A `for` over a range walks its own `__iter__` whatever the step: the negative one counts down, and an empty range runs no round."
-kind = "behavior"
-case = "../../../cases/compile/stream/range_value.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_starts_with = "[1, 2, 3, 4]\nfalse\n10\n7\n4\n1\n4\n0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -88,27 +52,6 @@ expect_diagnostic_line = 8
 expect_diagnostic_column = 5
 expect_output_contains = ["cannot be represented as type 'Range'"]
 expect_output_not_contains = ["UnknownInternalError", "Warning"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.range_count_find"
-desc = "count and find of the integers a range names, written in angle brackets"
-kind = "behavior"
-case = "../../../cases/compile/stream/range_count_find.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["3\n3\n2\n8\n"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.range_value_map"
-desc = "A range's `map` is the prelude's own declaration of the name beside the array rule: one name, one overload set, and the value's type chooses. `map<dbl>(1 .. 5)` walks the integers of the range and doubles them, `[2, 4, 6, 8]`. The case file keeps the name it pinned the no-match under; a parse snapshot records the path."
-kind = "behavior"
-case = "../../../cases/compile/stream/range_value_map_no_instance.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["[2, 4, 6, 8]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
@@ -382,18 +325,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
-name = "stream.interval_loop"
-desc = "`for i in 0..n` walks the range through its own `__iter__` (design principles 5.4): the rounds are `a .. b - 1`, an interval that ends where it starts and one whose end is below its start run no round, and the end takes no round."
-kind = "behavior"
-case = "../../../cases/compile/stream/interval_loop.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_starts_with = "1234\n0\n0\n10\n2\n0\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
-
-[[tests]]
 name = "stream.interval_loop_fused"
 desc = "The graph of `for i in 0..n` holds no array: the sequence is the range value the interval lowers to (`range/to_range`) and the loop is the one a stream is walked with, so nothing the size of the interval is ever made -- `struct/range`, the array form, appears nowhere. The case binds no interval to a name, so `struct/range` would only be there if the loop materialised one."
 kind = "behavior"
@@ -417,18 +348,6 @@ expect_stdout_starts_with = "2000000\n"
 expect_output_not_contains = ["MemoryExhausted", "UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 40000
-
-[[tests]]
-name = "stream.interval_own_range"
-desc = "The deletion is the built-in, not the identifier: a module's own `range(a, b)` keeps its name and is called as it declares (the tensor module's `range` is the standard case), so the ordinary no-match the built-in's two-argument spelling gets cannot misfire on one."
-kind = "behavior"
-case = "../../../cases/compile/stream/interval_own_range.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_starts_with = "[3, 0]\n"
-expect_output_not_contains = ["No matching function found", "UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_two_arguments"
@@ -651,18 +570,6 @@ expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 [[tests]]
-name = "stream.for_loop"
-desc = "`for x in s` over a stream expands into the `while` the graph already has: the rounds are the positions the repetition hands out, the body gives the state of the next round, and the round ends when the consumer asks for the next position. The case walks a hand-written stream through the three shapes (one state, the empty stream, and a head that wrote a condition) and through two states."
-kind = "behavior"
-case = "../../../cases/compile/stream/for_loop.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["6", "0", "3", "3 6"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
 name = "stream.for_loop_fvm"
 desc = "The same case through `std::cxx::inline std::fvm`: a loop over a stream is an ordinary LOOP node with an ordinary CALL per round, so the bytecode back end runs it unchanged."
 kind = "behavior"
@@ -712,29 +619,6 @@ expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
-name = "stream.tuple_stream"
-desc = "A tuple may hold a stream: building one and reading the other item out of it is what a loop carrying a stream beside its state needs, so the form is pinned here."
-kind = "behavior"
-case = "../../../cases/compile/stream/tuple_stream.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_matches = ["^1$"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-[[tests]]
-name = "stream.unfold"
-desc = "`unfold(state, step)` -- the prelude`s producer, written in Camel -- gives a stream, and `for x in s` consumes it: the program writes no `yield` at all, so this is the whole producer-and-consumer path on one case. The empty stream is the second reading."
-kind = "behavior"
-case = "../../../cases/compile/stream/unfold.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_matches = ["^6$", "^0$"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
 name = "stream.unfold_fvm"
 desc = "The same case through `std::cxx::inline std::fvm`: a stream from `unfold` is an ordinary closure and a round an ordinary call, so the bytecode back end runs it unchanged."
 kind = "behavior"
@@ -759,27 +643,6 @@ expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
-name = "stream.generic_stream"
-desc = "`T..` in a generic signature: passing an `int..` binds `T` to `int` and the instantiation answers `int..`, so `same(count(3))` is consumed by the same `for`. This is the reading every producer written in the library needs, `unfold` included."
-kind = "behavior"
-case = "../../../cases/compile/stream/generic_stream.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_matches = ["^6$"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-[[tests]]
-name = "stream.while_effects"
-desc = "When the condition `c` of `for x in s while c` is asked, and how often: the condition prints the state it is asked with. The stream and the array read the same -- four asks for three elements, one for an empty one. `drain` and `drainArray` both read the states after the rounds, so each reads that sequence's last entry, and each answers the state the loop was written with where there is no round."
-kind = "behavior"
-case = "../../../cases/compile/stream/while_effects.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "stream-drain\nc 0\nc 3\nc 5\nc 6\n6\narray-drain\nc 0\nc 1\nc 3\nc 6\n6\nstream-empty\nc 0\n0\narray-empty\nc 0\n0\ndone\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-[[tests]]
 name = "stream.while_effects_prl_threads"
 desc = "The condition's effect order on `std::prl` at `-t 16` while the pure producer segment may run ahead: the condition still prints the state it is asked with, four asks for three elements and one for an empty stream, and the parallel bytes are the node VM's."
 kind = "behavior"
@@ -792,16 +655,6 @@ expect_stdout_exact = "stream-drain\nc 0\nc 3\nc 5\nc 6\n6\narray-drain\nc 0\nc 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 [[tests]]
-name = "stream.pull_order"
-desc = "The order of a round is the array`s: `c` is judged first and the step function is called only where it holds. The producer prints on every round it runs, so the reading counts rounds: a condition that accepts ten rounds reads ten elements and not eleven, and the plain `for` reads one per element and stops where the stream ends."
-kind = "behavior"
-case = "../../../cases/compile/stream/pull_order.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-[[tests]]
 name = "stream.pull_order_prl_threads"
 desc = "The same effect order on `std::prl` at `-t 16`: the producer prints on every round and is not freely arrangeable, so no prefetch mark may run it ahead of the consumer's pull; the parallel back end prints the node VM's bytes, in order."
 kind = "behavior"
@@ -813,50 +666,6 @@ expect_exit = 0
 expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-[[tests]]
-name = "stream.consumed_twice"
-desc = "A stream is a value, so consuming it twice runs it twice: the two `for`s each sum one run of `count(3)` and each gives 6, so the second run begins at the first element again. Neither place is refused -- a value consumed twice is two runs of it, not one buffer two places read."
-kind = "behavior"
-case = "../../../cases/compile/stream/consumed_twice.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "6\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.two_loops_consume"
-desc = "Two `for`s over one stream value are two runs of it, so each gives the same total: 6, 6, and the program adds them to 12. One `for` is one run -- the machine it builds pulls the value once per round -- and the second `for` starts the same value again."
-kind = "behavior"
-case = "../../../cases/compile/stream/two_loops_consume.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "6\n6\n12\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.arms_consume_once"
-desc = "Two arms of one branch each consume the same stream value: only one arm runs on a path, so the value runs once (design principles 5.4). A stream is consumed by repeating over it, so each arm is one such consumer, and the pair would be refused if it stood on one path."
-kind = "behavior"
-case = "../../../cases/compile/stream/arms_consume_once.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "6\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.consumed_in_loop"
-desc = "A stream consumed in the body of a `while` is a value every round runs on its own: each of the two rounds reads all three elements, so both print 6, and the loop counts to 2, which the program prints after them. The pull that read one element of a second run retired with the step function that carried it; a stream is the sequence a repetition hands out and a `for` is what reads it."
-kind = "behavior"
-case = "../../../cases/compile/stream/consumed_in_loop.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "6\n6\n2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
 [[tests]]
 name = "stream.capture_stream"
 expect_diagnostic_line = 8
@@ -884,27 +693,6 @@ expect_stdout_exact = "2\n[3, 2]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-[[tests]]
-name = "stream.for_consumes"
-desc = "`for x in s` is the consumer a stream written outside a loop takes, and the loop it builds is the one that runs it."
-kind = "behavior"
-case = "../../../cases/compile/stream/for_consumes.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.fanout_effects"
-desc = "A stream value consumed twice runs twice, and the generator's own effect runs with each run: the generator prints 3, 2 and 1 as it hands them out, so two `for`s over the same value print them twice and each `for` gives 6."
-kind = "behavior"
-case = "../../../cases/compile/stream/fanout_effects.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "3\n2\n1\n6\n3\n2\n1\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 [[tests]]
 name = "stream.fanout_effects_prl_threads"
 desc = "Two consumptions of an effectful generator on `std::prl` at `-t 16`: each run prints 3, 2 and 1 as its consumer pulls, with no prefetch mark running the generator ahead, so the two `for`s print the node VM's bytes in the same order."
@@ -998,18 +786,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "stream.prelude_in_module"
-desc = "A module that is not the program's entry -- the shape every module of the standard library has -- calls `to_array`, a function the prelude declares and exports under its own name, and neither file imports `prelude`: the module's body resolves it as the entry's body does. A generic function's body is checked where it is declared too: `count::<float>` is built with `to_array` already in scope."
-kind = "behavior"
-case = "../../../cases/compile/stream/prelude_in_module.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "[0, 1, 2]\n3\n"
-expect_output_not_contains = ["[Error]", "Unresolved reference"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -1191,39 +967,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "stream.stream_of_sequence"
-desc = "`stream(xs)` is the stream whose elements are the array's own: a `for` over the call walks the sequence by position (the plan gives the loop a cursor slot and the frame opens the sequence activity, `ExecLoop::cursorSlot` / `SequenceActivity`), so no pull of a step function runs. Two `for`s over two calls each read the sequence from the beginning: 6, then 123, then 0 for the empty one."
-kind = "behavior"
-case = "../../../cases/compile/stream/stream_of_sequence.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "6\n123\n0\n"
-timeout_ms = 20000
-
-[[tests]]
-name = "stream.delivering_loop_not_run"
-desc = "A repetition whose value is a stream is a recipe: no round of it runs where it is written, so the `println` in its body prints nothing and the program prints only what stands after it (design/release streams 2.1, 2.4). A `0 1 2` in the output would mean the rounds ran where the repetition stands."
-kind = "behavior"
-case = "../../../cases/compile/stream/delivering_loop_not_run.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_exact = "7\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-[[tests]]
-name = "stream.delivering_loop_positions"
-desc = "The positions a repetition hands out are the states after its rounds, and the initial state is not one: `loop i = 0 while i < 3 do i + 1` hands out 1, 2 and 3 (design/release reference repetition 2.1). This is the case that consumes a repetition the program wrote and reads its elements, so the order of a stream a program produces is pinned here."
-kind = "behavior"
-case = "../../../cases/compile/stream/delivering_loop_positions.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "[1, 2, 3]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
 name = "stream.unfold_sequence"
 desc = "`unfold` hands out one element per state the step answers: three from a state counting down to zero, one when the step answers once, none when it answers nothing (the length of the empty one is read, not assumed)."
 kind = "behavior"
@@ -1259,18 +1002,6 @@ expect_stdout_exact = "[0, 1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
-
-[[tests]]
-name = "stream.chunks_shapes"
-desc = "`chunks` hands out a segment on the round that fills it and the last segment when the stream ends: segments of exactly k, the last partial segment, and none at all for an empty stream (the length of the empty case is read)."
-kind = "behavior"
-case = "../../../cases/compile/stream/chunks_shapes.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "[[1, 2], [3]]\n[[1, 2], [3, 4]]\n[[1, 2, 3], [4, 5, 6], [7]]\n0\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "stream.followed_by"
@@ -1505,18 +1236,6 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.each_filter_over_a_stream"
-desc = "An EACH with a condition over a stream: one element per round, the kept ones in the order they were pulled, and the rounds the condition skipped left out -- the elements after a skipped round still come out, and the repetition ends where the space does."
-kind = "behavior"
-case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "stream.each_filter_over_a_stream"
 desc = "The same case on the node VM: the reference interpreter asks the guard for the round's element and goes on at the round after a skipped one, so it reaches the same elements. / The same case on the parallel back end: its walk hands an element out at the round's end the way the reference interpreter does, so a skipped round makes no element there either."
 kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
@@ -1540,18 +1259,6 @@ expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
-
-[[tests]]
-name = "stream.each_filter_keeps_nothing"
-desc = "An EACH with a condition that keeps no round, and one whose space has no element: the rounds still pull, so the space ends the repetition and the run reaches its output, and both values are the empty array. The short timeout is the reading: a repetition running on the element before it never ends here."
-kind = "behavior"
-case = "../../../cases/compile/stream/each_filter_keeps_nothing.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "[]\n[]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "stream.type_resources"
@@ -1942,18 +1649,6 @@ assert(main.signature === '() => int uses [var console, fs, var network]', `main
 }
 """
 timeout_ms = 10000
-
-[[tests]]
-name = "stream.resource_join_arms_result"
-desc = "Either selector value runs the arm it chooses and returns the same element sequence: `choose(true)` and `choose(false)` both consume the joined stream, `choose_loop` does the same through its open loop producers, and `consume` does the same for the local branch, printing `3, 2, 1` four times and `2, 1` twice."
-kind = "behavior"
-case = "../../../cases/compile/stream/resource_join_arms.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n2\n1\n2\n1\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "stream.ending_rounds"

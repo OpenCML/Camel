@@ -3,7 +3,7 @@ order = 428
 tier = "slow"
 tags = ["training", "reduction", "layout", "counts"]
 
-# The count half of `perf.reduce_layout_counts`'s program. Counts and properties are the same on every machine and under
+# The count half of the program `perf.reduce_layout` measures. Counts and properties are the same on every machine and under
 # every load, so they are judged here, on the build host; the clock half (`reduce_layout.ops`) stays
 # in `perf.reduce_layout`, which only the workstation measurement line runs. Nothing here is asserted
 # on a duration.
@@ -33,6 +33,5 @@ expect_exit = 0
 expect_stdout_contains = ["reduce layout counts: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard. The count is read from one round of the step; the CPU bound this entry used to carry
-# lives in its performance copy, `perf.reduce_layout_counts`.
+# A hang guard. The count is read from one round of the step; the entry states no CPU bound.
 timeout_ms = 600000
