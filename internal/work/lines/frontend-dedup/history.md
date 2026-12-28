@@ -731,3 +731,14 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-28T23:55+08:00 1047-A 落 41d3（AA3）；1047 done 更新；1073 读数跑中；1043 读数跑中
 - 1047-A 落 `41d3a1daf0e9e7a00819391ad6c637e06ae6f70f`（23:32:51，AA3，`--allow-revert` 只此一次）；其后接 1073 交回 → 1058 → 1059 → 第四步删除。1047 done 已写：第四步删除时把歧义清单三套写法收成一套、删掉 builder「记录里无清单就自己列」后备（docs 3e7f4cf98b）。
 - 1073（lane-frontend-typing）：`-Changed`（run 2820-20261228234407）跑中；1078 单例在其尖仍红 → 1078 归 lane-prl-each（根因在查）。
+
+## 2026-12-29T00:03+08:00 D-200：1058 改派 rule-engine-b；1059 归 frontend-typing；1043 交回进批 4；1063 起
+- 1043 交回：`lane/C-1216-1043-attr-key-identity@fb5ad1d68f`（底 915bb，2 笔 18 文件 +576/−44；-Changed 5402/5373/10/19、`[NEW] 1`=when 基红 1077 已修、另 9 红 378 表内；attr_key.* PASS；对 3c868ff1af merge-tree rc=0 树 db90b76dbaf3；规则 29 只新增不改旧期望 / 30 src/compile 净 2/2）→ 批 4；**1063 新枝从 3c868ff1afe 起（已纠 915b）**，先探针表。
+- **1058（D）改派 lane-rule-engine-b 即刻从 485e9485a6 起**（frontend-dedup 0 车道被挡，决策者 D-200 放行、不等 lane-frontend-typing；958 冻结）；**1059（E）留 lane-frontend-typing 交回 1073 后接**。
+- 1047-A 落 41d3a1daf0（AA3）；1047 done 已改（第四步删歧义三写法、删 builder 后备）。
+
+## 2026-12-29T00:11+08:00 关卡 C-1216-1077（5c28758c17）：落 5c28758c17：when 条件报告钉调用所写行；af07 起在尖。
+
+## 2026-12-29T00:11+08:00 1058 起枝；1059 归 typing；1077 关；1073 交回（1074 随关）
+- **1058（1047-D）**：lane-rule-engine-b 自绑、枝 `lane/C-1216-1058-explicit-with-overload-record`（count-mode 树）自 485e9485a6 起；958 冻结（点名单 4/4 PASS、枝 0de32b805163 留着）。lane-frontend-typing 交回 1073 后接 1059（E，已自绑 1059），新枝从届时尖。
+- **1073 交回** → 批 4、1074 随关（读 data 见 defects history）；1077 关（5c28758c17）。

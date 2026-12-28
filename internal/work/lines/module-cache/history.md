@@ -371,3 +371,16 @@
 - **1023 裁**（lane-kernel-tidy 只读查明）：1013 已落、966 已落；步三（prelude 切）从 3c868ff1afe 起现在做（四类行事实：泛型 native 算子/泛型重载/opaque 类型/结构值；放开 :3699、ambient prelude 特例；删 readCatalogueDeclarations 切片路/buildSlices/presetExports/module_source.cpp:631 回退点）；**步四（规则单位）等 974 落点**（`is-ancestor a3510eeb7c` rc=0；步四前置 974 实测被 `graph '__g_383__' constant of type Graph` 挡）；**与 883 分界：prelude 的泛型/类型/值行事实归 1023；883 收窄为 prelude 之外带模板单位（含 types）的记录与读回 + types 提前声明**（lane-fmt 1063 后接；若已被 1023 覆盖再调卡面/关法）。
 - 974（lane-graph-fuse）换底后读数：`-Changed -ChangedBase 915bb9114a` 5228 项 5199/10/19，`[NEW] 1`=when 基红（1077 已修），另 9 红 377/378 表内；10 笔不压；交回入批 4。
 - 1043（lane-fmt）：换底 10 笔后只读 AST run exit 0（不 stale 无新 commit）、doc-links exit 0、build 1637.7 s；`-ChangedBase 915bb9114a` 跑中（run 10912-20261228234107，test 539 s@23:49）；交回后接 1063。
+
+## 2026-12-29T00:03+08:00 D-198/200：1013 落点量测；1079 三处收；1023 裁；974 冲突换底
+- **D-198 一**：1013 已落 → lane-kernel-tidy 在 485e9485a6 上用 1013 同一五个程序、同一脚本量：命中/总、冷热毫秒、未命中逐单位原因对 units.cn.md 3.1 封闭表、空程序加载毫秒；量完先报决策者。
+- **D-200**（看 1013 落点代码三处要收）→ 开卡 `C-1216-1079`：①删 module_source.cpp 的 declarationChoiceText/dumpDeclarationChoices 与 CAMEL_TEST_DECLARATION_CHOICES（长期守改用诊断开关或测试库读取口、不新增环境变量）；②记录事实未过检查时单独计「记录被拒」单位与原因、不混普通未命中；③写清还哪些单位离不开「行」读法与去掉条件，记进 1019 或 1023 done。次序：量数 → 1079 同一车道一笔 → 1023 步三。
+- **1023 裁**：步三从 3c868ff1afe 起；步四等 974 落点（实测被 `graph '__g_383__' constant of type Graph` 挡）；**prelude 的泛型/类型/值行事实归 1023，883 收窄为 prelude 之外带模板单位（含 types）的记录与读回 + types 提前声明**。
+- **974**：读数 5228 项 5199/10/19、`[NEW] 1`=when 基红（1077 已修）；10 笔不压；**对现尖 merge-tree rc=1（唯一 `test/plans/feat/tools/unitcache.plan.toml`，撞 1013）→ lane-graph-fuse 换底重解、进批 5**。
+- **883 提醒**：枝等 17.1 小时、落后 152——按 D-193 排队（lane-fmt 1063 后接），届时换底；不删。
+
+## 2026-12-29T00:11+08:00 D-198 量数报（485e 代码）；1079 开卡；1081 开卡；974 换底完
+- **量数**（lane-kernel-tidy，`-AllowStaleTool`，off `--no-cache` vs 暖 cache-dir，3 次中位，load 45.9→44.1，仅记数）：survey **47/52**（上次 42/52）；miss 5：`analysis`=Node 常量（3.1 表外）→1040；`opt`=Graph 常量 →974；`perf`/`rulesets.transpose`/`rulesets.vmap`=函数值 named graph `prelude::range_count` 不在本单位图 → 开 **C-1216-1081**（闭包跨单位图按名记/取）。五程序冷→热合计 1146.2→1092.1 ms（p_empty 95.7→70.7、p_opt 450.0→472.9、p_rules 286.3→295.3、p_autodiff 116.9→69.7、p_multi 197.3→183.5）；空程序 hot wall 70.7 ms（compile 46.4；parse:prelude 4.7、gct:prelude 18.3）；五程序 prelude 仍编源（ambient hit 147/563；显式 import decls=0/563）。
+- **1079 开卡**（D-200 三处收，1013 余）：①删 module_source.cpp 的 declarationChoiceText/dumpDeclarationChoices 与 CAMEL_TEST_DECLARATION_CHOICES（守改用诊断开关/测试库读取口，不新增 env）；②记录被拒单独计单位与原因；③行读法余量写进 1019 或 1023 done。次序：量数→1079→1023 步三。
+- **974 换底完**：`bb36e32acf`（底 4d23dd8353，10 笔原样、1 处 unitcache.plan 冲突按落点期望+自己 7+1 条、range-diff 9=`=`/1=`!`、43 文件 +2083/−642、对尖 merge-tree rc=0 树 0431de4a9e）→ 批 5；-Changed 43 files→54 plans 在跑。
+- 1077 关（5c28758c17，when 条件报告钉调用行）；1080 开卡（red-tests，@example 19 条）。
