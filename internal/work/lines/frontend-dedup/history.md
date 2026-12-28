@@ -522,3 +522,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-28T13:00+08:00 1003（批 5）派 nvm-residual；1009 归 rule-engine-b；960 关
 - **1003（批 5 余量）已派 nvm-residual**（924 批 4 交回后）：B1 66/B3 2/A4 3/351 1 + debug::print（:38 有 with、:39 无 with 真声明；候选筛选未按 with 排掉 38；不删 39）；枝 `lane/C-1216-1003-fallback-entries`。**1005（批 6：A6/B2 + 删 resolveUnrecordedGroupedCall）** 仍待排（1003 落点后；A6 `madeCallsWithoutRecord_.erase` 陷阱已移交）。
 - **1009**（class1 `__rule_generic` 回高 14→2024）已派 rule-engine-b（defects，先只读半页）；924 批 4 裸树同值 2024 已写进其读数。
+
+## 2026-12-28T09:31+08:00 关卡 C-1216-924（2380de4021）：F+1 落 2380de402162（批 built at ad39b5c1494c）
+## 2026-12-28T15:40+08:00 924 随 F+1 落 2380de402162 关；1005 在 loop-delivery
