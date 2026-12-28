@@ -112,8 +112,3 @@ done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表�
 id = "C-1216-949"
 do = "849 余下：uncovered 946→0（each-keep 186、each-delivers 105、loop-collect-states 101、packed 88、loop-filter 73 等 7 族，sweep22 表）；filter/each-cond、五刻/三处、LoopShape、step 6/7、规格表；850 等两数都 0。"
 done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不了的图报来；-Changed NEW 0；净行数与 exec_plan.cpp 总行数；树净。"
-
-[[card]]
-id = "C-1216-997"
-do = "复现 P78（842 回报的『状态结构体带约 963 元素数组每轮被复制』，无探针）：三写法（结构体重建/取字段/流交出元素）×三档长度 10/1000/100000、copies、--loop-state；三种写法都持平且 copies 0 就写『复现不出』关卡、不改代码；并答 copies 0 为何 --loop-state 写 plan=copying、措辞误读则改输出说法。"
-done = "三写法×三档读数齐；持平+copies 0 → 写『复现不出』关；若 --loop-state 说法误读则改输出；否则按根因修（帧槽则归 850）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
