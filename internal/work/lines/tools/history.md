@@ -416,3 +416,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **关 C-1216-1054**（tools）：快车道落 `7a7c1171c48f`（父 bc0bb81473f1+0fef124768，3 文件 65+/41−）；自测 68 项（slot-sync 33/0、restore-tree 35/35）；规则 10 最小运行 exit 0；`no compile`；10 趟实数如上。（决策者通报的“32 项自测”实为 68 项。）
 - **提醒处理**：落地卡 1018/1033/1005 已关（S 批）；`lane/C-1216-808-static-function-constant`、`lane/C-1216-825-moving-with-callee` 的卡已关、内容已随 959/990 进集成分支、无树占用 → 删枝（was e99f95b46a / d8ec0ec76d）；`lane/C-1216-883-template-units-readback` 保留（卡 883 开着、等 970 余步，prl-each 1017 交回后接）。fsh-dev 5 笔 = 1052 文档切换枝（现 `fdb252b334aa`，换底到 2a65ac861f；1052+1038 为下一趟编译批），不整枝合。
 - **网络**：17:08–17:17 github ssh 间歇 `Connection closed by UNKNOWN port 65535`（https 也 TLS 失败），docs 推多次 FETCH FAILED；seat-1 17:10 的关卡记录 `b4656bb57a` 已推成；docs 枝已 rebase 到 `b4656bb57a`（解 defects/cards.toml 冲突：取我方关 1018/1033）后重推。
+
+## 2026-12-28T10:24+08:00 D-1228-155（tools）：槽同步不再带 test/results（fsh-dev `6289f82cb0`，2 文件 +9/−3）→ 单摘快车道；新开 C-1216-1055
+- 决策者：1044 树 41772 文件（仓库本体 ~1.2 万），多出的应是检出里历次运行留下的 test/results；每次编译都打包/复制/比对它们。已修 fsh-dev `6289f82cb0`（`internal/tools/camel-remote.ps1` 8 行、`camel-remote-slot-sync.test.ps1` 4 行，+9/−3，自测全过）：不再带 test/results。**照 1054 的办法单摘走快车道**（不急、顺路）；合后回一行：1044 或 1013 树下一趟编译的 `slot tree: N of M`。GitHub：照旧只重试；SSH 连不上时只推 integration 可用 12-27 定的 https 备用路。
+- 核实：`git diff 6289f82cb0^ origin/integration -- 两文件` 为空 → cherry-pick 应干净；`buildTouch` 两文件无构建输入 → 快车道可收（改 camel-remote 仍先做一次不带计划的最小运行）。
+- 派：merge-seat-2 起 `lane/C-1216-1055-camel-remote-slot-skip-results`（自届时尖）cherry-pick、跑自测、最小运行、快车道合；开卡 C-1216-1055（tools）。
