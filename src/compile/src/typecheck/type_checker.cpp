@@ -8113,6 +8113,69 @@ struct TypeChecker::Impl {
         return value;
     }
 
+    /// Whether a name declares more than one function or a decorated function: the names whose
+    /// calls choose among several functions, as a call written with the name does.
+    bool namesAnOverload(const std::string &name) const {
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(name, local);
+        if (row.declarations.size() + local.size() > 1) {
+            return true;
+        }
+        const std::string preludeName = moduleLevelName(name);
+        if (const name::ModuleNames *own = names.find(&module);
+            own != nullptr && own->decoratedNames.contains(preludeName)) {
+            return true;
+        }
+        if (const auto context = module.context();
+            context != nullptr && context->preludeModule() != nullptr) {
+            if (const name::ModuleNames *prelude = names.find(context->preludeModule().get());
+                prelude != nullptr && prelude->decoratedNames.contains(preludeName)) {
+                return true;
+            }
+        }
+        for (const auto &[source, sourceName] :
+             module.importedSourcesOf(Reference(name), camel::core::module::ImportLayer::All)) {
+            if (const name::ModuleNames *table = names.find(source.get());
+                table != nullptr && table->decoratedNames.contains(sourceName.ident())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The name a call's callee was bound to, when the callee is a `let` whose value is a name
+    /// that chooses among several functions or names a decorated function (`let f = lib::bump;
+    /// f(4)`): the call chooses from the bound name's functions, as a call written with that
+    /// name does. A `let` bound to a plain function value stays a call through that value, and a
+    /// `var` is not followed (the name may hold another value at the call). A chain of such
+    /// `let`s is followed to its end. Empty when the callee is not bound to such a name.
+    std::string boundCalleeName(const std::string &written) const {
+        std::string current = written;
+        for (size_t depth = 0; depth < 8; ++depth) {
+            const Binding *binding = lookupValueBinding(current);
+            if (binding == nullptr) {
+                return current == written || !namesAnOverload(current) ? std::string() : current;
+            }
+            if (binding->record.writable) {
+                return {};
+            }
+            gct::node_ptr_t value = boundInitializer(*binding);
+            while (value != nullptr && value->type() == gct::NodeKind::CAST &&
+                   castIsIdentity(value)) {
+                value = value->size() > 0 ? value->at(0) : nullptr;
+            }
+            if (value == nullptr || value->type() != gct::NodeKind::DREF) {
+                return {};
+            }
+            const std::string &next = value->name();
+            if (next.empty() || next == current) {
+                return {};
+            }
+            current = next;
+        }
+        return {};
+    }
+
     /// Whether a name stands for one generic function (a template) the build knows: a local
     /// template of the block or a template of a declaration row.
     bool namesOneGenericTemplate(const std::string &name) {
@@ -8391,6 +8454,15 @@ struct TypeChecker::Impl {
         site.expected   = place.expected;
         site.expectedAt = node;
         site.whenOwner  = conditionOwner_;
+        if (!operatorCallee) {
+            // A call through a `let` bound to an overloaded name (`let f = lib::bump; f(4)`):
+            // the call chooses from the bound name's functions, as a call written with that
+            // name does; its row is the one that name starts from.
+            if (const std::string bound = boundCalleeName(name); !bound.empty()) {
+                site.boundName = bound;
+                site.row       = rowForName(bound, site.localCandidates);
+            }
+        }
         if (operatorCallee) {
             site.operatorSite  = true;
             site.subscriptRead = camel::core::isSubscriptOperatorGroup(name);

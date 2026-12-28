@@ -2726,132 +2726,339 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                            writtenWith.end(),
                            [](const Argument &a) { return a.left; });
             };
-            for (const int stage : {0, 1, 2}) {
-                if (targetGraph || chosenDecorated) {
-                    break;
-                }
-                const bool entering     = stage != 0;
-                const bool streamsEnter = stage == 2;
-                std::vector<compile_graph_ptr_t> fitted;
-                for (const auto &g : *graphs) {
-                    FunctionType *funcType = resolvedSignature(signatureOf(g));
-                    withInputs             = writtenWith;
-                    withInputTypes         = writtenWithTypes;
-                    if (leavesOut(funcType) &&
-                        !completeWithFor(g.get(), "", funcType, withInputs, withInputTypes)) {
-                        continue;
-                    }
-                    if (!accepts(funcType, entering, streamsEnter)) {
-                        continue;
-                    }
-                    completedWith[g.get()] = {withInputs, withInputTypes};
-                    resolvedTypes[g.get()] = funcType;
-                    // A function of the top level not built yet is built now: its return type
-                    // may come from its body, its decorated form exists once it is built (step
-                    // two of loading builds on demand).
-                    ensureFunctionBuilt(g);
-                    if (auto when = whenClauses_.find(g.get()); when != whenClauses_.end()) {
-                        // The condition is checked at selection, before the candidate is
-                        // called: a false one makes it inapplicable, not erroneous.
-                        std::unordered_map<std::string, data_ptr_t> withValues;
-                        for (size_t i = 0;
-                             i < g->funcType()->withTypesCount() && i < withInputs.size();
-                             ++i) {
-                            data_ptr_t value = constantOfNode(withInputs[i].node);
-                            if (value != nullptr) {
-                                withValues.emplace(std::string(g->funcType()->argNameAt(i)), value);
+            // The checker's record is the one choice this call reads (design principles 6.4): the
+            // selected declaration is the call's function, and its decorated form is the function
+            // the call goes through; a call the record refused is reported as the record worded
+            // it. The builder no longer fits the candidates a second time. A record that leaves
+            // the choice open (a condition the checker cannot decide, an argument only the
+            // position states) keeps the fit below, as does a site the checker has no record for.
+            const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
+            const GCT::TypedTree::ResolutionRecord *resolution =
+                typed != nullptr ? typed->resolution.get() : nullptr;
+            // A record that answered the call: a selected declaration, an ambiguity or unmet
+            // conditions. A refusal (NoMatch) is not read here: the candidate set the checker
+            // refused against can name a declaration whose type the build has since completed
+            // (a function of a module a cycle imports is not constructed yet where it is
+            // checked), and the fit below answers the call from the built declarations.
+            const bool recordAnswered =
+                resolution != nullptr &&
+                (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected ||
+                 resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous ||
+                 resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition);
+            bool recordDecided = false;
+            if (recordAnswered) {
+                // The reading of the record has a frame of its own: this function is the one
+                // frame every layer of a nested expression is walked through, and the layers
+                // the compiler states it takes (`long_expression`: 448 operator layers) get
+                // exactly the stack the walk left for them. What the record's answer needs to
+                // read lives in this closure, not in the walk.
+                const auto decideRecordedCall = [&]() __attribute__((noinline)) -> bool {
+                    if (resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
+                        // A pipe whose receiver is tagged and that no declaration takes as it is:
+                        // the record's ambiguity is the one the peeled receiver found, so the pipe
+                        // peels first. An ambiguity the declarations take as written stays here.
+                        if (GCT::Tree::of(gct)->isPipe(gct) && !normInputTypes.empty() &&
+                            asTagged(normInputTypes[0]) != nullptr &&
+                            std::none_of(
+                                graphs->begin(),
+                                graphs->end(),
+                                [&](const compile_graph_ptr_t &g) {
+                                    withInputs     = writtenWith;
+                                    withInputTypes = writtenWithTypes;
+                                    return accepts(resolvedSignature(signatureOf(g)), false, false);
+                                })) {
+                            yieldToPipe(gct);
+                        }
+                        std::vector<std::string> also = resolution->ambiguity;
+                        std::sort(also.begin(), also.end());
+                        also.erase(std::unique(also.begin(), also.end()), also.end());
+                        rejectAmbiguousCall(
+                            graphs->empty() ? std::string("?") : graphs->front()->name(),
+                            argumentTypes,
+                            also,
+                            gct);
+                    } else if (
+                        resolution->status ==
+                        GCT::TypedTree::ResolutionRecord::Status::UnmetCondition) {
+                        yieldToPipe(gct);
+                        std::vector<std::string> conditions;
+                        conditions.reserve(resolution->unmetConditions.size());
+                        for (const auto &part : resolution->unmetConditions) {
+                            // A failed condition is recorded as the declaration's name and its
+                            // written signature in one text, beside the condition. The graph path
+                            // names a candidate by its name alone, as the declarations of the name
+                            // are listed; the signature the record also carries is the generic
+                            // report's.
+                            std::string named = part.first;
+                            if (const size_t colon = named.find(": ");
+                                colon != std::string::npos &&
+                                    named.find('(') == std::string::npos ||
+                                (colon != std::string::npos && named.find('(') > colon)) {
+                                named.resize(colon);
+                            }
+                            conditions.push_back(
+                                unmetConditionText(std::pair{std::move(named), part.second}));
+                        }
+                        std::sort(conditions.begin(), conditions.end());
+                        conditions.erase(
+                            std::unique(conditions.begin(), conditions.end()),
+                            conditions.end());
+                        diags_->of(SemanticDiag::WhenConditionUnmet)
+                            .atOrigin(gct->origin())
+                            .commit(
+                                graphs->empty() ? std::string("?") : graphs->front()->name(),
+                                argumentTypes,
+                                strutil::join(conditions, "; ", [](const std::string &s) {
+                                    return s;
+                                }));
+                        throw BuildAbortException();
+                    } else if (
+                        typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Function) {
+                        reportInternalError(
+                            gct,
+                            std::format(
+                                "the overload record selected another declaration than a function "
+                                "for a call whose name stands for functions: arguments {}",
+                                argumentTypes));
+                    } else {
+                        compile_graph_ptr_t chosen;
+                        if (graphs->size() == 1) {
+                            chosen = graphs->front();
+                        } else {
+                            // The record's signature is compared only: the type the record stores
+                            // is the checker's own instance of the declaration's written type.
+                            FunctionType *selectedSignature =
+                                const_cast<FunctionType *>(resolution->selectedSourceSignature);
+                            compile_graph_ptr_t sameWrittenGraph;
+                            size_t writtenMatches = 0;
+                            for (const compile_graph_ptr_t &g : *graphs) {
+                                const auto node     = graphGctOf_.find(g.get());
+                                const bool sameNode = node != graphGctOf_.end() &&
+                                                      node->second != nullptr &&
+                                                      node->second == resolution->selectedNode;
+                                if (sameNode) {
+                                    chosen = g;
+                                    break;
+                                }
+                                // The record names the written declaration. A decorated function's
+                                // call signature is what its decorators answered, a different type
+                                // from the one the declaration writes, so the graph's declared type
+                                // is compared with the selected signature as well.
+                                const bool sameWritten =
+                                    resolution->selectedSourceSignature != nullptr &&
+                                    (signatureOf(g) == resolution->selectedSourceSignature ||
+                                     (signatureOf(g) != nullptr &&
+                                      signatureOf(g)->equals(selectedSignature)) ||
+                                     g->funcType() == selectedSignature ||
+                                     (g->funcType() != nullptr &&
+                                      selectedSignature->equals(g->funcType())));
+                                if (sameWritten) {
+                                    sameWrittenGraph = g;
+                                    ++writtenMatches;
+                                }
+                            }
+                            if (chosen == nullptr && writtenMatches == 1) {
+                                chosen = sameWrittenGraph;
+                            }
+                            // Several declarations write one signature and the record's node is
+                            // not the build's (the checker's tree may be its own copy): the
+                            // record's signature does not say which of them it names. Such a call
+                            // is left to the fit, which is the reading that chooses between
+                            // declarations the written types cannot (`when` over `with` values).
+                            if (chosen == nullptr && writtenMatches > 1) {
+                                return false;
+                            }
+                            if (chosen == nullptr) {
+                                reportInternalError(
+                                    gct,
+                                    std::format(
+                                        "the overload record selected function '{}' for arguments "
+                                        "{} but it is not among the functions the name carries",
+                                        graphs->empty() ? std::string("?")
+                                                        : graphs->front()->name(),
+                                        argumentTypes));
                             }
                         }
-                        const WhenResult verdict = evaluateWhenCondition(
-                            when->second.condition,
-                            g->funcType(),
-                            {},
-                            withValues,
-                            nullptr,
-                            unitOfFunction(g));
-                        if (verdict.fails()) {
-                            unmetConditions.emplace_back(g->name(), when->second.text);
-                            continue;
+                        // A function of the top level not built yet is built now: its return type
+                        // may come from its body, and its decorated form exists once it is built.
+                        ensureFunctionBuilt(chosen);
+                        withInputs               = writtenWith;
+                        withInputTypes           = writtenWithTypes;
+                        FunctionType *chosenType = resolvedSignature(signatureOf(chosen));
+                        if (leavesOut(chosenType)) {
+                            completeWithFor(
+                                chosen.get(),
+                                "",
+                                chosenType,
+                                withInputs,
+                                withInputTypes);
                         }
-                        if (!verdict.holds()) {
-                            reportWhenProblem(verdict, g->name(), when->second.condition);
+                        // A pipe whose receiver is tagged and that the chosen function does not
+                        // take as written: the record is the peeled selection, so the pipe takes
+                        // the receiver apart as it does for a call the fit refuses.
+                        if (GCT::Tree::of(gct)->isPipe(gct) && !normInputTypes.empty() &&
+                            asTagged(normInputTypes[0]) != nullptr &&
+                            !accepts(chosenType, false, false)) {
+                            yieldToPipe(gct);
+                        }
+                        // The built types are what the call is made with. A declaration the record
+                        // selected that the arguments do not fit by any pass (a composite literal
+                        // the position does not enter, a function value whose resources a `pure`
+                        // position does not take) is not a choice this build can make: the fit
+                        // below answers the call, and the call is reported as a refusal when
+                        // nothing takes it. Both readings are the ones this path always made; the
+                        // record only decides a call its fit and the build's agree on.
+                        if (accepts(chosenType, false, false) || accepts(chosenType, true, false) ||
+                            accepts(chosenType, true, true)) {
+                            if (auto it = decoratedOf_.find(chosen.get());
+                                it != decoratedOf_.end()) {
+                                chosenDecorated = it->second;
+                            } else {
+                                targetGraph = chosen;
+                                if (!chosenType->hasExitType()) {
+                                    if (failedBodies_.contains(chosen.get())) {
+                                        // Its body is in error, which was reported there.
+                                        throw BuildAbortException();
+                                    }
+                                    diags_->of(SemanticDiag::CallingIncompleteFunction)
+                                        .atOrigin(gct->origin())
+                                        .commit(chosen->name(), chosenType->toString());
+                                    throw BuildAbortException();
+                                }
+                            }
+                            return true;
                         }
                     }
-                    fitted.push_back(g);
-                }
-                if (fitted.empty()) {
-                    continue;
-                }
-                if (fitted.size() > 1) {
-                    // Both (or more) take the arguments in this pass: no declaration order
-                    // chooses between them. The overload record lists each candidate as the
-                    // report shows it -- its written signature, and the condition it wrote when
-                    // every one of them wrote one (design principles 6.4); the builder prints the
-                    // record's list. A call the record holds no list for is named here, as before.
-                    const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
-                    const GCT::TypedTree::ResolutionRecord *resolution =
-                        typed != nullptr ? typed->resolution.get() : nullptr;
-                    if (resolution != nullptr &&
-                        resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous &&
-                        !resolution->ambiguity.empty()) {
+                    return false;
+                };
+                recordDecided = decideRecordedCall();
+            }
+            if (!recordDecided) {
+                // No record, a record that leaves the choice open (a condition the checker
+                // cannot decide, an argument only the position states), or a refusal the build's
+                // declarations do not agree with: the builder fits the candidates it gathered.
+                for (const int stage : {0, 1, 2}) {
+                    if (targetGraph || chosenDecorated) {
+                        break;
+                    }
+                    const bool entering     = stage != 0;
+                    const bool streamsEnter = stage == 2;
+                    std::vector<compile_graph_ptr_t> fitted;
+                    for (const auto &g : *graphs) {
+                        FunctionType *funcType = resolvedSignature(signatureOf(g));
+                        withInputs             = writtenWith;
+                        withInputTypes         = writtenWithTypes;
+                        if (leavesOut(funcType) &&
+                            !completeWithFor(g.get(), "", funcType, withInputs, withInputTypes)) {
+                            continue;
+                        }
+                        if (!accepts(funcType, entering, streamsEnter)) {
+                            continue;
+                        }
+                        completedWith[g.get()] = {withInputs, withInputTypes};
+                        resolvedTypes[g.get()] = funcType;
+                        // A function of the top level not built yet is built now: its return type
+                        // may come from its body, its decorated form exists once it is built (step
+                        // two of loading builds on demand).
+                        ensureFunctionBuilt(g);
+                        if (auto when = whenClauses_.find(g.get()); when != whenClauses_.end()) {
+                            // The condition is checked at selection, before the candidate is
+                            // called: a false one makes it inapplicable, not erroneous.
+                            std::unordered_map<std::string, data_ptr_t> withValues;
+                            for (size_t i = 0;
+                                 i < g->funcType()->withTypesCount() && i < withInputs.size();
+                                 ++i) {
+                                data_ptr_t value = constantOfNode(withInputs[i].node);
+                                if (value != nullptr) {
+                                    withValues.emplace(
+                                        std::string(g->funcType()->argNameAt(i)),
+                                        value);
+                                }
+                            }
+                            const WhenResult verdict = evaluateWhenCondition(
+                                when->second.condition,
+                                g->funcType(),
+                                {},
+                                withValues,
+                                nullptr,
+                                unitOfFunction(g));
+                            if (verdict.fails()) {
+                                unmetConditions.emplace_back(g->name(), when->second.text);
+                                continue;
+                            }
+                            if (!verdict.holds()) {
+                                reportWhenProblem(verdict, g->name(), when->second.condition);
+                            }
+                        }
+                        fitted.push_back(g);
+                    }
+                    if (fitted.empty()) {
+                        continue;
+                    }
+                    if (fitted.size() > 1) {
+                        // Both (or more) take the arguments in this pass: no declaration order
+                        // chooses between them. The report lists each candidate as it is written,
+                        // with the condition it wrote when every one of them wrote one (design
+                        // principles 6.4).
+                        const bool allConditioned =
+                            std::all_of(fitted.begin(), fitted.end(), [&](const auto &g) {
+                                return whenClauses_.contains(g.get());
+                            });
+                        if (allConditioned) {
+                            std::vector<std::string> listed;
+                            for (const auto &g : fitted) {
+                                listed.push_back(
+                                    signatureOf(g)->toString() + " — when " +
+                                    whenClauses_.at(g.get()).text);
+                            }
+                            std::ranges::sort(listed);
+                            rejectAmbiguousCall(
+                                graphs->front()->name(),
+                                argumentTypes,
+                                listed,
+                                gct);
+                        }
+                        std::vector<FunctionType *> candidates;
+                        candidates.reserve(fitted.size());
+                        for (const auto &g : fitted) {
+                            candidates.push_back(signatureOf(g));
+                        }
                         rejectAmbiguousCall(
                             graphs->front()->name(),
                             argumentTypes,
-                            resolution->ambiguity,
+                            candidates,
                             gct);
                     }
-                    // The signatures shown are the ones the call would be made with, decorated
-                    // forms included.
-                    const bool allConditioned =
-                        std::all_of(fitted.begin(), fitted.end(), [&](const auto &g) {
-                            return whenClauses_.contains(g.get());
-                        });
-                    if (allConditioned) {
-                        std::vector<std::string> listed;
-                        for (const auto &g : fitted) {
-                            listed.push_back(
-                                signatureOf(g)->toString() + " — when " +
-                                whenClauses_.at(g.get()).text);
+                    const compile_graph_ptr_t &g = fitted.front();
+                    FunctionType *funcType       = signatureOf(g);
+                    if (auto it = decoratedOf_.find(g.get()); it != decoratedOf_.end()) {
+                        chosenDecorated = it->second;
+                        break;
+                    }
+                    if (!funcType->hasExitType()) {
+                        if (failedBodies_.contains(g.get())) {
+                            // Its body is in error, which was reported there.
+                            throw BuildAbortException();
                         }
-                        std::ranges::sort(listed);
-                        rejectAmbiguousCall(graphs->front()->name(), argumentTypes, listed, gct);
-                    }
-                    std::vector<FunctionType *> candidates;
-                    candidates.reserve(fitted.size());
-                    for (const auto &g : fitted) {
-                        candidates.push_back(signatureOf(g));
-                    }
-                    rejectAmbiguousCall(graphs->front()->name(), argumentTypes, candidates, gct);
-                }
-                const compile_graph_ptr_t &g = fitted.front();
-                FunctionType *funcType       = signatureOf(g);
-                if (auto it = decoratedOf_.find(g.get()); it != decoratedOf_.end()) {
-                    chosenDecorated = it->second;
-                    break;
-                }
-                if (!funcType->hasExitType()) {
-                    if (failedBodies_.contains(g.get())) {
-                        // Its body is in error, which was reported there.
+                        diags_->of(SemanticDiag::CallingIncompleteFunction)
+                            .atOrigin(gct->origin())
+                            .commit(g->name(), funcType->toString());
                         throw BuildAbortException();
                     }
-                    diags_->of(SemanticDiag::CallingIncompleteFunction)
-                        .atOrigin(gct->origin())
-                        .commit(g->name(), funcType->toString());
-                    throw BuildAbortException();
+                    targetGraph = g;
                 }
-                targetGraph = g;
-            }
-            withInputs     = writtenWith;
-            withInputTypes = writtenWithTypes;
-            if (targetGraph) {
-                if (const auto done = completedWith.find(targetGraph.get());
-                    done != completedWith.end()) {
-                    withInputs     = done->second.first;
-                    withInputTypes = done->second.second;
-                }
-                if (const auto resolved = resolvedTypes.find(targetGraph.get());
-                    resolved != resolvedTypes.end()) {
-                    targetFuncType = resolved->second;
+                withInputs     = writtenWith;
+                withInputTypes = writtenWithTypes;
+                if (targetGraph) {
+                    if (const auto done = completedWith.find(targetGraph.get());
+                        done != completedWith.end()) {
+                        withInputs     = done->second.first;
+                        withInputTypes = done->second.second;
+                    }
+                    if (const auto resolved = resolvedTypes.find(targetGraph.get());
+                        resolved != resolvedTypes.end()) {
+                        targetFuncType = resolved->second;
+                    }
                 }
             }
             if (!targetGraph && !chosenDecorated) {
