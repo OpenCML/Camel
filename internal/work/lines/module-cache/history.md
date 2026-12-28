@@ -416,3 +416,12 @@
 
 ## 2026-12-29T01:54+08:00 D-1229-31：1091 最前、嫌疑 13c760ea65；383 发布等 1091 第一问
 - 决策者：1091 排 1079 前；嫌疑已定 1013 的 13c760ea65（「由树给出的行」定接口时效应未推/未推回；units.cn.md 4.1）；先答「效应有没有真的丢」（函数值存写 console 函数、调两次结果不用过 std::opt 看打印次数；与另一处写 console 交错看次序；no-cache/冷/热 各贴输出）；真丢立刻报、383 不发布；不改用例期望。修法在产出处：记录路径与源码路径读同一处。1092（两个 selftest）排 1091 答案后；1079① 排后。
+
+## 2026-12-29T02:00+08:00 1091 第一问答案：运行时效应没真丢；热缓存下 calls=0 函数值类型丢 `uses var console`（类型事实缺失，record 路径）
+- 探针（lane-moved-witness；构建机 88zjwei，树/安装 `/home/zjwei/retained/tree-2724191469/latest` install rev eb866255e7，`git diff eb866255e7..f9e192c91a -- src` 空；探针 `/home/zjwei/camel-work/.tmp/C-1216-1091`；命令 `camel [--no-cache|--cache-root-only --cache-dir <dir>] probe.cml std::opt std::nvm`）：
+  - ①函数值存写 console 函数、调两次结果不用：no-cache/冷/热 均 `PROBE1 announce`×2，EXIT=0。
+  - ②与另一处写 console 交错：三跑均 `PROBE2 first / middle / first`，EXIT=0。
+  - `std::defunctionalize std::stats` 热缓存 calls=2、`type='() => void uses var console'` 仍在；import 模块版（3 缓存文件，-I .）cold/hot 同；输出同、calls=2。
+  - 对照（同形状、函数值未被调用 calls=0）：no-cache/冷 `DEFUNCTIONALIZE type='() => void uses var console' variant='announce' values=1 calls=0`；**hot `type='() => void' ... calls=0`**；`family_shape.cml` 也只有 hot 少 clause（`notice` calls=0）。
+- 结论：无少打/无乱序（运行时效应在）；**丢的是热缓存下未调用函数值的类型事实**（source 路径有、record 路径无），指向 13c760ea65 产出处。按 D-1229-31「没真丢就照常发」→ 383 照常发布。
+- 1091 修法口径（决策者 D-1229-30/31）：修在产出处（13c760ea65 让「由树给出的行」定接口时函数体资源还没推出/推出后没写回；效应摘要是接口事实 units.cn.md 4.1；记录路径与源码路径读同一处）；**不改用例期望**。已令 lane-moved-witness 先跑 1092 两个 selftest 再修。
