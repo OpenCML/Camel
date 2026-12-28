@@ -2242,6 +2242,241 @@ bool catalogueAuxRowStatesFacts(const CatalogueRow &row) {
     return false;
 }
 
+/// One declaration slice a unit's source is parsed for: the row it stands for and the span of the
+/// declaration in the source.
+struct CatalogueSlice {
+    std::size_t row   = 0;
+    std::size_t begin = 0;
+    std::size_t end   = 0;
+};
+
+/// Parses the declaration slices of `rows[rowOrder[i]]` for `module`: the unit's source is read
+/// once, each row's span and text hash are checked against it, the row's namespace blocks and
+/// `using namespace` are written ahead of the declaration, so the declaration is parsed in its
+/// block with its offsets unchanged (units.cn.md 4.3), and the slice is parsed in `parse`. Every
+/// declaration slice is parsed before the module is touched: a slice that does not parse is a
+/// record for another text, and the module is left to its source; the parse diagnostics are the
+/// read's alone. `miss` takes the reason key and detail of a slice that cannot be read.
+bool parseCatalogueSlices(
+    const camel::core::context::context_ptr_t &context,
+    const camel::core::module::module_ptr_t &module, const std::vector<CatalogueRow> &rows,
+    const std::vector<std::size_t> &rowOrder, std::vector<CatalogueSlice> &slices,
+    std::vector<camel::parse::ast::node_ptr_t> &asts,
+    const std::function<void(const char *, const std::string &)> &miss) {
+    const auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+    if (context == nullptr || module == nullptr || user == nullptr ||
+        user->diagnostics() == nullptr) {
+        miss("source-context", "the unit has no source context or module path");
+        return false;
+    }
+    // The source text the spans are in, registered for the AST builder before any slice is
+    // parsed: the origins of the slices are the offsets of the file.
+    const std::string diagPath                              = user->diagnostics()->modulePath();
+    const camel::source::source_context_ptr_t sourceContext = context->sourceContext();
+    if (sourceContext == nullptr || diagPath.empty()) {
+        miss("source-context", "the unit has no source context or module path");
+        return false;
+    }
+    std::string sourceText;
+    if (const auto override = context->sourceOverride(module->path()); override.has_value()) {
+        sourceText = *override;
+    } else {
+        std::ifstream input(camel::utils::pathFromUtf8(module->path()), std::ios::binary);
+        if (!input.good()) {
+            miss("source-readable", "the unit's source cannot be read");
+            return false;
+        }
+        sourceText.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    }
+    sourceContext->registerFile(diagPath, sourceText);
+    // The text every slice is lexed from is one text, shared by the slices' buffers: a row that
+    // names no namespace block and no `using namespace` is lexed straight out of it, and the line
+    // table below is the file's, taken once.
+    const std::shared_ptr<const std::string> sharedSource =
+        std::make_shared<const std::string>(sourceText);
+    // The matching `}` of each `{` the source writes, from the token stream: a function row names
+    // its head, and its declaration text runs from the first token of the head to the brace that
+    // closes the body. Strings, comments and character literals are tokens, so no brace inside
+    // them is counted.
+    std::unordered_map<std::size_t, std::size_t> braceClose;
+    std::vector<uint32_t> lineStarts;
+    {
+        const camel::parse::syntax::TokenBuffer buffer =
+            camel::parse::syntax::Lexer::tokenize(sourceText);
+        std::vector<std::size_t> open;
+        for (const camel::parse::syntax::Token &token : buffer.tokens()) {
+            if (token.kind == camel::parse::syntax::TokenKind::Eof ||
+                camel::parse::syntax::isTrivia(token.kind) || token.length() != 1) {
+                continue;
+            }
+            const char character = buffer.source()[token.begin];
+            if (character == '{') {
+                open.push_back(token.begin);
+            } else if (character == '}') {
+                if (open.empty()) {
+                    miss("braces", "the source's braces do not pair");
+                    return false;
+                }
+                braceClose[open.back()] = token.end;
+                open.pop_back();
+            }
+        }
+        if (!open.empty()) {
+            miss("braces", "the source's braces do not pair");
+            return false;
+        }
+        lineStarts.reserve(buffer.lineCount());
+        for (std::size_t line = 0; line < buffer.lineCount(); ++line) {
+            lineStarts.push_back(buffer.lineStart(line));
+        }
+    }
+    struct Slice {
+        std::size_t row       = 0;
+        std::size_t begin     = 0;
+        std::size_t end       = 0;
+        std::size_t readBegin = 0;
+        std::size_t readEnd   = 0;
+    };
+    std::vector<Slice> sliceList;
+    std::vector<std::shared_ptr<const std::string>> sliceTexts;
+    sliceList.reserve(rowOrder.size());
+    for (const std::size_t index : rowOrder) {
+        const CatalogueRow &row = rows[index];
+        if (row.start >= row.end || row.end > sourceText.size()) {
+            miss("span", "a row's span is outside its source");
+            return false;
+        }
+        std::size_t end         = row.end;
+        const std::string chunk = sourceText.substr(row.start, row.end - row.start);
+        if (row.kind == "function") {
+            // A function row names its head; the row's hash is the head's token hash. The body
+            // follows from the head's end, where the declaration's `{` stands.
+            if (row.hash != row.textHash ||
+                canonicalCatalogueTextHash(trimCatalogueRight(chunk)) != row.textHash) {
+                miss("hash", "a row's text hash is not the one its span gives");
+                return false;
+            }
+            std::size_t at = row.end;
+            while (at < sourceText.size() && (sourceText[at] == ' ' || sourceText[at] == '\t' ||
+                                              sourceText[at] == '\r' || sourceText[at] == '\n')) {
+                ++at;
+            }
+            if (at >= sourceText.size() || sourceText[at] != '{') {
+                miss("body", "a function row's body brace is not there");
+                return false;
+            }
+            const auto close = braceClose.find(at);
+            if (close == braceClose.end()) {
+                miss("body", "a function row's body has no closing brace");
+                return false;
+            }
+            end = close->second;
+        } else {
+            // A generic's text is its raw declaration text; every other declaration's is its
+            // token text. A value's declared hash is `none` (its type settles it later).
+            if (row.hash != row.textHash) {
+                if (!(row.kind == "value" && row.hash == "none")) {
+                    miss("hash", "a row's text hash is not the one its span gives");
+                    return false;
+                }
+            }
+            const bool raw = row.kind == "generic";
+            const std::string computed =
+                raw ? camel::utils::sha256Hex(chunk) : canonicalCatalogueTextHash(chunk);
+            if (computed != row.textHash) {
+                miss("hash", "a row's text hash is not the one its span gives");
+                return false;
+            }
+        }
+        // The text the slice is parsed from: the source itself (shared, not copied), or a copy
+        // with the row's namespace blocks and `using namespace` written where the trivia before
+        // the declaration stands, so the declaration is parsed in its block with the declaration's
+        // offsets unchanged.
+        std::size_t readBegin                        = row.start;
+        std::size_t readEnd                          = end;
+        std::shared_ptr<const std::string> sliceText = sharedSource;
+        {
+            std::vector<std::string> blocks;
+            std::vector<std::string> usings;
+            if (!cataloguePathParts(row.ns, blocks) ||
+                !catalogueUsingNames(row.usingList, usings)) {
+                miss("scope", "a row's namespace or using list does not read");
+                return false;
+            }
+            if (!blocks.empty() || !usings.empty()) {
+                std::string prefix;
+                for (const std::string &block : blocks) {
+                    prefix += "namespace " + block + " { ";
+                }
+                for (const std::string &using_ : usings) {
+                    prefix += "using namespace " + using_ + "; ";
+                }
+                std::string suffix;
+                for (std::size_t block = 0; block < blocks.size(); ++block) {
+                    suffix += " }";
+                }
+                if (row.start < prefix.size()) {
+                    miss("prefix", "a row's span starts inside its namespace prefix");
+                    return false;
+                }
+                std::string prefixed = sourceText.substr(0, row.start - prefix.size()) + prefix +
+                                       sourceText.substr(row.start, end - row.start) + suffix;
+                if (end + suffix.size() < sourceText.size()) {
+                    prefixed += sourceText.substr(end + suffix.size());
+                }
+                sliceText = std::make_shared<const std::string>(std::move(prefixed));
+                readBegin = row.start - prefix.size();
+                readEnd   = end + suffix.size();
+            }
+        }
+        sliceList.push_back({index, row.start, end, readBegin, readEnd});
+        sliceTexts.push_back(std::move(sliceText));
+    }
+    slices.clear();
+    slices.reserve(sliceList.size());
+    for (const Slice &slice : sliceList) {
+        slices.push_back({slice.row, slice.begin, slice.end});
+    }
+    asts.clear();
+    {
+        camel::utils::phase::Scope parseScope("parse", module->name());
+        const auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
+            module->name(),
+            diagPath,
+            sourceContext);
+        diagnostics->setConfig(context->diagConfig());
+        diagnostics->setModuleIdentity(context->moduleIdentity(*module));
+        for (std::size_t i = 0; i < sliceList.size(); ++i) {
+            const Slice &slice                       = sliceList[i];
+            camel::parse::syntax::TokenBuffer tokens = camel::parse::syntax::Lexer::tokenizeRange(
+                sliceTexts[i],
+                slice.readBegin,
+                slice.readEnd,
+                &lineStarts);
+            camel::parse::syntax::Tree cst = camel::parse::syntax::Parser::parse(std::move(tokens));
+            camel::parse::syntax::reportLexicalErrors(cst.tokens(), *diagnostics);
+            if (cst.tokens().errors().empty()) {
+                camel::parse::syntax::reportSyntaxErrors(cst, *diagnostics);
+            }
+            if (diagnostics->hasErrors()) {
+                break;
+            }
+            camel::parse::ast::node_ptr_t ast =
+                camel::parse::ast::Builder().build(cst, diagnostics);
+            if (ast == nullptr || diagnostics->hasErrors() ||
+                ast->type() != camel::parse::ast::LoadType::Module) {
+                break;
+            }
+            asts.push_back(std::move(ast));
+        }
+        if (diagnostics->hasErrors() || asts.size() != sliceList.size()) {
+            miss("parse-errors", "the declaration slices did not parse");
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 void Builder::adoptCatalogueDeclarations(const camel::core::module::Module &module) {
@@ -2575,64 +2810,20 @@ bool Builder::readCatalogueDeclarations(
         }
     }
 
-    // The source text the spans are in, registered for the AST builder before any slice is
-    // parsed: the origins of the slices are the offsets of the file.
-    const std::string diagPath                              = user->diagnostics()->modulePath();
-    const camel::source::source_context_ptr_t sourceContext = context_->sourceContext();
-    if (sourceContext == nullptr || diagPath.empty()) {
-        return noteRowsMiss("source-context", "the unit has no source context or module path");
+    // The declaration slices are parsed from the unit's source, the unit's rows in scope,
+    // before the module is touched: a record for another text leaves the module to its source.
+    std::vector<CatalogueSlice> parsedSlices;
+    std::vector<camel::parse::ast::node_ptr_t> slicesAst;
+    if (!parseCatalogueSlices(
+            context_,
+            module,
+            rows,
+            sourceOrder,
+            parsedSlices,
+            slicesAst,
+            [&](const char *reason, const std::string &detail) { noteRowsMiss(reason, detail); })) {
+        return false;
     }
-    std::string sourceText;
-    if (const auto override = context_->sourceOverride(module->path()); override.has_value()) {
-        sourceText = *override;
-    } else {
-        std::ifstream input(camel::utils::pathFromUtf8(module->path()), std::ios::binary);
-        if (!input.good()) {
-            return noteRowsMiss("source-readable", "the unit's source cannot be read");
-        }
-        sourceText.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
-    }
-    sourceContext->registerFile(diagPath, sourceText);
-    // The text every slice is lexed from is one text, shared by the slices' buffers: a row that
-    // names no namespace block and no `using namespace` is lexed straight out of it, and the line
-    // table below is the file's, taken once.
-    const std::shared_ptr<const std::string> sharedSource =
-        std::make_shared<const std::string>(sourceText);
-    // The matching `}` of each `{` the source writes, from the token stream: a function row names
-    // its head, and its declaration text runs from the first token of the head to the brace that
-    // closes the body. Strings, comments and character literals are tokens, so no brace inside
-    // them is counted.
-    std::unordered_map<std::size_t, std::size_t> braceClose;
-    std::vector<uint32_t> lineStarts;
-    {
-        const camel::parse::syntax::TokenBuffer buffer =
-            camel::parse::syntax::Lexer::tokenize(sourceText);
-        std::vector<std::size_t> open;
-        for (const camel::parse::syntax::Token &token : buffer.tokens()) {
-            if (token.kind == camel::parse::syntax::TokenKind::Eof ||
-                camel::parse::syntax::isTrivia(token.kind) || token.length() != 1) {
-                continue;
-            }
-            const char character = buffer.source()[token.begin];
-            if (character == '{') {
-                open.push_back(token.begin);
-            } else if (character == '}') {
-                if (open.empty()) {
-                    return noteRowsMiss("braces", "the source's braces do not pair");
-                }
-                braceClose[open.back()] = token.end;
-                open.pop_back();
-            }
-        }
-        if (!open.empty()) {
-            return noteRowsMiss("braces", "the source's braces do not pair");
-        }
-        lineStarts.reserve(buffer.lineCount());
-        for (std::size_t line = 0; line < buffer.lineCount(); ++line) {
-            lineStarts.push_back(buffer.lineStart(line));
-        }
-    }
-
     struct Slice {
         std::size_t row       = 0;
         std::size_t begin     = 0;
@@ -2641,134 +2832,9 @@ bool Builder::readCatalogueDeclarations(
         std::size_t readEnd   = 0;
     };
     std::vector<Slice> slices;
-    std::vector<std::shared_ptr<const std::string>> sliceTexts;
-    slices.reserve(sourceOrder.size());
-    for (const std::size_t index : sourceOrder) {
-        const CatalogueRow &row = rows[index];
-        if (row.start >= row.end || row.end > sourceText.size()) {
-            return noteRowsMiss("span", "a row's span is outside its source");
-        }
-        std::size_t end         = row.end;
-        const std::string chunk = sourceText.substr(row.start, row.end - row.start);
-        if (row.kind == "function") {
-            // A function row names its head; the row's hash is the head's token hash. The body
-            // follows from the head's end, where the declaration's `{` stands.
-            if (row.hash != row.textHash ||
-                canonicalCatalogueTextHash(trimCatalogueRight(chunk)) != row.textHash) {
-                return noteRowsMiss("hash", "a row's text hash is not the one its span gives");
-            }
-            std::size_t at = row.end;
-            while (at < sourceText.size() && (sourceText[at] == ' ' || sourceText[at] == '\t' ||
-                                              sourceText[at] == '\r' || sourceText[at] == '\n')) {
-                ++at;
-            }
-            if (at >= sourceText.size() || sourceText[at] != '{') {
-                return noteRowsMiss("body", "a function row's body brace is not there");
-            }
-            const auto close = braceClose.find(at);
-            if (close == braceClose.end()) {
-                return noteRowsMiss("body", "a function row's body has no closing brace");
-            }
-            end = close->second;
-        } else {
-            // A generic's text is its raw declaration text; every other declaration's is its
-            // token text. A value's declared hash is `none` (its type settles it later).
-            if (row.hash != row.textHash) {
-                if (!(row.kind == "value" && row.hash == "none")) {
-                    return noteRowsMiss("hash", "a row's text hash is not the one its span gives");
-                }
-            }
-            const bool raw = row.kind == "generic";
-            const std::string computed =
-                raw ? camel::utils::sha256Hex(chunk) : canonicalCatalogueTextHash(chunk);
-            if (computed != row.textHash) {
-                return noteRowsMiss("hash", "a row's text hash is not the one its span gives");
-            }
-        }
-        // The text the slice is parsed from: the source itself (shared, not copied), or a copy
-        // with the row's namespace blocks and `using namespace` written where the trivia before
-        // the declaration stands, so the declaration is parsed in its block with the declaration's
-        // offsets unchanged.
-        std::size_t readBegin                        = row.start;
-        std::size_t readEnd                          = end;
-        std::shared_ptr<const std::string> sliceText = sharedSource;
-        {
-            std::vector<std::string> blocks;
-            std::vector<std::string> usings;
-            if (!cataloguePathParts(row.ns, blocks) ||
-                !catalogueUsingNames(row.usingList, usings)) {
-                return noteRowsMiss("scope", "a row's namespace or using list does not read");
-            }
-            if (!blocks.empty() || !usings.empty()) {
-                std::string prefix;
-                for (const std::string &block : blocks) {
-                    prefix += "namespace " + block + " { ";
-                }
-                for (const std::string &using_ : usings) {
-                    prefix += "using namespace " + using_ + "; ";
-                }
-                std::string suffix;
-                for (std::size_t block = 0; block < blocks.size(); ++block) {
-                    suffix += " }";
-                }
-                if (row.start < prefix.size()) {
-                    return noteRowsMiss(
-                        "prefix",
-                        "a row's span starts inside its namespace prefix");
-                }
-                std::string prefixed = sourceText.substr(0, row.start - prefix.size()) + prefix +
-                                       sourceText.substr(row.start, end - row.start) + suffix;
-                if (end + suffix.size() < sourceText.size()) {
-                    prefixed += sourceText.substr(end + suffix.size());
-                }
-                sliceText = std::make_shared<const std::string>(std::move(prefixed));
-                readBegin = row.start - prefix.size();
-                readEnd   = end + suffix.size();
-            }
-        }
-        slices.push_back({index, row.start, end, readBegin, readEnd});
-        sliceTexts.push_back(std::move(sliceText));
-    }
-
-    // Every declaration slice is parsed before the module is touched: a slice that does not parse
-    // is a record for another text, and the module is left to its source. The parse diagnostics
-    // are the read's alone -- the slices are expected to parse, and a source's errors are the
-    // source path's to report.
-    std::vector<camel::parse::ast::node_ptr_t> slicesAst;
-    {
-        camel::utils::phase::Scope parseScope("parse", module->name());
-        const auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
-            module->name(),
-            diagPath,
-            sourceContext);
-        diagnostics->setConfig(context_->diagConfig());
-        diagnostics->setModuleIdentity(context_->moduleIdentity(*module));
-        for (std::size_t i = 0; i < slices.size(); ++i) {
-            const Slice &slice                       = slices[i];
-            camel::parse::syntax::TokenBuffer tokens = camel::parse::syntax::Lexer::tokenizeRange(
-                sliceTexts[i],
-                slice.readBegin,
-                slice.readEnd,
-                &lineStarts);
-            camel::parse::syntax::Tree cst = camel::parse::syntax::Parser::parse(std::move(tokens));
-            camel::parse::syntax::reportLexicalErrors(cst.tokens(), *diagnostics);
-            if (cst.tokens().errors().empty()) {
-                camel::parse::syntax::reportSyntaxErrors(cst, *diagnostics);
-            }
-            if (diagnostics->hasErrors()) {
-                break;
-            }
-            camel::parse::ast::node_ptr_t ast =
-                camel::parse::ast::Builder().build(cst, diagnostics);
-            if (ast == nullptr || diagnostics->hasErrors() ||
-                ast->type() != camel::parse::ast::LoadType::Module) {
-                break;
-            }
-            slicesAst.push_back(std::move(ast));
-        }
-        if (diagnostics->hasErrors() || slicesAst.size() != slices.size()) {
-            return noteRowsMiss("parse-errors", "the declaration slices did not parse");
-        }
+    slices.reserve(parsedSlices.size());
+    for (const CatalogueSlice &parsed : parsedSlices) {
+        slices.push_back({parsed.row, parsed.begin, parsed.end, 0, 0});
     }
 
     // ---- From here on the module is the record's: the import bindings it would have noted, its
