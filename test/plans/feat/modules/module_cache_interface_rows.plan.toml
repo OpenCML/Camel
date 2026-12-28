@@ -48,7 +48,7 @@ for (const line of lines) {
 // and every operator and pass row of theirs is either compared with its declarations or named
 // as one whose facts a row cannot state. A retired region publishes no form port, so fs, hot,
 // random and str are written as well.
-const stdlib = ['array','autodiff','bytes','ckpt','columns','debug','env','fs','graph','hash','hot','int8','io','jit','json','jvp','laws','math','nn','onnx','optim','para','process','pyplot','python','random','re','rewrite','rules','schedule','sim','state','statistics','std','str','tensor','tensor_definitions','test_support','this','tiles','time','transforms','tree','types','vjp']
+const stdlib = ['array','autodiff','bytes','ckpt','columns','debug','env','fs','graph','hash','hot','int8','io','jit','json','jvp','laws','math','nn','onnx','optim','process','pyplot','python','random','re','rewrite','rules','schedule','sim','state','statistics','std','str','tensor','tensor_definitions','test_support','this','tiles','time','transforms','tree','types','vjp']
 for (const name of stdlib) {
     assert(units.has(name), 'the cold build wrote no checked record for the stdlib unit ' + name)
 }

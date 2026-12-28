@@ -300,15 +300,6 @@ const MODULES = [
         declaration: true,
     },
     {
-        name: 'para',
-        title: '`para`: unordered iteration',
-        kind: 'cpp',
-        // The declarations of `rendezvous` and of the two names that take the element type of
-        // their array argument.
-        source: 'para.cml',
-        declaration: true,
-    },
-    {
         name: 'test_support',
         title: '`test_support`: the facilities of a test',
         kind: 'cpp',

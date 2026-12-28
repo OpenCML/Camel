@@ -38,7 +38,6 @@ import onnx
 // `transforms` is the module's own pass (`reinterp`) and its one value-level operator, `jvp`: the
 // operator is declared in `stdlib/transforms.cml` and its computed signature is
 // `stdlib/signatures/transforms.cml`.
-import para
 // `test_support` is the facilities of a test, not of a program: `rendezvous` and `thread_count`.
 import process
 // `pyplot` and `python` need no display, no external Python installation, no GPU — and now no
@@ -71,8 +70,8 @@ import tiles
 import time
 import transforms
 
-// `math`, `para` and `random` have no computed signature left, and `graph` keeps
-// only the four operators of a function value: the other names of those four modules are
+// `math` and `random` have no computed signature left, and `graph` keeps
+// only the four operators of a function value: the other names of those three modules are
 // declared in `stdlib/<m>.cml`, so `inspect --ops` lists the operators their declarations name.
 
 func main() {

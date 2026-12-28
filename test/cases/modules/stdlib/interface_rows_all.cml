@@ -25,7 +25,6 @@ import nn
 import onnx
 import opt
 import optim
-import para
 import perf
 import process
 import pyplot

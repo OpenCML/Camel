@@ -9,7 +9,6 @@ import env
 import fs
 import io
 import nn
-import para
 import process
 import random
 import tensor
