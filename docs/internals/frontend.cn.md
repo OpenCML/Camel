@@ -122,7 +122,7 @@
 - **`var` 与 SSA**：`var` 没有单元，每次写是一个新值，名字重新绑定到它（原则 3.5）。`src/compile/src/gir/ssa_env.h#SsaEnv` 的信息单位是声明不是名字，`rebind` 是写动绑定的唯一地方；分支的臂各记自己的写、臂结束时还原再按写入合流，循环头把声明作为端口携带。
 - **编译期展开**：`match type` 只建被形状选中的分支，`static for`、`static loop` 按字段展开，`static` 调用与带 `..ts` 的调用就地展开，图里不留下它们（`src/compile/src/gir/builder_static.cpp#Builder::visitTypeMatchNode`、`src/compile/include/camel/compile/gir/static_expand.h`）。
 - **`for` 取元素**：数组按第一维取，是核心规则，不经任何模块。若改成调模块的算子，取元素的位置就成了算子节点，常量数组的长度对事实 `core.loopDomain` 就看不见了。字符串与映射先经 `__iter__` 算子（`struct/iter_str`、`coll/map_items`，按类型决议）换成数组，所以各后端只有一套取元素的驱动。程序为自己的类型写的 `func operator for` 落进同一个算子组，可以交回流：`for` 每轮拉取一次，`each` 没有这种形式，由调用者拒绝。入口是 `src/compile/src/gir/builder_control.cpp#Builder::iterableElements`。
-- **只追加的循环状态**：初值是 `[]`、循环体只往后追加的状态，逐轮传整个数组没有必要。建图器认出它（`Builder::collectLoopAppends`），给 `LOOP` 一个收集槽，循环体每轮只交出追加的那个值。循环的值与体的每轮结果都是"先状态、后收集槽"，哪个分量在哪里一律问 `src/kernel/include/camel/runtime/loop.h#LoopLayout`，读者不自己加偏移。
+- **只追加的循环状态**：初值是 `[]`、循环体只往后追加的状态，逐轮传整个数组没有必要。建图器认出它（`Builder::collectLoopAppends`），给 `LOOP` 一个收集槽，循环体每轮只交出追加的那个值；按数组交付时，有声明状态的 `loop`（收集各轮之后的状态）、无状态而体交出值的 `loop`（推导式属于这一种）与体尾 `...` 摊开的 `loop`（收集各轮的 run）同样各有一个收集槽，`each` 建的是 `EACH` 节点、值就是收好的数组，没有这个槽。循环的值与体的每轮结果都是"先状态、后收集槽"，哪个分量在哪里一律问 `src/kernel/include/camel/runtime/loop.h#LoopLayout`，读者不自己加偏移。
 - **标签与装饰块**：`#` 标签在这里解析一次，作用于节点的标签变成节点属性，随块的区域累加，块的标签成为只标注、不改顺序的 `Block` 区域（`builder_tags.cpp`）。
 
 **输出。** 产物是 `src/compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder` 上的草稿，编译期的图只住在它上面；冻结时 `src/compile/src/gir/graph_encode.cpp` 一次编码出不可变的图（见 [图存储与提交](graph-store.cn.md)）。

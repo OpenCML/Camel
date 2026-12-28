@@ -19,18 +19,25 @@
  * element of the round -- for a space of several sequences with a stream, the round's number and
  * one port per stream component -- then s1 ... sk, and gives the next value of each slot the loop
  * collects (see below), after the k state values. Without collection slots the body gives the
- * next state alone: the value when k = 1, the k-tuple when k > 1. The LOOP node's value is the
- * last state.
+ * next state alone: the value when k = 1, the k-tuple when k > 1, and the LOOP node's value is
+ * the last state.
  *
- * Collection slots. A graph producer (no source syntax exists for this yet; the design)
- * may give a LOOP node s typed collection slots. Each round the body then also produces one
- * value per slot, and the loop collects them into one array per slot, in round order. The
- * node's value is (state_1, ..., state_k, array_1, ..., array_s): the state components first,
- * so a consumer that does not care about the tape can read the state at its usual position. The
- * payload's collectionCount is s; the element type of slot c is the s-th trailing component
- * of the body region's result tuple; and the node's value type is the tuple that names both. The
- * count is explicit because the state type alone cannot tell e.g. k = 2 from k = 1 plus a
- * collection slot of the same type.
+ * Collection slots. The source syntax gives a LOOP node s typed collection slots, and a graph
+ * producer may give it slots too. The slots carry the value the loop hands out: a loop that
+ * declares a state, and whose body does not end in a spread, has one slot holding the state
+ * after each round -- the value when the head writes one state, the tuple when it writes
+ * several; a state that starts `[]` and that the body only appends to is the same slot, its
+ * array grown in one pass, each round's state a prefix of it. A head that declares no state and
+ * whose body gives a value has one slot holding the round's value (a comprehension is built as
+ * a collecting loop of this kind), and a body ending in a spread (`...`) has one holding the
+ * run. A loop whose value is delivered as a stream hands its positions out one at a time and
+ * collects nothing. Each round the body then also produces one value per slot, and the loop
+ * collects them into one array per slot, in round order. The node's value is (state_1, ...,
+ * state_k, array_1, ..., array_s): the state components first, so a consumer that does not care
+ * about the tape can read the state at its usual position. The payload's collectionCount is s;
+ * the element type of slot c is the c-th trailing component of the body region's result tuple;
+ * and the node's value type is the tuple that names both. The count is explicit because the
+ * state type alone cannot tell e.g. k = 2 from k = 1 plus a collection slot of the same type.
  *
  * Semantics: s = (a1, ..., ak); each round: [While, ForWhile] if !c(s) stop; [For, ForWhile]
  * if no element is left stop, else x = the next element; v = b([x,] s), which is the next state
@@ -138,8 +145,10 @@ class LoopView {
     size_t stateCount() const { return stateCount_; }
     /// The type of the j-th value of the state (the type of the body graph's j-th state port).
     camel::core::type::Type *stateType(size_t j) const;
-    /// s, the number of typed values the loop collects into arrays each round (0 unless a graph
-    /// producer gave the node collection slots; the source syntax never does).
+    /// s, the number of typed values the loop collects into arrays each round: 0 for a loop that
+    /// collects nothing (one that keeps only its last state, or hands its positions out as a
+    /// stream); the source gives the slots of a loop that hands out a sequence (see above), and a
+    /// graph producer may give the node slots too.
     size_t collectionCount() const { return collectionCount_; }
     /// True when the loop's value is a tuple: k > 1, or the loop collects (k + s components).
     bool valueIsTuple() const { return stateCount_ > 1 || collectionCount_ > 0; }
