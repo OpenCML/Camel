@@ -1151,7 +1151,8 @@ const rt::GCGraph *inlineLayerGraph(
             if (!draft.alive(id)) {
                 continue;
             }
-            const std::span<const gc_node_ref_t> order = draft.orderInputsOf(id);
+            const std::vector<gc_node_ref_t> order =
+                draft.view().predecessors(id, camel::graph::EdgeKind::Order);
             if (order.empty()) {
                 continue;
             }
