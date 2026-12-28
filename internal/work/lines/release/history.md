@@ -721,3 +721,13 @@
 - 1071 快车道落 **`ec9b0eb20e3d`**（01:15:49，第二父 3ddeaebbbb、父 46974387c7；4 文件 −62；no compile；moved-entries 0/5/0）；关 1071 卡。
 - **1028 单枝**（seat-1）01:12:3x 起（pin 7bebe7790735，--atomic）；**晋级 382**（pin 16f7ffe05e，run 20261229_010328_54824_sq2w）01:16 `phase measure 12m48s`。
 - **1050 加一笔准**（lane-exec-unify）：`typeof x` 在泛型实例体里问声明处操作数节点、记录覆盖层留上一体答案（首实例粘住；base 511bab 既有）——修 `type_checker.cpp typeOfExpression`（`InstanceRecord::covers` 才答，否则按实例绑定重走并丢旧 overlay 条目）、独立提交、带 `generics.typeof_instance_operand` 用例（四后端）；理由：is_plain 及 ckpt/json/python 多类型程序会错，不能绕开；须换底届尖后重读、旧坏枝留物证。
+
+## 2026-12-29T01:28+08:00 internal 文件数到 300 上限：772 探针文件撤出改存 history；文档批 0d8a73b375 已推
+- 我 01:25 拷入 `refcount-default/772-for-518.md` 使 `internal/` 文件数 300→301，pre-push 闸门拒（`check-internal-files ... OVER THE CAP 300 by 1`，`scripts/guards.mjs --caps`）；已把该文全文折进 `refcount-default/history.md`（01:27 段）、删文件回 300（lines 83432/85000，余 1568）。**以后 internal 不加新文件，读数/数据只写既有 history/cards 或放 `docs/`（不计 internal）**。
+- 推后 integration=**`0d8a73b375`**（5a81c8545a + 文档 3 笔，只 internal/work）；1028 仍在等 build slot。
+- 提醒判读：`lane/C-1216-1072-repeated-defaults` 33 笔 = 按目录分笔（审批条件，不是中间态），不压；`lane/C-1216-974-b-value-graph-ref` 10 笔读数已做过，原样进批（c3b551cec3）。
+
+## 2026-12-29T01:37+08:00 1028 落 1176b9fa94；关 1028；批 5 首位 974
+- 1028 单枝 01:36:04 落 **`1176b9fa94`**（第二父 300e313fb2c9、其中 300e313fb2c9 第二父 7bebe7790735；ancestor rc=0；树 346f125cb6；82 文件 +1191/−1622；BUILD_SECONDS 817.4、ccache 736/249、等 slot 308 s；moved-entries 8991→8991；guards 全基线）；关 1028 卡（function-value）。
+- 尖链：0d8a73b375（01:28 文档）→ 1176b9fa94（01:36 1028）。批 5 队列：**974（首，等 lane-graph-fuse 交回/两问）**、1059（0d8a 底读数在跑，4 文件不与 1028 重叠，可 0d8a 交）、1068（5a81 底 R7/R8 在换底后出）、1080、1066、908、679、1072（逐目录中）、1083（a65335005e 在 1176 重读）、1082（等 1066 落）、1085 两枝、1050（换底）、1058（等 1059）。
+- 1059 换底决策：4 文件与 1028 的 82 文件不重叠 → 按 0d8a 底交回，intervening 写明；1068 同理按 5a81 底交（省一次换底重读），写明底/尖差。1083 因同文件（walk.cpp/h）已换底 1176 → a65335005e。
