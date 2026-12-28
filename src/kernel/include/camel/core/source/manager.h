@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -198,13 +199,27 @@ class DebugMap {
     /// question "where is main" outlives that.
     void registerEntryOrigin(origin_id_t origin);
     void registerNodeOrigin(const std::string &nodeId, origin_id_t origin);
-    /// The origin of every instruction of `graph`'s bytecode that has one, added to the rows the
-    /// graph has for the images it was compiled into before: one version can be compiled for more
-    /// than one program (a closure of the value, an instance built at run time), and code of an
-    /// earlier image can still run after a later compile of the same graph. A pc answers for the
-    /// image that holds it; a key a reused range writes again names the image that owns it now.
-    void
-    setPcOrigins(camel::runtime::GraphId graph, std::unordered_map<size_t, origin_id_t> origins);
+    /// Opens a code image for the instruction origins published into it and answers the id the
+    /// image is known by. The id is handed out once and never again, so a release that arrives
+    /// after the image is gone finds nothing; an image holds no rows until one is published.
+    code_image_id_t openCodeImage();
+    /// The image is gone: every row it holds is dropped. A release of an id that is not open is
+    /// answered with nothing.
+    void releaseCodeImage(code_image_id_t image);
+    /// The bytecode range of `graph` starting at `start` in `image` was given back (the graph
+    /// version it belongs to was freed): the rows of that range are dropped, the other rows of the
+    /// image stay.
+    void releasePcOrigins(code_image_id_t image, camel::runtime::GraphId graph, size_t start);
+    /// The origin of every instruction of `graph`'s bytecode that has one in the range `[start,
+    /// start + length)` of `image`, published as that range's rows: they replace whatever rows the
+    /// image had for the range. The range is registered even when no instruction in it has an
+    /// origin, so that a pc in it is answered from this image alone; publishing into an image that
+    /// is not open, or for an invalid graph, writes nothing. One version can be compiled into more
+    /// than one image (a closure of the value, an instance built at run time), one range per image
+    /// and program.
+    void setPcOrigins(
+        code_image_id_t image, camel::runtime::GraphId graph, size_t start, size_t length,
+        std::unordered_map<size_t, origin_id_t> origins);
     origin_id_t graphOrigin(camel::runtime::GraphId graph) const;
     /// The same question asked of a compile: a unit numbers its own graphs (handoff section 6, step
     /// 2), so before a program gives a graph an id, the graph is named by the unit's index and its
@@ -216,23 +231,45 @@ class DebugMap {
     origin_id_t unitGraphOrigin(std::uint32_t unitIndex, std::uint32_t local) const;
     origin_id_t entryOrigin() const { return entryOrigin_; }
     origin_id_t nodeOrigin(const std::string &nodeId) const;
-    /// The origin of instruction `pc` in `graph`'s bytecode, or invalid when the graph has no row
-    /// for it. The graph is part of the question: one process compiles more than one program, and
-    /// each numbers instructions from the start of its own image, so a pc alone names an
-    /// instruction of some graph and not the instruction of a particular one -- asking with the
-    /// graph that is running is what makes a pc of another graph answer "not mine".
+    /// The origin of instruction `pc` in `graph`'s bytecode, or invalid when the instruction has
+    /// none. The image is settled before the row: the images open now are asked from the newest
+    /// to the oldest, and the first one whose range of `graph` holds `pc` is the one that owns
+    /// the instruction -- the question is answered from its rows alone, so an image with no row
+    /// there answers "none" instead of reading a row an earlier image left at the same pc. When
+    /// no open image holds `pc`, the answer is "none". The graph is part of the question: one
+    /// process compiles more than one program, and each numbers instructions from the start of
+    /// its own image, so a pc alone names an instruction of some graph and not the instruction of
+    /// a particular one -- asking with the graph that is running is what makes a pc of another
+    /// graph answer "not mine".
     origin_id_t pcOrigin(camel::runtime::GraphId graph, size_t pc) const;
+    /// How many instruction rows the open images hold now. A reading for the long-run check: rows
+    /// go back down as ranges and images are released, so the count follows the code that is
+    /// still held and not the compiles that have happened.
+    size_t pcOriginRowCount() const;
 
   private:
+    /// One graph's code range in one image: its length and the rows of the instructions that have
+    /// an origin.
+    struct PcRangeRows {
+        size_t length = 0;
+        std::unordered_map<size_t, origin_id_t> rows;
+    };
+    /// One code image's rows, by the graph and the start of the graph's range in the image. A graph
+    /// can have one range per program it was compiled for; the ranges of one image do not overlap.
+    struct PcImageRows {
+        std::unordered_map<camel::runtime::GraphId, std::map<size_t, PcRangeRows>> byGraph;
+    };
+
     std::unordered_map<camel::runtime::GraphId, origin_id_t> graphOrigins_; // GraphId -> origin
     std::unordered_map<std::uint64_t, origin_id_t> unitGraphOrigins_; // (unit index, local id)
     origin_id_t entryOrigin_ = kInvalidOriginId;
-    std::unordered_map<std::string, origin_id_t> nodeOrigins_;       // node entity id -> origin
-    // One table per graph, keyed by the graph the pcs belong to. A table holds the pc numbering of
-    // every image the graph was compiled into: each compile adds the rows of the image it made,
-    // and nothing else writes a row into another graph's table.
-    std::unordered_map<camel::runtime::GraphId, std::unordered_map<size_t, origin_id_t>>
-        pcOrigins_; // (graph, bytecode pc) -> origin
+    std::unordered_map<std::string, origin_id_t> nodeOrigins_; // node entity id -> origin
+    // The rows of every open image, ordered by the id the image was opened with: the image opened
+    // last is asked first, and a pc is answered by the first image whose range holds it. An image
+    // releases its whole set when its code goes; a range releases its own rows when the version
+    // that was given it is freed.
+    std::map<code_image_id_t, PcImageRows> pcImages_;
+    code_image_id_t nextCodeImage_ = 1;
 };
 
 /// Semantic side table keyed by OriginId, mainly for tree-like stages such as AST/GCT.

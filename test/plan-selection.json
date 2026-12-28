@@ -464,7 +464,7 @@
         {
             "comment": "The test-only passes (test::facts, test::regions, test::rules, ...): the plans that name them in their arguments.",
             "paths": ["test/passes/test/"],
-            "plans": ["smoke", "feat/compile", "feat/linear", "feat/mm", "feat/modules", "feat/opt", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_body.plan.toml", "feat/runtime/block_scheduler.plan.toml", "feat/runtime/held_function_values.plan.toml"]
+            "plans": ["smoke", "feat/compile", "feat/linear", "feat/mm", "feat/modules", "feat/opt", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_body.plan.toml", "feat/runtime/block_scheduler.plan.toml", "feat/runtime/held_function_values.plan.toml", "feat/runtime/pc_origin_images.plan.toml"]
         },
         {
             "comment": "The test-side modules (test/passes/impl_body*, the ones a test imports and no install carries): the plan that imports them and reads the channel they are built by.",
@@ -494,7 +494,7 @@
         {
             "comment": "Values, types, the collector and the runtime shell. The array type's dimensions live here, so its self-test runs too. The direct-connection ledger of graph-store step 2 b is checked here as well: its three numbers count the references to `GraphDraft`, and `src/runtime/` is where both the storage and the transaction live, so this is the directory a commit can add a direct connection from. The plan is fast and cheap (one `git grep` pass), so it rides along rather than waiting for its own gate. The witness of a node handle's identity rides along for the same reason: the epoch a handle names its draft by is minted in `src/runtime/draft.cpp`.",
             "paths": ["src/kernel/core/", "src/kernel/runtime/"],
-            "plans": ["smoke", "feat/linear", "feat/consistency", "feat/mm", "feat/compile/type_array.plan.toml", "feat/runtime/graph_draft_ledger.plan.toml", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_identity.plan.toml", "feat/runtime/held_function_values.plan.toml", "feat/runtime/resource_closure_revision.plan.toml"]
+            "plans": ["smoke", "feat/linear", "feat/consistency", "feat/mm", "feat/compile/type_array.plan.toml", "feat/runtime/graph_draft_ledger.plan.toml", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_identity.plan.toml", "feat/runtime/held_function_values.plan.toml", "feat/runtime/resource_closure_revision.plan.toml", "feat/runtime/pc_origin_images.plan.toml"]
         },
         {
             "comment": "Execution, entry arguments and the standalone bridge.",

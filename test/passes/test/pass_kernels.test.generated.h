@@ -126,6 +126,7 @@ void camelRegisterPass_operShapeKernel(); // test/passes/test/oper_shape.cpp
 void camelRegisterPass_operatorRecordsKernel(); // test/passes/test/operator_records.cpp
 void camelRegisterPass_operatorSemanticsKernel(); // test/passes/test/semantics.cpp
 void camelRegisterPass_orderOnlyEffectKernel(); // test/passes/test/fault.cpp
+void camelRegisterPass_pcOriginImagesKernel(); // test/passes/test/pc_origin_images.cpp
 void camelRegisterPass_planChainsCounterexampleKernel(); // test/passes/test/plan_chains_counterexample.cpp
 void camelRegisterPass_planChainsKernel(); // test/passes/test/plan_chains.cpp
 void camelRegisterPass_planForkWritesKernel(); // test/passes/test/plan_fork_writes.cpp

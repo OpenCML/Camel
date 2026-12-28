@@ -268,27 +268,51 @@ void DebugMap::registerNodeOrigin(const std::string &nodeId, origin_id_t origin)
     }
 }
 
+code_image_id_t DebugMap::openCodeImage() {
+    const code_image_id_t image = nextCodeImage_;
+    ++nextCodeImage_;
+    pcImages_.emplace(image, PcImageRows{});
+    return image;
+}
+
+void DebugMap::releaseCodeImage(code_image_id_t image) { pcImages_.erase(image); }
+
+void DebugMap::releasePcOrigins(
+    code_image_id_t image, camel::runtime::GraphId graph, size_t start) {
+    auto imageRows = pcImages_.find(image);
+    if (imageRows == pcImages_.end()) {
+        return;
+    }
+    auto graphRows = imageRows->second.byGraph.find(graph);
+    if (graphRows == imageRows->second.byGraph.end()) {
+        return;
+    }
+    graphRows->second.erase(start);
+    if (graphRows->second.empty()) {
+        imageRows->second.byGraph.erase(graphRows);
+    }
+}
+
 void DebugMap::setPcOrigins(
-    camel::runtime::GraphId graph, std::unordered_map<size_t, origin_id_t> origins) {
-    if (!camel::runtime::isValid(graph)) {
+    code_image_id_t image, camel::runtime::GraphId graph, size_t start, size_t length,
+    std::unordered_map<size_t, origin_id_t> origins) {
+    if (image == kInvalidCodeImageId || !camel::runtime::isValid(graph)) {
         return;
     }
+    auto imageRows = pcImages_.find(image);
+    if (imageRows == pcImages_.end()) {
+        return;
+    }
+    // The rows are the rows of this range and no other: the range is replaced whole, and it is
+    // registered even when no instruction in it has an origin, so that a pc in the range is
+    // answered from this image and does not read a row a range that stood at the same pc before
+    // left behind. A range is what a compile made of a graph in one image; an image holds the
+    // ranges the graphs it was compiled for were given, and the back end that owns the image
+    // gives each back when the version that holds it is freed.
     std::erase_if(origins, [](const auto &row) { return row.second == kInvalidOriginId; });
-    if (origins.empty()) {
-        return;
-    }
-    // The rows are kept per image: a graph version can be compiled for more than one program (a
-    // closure of the value, a generic instance built at run time), each image numbers the graph's
-    // instructions from its own start, and code of an earlier image can still run (it is compiled
-    // again only when the graph is asked for in the new image's program). Replacing the table here
-    // would leave an instruction of the earlier image with no row, and its fault or inspect would
-    // name the graph where the node is. The pc keys of one image never name an instruction of
-    // another, so the rows of every image answer for their own pc; a key a reused range writes
-    // again is the image that owns the range now.
-    auto &rows = pcOrigins_[graph];
-    for (const auto &[pc, origin] : origins) {
-        rows.insert_or_assign(pc, origin);
-    }
+    auto &range  = imageRows->second.byGraph[graph][start];
+    range.length = length;
+    range.rows   = std::move(origins);
 }
 
 origin_id_t DebugMap::graphOrigin(camel::runtime::GraphId graph) const {
@@ -314,12 +338,42 @@ origin_id_t DebugMap::nodeOrigin(const std::string &nodeId) const {
 }
 
 origin_id_t DebugMap::pcOrigin(camel::runtime::GraphId graph, size_t pc) const {
-    auto rows = pcOrigins_.find(graph);
-    if (rows == pcOrigins_.end()) {
+    if (!camel::runtime::isValid(graph)) {
         return kInvalidOriginId;
     }
-    auto it = rows->second.find(pc);
-    return it == rows->second.end() ? kInvalidOriginId : it->second;
+    // The image is settled before the row: the open images are asked from the newest to the
+    // oldest, and the first one whose range of `graph` holds `pc` owns the instruction. Its rows
+    // alone answer; no row there means the instruction has no origin, not that an earlier image's
+    // row at the same pc is meant.
+    for (auto image = pcImages_.rbegin(); image != pcImages_.rend(); ++image) {
+        auto graphRows = image->second.byGraph.find(graph);
+        if (graphRows == image->second.byGraph.end()) {
+            continue;
+        }
+        auto range = graphRows->second.upper_bound(pc);
+        if (range == graphRows->second.begin()) {
+            continue;
+        }
+        --range;
+        if (pc >= range->first + range->second.length) {
+            continue;
+        }
+        auto row = range->second.rows.find(pc);
+        return row == range->second.rows.end() ? kInvalidOriginId : row->second;
+    }
+    return kInvalidOriginId;
+}
+
+size_t DebugMap::pcOriginRowCount() const {
+    size_t count = 0;
+    for (const auto &imageRows : pcImages_) {
+        for (const auto &graphRows : imageRows.second.byGraph) {
+            for (const auto &range : graphRows.second) {
+                count += range.second.rows.size();
+            }
+        }
+    }
+    return count;
 }
 
 void OriginSemanticMap::registerBundle(origin_id_t origin, SemanticBundle bundle) {
