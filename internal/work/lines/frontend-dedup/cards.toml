@@ -15,12 +15,12 @@ done = "该例记录已选声明、候选含绑定名所绑的函数；-Changed 
 
 [[card]]
 id = "C-1216-1062"
-do = "1014 刀4–刀5 + D-1228-189：native 候选缺参取声明默认，没写默认的候选→NoMatch（非 Undecided）；place 由编译器填＝声明写默认，builder 仍要补 place（判据）；删 overload_resolver 两处 native 缺参 Undecided；nativeDefaults_ 按声明；删 builder_calls 签名不同放弃段；CallSpec 不动；debug::print 族归本卡。"
+do = "1014 刀4–刀5（D-1228-189）：native 缺参取声明默认、无默认候选→NoMatch；place 编译器填＝声明写默认；builder 仍补 place；删 overload_resolver 两处 native 缺参 Undecided；nativeDefaults_ 按声明；删 builder_calls 签名不同放弃段；CallSpec 不动；debug::print 族归本卡。"
 done = "两处 native 缺参 Undecided 与按 URI 默认猜测删净；debug::print 各形：缺参取声明默认、无默认候选 NoMatch、Selected 路 builder 仍补 place；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1063"
-do = "1014 余量 ④（D-1228-189 缩范围）：走查未定型 Undecided 的 502 x*0（→(b) 按实例再选，int 实例 Selected）、351 T=void x+x（探针分清 Void/null 后归）、270-272 __idx__（探针回捞文件:行后归 (a)/(b)）；先加只读探针层；441/name 归 C-1216-1076、debug::print 归 C-1216-1062。"
+do = "1014 余量 ④（D-1228-189）：走查未定型 Undecided 的 502 x*0（→(b) 按实例再选）、351 T=void x+x（探针分清 Void/null 后归）、270-272 __idx__（探针回捞文件:行后归 (a)/(b)）；先加只读探针层；441/name 归 C-1216-1076、debug::print 归 C-1216-1062。"
 done = "上述族各例类型定后检查器再判 Selected/NoMatch 或记明写「按实例再选」，441/name 与 debug::print 留旧并在交回写明；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
