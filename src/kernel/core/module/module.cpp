@@ -634,28 +634,45 @@ ProgramExports::exportedEntity(const Module &module, const Reference &ref) const
     // made their graphs). A name declared both ways answered with one of the two -- the program's
     // table first, the module's own only when that table had nothing -- so an importing module
     // saw half of it.
-    const std::optional<entity> native = module.getNativeEntity(ref);
-    if (auto it = exports_.find(&module); it != exports_.end()) {
-        if (auto found = it->second.entities->get(ref); found.has_value()) {
-            // Only the forms that are overloads of one name are one set. A constant, a tag or a
-            // value node under the name is not an overload of anything: those keep the order this
-            // table has always had, the program's entity first and the module's own as the
-            // fallback.
-            const auto isOverloadForm = [](const entity &ent) {
-                return ent.isOperGroup() ||
-                       camel::core::module::detail::EntityAccess::isGraphSet(ent) ||
-                       camel::core::module::detail::EntityAccess::isGenericTemplate(ent) ||
-                       camel::core::module::detail::EntityAccess::isDecoratedGraph(ent);
-            };
-            if (!native.has_value() || !isOverloadForm(*found) || !isOverloadForm(*native)) {
-                return found;
+    const auto lookup = [&]() -> std::optional<entity> {
+        const std::optional<entity> native = module.getNativeEntity(ref);
+        if (auto it = exports_.find(&module); it != exports_.end()) {
+            if (auto found = it->second.entities->get(ref); found.has_value()) {
+                // Only the forms that are overloads of one name are one set. A constant, a tag or
+                // a value node under the name is not an overload of anything: those keep the
+                // order this table has always had, the program's entity first and the module's
+                // own as the fallback.
+                const auto isOverloadForm = [](const entity &ent) {
+                    return ent.isOperGroup() ||
+                           camel::core::module::detail::EntityAccess::isGraphSet(ent) ||
+                           camel::core::module::detail::EntityAccess::isGenericTemplate(ent) ||
+                           camel::core::module::detail::EntityAccess::isDecoratedGraph(ent);
+                };
+                if (!native.has_value() || !isOverloadForm(*found) || !isOverloadForm(*native)) {
+                    return found;
+                }
+                return mergeImportedEntities({*found, *native});
             }
-            return mergeImportedEntities({*found, *native});
         }
+        // A C++ module's own names (its operator groups, constants and tags) are not program
+        // entities: it declares them once when it is loaded.
+        return native;
+    };
+    if (auto found = lookup(); found.has_value()) {
+        return found;
     }
-    // A C++ module's own names (its operator groups, constants and tags) are not program
-    // entities: it declares them once when it is loaded.
-    return native;
+    // The name is not in the table: the compiler's one entry for a declaration its record left
+    // pending is asked, and the table read again, so a name the record holds is answered when it
+    // is first written and never earlier.
+    if (missingHook_) {
+        missingHook_(module, ref.toString());
+        return lookup();
+    }
+    return std::nullopt;
+}
+
+void ProgramExports::setMissingHook(std::function<void(const Module &, const std::string &)> hook) {
+    missingHook_ = std::move(hook);
 }
 
 void ProgramExports::exportGraph(
@@ -747,17 +764,12 @@ ProgramExports::importedEntity(const Module &importer, const Reference &ref, Imp
 
 std::vector<Module::ImportedOperatorOverloads>
 ProgramExports::importedOperatorOverloads(const Module &importer, const std::string &group) {
-    std::vector<Module::ImportedOperatorOverloads> result;
-    // The operator groups of the built-in module and of the modules of operators: brought
-    // along by every import (the ambient layer), merged into one group.
-    if (auto ops = importedEntity(importer, Reference(group));
-        ops.has_value() && ops->isOperGroup()) {
-        result.push_back({nullptr, Reference(group), std::move(*ops)});
-    }
     // The overloads a module written in Camel exports (`export func operator +`): every
     // import of the module brings them, whatever it names (design principles 14.2), so they
     // are looked up in the modules imported, not among the names imported. A generic overload
-    // is exported under `group#k` (the GIR builder's exportOperatorOverloads).
+    // is exported under `group#k` (the GIR builder's exportOperatorOverloads). The modules are
+    // asked first: a group a record left pending is declared by the lookup that finds it (the
+    // missing hook), and the declaration may join the built-in group read below.
     std::vector<std::shared_ptr<Module>> modules;
     for (const Module::ImportSite &site : importer.importSites_) {
         if (site.mod && std::ranges::find(modules, site.mod) == modules.end()) {
@@ -765,10 +777,21 @@ ProgramExports::importedOperatorOverloads(const Module &importer, const std::str
         }
     }
     std::ranges::sort(modules, [](const auto &a, const auto &b) { return a->name() < b->name(); });
+    std::vector<Module::ImportedOperatorOverloads> fromModules;
     for (const auto &mod : modules) {
         for (auto &overload : exportedOperatorOverloads(*mod, group)) {
-            result.push_back(std::move(overload));
+            fromModules.push_back(std::move(overload));
         }
+    }
+    std::vector<Module::ImportedOperatorOverloads> result;
+    // The operator groups of the built-in module and of the modules of operators: brought
+    // along by every import (the ambient layer), merged into one group.
+    if (auto ops = importedEntity(importer, Reference(group));
+        ops.has_value() && ops->isOperGroup()) {
+        result.push_back({nullptr, Reference(group), std::move(*ops)});
+    }
+    for (auto &overload : fromModules) {
+        result.push_back(std::move(overload));
     }
     return result;
 }
@@ -776,33 +799,44 @@ ProgramExports::importedOperatorOverloads(const Module &importer, const std::str
 std::vector<Module::ImportedOperatorOverloads>
 ProgramExports::exportedOperatorOverloads(Module &module, const std::string &group) {
     // The declarations of the module are complete before any function body of the program is
-    // built (design principles 14.1), so this is a no-op by the time an operator is resolved.
+    // built (design principles 14.1), so this is a no-op by the time an operator is resolved for
+    // a module declared from its source; a group whose overloads a record left pending is asked
+    // for through the missing hook below, the first time an operator lookup reaches it.
     module.declareEntities();
-    std::vector<Module::ImportedOperatorOverloads> result;
-    const auto isOverloadOf = [&](const Reference &ref) {
-        const std::string &ident = ref.ident();
-        return ref.plain() &&
-               (ident == group || (ident.size() > group.size() && ident.starts_with(group) &&
-                                   ident[group.size()] == '#'));
-    };
-    std::vector<std::pair<Reference, entity>> found;
-    forEachExportedEntity(module, [&](const Reference &ref, const entity &ent) {
-        // A function of the name: a plain one, a generic one, a decorated one, or any of those
-        // together with the name's operator group (a name declared both ways is one entity
-        // carrying its whole set, so the group being there does not make it no function).
-        const bool isFunction = detail::EntityAccess::isGraphSet(ent) ||
-                                detail::EntityAccess::isGenericTemplate(ent) ||
-                                detail::EntityAccess::isDecoratedGraph(ent);
-        if (isOverloadOf(ref) && isFunction) {
-            found.emplace_back(ref, ent);
+    const auto collect = [&]() {
+        std::vector<Module::ImportedOperatorOverloads> result;
+        const auto isOverloadOf = [&](const Reference &ref) {
+            const std::string &ident = ref.ident();
+            return ref.plain() &&
+                   (ident == group || (ident.size() > group.size() && ident.starts_with(group) &&
+                                       ident[group.size()] == '#'));
+        };
+        std::vector<std::pair<Reference, entity>> found;
+        forEachExportedEntity(module, [&](const Reference &ref, const entity &ent) {
+            // A function of the name: a plain one, a generic one, a decorated one, or any of
+            // those together with the name's operator group (a name declared both ways is one
+            // entity carrying its whole set, so the group being there does not make it no
+            // function).
+            const bool isFunction = detail::EntityAccess::isGraphSet(ent) ||
+                                    detail::EntityAccess::isGenericTemplate(ent) ||
+                                    detail::EntityAccess::isDecoratedGraph(ent);
+            if (isOverloadOf(ref) && isFunction) {
+                found.emplace_back(ref, ent);
+            }
+        });
+        std::ranges::sort(found, [](const auto &a, const auto &b) {
+            return a.first.toString() < b.first.toString();
+        });
+        const auto self = module.shared_from_this();
+        for (auto &[ref, ent] : found) {
+            result.push_back({self, ref, std::move(ent)});
         }
-    });
-    std::ranges::sort(found, [](const auto &a, const auto &b) {
-        return a.first.toString() < b.first.toString();
-    });
-    const auto self = module.shared_from_this();
-    for (auto &[ref, ent] : found) {
-        result.push_back({self, ref, std::move(ent)});
+        return result;
+    };
+    auto result = collect();
+    if (result.empty() && missingHook_) {
+        missingHook_(module, group);
+        result = collect();
     }
     return result;
 }

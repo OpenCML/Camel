@@ -582,6 +582,15 @@ class ProgramExports {
     /// of that name, the module's own (native) entity of that name.
     std::optional<entity> exportedEntity(const Module &module, const Reference &ref) const;
 
+    /// Sets the hook a lookup that finds nothing calls before it answers nothing: the one entry
+    /// by which a name the compiler has not declared yet -- a row a unit's record left pending --
+    /// makes its declaration. The hook is asked with the module the name is read from and the
+    /// name as written (an operator group for an operator lookup); the lookup is made again
+    /// after the hook returns, and the table keeps no miss of its own. The compiler installs
+    /// `Builder::ensurePending` here; a module declared from its source installs nothing and
+    /// answers from its declarations.
+    void setMissingHook(std::function<void(const Module &, const std::string &)> hook);
+
     /// Records the graph a name exported under `ref` denotes when its entity does not name one
     /// graph of this program: the instance the host fills of a resource-generic export, and a
     /// decorated export. `graph` is the compile graph the builder made (a handle the compiler
@@ -658,6 +667,9 @@ class ProgramExports {
     };
     std::unordered_map<const Module *, ModuleExports> exports_;
     std::unordered_map<const Module *, ImportedEntities> imported_;
+    /// The compiler's one entry for a name a record left pending (`setMissingHook`); mutable so
+    /// the const name read can ask it and read again.
+    mutable std::function<void(const Module &, const std::string &)> missingHook_;
 };
 
 using module_ptr_t = std::shared_ptr<Module>;
