@@ -168,6 +168,10 @@ export function slowRedTable(tree, { planIds = null } = {}) {
  * own discovery (`newestRedTable` in `scripts/merge-batch.mjs`) also reads the `record/` branches,
  * because a promotion's table lives there until a merge lands it; a lane's reading runs in one tree,
  * and this is the table that tree holds -- the one a reading of that tree is compared with.
+ *
+ * A promotion may have read one back end only (`backends.read` in its record), and its table then says
+ * nothing about the copies on the others. Those rows are taken from the newest promotion that read
+ * every back end, so a red known there is not called new for want of a reading.
  */
 export function newestPromotionTable(tree) {
     const dir = path.join(tree, 'internal', 'reports')
@@ -178,6 +182,7 @@ export function newestPromotionTable(tree) {
         return null
     }
     let best = null
+    let whole = null
     for (const name of names) {
         const found = /^(\d{4}-\d{2}-\d{2})-promotion-(\d+)-reds\.tsv$/.exec(name)
         if (!found) continue
@@ -194,9 +199,24 @@ export function newestPromotionTable(tree) {
         // The record beside the table is returned by name as well: it is the one place the reading's
         // `measured_at` is written, and a judgement of the table's environment claims is made against
         // that instant.
-        if (best === null || n > best.n) best = { n, name, record, text: fs.readFileSync(path.join(dir, name), 'utf8') }
+        const read = typeof doc.backends?.read === 'string' ? doc.backends.read.trim() : 'all'
+        const one = { n, name, record, text: fs.readFileSync(path.join(dir, name), 'utf8'), read, backends: doc.backends?.names ?? [] }
+        if (best === null || n > best.n) best = one
+        if ((read === 'all' || read === '') && (whole === null || n > whole.n)) whole = one
     }
-    return best
+    if (best === null) return null
+    const { n, name, record } = best
+    let text = best.text
+    if (whole !== null && whole !== best) {
+        const measured = new Set(best.read.split(',').map((one) => one.trim()))
+        const unread = new Set(best.backends.filter((one) => !measured.has(one)))
+        const rows = whole.text.split(/\r?\n/).filter((row) => {
+            if (row === '' || row.startsWith('#')) return false
+            return unread.has((row.split('\t')[1] ?? '').split('.').pop())
+        })
+        if (rows.length > 0) text = `${text.replace(/\n*$/, '\n')}${rows.join('\n')}\n`
+    }
+    return { n, name, record, text }
 }
 
 /**

@@ -8,6 +8,10 @@
  * current record has landed, so the tree always holds a comparison. The per-case times are on the record
  * branches, not here, so nothing in this tree reads an older set.
  *
+ * A promotion may read one back end only, and its red table then says nothing about the others. A
+ * reading of every back end is compared with the newest promotion that also read them all, so that
+ * promotion is the second set kept, however many narrower ones were published after it.
+ *
  * A promotion writes two files in the reports directory, both named `<date>-promotion-<n><suffix>`:
  * `-reds.tsv` (the red table the next promotion compares against) and `.record.json` (the record
  * itself). The per-case times are a reading rather than a record and are kept on the promotion's own
@@ -32,6 +36,18 @@ import path from 'node:path'
 // is what the rule exists to remove -- it goes with the rest of its set.
 const SET = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)(-durations\.tsv|-reds\.tsv|\.record\.json)$/
 export const KEEP = 2
+
+/** Whether a promotion's record says it read fewer than all back ends; a record that does not say is taken to have read them all. */
+function readsSomeBackendsOnly(reportsDir, names) {
+    const record = (names ?? []).find((name) => name.endsWith('.record.json'))
+    if (!record) return false
+    try {
+        const read = JSON.parse(fs.readFileSync(path.join(reportsDir, record), 'utf8'))?.backends?.read
+        return typeof read === 'string' && read.trim() !== '' && read.trim() !== 'all'
+    } catch {
+        return false
+    }
+}
 
 /**
  * Removes every promotion's record set older than the kept ones (see above). Answers
@@ -59,12 +75,15 @@ export function dropOldPromotionRecords(reportsDir, justPublished, keep = KEEP) 
     const numbers = new Set(sets.keys())
     if (Number.isInteger(justPublished)) numbers.add(justPublished)
     const newestFirst = [...numbers].sort((a, b) => b - a)
+    const kept = newestFirst.slice(0, keep)
+    const whole = newestFirst.find((number) => !readsSomeBackendsOnly(reportsDir, sets.get(number)))
+    if (keep > 1 && whole !== undefined && !kept.includes(whole)) kept[kept.length - 1] = whole
     const dropped = []
-    for (const number of newestFirst.slice(keep).sort((a, b) => a - b)) {
+    for (const number of newestFirst.filter((one) => !kept.includes(one)).sort((a, b) => a - b)) {
         const files = sets.get(number)
         if (!files) continue
         for (const name of files) fs.rmSync(path.join(reportsDir, name), { force: true })
         dropped.push(number)
     }
-    return { dropped, kept: newestFirst.slice(0, keep) }
+    return { dropped, kept }
 }
