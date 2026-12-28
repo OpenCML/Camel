@@ -31,7 +31,7 @@ git push origin develop
 ```
 
 冲突高发文件：`docs/handover/README.cn.md`（任务书，几乎必冲）、`test/plans/feat/modules/graph_facts.plan.toml`、
-`docs/technical/39_loops.md`、JIT 后端（`x64_backend.cpp`、`trampoline.cpp`）。
+`docs/internals/overview.cn.md`、JIT 后端（`x64_backend.cpp`、`trampoline.cpp`）。
 
 解决冲突后用一个小脚本按"精确字符串替换"改，别手写大段 diff；改完 `Select-String '<<<<<<<|>>>>>>>'` 确认清零。
 

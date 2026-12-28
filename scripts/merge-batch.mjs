@@ -646,12 +646,6 @@ function fileBytes(rev, file) {
     return run.status === 0 ? run.stdout : null
 }
 
-/** The blob id of some bytes, the way git would store them: what a merge result is compared by. */
-function blobOfBytes(bytes) {
-    const run = spawnSync('git', ['-C', seat, 'hash-object', '--stdin'], { input: bytes, maxBuffer: 64 * 1024 * 1024 })
-    return run.status === 0 ? run.stdout.toString('utf8').trim() : ''
-}
-
 /**
  * The files the lane is behind the tree it is merged onto in: both sides have the
  * file, their contents differ, and a 3-way merge of the three versions keeps one of them whole -- the
@@ -683,46 +677,40 @@ function blobOfBytes(bytes) {
  * case the revert check was not taken and the lane must not be merged on its word.
  */
 function revertRisks(onto, laneSha) {
-    const found = git(['merge-base', onto, laneSha], { allowFailure: true })
+    const found = git(['merge-base', '--all', onto, laneSha], { allowFailure: true })
     if (!found.out) {
         return { unread: `git merge-base ${onto} ${laneSha} gave no common ancestor (${found.err || `exit ${found.code}`})`, risks: [] }
     }
-    const base = found.out
-    const files = git(['diff', '--name-only', '-z', base, laneSha]).out.split('\0').filter(Boolean)
-    const blobs = blobsOf([laneSha, onto, base], files)
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-revert-'))
+    // Two histories that merged the same branches each on their own have more than one common
+    // ancestor. What a side wrote is what differs from every one of them: a file that is as one of
+    // them has it came with that ancestor.
+    const bases = found.out.split('\n')
+    const merge = git(['merge-tree', '--write-tree', onto, laneSha], { allowFailure: true })
+    const merged = merge.out.split('\n')[0]
+    // 0 is a clean merge, 1 a tree with conflicts: a conflicted file holds markers and matches neither side.
+    if ((merge.code !== 0 && merge.code !== 1) || !/^[0-9a-f]{40,64}$/.test(merged)) {
+        return { unread: `git merge-tree --write-tree ${onto} ${laneSha} gave no tree (${merge.err || `exit ${merge.code}`})`, risks: [] }
+    }
+    const files = git(['diff', '--name-only', '-z', bases[0], laneSha]).out.split('\0').filter(Boolean)
+    const blobs = blobsOf([laneSha, onto, merged, ...bases], files)
     const risks = []
-    try {
-        for (const file of files) {
-            const laneBlob = blobs.get(laneSha).get(file)
-            const tipBlob = blobs.get(onto).get(file)
-            const baseBlob = blobs.get(base).get(file)
-            // A file the lane adds or deletes is not behind: it brings or removes content of its own.
-            if (!laneBlob || !tipBlob || !baseBlob) continue
-            // Same content: nothing to revert. The tip unchanged since the base: the lane's own change.
-            if (laneBlob === tipBlob || baseBlob === tipBlob) continue
-            const sides = { lane: path.join(scratch, 'lane'), base: path.join(scratch, 'base'), tip: path.join(scratch, 'tip') }
-            for (const [name, rev] of [['lane', laneSha], ['base', base], ['tip', onto]]) {
-                const bytes = fileBytes(rev, file)
-                if (bytes === null) continue
-                fs.writeFileSync(sides[name], bytes)
-            }
-            const merged = spawnSync('git', ['merge-file', '-p', '--diff3', sides.lane, sides.base, sides.tip], { maxBuffer: 256 * 1024 * 1024 })
-            // 0 is a clean merge, 1 a conflict: its markers match neither side, so it is not flagged.
-            if (merged.status !== 0 && merged.status !== 1) continue
-            const mergedBlob = blobOfBytes(merged.stdout)
-            const keptTip = mergedBlob === tipBlob
-            const keptLane = mergedBlob === laneBlob
-            if (!keptTip && !keptLane) continue
-            // Keeping the tip whole is a lane whose writing on this file is already there -- it is
-            // behind, and no other reading is needed. Keeping the lane whole undoes the tip's change
-            // only when the lane drops a line the tip added since the base; a lane that holds those
-            // lines and rewrites its own is ahead, however many lines it rewrites.
-            if (!keptTip && !tipLinesMissingFromLane(base, onto, laneSha, file)) continue
-            risks.push({ file, keptTip })
-        }
-    } finally {
-        fs.rmSync(scratch, { recursive: true, force: true })
+    for (const file of files) {
+        const at = (rev) => blobs.get(rev).get(file)
+        const lane = at(laneSha)
+        const tip = at(onto)
+        const held = bases.map(at).filter(Boolean)
+        // A file the lane adds or deletes is not behind: it brings or removes content of its own.
+        if (!lane || !tip || held.length === 0) continue
+        // Same content: nothing to revert. One side as an ancestor has it: the other side's own change.
+        if (lane === tip || held.includes(tip) || held.includes(lane)) continue
+        const keptTip = at(merged) === tip
+        if (!keptTip && at(merged) !== lane) continue
+        // Keeping the tip whole is a lane whose writing on this file is already there -- it is
+        // behind, and no other reading is needed. Keeping the lane whole undoes the tip's change
+        // only when the lane drops a line the tip added since the base; a lane that holds those
+        // lines and rewrites its own is ahead, however many lines it rewrites.
+        if (!keptTip && !bases.every((base) => tipLinesMissingFromLane(base, onto, laneSha, file))) continue
+        risks.push({ file, keptTip })
     }
     return { risks, unread: '' }
 }
