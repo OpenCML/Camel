@@ -20,8 +20,8 @@ done = "该例记录已选声明、候选含绑定名所绑的函数；-Changed 
 
 [[card]]
 id = "C-1216-1062"
-do = "1014 余量（刀4→刀5）：native 声明（with/默认/资源）改由检查器定（登记处按决策者裁）；刀4 落→删建图器 Undecided 兜底旧路，检查器写出已选声明或 Undecided。"
-done = "检查器定 native 声明（登记处按裁）；建图器 Undecided 兜底删净；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "1014 刀4–刀5（D-173）：native 候选带声明默认值（含缓存单元）；删 overload_resolver 两处 native 缺参 Undecided，缺参有默认填、无默认不适用；记录写所选声明与默认槽位，builder 照填；nativeDefaults_ 按声明；删 builder_calls 签名不同放弃段；CallSpec 不动；旧路删净。"
+done = "两处 Undecided 与按 URI 默认猜测删净；净行数不增（应降）；期望不变；若有无默认又无缺参声明的 native 调用贴一例；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1063"
