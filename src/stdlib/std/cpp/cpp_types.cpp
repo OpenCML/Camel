@@ -1449,7 +1449,10 @@ std::string ProgramValues::boxDefinitions(const std::string &programNamespace) c
     };
     const auto boxExpression = [&](const BoxField &field, const std::string &expr) -> std::string {
         if (field.child) {
-            return std::format("camel::core::rtdata::toSlot(box<{}>({}))", cppOfField(field), expr);
+            return std::format(
+                "camel::core::rtdata::toSlot(camel::rt::heap::box<{}>({}))",
+                cppOfField(field),
+                expr);
         }
         return std::format("camel::core::rtdata::toSlot({})", expr);
     };

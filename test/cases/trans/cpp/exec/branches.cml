@@ -2,14 +2,19 @@
 /// design principles 13.2), and the effects of a sync block keep their order
 /// around a branch (D5). Nested branches, `match` on numbers.
 
+func note(x: int) => int sync {
+    println(x)
+    return x
+}
+
 func twice(flag: bool) => int sync {
-    let r = if flag then println(1) else println(2)
+    let r = if flag then note(1) else note(2)
     return r + r
 }
 
 func ordered(flag: bool) => int sync {
     println('before')
-    let r = if flag then println(10) else println(20)
+    let r = if flag then note(10) else note(20)
     println('after')
     return r
 }
