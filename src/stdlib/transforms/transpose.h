@@ -222,6 +222,36 @@ enum class TransposeRefusalCause {
     /// sentence names the parameter, because "the answer has no source" describes this walk and not
     /// the language). `param` is the parameter's index, so the sentence can name it.
     CalleeBuiltFromAParameter,
+    /// An `each` whose rounds are keyed, filtered or arrived: the round's cotangent is delivered to
+    /// the round's *position*, and none of the three keeps the positions of the rounds whose
+    /// results it hands out. These are the shapes the compiler writes for `each for ((k, x), (k,
+    /// y)) in (a, b) by k`, `each ... if ...` / `each keep`, and `each arrived`.
+    EachKeyed,
+    EachFiltered,
+    EachArrived,
+    /// An `each` over a space that is neither one array nor one counted interval: a stream, or a
+    /// tuple that pulls from one. Only a space whose rounds have positions the round's number can
+    /// name -- an array's elements, an interval's or a counted tuple's integers -- can have a
+    /// cotangent handed to each round.
+    EachSpace,
+    /// An `each` whose value is not the array of one round result per element: a spread body (a
+    /// round hands out a run), or a `with` list that is not the one round result and its round
+    /// count. The transposition answers one cotangent per round, at the round's position.
+    EachResults,
+    /// The `each`'s body is not one region taking the round's element and handing out the round's
+    /// result, or the round's body walk stopped without a cause of its own (a value a round read
+    /// from outside has no zero the transposed tree could write for its empty case).
+    EachShape,
+    /// A call the transposition meets hands a **closure with captured values** to a function -- a
+    /// body-built `BIND` over values it captured, one of them a value a cotangent is answered for
+    /// (a value with a tangent space). Skeleton 6.1 says a call of a closure is a call of its code
+    /// with the captures as extra arguments, so their cotangents are answers of the transposed
+    /// callee; that step is not built yet (skeleton 6.1 says what it is). The transposed callee's
+    /// type has no slot
+    /// for those cotangents, and a cotangent that reached the closure's capture ports would be
+    /// dropped in silence -- `grad(vmap(f))` read `0.0 0.0 0.0` for every such function. The step
+    /// refuses by name at the call site instead of answering a wrong number.
+    ClosureCaptures,
 };
 
 /// The word the reading log spells `cause` as, or `nullptr` for `None`. The log's spelling and the

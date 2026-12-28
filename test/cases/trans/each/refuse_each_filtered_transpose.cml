@@ -1,0 +1,16 @@
+/**
+ * An `each` whose rounds are filtered has no transpose: a round the condition drops leaves no
+ * position in the value, so a cotangent cannot be paired with the round that produced it. The
+ * transpose refuses by name at the comprehension, with the cause `each-filtered` and the reason.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func f(xs: f32[]) => f32[] {
+    return each for x in xs if x > 0.0 do x * 2.0
+}
+
+func main() sync {
+    let t = transpose(f)
+    println(t([1.0, 2.0]))
+}

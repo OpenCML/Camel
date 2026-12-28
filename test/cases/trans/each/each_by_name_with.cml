@@ -1,0 +1,37 @@
+/**
+ * A round that calls a function by name: the transposed call calls the callee's transposed member,
+ * and the callee's `with` parameter is handed the forward value of the call's `with` argument --
+ * here a constant. `byname`: the round calls `dbl`, whose transposed member is `ct -> 2.0 * ct`,
+ * so at [1, 2, 3] the answer is 2, 4, 6. `shifted`: the round calls `mulk<3.0>`, whose `with`
+ * parameter `k` is read by the transposed body (`dx = k * ct`), so a `with` value that never
+ * reached the transposed callee would read 0 instead of 3, 6, 9.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func dbl(x: f32) => f32 {
+    return x * 2.0
+}
+
+with <k: f32>
+func mulk(x: f32) => f32 {
+    return x * k
+}
+
+func byname(xs: f32[]) => f32[] {
+    return each for x in xs do dbl(x)
+}
+
+func shifted(xs: f32[]) => f32[] {
+    return each for x in xs do mulk<3.0>(x)
+}
+
+func main() sync {
+    let a = transpose(byname)
+    let da = a([1.0, 2.0, 3.0])
+    'byname dx={} {} {}'->format<da.0[0], da.0[1], da.0[2]>->println
+
+    let b = transpose(shifted)
+    let db = b([1.0, 2.0, 3.0])
+    'shifted dx={} {} {}'->format<db.0[0], db.0[1], db.0[2]>->println
+}

@@ -41,6 +41,8 @@
 #include "runtime/graph_build.h"
 #include "runtime/graph_validate.h"
 
+#include <algorithm>
+
 #include <cstring>
 #include <format>
 #include <iostream>
@@ -694,11 +696,34 @@ class EncodeSession {
             if (prepared.preloaded) {
                 continue;
             }
-            const auto &deps                          = prepared.source->dependencyGraphs();
             const auto &subs                          = prepared.source->subGraphs();
             const std::vector<graph_ptr_t> staticRefs =
                 staticGraphRefsOf(prepared.source, prepared.liveStaticSlots);
             const std::vector<graph_ptr_t> ruleRefs   = prepared.source->ruleGraphs();
+            // The reference table is the graphs this graph calls: the references the build
+            // recorded beside its nodes, and then the callee every live FUNC or BIND node holds.
+            // A call the front end builds is in both lists; a call a pass builds through its
+            // builder (`addFuncNode`, `addBindNode`) is only on the node -- the build keeps the
+            // target for the call, not in the graph's list -- and a rewrite's commit derives the
+            // same set from its nodes (`collectDraftDependencyGraphs`, draft_session.cpp). The
+            // encoder derives it the same way, so a node whose callee the recorded list does not
+            // name still has its callee in the table the node is written into.
+            std::vector<graph_ptr_t> deps(prepared.source->dependencyGraphs());
+            for (const draft_node_ref_t nodeId : prepared.liveNodes) {
+                const auto *header = prepared.source->view().header(nodeId);
+                if (header == nullptr ||
+                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
+                    continue;
+                }
+                if (!prepared.source->hasFuncTarget(nodeId)) {
+                    continue;
+                }
+                const graph_ptr_t &target = prepared.source->funcTarget(nodeId);
+                if (target != nullptr &&
+                    std::find(deps.begin(), deps.end(), target) == deps.end()) {
+                    deps.push_back(target);
+                }
+            }
             std::vector<camel::runtime::GraphId> depPtrs;
             depPtrs.reserve(deps.size());
             for (const auto &dep : deps) {
