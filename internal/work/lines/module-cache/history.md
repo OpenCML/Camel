@@ -425,3 +425,7 @@
   - 对照（同形状、函数值未被调用 calls=0）：no-cache/冷 `DEFUNCTIONALIZE type='() => void uses var console' variant='announce' values=1 calls=0`；**hot `type='() => void' ... calls=0`**；`family_shape.cml` 也只有 hot 少 clause（`notice` calls=0）。
 - 结论：无少打/无乱序（运行时效应在）；**丢的是热缓存下未调用函数值的类型事实**（source 路径有、record 路径无），指向 13c760ea65 产出处。按 D-1229-31「没真丢就照常发」→ 383 照常发布。
 - 1091 修法口径（决策者 D-1229-30/31）：修在产出处（13c760ea65 让「由树给出的行」定接口时函数体资源还没推出/推出后没写回；效应摘要是接口事实 units.cn.md 4.1；记录路径与源码路径读同一处）；**不改用例期望**。已令 lane-moved-witness 先跑 1092 两个 selftest 再修。
+
+## 2026-12-29T01:58+08:00 D-1229-33：1091 修法确认；1079① 派 lane-nvm-residual
+- D-1229-33：1091 按产出处修（是）；383 照常发、382 不单独发（同意）；1072 净减 18,398 行（好）。D-1229-32：1091 答案须 02:10 前——已 01:55 给出；promote「只判不发」开关归决策者，我们不动。
+- **1079① 改派 lane-nvm-residual**（e5e5540f；1028 点名重读收尾即做；新枝 `lane/C-1216-1079-declaration-choices-export` 从届尖起；删 module_source.cpp 导出三段、不改 ledger、改由冷热对照用例看输出，规则 29 单列；-Changed fast 看 `registry.no_env_switches` 转绿）；lane-moved-witness 改先 1092 两 selftest 再 1091 修。
