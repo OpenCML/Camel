@@ -395,3 +395,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-28T01:22+08:00 关卡 C-1216-867（5b24e331a9）：落 5b24e331a9b（批 d667eab4e41）：parsecheck 重记快照（窄/整批）对新增与变动行跑 format 往返，changed/unstable/dropped/duplicated/unplaced 任一非 0 拒写并点名；自测（坏文件拒、好文件照写、旧格式器上 820a3f09a3 两例被拒）；快慢层条目未改；规则 29/30；guards/AST/traces；树净。
 
 ## 2026-12-28T01:22+08:00 关卡 C-1216-929（d2cddf83d6）：落 d2cddf83d63（批 d667eab4e41）：参考页列算子声明（scripts/stdlib-reference.mjs 不再跳过 func operator 声明）；--verify-ops 过；规则 29/30；guards/AST/doc-links；树净。
+
+## 2026-12-28T09:46+08:00 D-1228-154（tools）：单摘 c2efd6e345（槽同步按内容比对）→ 快车道；新开 C-1216-1054
+- 决策者：整树重编是 camel-remote 缺陷（同步前清空槽源码 → 每个文件新时间 → 1085 目标全编；同车道第二次也全编）。已修于 fsh-dev `c2efd6e345`（只动 internal/tools 三个文件，32 项自测过）：按内容比对、相同文件留原处、build/ 不删、只编有变化的；晋级（-Kind promote）仍从零编。**要求当轮单摘到 integration 尖的枝、走快车道先合**；合后报 2–3 次编译实数（"slot tree: N of M file(s) differ"、编了几个目标、BUILD_SECONDS）；见“未定义符号”而源码里有立即报。另：readings 21.2 GB 超帽 1.2 GB 属正常，不处理。
+- 核实：`git diff c2efd6e345^ origin/integration -- 三个文件` 为空（三文件自其父未变，cherry-pick 应无冲突）；`buildTouch` 判三文件 **无构建输入** → 快车道可收（按规则 10 改 camel-remote 的仍先跑一次不带计划的最小运行）；`test/cases/modules/tiles/transformer_training_step.py` 是 build-input（1038 要和编译批一起走，seat-2 实测）。
+- 派：merge-seat-2 在 `lane/C-1216-1054-camel-remote-slot-diff`（自 integration 尖）cherry-pick c2efd6e345、跑两份自测、快车道合（含最小运行）；开卡 C-1216-1054 于 tools 线。
