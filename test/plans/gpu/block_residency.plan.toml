@@ -188,30 +188,8 @@ async ({ input, assert }) => {
 [[tests]]
 name = "leaf_read_split_cuda_jit"
 case = "../../cases/modules/tiles/leaf_read_split.cml"
-args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::jit"]
-cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]
-verify_script = '''
-async ({ input, assert }) => {
-    const fs = await import('node:fs')
-    const path = input.test_tmp + '/profile.json'
-    // A Release build folds the counts out and says so; the entry reads the profile where the
-    // build keeps one and the refusal where it does not.
-    if (input.normalized.stderr.includes('not recorded: ')) {
-        assert(!fs.existsSync(path), 'a build that keeps no counts records no profile')
-        return
-    }
-    const work = JSON.parse(fs.readFileSync(path, 'utf8')).device_work
-    assert(work.to_host_bytes === 32, JSON.stringify(work))
-    assert(work.kernels > 0, JSON.stringify(work))
-}
-'''
-
-[[tests]]
-name = "leaf_read_split_cuda_prl"
-case = "../../cases/modules/tiles/leaf_read_split.cml"
-args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::prl"]
+args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "${backend}"]
+backends = ["jit", "prl"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_stdout_contains = ["{ weights: [2.0, 3.0, 4.0, 5.0], bias: [1.0, 3.0] }", "\n14.0\n", "\n28.0\n"]

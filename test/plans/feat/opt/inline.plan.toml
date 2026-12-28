@@ -127,23 +127,11 @@ timeout_ms = 10000
 [[tests]]
 name = "consecutive_sync_calls.inline"
 tier = "slow"
-desc = "Reusing inlined completion gates preserves all four effects and their order on nvm. / Reusing inlined completion gates preserves all four effects and their order on fvm. / Reusing inlined completion gates preserves all four effects and their order on jit."
+desc = "Reusing inlined completion gates preserves all four effects and their order on `std::nvm`, `std::fvm`, `std::jit` and `std::prl`."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
-backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
-expect_stdout_exact = "1\n11\n203\n4\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "consecutive_sync_calls.inline.tf"
-tier = "slow"
-desc = "Reusing inlined completion gates preserves all four effects and their order on tf."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "1\n11\n203\n4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -552,23 +540,11 @@ timeout_ms = 10000
 [[tests]]
 name = "consecutive_sync_calls.opt"
 tier = "slow"
-desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt (printed only the last line). / Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt on FastVM."
+desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: `std::opt` on `std::nvm`, `std::fvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::opt", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n11\n203\n4\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "consecutive_sync_calls.simplify.jit"
-tier = "slow"
-desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt on the JIT."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::opt", "std::jit"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n11\n203\n4\n"
@@ -631,11 +607,11 @@ timeout_ms = 10000
 [[tests]]
 name = "arm_call_then_effect.inline"
 tier = "slow"
-desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call (`std::cxx::inline` on NodeVM, FastVM and the JIT)."
+desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call (`std::cxx::inline` on NodeVM, FastVM and the JIT). On `std::prl` the recursion of timed stays a tail call when `std::cxx::inline` has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
-backends = ["nvm", "fvm", "jit"]
+backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = '''
@@ -724,28 +700,6 @@ desc = "A branch nested in an arm of the same graph (std::opt inlines measure an
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
 args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = '''
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-assert(lines.length === 3, `printed ${lines.length} lines, expected three: ${JSON.stringify(lines)}`)
-assert(lines[0] === 'start', `first line is ${JSON.stringify(lines[0])}, expected the start marker`)
-assert(lines[1] === 'saved', `second line is ${JSON.stringify(lines[1])}, expected the saved marker`)
-const answer = lines[2].match(/^arm_call_then_effect\s+r=([0-9]+)$/)
-assert(answer, `third line is ${JSON.stringify(lines[2])}, expected the arm call with its answer`)
-assert(Number(answer[1]) === 50000, `the arm call answers ${answer[1]}, expected 50000`)
-}
-'''
-timeout_ms = 10000
-
-[[tests]]
-name = "arm_call_then_effect.inline.tf"
-tier = "slow"
-desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on prl."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = '''

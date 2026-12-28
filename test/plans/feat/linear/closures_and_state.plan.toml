@@ -170,22 +170,11 @@ timeout_ms = 10000
 [[tests]]
 name = "var_params.opt_cse.nvm"
 tier = "slow"
-desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::opt std::cxx::cse."
+desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, under `std::opt std::cxx::cse` on `std::nvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
-args = ["${case}", "std::opt", "std::cxx::cse", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
-
-[[tests]]
-name = "var_params.simplify_cse.jit"
-tier = "slow"
-desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::opt std::cxx::cse on the JIT."
-kind = "behavior"
-case = "../../../cases/linear/nvm/var_params.cml"
-args = ["${case}", "std::opt", "std::cxx::cse", "std::jit"]
+args = ["${case}", "std::opt", "std::cxx::cse", "${backend}"]
+backends = ["nvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"

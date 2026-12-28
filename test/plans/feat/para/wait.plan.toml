@@ -37,22 +37,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.single_resume.nvm"
-desc = "The same program on `std::nvm` with the virtual clock: a blocking wait and the parallel scheduler's stopping wait must give the same bytes."
+desc = "The same program on `std::nvm` and `std::fvm` with the virtual clock: a blocking wait and the parallel scheduler's stopping wait must give the same bytes; the two back ends are the other readers of the same semantics."
 kind = "behavior"
 case = "../../../cases/para/wait/wait_single_resume.cml"
-args = ["${case}", "std::nvm", "clock=virtual"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_exact = "WAIT_SINGLE started=0.000 arrived=2.500 end=2.500\n"
-timeout_ms = 30000
-
-[[tests]]
-name = "wait.single_resume.fvm"
-desc = "The same program on `std::fvm` with the virtual clock, the third reader of the same semantics."
-kind = "behavior"
-case = "../../../cases/para/wait/wait_single_resume.cml"
-args = ["${case}", "std::fvm", "clock=virtual"]
-backends = ["fvm"]
+args = ["${case}", "${backend}", "clock=virtual"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "WAIT_SINGLE started=0.000 arrived=2.500 end=2.500\n"
 timeout_ms = 30000

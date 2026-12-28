@@ -13,21 +13,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "components_of_different_lengths_on_nvm"
-desc = "Three two-sequence spaces on the node VM: 3 x 2 collects `[11, 22]` and 2 x 3 collects `[44, 55]` -- the shorter side ends the repetition, the sums are paired by position -- and 2 x 0 collects nothing, a value of length 0."
-args = ["${case}", "test::each_stream_components", "std::nvm"]
-expect_stdout_matches = ["^EACH_STREAM_CASE stream3_stream2 a=3 b=2$", "^EACH_STREAM_CASE stream2_stream3 a=2 b=3$", "^EACH_STREAM_CASE stream2_empty a=2 b=0$", "^EACH_STREAM_COMMIT accepted$", "^\\[11, 22\\]$", "^\\[44, 55\\]$", "^2$", "^0$"]
-expect_output_not_contains = ["EACH_STREAM_COMMIT refused"]
-
-[[tests]]
-name = "components_of_different_lengths_on_fvm"
-desc = "The same three spaces on the bytecode VM: the plan's per-component cursors are read the same way, so the same sums and the same count come out -- the short-side end and the per-component reads do not depend on which back end runs the loop."
-args = ["${case}", "test::each_stream_components", "std::fvm"]
-expect_stdout_matches = ["^EACH_STREAM_CASE stream3_stream2 a=3 b=2$", "^EACH_STREAM_CASE stream2_stream3 a=2 b=3$", "^EACH_STREAM_CASE stream2_empty a=2 b=0$", "^EACH_STREAM_COMMIT accepted$", "^\\[11, 22\\]$", "^\\[44, 55\\]$", "^2$", "^0$"]
-expect_output_not_contains = ["EACH_STREAM_COMMIT refused"]
-
-[[tests]]
-name = "components_of_different_lengths_on_jit"
-desc = "The same three spaces on the JIT-enabled bytecode VM: one reading on each of the three back ends this card names (the parallel scheduler is out of it)."
-args = ["${case}", "test::each_stream_components", "std::jit"]
+desc = "Three two-sequence spaces on the node VM, the bytecode VM and the JIT-enabled bytecode VM: 3 x 2 collects `[11, 22]` and 2 x 3 collects `[44, 55]` -- the shorter side ends the repetition, the sums are paired by position -- and 2 x 0 collects nothing, a value of length 0. The plan's per-component cursors are read the same way on each back end, so the same sums and the same count come out."
+args = ["${case}", "test::each_stream_components", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_stdout_matches = ["^EACH_STREAM_CASE stream3_stream2 a=3 b=2$", "^EACH_STREAM_CASE stream2_stream3 a=2 b=3$", "^EACH_STREAM_CASE stream2_empty a=2 b=0$", "^EACH_STREAM_COMMIT accepted$", "^\\[11, 22\\]$", "^\\[44, 55\\]$", "^2$", "^0$"]
 expect_output_not_contains = ["EACH_STREAM_COMMIT refused"]

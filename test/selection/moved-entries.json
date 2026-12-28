@@ -4824,6 +4824,370 @@
           "plan": "test/plans/feat/transforms/compositions.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_prl",
+          "new": "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_nvm",
+          "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_fvm",
+          "new": "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_nvm",
+          "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_jit",
+          "new": "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_nvm",
+          "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.effects_syntax/clock.virtual_clock_past_and_negative_sleep_prl",
+          "new": "compile.effects_syntax/clock.virtual_clock_past_and_negative_sleep_nvm",
+          "plan": "test/plans/feat/compile/effects_syntax.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.recursive_struct/recursive_struct.array_gc_fvm",
+          "new": "compile.recursive_struct/recursive_struct.array_gc_nvm",
+          "plan": "test/plans/feat/compile/recursive_struct.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.slot_encoding/slot_encoding.negative_int_argument.fvm",
+          "new": "compile.slot_encoding/slot_encoding.negative_int_argument.nvm",
+          "plan": "test/plans/feat/compile/slot_encoding.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.slot_encoding/slot_encoding.negative_int_argument.jit",
+          "new": "compile.slot_encoding/slot_encoding.negative_int_argument.nvm",
+          "plan": "test/plans/feat/compile/slot_encoding.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "compile.slot_encoding/slot_encoding.wrong_argument_type.fvm",
+          "new": "compile.slot_encoding/slot_encoding.wrong_argument_type.nvm",
+          "plan": "test/plans/feat/compile/slot_encoding.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "consistency.comprehension/each.forms.fvm",
+          "new": "consistency.comprehension/each.forms",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "consistency.comprehension/each.find_gives_one_or_none.fvm",
+          "new": "consistency.comprehension/each.find_gives_one_or_none",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "consistency.comprehension/each.race_reports_a_fault_before_the_winner.fvm",
+          "new": "consistency.comprehension/each.race_reports_a_fault_before_the_winner",
+          "plan": "test/plans/feat/consistency/comprehension.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "consistency.new_values/new_values.rebinding_loop.gc_mark_sweep_fvm",
+          "new": "consistency.new_values/new_values.rebinding_loop.gc_mark_sweep_nvm",
+          "plan": "test/plans/feat/consistency/new_values.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "consistency.new_values/new_values.rebinding_loop.gc_mark_sweep_prl",
+          "new": "consistency.new_values/new_values.rebinding_loop.gc_mark_sweep_nvm",
+          "plan": "test/plans/feat/consistency/new_values.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.closures_and_state/var_params.simplify_cse.jit",
+          "new": "linear.closures_and_state/var_params.opt_cse.nvm",
+          "plan": "test/plans/feat/linear/closures_and_state.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.var_reference/var_grad.opt_jit",
+          "new": "linear.var_reference/var_grad.opt_fvm",
+          "plan": "test/plans/feat/linear/var_reference.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "linear.var_reference/var_grad.opt_tf",
+          "new": "linear.var_reference/var_grad.opt_fvm",
+          "plan": "test/plans/feat/linear/var_reference.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "mm.capacity/capacity.growth_tf_gc_stress",
+          "new": "mm.capacity/capacity.growth_fvm_gc_stress",
+          "plan": "test/plans/feat/mm/capacity.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "mm.context_lifetime/context_lifetime.second_context_is_destroyed_fvm",
+          "new": "mm.context_lifetime/context_lifetime.second_context_is_destroyed",
+          "plan": "test/plans/feat/mm/context_lifetime.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "mm.host_array_access/marked_map",
+          "new": "mm.host_array_access/bytecode_map",
+          "plan": "test/plans/feat/mm/host_array_access.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "mm.process_state/process_state.two_contexts_fvm",
+          "new": "mm.process_state/process_state.two_contexts_nvm",
+          "plan": "test/plans/feat/mm/process_state.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "modules.autodiff/grad_unexpanded_inline.opt.jit",
+          "new": "modules.autodiff/grad_unexpanded_inline.simplify.fvm",
+          "plan": "test/plans/feat/modules/autodiff.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "modules.autodiff/grad_unexpanded_specialize.simplify.jit",
+          "new": "modules.autodiff/grad_unexpanded_specialize.opt",
+          "plan": "test/plans/feat/modules/autodiff.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "modules.autodiff/loop_grad_iterable.fvm",
+          "new": "modules.autodiff/loop_grad_iterable",
+          "plan": "test/plans/feat/modules/autodiff.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "modules.autodiff/loop_grad_iterable_tensors.fvm",
+          "new": "modules.autodiff/loop_grad_iterable_tensors",
+          "plan": "test/plans/feat/modules/autodiff.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "modules.autodiff/loop_grad_record_tensor_fd.fvm",
+          "new": "modules.autodiff/loop_grad_record_tensor_fd",
+          "plan": "test/plans/feat/modules/autodiff.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "modules.graph_outline/outline_delivers_a_graph_the_bytecode_vm_can_compile",
+          "new": "modules.graph_outline/outline_delivers_the_graph_it_makes",
+          "plan": "test/plans/feat/modules/graph_outline.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "opt.each_stream_components/components_of_different_lengths_on_fvm",
+          "new": "opt.each_stream_components/components_of_different_lengths_on_nvm",
+          "plan": "test/plans/feat/opt/each_stream_components.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "opt.each_stream_components/components_of_different_lengths_on_jit",
+          "new": "opt.each_stream_components/components_of_different_lengths_on_nvm",
+          "plan": "test/plans/feat/opt/each_stream_components.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "opt.inline/consecutive_sync_calls.inline.tf",
+          "new": "opt.inline/consecutive_sync_calls.inline",
+          "plan": "test/plans/feat/opt/inline.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "opt.inline/consecutive_sync_calls.simplify.jit",
+          "new": "opt.inline/consecutive_sync_calls.opt",
+          "plan": "test/plans/feat/opt/inline.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "opt.inline/arm_call_then_effect.inline.tf",
+          "new": "opt.inline/arm_call_then_effect.inline",
+          "plan": "test/plans/feat/opt/inline.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "opt.jit_compile/run.interpreter.falls.back",
+          "new": "opt.jit_compile/run.exec.under.prl",
+          "plan": "test/plans/feat/opt/jit_compile.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "para.wait/wait.single_resume.fvm",
+          "new": "para.wait/wait.single_resume.nvm",
+          "plan": "test/plans/feat/para/wait.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "gpu.block_residency/leaf_read_split_cuda_prl",
+          "new": "gpu.block_residency/leaf_read_split_cuda_jit",
+          "plan": "test/plans/gpu/block_residency.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc/gc.verify_stress_fvm",
+          "new": "stress.mm.gc/gc.verify_stress_nvm",
+          "plan": "test/plans/stress/mm/gc.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collections_major_stable_fvm",
+          "new": "stress.mm.gc_collections/gc.collections_major_stable_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collection_constants_fvm",
+          "new": "stress.mm.gc_collections/gc.collection_constants_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collection_constants_prl",
+          "new": "stress.mm.gc_collections/gc.collection_constants_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collections_tiny_major_stable_fvm",
+          "new": "stress.mm.gc_collections/gc.collections_tiny_major_stable_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collection_trees_tree_major_stable_fvm",
+          "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_stable_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collection_trees_tiny_major_stable_fvm",
+          "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_stable_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collection_constant_trees_fvm",
+          "new": "stress.mm.gc_collections/gc.collection_constant_trees_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_collections/gc.collection_constant_trees_prl",
+          "new": "stress.mm.gc_collections/gc.collection_constant_trees_nvm",
+          "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_fvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_jit",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_fvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_jit",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_fvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_jit",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_fold_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_fvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_jit",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_nvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
+        },
+        {
+          "old": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.live_table_nvm",
+          "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.live_table_fvm",
+          "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+          "split": false,
+          "merged": true
         }
       ]
 }
