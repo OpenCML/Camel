@@ -2045,3 +2045,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **六条落后 >100 的旧枝（无 worktree、owner 已收）**：本地 tag `archive/<枝名>-<sha>` 后 `git branch -D`：1017-ask-bfs@23557c8d2a、1047-delete-two@214299afba、1047-record-prep@4fcaa2b8ba、883-template-units-readback@5d96e04358、908-fold-overload-match@e3b0abf96d、949-uncovered-zero@281b9e0dab（sha 由 tag 留着）。只剩本地 tag，不推远端。
 - **批 8 已起（03:57:1x）**：2 枝 1079①@cd4b748c22 + 1095@98f25ad025（对尖 bda3c3e7d4 两 merge-tree rc=0；日志 batchAN-1079-1095.log）；974/1050/1096/1082 起前无交回 → 批 9。
 - **974**（lane-graph-fuse）：r10 全量已停（run 27008-… state=cancelled、exit 10、lock 已放）；点名 23 计划跑中（未换底 f056383e7a/底 7d5ccafd06）。**9 笔不改**（读数已做过，按 lane 节不为笔数压枝）。
+
+## 2026-12-29T04:02+08:00 1113 开卡（EachKeyed 死拒例/skeleton 不一致）；空槽：lane-graph-fuse → 1108
+- 1102 发现 EachKeyed 死拒例（each.cpp:307、walk.cpp:141、plan 头行）；现设计不可达（keyed each 值 Map<K,V> 无切空间；用处在更早处停）；skeleton.cn.md §5/§7 与代码不符 → **1113（defects）**，先只读列牵连，等决策者定删拒例或改文档。
+- 1102 步 1：ee7af5656a（rebase 到 7d5ccafd06）；停点未动（grad_vmap_f 四后端仍 XFAIL；trace 同 mark 原文；arm-stop 已不在 trace）；known_fail 留 1102，转绿+摘 mark 归 1103；终读数在跑。
+- 空槽（lane-graph-fuse 974 交回后）：派 **1108**（module-cache；Q2 界线六处一次性计数，先交计数）——先只读准备（974 尖 f056383e7a），**等 974 落（批 9）后从含 974 的尖切枝** `lane/C-1216-1108-…`；之后 1101（tiles by-name）也候。
+- 974 交回已记 module-cache history（点名 77 条 75 pass 0 fail；B 批 9）；1047 伞卡关（见 frontend-dedup history）。

@@ -49,3 +49,8 @@ done = "enum/wrapper 的命名与顺序不再随 TypeId 序（按程序序/Graph
 id = "C-1216-1110"
 do = "nested.confusion.nvm/.fvm 仍 XFAIL：jvp 拒体内造的函数值调用（jvp.cpp:4925–4941 JvpLift::liftCall；blame 39643240c5 卡 668）；known_fail_ends_when 已改 {prints…}、owner lane-defects。修到过或按名拒并摘 known_fail。"
 done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail 后 -Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1113"
+do = "1102 发现 EachKeyed 死拒例：each.cpp:307、walk.cpp:141 有、plan 头行提到，但现设计不可达——keyed each 的值 Map<K,V> 无切空间（tangent_space.cpp answerOf 无登记），用处在更早处停；skeleton.cn.md §5/§7 说 keyed 在 each 处按名拒绝。请定删拒例或改文档；先只读列牵连。"
+done = "死拒例与 skeleton §5/§7 对齐（按裁删拒例/字段/句/头行，或文档改实情）；牵连列清；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
