@@ -166,7 +166,9 @@ FunctionType *closedSignature(FunctionType *declared) {
     FunctionTypeFactory factory;
     for (size_t i = 0; i < declared->withTypesCount(); ++i) {
         if (declared->hasWithRest() && i + 1 == declared->withTypesCount()) {
-            factory.addWithRest(std::string(declared->argNameAt(i)));
+            // The pack's element type (`with <...slots: int>`) is part of the signature too; the
+            // slot states it, and a rule that dropped it took any `with` argument the pack holds.
+            factory.addWithRest(std::string(declared->argNameAt(i)), declared->withTypeAt(i));
             continue;
         }
         // A parameter the declaration marks `constas` (or one a rule's query marks as a value the

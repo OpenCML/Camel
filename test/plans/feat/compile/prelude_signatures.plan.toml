@@ -93,3 +93,15 @@ expect_stdout_contains = ["[0, 1, 2]", "3"]
 expect_output_not_contains = ["[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "fill_with_pack_element_type"
+desc = "`fill` is declared `with <...slots: int>` and implemented by the rule of `std:op/fill`: the rule's closed signature keeps the pack's element type, so the rule and the declaration of it are one candidate (the call is not ambiguous) and the angle-bracket form states the component each field fills."
+kind = "behavior"
+case = "../../../cases/compile/prelude_signatures/fill_with_pack.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3 4\n2 1\n"
+expect_output_not_contains = ["[Error]", "NoMatchingFunction", "ambig"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

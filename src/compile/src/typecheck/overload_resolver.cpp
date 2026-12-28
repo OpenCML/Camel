@@ -68,9 +68,10 @@ bool sameSignatureShape(
         return false;
     }
     for (size_t i = 0; i < a->withTypesCount(); ++i) {
-        // The pack position is compared by its element type below: the rule and the declaration
-        // spell the pack's own flags differently (`with <...slots>` beside `with <...slots:
-        // int>`), and the pack is the same parameters on both sides.
+        // The pack position is compared by its element type below: the pack is the same
+        // parameters on both sides, and a rule's closed signature states the element type the
+        // declaration writes (`with <...slots: int>`); a pack that writes none keeps the `void`
+        // slot on both sides.
         const bool pack = a->hasWithRest() && i + 1 == a->withTypesCount();
         if (!pack && (a->withIsVarAt(i) != b->withIsVarAt(i) ||
                       a->withIsConstasAt(i) != b->withIsConstasAt(i))) {
@@ -79,12 +80,6 @@ bool sameSignatureShape(
         camel::core::type::Type *left  = a->withTypeAt(i);
         camel::core::type::Type *right = b->withTypeAt(i);
         if ((left == nullptr) != (right == nullptr)) {
-            // A pack's element type may be left out of the rule's written signature (the pack
-            // takes its element type from the declaration it implements, as `fill`'s
-            // `with <...slots>` beside `with <...slots: int>`); that omission is the same shape.
-            if (a->hasWithRest() && i + 1 == a->withTypesCount()) {
-                continue;
-            }
             return false;
         }
         if (left != nullptr && !left->equals(right)) {
@@ -108,9 +103,6 @@ bool sameSignatureShape(
         camel::core::type::Type *left  = a->normTypeAt(i);
         camel::core::type::Type *right = b->normTypeAt(i);
         if ((left == nullptr) != (right == nullptr)) {
-            if (a->hasRest() && i + 1 == a->normTypesCount()) {
-                continue;
-            }
             return false;
         }
         if (left != nullptr && !left->equals(right)) {

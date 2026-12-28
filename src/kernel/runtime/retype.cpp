@@ -75,7 +75,7 @@ FunctionType *rebuildFunctionType(FunctionType *func, const GraphTypeSubstitutio
     for (size_t i = 0; i < with.size(); ++i) {
         const std::string name = named ? std::string(func->argNameAt(i)) : std::string();
         if (func->hasWithRest() && i + 1 == with.size()) {
-            factory.addWithRest(name);
+            factory.addWithRest(name, with[i]);
         } else if (func->withIsConstasAt(i)) {
             factory.addWithConstasArg(name, with[i]);
         } else {

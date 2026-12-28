@@ -1,0 +1,20 @@
+/**
+ * `fill` is declared in the prelude as `with <...slots: int>` and implemented by the rule of
+ * `std:op/fill`; the rule and its declaration are one candidate, so the call is not ambiguous,
+ * and the rule's closed signature states the pack's element type as the declaration does. With no
+ * `with` argument the fields are the components in order; the angle-bracket form states the
+ * component each field fills (`fill::<(int, int)><1, 0>((0, 0), 1, 2)` is `(2, 1)`).
+ */
+
+func via_positional(a: int, b: int) => (int, int) {
+    return fill((0, 0), a, b)
+}
+
+func via_angles() => (int, int) {
+    return fill::<(int, int)><1, 0>((0, 0), 1, 2)
+}
+
+func main() sync {
+    println(via_positional(3, 4).0, via_positional(3, 4).1)
+    println(via_angles().0, via_angles().1)
+}
