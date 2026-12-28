@@ -668,6 +668,50 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "refuse_print_stream"
+desc = "Printing a value that holds a stream is refused by name: the interpreter's text names the run (a sequence's count, or the graph and construct a recipe was made from), and the translation's stream value holds neither, so a placeholder text would not be the interpreter's. A stream itself is refused by the type layer before a printing rule is reached; a tuple holding one passes that layer, and the refusal names `std:io/println` and the value's type and is located at the call. A stream read by its consumers, and values that hold no stream, translate (the expect list's stream programs)."
+kind = "negative"
+case = "../../../cases/trans/cpp/refuse_print_stream.cml"
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
+expect_diagnostic_line = 11
+expect_output_contains = ["Translation pass 'std::cpp' refused the graph", "uses the operator 'std:io/println'", "does not translate this operator"]
+expect_output_not_contains = ["Segmentation fault", "UnknownInternalError", "internal error"]
+
+[[tests]]
+name = "refuse_compare_stream"
+desc = "Equality of two values holding a stream is refused by name at the type layer: `==` and `!=` are defined over parts comparable by content, a stream is not one, so a tuple holding a stream is refused where it is compared and the refusal names the operator and the operand types. The translation's own rule for an equality that reaches it with such an operand is kept per the target page; no source program reaches it, since the type layer answers first. Values that hold no stream compare as any other."
+kind = "negative"
+case = "../../../cases/trans/cpp/refuse_compare_stream.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 12
+expect_output_contains = ["operator '==' is not defined for these operand types", "(int.. pure, int)"]
+expect_output_not_contains = ["TranslationRefused", "Segmentation fault", "UnknownInternalError", "internal error"]
+
+[[tests]]
+name = "refuse_format_stream"
+desc = "Formatting a value that holds a stream is refused by name, as printing it is: the interpreter's text names the run, which the translation's stream value does not hold. A stream itself is refused by the type layer before a format rule is reached; a tuple holding one passes that layer, and the refusal names `std:str/format` and is located at the format call. The same format of a value that holds no stream translates."
+kind = "negative"
+case = "../../../cases/trans/cpp/refuse_format_stream.cml"
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
+expect_diagnostic_line = 10
+expect_output_contains = ["Translation pass 'std::cpp' refused the graph", "uses the operator 'std:str/format'", "does not translate this operator"]
+expect_output_not_contains = ["Segmentation fault", "UnknownInternalError", "internal error"]
+
+[[tests]]
+name = "refuse_string_stream"
+desc = "`string(x)` of a value that holds a stream is refused by name, as printing it is: the interpreter's text names the run, which the translation's stream value does not hold, so the conversion has no translation here. The refusal names `std:op/atos` and the value's type and is located at the call; the same conversion of a value that holds no stream translates."
+kind = "negative"
+case = "../../../cases/trans/cpp/refuse_string_stream.cml"
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
+expect_diagnostic_line = 9
+expect_output_contains = ["Translation pass 'std::cpp' refused the graph", "uses the operator 'std:op/atos'", "does not translate this operator"]
+expect_output_not_contains = ["Segmentation fault", "UnknownInternalError", "internal error"]
+
+[[tests]]
 name = "integer_widths_agree"
 # One program, so this stays in the fast layer: the eight integer widths are translated to their C++ types
 # and operations, built with the system's compiler and run, and each line must print what std::fvm prints

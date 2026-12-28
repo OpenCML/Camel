@@ -1,0 +1,12 @@
+/**
+ * Printing a value that holds a stream is refused by name: the interpreter's text for a stream
+ * names the run (a sequence's count, or the graph and construct a recipe was made from), and the
+ * translation's stream value holds neither, so the text a program here would write is not the
+ * interpreter's. A stream itself cannot stand in a value position; a tuple holding one can, and
+ * the refusal names the printing operator and the type of its value; a stream read by its
+ * consumers translates, and a value that holds no stream prints as any other.
+ */
+func main() sync {
+    let s = loop i = 0 while i < 3 do i + 1
+    println((s, 1))
+}

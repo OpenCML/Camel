@@ -2520,7 +2520,7 @@ a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6b765b1a5ff8cac2 ok test/cases/compile/stream/resource_join_arms.cml
 937c23cf01fc52f2 ok test/cases/compile/stream/shared_detach.cml
 88a7477a50d104a4 ok test/cases/compile/stream/shared_map_pair.cml
-4530a35e45f1c07e ok test/cases/compile/stream/spread_literal_join.cml
+3ed18291755f7ee2 ok test/cases/compile/stream/spread_literal_join.cml
 c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
 5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
@@ -6318,7 +6318,11 @@ c97dbc9d2c9f750c ok test/cases/trans/cpp/print_and_debug.cml
 b3794e0f1184df1e ok test/cases/trans/cpp/print_shape.cml
 74028634e4ec46ad ok test/cases/trans/cpp/recursive_enum_shapes.cml
 6f1daa09bac37ebc ok test/cases/trans/cpp/recursive_struct_shapes.cml
+fac433e96d5e37fb ok test/cases/trans/cpp/refuse_compare_stream.cml
+b61ebfa9ad41286b ok test/cases/trans/cpp/refuse_format_stream.cml
 8fc289adf23b733d ok test/cases/trans/cpp/refuse_iterate_open.cml
+5d94e7621f187e53 ok test/cases/trans/cpp/refuse_print_stream.cml
+2958d511f40b3f0a ok test/cases/trans/cpp/refuse_string_stream.cml
 e4396a621d97c399 ok test/cases/trans/cpp/reshape_flat.cml
 491cf71999f2e83d ok test/cases/trans/cpp/runtime_bridge.cml
 cab34d93fb004c64 ok test/cases/trans/cpp/shape_rank.cml
