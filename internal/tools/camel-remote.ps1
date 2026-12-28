@@ -1661,12 +1661,13 @@ if ($GcMode -and $Plan.Count -eq 0 -and -not $Changed) {
 # repository already uses, so this channel cannot drift into checking something else than the gate
 # does; `compiler = $true` marks the entry that starts the tree's own `camel` binary and therefore
 # has to be pointed at this run's install (see the header).
-# `sourcesOnly` marks a row that reads tracked sources and nothing a build made. Such a row reads the
-# same files in the run's checkout as in the slot's tree, so it does not keep the build slot.
+# `buildTree` marks a row that needs the tree the build ran in: it compiles by the paths of
+# compile_commands.json, or reads object files. Such a row keeps the build slot to the end of the run.
+# Every other row reads sources, or starts the install this run kept, and both are in the run's checkout.
 $checkers = [ordered]@{
     'diagnostics-catalog' = @{ script = 'scripts/diagnostics-catalog.mjs'; args = @('--check'); compiler = $false }
     'camel-for-ai'        = @{ script = 'scripts/camel-for-ai.mjs'; args = @('--check'); compiler = $false }
-    'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false; sourcesOnly = $true }
+    'check-doc-links'     = @{ script = 'scripts/check-doc-links.mjs'; args = @('--citations'); compiler = $false }
     # The reports index is a generated page: a page added to the reports directory without it is refused by
     # the merge (scripts/generated-files.json), so a lane reads the same check before it hands back.
     'reports-index'       = @{ script = 'scripts/reports-index.mjs'; args = @('--check'); compiler = $false }
@@ -1682,7 +1683,7 @@ $checkers = [ordered]@{
     # Eight member files and two undecided ones are red on this tree, and the debt is older than this
     # rule: a wall here would redden every run until those files are fixed, which is its own work item.
     # The row still reports -- the count and the names are in the summary -- and it does not decide.
-    'headers'             = @{ script = 'scripts/headers.mjs'; args = @('--check'); compiler = $false; sourcesOnly = $true; reportOnly = $true; reason = '8 member files carry a non-canonical header and 2 are undecided; the debt predates this rule and its own card fixes it' }
+    'headers'             = @{ script = 'scripts/headers.mjs'; args = @('--check'); compiler = $false; reportOnly = $true; reason = '8 member files carry a non-canonical header and 2 are undecided; the debt predates this rule and its own card fixes it' }
     # A plan's fixtures can sit in a directory named after the plan, beside it: the short name still
     # reaches `D.plan.toml`, the full path reaches the fixtures and selects nothing. The runner
     # refuses that target now; this check keeps the pairing documented rather than discovered.
@@ -1737,10 +1738,10 @@ $checkers = [ordered]@{
     # full gate asks for it by name (`-Check nojit-compile`), and the frequent paths -- merge
     # batches, pre-push, `--changed` -- must never pay for it. It does not read and does not write
     # `.camel-opts.json`: the option is turned off in the flag array, in memory.
-    'nojit-compile'       = @{ script = 'scripts/check-nojit-compile.mjs'; args = @(); compiler = $false; namedOnly = $true }
+    'nojit-compile'       = @{ script = 'scripts/check-nojit-compile.mjs'; args = @(); compiler = $false; buildTree = $true; namedOnly = $true }
     # The promises of the slot and install locks, which need a real `flock` and so are read on the host
     # only. `namedOnly`: a change of that script asks for it, and no other reading is about it.
-    'host-slots'          = @{ interpreter = 'bash'; script = 'internal/tools/host-slots.sh'; args = @('self-test'); compiler = $false; sourcesOnly = $true; namedOnly = $true }
+    'host-slots'          = @{ interpreter = 'bash'; script = 'internal/tools/host-slots.sh'; args = @('self-test'); compiler = $false; namedOnly = $true }
     # The whole static layer of the release gate, in the gate's own order and with the gate's own
     # criterion: this entry exists because the layer had never actually been run on the mainline.
     # The merges only ever ran plans, and the gate's static phase -- thirteen checks, four of which
@@ -1791,7 +1792,7 @@ $checkers = [ordered]@{
     # bounds it to the host's admission. Without that it ran after the build had ended: the panel
     # showed no build holder while the box ran at load 192, and the reading was taken with nothing
     # bounding it.
-    'clang-syntax'        = @{ script = 'scripts/check-clang-syntax.mjs'; args = @('--changed'); compiler = $false; changed = $true; compiles = $true }
+    'clang-syntax'        = @{ script = 'scripts/check-clang-syntax.mjs'; args = @('--changed'); compiler = $false; buildTree = $true; changed = $true; compiles = $true }
     # The front end's AST snapshot against the tree, before the plan that is red on it: every `.cml`
     # the tree holds, and the probes `probes.py` makes, hashed by `camel-parsecheck hashes` -- the
     # tool `frontend.ast_snapshot` itself starts -- with the line
@@ -1877,7 +1878,7 @@ $checkers = [ordered]@{
     # headers the change touches, from the run's base sha, and a change with no C++ file in it ends
     # in seconds with zero units. The whole-tree reading is the checker run by hand.
     # `compiles` gives this one the run's job count: it starts one clang per translation unit it reads.
-    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red' }
+    'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; buildTree = $true; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red' }
     # A diagnostic is raised by the stage that owns its rule: the registry's stage column is read
     # against the source, and a name written outside its own stage's directory is the finding
     # (`scripts/check-diagnostic-ownership.mjs`). `--enforce` is the tool's own mode -- without it the
@@ -1895,7 +1896,7 @@ $checkers = [ordered]@{
     # direction yet, and the number coming down is what this row shows. `--build build` is named
     # rather than defaulted because the checker runs with the checkout as its working directory, and
     # the build directory whose objects are read is this run's.
-    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; reportOnly = $true; reason = 'the check reads the objects this run built with nm; a run that did not build has nothing to read, and a report is not a red' }
+    'layer-symbols'         = @{ script = 'scripts/check-layer-symbols.mjs'; args = @('--build', 'build'); compiler = $false; buildTree = $true; reportOnly = $true; reason = 'the check reads the objects this run built with nm; a run that did not build has nothing to read, and a report is not a red' }
     # The effect debt: the operators of `registry_all.cml`'s modules whose record carries no `uses`
     # clause, one line each -- nobody stated the effect at either entrance. It is a reading and not a
     # wall: the list is the declarations still to write, and the number coming down is what this row
@@ -1931,7 +1932,7 @@ $checkers = [ordered]@{
     # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
     # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
     # the install it read before the first checker for exactly this reason.
-    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; compiles = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'}
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; buildTree = $true; compiles = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both
@@ -2117,9 +2118,8 @@ foreach ($checkName in $checkNames) {
     }
 }
 $checkList = $checkNames -join ' '
-# The ones that read what the build left in its tree: a run with any of them keeps its build slot to the
-# end. The citation walk rides every reading, so asking whether there is any check at all would keep it always.
-$slotCheckList = @($checkNames | Where-Object { -not $checkers[$_].sourcesOnly }) -join ' '
+# The ones that read the tree the build ran in: a run with any of them keeps its build slot to the end.
+$slotCheckList = @($checkNames | Where-Object { $checkers[$_].buildTree }) -join ' '
 
 # `-UpdateAstHashes` may not take a row out of the AST record while the file that row records is
 # still here, and a bulk re-record may not take one out at all. This is that rule as a function, so
@@ -8321,7 +8321,7 @@ build_started_s=`$(date +%s)
     fi
     # The plan reads the kept install: this run goes back to its checkout, which holds the same sources
     # the slot's tree was copied from, names the kept copy as its out/<tag> as a -NoBuild run does, and
-    # gives the build slot to the next build. A checker that is not ``sourcesOnly`` and the generated-file
+    # gives the build slot to the next build. A checker marked ``buildTree`` and the generated-file
     # step read the build tree itself (compile paths, products that are not kept), so a run with either stays in
     # the slot, and so does one whose copy could not be kept or locked.
     slot_stays=''
