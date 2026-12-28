@@ -76,6 +76,10 @@ function git(cwd, args, allowFailure = false) {
  * brings a change the build reads is not the arrival the hook asks for -- that arrival needs a
  * build record and belongs to the merge seat.
  *
+ * Renames are not looked for. A record branch drops the oldest records and adds its own, and so does
+ * the tip it lands on: two records are alike enough that git would read each side as renaming the
+ * same old file to a different name, and refuse a merge in which no file is changed twice.
+ *
  * Answers `{ sha }` or `{ said }` -- the git lines that refused the merge -- so a refused merge and
  * a made one are told apart by the caller.
  */
@@ -83,12 +87,13 @@ export function mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch, repo
     git(tree, ['checkout', '--quiet', '--detach', on])
     const merge = spawnSync(
         'git',
-        ['-C', tree, '-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-commit', recordCommit],
+        ['-C', tree, '-c', 'commit.gpgsign=false', 'merge', '--no-ff', '--no-commit', '-X', 'no-renames', recordCommit],
         { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     )
     if (merge.status !== 0) {
         git(tree, ['merge', '--abort'], true)
-        return { said: (merge.stderr || merge.error?.message || '').trim() }
+        // A conflict is named on stdout; stderr is empty for it.
+        return { said: [merge.stderr, merge.stdout, merge.error?.message].map((one) => (one || '').trim()).filter(Boolean).join('\n') }
     }
     if (!git(tree, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], true)) {
         // Nothing to join: the tip already holds the record commit, so there is no merge to make and

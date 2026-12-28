@@ -31,7 +31,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { nextPromotionNumber, tagNumber } from '../../scripts/lib/promotion-number.mjs'
-import { landRecords } from '../../scripts/lib/records-landing.mjs'
+import { landRecords, mergeRecordsOntoTip } from '../../scripts/lib/records-landing.mjs'
 
 const checks = []
 function check(group, name, holds, detail) {
@@ -154,6 +154,32 @@ try {
         'without the tag the reports directory is the last resort',
         withoutTags.number === tables + 1 && withoutTags.source === 'tables',
         `number = ${withoutTags.number}, source = ${withoutTags.source}`,
+    )
+
+    // ---- the record branch and the tip each drop the same old record and add their own
+    const renameRepo = path.join(root, 'renames')
+    fs.mkdirSync(renameRepo)
+    git(renameRepo, ['-c', 'init.defaultBranch=integration', 'init', '--quiet'])
+    git(renameRepo, ['config', 'user.name', 't'])
+    git(renameRepo, ['config', 'user.email', 't@example.invalid'])
+    const recordOf = (n) => path.join(renameRepo, 'internal', 'reports', `promotion-${n}.record.json`)
+    const recordText = (n) => `{ "promotion": ${n},\n${'  "case": "green",\n'.repeat(40)}}\n`
+    write(recordOf(1), recordText(1))
+    const shared = commitAll(renameRepo, 'record 1')
+    const replacedBy = (n) => {
+        git(renameRepo, ['checkout', '--quiet', '--detach', shared])
+        fs.rmSync(recordOf(1))
+        write(recordOf(n), recordText(n))
+        return commitAll(renameRepo, `record ${n}`)
+    }
+    const landedOn = replacedBy(2)
+    const landed = mergeRecordsOntoTip({ tree: renameRepo, on: landedOn, recordCommit: replacedBy(3), recordBranch: 'record/3' })
+    const kept = landed.sha ? git(renameRepo, ['ls-tree', '-r', '--name-only', landed.sha]).split('\n') : []
+    check(
+        'landing',
+        'two sides that each replace the oldest record merge, and both new records stand',
+        kept.length === 2 && kept[0].endsWith('promotion-2.record.json') && kept[1].endsWith('promotion-3.record.json'),
+        JSON.stringify({ kept, said: landed.said ?? null }),
     )
 
     // ---- landing the records on integration, rehearsed on a repository without a remote
