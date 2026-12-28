@@ -117,6 +117,7 @@ node scripts/lines.mjs cards [<线>]          每张未关的卡与算出来的�
 node scripts/lines.mjs check                 文件不合写作规矩时退出 1
 node scripts/lines.mjs read <提交>           那个提交上的线读不通时退出 1
 node scripts/lines.mjs add <线> <卡> --do "<做>" --done "<做完>" [--after <卡>,<卡>]
+node scripts/lines.mjs move <卡> <线> [--do "<做>"] [--done "<做完>"]   把卡移到另一条线
 node scripts/lines.mjs close <卡> --commit <提交> --result "<结果>"
 node scripts/lines.mjs close <卡> --drop "<理由>"
 node scripts/lines.mjs merge <base> <ours> <theirs>   cards.toml 的合并驱动

@@ -9,6 +9,7 @@
  *   node scripts/lines.mjs check                 exits 1 when a file breaks a rule of writing
  *   node scripts/lines.mjs read <commit>         exits 1 when a line of that commit cannot be read
  *   node scripts/lines.mjs add <line> <card> --do "<text>" --done "<text>" [--after <card>,<card>]
+ *   node scripts/lines.mjs move <card> <line> [--do "<text>"] [--done "<text>"]
  *   node scripts/lines.mjs close <card> --commit <commit> --result "<text>"
  *   node scripts/lines.mjs close <card> --drop "<why>"
  *   node scripts/lines.mjs merge <base> <ours> <theirs>
@@ -169,6 +170,17 @@ if (command === 'report') {
     refuseBroken(all.lines, all.closed)
     save(line)
     console.log(`added ${rest[1]} to ${line.id}`)
+} else if (command === 'move') {
+    const at = findCard(all.lines, rest[0])
+    if (!at) fail(`no open card '${rest[0] ?? ''}'`)
+    const to = all.lines.find((one) => one.id === rest[1])
+    if (!to) fail(`no line '${rest[1] ?? ''}'`)
+    at.line.cards = at.line.cards.filter((card) => card !== at.card)
+    to.cards.push({ ...at.card, do: opt.do ?? at.card.do, done: opt.done ?? at.card.done })
+    refuseBroken(all.lines, all.closed)
+    save(to)
+    save(at.line)
+    console.log(`moved ${rest[0]} from ${at.line.id} to ${to.id}`)
 } else if (command === 'close') {
     const at = findCard(all.lines, rest[0])
     if (!at) fail(`no open card '${rest[0] ?? ''}'`)
