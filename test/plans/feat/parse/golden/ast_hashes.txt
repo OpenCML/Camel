@@ -2262,7 +2262,7 @@ cad029ab06f72d6e ok test/cases/compile/return_type/accepted.cml
 6782c032d95ef726 ok test/cases/compile/rulesets/exported_group_name_is_callable.cml
 925253c9e6503aa2 ok test/cases/compile/rulesets/jvp_lift.cml
 32a7172259256645 ok test/cases/compile/rulesets/rule_heads_twice_is_idempotent.cml
-84d5ad926e677cac ok test/cases/compile/rulesets/ruleset_index_bodies.cml
+01d20193bc490b82 ok test/cases/compile/rulesets/ruleset_index_bodies.cml
 3cdd87a9af38dc5d ok test/cases/compile/rulesets/ruleset_index_only.cml
 d39ab11214931951 ok test/cases/compile/rulesets/ruleset_optimizer_laws.cml
 12221593fa464848 ok test/cases/compile/rulesets/rulesets.declared_rules_are_indexed.cml
