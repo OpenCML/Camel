@@ -4,6 +4,12 @@ tier = "fast"
 tags = ["feat", "modules", "tensor", "types", "dimensions"]
 desc = "Named dimensions `constas` in tensor shapes (design principles 7.4): a name binds where it first appears in a parameter type and later occurrences write it; extents are linear forms, other results unknown; an argument whose extent is unknown at compile time is checked where the call runs; a name only the return type writes is an error; the checking builds no new instance."
 
+[defaults]
+kind = "negative"
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 [[tests]]
 name = "bind_and_reuse"
 desc = "`constas n` in the first parameter binds the extent; the second parameter writes `n` and must have the same one. The function is called with two different extents."
@@ -14,7 +20,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["6.0", "10.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -27,7 +32,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["17.0", "27.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -40,7 +44,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["104.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -53,7 +56,6 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["6.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -66,93 +68,67 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["6.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "unknown_extent_mismatch"
 desc = "The same call with a tensor of four elements: the extent is unknown statically, so the check runs at the call and fails with the conversion the compiler made, naming both extents and the argument."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["conversion to 'f32[3]' failed: the array has shape [4]", "unknown_extent_mismatch.cml:10:17"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "unknown_extent_mismatch_fvm"
 desc = "The run-time check of the same call under std::fvm."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
 expect_output_contains = ["conversion to 'f32[3]' failed: the array has shape [4]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "unknown_extent_mismatch"
 tier = "slow"
 desc = "The run-time check of the same call under std::jit. / The run-time check of the same call under std::prl."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 1
 expect_output_contains = ["conversion to 'f32[3]' failed: the array has shape [4]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "return_extent_checked"
 desc = "The return type says the result has extent `n`. The body returns an extent of its own; the relation is checked where the call runs, like an argument's extent, and names both."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/err_return_extent.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["conversion to 'f32[3]' failed: the array has shape [4]", "err_return_extent.cml:9:16"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "err_unbound_name"
 desc = "A name that only the return type writes is an error at that name: no parameter binds it."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/err_unbound_name.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameNotBound"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 38
 expect_output_contains = ["The dimension name 'n' is not bound by any parameter of this signature."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "err_mismatch"
 desc = "Two parameters write the same name and the arguments have extents 3 and 4: the conflict is reported on the argument that contradicts what the earlier one bound."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/err_mismatch.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 47
 expect_output_contains = ["Argument b has extent 4, but the dimensions the earlier arguments bound do not allow it."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "err_name_only_in_return"
 desc = "A name written only in the return type binds nothing: only a parameter type binds it."
-kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/err_constas_return.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameNotBound"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "single_instance"
@@ -161,7 +137,6 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/named_dims/single_instance.cml"
 args = ["${case}", "std::rgir", "std::nop"]
 expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout

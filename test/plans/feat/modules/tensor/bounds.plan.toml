@@ -3,108 +3,77 @@ order = 364
 tier = "fast"
 tags = ["feat", "modules", "tensor", "diagnostics"]
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "slice_const"
 desc = "A slice whose constant bounds lie outside a statically known extent is a compile-time error."
-kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/slice_const.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["slice bounds 8..9 are outside axis 0 of extent 3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "index_const"
 desc = "A constant index outside a statically known extent is a compile-time error."
-kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/index_const.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["index 8 is outside axis 0 of extent 3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "index_declared_shape"
 desc = "The extent may come from a declared parameter shape (`f32[3]`)."
-kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/index_declared_shape.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["index 5 is outside axis 0 of extent 3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "index_negative"
 desc = "A constant negative index of a tensor whose extent is in its type is a compile-time rejection by the subscript operator, as one at or past the extent is: an index takes a position counted from 0, outside the extent on either side (design principles 3.6, 7.4)."
-kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/index_negative.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["index -1 is outside axis 0 of extent 3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "slice_untaken_branch"
 desc = "The check does not depend on the branch being taken: an out-of-range slice in an arm the run never enters is still a compile-time error."
-kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/slice_untaken_branch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["slice bounds 8..9 are outside axis 0 of extent 3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "in_range"
 desc = "Slices and indexes inside the extent are unaffected, and every bound is a positive position: slice(b, 0, 1, 3) takes the tail from position 1 and slice(b, 0, 2, 3) the last element."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/bounds/in_range.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["5.0", "3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "unknown_runtime"
 desc = "With an unknown extent (a tensor loaded at run time) the checks move to run time: an empty slice inside the extent is shape [0], and an index outside the extent is a run-time error of the subscript, reported as for any array."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/bounds/unknown_runtime.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["ran", "[0]", "Index 8 is out of range for an array of length 3."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "slice_runtime"
 desc = "With an unknown extent, a slice bound outside the axis is a located run-time fault, SliceOutOfRange, as for an array (design principles 3.6). An end before the start is the empty range (3.9): slice(b, 0, 1, 0) is shape [0]."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/bounds/slice_runtime.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["ran", "[0]", "SliceOutOfRange", "The range 8 to 9 is out of range for an array of length 3", "slice_runtime.cml:7:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "tuple_index"
 desc = "A tuple element past the end of the tuple is a compile-time error."
-kind = "negative"
 case = "../../../../cases/compile/bounds/tuple_index.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

@@ -4,6 +4,10 @@ tier = "fast"
 tags = ["feat", "modules", "tensor", "comparison"]
 desc = "a === b is the elementwise comparison of two arrays and a == b is the whole one (design principles 6.2)"
 
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
 [[tests]]
 name = "tensor.comparison"
 desc = "Two arrays: === and !== give an array of bool of the same shape, == and != give one bool; === follows elementwise shape rules (non-broadcast shapes error) while == answers false; a scalar === is ==; the element type written in the type or left to the value makes no difference. The comparison follows the float rules: an array holding a NaN does not equal itself, the two zeros are equal."
@@ -27,8 +31,6 @@ nan false 1.0
 zero true [true]
 f32[] false [true, false]
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 [[tests]]
 name = "tensor.comparison.shape_error"
@@ -40,5 +42,3 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DimensionMismatch"
 expect_output_contains = ["cannot broadcast [3] with [2]", "'strict_eq'"]
 expect_output_not_contains = ["UnknownInternalError", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
