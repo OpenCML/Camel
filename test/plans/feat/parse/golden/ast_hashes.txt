@@ -4222,6 +4222,10 @@ b2c7457c93fe186e ok test/cases/modules/autodiff/discrete_zero_refuse.cml
 8bd185494764567d no test/cases/modules/autodiff/err_vjp_annotation.cml
 ca888c4de4e9e5a8 ok test/cases/modules/autodiff/f64_broadcast_grad.cml
 e709ecb0350fa638 ok test/cases/modules/autodiff/f64_matmul_grad_width.cml
+0a6acc5b610fa4f3 ok test/cases/modules/autodiff/filtered_each_refused_array.cml
+7f71f8d4e548d699 ok test/cases/modules/autodiff/filtered_each_refused_arrived.cml
+ee13b5422d573a44 ok test/cases/modules/autodiff/filtered_each_refused_param.cml
+dbc4527f86dda7dc ok test/cases/modules/autodiff/filtered_each_refused_stream.cml
 c958b65fa8df265e ok test/cases/modules/autodiff/flat_element_pullback.cml
 36bbed34be79adf7 ok test/cases/modules/autodiff/fused_grad_check.cml
 650917e14f77e740 ok test/cases/modules/autodiff/gather_discrete_index_zero.cml

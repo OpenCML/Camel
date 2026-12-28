@@ -1,0 +1,23 @@
+/**
+ * A filtered `each` whose body hands the element itself back, over a stream parameter that
+ * carries a gradient, is refused by name at the EACH inside the callee: the caller's loop builds
+ * the stream from the differentiated `w`, so the stream's positions carry a gradient and a
+ * dropped round's cotangent has no position to return to. The refusal names the filter and the
+ * iterated stream's gradient, and no value is printed.
+ */
+import { with_grad } from autodiff
+
+func keptSum(s: float..) => float {
+    return (each for x in s if x > 6.0 do x)->last
+}
+
+with <w: float>
+func loss(a: float) => float {
+    let s = loop v = w while v < 10.0 do v * 2.0 + a
+    return keptSum(s)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>(0.0)
+    println('loss {} grad {}'->format<v, g>)
+}
