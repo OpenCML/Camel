@@ -7,3 +7,8 @@ done = "两程序先后编同一规则模块、前者释放后后者仍正确（
 id = "C-1216-1025"
 do = "S5 续：整程序操作收函数值，遍的产物是函数值——余 function->program() 34、adoptProgram 16、producedHold_ 2、collectGivenProgram 3；S6 在后。"
 done = "余量清零或写明余项归属；旧路删净（一处）；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree；-Changed NEW 0。"
+
+[[card]]
+id = "C-1216-1028"
+do = "S5 后半：表索引收进函数值——tableForGraph 121、tableForEntry 7、Program::envTables_ 30、graphTables_ 16、rebind 17；S5 判据余项；承 1025（adoptProgram/applier/transforms 7/env_table owner_ 收完）。"
+done = "表索引与 rebind 清零或写明余项归属；旧路删净（一处）；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree；-Changed NEW 0。"
