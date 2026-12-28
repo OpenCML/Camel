@@ -776,3 +776,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-29T01:20+08:00 1063 范围：2a→1089、2b→1090（先只读列牵连面）；1063 落 2c 66 条
 - 同 defects 01:20 段：2a 根因 tensor 原生算子 i8/u* 候选 Undecided（1089）；2b 根因 rule 值实例化 requestInstanceAtUse 把操作数位置参数型落 never（1090，要「操作数型未定」表示替代 never）；1063 落 2c（fillExplicitTypes 代换具体非 never 绑定，66 条），builder 自选不删。
+
+## 2026-12-29T02:36+08:00 1047 旧枝判词（不合、不删）
+- `lane/C-1216-1047-delete-two` @ 214299afba（12-28 16:51，ahead 1；"typecheck, gir: a selected call's record names its native implementation"）：无车道绑定、读数未交、落后 103 笔 → 判无人做：旧枝物证不合不删；卡 1047 仍在 frontend-dedup 池中待派（不挡新车道）。

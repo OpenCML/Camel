@@ -2,8 +2,3 @@
 id = "C-1216-878"
 do = "promote 发布后起每天一趟慢层：离上次记录满 20h 在发布提交起 slow（无 stress），并发 16，批准号 D-1216-30；落 <日期>-daily-all-<sha>-reds.tsv+record，比上一份只列新增红/转绿；30 分钟截断后剩项隔趟点名补一次（并发 16），两趟合一份表写明，仍剩逐名列记录、不算通过；dailyAll 匹配带提交号记录、30h 无新记录提醒。"
 done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影响发布）；插件自测加例（带提交号记录能认出）；报告含两趟各用时与 CPU 时间最多的 20 条；今天手动一趟在发布提交（或 8826c7d331）经 camel-remote 报 hostname/用时/与 12-16 比新增红数。"
-
-[[card]]
-id = "C-1216-1092"
-do = "D-1229-28：GPU 锁排序修复（fsh-dev e2b611983d：run-tests.mjs 持锁用例排队首、probe-environment.test.mjs）落点后，在构建机各跑一遍 test/tools/selftest/run.mjs 与 selftest/gpu-lock/check.mjs（本机无可用安装）；红即报决策者。"
-done = "两个 selftest 在构建机上各跑一遍并回原文（pass/fail 行与 exit）；红处附报决策者；不动在跑运行、不改缓存、不减车道。"

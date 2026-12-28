@@ -784,3 +784,8 @@
 - **1080 换底读数收（9a852ac739，底 624be73a51）**：-Generate 5 件全 identical；gate-static 12/13（唯 rewrite 3 → 1086）；-Changed base 624be 6486 项 17 fail、NEW 0 + 1 owned by standing card（registry.no_env_switches→1079）；merge-tree 对 f836 rc=0 树 a00b1a87；因 1059 在其底后落 → 令 rebase 到届尖（acbca08800）重来并重读 -Changed。
 - **974**：r6 编译 998/1081 时 test/tools/envtable/main.cpp:1590 仍调 `Program::tableForGraph`（974 侧测试代码）→ 改 `next->enclosingTable(*newHolder)` fixup+autosquash → 尖 **4c52e13819**（8 笔，基 3a3390d0e6）；r7 已发（只重编 TU+链接）。
 - **1064** 派 lane-frontend-typing（test-tidy 盘点；见 test-tidy 段）。
+
+## 2026-12-29T02:36+08:00 提醒处置：旧枝 1047/949/883 判词；1091 卡误删已恢复（尖 5176cae1ee）；1092 闭卡
+- 超过 100 笔落后的旧枝：**1047-delete-two（ahead 1，12-28 16:51，owner 无）**——无车道绑定、读数未交 → 不合（无人做），旧枝存档保留不删；卡 1047 在 frontend-dedup 池中待派。**949-uncovered-zero（ahead 3，12-28 14:37）**——卡已不在卡表（被后续取代），旧枝存档不删、不合。**883**——前判词（物证不删、不合，1063 后 lane-fmt 重起新枝）照旧。均不挡新车道。
+- **自误记录**：02:31 移 1089 出 defects 时用截断删掉了 1090 之后的 1091 块（误裁到 1089 之后全部）→ 尖曾缺 C-1216-1091（`oversight_bind` 报「没有这张卡」）；02:36 从 c1d8937912 取回 1091 块恢复并推尖 `5176cae1ee`；`git show origin/integration:internal/work/lines/defects/cards.toml` 已含 1091。教训：移卡要按块删，不按前缀截断；删后核所有 id。
+- 1092 已 close（tools；见 tools 段）；1091 绑定恢复；尖 `5176cae1ee`（只 internal/docs，晋级 381 钉 acbca08800 照读）。

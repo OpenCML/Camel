@@ -485,3 +485,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T02:26+08:00 1093 代码落 aa540948fc（16 文件；索引+提外 ~16 处）；1028 前后已量
 - lane-nvm-residual：1093 代码 **aa540948fc**（基 9a401bead5 换底），16 文件：`EnvTableSet` 建集时一次索引 入口图→表（env_table.h/cpp `tableOwning`/`graphTables_`，索引只由 entries 导出、只活在 table set）；`Program::enclosingTable` 查索引，外层链只对无入口的图走；hoist ~16 处（program.h `dependencies`/`graphEdges`、graph_hash、graph.cpp 校验、graph_edges EdgeChecker、draft_session 三处、draft_inline 环检、inline engine 5 处、defunctionalize 6 处、fvm compile 主循环、fastvm 调度探针、jit compile_pass 2 处、macro eval）；本地 clang++ -fsyntax-only 13 个 .cpp 全过。`-Changed fast`（-ChangedBase 9a401bead5，Release，-Jobs 8）已起（pid 23292，日志 D:\Temp\1093-r1.log）；guards 本地在跑。**1028 前后已量**（p_empty/p_opt/p_math，5 趟中位，1m load 80–82）：改前(16f7) p_opt wall 1221.5/cpu 490.5；改后(300e) 678.9/462.7——CPU 中位几乎没动（噪声带）；差值待本轮 build 后按 3 程序×5 趟中位补（含 load）。1079① 等 1093 交回后从那时尖切枝。
+
+## 2026-12-29T02:36+08:00 1092 绿闭卡；1091 绑定恢复（1091 卡曾误丢已恢复）；等 1091 读数
+- 1092 两个 selftest 构建机 exit 0（见 tools 段），卡已闭。**1091 绑定**：卡 1091 移卡时被我误删、已恢复并在尖 `5176cae1ee`；`oversight_bind` 重新绑 lane-moved-witness→defects/dev/lane/C-1216-1091 成功。等它用 test0 构建 1091 读数（冷热同形、TypeId/指针次序影响输出图审计清单、-Changed NEW 0、规则 29 零期望改动、guards/AST/traces、树净/枝尖/底/merge-tree）。
