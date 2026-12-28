@@ -120,7 +120,7 @@ timeout_ms = 20000
 [[tests]]
 name = "loops.zero_leaf_state.dump"
 tier = "slow"
-desc = "On the graph the zero-leaf state stays the loop's one state, not a list of components: the state the head declares is the empty struct '{}', and its value enters the named type `Nothing` by the conversion node `:op/enter`, so what the program sees is still a zero-leaf struct of the type it declared. The loop's value is a tuple -- the states it carries first, then the array its rounds collect -- so the entry this reads is the user's state, the first component, which the collected array `Nothing[]` follows."
+desc = "On the graph the zero-leaf state stays the loop's one state, not a list of components: the state the head declares is the empty struct '{}', and a literal whose own type its position already accepts keeps that type there, so the tuple's first component is that empty struct `{}`, while its value enters the named type `Nothing` by the conversion node `:op/enter` and what the program sees is still a zero-leaf struct of the type it declared. The loop's value is a tuple -- the states it carries first, then the array its rounds collect -- so the entry this reads is the user's state, the first component, which the collected array of a round's value `{}[]` follows."
 kind = "behavior"
 case = "../../../cases/linear/loops/zero_leaf_state.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -132,10 +132,12 @@ const lines = input.normalized.stdout.split(String.fromCharCode(10))
 const loops = lines.filter((l) => l.includes('type="LOOP"'))
 assert(loops.length > 0, 'the dump has no LOOP node to read the state shape from: ' + input.normalized.stdout)
 // The loop's value is a tuple: the states it carries come first, then the array its rounds
-// collect. The program's state is the zero-leaf struct it declares, so the tuple's first
-// component is that state's type, `Nothing` -- the empty struct this case writes -- and the
-// collected array of a round's value is what follows it. This reads the head's own state, not a
-// list of components and not the collection.
+// collect. The state the head declares is the empty struct `{}`; a literal whose own type its
+// position already accepts keeps that type (gct/literal_entering.h), so the tuple's first
+// component is that empty struct `{}`. Its value enters the named type `Nothing` by the
+// `:op/enter` below, so the program still sees the type it declared; the collected array of a
+// round's value (`{}[]`) follows. This reads the head's own state, not a list of components and
+// not the collection.
 const components = (t) => {
     let depth = 0
     let cur = ''
@@ -153,7 +155,7 @@ const userState = (l) => {
     const m = l.match(/value_type="([^"]*)"/)
     let t = m ? m[1] : ''
     if (t.startsWith('(') && t.endsWith(')')) { t = t.slice(1, -1) }
-    return components(t)[0] === 'Nothing'
+    return components(t)[0] === '{}'
 }
 assert(loops.every((l) => userState(l)), 'the first component of a zero-leaf loop state is not the empty struct it declares: ' + loops.join(' | '))
 // The state enters the named type by a conversion node, and that node is `:op/enter` (it was
