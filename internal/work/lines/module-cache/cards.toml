@@ -43,7 +43,7 @@ done = "命中单位 parse/gct 零；cache.aux.rows 差==aux 行数；五程序�
 
 [[card]]
 id = "C-1216-1016"
-do = "规则头池按短名：collectRuleHead(moduleName)→rule_index collected[module]/ruleHeads(module)→builder_cache:887/905 与 program.cpp:2375 computeResolvedRuleHeads；两同名且都声明 rule 的模块互读规则头（记录行还挂到别家 moduleKey）。"
+do = "① 规则头池按模块身份（rule_index/ruleHeads、builder_cache:887/905、program:2375）② 捕获名写模块身份（同 moduleIdentityText）、读按身份查一次、删三层搜索与冲突句、报错仍写模块名、缓存格式版本+1 ③ P64 占位图按模块身份找单位 ④ Match<rule> 形状表→1024"
 done = "池键改模块身份（parser 现只有 moduleName，需带身份）；两同名模块各声明 rule 的用例冷热命中、规则头各归各家；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
