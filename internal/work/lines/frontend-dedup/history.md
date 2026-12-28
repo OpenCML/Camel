@@ -820,3 +820,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-29T03:53+08:00 批 7 落 572c49a50a：1058 关
 - 批 7（1085+1058+1091）落 **572c49a50a35fd2951ad6ba635fc9fcab38f73fc**（base 7d5ccafd06；03:52:39，EXIT=0；1058 合入 23bcb35e9a5a；builds 1、551.1 s；total 791.8 s；12 文件 +355/−219）。1058 pin f7249b146d 为尖祖先（rc=0）。**关 C-1216-1058（记 572c49a50a）**。1058 与 1078 同动 builder.h 但 merge-tree rc=0、无冲突。
+
+## 2026-12-29T03:54+08:00 关卡 C-1216-1058（572c49a50a）：partial application record 一处；-Changed 4819/4801/6/12 [NEW] 0 对 381；枝 f7249b146d 合入 23bcb35e9a5a。

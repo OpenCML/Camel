@@ -861,3 +861,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-29T03:53+08:00 批 7 落 572c49a50a：1085 关
 - 批 7（1085+1058+1091）落 **572c49a50a35fd2951ad6ba635fc9fcab38f73fc**（base 7d5ccafd06；03:52:39，EXIT=0；1085 合入 ca02a985a904；builds 1、551.1 s；total 791.8 s；12 文件 +355/−219）。1085 pin 39f4950b80 为尖祖先（rc=0）。**关 C-1216-1085（记 572c49a50a）**。
+
+## 2026-12-29T03:54+08:00 关卡 C-1216-1085（572c49a50a）：slot rows packed/branch-result/join 四族 0 uncovered；-Changed 1495/1468/3/24 [NEW] 0 对 381；枝 39f4950b80 合入 ca02a985a904。

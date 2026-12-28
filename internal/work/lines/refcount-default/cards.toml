@@ -98,11 +98,6 @@ do = "560 第二段（849 后、failed/uncovered 都为 0 才开工）：四后�
 done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase、releasesSlot、handedOverBase、transferredProduced 在 src 为 0；递归追加 32 轮 in-place 33/copied 0 四后端；-Changed NEW 0；计数红与崩溃只减不增；净行数为负；树净。"
 
 [[card]]
-id = "C-1216-1085"
-do = "849 收尾：uncovered 291→0（16 族）；按形状分两车道（packed/branch-result/join-inputs/join-terminal 一条；loop-*/each-* 一条），先各回半页：这一族缺哪条通用规则、几族能否由同一条收掉；十六族写成十六个特例不收。"
-done = "sweep uncovered 0、failed 0 保持；各族由通用规则收、不写特例；-Changed 对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-518"
 do = "旧回收器退场到默认 Count，两笔依次：①删 MarkSweep ③默认改计数（②值空间换分级分配已拆出：C-1216-1105/1106，D-1229-48，772 根因与判据见 history）。"
 done = "两笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 0；默认即 Count；③前先达：N=1000/2000/4000 线性、budget_bound 两例时限内同默认；ref.* 6 条期望改；default NEW0；规则29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
