@@ -282,6 +282,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             frontEnd->parser = std::make_shared<CamelParser>(attached.diagnostics);
             frontEnd->parser->setSourceContext(module.context()->sourceContext());
         }
+        // The module this parse reads, by the identity the compiler files its rows and rule heads
+        // under: the name alone is shared by every module called `lib`, the identity is not.
+        attached.diagnostics->setModuleIdentity(module.context()->moduleIdentity(module));
         return attached;
     }
 

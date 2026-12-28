@@ -222,6 +222,14 @@ class Diagnostics {
 
     const std::string &moduleName() const { return moduleName_; }
     const std::string &modulePath() const { return modulePath_; }
+    /// The module's identity (`Context::moduleIdentity`): the key a unit's record rows and the
+    /// rule-head pool are filed under, so two modules that share a name stay two modules. Empty
+    /// when the diagnostics were not made from a module (a parse that files nothing reads it then
+    /// as the name, `moduleName()`).
+    const std::string &moduleIdentity() const { return moduleIdentity_; }
+    void setModuleIdentity(std::string moduleIdentity) {
+        moduleIdentity_ = std::move(moduleIdentity);
+    }
     camel::source::source_context_ptr_t sourceContext() const { return sourceContext_; }
     void setSourceContext(camel::source::source_context_ptr_t sourceContext) {
         sourceContext_ = std::move(sourceContext);
@@ -290,6 +298,9 @@ class Diagnostics {
     std::string modulePath_;
     // All diagnostics attached to this container share the same SourceContext.
     camel::source::source_context_ptr_t sourceContext_;
+    /// `Context::moduleIdentity` of the module being read, when the diagnostics were made from one;
+    /// empty otherwise. See `moduleIdentity()`.
+    std::string moduleIdentity_;
     mutable std::mutex mtx_;
     std::deque<Diagnostic> storage_;
     /// What add() returns for a warning the policy switched off; never part of storage_.

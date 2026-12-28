@@ -885,7 +885,9 @@ bool Builder::unitDeclaresRules(const ModuleUnit &unit) const {
     if (unit.module == nullptr) {
         return false;
     }
-    return unit.declaresRuleSet || !camel::core::ruleHeads(unit.module->name()).empty();
+    const std::string moduleKey =
+        context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name();
+    return unit.declaresRuleSet || !camel::core::ruleHeads(moduleKey).empty();
 }
 
 bool Builder::unitRegistersRules(const ModuleUnit &unit) const {
@@ -903,7 +905,9 @@ std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
     }
     std::vector<std::string> declared;
     if (unit.module != nullptr) {
-        for (const camel::core::RuleObject &rule : camel::core::ruleHeads(unit.module->name())) {
+        const std::string moduleKey =
+            context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name();
+        for (const camel::core::RuleObject &rule : camel::core::ruleHeads(moduleKey)) {
             declared.push_back(rule.name);
         }
     }

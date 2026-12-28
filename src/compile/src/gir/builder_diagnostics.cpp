@@ -2676,6 +2676,7 @@ Builder::SpeculativeInstantiation::SpeculativeInstantiation(Builder &builder)
         outer_->moduleName(),
         outer_->modulePath(),
         outer_->sourceContext());
+    inner_->setModuleIdentity(outer_->moduleIdentity());
     self_.speculativeSlot() = this;
 }
 
