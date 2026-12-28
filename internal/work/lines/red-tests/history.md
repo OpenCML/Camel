@@ -1035,3 +1035,11 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 ## 2026-12-28T21:09+08:00 1066 派 lane-stream-s3-fuse（等 B 落点空档先只读半页；949 换底重录后再起 1066 枝）；1067 未派
 - 1066（red-tests）：std::cpp 流类型拼写缺（922 余红 5 例：`linear/loops/{arm_loops,captures,effects,shapes}`、`trans/cpp/narrow_argmax` 因 `a stream type (a recipe, 'T..') is a value this pass has no source for: std::cpp has no spelling for a stream type` refused）→ 派 **lane-stream-s3-fuse**：先只读半页（std::cpp 现为何无流拼写；规格/设计页有无要求（文件:行）；5 例各自形状；改法/或按规格证明不该如此；行数/风险；是否等设计裁定）→ 交回我/决策者看过再定改法起枝（枝名 `lane/C-1216-1066-std-cpp-stream-spelling`，worktree `slot-scan-close`，card C-1216-1066）；**B 落点后先做 949 换底重录**，完了回 1066。
 - 1067（red-tests，std::cpp try 块故障边界 2 例 `exec/tagged`/`fail_program`）暂未派（等空车道）。
+
+## 2026-12-28T21:28+08:00 908 交回收下（G5 匹配错·绑定顺序；修法一处）；等 1052 落点换底后重录入批
+- 判词：G5 **匹配错（绑定顺序），非定型错**；`[0][0..0]`=int[0] 按设计（rank 保持）；错在带类型函数的 `with` 位 f 被整位跳过/延后，U 从 initial 取成 int[0]（U 第一个绑定位置是 f）。
+- 二分：首红 `2de80972b6`（12-26 16:44，检查器只选一次/读记录，删 `genericCandidateBinds` 旧选路，注释写两处读 `with` 实参不同）；使能 `7088f223cbf`（12-21 扁平字面量按长度定型、Range 下标保持 rank）；`dd6a7dc7987` 不涉；`perm_query_types` 现尖已绿（类型检查改动，未钉到笔）。
+- 改前：12-27 daily-all 3 红；现尖 `b781c70c8f` 点名 run `20261228_201523_60332_8j9t`：perm PASS、tutorial `.fvm`/`.prl` 2 红（NoMatchingFunction；`genericCandidateBinds` 已按 f 先绑 U 判合）。改后 run `20261228_205954_21000_369v`（tip `e3b0abf96d`、bin 21:01:57 `e2207cb93d4a`）：**三条全 PASS**（1.96 s / 436.69 ms / 767.98 ms），`total 179 pass 3 fail 0 skip 176`，RUN_EXIT=0，`[TREE] clean`。
+- `-Changed` run `20261228_210611_70888_uvd4`（fast）：`total 4810, pass 4792, fail 6, skip 12`；`[NEW] 0`（对 377）；6 红全在 377 旧表（transforms×3、narrow_argmax、camel_inline.fs_copies_order、gpu_scope）；checks ast-hashes+check-doc-links 2 跑 0 失；process-traces 1 commit 0 traces。闭包：overload_guard 4/4、lambda_inference 27/27、overloads 快层全过。
+- 修法一处：同一条绑定规则（带类型函数的参数位先绑它写明的变量、只绑可落实参）落在既有两处绑定（checker fit 的 bindOne、builder 实例化 step 1），与诊断 `genericCandidateBinds` 既有一致；选候选只在检查器、建图器不重选。提交 `e3b0abf96d`（2 文件 +28/−6，净 +22）；枝 `lane/C-1216-908-fold-overload-match`；树净。merge-tree 对 `ab56b3ee69` rc=0；B 的 1014/1047 也动 `overload_resolver.cpp`（`9753fd48b9`、`a0a091d908`），已核 origin 版 bindOne 区仍旧样、语义不碰改处；合并后建议再点名 3 条。
+- 已令：**等 1052 落点**再一次换底到落点尖 + 新底重录（点名 3 条 slow + `-Changed` fast + checks/guards/merge-tree）+ 补规则 30 三问 → 交回 → 下一批。
