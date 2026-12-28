@@ -2004,3 +2004,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T03:28+08:00 空槽派卡：1076 给 lane-kernel-tidy；1105/1106（分级分配器）给 lane-fact-layer；1086/1097–1100 仍归 lane-rule-engine-b 队列；1102/1103 lane-prl-each
 - 面板：开发槽在跑 12/14、空 2。lane-kernel-tidy（1078 已交）→ **C-1216-1076**（frontend-dedup；先只读查清 441 range(r)/name 谓词 0 候选根因与代码行再动手）；lane-fact-layer（1068 已交）→ **C-1216-1105/1106**（refcount-default 分级分配器，先半页）。**1090** 等 1096/1050 同段（type_checker）后再派；**1101**（tiles 静态引用视图，974 同域）与 **1104**（fvm onJoin SIGABRT）排队；**1084** 等 1078/974 落。
+
+## 2026-12-29T03:27+08:00 关卡 C-1216-1000（67864c06f7）：1000 重核（D-1229-47）：each 行 11 条全在且全绿；转置后仍 each 有例；捕获闭包按名拒随 1017 撤；vmap_grad_f known_fail 已摘（998/1011）；grad_vmap_f 归 1102/1103。each-keyed 钉例在 1102 枝补一笔。
+
+## 2026-12-29T03:30+08:00 1000 复核结论（只读，尖 67864c06f76；6fef 读数 43852）：each 行全绿，关 1000；each-keyed 钉例在 1102 枝补一笔
+- lane-prl-each：each 行 11 条用例全在且全绿（each.array_and_counted / nested / capture_and_empty / by_name_with / inner_product / graph_stays_each + filtered/arrived/space/results/shape 五个按名拒，cause 与句子齐）；转置后仍 each 图读数有例；带捕获闭包的按名拒已随 1017 撤掉（枚举无 each-closure，用例与计划无残留）；vmap_grad_f 的 known_fail 已摘（998/1011）；**grad_vmap_f 在 67864c0 仍是四后端 known_fail（1102/1103 的判据，不阻 1000）**。**唯一缺口**：each-keyed 只有 cause/句子/语法（EachBy）、无钉例（计划头注释提到但无用例）。
+- 处置：**关 1000**（按现状；11 条绿 + 按名拒机制在）；**each-keyed 钉例作为 1102 枝上一笔小提交补**（新 case + 计划条 + AST 重录 + 读数；不挡 1102 判据、交回单列）——已告 lane-prl-each；1102 已开始（枝从 origin/integration 67864c06f76 起、绑卡换 1102）。
