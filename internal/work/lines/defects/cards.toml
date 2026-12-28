@@ -44,3 +44,8 @@ done = "体内造闭包三例四后端绿；vmap_grad_f 四后端对有限差分
 id = "C-1216-1017"
 do = "闭包捕获的转置（skeleton 6.1/2.5）：对闭包的调用=调用它的代码、捕获作额外参数从未实现——以『闭包代码+捕获作前参数』建转置成员；Bind 被调直接调扩参成员；by-name 被调带 Bind with 实参（map(f')）同按扩参处理（函数值实参的捕获是本次调用的输入），不靠内联；捕获里线性部分照常转置、其余当值；grad_vmap_f 四后端绿摘 known_fail。"
 done = "grad_vmap_f 四后端绿（对 fd）、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1018"
+do = "std::macro 不认载荷是函数值的可失败常量：projectionInputOf（std::macro eval.cpp:163）对 std::op/tag_error_value 在载荷=带 with 的函数类型时返回空（普通值认）。先打印分清 isTagged 还是载荷与结果类型不等；多半两处类型写法不同：按类型等价比较；签名没实例化就补；不为 with 类型加分支、不按算子名特判。"
+done = "constant_behind_a_projection 旁加一例（载荷是 with 函数值）：宏展开后图里无 tag_error_value 与 with_grad；returned_loss_pullback 转绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
