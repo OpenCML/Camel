@@ -2039,3 +2039,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 卡：**1110（defects）nested.confusion known-fail**；1108（module-cache，Q2 界线计数）；1109（language，数字数组运算语言自带）。**下一可用号 1111。**
 
 ## 2026-12-29T03:54+08:00 关卡 C-1216-1091（572c49a50a）：族报告取记录拒绝的声明成员；4 点名 PASS；-Changed 4125/4111/5/9 [NEW] 0 对 380；枝 d80755da9b 合入 572c49a50a。
+
+## 2026-12-29T03:57+08:00 清场：主检出快进到 develop 5b17507d84；六条旧车道枝存档（本地 tag）后删；批 8 起
+- **主检出 D:\Projects\Camel**：干净停在 develop（acbca08800），`git merge --ff-only origin/develop` → **5b17507d84**，clean=0（交付物 rename 369→371 记录等）。
+- **六条落后 >100 的旧枝（无 worktree、owner 已收）**：本地 tag `archive/<枝名>-<sha>` 后 `git branch -D`：1017-ask-bfs@23557c8d2a、1047-delete-two@214299afba、1047-record-prep@4fcaa2b8ba、883-template-units-readback@5d96e04358、908-fold-overload-match@e3b0abf96d、949-uncovered-zero@281b9e0dab（sha 由 tag 留着）。只剩本地 tag，不推远端。
+- **批 8 已起（03:57:1x）**：2 枝 1079①@cd4b748c22 + 1095@98f25ad025（对尖 bda3c3e7d4 两 merge-tree rc=0；日志 batchAN-1079-1095.log）；974/1050/1096/1082 起前无交回 → 批 9。
+- **974**（lane-graph-fuse）：r10 全量已停（run 27008-… state=cancelled、exit 10、lock 已放）；点名 23 计划跑中（未换底 f056383e7a/底 7d5ccafd06）。**9 笔不改**（读数已做过，按 lane 节不为笔数压枝）。
