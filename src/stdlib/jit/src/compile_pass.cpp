@@ -23,7 +23,6 @@
 
 #include <cstring>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
 namespace camel::jit {
@@ -70,21 +69,10 @@ class JitCompilePass final : public GraphIRPass {
     /// Every call, in every graph the program reaches from its root, whose callee carries `#jit`.
     static std::vector<Site> findCalls(const Program *program) {
         std::vector<Site> sites;
-        std::vector<GraphId> open;
-        std::unordered_set<uint32_t> seen;
-        if (program->root() != nullptr) {
-            open.push_back(program->root()->id());
-        }
-        while (!open.empty()) {
-            const GraphId id = open.back();
-            open.pop_back();
-            if (!seen.insert(toValue(id)).second) {
-                continue;
-            }
-            const GCGraph *graph = program->graph(id);
-            if (graph == nullptr) {
-                continue;
-            }
+        // The walk is the program's reachability (reachable.h): it resolves a function value the
+        // entry holds by name through the program's tables, the way it follows a value the entry
+        // holds by value, so a call in the graph the entry names is found too.
+        for (const GCGraph *graph : collectReachableGraphs(*program)) {
             const EnvTable *table = program->enclosingTable(*graph);
             for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
                 const GCNode *node = graph->node(ref);
@@ -93,12 +81,7 @@ class JitCompilePass final : public GraphIRPass {
                 }
                 const GCGraph *callee = program->calleeOf(table, *graph, ref);
                 if (callee != nullptr && camel::core::tag::declaresJit(*callee)) {
-                    sites.push_back(Site{id, ref});
-                }
-            }
-            for (const GCGraph *dependency : graph->dependencies()) {
-                if (dependency != nullptr) {
-                    open.push_back(dependency->id());
+                    sites.push_back(Site{graph->id(), ref});
                 }
             }
         }
