@@ -145,6 +145,7 @@ struct Variant {
 /// One function type the program gives a value, and what the program does with it.
 struct TypePlan {
     ty::Type *type = nullptr;
+    size_t order   = 0; // the order the scan declared it, not the type table's order
     std::string refuse;
     size_t values = 0;
     size_t calls  = 0;
@@ -162,6 +163,69 @@ struct Family {
     size_t values = 0;
     size_t calls  = 0;
 };
+
+/// The type a family is shown with: the same parameters and result, with the effect its variants
+/// together reach. Effects do not split a family, and a call through one takes the union of its
+/// variants' effects (design principles 7.2). A family with no variant keeps a declared type.
+const ty::Type *shownFamilyType(const Family &family) {
+    const TypePlan *textBase = nullptr;
+    const TypePlan *first    = nullptr;
+    for (const TypePlan *member : family.members) {
+        if (member == nullptr || member->type == nullptr) {
+            continue;
+        }
+        // Members have the same signature with the resources left out; picking the spelling by its
+        // text keeps the shown parameter names independent of the order the type table made them
+        // in.
+        if (textBase == nullptr || member->type->toString() < textBase->type->toString()) {
+            textBase = member;
+        }
+        if (first == nullptr || member->order < first->order) {
+            first = member;
+        }
+    }
+    const TypePlan *refused    = nullptr;
+    const TypePlan *anyRefused = nullptr;
+    for (const TypePlan *member : family.members) {
+        if (member == nullptr || member->type == nullptr || member->refuse.empty()) {
+            continue;
+        }
+        if (anyRefused == nullptr || member->order < anyRefused->order) {
+            anyRefused = member;
+        }
+        if (member->refuse == family.refuse &&
+            (refused == nullptr || member->order < refused->order)) {
+            refused = member;
+        }
+    }
+    if (!family.refuse.empty() && refused == nullptr) {
+        // A refusal the family carries is normally copied from a member; if it was set on the
+        // family itself, the first refused member still names it.
+        refused = anyRefused;
+    }
+    const TypePlan *shown = textBase;
+    if (!family.refuse.empty() && refused != nullptr) {
+        // A refused family is named by the declaration whose read met the refusal, not by the
+        // member the type table happened to put first.
+        shown = refused;
+    } else if (family.variants.empty()) {
+        // No variant has an effect to union; keep the first declaration the scan met.
+        shown = first;
+    }
+    const ty::Type *base = shown != nullptr ? shown->type : nullptr;
+    if (family.variants.empty()) {
+        return base;
+    }
+    if (base == nullptr || base->code() != TypeCode::Function) {
+        return base;
+    }
+    sem::ResourceSignature effect;
+    effect.mode = sem::ResourceSignature::Mode::Concrete;
+    for (const Variant &variant : family.variants) {
+        effect = sem::both(effect, variant.effect);
+    }
+    return static_cast<const ty::FunctionType *>(base)->withResources(effect);
+}
 
 /// One call through a value of a family: the node, and the function it reaches --
 /// `GraphId::Invalid` when only the run time knows it.
@@ -280,9 +344,13 @@ bool sameFamily(ty::Type *left, ty::Type *right) {
 }
 
 /// The plan entry of one function type, made once.
-TypePlan &planOf(std::map<TypeId, TypePlan> &plans, ty::Type *type) {
-    TypePlan &plan = plans[type->typeId()];
-    plan.type      = type;
+TypePlan &planOf(std::map<TypeId, TypePlan> &plans, ty::Type *type, size_t &nextOrder) {
+    auto [found, inserted] = plans.try_emplace(type->typeId());
+    TypePlan &plan         = found->second;
+    if (inserted) {
+        plan.order = nextOrder++;
+    }
+    plan.type = type;
     return plan;
 }
 
@@ -592,10 +660,8 @@ gc_node_ref_t emitCallThroughValue(
     }
     const gc_cnt_t count = static_cast<gc_cnt_t>(arms.size());
     if (count == 0) {
-        const std::string familyName =
-            !family.members.empty() && family.members.front()->type != nullptr
-                ? family.members.front()->type->toString()
-                : std::string("?");
+        const ty::Type *shown        = shownFamilyType(family);
+        const std::string familyName = shown != nullptr ? shown->toString() : std::string("?");
         throw std::runtime_error(
             std::format(
                 "the call through a value of '{}' reaches no variant its callee's declared "
@@ -634,9 +700,10 @@ gc_node_ref_t emitCallThroughValue(
     if (const DraftNodeHeader *dispatched = draft.header(value); dispatched != nullptr) {
         ty::Type *dispatchedType = dispatched->dataType;
         if (dispatchedType == nullptr || dispatchedType->code() != ty::EnumType::typeCode()) {
+            const ty::Type *shown = shownFamilyType(family);
             const std::string familyName =
-                !family.members.empty() && family.members.front()->type != nullptr
-                    ? family.members.front()->type->toString()
+                shown != nullptr
+                    ? shown->toString()
                     : (!family.variants.empty() ? family.variants.front().name : std::string("?"));
             throw std::runtime_error(
                 std::format(
@@ -809,6 +876,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     // (1) What the program holds: values of a function type, and the function each one names.
     // ---------------------------------------------------------------------------------------
     std::map<TypeId, TypePlan> plans;
+    size_t nextPlanOrder = 0;
     std::map<uint64_t, std::set<gc_node_ref_t>> valueRefs; // graph id -> the nodes that hold one
     std::map<uint64_t, std::set<gc_node_ref_t>> fillRefs;  // graph id -> the closures built there
     std::map<uint64_t, std::vector<CallSite>> callsites;   // graph id -> its calls through a value
@@ -865,10 +933,10 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             // A parameter of the type is where a value arrives; it is not a value the program
             // builds, and it is rewritten with the signature.
             if (node.kind == GCNodeKind::Port) {
-                planOf(plans, type);
+                planOf(plans, type, nextPlanOrder);
                 continue;
             }
-            TypePlan &plan = planOf(plans, type);
+            TypePlan &plan = planOf(plans, type, nextPlanOrder);
             if (node.kind == GCNodeKind::Bind) {
                 const auto *target = program->calleeOf(table, *graph, it.ref());
                 if (target == nullptr) {
@@ -1057,7 +1125,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 if (calleeType == nullptr || calleeType->code() != TypeCode::Function) {
                     continue;
                 }
-                TypePlan &plan = planOf(plans, calleeType);
+                TypePlan &plan = planOf(plans, calleeType, nextPlanOrder);
                 ++plan.calls;
                 const auto *calleeSignature = static_cast<const ty::FunctionType *>(calleeType);
                 const GCNode *callee = nodes.at(withs.front());
@@ -1207,7 +1275,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                                             // enums exist.
                                             wrapsInto[written->typeId()].insert(
                                                 planned->second.type->typeId());
-                                            planOf(plans, written);
+                                            planOf(plans, written, nextPlanOrder);
                                             wrapEdges[toValue(graph->id())].push_back(
                                                 WrapEdge{
                                                     .node  = ref,
@@ -1221,7 +1289,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                                         // The widened type is a member of the family from here on,
                                         // so it is a plan like any other: its calls are counted
                                         // there, and its objects follow the substitution.
-                                        planOf(plans, written);
+                                        planOf(plans, written, nextPlanOrder);
                                     }
                                 }
                             }
@@ -1457,7 +1525,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             if (family.refuse.empty()) {
                 continue;
             }
-            const std::string type = family.members.front()->type->toString();
+            const ty::Type *shown  = shownFamilyType(family);
+            const std::string type = shown != nullptr ? shown->toString() : std::string("?");
             os << "DEFUNCTIONALIZE refused='" << type << "' reason='" << family.refuse << "'\n";
             if (context_ != nullptr) {
                 // The diagnostic's own text is "Defunctionalization left {0} as written.", so the
@@ -1571,12 +1640,13 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 // built. It is raised as a defect because a cycle would mean the pass wrote a
                 // wrapper that calls itself, and a named defect beats a graph nobody can type;
                 // there is no test for it because no program could reach it.
+                const ty::Type *shown = shownFamilyType(*family);
                 throw std::runtime_error(
                     std::format(
                         "the widening of '{}' needs a wrapper that would call itself (a defect of "
                         "the "
                         "pass, not of the program)",
-                        family->members.front()->type->toString()));
+                        shown != nullptr ? shown->toString() : std::string("?")));
             }
             active.insert(family);
             const auto found = wraps.find(family);
@@ -2335,7 +2405,8 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
            << "\n";
         reportRefused();
         for (Family *family : accepted) {
-            os << "DEFUNCTIONALIZE type='" << family->members.front()->type->toString() << "' ";
+            const ty::Type *shown = shownFamilyType(*family);
+            os << "DEFUNCTIONALIZE type='" << shown->toString() << "' ";
             if (family->variants.size() == 1) {
                 os << "variant='" << family->variants.front().name << "'";
             } else {
