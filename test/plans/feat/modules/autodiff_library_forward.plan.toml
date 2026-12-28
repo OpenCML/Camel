@@ -4,15 +4,17 @@ tier = "fast"
 tags = ["feat", "modules", "autodiff", "library", "rules", "jvp"]
 desc = "The forward rules of `lib/rulesets/jvp.cml`, each read against central differences and the engine's derivative on one program (`test/cases/modules/autodiff/library_forward_rules_a.cml`). The inputs are not uniform and the shapes are not square, so a rule that spread a tangent evenly or confused two axes would not pass."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+
 [[tests]]
 name = "autodiff.library_forward_rules_group_a"
 desc = "Twelve operators and spellings, one line each `name fwd=... num=... engine=... ok=true`: whole-array conversion, softmax, linear, stop_gradient, a flat read, the four-word slice, array join, conv2d, avg_pool2d, softmax_cross_entropy and batch_norm_train. `ok` needs the forward tangent to match a central difference and the engine; `library_forward_rules_a all_ok=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_forward_rules_a.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["cast_array fwd=", "softmax_default_axis fwd=", "linear_bias_input fwd=", "linear_bias_bias fwd=", "stop_gradient_array fwd=", "flat_position fwd=", "slice_four_words fwd=", "array_join fwd=", "conv2d_stride_2_padding_1_input fwd=", "avg_pool2d_kernel_2_stride_1 fwd=", "softmax_cross_entropy fwd=", "batch_norm_train_input fwd=", "library_forward_rules_a all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -20,12 +22,9 @@ timeout_ms = 60000
 [[tests]]
 name = "autodiff.batch_norm_train_both_legs"
 desc = "`batch_norm_train` read forward in the input, gamma and beta, and in the reverse plan through the library's gradient and a direct transpose. The 2 x 2 x 2 input has distinct channels and the loss weighs every position differently; `batch_norm_train both_legs ok=true` is the reading."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_batch_norm_train_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["batch_norm_train forward_x fwd=", "batch_norm_train forward_gamma fwd=", "batch_norm_train forward_beta fwd=", "batch_norm_train both_legs ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -33,12 +32,8 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.flat_read_through_a_call"
 desc = "`xs[i]` at a flat position of a rank-2 tensor, read inside a callee and differentiated through the library and the engine: the caller's literal positions are constants of the lifted graph that only the backward half reads, and the cut writes the constant where the closure is built. By hand the gradient of `2 * xs[3] + xs[0]` is [[1.0, 0.0], [0.0, 2.0]], and both legs print it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_flat_read_through_call.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["flat_read_through_call engine=[[1.0, 0.0], [0.0, 2.0]] library=[[1.0, 0.0], [0.0, 2.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -46,12 +41,8 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.forward_through_a_branch_join"
 desc = "A value chosen by a branch and then read by an operator, lifted forward: the join's tangent is the join of the arms' tangents, an arm independent of the input taking the zero of its type. Constant, tensor and array arms each read against a central difference and the engine; where the branch hands the parameter itself on, the engine's gradient is zero while the others agree."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_forward_branch_join.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["constant_arms x=3.0 fwd=2.0", "tensor_arms x=-3.0 fwd=7.0", "array_arm_is_the_input fwd=-5.0", "library_forward_branch_join all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -61,7 +52,6 @@ name = "autodiff.tree_recursion_is_refused_by_name"
 desc = "A function that calls itself twice in one run of its body is a tree recursion, whose derivative is a tree of as many calls and has no loop form: the forward transform refuses it with `jvp cannot differentiate through a tree recursion` and the function that makes the two calls. A recursion with one call per arm of a branch is not this refusal."
 kind = "negative"
 case = "../../../cases/modules/autodiff/library_refuses_tree_recursion.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_contains = ["jvp cannot differentiate through a tree recursion", "`tree` calls itself 2 times in one call"]
@@ -71,11 +61,8 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_is_lifted_as_the_loop_it_is"
 desc = "`w->fold<f, initial>` over an array of weights, differentiated through the library: a fold whose function is written where the fold is is the loop `loop acc = initial for x in xs do f(acc, x)`, and the forward transform lifts that loop. Three folds (`+`, `acc * x + x`, `acc * acc + x`) are read against a central difference and the hand number; `library_fold_loop all_ok=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["fold_sum grad=[1.0, 1.0, 1.0] ok=true", "fold_affine grad=[-2.0, -2.0, 9.0]", "library_fold_loop all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -85,7 +72,6 @@ name = "autodiff.fold_with_a_function_parameter_is_refused_not_zeroed"
 desc = "A fold whose function is not written where the fold is -- it arrives as a parameter, so there is no body to lift the rounds from -- is refused: `split has no rule for this function`. A lift that copied the fold as an effect gave the weights a zero tangent, so the gradient printed `[0.0, 0.0, 0.0]`, a derivative nobody computed."
 kind = "negative"
 case = "../../../cases/modules/autodiff/library_refuses_fold.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_contains = ["split has no rule for this function"]
@@ -96,10 +82,7 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_fault_before_the_fold"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With `z` zero and every element in range the fault is the division."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 envs = ["MODE=pre"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::DivisionByZero"]
@@ -110,10 +93,7 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_fault_in_the_step"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With `z` nonzero and an element beyond the integer range the fault is the conversion, in a round of the loop."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 envs = ["MODE=step"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::ConversionOutOfRange"]
@@ -124,10 +104,7 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_fault_order_is_the_calls"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With both faults present the gradient reports the one the plain call reports (the next entry runs the call itself), so the lift does not move the fold ahead of the division or behind it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 envs = ["MODE=both"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::ConversionOutOfRange"]
@@ -138,10 +115,7 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_fault_order_plain_call"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. The reference of the previous entry: the call of `scaled` itself, which reports the same fault with the fold left as a fold."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 envs = ["MODE=both", "PLAIN=1"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::ConversionOutOfRange"]
@@ -152,10 +126,7 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_statement_keeps_the_fold"
 desc = "`shown` prints, divides by `z` and then folds an array whose step multiplies and adds; a function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the cut refuses it at the call (`jvp_of_shown__first_with_as_param`, cause `callee`). The print has not run; `fold` itself is lifted as the loop it is, and its last state is read through `last_or`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 envs = ["MODE=shown"]
 expect_exit = 1
 expect_stderr_contains = ["transforms: split has no rule", 'READING_REFUSAL {"transform":"split","function":"jvp_of_prelude::fold', '"cause":"backward","construct":"a linear half"']
@@ -166,12 +137,8 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.fold_statement_plain_call"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. The call of the function that prints runs the print once, before the answer."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 envs = ["MODE=shown", "PLAIN=1"]
-expect_exit = 0
 expect_output_contains = ["seen", "0.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -179,11 +146,9 @@ timeout_ms = 30000
 [[tests]]
 name = "probe.max_forward"
 desc = "jvp(max_pool2d) forward half: tangent against the engine's mask, trace on, number pinned."
-kind = "behavior"
 case = "../../../cases/modules/nn/pooling/probe_max_forward.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["probe max_forward value=5.599999904632568 tangent=-0.9000000357627869 expected=-0.9000000357627869 diff=0.0 forward_ok=true"]
 
 # A closure handed to a user higher-order function carries its captures into the loop that calls
@@ -192,12 +157,9 @@ expect_output_contains = ["probe max_forward value=5.599999904632568 tangent=-0.
 [[tests]]
 name = "autodiff.capture_in_a_higher_order_call"
 desc = "A closure that captures the differentiated parameter is passed into a user higher-order function and called inside its loop: the library's `jvp` through the loop, the engine's `grad` of the same program and a central difference answer the same derivative of the captured value, on every backend."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_capture_higher_order.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "hof jvp value  15.0  tangent  15.0  engine  15.0  num  15.000000000000568  ok  true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

@@ -3,14 +3,16 @@ order = 363
 tier = "fast"
 tags = ["feat", "modules", "onnx"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "export_model_minimal"
 desc = "The smallest model: one input-dependent product, exported by the pass. The export simplifies a private copy of the function; its algebraic stage (`rules::simplify`) must not compare that copy with the program that is still running."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_minimal.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_minimal.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_minimal.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -25,11 +27,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_model_minimal_gc_stress"
 desc = "The minimal export with a collection at every safepoint: the private program the export commits has no installed program to hold it, so the guard must keep it alive from the commit through the translation and release it without breaking the entry program."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_minimal.cml"
 backends = false
 args = ["--gc-stress", "safepoint=1", "${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_minimal_gc_stress.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_minimal_gc_stress.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -44,11 +44,9 @@ timeout_ms = 30000
 [[tests]]
 name = "export_not_equal"
 desc = "`!==` on two arrays is `!(===)`, so its model holds the equality and the negation: one ONNX `Equal` and one ONNX `Not`, no `NotEqual` node. The negation is the tensor module's elementwise `not` on a bool array, which is a row of the lowering registry in its own right -- a comparison whose negation has no export is a comparison the model cannot express."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_not_equal.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_not_equal.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_not_equal.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -64,11 +62,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_fold"
 desc = "Export folds weights, shape arithmetic, and constant-driven recursion; only input-dependent tensor ops are emitted."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_fold.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_fold.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_fold.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -86,11 +82,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_array_fold"
 desc = "A fold over an array is exported as the loop it is. The forward pass folds `xs` with `add` (`xs->fold<add, 0.0>`), which the export rewrites into the loop of it -- `foldLoopOf` (`transforms/fold_loop.h`), the one place a fold is read as a loop -- and translates: the model is one `Loop` whose trip count is the length of the array the model is given (a `Shape` and a `Gather` of the input, so the length is not baked in), and its only other node is the output. Before this, a forward pass that folds was refused as an impure operator no ONNX lowering covers, so a model whose body folds could not be exported at all."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_array_fold.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_array_fold.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["10.0", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -108,12 +102,10 @@ timeout_ms = 10000
 name = "ort_array_fold"
 tier = "slow"
 desc = "The loop the fold is exported as, run on ONNX Runtime: the model of export_array_fold.cml folds an array of four elements, one of seven and one of three negative ones, and each sum is compared with the analytic sum of the array within 1e-6. The first axis is dynamic, so the same model runs at three lengths -- which is what the `Shape` and `Gather` the trip count is read from are for -- and the comparison does not go through Camel's own fold."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_array_fold.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort array fold: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -122,11 +114,9 @@ timeout_ms = 120000
 [[tests]]
 name = "export_each_map"
 desc = "A comprehension is the LOOP that collects its rounds, and the export keeps that shape: the round of `[x * 2.0 for x in xs]` is the LOOP's body -- the multiply of the element and the append of the round's value into the collection slot -- so the model is one `Loop` and the rounds are not unrolled into a per-round static subgraph (`Mul`, `Gather`, `Unsqueeze`, `Concat` at the top level are the unrolled shape and none is written), no array kernel (`Map`, `ReduceSum`) is left, and the model records the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The values are the round's `2 * x`, compared by `ort_each_map`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_map.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_each_map.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -145,11 +135,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_each_map_dynamic"
 desc = "A comprehension whose array states no length exports as an ONNX Loop. `f32[]` is a dimension the model does not state, so the rounds are not known when the model is written and cannot be emitted one by one: the EACH node becomes one `Loop` whose trip count is `Shape(xs)` gathered at 0 -- read when the model runs -- and whose scan output, the rounds' values stacked along the new first axis, is the array the node's value is. The body gathers the round's element and multiplies it, so the loop carries nothing between rounds."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_map_dynamic.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_each_map_dynamic.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -167,12 +155,10 @@ timeout_ms = 10000
 name = "ort_each_map_dynamic"
 tier = "slow"
 desc = "The Loop the dynamic-length comprehension is exported as, run on ONNX Runtime at two lengths with the same model file: the model of export_each_map_dynamic.cml doubles an array whose length the model was never told, so running it on four elements and on seven says the round count is read at run time. Each result is compared with the analytic `2 * x` within 1e-6, not through Camel's own run of the comprehension."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_each_map_dynamic.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort each map dynamic: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -181,11 +167,9 @@ timeout_ms = 120000
 [[tests]]
 name = "export_each_if"
 desc = "A comprehension with an `if` exports as the LOOP it is, and the model keeps only the rounds its condition accepts: `[x * 2.0 for x in xs if x > keep[0]]` appends on the rounds the condition accepts and appends nothing on the rounds it drops, so the array's length is decided while the model runs. The two boundaries a filter can have are printed by the program itself, before the export: a condition no round accepts (`[]`) and one every round accepts (`[2.0, 4.0, 6.0, 8.0]`), with the accepting half in between (`[6.0, 8.0]`). The model is one `Loop` with the round's multiply inside it and no round unrolled, and the condition's bound is an input, so one model runs all three. The values the model gives for those three bounds are compared with the interpreter's in `ort_each_if`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_if.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_each_if.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["[]", "[2.0, 4.0, 6.0, 8.0]", "[6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -205,12 +189,10 @@ timeout_ms = 30000
 name = "ort_each_if"
 tier = "slow"
 desc = "A comprehension with an `if`, exported and run on ONNX Runtime: the model keeps the rounds its condition accepts, so its answer is the interpreter's for the same three bounds the program prints -- a condition no round accepts (the empty array), one every round accepts (the whole space, doubled), and the accepting half. The comparison is the exported model against the interpreter's own printed values, not an analytic expectation, and it is the reading `export_each_if` needs before its shape can be called the right shape."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_each_if.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort each if: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -219,11 +201,9 @@ timeout_ms = 180000
 [[tests]]
 name = "export_each_range"
 desc = "A comprehension over a range exports as the LOOP it is. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 6.2), and the collection slot the LOOP carries is what the rounds' values are collected in: the model is one `Loop` whose trip count the model computes (`Sub`, the `n - 0` the interval is) and whose body appends one value a round, with nothing unrolled, no array kernel, and the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The bound comes from the model input, so the interval is not folded away and the model counts its own rounds; the values on the exported model for n = 0, 1 and 7 are `[]`, `[0]` and `[0, 2, 4, 6, 8, 10, 12]`, what the interpreter prints."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_range.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/export_each_range.onnx", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_each_range.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -242,7 +222,6 @@ timeout_ms = 30000
 [[tests]]
 name = "refuse_each_string_element"
 desc = "A comprehension whose rounds give a value the model cannot state is refused by name. `[s for s in ss]` over a `string[4]` written in the program has no tensor dtype and no shape to be the element of an array, which is one tensor of one dtype: the export builds it as the loop it is and refuses it at the state the collection starts from, a `string[]` a Loop cannot carry. The array is written in the program rather than taken from the input, because a string array as a model input is refused earlier and for another reason."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_string_element.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", "onnx::export_model out=${test_tmp}/refuse_each_string_element.onnx", "std::nop"]
@@ -254,7 +233,6 @@ timeout_ms = 30000
 [[tests]]
 name = "refuse_each_arrived"
 desc = "The exporter lowers a comprehension only with join `collect` and an array space, and it names `each arrived` for what it cannot lower: the export of a function answering `each arrived for x in xs do x * 2.0` is the error value of `model(...)->save` (`ExportUnsupported`) -- exit 1, `RuntimeDiag::UnhandledError`, `0x04000051` -- whose sentence says `the export lowers a comprehension only with join `collect`, the array of every round's result by position; this is an `each arrived`, whose value lists the rounds' answers in the order they finish, not by their positions in the iteration space`. The old sentence named the join only (`this one's join is `arrived``), which is `not_contains`. Collect comprehensions over arrays still export (`export_each_map` above), so this is a refusal of the arrival join and not of `each`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refuse_each_arrived.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/refuse_each_arrived.onnx"]
@@ -270,12 +248,10 @@ timeout_ms = 30000
 name = "ort_each_map"
 tier = "slow"
 desc = "The rounds the EACH node is exported as, run on ONNX Runtime: the model of export_each_map.cml doubles an array of four elements and the result is compared with the analytic `2 * x` within 1e-6, for the program's own array, one with negative elements and one with fractions. The comparison does not go through Camel's own run of the comprehension."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_each_map.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort each map: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -284,11 +260,9 @@ timeout_ms = 120000
 [[tests]]
 name = "export_member_read_by_name"
 desc = "A member read by name (`access_key::<Params, f32><'bias'>(p)`) exports as the field's value: no node of its own, and the field the call names is the one that reaches the model, folded to one constant. The read names its field where a tuple read names a place, and the two are one shape and two operators, so the export tells them apart by what the call hands over -- a name is a string, a place is an int. The export succeeding at all is what pins the name branch: the other branch demands an int place and refuses the string this call carries."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_member_by_name.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_member_by_name.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_member_by_name.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -304,7 +278,6 @@ timeout_ms = 10000
 [[tests]]
 name = "export_unsupported_op"
 desc = "An input-dependent operator without an ONNX lowering (a training loss) is reported by URI, at its source position: the refusal is the error value of the export_model call (`ExportUnsupported`, located at the unsupported call), which nothing handles, so the exit reports it as an unhandled error."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_unsupported.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_unsupported.onnx"]
@@ -321,7 +294,6 @@ timeout_ms = 10000
 [[tests]]
 name = "export_impure_op"
 desc = "Impure operators inside the exported function are rejected at their source position: the refusal is the error value of the export_model call (`ExportUnsupported`, located at the impure call), which nothing handles, so the exit reports it as an unhandled error."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_impure.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_impure.onnx"', "std::nop"]
@@ -351,11 +323,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_branch"
 desc = "A branch on a condition computed from the input (t[0] > 0.5) exports as Gather -> Greater -> If."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_branch.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_branch.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["camel gate=2.0 0.0 6.0 1.0", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -369,10 +339,8 @@ timeout_ms = 10000
 [[tests]]
 name = "export_branch_pass_model"
 desc = "The branch exported by the pass: a program that is nothing but the function, exported by onnx::export_model with no run of it, must write the same If the model/save companion writes -- one branch node on top, the arms as subgraphs. pass_export.py compares its model with export_branch_pass_save.cml's; this row answers in the fast layer, where only the pass is run."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_branch_pass.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_branch_pass.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_branch_pass.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -389,11 +357,9 @@ timeout_ms = 20000
 [[tests]]
 name = "export_dynamic_batch"
 desc = "dynamic_axes = [0] keeps the batch symbolic: Shape/Gather/Concat/ConstantOfShape replace the folded shape arithmetic."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_dynamic.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_dynamic.onnx"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const url = await import('url')
@@ -411,11 +377,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_import_order"
 desc = "Importing onnx before tensor keeps a single tensor module (one operator registry), so inference still knows shapes: the export of the layer_norm/matmul graph reaches emission and writes a model. The lowering of `layer_norm` leaves a keeper in the graph, and what it leaves is a `GATE` -- one data port, one sync predecessor (design principles 3.3, docs/design/graph-model/model.cn.md 5.3) -- which the export carries as the plain value it forwards, so the purity check no longer refuses the program. Until the keeper operator `:op/keep` was removed this case was the record of an exporter defect: the purity check read `impure operator 'std:op/keep'` and no model was written. What it pins now is the pair: the program says `exported`, exits 0, and leaves a model on disk that the importer reads back."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_import_order.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_import_order.onnx"]
-expect_exit = 0
 expect_stdout_exact = "exported\n"
 expect_output_not_contains = ["std:op/keep"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -428,11 +392,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_train_step"
 desc = "A training step (with_grad + sgd) exports with the parameter struct and the input as graph inputs and the loss and updated parameters as outputs; no call survives."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -453,11 +415,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_conv"
 desc = "A conv net training step exports with conv2d gradients as ConvTranspose (input) / Conv (kernel) / ReduceSum (bias) and the max_pool2d gradient as MaxPool indices + MaxUnpool — standard opset-17 inference operators only."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_conv.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_conv.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -479,11 +439,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_frozen"
 desc = "M2: stop_gradient freezes a parameter through export — the graph carries no gradient product for it (2 Gemm vs 3 in export_train_step) yet the frozen weight stays a graph input with an (identity-updated) output."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_frozen.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_frozen.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -502,11 +460,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_adam"
 desc = "T3: an Adam training step exports with the optimizer state (moment trees adam_m_*/adam_v_* and the step adam_t) as extra graph inputs and outputs; the bias-corrected update uses standard inference operators only (t+1 via Add, corrections via Pow/Sub, per-leaf Mul/Div/Sqrt)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_adam.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_adam.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -533,11 +489,9 @@ timeout_ms = 6000
 name = "export_train_step_bn"
 tier = "slow"
 desc = "T4: a conv+batch_norm (training mode) training step exports with the running statistics as extra graph inputs/outputs (the T3 single-step pattern); the BN forward and its gradient decompose to ReduceMean/Mul/Sqrt/Reciprocal/Sub — no BatchNormalization or training-domain operator survives."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_bn.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_bn.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -564,11 +518,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_branch"
 desc = "A training step whose loss takes a data-dependent branch (if s > 1.0) exports as one standard graph: with_grad differentiates through the branch and each branch arm (loss value and pullback result) becomes a standard If."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_branch.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_branch.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -593,11 +545,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_branch_scalar"
 desc = "E13/T5: a branched training step whose predicate is a dead intermediate (mean(abs(h)), used only as the condition) exports like the known-good case — scalar branch arms are the exportable region of the Level-2 map."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_branch_scalar.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_branch_scalar.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -615,11 +565,9 @@ timeout_ms = 6500
 [[tests]]
 name = "export_train_step_branch_tensor"
 desc = "E13/T5: a branched training step with TENSOR arms exports. Every branch arm is a region of the branch's graph and yields (value, pullback); the exporter emits one If for the branch value and one for the pullback result, so no indirect call is left."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_branch_tensor.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_branch_tensor.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -640,11 +588,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_branch_disjoint"
 desc = "E13/T5: a branched training step whose arms use DISJOINT parameter subsets exports. Every arm pullback yields a full gradient struct, which is a region of the branch's graph: the branch value becomes one If and the pullback one multi-output If (its arms call the arm pullbacks), so the model has an If per branched value."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_branch_disjoint.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_branch_disjoint.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -662,11 +608,9 @@ timeout_ms = 6000
 name = "export_gated_gru_step"
 tier = "slow"
 desc = "E13/T5: the training step of a recurrent network whose cell update branches on the step's input (gated GRU, T = 3) exports: weights and input in, the loss and the 14 updated weights out, a decision tree of If operators and no Loop. A branch arm's pullback and the call of it are in the branch's own graph, so the exporter keeps the branch and calls the pullbacks inside its If arms. The numbers are checked by ort_gated_gru_step."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_gated_gru_step.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_gated_gru_step.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -688,12 +632,10 @@ timeout_ms = 20000
 name = "ort_gated_gru_step"
 tier = "slow"
 desc = "The exported training step of the gated GRU on every path of its decision tree: the model of export_gated_gru_step.cml passes onnx.checker's full check and is run on ONNX Runtime for all 2^3 gate patterns, with the program's weights and with random ones. Two comparisons, reported apart, each within 1e-5: the model on ONNX Runtime against Camel's native run of the same step (ort_gated_gru_step.cml; loss and the 14 updated weights), and the native run against PyTorch autograd on the same equations. The GRU weights must move exactly when some gate fires."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_gated_gru_step.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime, torch"]
-expect_exit = 0
 expect_stdout_contains = ["onnx.checker ok", "16 with the weight updates their gates imply", "artifact (ORT vs Camel native): worst", "reference (Camel native vs PyTorch): worst", "PASS"]
 expect_output_not_contains = ["FAIL", "not run"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -702,11 +644,9 @@ timeout_ms = 240000
 [[tests]]
 name = "export_train_step_dynamic"
 desc = "E14/T7: a training step (with_grad + sgd) exports with a dynamic batch axis. The batch mean written as sum / shape arithmetic keeps the divisor input-dependent (Shape + Gather + Div instead of a folded constant) and the gradient's broadcast becomes an Expand on a Shape."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_dynamic.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_dynamic.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -731,11 +671,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_dynamic_mean"
 desc = "E14/T7 (boundary removed): the canonical mean(y*y) batch mean exports with a dynamic batch axis. Its VJP divides by tensor:numel, which is input-dependent once the batch is symbolic; it is lowered to the ONNX Size of the tensor (a constant when the shape is static). Checked by hand on ONNX Runtime against NumPy at batch sizes 1, 2, 5 and 16."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_dynamic_mean.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_dynamic_mean.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -751,11 +689,9 @@ timeout_ms = 8000
 name = "export_gated_gru_forward"
 tier = "slow"
 desc = "E13/T5: a data-dependent branch inside a statically unrolled recurrence (GRU cell update gated on mean(|x_t|), T = 3) exports as standard If operators. The gate at step t+1 depends only on the model input, so the export has always had a choice between copying the continuation into both arms of every branch (2^3 - 1 = 7 Ifs) and deciding each gate after the previous branch joined (one If per gate, 4 with the last cell nested in an arm). The cache that does not own its graphs made the second shape the one the exporter emits: with the optimizer's specialization no longer pinned in the program, the export specializes the continuation once more and hoists the next gate out of the arms. The two shapes compute the same function; the loss the model returns was checked with onnxruntime against the interpreter for the case's input (0.0632271543) and for an all-ones input (0.0852279197), and the count of Ifs and the top-level op list are asserted so a change of shape is noticed. The reading after the specialization fixed point  shapes the next gate in the second arm with a `Slice` and a `Reshape` and no `Concat` between them -- an all-constant length folds to one `int64s` initializer -- with the count of Ifs unchanged at 4. (The earlier reading of this same case had a `Concat` there; it came from the parts of a constant literal being concatenated, which the exporter no longer does.)"
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_gated_gru_forward.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_gated_gru_forward.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -778,11 +714,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_dynamic_recursion"
 desc = "Tail recursion whose depth depends on the input cannot unroll; it is exported as an ONNX Loop over the argument that changes (it used to be refused: 'a call remains after simplification')."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_dynamic_recursion.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_dynamic_recursion.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_dynamic_recursion.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -797,7 +731,6 @@ timeout_ms = 8000
 [[tests]]
 name = "export_capability"
 desc = "Relu on int64 is valid ONNX but ONNX Runtime's CPU provider has no kernel for it at opset 17: the export fails at the relu call (capability data) — the refusal is the error value of that export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it — while target 'none' writes the model and the program drops that call's result on purpose."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_capability.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_capability.onnx", "ONNX_OUT_UNCHECKED=${test_tmp}/export_capability_unchecked.onnx"]
@@ -817,12 +750,10 @@ timeout_ms = 6500
 name = "capability_vs_torch"
 tier = "slow"
 desc = "Exemplar ORT_007: the same model is rejected by Camel at export time, while PyTorch exports it and ONNX Runtime fails only when loading it (benchmarks/capability_demo.py)."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/capability_demo.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import torch, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["camel:  export rejected", "torch:  torch.onnx.export ok", "capability comparison: REPRODUCED"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -830,12 +761,10 @@ timeout_ms = 120000
 [[tests]]
 name = "ort_branch"
 desc = "The If exported for an input-dependent branch runs on ONNX Runtime; inputs taking each arm match Camel's own output."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_run.py"
 args = ["${case}", "--camel", "${camel}", "branch"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["then arm: shape [4]", "else arm: shape [4]", "ort run: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -848,12 +777,10 @@ name = "ort_train_step_adam"
 # Slow layer: measured 5.8 s in the full serial run.
 tier = "milestone"
 desc = "T3: the exported Adam step runs on ONNX Runtime with the optimizer state fed back; five steps match torch.optim.Adam and Camel's native nn:adam on the loss and every updated parameter (<= 1e-5)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_adam.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime, torch"]
-expect_exit = 0
 expect_stdout_contains = ["ort adam: worst", "PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -863,12 +790,10 @@ name = "resnetbn_train_step_export"
 # Slow layer: measured 9.2 s in the full serial run.
 tier = "slow"
 desc = "T4: the literal ResNet-18 training step (20 training-mode batch_norms, running statistics as graph I/O) exports, passes onnx.checker(full_check), and matches Camel native execution on every one of the 123 outputs on ONNX Runtime (benchmarks/train.py --check-onnx)."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/train.py"
 args = ["${case}", "--check-onnx", "--models", "resnetbn"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime, psutil, torch"]
-expect_exit = 0
 expect_stdout_contains = ["onnx.checker ok", "onnx training-step check: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # A hang guard: the runner's timeout margin allows a quarter of this as CPU time (199 s); the check
@@ -878,12 +803,10 @@ timeout_ms = 796000
 [[tests]]
 name = "ort_dynamic_batch"
 desc = "One model exported with a dynamic batch axis runs on ONNX Runtime at batch sizes 1, 3 and 7 and matches Camel's own output at each."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_run.py"
 args = ["${case}", "--camel", "${camel}", "dynamic"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["input dims ['batch', 2]", "batch 1: shape [3]", "batch 7: shape [21]", "ort run: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -894,12 +817,10 @@ tier = "slow"
 [[tests]]
 name = "ort_train_step_dynamic"
 desc = "E14/T7: one training-step graph (with_grad + sgd) exported with a dynamic batch axis runs on ONNX Runtime at batch sizes 1, 16 and 64 and matches the per-batch specialized exports and Camel's native run of the same step at each (<= 1e-6)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_train_dynamic.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["input dims ['batch', 2]", "ort train dynamic: worst", "PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -910,10 +831,8 @@ tier = "slow"
 [[tests]]
 name = "pass_export_fold"
 desc = "onnx::export_model as the last pass: `std::macro std::opt onnx::export_model` writes the same model shape as export_model for the forward export (weights as named initializers, three unrolled steps, shape arithmetic folded) without executing the program."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_fold.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_fold.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_fold.onnx"]
 expect_output_not_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -970,12 +889,10 @@ timeout_ms = 10000
 name = "pass_export_bytes_same"
 tier = "slow"
 desc = "Two entries into one translation, six times -- `export_minimal`, `export_fold`, `export_dynamic_recursion`, `export_var_compound`, `export_var_local` and `export_float_array`: the same function exported by the pipeline `std::macro std::opt onnx::export_model` and saved by the program through `model` and `save` (each pair is the pass-main program and the companion that saves the same function next door). Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which entry a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
 args = ["${case}", "--camel", "${camel}", "bytes"]
 skip_unless = ["${python}", "-c", "import sys"]
-expect_exit = 0
 expect_stdout_contains = ["two entries, one model: ", "byte-identical: PASS", "onnx::export_model bytes: PASS"]
 expect_output_not_contains = ["byte-identical: FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -986,12 +903,10 @@ name = "pass_export_equals_export_model"
 # Slow layer: measured 15.9 s in the full serial run.
 tier = "slow"
 desc = "For the six programs whose `main` is the model (a forward export, an If, an unrolled recursion, a compound and a local variable, a float array literal) the model written by `std::macro std::opt onnx::export_model` and the one written through the `model`/`save` pair both pass onnx.checker(full_check) and give bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
 args = ["${case}", "--camel", "${camel}", "equiv"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["export_fold.cml: pass: onnx.checker full_check ok", "export_branch_pass.cml: pass: onnx.checker full_check ok", "onnx::export_model equiv: PASS"]
 expect_output_not_contains = ["array_equal False"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1009,7 +924,6 @@ timeout_ms = 300000
 [[tests]]
 name = "pass_export_ctrl_effect_json"
 desc = "onnx::export_model refuses the same control-path effect: TranslationRefused, stage pass:onnx::export_model, the range of the println, no model file."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_ctrl_effect.cml"
 args = ["--diag-format", "json", "${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_ctrl_effect.onnx"', "std::nop"]
 expect_exit = 1
@@ -1034,7 +948,6 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_export_ctrl_effect_in_callee_json"
 desc = "onnx::export_model finds the effect inside a function the exported one calls and reports the println there (the pass inlines the callee, as export_model does, so the position is the same on both entries); no model file."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_ctrl_effect_callee.cml"
 args = ["--diag-format", "json", "${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_ctrl_effect_callee.onnx"', "std::nop"]
 expect_exit = 1
@@ -1052,11 +965,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_train_step.fuse"
 desc = "The training step of export_train_step exports the same model after tensor::fuse before the run-time export (failed at run time: 'tensor:numel' has no ONNX lowering; the fused operators had no type resolver, so the static shapes were lost downstream of them)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step.cml"
 args = ["${case}", "tensor::fuse", "std::nvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step.fuse.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1077,11 +988,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step.fuse_simplify"
 desc = "The training step of export_train_step exports the same model after tensor::fuse then std::opt before the run-time export."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step.cml"
 args = ["${case}", "tensor::fuse", "std::opt", "std::nvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step.fuse_simplify.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1102,11 +1011,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step.fuse.fvm"
 desc = "The training step of export_train_step exports the same model after tensor::fuse before the run-time export, on FastVM."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step.cml"
 args = ["${case}", "tensor::fuse", "std::fvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step.fuse_fvm.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1199,10 +1106,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_var_local"
 desc = "The same function through `std::macro std::opt onnx::export_model`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_var_local.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_var_local.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_var_local.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1222,7 +1127,6 @@ kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_arm.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_var_arm.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1235,7 +1139,6 @@ kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_outer.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_var_outer.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1247,11 +1150,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_fused_linear"
 desc = "A linear group marked by tensor::fuse exports as the program's operators: MatMul, Add and Relu, with no fused operator name (design principles 10.5)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_fused_linear.cml"
 args = ["${case}", "tensor::fuse", "std::nvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_fused_linear.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1272,11 +1173,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_fused_linear.nofuse"
 desc = "The same linear layer without tensor::fuse exports the same three operators: the pass only records an attribute (design principles 10.5), so the exporter's view does not depend on it."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_fused_linear.cml"
 args = ["${case}", "std::nvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_fused_linear_nofuse.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1329,10 +1228,8 @@ timeout_ms = 8000
 [[tests]]
 name = "inspect_attribute_fates"
 desc = "camel inspect --attrs prints every attribute the tree can write with its fate in the interpreter, the dumps, the ONNX export and Tiles. The check is not vacuous: it prints more than twenty rows, and the rows that decide carry/refuse say so (tensor.kernel=library is carried by ONNX, tensor.kernel=canonical and strict are refused by it)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_fused_linear.cml"
 args = ["inspect", "--attrs", "${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const lines = input.normalized.stdout.split('\n')
@@ -1352,10 +1249,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_float_array"
 desc = "A float array literal whose elements depend on the model input (`reshape([sum(x * 2.0), 1.5, sum(x)], [3])`) is exported as the 1-D tensor it stands for: three Unsqueeze, one Concat, then the Reshape."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_float_array.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_float_array.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_float_array.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1369,11 +1264,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_train_step_branch_tensor.macro_simplify"
 desc = "The branched training step with tensor arms also exports after the optimisation passes have run: the gradient of `mean` asks for `tensor:numel` of a value that depends on the model input, which had no ONNX lowering (run-time error of export_model under every pipeline with std::macro and an optimisation pass)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_branch_tensor.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_branch_tensor.macro_simplify.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1394,11 +1287,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_train_step_branch_tensor.macro_opt_fold"
 desc = "The branched training step with tensor arms also exports after the optimisation passes have run: the gradient of `mean` asks for `tensor:numel` of a value that depends on the model input, which had no ONNX lowering (run-time error of export_model under every pipeline with std::macro and an optimisation pass)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_branch_tensor.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::nvm"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_branch_tensor.macro_opt_fold.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1420,11 +1311,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_grad_mean"
 desc = "A value and gradient through `mean` over an axis and over all elements export: the gradient rules ask for `tensor:dim` and `tensor:numel` of values that depend on the model input; with static shapes both are constants of the model (no Shape, Gather or Size node)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_mean.cml"
 args = ["${case}", "std::macro"]
 envs = ["ONNX_OUT=${test_tmp}/export_grad_mean.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1440,10 +1329,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_grad_mean"
 desc = "A value and gradient through `mean` over an axis and over all elements export: the gradient rules ask for `tensor:dim` and `tensor:numel` of values that depend on the model input; with static shapes both are constants of the model (no Shape, Gather or Size node)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_mean_model.cml"
 args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_grad_mean.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_grad_mean.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1459,11 +1346,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_grad_matmul_vector"
 desc = "The gradient of matmul exports when an operand is a vector (matrix @ vector, vector @ matrix, vector @ vector): the operand and the incoming gradient get the axis matmul adds for a vector, and the gradient of a vector operand loses it again. Checked by hand against NumPy and on ONNX Runtime."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_matmul_vector.cml"
 args = ["${case}", "std::macro"]
 envs = ["ONNX_OUT=${test_tmp}/export_grad_matmul_vector.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1479,10 +1364,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_grad_matmul_vector"
 desc = "The gradient of matmul exports when an operand is a vector (matrix @ vector, vector @ matrix, vector @ vector): the operand and the incoming gradient get the axis matmul adds for a vector, and the gradient of a vector operand loses it again. Checked by hand against NumPy and on ONNX Runtime."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_matmul_vector_model.cml"
 args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_grad_matmul_vector.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_grad_matmul_vector.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1498,11 +1381,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_loop"
 desc = "Two tail recursions whose depth depends on the model input (one bounded by the data alone, one a counter against a data-dependent bound with an argument that never changes) export as two ONNX Loops; the unchanged argument is not a carried value."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::macro"]
 envs = ["ONNX_OUT=${test_tmp}/export_loop.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1518,10 +1399,8 @@ timeout_ms = 8000
 [[tests]]
 name = "export_loop_pass_model"
 desc = "The pass entry of the same two data-dependent tail recursions: `main` is the function the pass translates, so onnx::export_model writes the two Loops without running the program. The program-side entry is the same function saved through `model`/`save` in `export_loop.cml`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop_pass.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_loop_pass.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_loop_pass.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1540,7 +1419,6 @@ timeout_ms = 20000
 [[tests]]
 name = "export_nontail_recursion"
 desc = "A recursion whose depth depends on the model input, whose recursive call is not in tail position and which two branches decide (so it is not a linear recursion the exporter unrolls) is refused by export_model with a located diagnostic that says what is accepted: the refusal is the error value of that call (`ExportUnsupported`), which nothing handles, so the exit reports it."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_nontail_recursion.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_nontail_recursion.onnx"', "std::nop"]
@@ -1558,7 +1436,6 @@ name = "export_tree_recursion"
 # Slow layer: measured 32.7 s in the full serial run.
 tier = "milestone"
 desc = "A function that calls itself twice on one path with a depth that depends on the model input (tree recursion) is refused by export_model with a diagnostic that names the two calls outside tail position, located at the second one — the refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it. The refusal is a shape test now rather than a budget running out: export turns recursion into loops only for a linear recursion, so the case fails immediately instead of unrolling until the doubling graph outgrows one runtime graph."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_tree_recursion.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tree_recursion.onnx"', "std::nop"]
@@ -1574,11 +1451,9 @@ timeout_ms = 120000
 [[tests]]
 name = "export_slice_loop"
 desc = "A recursion over the time axis that stops early on the data exports: the slice of step t takes a start and an end that depend on the model input (inputs of the ONNX Slice; they had to be export-time constants)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_slice_loop.cml"
 args = ["${case}", "std::macro"]
 envs = ["ONNX_OUT=${test_tmp}/export_slice_loop.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1595,12 +1470,10 @@ timeout_ms = 8000
 [[tests]]
 name = "ort_dynamic_params"
 desc = "A gradient step whose parameters are tensor arguments next to the data, exported with dynamic axis 0, runs on ONNX Runtime at batch sizes 1, 2, 3, 4, 5 and 9 and matches Camel's native run. Every argument has its own symbolic size on that axis: the option cannot say which argument is data, and one shared 'batch' declared the weights to have the batch's extent (the model loaded and then failed at other batch sizes)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_dynamic_params.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort dynamic params: worst", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1612,12 +1485,10 @@ tier = "slow"
 [[tests]]
 name = "ort_time_axis"
 desc = "A tail recursion and a linear recursion over the time axis whose step slices the data at the counter are exported for sequence lengths 1 to 7, by the default run and after std::cxx::inline; every model runs on ONNX Runtime on five random inputs and matches NumPy. The loops used to evaluate one step past the end of the data (both sides of the loop decision were computed and selected), so models failed at run time for some lengths and inputs: found by X1a cycle 6."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_time_axis.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort time axis: 14 models, 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1629,11 +1500,9 @@ tier = "slow"
 [[tests]]
 name = "export_core_slice"
 desc = "The core's own slice (`t[a:b]`, the node both `[]` forms build for any rank and any axis) exports as an ONNX Slice in a graph of its own: the subscript never reached the tensor module's lowering, so this is the path every subscript takes; the guard that reproduces a fault the ONNX Slice would clamp is a Gather whose index leaves its zeros, and the mask word the core keeps for the source text is not in the graph at all."
-kind = "behavior"
 case = "../../../cases/modules/onnx/ort_core_slice.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_core_slice.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1649,12 +1518,10 @@ timeout_ms = 8000
 [[tests]]
 name = "ort_core_slice"
 desc = "The core's own slice exported to ONNX and run on ONNX Runtime: in-range bounds give the NumPy slice and every bound Camel faults on makes the run fail instead of being clamped. The rows include an axis shorter than a constant bound on a data-dependent extent (the bound is guarded), a start the data makes negative (which a plain ONNX Slice would read from the end of the axis), an end that was not written (the mask says so and the end is the axis' own extent), a slice of a rank-2 value, and a step. The step's sign is in the same node and the same encoding, so every backward slice is paired with the forward slice that writes the same bounds -- `[5:1:-2]` with `[1:5:2]`, `[3::-2]` with `[3::2]`, `[::-2]` with `[::2]`, `[::-1]` with `[:]`, `[:, ::-2]` with `[:, ::2]` -- and one of them slices an axis whose extent only the run knows: the end a backward slice does not write is the position before the first element, which ONNX reaches only through an end below every extent, since a -1 would be added to the extent and read as the axis' last position, leaving the slice empty. Each mode's model is printed as the Slice it holds (its bounds and step, the shape the exporter declared and the shape ONNX itself infers), so a backward slice whose end was not written is visible as the empty slice it used to export."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_core_slice.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort core slice: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1666,11 +1533,9 @@ tier = "slow"
 [[tests]]
 name = "export_core_slice_grad"
 desc = "The reverse of the core's own slice exports too: `:tangent/scatter_slice_arr`, the adjoint the backward pass builds beside `:op/slice_sub`, is lowered as the zeros of the value's shape with the slice's positions written by a ScatterND, so a training step whose loss slices exports whole -- the slice's own gradient used to be the only part of that path with no ONNX form."
-kind = "behavior"
 case = "../../../cases/modules/onnx/ort_core_slice_grad.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_core_slice_grad.onnx"]
-expect_exit = 0
 # The values the program's own backward pass prints are pinned: the adjoint of a slice of step 1
 # writes the same numbers it wrote before this scatter replaced the padded range.
 expect_stdout_contains = ["exported", "[-2.5]", "[0.0, 0.25, -1.0, 0.0]"]
@@ -1690,12 +1555,10 @@ timeout_ms = 8000
 name = "ort_core_slice_grad"
 tier = "slow"
 desc = "The gradient the reverse of the core's slice writes, run on ONNX Runtime: the model of ort_core_slice_grad.cml is run for three (w, x) pairs and both of its outputs (the loss and `d loss / d x`) are compared with the analytic values -- `w` at the two positions the slice took, zero elsewhere -- within 1e-6, so the comparison does not go through Camel's own backward pass."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_core_slice_grad.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort core slice grad: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1704,11 +1567,9 @@ timeout_ms = 120000
 [[tests]]
 name = "export_slice_grad_stride"
 desc = "The adjoint of a slice whose step is not 1 exports too: the positions a step names are the ones the scatter writes, computed from the start and the step, and the model's graph carries one ScatterND per slice its backward pass took and no Pad. The loss slices with a step of 2, with a negative step of 2 and along the second axis of a rank-2 value with a negative step whose start the source left out."
-kind = "behavior"
 case = "../../../cases/modules/onnx/ort_slice_grad_stride.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_slice_grad_stride.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1727,11 +1588,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_tangent_init_arr"
 desc = "The array's half of an `append`'s reverse, `:tangent/init_arr` -- the cotangent of the array an `append` grew, every element but the last -- exported to ONNX. ONNX states no \"all but the last element\": an end of -1 is the axis' last position and keeps the whole array, so the node's end is the number of elements kept, `n - 1` = 2 for the three-element cotangent this program exports. The plan pins that number with the slice's start, axis and step. The operator is declared in the program because the ruleset declares it privately, and because a program that reaches it through `append` cannot be exported yet: the forward `append` has no lowering either, and the export refuses it by name."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_tangent_init_arr.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tangent_init_arr.onnx"', "std::nop"]
 envs = ["ONNX_OUT=${test_tmp}/export_tangent_init_arr.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_init_arr.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1753,11 +1612,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_tangent_init_arr_dynamic"
 desc = "The same half of the reverse over a cotangent whose length only the run knows: the end of the slice is `n - 1` and there is no number to write, so the model carries the computation -- `Shape` of the cotangent, a `Gather` of its only extent, a `Sub` of one, and a `Slice` whose end that value is. The plan pins that chain, the slice's constant start, axis and step, and that the end is the computed value rather than a constant."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_tangent_init_arr_dynamic.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tangent_init_arr_dynamic.onnx"', "std::nop"]
 envs = ["ONNX_OUT=${test_tmp}/export_tangent_init_arr_dynamic.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_init_arr_dynamic.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1789,11 +1646,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_tangent_last_arr"
 desc = "The other half of the same split, `:tangent/last_arr` -- the cotangent of the value an `append` appended, the last element of the result's cotangent -- exported to ONNX. The operator answers a Camel scalar, which no model may return, so the program lets it decide which array the model gives back and the plan pins the nodes instead: a `Slice` from -1 (the axis' last position) to the axis' own length (one past that position), followed by the `Squeeze` that takes the axis away. The end is the extent and not the position: a start of -1 with an end of -1 is an empty slice."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_tangent_last_arr.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tangent_last_arr.onnx"', "std::nop"]
 envs = ["ONNX_OUT=${test_tmp}/export_tangent_last_arr.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_last_arr.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1818,12 +1673,10 @@ timeout_ms = 8000
 [[tests]]
 name = "ort_slice_grad_stride"
 desc = "A slice whose step is not 1 on ONNX Runtime: the model of ort_slice_grad_stride.cml is run for three (w, x, a, b) sets and its three outputs (the loss, `d loss / d x` and `d loss / d b`) are compared with the analytic values -- `w` at the five positions the two rank-1 slices take and zero at the position they do not, `a` at the two columns the rank-2 slice takes -- within 1e-6, so the comparison does not go through Camel's own backward pass. The node count, the ScatterND count and the output shapes are printed too."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_slice_grad_stride.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort slice grad stride: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1835,12 +1688,10 @@ tier = "slow"
 [[tests]]
 name = "ort_slice_bounds"
 desc = "A slice whose end depends on the model input (x[0 : int(sum(x))]) exported alone and inside a branch on the data: on ONNX Runtime, ends within [0, n] give the NumPy slice and any other end makes the run fail, as Camel faults (design principles 3.6; a bound of the core's slice node is a position from 0 to the length and a negative one is the fault, so the negative ends are outside). The ONNX Slice alone clamps, so each bound the exporter cannot prove in range goes through a Gather guard."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_slice_bounds.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort slice bounds: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1852,12 +1703,10 @@ tier = "slow"
 [[tests]]
 name = "ort_argmax"
 desc = "argmax over axis 1, over axis 1 with keepdims and over axis 0, exported from a float input and from an int64 input: on ONNX Runtime the results follow design principles 8.7 on the cases that separate the rule from what ONNX ArgMax guarantees (a NaN first, all NaN, ties, +0 above -0, negative values, another axis) and on random inputs with NaNs and signed zeros. The exporter composes the rule (the first NaN, then the first maximum with +0 above -0) because ONNX ArgMax orders -0 and +0 the same and does not state its NaN behavior."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_argmax.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort argmax: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1869,12 +1718,10 @@ tier = "slow"
 [[tests]]
 name = "ort_slice_start"
 desc = "A slice whose start depends on the model input (x[int(sum(x)) : 3]) exported to ONNX: a bound is a position of the axis, so the accepted values are 0 to n (n is the end and takes nothing) and a negative bound is a fault rather than a count from the end, and an end at or before the start is the empty range. On ONNX Runtime every value at and just outside both edges gives the NumPy slice or fails where Camel faults, which separates the exporter's guard from an off-by-one interval or a clamp; a slice with constant bounds (x[1 : 3]) exports as a plain ONNX Slice because the operator's index semantics declaration proves the bounds in range; and constant bounds on an axis whose extent is data-dependent (a reshape to a runtime shape) are guarded from the same declared interval, so runs with an axis too short for [1 : 3] fail where Camel faults."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_slice_start.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort slice start: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1886,12 +1733,10 @@ tier = "slow"
 [[tests]]
 name = "ort_linear_recursion"
 desc = "Three hand-written linear recursions whose depth depends on the model input (the call's result added to; a right fold that post-processes the result with a counter, a changing state and an unchanged argument; one with the arms swapped and a branch in the post-processing) export as paired ONNX Loops and match the recursions written in NumPy on ONNX Runtime for depths 0, 1 and more."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_linear_recursion.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort linear recursion: worst", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1903,12 +1748,10 @@ tier = "slow"
 [[tests]]
 name = "ort_grad_loop"
 desc = "The gradient of a loop whose length depends on the data (with_grad over a tail recursion, once with a data-dependent branch in the loop body) exports as paired ONNX Loops: on ONNX Runtime, for lengths 0, 1 and more and both arms of the branch, value and gradient match Camel's native run and a NumPy reverse sweep."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_grad_loop.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort grad loop: worst", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1920,12 +1763,10 @@ tier = "slow"
 [[tests]]
 name = "ort_loop_values"
 desc = "Tail recursions whose depth depends on the model input and which carry and return several values (a tensor state with an integer counter as a tuple, with two returning paths that yield different values, as a struct, with a third carried tensor, and as a nested tuple with a carried float and a bool computed where the recursion returns) each export as one ONNX Loop; the models pass onnx.checker's full check, the counter is an int64 output, and on ONNX Runtime every output matches the recursion written in NumPy and Camel's native run for inputs on which the loop stops after 0, 1 and several steps and at its maximum count (counters and bools exactly). The exporter used to refuse a tuple or struct returned next to a recursive call."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_loop_values.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort loop values: worst", "steps [0, 1, 2, 3, 5, 6]", "PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1937,12 +1778,10 @@ tier = "slow"
 [[tests]]
 name = "export_loop_for"
 desc = "The source's `for` loops export as one ONNX Loop each: `loop acc = x * 0.0 for v in x do acc + v` (the state is what the Loop carries and the tensor's length is its trip count) and `loop n = 0, acc = x * 0.0 for i in 0..int(sum(x)) do (n + i, acc + f32(i))` (an interval, whose two bounds the Loop's trip count and its round's element are computed from, with two state values). Both models, called with inputs of several lengths including none at all and an interval that gives no round, pass onnx.checker's full check with exactly one Loop, and on ONNX Runtime their outputs match the same loops written in NumPy and Camel's native run of the program. The export used to refuse a LOOP node ('write the loop as a tail-recursive function')."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_loop_node.py"
 args = ["${case}", "--camel", "${camel}", "for"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::loop node for: PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1954,12 +1793,10 @@ tier = "slow"
 [[tests]]
 name = "export_loop_cond"
 desc = "The source's conditional loops export as one ONNX Loop each: a `while` whose data ends it (no trip count, so the condition on the values the loop starts from is the Loop's condition input and a loop that is over before its first round runs none) and a `for ... while` with a trip count and a condition and two state values (so the loop's value is a tuple). Both pass onnx.checker's full check with exactly one Loop, and on ONNX Runtime their outputs match the same loops written in NumPy and Camel's native run for inputs of several lengths, the counter as an int64."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_loop_node.py"
 args = ["${case}", "--camel", "${camel}", "cond"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::loop node cond: PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1971,12 +1808,10 @@ tier = "slow"
 [[tests]]
 name = "ort_struct_loop"
 desc = "Tail recursions that CARRY a struct or tuple argument, exported as one ONNX Loop: the argument is flattened into one Loop state per leaf in the order of its fields, the body entry rebuilds the struct from those leaves, and the Loop's outputs are rebuilt into the struct the recursion returned. Four models: a struct of two tensors and a counter, the same as a tuple, a struct in a struct, and a struct of scalar leaves. Each passes onnx.checker's full check with exactly one Loop; on ONNX Runtime, for inputs on which the recursion stops after 0, 1 and several steps and at its maximum count, every output matches the recursion written in NumPy and Camel's native run (counters int64 and exact). The exporter used to refuse a carried tuple or struct ('pass the elements as separate arguments')."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_struct_loop.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort struct loop: worst", "steps [0, 1, 2, 3, 5, 6]", "PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1988,12 +1823,10 @@ tier = "slow"
 [[tests]]
 name = "ort_grad_loop_values"
 desc = "The gradient of tail recursions that return a tensor state together with an integer counter (as a tuple, with the counter entering the loss as a number, as a struct, and with two more differentiable carried values, a tensor and a float) exports as paired ONNX Loops: the pullback of such a recursion takes a tuple or struct of cotangents. The model passes onnx.checker's full check; on ONNX Runtime, for loops of 0, 1, 2, 3, 5 and 6 (the maximum) steps, values and gradients match a NumPy reverse sweep and Camel's native run, and the counter, an int64 output, is exact. The exporter used to refuse the call of the pullback."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_grad_loop_values.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort grad loop values: worst", "steps [0, 1, 2, 3, 5, 6]", "PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2006,12 +1839,10 @@ tier = "slow"
 name = "ort_loop_values_dynamic"
 tier = "slow"
 desc = "A loop that returns its state with a counter, and the gradient of a loss over it with respect to captured weights, export with a dynamic batch axis: one model, on ONNX Runtime for batches of 1, 2, 3, 5 and 7 rows and loops of 0, some and the maximum number of steps, matches NumPy and the native run (counter exactly). On the path without a step the gradient is a struct of constants in a branch arm, which the exporter used to refuse as 'a tuple, struct or array of constants was not folded'."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_loop_values_dynamic.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort loop values dynamic: worst", "batches [1, 2, 3, 5, 7]", "PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2021,12 +1852,10 @@ timeout_ms = 240000
 name = "ort_loop_state_unknown_extent"
 tier = "slow"
 desc = "A linear recursion whose carried state starts as the model input with a dynamic axis (the model knows no length) while every call hands the next one a tensor of length 2 (a second state's sum ends the recursion, so the round count depends on the input): for inputs that take 0 and 2 rounds the result on ONNX Runtime matches NumPy and the native run in shape and value, the model passes the checker's full check, and the exported Loops state no fixed extent for that state on the body's input or output nor on the value they hand out. The old export wrote the body's length 2 onto the initial value and the Loop's state input and output."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_loop_state_unknown_extent.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort loop state unknown extent: rounds [0, 2]", "PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2035,11 +1864,9 @@ timeout_ms = 240000
 [[tests]]
 name = "export_loop_values_array"
 desc = "A tail recursion whose depth depends on the model input returns, next to its state, an int array built from the counter (`[k, k + 1]`, two elements on every round), so the export succeeds and the model keeps both outputs: whether a Loop can hand a value out is the same requirement as for its state -- the value is carried as a tensor, so its extent is the one the state has, and a value whose length changed would take a sequence, which this exporter does not build yet -- and not what the type prints. The case reads `ks[1]` out of the returned array at run time (7 at k = 6), and the export lowers that read to a Gather; the trip count is a constant here (`k >= 6`), so the recursion is unrolled rather than emitted as a Loop."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop_values_array.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_loop_values_array.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["7", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2056,11 +1883,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_loop_tuple_argument"
 desc = "A tail recursion whose depth depends on the model input and whose state is one tuple argument that every call replaces: the tuple is flattened into one carried value per element at the Loop's entry and rebuilt at both ends, so the model has one Loop, two outputs, and a state input per element. It used to be refused ('pass the elements as separate arguments')."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop_tuple_argument.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_loop_tuple_argument.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2077,11 +1902,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_loop_carried_array"
 desc = "A tail recursion whose depth depends on the model input carries an int array whose length is the same on every call (`[k]` is one element each round), so the export succeeds: a Loop carries a state as a tensor, so one extent for every round is what a carried value needs, and this body keeps it -- a value the body grew would take a sequence, which this exporter does not build yet -- and what the type prints decides nothing. The type printer's `[]` spelling used to refuse this case. The trip count is a constant here (`k >= 3`), so the export unrolls the recursion and the model keeps the input-dependent If; the case locks that the array spelling no longer refuses it."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop_carried_array.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_loop_carried_array.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2098,7 +1921,6 @@ timeout_ms = 8000
 [[tests]]
 name = "export_loop_carried_array_field"
 desc = "A tail recursion whose depth depends on the model input and whose carried state is a struct with an int[] field the body appends to is refused by export_model at the recursive call, and the reason the diagnostic gives is the exporter's own state, not a rule of ONNX: carrying an array whose length changes between rounds as an ONNX sequence is work this exporter does not do. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it; the diagnostic names the array field and states that limitation, and no model file is written. (The refusal was once justified by a premise about a Loop's state; that premise is retracted, because a Loop carries a changing-length state as a sequence.) This entry is the transition case: when the export becomes positive, it turns over and asserts the exported model."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop_carried_array_field.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_loop_carried_array_field.onnx"]
@@ -2119,11 +1941,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_train_step_vjp"
 desc = "A training step (with_grad + sgd) through a function declared with a custom derivative rule (@vjp<rule>) exports through `model` and `save`: the program asks for the model and writes it itself, and the file it wrote is read back."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_vjp.cml"
 args = ["${case}", "std::macro"]
 envs = ["ONNX_OUT=${test_tmp}/export_train_step_vjp.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2142,10 +1962,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_train_step_vjp"
 desc = "A training step (with_grad + sgd) through a function declared with a custom derivative rule (@vjp<rule>) exports: loss and the two updated parameters; the model contains the rule's operators and nothing derived from the body's `where`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_vjp_model.cml"
 args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_train_step_vjp.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_train_step_vjp.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2163,10 +1981,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_var_compound"
 desc = "Local scalar variables with typed and compound assignments (`k += 2`, `s += sum(x)`, `s *= 2.0`, `s -= 1.0`) export: a compound assignment writes the content it finds combined with its operand; the integer variable folds to a constant."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_var_compound.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_var_compound.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_var_compound.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2182,10 +1998,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.forward"
 desc = "A pure program (no export_model request, no `import onnx`) exported by pass composition: the model is the computation of `main`. One input per parameter, named like it and shaped by its declared type (the negative extent of x is a dynamic axis), one output, no initializers. Naming onnx::export_model on the command line loads the onnx module."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/forward.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_forward.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_forward.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2202,10 +2016,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.without_simplify"
 desc = "The pass alone (`camel forward.cml onnx::export_model`) writes the same model: it inlines the call of main itself, as it finishes the simplification of an export_model request."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/forward.cml"
 args = ["${case}", 'onnx::export_model out="${test_tmp}/entry_forward_alone.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_forward_alone.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2219,10 +2031,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.bound_argument_is_initializer"
 desc = "A parameter given a value at export (--arg w=<file>) is a constant of the graph: it becomes the initializer `w`, and only x is left as a model input."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/forward.cml"
 args = ["${case}", "--arg", "w=test/cases/compile/entry_args/w.npy", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_forward_bound.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_forward_bound.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2236,10 +2046,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.tuple"
 desc = "A tuple result is expanded: one output per element (output_0, output_1)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/tuple.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_tuple.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_tuple.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2253,10 +2061,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.constant"
 desc = "A `main` without parameters gives a model without inputs: its value is a constant."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/constant.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_constant.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_constant.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2271,10 +2077,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.weights_as_inputs"
 desc = "`with` parameters are the weights: exported without values, each leaf of the struct is a model input named by its path (p_fc_w, p_fc_b), before the data input."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/weights.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_weights.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_weights.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2288,10 +2092,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.weights_as_initializers"
 desc = "The same program exported with `--arg p=<directory>`: the weights are known, so they are the initializers w and b (named by field) and x is the only input."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/weights.cml"
 args = ["${case}", "--arg", "p=test/cases/compile/entry_args/model", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_weights_init.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_weights_init.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2305,10 +2107,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.train_step"
 desc = "A training step as `main` (weights as `with` parameters, with_grad, sgd): the weights are inputs (p_w, p_b) and, updated, outputs (output_1_w, output_1_b) next to the loss (output_0)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/train_step.cml"
 args = ["${case}", "std::macro", "std::opt", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_train_step.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_train_step.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2355,10 +2155,8 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_entry.unknown_shape_given"
 desc = "The same program with the value of x given at export: its shape is known from the file, x is a constant of the model and the export succeeds."
-kind = "behavior"
 case = "../../../cases/modules/onnx/entry/unknown_shape.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/entry_unknown_shape_given.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_unknown_shape_given.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2385,12 +2183,10 @@ timeout_ms = 8000
 [[tests]]
 name = "ort_entry_export"
 desc = "Pure programs exported by `std::macro std::opt onnx::export_model` and the same programs run natively with --arg / -o under the default pipeline, std::fvm, std::jit and std::prl agree on ONNX Runtime within 1e-5: declared shapes with a dynamic axis at two batch sizes, a tuple result, a parameterless main, weights as `with` parameters exported as inputs and (given at export) as initializers, and a training step returning the loss and the updated weights."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/entry/ort_entry_export.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort entry export: worst", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2402,12 +2198,10 @@ tier = "slow"
 [[tests]]
 name = "ort_var_parameter"
 desc = "A function that hands its state to a called function as a var parameter exports (the callee is inlined, so the variable is declared, read and assigned in one function): by the operator and by the pass, each model checked by onnx.checker and on ONNX Runtime for two inputs against NumPy. An inliner change once made the exporter refuse this program (the variable cell was wrapped in a GATE)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_var_parameter.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["operator: max abs error", "var parameter export: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2438,7 +2232,6 @@ timeout_ms = 8000
 [[tests]]
 name = "pass_export_refusal_located.growth_budget_json"
 desc = "The same refusal in --diag-format json: one diagnostic, TranslationRefused at stage pass:onnx::export_model, the range of the impure save, the impure operator named in the message, and no model file."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/growth_budget.cml"
 args = ["--diag-format", "json", "${case}", "std::macro", "std::opt growth_budget=0", 'onnx::export_model out="${test_tmp}/refusal_growth_budget.onnx"', "std::nop"]
 expect_exit = 1
@@ -2540,12 +2333,10 @@ timeout_ms = 8000
 [[tests]]
 name = "ort_const_under_as"
 desc = "A constant under `as` stays a constant, and `as` on a model-dependent tensor is a checked assertion: three models (weights converted to shaped types; conversions of computed values that the example's shape proves; with_grad through conversions) are exported by the operator and by the pass from an example that is itself a tensor of literals under `as`. Each passes onnx.checker's full check and matches NumPy on ONNX Runtime within 1e-6. Constant folding used to leave the CAST of a constant in the graph: the pass refused the example as 'a value computed at run time'."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_const_under_as.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["operator affine: worst", "operator checked: worst", "operator step: worst", "const under as: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2557,12 +2348,10 @@ tier = "slow"
 [[tests]]
 name = "ort_duplicate_outputs"
 desc = "One result used as more than one output of a model: a tensor returned twice, a struct value returned twice (both fields of both outputs), the same constant twice, and one computed scalar twice, exported by the operator and by the pass. A graph may not name one value as two outputs; structural CSE used to make the second output reuse the first output's Identity node and its name. Every model passes onnx.checker's full check, names every output differently (graph and ONNX Runtime), loads with as many outputs as the function returns, and matches the values the function computes."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_duplicate_outputs.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["operator twice: worst", "operator repeated: worst", "duplicate outputs: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2574,12 +2363,10 @@ tier = "slow"
 [[tests]]
 name = "ort_struct_casts"
 desc = "A named struct type is nominal, so an anonymous struct value reaches it by an identity CAST (a literal in the declaration's order) or by a copy into that order (a literal written another way). Five models export the conversion in a different position -- a returned literal, a reordered literal, a `let r: Run = ...`, a value passed to a parameter declared `Run`, and a reordered literal on the path where a recursion whose depth depends on the model input returns -- by the operator and by the pass. Each passes onnx.checker's full check, holds no Cast node (an identity conversion exports as nothing; only the loop's own condition comparison casts), names its outputs after the declaration's fields with the counter an int64, and matches NumPy on ONNX Runtime for walks of 0, 1 and the maximum 3 steps. The exporter used to refuse the identity cast with 'cast of a model-dependent value to Run', and the arms of the loop's returning branch with 'the arms of a branch on a model-dependent condition yield different types'."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_struct_casts.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["operator identity: worst", "operator walk: worst", "counters [0, 1, 3]", "struct casts: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2663,10 +2450,8 @@ timeout_ms = 20000
 [[tests]]
 name = "as_refusal.arity_mismatch.pass"
 desc = "A two-parameter function given one example is refused by `model`, and the refusal is the value the call returns: kind ExportUnsupported, the message naming the two counts, and exit 0 because the program matches the error instead of propagating it."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/bad_arity.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_contains = ["ExportUnsupported", "takes 2 arguments but 1 examples were given", "<onnx::model>"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -2721,12 +2506,10 @@ timeout_ms = 20000
 [[tests]]
 name = "ort_loop_loaded_weights"
 desc = "A data-dependent loop and the gradient of a loss over it, with weights read from a file (load_npy) into a struct the exported function captures, exported with a dynamic batch axis: the declared type of the weights says neither element type nor shape, and the export gives the captured constant the type its value has. The model passes onnx.checker's full check, holds a Loop, and on ONNX Runtime matches the native run for batches of 1, 2, 3, 5 and 7 rows and loops of 0, some and the maximum number of steps (counter exactly). The export used to end with 'Runtime draft encoding failed to allocate ... bytes'."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_loop_loaded_weights.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort loop loaded weights: worst", "batches [1, 2, 3, 5, 7]", "PASS"]
 expect_output_not_contains = ["FAIL", "MISMATCH"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2738,10 +2521,8 @@ tier = "slow"
 [[tests]]
 name = "typed_constant_ends_unrolling.pass"
 desc = "The recursion with a typed constant exports: `main` takes the model input and the plan's `onnx::export_model` stage writes the file, with no `export_model` call in the program."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/unended_unrolling_model.cml"
 args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "out=tmp/test/onnx/refusal_unended_unrolling.onnx", "std::nop"]
-expect_exit = 0
 expect_output_contains = ["onnx::export_model: wrote"]
 expect_output_not_contains = ["did not end", "Runtime draft encoding failed to allocate"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2750,10 +2531,8 @@ timeout_ms = 60000
 [[tests]]
 name = "typed_constant_ends_unrolling.operator"
 desc = "The same recursion as a program that runs: `main` takes no arguments and prints the result, so this asserts the recursion computes to the end on the default back end -- the runnable half of a pair split from the exported half because one `main` cannot be both entered with no arguments and entered with the model input."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/unended_unrolling.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["did not end", "Runtime draft encoding failed to allocate"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -2777,10 +2556,8 @@ timeout_ms = 60000
 [[tests]]
 name = "function_branch.operator"
 desc = "The same branch-yielding-functions program, run with nothing asking for an export: the program computes to the end and prints its result. The assertion's object changed with the migration, and this description says so rather than hiding it: it used to measure the in-program export request being refused and surfacing as UnhandledError 0x04000051; the migration moved that request out of the program into the plan stage, so the program no longer asks for anything and this half now measures that the branch computes; the refusal itself is still covered by function_branch.pass (TranslationRefused 0x0400000B)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/function_branch.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_contains = ["30"]
 expect_output_not_contains = ["arm_out", "did not end"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2806,11 +2583,9 @@ timeout_ms = 6000
 [[tests]]
 name = "export_take"
 desc = "take with a constant index array exports as one Gather on axis 0 with the indices as an i64 initializer; the index array is a capture of the program and folds to a constant of the graph."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_take.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_take.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_take.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2826,11 +2601,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_input_element_read"
 desc = "t[i] where the position is computed from the model input exports as Gather (the read of the position), Cast (the position to int64) and Gather (the element): the read answers in the type the array declares, so no cast of the array is in the graph."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_input_element_read.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_input_element_read.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["camel pick=2.5", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2846,7 +2619,6 @@ timeout_ms = 10000
 [[tests]]
 name = "export_struct_element_read_refused"
 desc = "A read of one element out of an array whose elements are structs is refused by name: the read answers with the element type, and a struct element has no tensor type a Gather output could state."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_struct_element_read_refused.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_struct_element_read_refused.onnx"]
@@ -2858,11 +2630,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_grad_matmul_batched"
 desc = "The f64 gradient of batched matrix products: every transposed product of the backward pass (`dy @ b^T`, `a^T @ dy`, and the batched-by-vector pair's) is an Einsum instead of a MatMul beside a Transpose, which is what onnxruntime-cpu's level-2 MatmulTransposeFusion rewrites into com.microsoft.FusedMatMul, an operator the CPU provider has a kernel for on float alone (rule of 2026-10-26). The two forward products keep their MatMul, and no Transpose is left in the graph."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_grad_matmul_batched.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_grad_matmul_batched.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2878,12 +2648,10 @@ timeout_ms = 10000
 [[tests]]
 name = "ort_grad_matmul_batched"
 desc = "The f64 batched-matmul gradient model opens and runs on ONNX Runtime at the target's default settings (a plain InferenceSession, graph optimisation ALL, where MatmulTransposeFusion lives) and its loss and three gradients match NumPy's analytic ones; before the lowering wrote Einsum it failed to load with 'Failed to find kernel for com.microsoft.FusedMatMul'."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_grad_matmul_batched.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort grad matmul batched: 0 failing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2895,11 +2663,9 @@ tier = "slow"
 [[tests]]
 name = "export_index_axis"
 desc = "The index forms on a dimension other than the first export as one ONNX Gather each (design principles 7.4): `x[:, 0]` is a Gather along axis 1 with a scalar index, which drops that dimension, and `x[:, idx]` the same Gather with the indices as an i64 tensor, which keeps the axis at the indices' length."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_index_axis.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT_A=${test_tmp}/export_index_axis_a.onnx", "ONNX_OUT_B=${test_tmp}/export_index_axis_b.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2916,11 +2682,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_with_after_norm"
 desc = "The with-arguments of `reshape` and `sum` (`reshape<[2, 3]>(x)`, `sum<1>(x)`) reach the lowering in the kernel's argument order: the model has one Reshape and one ReduceSum."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_with_after_norm.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_with_after_norm.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_with_after_norm.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2940,10 +2704,8 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_diagnostics_trace"
 desc = "`trace=true` prints every lowered call with the facts of its arguments, and what each call returns: the product (its scalar operand still an unbound constant) and the activation."
-kind = "behavior"
 case = "../../../cases/modules/onnx/pass_diagnostics.cml"
 args = ["${case}", 'onnx::export_model out="${test_tmp}/pass_trace.onnx" trace=true', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_trace.onnx"]
 expect_stderr_contains = ["[onnx] __root__ tensor:multiply(sym tensor[2,2], const f32[])", "[onnx]   -> sym tensor[2,2]", "[onnx] __root__ tensor:relu(sym tensor[2,2])"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2952,10 +2714,8 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_diagnostics_dump"
 desc = "`dump=true` prints the simplified graph that is translated, as std::rgir does, and writes the model all the same. A run without the parameter prints no digraph."
-kind = "behavior"
 case = "../../../cases/modules/onnx/pass_diagnostics.cml"
 args = ["${case}", 'onnx::export_model out="${test_tmp}/pass_dump.onnx" dump=true', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_dump.onnx"]
 expect_stderr_contains = ["digraph GraphIR {"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2964,10 +2724,8 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_diagnostics_prep_stats"
 desc = "`prep_stats=true` prints the size of the function when the export receives it and after the export's own simplification."
-kind = "behavior"
 case = "../../../cases/modules/onnx/pass_diagnostics.cml"
 args = ["${case}", 'onnx::export_model out="${test_tmp}/pass_prep_stats.onnx" prep_stats=true', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_prep_stats.onnx"]
 expect_stderr_contains = ["ONNX_PREP_STATS received {\"graphs\":1,", "ONNX_PREP_STATS simplified {\"graphs\":1,"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2976,10 +2734,8 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_diagnostics_default_silent"
 desc = "The same export with no reading asked for prints nothing but the file it wrote: the readings are what a parameter asks for, not something a run does by itself."
-kind = "behavior"
 case = "../../../cases/modules/onnx/pass_diagnostics.cml"
 args = ["${case}", 'onnx::export_model out="${test_tmp}/pass_quiet.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_quiet.onnx"]
 expect_output_not_contains = ["[onnx]", "ONNX_PREP_STATS", "digraph GraphIR {"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -3003,11 +2759,9 @@ timeout_ms = 20000
 [[tests]]
 name = "export_refusal_is_visible"
 desc = "A refused export must not read as a successful one. `export_model` answers `void!`, so its refusal is a value; a program that discards it with `let _ =` prints its own `exported` line, exits 0, and leaves no file -- which is how `modules.onnx` spent a whole run reporting failures whose stdout said `exported`. This case pins the pair the printed word and the disk must be compared on: the refused program does not print `exported`, the refusal is visible (`ExportUnsupported`, or a non-zero exit), and no model reaches the disk. The discarding form itself is settled: `let _ = export_model(...)` is the wrong writing, and every case, plan and document that used it handles the refusal instead."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_refusal_is_visible.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_refusal_is_visible.onnx"]
-expect_exit = 0
 expect_stdout_exact = "refused ExportUnsupported\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -3019,7 +2773,6 @@ timeout_ms = 10000
 name = "export_collect_reverse_refused_by_name"
 desc = "A collecting loop exported through its gradient is refused, and the refusal names the shape that stops at it. What this entry pins is that this program is refused by name -- not which sentence the refusal is: the sentence belongs to the check that meets the value first, and it changes when an operator gains or loses a rule. Today the loop's array is both a carried state and a collected value, and neither is the other's only writer, so the refusal names that duplicate; the earlier sentence named `:tangent/last_arr`'s one-dimensional cotangent, which this check now fires before. The refusal must not be the generic no-lowering message, which would send the reader after a lowering that cannot exist, nor an internal error: a shape a lowering does not handle is a diagnostic."
 
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_collect_reverse.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_collect_reverse.onnx"]
@@ -3037,11 +2790,9 @@ timeout_ms = 30000
 [[tests]]
 name = "export_transform_refused_by_name"
 desc = "A transposition the program writes by hand is refused, and the refusal says which wall it is. `transpose(lin)` over the linear map `split(jvp(f))` returns -- a value, not a function written in the program -- reaches the graph as the run-time operator `transforms:transpose`. That operator takes and answers a *function*, so no ONNX lowering can express it: the table maps an operator's tensor operands to ONNX nodes. What this entry pins is the sentence, not the wall: the refusal must say the node is a run-time transform of the language, because the generic `has no ONNX lowering at opset 17` would send the reader after a lowering that cannot exist. The library's own gradient stages the transposition in the forward half and leaves no such operator (`ort_library_gradient`). The program's own gradient still runs: the value line is computed on the same run that is refused."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_transform_refused.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_transform_refused.onnx"]
-expect_exit = 0
 expect_output_contains = ["lang_gradient ", "is a run-time transform of the language", "transforms:transpose"]
 expect_output_not_contains = ["has no ONNX lowering at opset", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -3053,12 +2804,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ort_library_gradient"
 desc = "A gradient the library builds (`grad(loss)` over a tensor loss with a `with` weight) exports and runs on ONNX Runtime: the gradient it computes at several inputs agrees with a NumPy reference (`x * x * w` for the mean of `(x * w)^2` over two elements) and with the value the same program computes natively on the node VM, within 2e-5 relative to the largest element. The transposition is staged in the forward half when `grad` cuts the function, so the exported graph is a tensor graph with no run-time transform."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_library_gradient.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
-expect_exit = 0
 expect_stdout_contains = ["ort library gradient: worst", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -3083,11 +2832,9 @@ timeout_ms = 8000
 [[tests]]
 name = "export_dynamic_axes"
 desc = "The declared type is what makes a dimension symbolic: a parameter written `f32[?, 3]` exports as an input whose first axis is the symbolic dimension `x_dim0` -- the place the pass parameter `dynamic_axes` used to name."
-kind = "behavior"
 case = "../../../cases/modules/onnx/dynamic_axes.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "out=${test_tmp}/dynamic_axes.onnx", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/dynamic_axes.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -3099,11 +2846,9 @@ timeout_ms = 10000
 [[tests]]
 name = "export_dynamic_axes_absent"
 desc = "A parameter whose type fixes its extents exports with those extents: `f32[2, 3]` gives no symbolic dimension. The control that shows the type decides, not a parameter."
-kind = "behavior"
 case = "../../../cases/modules/onnx/dynamic_axes_absent.cml"
 backends = false
 args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "out=${test_tmp}/dynamic_axes_absent.onnx", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/dynamic_axes_absent.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -3115,11 +2860,9 @@ timeout_ms = 10000
 [[tests]]
 name = "model_save_in_program"
 desc = "The program writes the model itself: `model` reads the function's graph and `save` writes it, with no export pass mounted on the command line. Both operators are effects, so this is the shape that lets a program say where the file goes."
-kind = "behavior"
 case = "../../../cases/modules/onnx/model_save.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/model_save_in_program.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -3134,10 +2877,8 @@ timeout_ms = 10000
 [[tests]]
 name = "model_save_refused_in_program"
 desc = "`save` cannot write where a component of the path is a file; the program reports it, because model returns a value and save is the effect that can fail. This is a write failure, not an export refusal."
-kind = "behavior"
 case = "../../../cases/modules/onnx/model_save_refused.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["cannot open 'package.json/model_save_refused.onnx' for writing"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -3145,11 +2886,9 @@ timeout_ms = 10000
 [[tests]]
 name = "model_run_mlp"
 desc = "A two-layer MLP called directly and run through `model` and `run` gives the same value: the weights are captured, so the model holds them as initializers and the call hands over only the input. The two sides are compared relatively at 1e-5, because the matrix multiply accumulates in a different order inside the runtime, and a second run of the same model is compared bit for bit, because the runtime's determinism is a promise of the runtime while the equivalence of two implementations is a promise of neither."
-kind = "behavior"
 case = "../../../cases/modules/onnx/model_run_mlp.cml"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const lines = input.normalized.output.split('\n').map((s) => s.trim()).filter((s) => s.length > 0)
@@ -3169,11 +2908,9 @@ timeout_ms = 30000
 [[tests]]
 name = "model_mlp_run"
 desc = "A two-layer MLP exported and run: the weights are captured, not passed, so the model carries them as initializers, and `run` gives back what the function gives back. The row runs the optimizer's pipeline first, which is where the call's effect is held to the type the declaration states: `onnx:run` declared no resources, so the pass refused the program with `no clause can name what node 27 of graph 'main' (onnx:run) reaches: 'onnx:run' declares no resources`."
-kind = "behavior"
 case = "../../../cases/modules/onnx/model_mlp_run.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
-expect_exit = 0
 expect_stdout_contains = ["direct 0.3125runtime 0.3125same"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -3181,11 +2918,9 @@ timeout_ms = 30000
 [[tests]]
 name = "model_run_scalar"
 desc = "The smallest model whose function answers a scalar: the runtime hands every tensor back with a shape, so the value comes back as a one-element tensor and the call declares the element. The row pins the two numbers to equal -- left as the array, `run` reads a handle's bits as the f32 and answers a different number each run (`chain_vjp_onnx` printed `runtime=-897.31396` against `direct=0.1875`)."
-kind = "behavior"
 case = "../../../cases/modules/onnx/model_run_scalar.cml"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
-expect_exit = 0
 expect_stdout_exact = "direct 0.3125\nruntime 0.3125\nsame\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -3193,11 +2928,9 @@ timeout_ms = 30000
 [[tests]]
 name = "model_run_wrong_shape"
 desc = "Arguments that do not fit the model are refused as a value: the model takes a f32[1, 2] and `run` is given a f32[2], so the call answers an ExportUnsupported error the program matches instead of a diagnostic."
-kind = "behavior"
 case = "../../../cases/modules/onnx/model_run_wrong_shape.cml"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
-expect_exit = 0
 # The message, not merely an error: a run that answers a *different* error (say, the runtime is
 # absent) must not pass this row, so the row names the refusal the shape mismatch itself produces.
 expect_stdout_contains = ["model input 'input' is f32[1,2], the argument is f32[2]"]
@@ -3208,11 +2941,9 @@ timeout_ms = 30000
 name = "ort_library_in_build"
 build = ["debug"]
 desc = "After the build, the install the run uses carries `onnxruntime.dll` (Windows) or `libonnxruntime.so.1` (Linux) under `$CAMEL_HOME/lib` (Windows also `$CAMEL_HOME/bin`). The program prints the path and the size of every candidate it finds, and exits 1 naming the missing step when it finds none."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_library_listing.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^ORTLIB file .*(libonnxruntime\\.so\\.1|onnxruntime\\.dll) [0-9]+$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -3225,11 +2956,9 @@ timeout_ms = 60000
 name = "ort_absent_refuses"
 build = ["debug"]
 desc = "A shadow `CAMEL_HOME` (every real entry symlinked, `lib` without the onnxruntime file) runs the same MLP program: `run` answers `ExportUnsupported: onnx: cannot load ...` and the program prints `first run failed`. The case prints `counter-check: refused` when the runtime is what does the work, and `counter-check: RAN WITHOUT ORT` if a number comes back with no library."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_absent_refuses.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["counter-check: refused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 300000

@@ -8,6 +8,12 @@ desc = "The sort of `array`: one Camel function over `argsort`, with a kernel pe
 # `xs[argsort(xs)]`, the in-place forms the compiler introduces for `v = v->sort`, and the order of
 # floats (-0 below +0, every NaN last).
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+timeout_ms = 20000
+
 [[tests]]
 name = "array_sort_kernels"
 desc = "`sort` over the four element types it has a kernel for: each call is bound to the element type of its own declaration (`let r_i: i32[] = sort(s_i)`, ...), so a call answered by another element type's declaration does not typecheck; the result of each is the same array as the body `xs[argsort(xs)]` gives; the inputs are unchanged; the in-place rebindings sort the variable; and floats come out with -0 below +0 and the NaNs last, in the kernel and in the body alike."
@@ -19,7 +25,6 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "sort [1, 2, 3] [10, 20, 30] [1.5, 2.5, 3.5] [-2.5, 1.5, 3.5]\nbody [1, 2, 3] [10, 20, 30] [1.5, 2.5, 3.5] [-2.5, 1.5, 3.5]\ninput [3, 1, 2] [30, 10, 20] [3.5, 1.5, 2.5] [3.5, 1.5, -2.5]\nin_place [7, 8, 9] [70, 80, 90] [7.5, 8.5, 9.5] [-8.5, 7.5, 9.5]\nfloats [-1.0, -0.0, 0.0, 1.0, nan, nan] [-1.0, -0.0, 0.0, 1.0, nan, nan]\nf32 [-1.0, -0.0, 0.0, 1.0] [-1.0, -0.0, 0.0, 1.0]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # ---- where in-place is decided, which is the plan's reuse and not the operator table ----
 #
@@ -86,36 +91,24 @@ timeout_ms = 60000
 [[tests]]
 name = "array_sort_no_declaration"
 desc = "`sort` over a `c64[]`: a complex number has no order, so `sort`'s condition `is_ordered::<T>()` does not hold for the call and it is refused where it is written -- `SemanticDiag::WhenConditionUnmet`, naming the condition -- and not by an executor at run time."
-kind = "negative"
 case = "../../../cases/modules/stdlib/array_sort_no_declaration.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 expect_output_contains = ["array_sort_no_declaration.cml:13:17", "is_ordered::<T>()"]
-timeout_ms = 20000
 
 # ---- the spellings the family does not use are refused by name ----
 
 [[tests]]
 name = "array_sort_kernel_overlap"
 desc = "Two same-named functions of one signature whose `when` conditions are not mutually exclusive are refused where the second is written, and the report names the type both hold for and both declarations. `is_integer::<T>()` covers `i32` and `int` and `is_ordered::<T>()` covers those and every ordered type, so `i32` satisfies both and no order of the declarations could decide a call with an `i32[]`. The form is `when` on ordinary functions because that is the form the check is reached with: a body-less kernel declaration cannot be written for an array in a program at all -- the operator it names belongs to another module (`NativeDeclarationForeignOperator`) or to no loaded C++ module (`NativeDeclarationNotLoaded`), and `native.when_declaration_overlap.shape` pins that first refusal. The overlap is a property of the conditions, so the report is the same whichever form carries them. This is the spelling the array module does not use for the sorts: it names one element type per declaration and takes it in the signature. It is also why it does not: a `when` on a declaration is not what a call is resolved by ."
-kind = "negative"
 case = "../../../cases/compile/native/array_sort_kernel_overlap.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_code = "0x030001E0"
 expect_output_contains = ["array_sort_kernel_overlap.cml:34", "Two declarations of 'sort_kernel' both apply to the type 'int'", "(xs: T[]) => T[] — when is_integer::<T>()", "(xs: T[]) => T[] — when is_ordered::<T>()"]
-timeout_ms = 20000
 
 [[tests]]
 name = "array_sort_redeclaration"
 desc = "A test module that declares a kernel for the core's operator is refused where it is written: the declaration 'dup_sort' names 'std:op/add_i', which another module declares. The second declaration below would have been a redeclaration by name, and that refusal is unreachable here for the same reason: neither declaration belongs to this module, so neither declares an operator of it."
-kind = "negative"
 case = "../../../cases/compile/native/array_sort_redeclaration.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeDeclarationForeignOperator"
 expect_diagnostic_code = "0x03000181"
 expect_output_contains = ["array_sort_redeclaration.cml:8:1", "which another module declares", "'std:op/add_i'"]
-timeout_ms = 20000

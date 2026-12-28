@@ -8,13 +8,13 @@ desc = "A pass written in Camel is a function transform (f: F) => F! (design pri
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+expect_exit = 0
 
 [[tests]]
 name = "pass_over_function_keeps_the_program"
 desc = "A generic identity pass runs on the root function and the pipeline goes on: the program runs as before."
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "over_function::keep", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
 
 [[tests]]
@@ -22,7 +22,6 @@ name = "pass_over_function_returns_another_function"
 desc = "A pass returns another function of the type it was given: a lambda of the same type, not the root function the pipeline handed in. The returned function is not the root of the program it names, so the pipeline runs it as the root of the next program; the lambda's line (314) is printed, not the line of the program the pass was applied to (42)."
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "returning::another", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "314\n"
 
 [[tests]]
@@ -31,7 +30,6 @@ desc = "The pass returns a lambda that captures the function value the pipeline 
 case = "../../../cases/modules/graph_pass/pipeline_capture.cml"
 args = ["${case}", "pipeline_capture::wrap", "${backend}"]
 backends = ["fvm", "nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n42\n"
 
 [[tests]]
@@ -39,7 +37,6 @@ name = "pass_returning_a_capture_survives_inline_then_runs"
 desc = "A rewrite pass sits between the pass that returned the captured function value and the execution pass. `std::cxx::inline` rewrites the function's graph; the captures it had when the pipeline handed it on are still the captures it runs with, so the output is still 1 then 42."
 case = "../../../cases/modules/graph_pass/pipeline_capture.cml"
 args = ["${case}", "pipeline_capture::wrap", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n42\n"
 
 [[tests]]
@@ -67,7 +64,6 @@ name = "a_query_of_a_draft_runs_before_the_commit_that_writes_it_nvm"
 desc = "A query of a draft written before the edit block's commit is a read conflicting with that commit's write, and the builder's order walk lays the edge between them (design principles 3.3): the program's two readings still come out in the order they were written, on the plain node VM."
 case = "../../../cases/modules/graph_pass/read_edit_read.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
 
 [[tests]]
@@ -75,7 +71,6 @@ name = "a_query_of_a_draft_runs_before_the_commit_that_writes_it_opt"
 desc = "The same program through the optimiser: the query and the commit reach the commit's check ordered, so `std::opt` no longer refuses the graph it publishes with `PassEffectOrder`, and the query is not merged with the one written after the edit."
 case = "../../../cases/modules/graph_pass/read_edit_read.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
 
 [[tests]]
@@ -84,7 +79,6 @@ tier = "slow"
 desc = "The same program on the parallel scheduler: the order edge keeps the query before the commit, so the two readings are the ones the source wrote."
 case = "../../../cases/modules/graph_pass/read_edit_read.cml"
 args = ["${case}", "std::prl"]
-expect_exit = 0
 expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
 
 [[tests]]
@@ -94,5 +88,4 @@ desc = "The pass returns a lambda that captures a heap array. `--gc-stress safep
 case = "../../../cases/modules/graph_pass/pipeline_capture_array.cml"
 args = ["--gc-stress", "safepoint=1", "${case}", "pipeline_capture_array::wrap", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "array sum=24 len=3\n42\n"

@@ -13,12 +13,16 @@ tags = ["feat", "modules", "runtime", "install", "diagnostic"]
 # pair reads the entry itself: the second half passes only because the first half's report says
 # what was missing.
 
+[defaults]
+kind = "behavior"
+tool = "camel-installcheck"
+case = "../../../../test/tools/installcheck/main.cpp"
+expect_exit = 0
+
 [[tests]]
 name = "install_diag.missing_install_reports"
 desc = "A host that never calls `camel::boot()` creates a context and asks it for the builtin module the empty name stands for. The attempt gets one diagnostic of its own code -- `SemanticDiag::RuntimeNotInstalled`, `0x03000235` -- whose message names the call the host owes, and the process exits 1: no null module, no terminate, no assertion, no segmentation fault, and nothing on standard output, so the report is the whole of what the attempt produced."
 kind = "negative"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = []
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuntimeNotInstalled"
@@ -31,11 +35,7 @@ timeout_ms = 20000
 [[tests]]
 name = "install_diag.installed_host_runs_the_same_steps"
 desc = "The same host calls `camel::boot()` first and then runs the same steps: the context is made, the builtin module the empty name stands for is there, and the process exits 0. Only the call at the start differs from the entry above, so a pass here is the entry's doing and not a second program's."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--install"]
-expect_exit = 0
 expect_stdout_contains = ["runtime: installed", "module: present"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
@@ -48,11 +48,9 @@ timeout_ms = 20000
 [[tests]]
 name = "install_diag.compiler_install_is_one_timed_phase"
 desc = "`--time-phases` holds exactly one `compiler_load` row, nested inside the module load and with no detail: the install happens once, it is timed at the install and not at each read of the service, and it is a phase of loading rather than of compiling."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/install_diag/compiler_load_is_timed_once.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS one 'compiler_load' row"]
 timeout_ms = 60000
 # Two things a host can do wrong with the install entries, each read from its own side: no
@@ -66,8 +64,6 @@ timeout_ms = 60000
 name = "install_diag.a_host_without_the_compiler_reports_it"
 desc = "A host installs the kernel and the standard library, builds a context and asks for a module written in Camel: the report is `InternalDiag::KernelHasNoCompiler` and names the entry the host did not call, rather than the compiler's generic internal-error code."
 kind = "negative"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--without-compiler", "test/cases/modules/install_diag/hello.cml"]
 expect_exit = 1
 expect_stdout_contains = ["\"code\":\"0x00000002\"", "has no compiler", "camel::boot()"]
@@ -78,11 +74,7 @@ timeout_ms = 30000
 [[tests]]
 name = "install_diag.two_threads_install_the_compiler_once"
 desc = "Two threads ask for the compiler before it is installed, the second while the first is still in the provider: the provider runs once, both callers find it installed, the service they find is whole, and the phase record holds exactly one `compiler_load` row. The provider's count and the report's row are both read, not inferred from the absence of a crash."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--concurrent-install"]
-expect_exit = 0
 expect_stdout_contains = ["provider calls: 1", "first caller: installed", "second caller: installed", "service: whole", "compiler_load rows: 1"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000
@@ -96,11 +88,9 @@ timeout_ms = 30000
 [[tests]]
 name = "install_diag.camel_pr_loads_no_compiler"
 desc = "`camel-pr` leaves a phase report of its own run and holds no `compiler_load` row in it, while the same report from `camel` on the same program holds exactly one: the tool reads a profile and installs no compiler."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/install_diag/camel_pr_loads_no_compiler.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS one 'compiler_load' row from camel", "none from camel-pr"]
 timeout_ms = 60000
 # An empty program: the host's start-up installs the kernel and the standard library, the first
@@ -115,11 +105,9 @@ timeout_ms = 60000
 [[tests]]
 name = "install_diag.an_empty_program_reports_the_loads_it_makes"
 desc = "`camel` runs an empty program and writes its phase report: exactly one `compiler_load` row nested at depth 2, the `import`, `cmo_load` and `library` sets empty, and the built-in module `\"\"` alone in the `builtin_module` set. The prelude and the `types` module it imports are `.cml` declarations compiled into the program (not a C++ module import, a `.cmo` load or a library), and `\"\"` is the globals module the context is made with, so every row beyond the compiler's is read and accounted for."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/install_diag/empty_program_install_list.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS an empty program"]
 timeout_ms = 60000
 # The loader asks a `.cmo` for the entry named after the module it wants, and for the generic
@@ -131,11 +119,9 @@ timeout_ms = 60000
 [[tests]]
 name = "install_diag.plain_entry_loads"
 desc = "A `.cmo` that exports only the generic `camel_module_create` is loaded far enough to be called, and one that exports neither entry is refused with the report that names the entry it does not provide."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/install_diag/plain_entry_loads.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS the generic 'camel_module_create' was reached and called"]
 timeout_ms = 90000
 # The kernel decides which kinds of fact it defines, and its analysis entry is what installs them.
@@ -148,11 +134,7 @@ timeout_ms = 90000
 [[tests]]
 name = "install_diag.the_analysis_entry_registers_the_kinds_the_kernel_defines"
 desc = "A host installs the kernel and its analysis entry, then asks for a kind of fact by name (`core.effects`) with no context and no store: the name is known, because the analysis entry is what installs the kinds the kernel itself defines."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--fact-kinds"]
-expect_exit = 0
 expect_stdout_contains = ["step: kernel installed, analysis installed", "fact-kind: core.effects=registered"]
 expect_output_not_contains = ["absent"]
 normalizers = ["normalize_newlines"]
@@ -166,8 +148,6 @@ timeout_ms = 20000
 name = "install_diag.a_host_without_the_analysis_entry_knows_no_kind"
 desc = "The same host installs only the kernel and asks for `core.effects` by name: no fact kind is registered, so the name is absent. It is what the analysis entry's install changes, read on the same command."
 kind = "negative"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--fact-kinds", "--without-analysis"]
 expect_exit = 1
 expect_stdout_contains = ["step: kernel installed, analysis not installed", "fact-kind: core.effects=absent", "no kind is registered under that key"]
@@ -186,8 +166,6 @@ timeout_ms = 20000
 name = "install_diag.a_named_camel_pass_reports_the_missing_compiler"
 desc = "A host installs the kernel and the standard library, builds a context and names `camel_pass_module::layer`, a pass exported by a module written in Camel: the report is `InternalDiag::KernelHasNoCompiler` with the compiler's code, and names the entry the host did not call."
 kind = "negative"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--camel-pass", "test/cases/modules/install_diag/camel_pass_module.cml", "layer"]
 expect_exit = 1
 expect_output_contains = ["\"code\":\"0x00000002\"", "has no compiler", "camel::boot()"]
@@ -198,11 +176,7 @@ timeout_ms = 30000
 [[tests]]
 name = "install_diag.a_named_camel_pass_registers_with_the_compiler"
 desc = "The same host names the same pass with the compiler's provider handed over: the module is read and the pass is filed, so nothing is reported -- the control of the entry above."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--camel-pass", "test/cases/modules/install_diag/camel_pass_module.cml", "layer", "--with-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["step: provider handed over", "pass: registered", "module: camel_pass_module errors=no"]
 expect_output_not_contains = ["has no compiler", "terminate", "Assertion", "Segmentation", "SIGSEGV"]
 normalizers = ["normalize_newlines"]
@@ -217,11 +191,7 @@ timeout_ms = 30000
 [[tests]]
 name = "install_diag.the_kernel_entries_alone_make_a_context"
 desc = "A host calls `camel_install_kernel()` and `camel_install_builtin()`, then builds a context: every step succeeds and the process exits 0. No standard library or analysis entry ran, so the kernel and its built-in modules are enough for the smallest use of the runtime a closed program's host makes, the pass-kernel lookup is still absent, and the built-in operators' two protocols, `\"\"` and `array`, answer without a module being imported."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--kernel-only"]
-expect_exit = 0
 expect_stdout_contains = ["kernel: installed", "builtin: installed", "pass-kernels: absent", "context: created", "protocol \"\": found", "protocol array: found", "protocol std: missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
@@ -235,11 +205,7 @@ timeout_ms = 20000
 [[tests]]
 name = "install_diag.a_compiler_only_host_compiles_the_prelude_and_a_program"
 desc = "A host whose only install call is `camel_install_compiler()` builds a context and compiles a program written in Camel: the kernel's registrations are present and the standard library's are not, the prelude is declared and the program is encoded, and no diagnostic is raised. Both the prelude and the program compile without the standard library, so the compiler's entry is enough for the kernel's registrations to build a module written in Camel."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--compiler-only", "test/cases/modules/install_diag/pass_program.cml"]
-expect_exit = 0
 expect_stdout_contains = ["step: only the compiler's entry called", "kernel: installed", "std: absent", "prelude: compiled", "program: encoded"]
 expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
 normalizers = ["normalize_newlines"]
@@ -256,8 +222,6 @@ timeout_ms = 30000
 name = "install_diag.a_camel_pass_without_the_reference_executor_reports_it"
 desc = "A host installs the kernel's entries and the compiler and never the standard library, then applies a pass written in Camel to its program: the pass reports that this process has no reference executor installed to run the graphs it builds, as an error value rather than a call into nothing."
 kind = "negative"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--apply-camel-pass", "test/cases/modules/install_diag/pass_program.cml", "test/cases/modules/install_diag/camel_pass_module.cml", "layer"]
 expect_exit = 1
 expect_stdout_contains = ["step: kernel and compiler installed, standard library not installed", "program: encoded", "step: naming camel_pass_module::layer"]
@@ -277,11 +241,7 @@ timeout_ms = 30000
 [[tests]]
 name = "install_diag.the_three_paths_install_what_they_print"
 desc = "A host walks the three paths a consumer takes and prints each as the list it installs: the kernel's three entries then the standard library's, with the number of registrations each table carries; one `.cmo` loaded, with the context's module count before and after; and the compiler installed once when the service is first asked for, from two asks."
-kind = "behavior"
-tool = "camel-installcheck"
-case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--manifest"]
-expect_exit = 0
 expect_stdout_contains = ["path: host startup", "step 1: camel_install_kernel pass-kernels=0 pass-kernel-lookup=absent", "step 2: camel_install_builtin builtin-modules=", "step 3: camel_install_kernel_analysis fact-kinds=", "core.effects=registered", "pass-kernels=1", "step 4: camel_install_std pass-kernels=", "step 5: provider handed over", "path: module import", "step 2: context created, modules=0", "step 3: import math -> created, modules 0->1", "path: first compile use", "step 1: provider calls=1 first=installed second=installed"]
 expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
 normalizers = ["normalize_newlines"]

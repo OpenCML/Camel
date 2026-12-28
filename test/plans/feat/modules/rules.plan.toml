@@ -4,24 +4,24 @@ tier = "fast"
 tags = ["feat", "modules", "rules", "rewrite"]
 desc = "Rules (rewrite design 2): a pass written with `rule` declarations, the rewrite of the module rewrite, rules as `Rule` values and the scheduling combinators, run on a program as a Camel pass, with the cost of an application measured."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "rules.rewrite_pass"
 desc = "simplify::apply rewrites the program with four rules: x*3 + x*5 becomes x*8 (the sum of the constants is computed by the operator), ((x+0)*3)*2 becomes x*6; the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
 args = ["${case}", "counts::report", "simplify::apply", "counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["coefficients 1 2\nchain 1 2\ncoefficients 0 1\nchain 0 1\n56 42\n"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.rewrite_pass_on_every_backend"
 desc = "The rewritten program runs the same on the byte-code interpreter and the parallel scheduler."
-kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
 args = ["${case}", "simplify::apply", "${backend}"]
 backends = ["fvm", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["56 42\n"]
 timeout_ms = 10000
 
@@ -43,10 +43,8 @@ timeout_ms = 10000
 name = "rules.saturate_and_extract"
 tier = "slow"
 desc = "simplify::saturated saturates both ways (swap rules included) and extracts by node count inside one Camel pass: the same operators as the greedy rewrite, the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
 args = ["${case}", "counts::report", "simplify::saturated", "counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["coefficients 1 2\nchain 1 2\ncoefficients 0 1\nchain 0 1\n56 42\n"]
 timeout_ms = 10000
 
@@ -65,11 +63,9 @@ timeout_ms = 10000
 name = "rules.saturation_then_the_extract_pass"
 tier = "slow"
 desc = "With `rewrite::extract cost=rules::nodes` after the saturation, the program is back to one writing per value and runs: the cost is a function value the pipeline names."
-kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
 args = ["${case}", "simplify::tabled", "rewrite::extract cost=rules::nodes", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["56 42\n"]
 timeout_ms = 10000
 
@@ -87,10 +83,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.check_accepts_rules_that_hold"
 desc = "The check every rule passes before it enters a library (graph store decision 5): 100 random instances of the two sides agree bit for bit (the rules that need no permission), and the engine fires the rule on its own left side and gets a function that agrees too. Integer rules, a rule with const parameters, a rule from <=> and the float rules x + -0.0 and x * 1.0. Each line is a row of the verdict table: the verdict `sampled` (100 samples were compared and no solver established anything), the proposition `equality` (these rules ask for no permission) and the evidence `samples 100` . The old wording `ok ...: 100 samples agree` and the old words `FAIL`/`unchecked` are gone from the report. A rule that is not an equation (x * 2 => x + 2 differs at the integer limit), one that flips a sign, and x + 0.0 => x (it turns -0.0 into 0.0) are reported with the arguments where the two sides differ."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_rules.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled add_zero: proposition equality, evidence samples 100, fired 8 of 8", "sampled mul_one: proposition equality, evidence samples 100, fired 8 of 8", "sampled combine: proposition equality, evidence samples 100, fired 8 of 8", "sampled swap: proposition equality, evidence samples 100, fired 8 of 8", "sampled minus_zero: proposition equality, evidence samples 100, fired 8 of 8", "sampled times_one: proposition equality, evidence samples 100, fired 8 of 8", "refuted wrong: proposition equality, evidence counterexample, the two sides differ at (100): 200 and 102", "refuted sign: proposition equality, evidence counterexample, the two sides differ at (", "refuted plus_zero: proposition equality, evidence counterexample, the two sides differ at (-0): 0 and -0"]
 expect_output_not_contains = ["refuted add_zero", "refuted mul_one", "refuted combine", "refuted swap", "refuted minus_zero", "refuted times_one", "proved ", "ok ", "unchecked ", "FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -100,10 +94,8 @@ timeout_ms = 20000
 name = "rules.library_verdicts_are_exactly_these"
 tier = "slow"
 desc = "Every rule of the standard library enters the check with the verdict the table gives it, including one row per instance of a generic law: 200 random instances of a rule's two sides agree (or the engine fires the rule on its own left side and agrees), a conditional rule reports the instances its condition selects, and a rule the check cannot make a value for says so in its own reason column. The integer and floating laws are one generic law per fact since the fold (`when is_integer::<T>()`, `when is_float::<T>()`), and `check` walks their instances over the types the operator groups registered, filtered by the condition: `int_add_zero<int>` and `int_add_zero<i32>`, `mul_one<float>`/`<f32>`/`<bf16>`/`<f16>`, each under its own name. The old blanket `unchecked <name>: a generic rule, whose instances are not checked here` is gone from the report, and so is the word `unchecked`: a floating instance at `bf16`/`f16` is `sampled` with `evidence samples 200` like an f32 one: the sampler draws the two reduced-precision types as it draws any other floating element type -- the drawn value is rounded once into the element type, a tensor of either is two bytes per element -- and the comparison uses the element epsilon of the type the instance is at, the machine epsilon: bf16 2^-7, f16 2^-10, f32 2^-23 and f64 2^-52. The reason the check writes for a type it still cannot make a value of is unchanged and is pinned by `rules.check_names_the_type_it_cannot_make`. Every row names its proposition, which follows the permission the rule asks for: the integer laws `equality`, the `reassociate` laws `real equality + IEEE on special values`, the accuracy laws `error bound`. NO rule of the library is `refuted`, and this entry pins the two rows the licence narrowing turned: `float_combine_mixed` and its tensor twin are `sampled` at `f16`, where the points the check draws put an intermediate product above the type's range -- `x = 10000.0` with the coefficients 39 and -55, both products of the left side overflow where the right side is an infinity -- and the two laws ask for `no_infs`, whose meaning is that no value is an infinity, the intermediate results included. A point where a step leaves the element type's range is outside the domain the rule claims and is not a counterexample to it, so the row is a pass; the same point without the licence still refutes the law, and `rules.a_reassociate_rule_is_compared_in_the_higher_precision` reads the two side by side. The `reassociate` half: a rule that asks for it is compared where the real value is, both sides evaluated in the reference's precision, and not one element-type result against another (correcting the method first measured: its `1e+30` sample, `c1 = 48`, `c2 = -47`, has two element-type results 27 ulps apart, `1.0000041e+30` and `1e+30`, and one real value; the reassociate contract is what the licence allows the rule's own roundings, not what the cancellation is measured against. No rule is excused from the report either: the coverage case beside this one hands every exported rule over, and a `refuted` line anywhere in its report fails `rules.every_exported_rule_enters_the_check`. Commutation and association are not rules to check any more: they are properties of the operator's declaration, read by the matcher (rewrite design 2 (second version) 6)."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_library.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled int_add_zero<int>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled int_distribute<int>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled float_add_neg_zero<float>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled float_add_neg_zero<bf16>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled float_add_neg_zero<f16>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled float_combine<float>: proposition real equality + IEEE on special values, evidence samples 200, fired 24 of 24 admitted","sampled float_fold<f32>: proposition real equality + IEEE on special values, evidence samples 200, fired 55 of 55 admitted","sampled float_double<float>: proposition equality, evidence samples 200, fired 51 of 51 admitted","sampled array_mul_one<f32>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled array_combine<f32>: proposition real equality + IEEE on special values, evidence samples 200, fired 26 of 26 admitted","sampled array_combine_mixed<f32>: proposition real equality + IEEE on special values, evidence samples 200, fired 29 of 29 admitted","sampled array_combine_mixed<f16>: proposition real equality + IEEE on special values, evidence samples 200","sampled float_combine_mixed<f16>: proposition real equality + IEEE on special values, evidence samples 200","sampled array_distribute<int>: proposition real equality + IEEE on special values, evidence samples 200, fired 64 of 64 admitted"]
 expect_output_not_contains = ["ok ", "unchecked ", "a generic rule, whose instances are not checked here", "cannot make a value of type 'bf16'", "cannot make a value of type 'f16'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -112,10 +104,8 @@ timeout_ms = 60000
 [[tests]]
 name = "rules.reduced_element_type_instances_are_checked"
 desc = "The instances of a floating law at `bf16` and at `f16` are checked, not skipped: 200 values of each element type are drawn (rounded once into the element type, the way a literal and a written conversion round), the engine fires the law on its own left side and the two sides agree, so the row of `float_add_neg_zero<bf16>` and of `<f16>` reads `evidence samples 200` where it read `evidence none` and `the check cannot make a value of type 'bf16'` before, and the whole report contains that reason for neither type. `float_combine` is the second law: it asks for `reassociate`, so its two sides differ by a rounding and the comparison is the element type's own machine epsilon, bf16 2^-7, f16 2^-10, f32 2^-23 and f64 2^-52, where an f32 epsilon would refute a legal reassociation and compare nothing at all would accept an illegal one. The `float` and `f32` instances of the same laws and the non-generic `float_double` are pinned in the same table: their rows are what they were. With `is_integer` covering all eight widths, `mul_one` has one row per integer width too (`i32`, `int`, `i8`, `i16`, `u8`, `u16`, `u32`, `u64`): the six new-width rows say the sampler cannot make their values instead of dropping them. The row count is pinned because the other way to make an instance quiet is to stop making it."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_reduced_element_type.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled float_add_neg_zero<bf16>: proposition equality, evidence samples 200","sampled float_add_neg_zero<f16>: proposition equality, evidence samples 200","sampled float_add_neg_zero<float>: proposition equality, evidence samples 200","sampled float_add_neg_zero<f32>: proposition equality, evidence samples 200","sampled float_combine<bf16>: proposition real equality + IEEE on special values, evidence samples 200","sampled float_combine<f16>: proposition real equality + IEEE on special values, evidence samples 200","sampled float_combine<float>: proposition real equality + IEEE on special values, evidence samples 200","sampled float_combine<f32>: proposition real equality + IEEE on special values, evidence samples 200","sampled float_double<float>: proposition equality, evidence samples 200","rows 28"]
 expect_output_not_contains = ["cannot make a value of type 'bf16'", "cannot make a value of type 'f16'", "refuted"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -127,7 +117,6 @@ desc = "A law whose instance is at a type the sampler cannot make a value of is 
 kind = "negative"
 case = "../../../cases/modules/rules/check_type_cannot_be_made.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled join<string>: proposition equality, evidence none, reason the check cannot make a value of type 'string'","sampled add_self<bf16>: proposition equality, evidence samples 200","sampled add_self<f16>: proposition equality, evidence samples 200","sampled add_self<i8>: proposition equality, evidence none, reason the check cannot make a value of type 'i8'","rows 13"]
 expect_output_not_contains = ["refuted"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -136,10 +125,8 @@ timeout_ms = 60000
 [[tests]]
 name = "rules.pair_law_is_instantiated_per_type_pair"
 desc = "A law written over two type parameters is a pair of types, not one: `pair_sum_self::<T, U>` (`(a + b) - b => a`) is one rule, and the engine instantiates it at the *pairs* of the program's own types, so the `int` site of `pair_target.cml` is rewritten by `pair_sum_self<int, int>` and the small one by `pair_sum_self<i32, i32>`. The condition needs both parameters to be integers, so no pair of a floating or string type is an instance of this law at all."
-kind = "behavior"
 case = "../../../cases/modules/rules/pair_target.cml"
 args = ["${case}", "generic_pair_law::counted", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["rewrites 2 rule pair_sum_self", "by pair_sum_self<int, int>", "by pair_sum_self<i32, i32>", "pair law\n3 5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -147,10 +134,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.pair_law_instances_are_checked"
 desc = "`check` enumerates the instances of a law of two type parameters over the product of the types the operator groups registered, filtered by the condition at the type level: `pair_sum_self` has exactly the two instances of the integer pairs, each named with its tuple, and the pairs the condition rejects -- `float`, `bf16`, `string`, everything -- are not instances of this law and are not reported. The old blanket `unchecked pair_sum_self: a generic rule, whose instances are not checked here` is gone, and so is the arity complaint the maker used to answer with."
-kind = "behavior"
 case = "../../../cases/modules/rules/pair_target.cml"
 args = ["${case}", "generic_pair_law::checked", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled pair_sum_self<int, int>: proposition equality, evidence samples 200, fired 64 of 64 admitted", "sampled pair_sum_self<i32, i32>: proposition equality, evidence samples 200, fired 64 of 64 admitted"]
 expect_output_not_contains = ["refuted", "a generic rule, whose instances are not checked here", "it takes 2 type parameter", "unchecked pair_sum_self"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -160,10 +145,8 @@ timeout_ms = 20000
 name = "rules.pair_law_no_instance_says_the_body_reason"
 tier = "slow"
 desc = "`why_not` asked about a value of a type no instance of a two-parameter law can hold reports that no instance could be made for the value's type, not a body reason from a tuple the engine never tries. At `pair_target.cml`'s string value the engine solves the type tuple from the node's own types (both parameters `string`), its type-level condition `is_integer::<T>() && is_integer::<U>()` fails, and the solver offers no tuple for that node, so no instance is materialized. The answer neither falls back to a pair of registered types with a `string` at one position nor repeats the maker's old `it takes 2 type parameter(s)` complaint."
-kind = "behavior"
 case = "../../../cases/modules/rules/pair_target.cml"
 args = ["${case}", "generic_pair_law::why_no_instance", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["`pair_sum_self` is a generic rule, and no instance of it could be made for 'string'"]
 expect_output_not_contains = ["it takes 2 type parameter(s)", "pair_sum_self<string, i32>", "operator '+' is not defined for these operand types"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -172,10 +155,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.check_bound_follows_the_permission"
 desc = "The check takes the error bound of the permission a rule needs, not one uniform bound (design principles 8.2-8.4): the same wrong equation (x*2.0 => x*2.000000001, about 5e-10 relative) is rejected under reassociate, whose proposition is real equality and whose permission covers a rounding of the result -- 5e-10 is far outside it -- and accepted under change_precision, whose bound is bf16's 2^-8 per step. A looser uniform bound would hide the first rule."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_bound.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["refuted wrong_reassociate: proposition real equality + IEEE on special values, evidence counterexample, the two sides differ at (", "sampled wrong_precision: proposition error bound, evidence samples 40, fired 8 of 8"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -183,10 +164,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.a_reassociate_rule_is_compared_in_the_higher_precision"
 desc = "A rule that asks for `reassociate` or `contract` is compared where the real value is: both sides evaluated in the reference's precision, never one element-type result against another (which corrected the method the library's `array_combine_mixed` was refused by). `x*48 + x*(-47) => x*1` at the sample the check draws (`x = 1e+30`) has two element-type results 27 ulps of the result apart -- `1.0000041e+30` against `1e+30`, far outside the 11 the reassociate contract allows -- and one real value, so the rule is right and the verdict is `sampled`. The rules around it pin the half of the proposition that still refuses and the licences that narrow it, each licence one rule apart from the verdict it changes: two sides whose real values agree but whose special values differ bit for bit (a NaN against a zero at `x = 1e+30`) are `refuted`, and the NaN is written `nan`, without a sign -- the sign bit of the NaN that `inf + (-inf)` makes is whatever the hardware's default NaN carries, which x86 sets and arm64 does not, so the reading that pinned `-nan` pinned the host; a NaN's text never carries a sign (`docs/design-principles.cn.md §8.7`), and `sampleText` now formats through the same `withoutNaNSign` every other printed value already used -- and the same law with `no_infs` (`overflow_licensed`) or with `no_nans` (`nan_licensed`) is `sampled`, because each licence assumes no value is an infinity or a NaN, the two overflowing products and the NaN they make included, so the point where `x * 1e30` leaves `f32`'s range is outside the domain the law claims; two zeros of different sign are refused and the same zero law with `no_signed_zeros` is `sampled`, because that licence makes the sign of a zero unobservable -- as `zero_sign_exact` shows on a rule with no numeric grant at all, where the comparison is bit for bit and the sign of a zero is part of those bits; and `real_difference`, whose two sides are `2x` and `3x`, is `refuted` with the real values named as what differs, so a rounding the licence allows is never read as any difference being allowed."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_real_equality.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["at x = 1e+30 1.0000041e+30 1e+30", "sampled real_cancel: proposition real equality + IEEE on special values, evidence samples 200, fired 8 of 8", "refuted overflow_to_nan: proposition real equality + IEEE on special values, evidence counterexample, the two sides differ at (1.0000000150474662e+30): nan and 0 (a special value is not the same bit for bit)", "sampled overflow_licensed: proposition real equality + IEEE on special values, evidence samples 200", "sampled nan_licensed: proposition real equality + IEEE on special values, evidence samples 200", "refuted real_difference: proposition real equality + IEEE on special values, evidence counterexample, the two sides differ at (", "the real values differ by more than the permission's rounding", "refuted zero_sign: proposition real equality + IEEE on special values, evidence counterexample, the two sides differ at (1.0000000031710769e-30): -0 and 0 (a zero of the other sign is a different bit pattern)", "sampled zero_sign_licensed: proposition real equality + IEEE on special values, evidence samples 200, fired 8 of 8", "sampled zero_sign_exact: proposition equality, evidence samples 200, fired 8 of 8"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
@@ -194,10 +173,8 @@ timeout_ms = 40000
 [[tests]]
 name = "rules.every_verdict_line_wears_a_verdict_word"
 desc = "The check answers a verdict table, and every line of its rendering begins with one of the three verdict words -- `proved`, `refuted`, `sampled` -- and names what the verdict is about in a fixed column and what it rests on in another (the rule, 2, and on `verification-licence-to-precondition`, licence 2). A rule that needs no permission is a claim of bit-for-bit `equality`; a rule that asks for `reassociate` claims `real equality + IEEE on special values`; one that asks for `refine_accuracy` claims an `error bound`. Evidence is `samples <n>` where samples were compared, `counterexample` where a value is the witness, and `none` where nothing could be compared -- and in that last case the reason is written in its own column, so a `sampled` that sampled is never read as one that did not (licence 3, option A). The fourth word the check used to print is gone from the report, and no line of it says `proved`: with no solver in the build, comparing samples is all that happened. The report is a table of rows, not a string: each row carries its rule, its instance (a generic law's type tuple, empty otherwise), its verdict, its proposition and its evidence or reason, and the readers answer one column of one row at a time. The rendering and the columns are the same table read two ways: `check_text` is the rendering of the rows the readers answer. A row the report does not have is an error value, not an empty string (`check_rule(r, 5)` on a five-row report fails with `IndexError`)."
-kind = "behavior"
 case = "../../../cases/modules/rules/verify_report.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled holds: proposition equality, evidence samples 100", "refuted differ: proposition equality, evidence counterexample, the two sides differ at (", "sampled anywhere: proposition equality, evidence none, reason no numeric bound", "sampled fold: proposition real equality + IEEE on special values, evidence samples 100", "sampled near_zero: proposition error bound, evidence samples 100", "rows 5", "0 Verdict::Sampled Proposition::Equality samples 100 [  ]", "1 Verdict::Refuted Proposition::Equality counterexample [  ]", "2 Verdict::Sampled Proposition::Equality none [ no numeric bound ]", "3 Verdict::Sampled Proposition::RealEquality samples 100 [ fold ]", "4 Verdict::Sampled Proposition::ErrorBound samples 100 [  ]"]
 expect_output_not_contains = ["ok ", "unchecked ", "proved "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -206,10 +183,8 @@ timeout_ms = 40000
 [[tests]]
 name = "rules.the_rule_and_instance_columns_are_separate"
 desc = "A row's `rule` column is the law's own name and its `instance` column is the type tuple the instance was made at, not one string twice. The engine names an instance of a generic law `int_add_zero<int>`; the row says `int_add_zero` in one column and `int` in the other, and the rendering puts them back together, so the name the report shows is still the one the engine, `explain` and the old report use. The eight instances of the integer family are read this way: `int_add_zero` at `int`, `i32`, `i8`, `i16`, `u8`, `u16`, `u32` and `u64`; the two printed rows are still `i32` and `int`."
-kind = "behavior"
 case = "../../../cases/modules/rules/verify_report_instance.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["rows 8","row 0 | int_add_zero | i32 | Verdict::Sampled","row 1 | int_add_zero | int | Verdict::Sampled"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -217,10 +192,8 @@ timeout_ms = 30000
 [[tests]]
 name = "rules.the_translation_boundary_is_a_declared_table"
 desc = "The translation layer's coverage is a value, not a paragraph: `check_coverage_table` answers the widths it translates (`int`, `i32`), the widths the design lists beside them and it does not translate yet (`float`, `f32`, `bf16`, `f16` -- asked of the floating family, so the two reduced-precision widths are not silently left out), the twelve integer operators it translates, what integer division and remainder mean (the fault at a zero divisor is part of the term, design 1.8: the language has no undefined behaviour), what is beyond translation coverage, and that a rule's condition is not a premise yet (S4). Rewrite design 8.1 asks for the coverage set to be declared; a declaration that lives only in a design document drifts from the code, so this one is read out of the code and pinned line by line. A rule of the integer scalar fragment is translated into the proposition a decision procedure would be handed, and every one of its rows says so in the `coverage` column: `x + x => x * 2` at `int` is `integer scalar int: (x + x) = (x * 2)`, and `x + 0 => x` at `i32` is `integer scalar i32: (x + 0) = x`. The column is part of the row's fixed rendering too, so the text a reader reads and the column a tool reads are one answer. With no solver in the build every one of these rows is still `sampled` -- comparing ten samples is not establishing the proposition -- and the report of this case never says `proved`. A rule the layer cannot translate is refused rather than guessed at, and the reason names the class that stopped it. `x ^ 2 => x * x` is one integer equality in spirit and is refused by the operator the fragment does not carry, `:op/pow_l`, and the rule is refused by its operator before its operands are read. A floating rule is refused by its element type: `float` is `f64` here, declared in the coverage table and not translated yet, and it is the *parameter's* class that decides, so the answer does not depend on which operator happens to stand at the top of the side. Neither rule becomes `proved`, and neither is silently treated as an integer equality. Two things the library's own rules make visible. A generic law whose declaration carries a condition (`int_add_zero::<T>(x: T) when is_integer::<T>()`) is translated into its two sides with `, no premise yet` written after them: the condition is what makes the proposition conditional, and turning it into a premise is S4's work, not something this slice may assume away. The law has one row per integer width, so the column says it at `int`, `i32`, `i8`, `i16`, `u8`, `u16`, `u32` and `u64`, each with `, no premise yet`; the tensor law follows those eight rows. A tensor law is refused as a whole-tensor property (design 8.1's first class): `array_mul_one` multiplies a tensor by a scalar, and the layer says the property is over a whole tensor rather than pretending a scalar term for it. The floating family follows the same rule for all four of its widths, including the two the check cannot make a value for: `float`, `f32`, `bf16` and `f16` are each refused by their element type, on the row that also says no value could be drawn."
-kind = "behavior"
 case = "../../../cases/modules/rules/verify_translate.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["the coverage of the integer scalar translation", "widths translated: int i32", "widths declared and not translated yet: float f32 bf16 f16 (the floating theory is S3)", "operators translated: std:op/add_l std:op/add_i std:op/sub_l std:op/sub_i std:op/mul_l std:op/mul_i std:op/div_l std:op/div_i std:op/mod_l std:op/mod_i std:op/neg_l std:op/neg_i", "division and remainder: translated, and the fault at a zero divisor is part of the term (the decision carries it)", "beyond translation coverage: a whole tensor, a width or an operator or a node kind not listed above", "a rule's condition: the sides are translated, and the condition is not a premise yet (S4)", "sampled twice: proposition equality, evidence samples 10, fired 8 of 8, coverage integer scalar int: (x + x) = (x * 2)", "sampled plus_zero: proposition equality, evidence samples 10, fired 8 of 8, coverage integer scalar i32: (x + 0) = x", "rows 4", "0 integer scalar int: (x + x) = (x * 2)", "1 integer scalar i32: (x + 0) = x", "sampled squared: proposition equality, evidence samples 10, fired 8 of 8, coverage beyond translation coverage: the operator 'std:op/pow_l' is not translated", "sampled scaled: proposition equality, evidence samples 10, fired 8 of 8, coverage beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "2 beyond translation coverage: the operator 'std:op/pow_l' is not translated", "3 beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "0 integer scalar i32: (x + 0) = x, no premise yet", "1 integer scalar int: (x + 0) = x, no premise yet", "sampled int_add_zero<i8>: proposition equality, evidence none, reason the check cannot make a value of type 'i8', coverage beyond translation coverage: the element type 'i8' is not translated", "rows 14", "sampled array_mul_one<i32>: proposition equality, evidence none, reason the check cannot make a value of type 'i32[...]', coverage beyond translation coverage: the property is over a whole tensor", "2 beyond translation coverage: the element type 'i8' is not translated", ", coverage integer scalar i32: (x + 0) = x, no premise yet", "0 beyond translation coverage: the element type 'f32' is not translated yet (the floating theory is S3)", "1 beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "2 beyond translation coverage: the element type 'f16' is not translated yet (the floating theory is S3)", "3 beyond translation coverage: the element type 'bf16' is not translated yet (the floating theory is S3)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
@@ -229,10 +202,8 @@ expect_output_not_contains = ["proved "]
 [[tests]]
 name = "rules.float_permissions_gate_the_laws"
 desc = "The float laws of the library apply where their permissions are granted: same-sign coefficients under the default reassociate, the exact doubling of an integral coefficient with no permission, and the cancellation and product-chain laws only on a node that grants no_infs/no_signed_zeros. The operator counts show which rule fired; the values are what the rewritten expressions compute."
-kind = "behavior"
 case = "../../../cases/modules/rules/float_target.cml"
 args = ["${case}", "float_counts::report", "rules::simplify", "float_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["combine 1 2\nmixed 1 2\nchain 0 2\ndouble 1 2\ngranted_mixed 1 2\ngranted_chain 0 2\ncombine 0 1\nmixed 1 2\nchain 0 2\ndouble 0 1\ngranted_mixed 0 1\ngranted_chain 0 1\n16.0 -4.0 12.0 12.0 -4.0 12.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -240,11 +211,9 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.float_permissions_on_every_backend"
 desc = "The rewritten float program computes the same values on the byte-code interpreter and the parallel scheduler."
-kind = "behavior"
 case = "../../../cases/modules/rules/float_target.cml"
 args = ["${case}", "rules::simplify", "${backend}"]
 backends = ["fvm", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["16.0 -4.0 12.0 12.0 -4.0 12.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -253,10 +222,8 @@ timeout_ms = 20000
 name = "rules.library_simplify"
 tier = "slow"
 desc = "rules::simplify, the library pass, folds x*3 + x*5 and ((x+0)*3)*2 as std::cxx::algebra does, and the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
 args = ["${case}", "counts::report", "rules::simplify", "counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["coefficients 1 2\nchain 1 2\ncoefficients 0 1\nchain 0 1\n56 42\n"]
 timeout_ms = 10000
 
@@ -264,20 +231,16 @@ timeout_ms = 10000
 name = "rules.library_saturate_all"
 tier = "slow"
 desc = "rules::saturate_all saturates with every rule of the library, the rearranging ones included, and extracts the smallest writing: the same operators."
-kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
 args = ["${case}", "counts::report", "rules::saturate_all", "counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["coefficients 1 2\nchain 1 2\ncoefficients 0 1\nchain 0 1\n56 42\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_reads_a_sum_in_any_brackets"
 desc = "The matcher reads a chain of one operator as the multiset of its terms (rewrite design 6): `x + 0` finds the zero of `a + (b + 0)` and leaves `a + b` behind, and `(a + b) + 0` loses its zero too, so both bracketings of the sum reach the same result with one rewrite each. The counts before and after say which additions went, the rewrites say the law fired once per shape, and the program prints the values it printed before. (A neutral term always has a node to pair with, so this guard pins the outcome, not the association read; the two guards below are the ones that need it.)"
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_zero", "multiset_counts::multiset", "multiset_counts::report_zero", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["left_zero 2\nright_zero 2\nmultiset rewrites 6 rounds 2\nleft_zero 1\nright_zero 1\n3 3 7 7 7\n"]
 timeout_ms = 20000
 
@@ -285,20 +248,16 @@ timeout_ms = 20000
 name = "rules.multiset_folds_constants_written_apart"
 tier = "slow"
 desc = "The same read for a law over two constants: `(x + c1) + c2` folds the sum written with the constants apart from the variable and with the variable between them, since the order of a commutative sum is the matcher's business, not the law's. A three-term sum of one variable and two constants is reachable by exchanging operands alone (the variable is always next to a constant), so this guard pins the outcome of all three writings, and the guard that carries the rest of a sum is the one that needs the association read."
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_fold", "multiset_counts::multiset", "multiset_counts::report_fold", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["left_fold 2\nright_fold 2\nthree_fold 2\nmultiset rewrites 6 rounds 2\nleft_fold 1\nright_fold 1\nthree_fold 1\n3 3 7 7 7\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_carries_the_rest_of_a_sum"
 desc = "A rule parameter that no pattern on the left names takes the terms the pattern did not name, and the right side builds them into one value again: `x*c1 + x*c2 + r` turns `a*3 + z + a*5` and `a*5 + (z + a*3)` into `a*8 + z`, one rewrite each. Both nestings are read as the same multiset."
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_products", "multiset_counts::carried", "multiset_counts::report_products", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["split 2 2\nsplit_nested 2 2\ncarried rewrites 2 rounds 2\nsplit 1 1\nsplit_nested 1 1\n3 3 7 7 7\n23 23 23.0\n"]
 timeout_ms = 20000
 
@@ -306,10 +265,8 @@ timeout_ms = 20000
 name = "rules.multiset_keeps_a_term_no_law_names"
 tier = "slow"
 desc = "The read is complete or it is not a match: the coefficient law without a parameter for the rest of the sum leaves `a*3 + z + a*5` alone, since `z` is a term of the chain that no pattern names and dropping it would change the value. A multiset match that cannot cover the whole chain is refused."
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_products", "multiset_counts::multiset", "multiset_counts::report_products", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["split 2 2\nsplit_nested 2 2\nmultiset rewrites 6 rounds 2\nsplit 2 2\nsplit_nested 2 2\n3 3 7 7 7\n23 23 23.0\n"]
 timeout_ms = 20000
 
@@ -317,10 +274,8 @@ timeout_ms = 20000
 name = "rules.multiset_leaves_a_float_chain_alone"
 tier = "slow"
 desc = "The read follows the operator's declaration: a float sum is commutative and not exactly associative, so no law may read `a*3.0 + z + a*5.0` as one chain of three terms -- the same coefficient law with a rest parameter fires on the int shapes and leaves the float one at two products. The float neutral law still reads each written `x + -0.0` where the program wrote it."
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_float", "multiset_counts::floats", "multiset_counts::report_float", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["float_left 2 float_right 2\nsplit_float 2 2\nfloats rewrites 2 rounds 2\nfloat_left 1 float_right 1\nsplit_float 2 2\n3 3 7 7 7\n23 23 23.0\n"]
 timeout_ms = 20000
 
@@ -328,10 +283,8 @@ timeout_ms = 20000
 name = "rules.multiset_keeps_the_effect_a_dropped_factor_runs"
 tier = "slow"
 desc = "A rewrite keeps every effect the program runs (design principles 11.1): `x * 0 => 0` fires on `a * 0` and not on `effectful(a) * 0`, whose other factor runs a call that prints. The counts show the product that stayed, and the program prints the call."
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_effects", "multiset_counts::multiset", "multiset_counts::report_effects", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["dropped 1 zero 1\nmultiset rewrites 6 rounds 2\ndropped 1 zero 0\n3 3 7 7 7\n23 23 23.0\n14 12 12.0\ntick\n"]
 timeout_ms = 20000
 
@@ -339,61 +292,49 @@ timeout_ms = 20000
 name = "rules.store_merges_the_writings_of_one_chain"
 tier = "slow"
 desc = "The canonical form is also the store's key: with no rule at all, saturation and extraction already leave one addition for `(a + b) + (b + a)` and one chain for `((a + b) + c) + (a + (b + c))`, because the same-operator terms of an exactly associative chain are one multiset. The same two writings over floats stay apart, where only the exchange of two terms is exact."
-kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::classes", "multiset_counts::report_classes", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["merged 2\ngrouped 3 grouped_float 5\n3 3 7 7 7\n23 23 23.0\n14 12 12.0\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.pass_in_the_program_module"
 desc = "A module that holds the rule, the target and the pass itself (`export func apply`) is a pass like any other: the rewritten program is installed and run. The rule turns x + 0 into x + 1 on purpose, so the output (8) shows that the pass produced and ran the program; the same file without the pass prints 7."
-kind = "behavior"
 case = "../../../cases/modules/rules/same_module_pass.cml"
 args = ["${case}", "same_module_pass::apply"]
-expect_exit = 0
 expect_stdout_matches = ["^8$"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.pass_in_the_program_module_without_the_pass"
 desc = "The same file, run as a program: 7, the value before the rewrite. Together with rules.pass_in_the_program_module it says which program the pass produced."
-kind = "behavior"
 case = "../../../cases/modules/rules/same_module_pass.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^7$"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.when_condition_selects_matches"
 desc = "A rule with `when` fires only where its condition holds: the shapes and types of the draft tell the four pairs of functions apart. The report before and after the rewrite shows which products and additions were replaced, and the program still prints the values it should."
-kind = "behavior"
 case = "../../../cases/modules/rules/when_target.cml"
 args = ["${case}", "when_rules::report", "when_rules::apply", "when_rules::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["byConst 1\nnotConst 1\nmulSum 1 1\nmulPlain 1\nintDouble 1 0\nfloatDouble 1 0\nbyConst 0\nnotConst 1\nmulSum 0 1\nmulPlain 1\nintDouble 0 1\nfloatDouble 0 1\n7 10 5 12\n10 2.5\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.when_on_every_backend"
 desc = "The program a rule with a condition rewrote runs the same on the node VM, the byte-code interpreter, the JIT and the parallel scheduler."
-kind = "behavior"
 case = "../../../cases/modules/rules/when_target.cml"
 args = ["${case}", "when_rules::apply", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["7 10 5 12\n10 2.5\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.extract_takes_the_writing_that_does_not_read_itself"
 desc = "saturate relates x * (y + 1) to the addition y + 1, another writing of the product's own value: the product reads the addition, so the product is a writing of its own value. Extraction by node count takes the addition, not the product that reads itself, and keeps the constant the addition reads. The program prints the rewritten value 5, and the extraction leaves no node short of an input."
-kind = "behavior"
 case = "../../../cases/modules/rules/saturate_rhs_target.cml"
 args = ["${case}", "saturate_rhs_rules::saturated", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["5\n"]
 timeout_ms = 20000
 
@@ -401,40 +342,32 @@ timeout_ms = 20000
 name = "rules.when_in_saturation"
 tier = "slow"
 desc = "saturate applies a rule with a condition to the writings whose match passes it, and the extraction brings the program back to one writing: the same values as the greedy rewrite."
-kind = "behavior"
 case = "../../../cases/modules/rules/when_target.cml"
 args = ["${case}", "when_rules::saturated", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["7 10 5 12\n10 2.5\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.when_passes_the_check"
 desc = "The check of a conditional rule cannot compare sampled values (the tool cannot ask a condition about them): it fires the rule on its own left side, where the condition holds, and compares the rewritten left side. A conditional rule whose sides disagree is still reported."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_when.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sampled double_int: proposition equality, evidence samples 100, fired 64 of 64 admitted", "sampled double_float: proposition equality, evidence samples 100, fired 64 of 64 admitted", "refuted wrong_guard: proposition equality, evidence counterexample, the rewritten left side differs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "rules.requires_permission_grants"
 desc = "A rule with `#requires(approx_math)` is applied only where the program grants the permission: `kept` carries `@numeric(approx_math)` and loses its product, `scaled` does not and keeps it. The requirement is compiled with the rule, not checked at run time."
-kind = "behavior"
 case = "../../../cases/modules/rules/requires_target.cml"
 args = ["${case}", "counts::report_requires", "requires::apply", "counts::report_requires", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["scaled 1 kept 1\nscaled 1 kept 0\n3.0 4.0\n"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.requires_default_permission"
 desc = "A rule that requires `reassociate`, which design principles 8.3 allows by default, applies without any grant: both products are folded."
-kind = "behavior"
 case = "../../../cases/modules/rules/requires_target.cml"
 args = ["${case}", "counts::report_requires", "requires::apply_default", "counts::report_requires", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["scaled 1 kept 1\nscaled 0 kept 0\n3.0 4.0\n"]
 timeout_ms = 10000
 
@@ -501,10 +434,8 @@ expect_output_contains = ["The tag 'requires' takes 1 parameter(s), but 0 argume
 [[tests]]
 name = "rules.requires_program_group"
 desc = "A requirement may name a group of permissions the program declares (`tag fast = [reassociate, contract]`): `#requires(fast)` is the union of its members, so the rule applies to `kept` (which grants `contract`) and not to `scaled` (`#strict`: no permission at all, the defaults included)."
-kind = "behavior"
 case = "../../../cases/modules/rules/requires_group_target.cml"
 args = ["${case}", "counts::report_requires", "requires_group::apply", "counts::report_requires", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const expected = ['scaled 1 kept 1', 'scaled 1 kept 0', '3.0 4.0', ''].join(String.fromCharCode(10))
@@ -516,20 +447,16 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.fact_reads_a_fact_in_when"
 desc = "A `fact` (rewrite design 7.5) compiles to functions and a fact kind: `depth` counts the additions a value is under (a `case _` of 0, a constant 1, an addition one more than the deepest operand, any other operator the merged fact of its operands) and `sign` is the value of a constant. `report` reads `depth` of the frozen graphs of the target and counts products; a value fact is a fact of the call structure, so the parameter of `sum` has the depth of its callers' actual constants (1), the inner addition 2 and the outer 3: `sum` sums both additions to 5, while `mixed`'s product merges its two parameters (1) and its addition is 2. The rule `mul_one` reads `sign(y)` in its `when`, where `y` is a pattern variable and so a node of the draft (a `const` parameter is the constant's value in a condition, rewrite design 2 (second version) 1), so it rewrites x * 1 but not x * 2; the second report shows the rewritten program."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_target.cml"
 args = ["${case}", "fact_lib::report", "fact_lib::apply", "fact_lib::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["sum 5 mixed 2 one 1 two 1\nsum 5 mixed 2 one 0 two 1\n4 7 7 14\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.value_facts_join_across_calls"
 desc = "A `fact` is a value fact of the program's call structure. `add_one` is called with 5 and 7, directly and through `via`, so its parameter joins the actuals to 7 and its `a + 1` adds to 7; `via`'s parameter is 7 and its call result is the exit fact of `add_one`. `choose` is an `if` over two value arms, so the values pass the fact through to the branch result: its parameters are 0, 10 and 20 and its result joins the arms to 20. The report sums the fact over every node of each function: `add_one` 15, `via` 14, and `choose` 50."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_cross_calls.cml"
 args = ["${case}", "fact_cross_calls::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["add_one 15 via 14 choose 50\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -537,20 +464,16 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.fact_reads_a_fact_at_the_type_argument_it_is_given"
 desc = "A fact whose head declares a type parameter is one declaration and one fact per type argument (rewrite design 7.5). A rule's parameter is declared `y: T`, so the node its condition hands the query has the value type `T` and `depth(y)` is read at the type argument the declaration gives, the way any generic call infers one from its arguments (design principles 7.9); the fact body's own `x` is a case node, which states no value type, so the query there writes `depth::<T>(x)`. `drop_deep` rewrites `x + y` to `x` only where `depth(y) > 1`, so `target` (`a + (b + 1)`) loses its outer addition and `keep` (`a + b`) keeps its own: `keep`'s second operand is a parameter, which is depth 0 in the draft condition, so the rule does not drop it; `target`'s second operand is the addition `b + 1`, depth 2 there, so the rule drops the whole outer addition of `target` and leaves `a`. On the frozen graphs a parameter has the depth of its callers' actual constants (1), so `keep`'s addition is depth 2; the two reports are `target 5 keep 2` (3 + 2 additions deep, then 2) and `target 0 keep 2`, and `target(3, 4)` is 3 where it was 8."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_at_type_argument_target.cml"
 args = ["${case}", "fact_at_type_argument::report", "fact_at_type_argument::apply", "fact_at_type_argument::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["target 5 keep 2\ntarget 0 keep 2\n3 7\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.a_nodes_value_type_is_a_type_a_program_writes"
 desc = "A node's value type is a type a program writes (docs/reference/graph.cn.md 3, design principles 7.9): `depthOfWritten(n: Node<int>)` is given a node whose value type is stated, so `depth(n)` infers the fact's type argument from it, the way any generic call infers one from its arguments; a node a pass read out of a graph states no value type, so `depthOfBare(n: Node)` writes `depth::<int>(n)`. Both read the same fact of the two additions of `target` (`a + (b + 1)`, depths 2 and 3), so the report is `written 5 bare 5` and the value is `8`."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_value_type_target.cml"
 args = ["${case}", "fact_value_type::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["written 5 bare 5\n8\n"]
 timeout_ms = 20000
 
@@ -558,11 +481,9 @@ timeout_ms = 20000
 name = "rules.a_node_array_read_by_two_loops_count"
 tier = "slow"
 desc = "The same filtered array of nodes is read by two loops under `--gc kind=count`: the first asks each node's depth at a written `Node<int>`, the second at a bare `Node` with the type argument written. Both loops read the two addition nodes of `target` (`a + (b + 1)`, depths 2 and 3), and neither round may consume the reference the array holds, so both sums are 5 on nvm, fvm and jit."
-kind = "behavior"
 case = "../../../cases/modules/rules/node_array_two_loops.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["5 5\n"]
 timeout_ms = 20000
 
@@ -580,10 +501,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.fact_takes_the_parts_of_a_compound"
 desc = "A declaration with parameters (`fact mul_by_one(a: Node, b: Node): bool`) is a multi-parameter query: a rule's condition hands it the parts of the compound, and the fact is the one of the value whose parts they are (rewrite design 4.1-4.2). `mul_one_by_parts` rewrites `x * 1` to `x` because `mul_by_one(x, node_of(c))` reads `sign(y) == 1` through the `x * y` case; `x * 2` keeps its product because the query answers false. The coefficient is a `const` parameter, so its node is reached with `node_of(c)` (rule-language design v2, section 1: `const c` is the constant's value in a condition, and `node_of(c)` is the node), and the two parts are a factor and a node rather than two values pinned by shape. The first report prints one product in each function, the second only in `two`, and the values are unchanged."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_parts.cml"
 args = ["${case}", "fact_parts::report", "fact_parts::apply", "fact_parts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["one 1 two 1\none 0 two 1\n7 14\n"]
 timeout_ms = 20000
 
@@ -601,10 +520,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.node_of_reaches_a_const_parameter"
 desc = "A condition reaches the node of a `const` parameter with `node_of(c)` (rule-language design v2, section 1: `const c` is the constant's value in a condition and `node_of(c)` is its node; the name takes one of the rule's own `const` parameters, and nothing else). `drop_int_coefficient` guards on a shape of the coefficient's node (`typeText(node_of(c)) == 'int' && is_constant(node_of(c))`), which no value of the coefficient can be given: it fires on `x * 2` (an `int` constant) and drops the product, while `negative_coefficient` (`x * -2.0`) keeps its product because its node says `float`. `drop_positive` is the value channel (`positive(c)`), which drops the product of `positive_coefficient` and is false for the negative one; the three functions are what tells the two channels apart. The counts are one product in each function before the pass, none in `positive_coefficient` and `int_coefficient` after it and one in `negative_coefficient`, and the values are `5.0 5 -10.0` (each rewrite replaces the product by its factor)."
-kind = "behavior"
 case = "../../../cases/modules/rules/node_of.cml"
 args = ["${case}", "node_of::report", "node_of::apply", "node_of::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["positive 1\nint 1\nnegative 1\npositive 0\nint 0\nnegative 1\n5.0 5 -10.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -612,11 +529,9 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.node_of_reaches_a_const_parameter_on_every_backend"
 desc = "The program the `node_of` rules rewrote runs the same on the node VM, the byte-code interpreter and the parallel scheduler."
-kind = "behavior"
 case = "../../../cases/modules/rules/node_of.cml"
 args = ["${case}", "node_of::apply", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["5.0 5 -10.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -651,10 +566,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.parts_query_ignores_the_order_of_a_commutative_operator"
 desc = "A rule whose coefficient is a `const` parameter asks a parameterized fact query (`mul_by_one(x, node_of(c))`), and the query's two parts reach it in the order the rule's own match bound them -- the pairing which the declaration of a commutative operator may exchange (`swapped` is `a * 1` against the pattern `x * c`, where only the exchange binds the constant to `c`, so the query is asked with the parts in the order the product holds them the other way). Both orders name the same value (op-semantics 7.4: the exchange gives the same value), so the query answers with the operands in either order and the product goes: `swapped` loses its product and keeps the factor as its value (`7`). `kept` (`a * 2`), whose coefficient is not one, keeps its product and the value `14`, and `plain`, whose guard is on the value, loses its product in the same pass -- so the pass is neither failing nor quietly idle. The counts are one product in each function before the pass and none in `swapped` and `plain` after it."
-kind = "behavior"
 case = "../../../cases/modules/rules/parts_order.cml"
 args = ["${case}", "parts_order::report", "parts_order::apply", "parts_order::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["swapped 1\nkept 1\nplain 1\nswapped 0\nkept 1\nplain 0\n7 14 3.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -662,11 +575,9 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.fact_query_that_finds_nothing_leaves_the_rule_out"
 desc = "A fact query inside a condition that finds no value whose parts it was given makes the condition false -- this rule does not apply here -- and not a failure of the pass (design principles 6.4: `when` is the rule's applicability condition, so a case it does not hold for is a case the rule is left out of). `sub(a, b)` is the fact of a subtraction, whose two operands are not interchangeable, and the condition of `drop_by_one` asks `sub(x, node_of(c))` with the parts of `kept` (`a * 2`): no subtraction of the draft has those two nodes, so the query answers false, the rule leaves the product and the value `14` alone, and the pass goes on to drop the product of `plain` with its guard on the value (`0` in the second report) -- the pass's other work, which a pass that quietly did nothing would fail to show."
-kind = "behavior"
 case = "../../../cases/modules/rules/no_value.cml"
 args = ["${case}", "no_value::report", "no_value::apply", "no_value::report", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["kept 1\nplain 1\nkept 1\nplain 0\n14 3.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -674,10 +585,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.requires_nondeterministic"
 desc = "`nondeterministic` is a permission like the others (design principles 8.2): a rule may require it and a function grant it, and the rule is applied only where it is granted."
-kind = "behavior"
 case = "../../../cases/modules/rules/requires_nd_target.cml"
 args = ["${case}", "counts::report_requires", "requires_nd::apply", "counts::report_requires", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const expected = ['scaled 1 kept 1', 'scaled 1 kept 0', '3.0 4.0', ''].join(String.fromCharCode(10))
@@ -689,19 +598,15 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.extract_keeps_no_unreachable_pure_node"
 desc = "The retention boundary of extraction (graph store 3.5/3.6): saturation adds a second writing of `s + 'y'` (a new sum and the string constant its right side wrote), the cost model chooses the original writing, so the added constant is a pure node nothing reads. `check` prints the graph's size and the number of unread string constants before and after `extract`: the extraction deletes the added constant (the graph keeps its size, no unread constant), while a side effect, an order or a written value would stay."
-kind = "behavior"
 case = "../../../cases/modules/rules/extract_boundary.cml"
 args = ["${case}", "extract_boundary::check", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "tabled nodes 33 unread constants 0\nextracted nodes 3 unread constants 0\nay by\n"
 timeout_ms = 20000
 [[tests]]
 name = "rules.typed_element_laws_fire"
 desc = "The i32 and f32 laws fire on their own operators and leave the expression a smaller one: every neutral law removes its operator, the combines turn two products and an addition into one product (the i32 constants wrap: 2147483647 + 3 is INT_MIN + 2), the fold chain becomes one product, the granted fold cancels its coefficients, and the f64 guards keep the overflow, underflow and zero-sum coefficients from folding. The values are unchanged."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_target.cml"
 args = ["${case}", "typed_counts::report", "rules::simplify", "typed_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["f i32_neutral 0 0 0 0 0\nf i32_mul_one 0 0 0 0 0\nf i32_mul_zero 0 0 0 0 0\nf i32_div_one 0 0 0 0 0\nf i32_neg 0 0 0 0 0\nf i32_sub_self 0 0 0 0 0\nf i32_add_self 0 0 1 0 0\nf i32_combine 0 0 1 0 0\nf i32_combine_wrap 0 0 1 0 0\nf i32_fold 0 0 1 0 0\nf i32_fold_wrap 0 0 0 0 0\nf i32_fold_add_wrap 1 0 0 0 0\nf i64_combine 0 0 1 0 0\nf i64_add_self 0 0 1 0 0\nf f32_neutral 0 0 0 0 0\nf f32_mul_one 0 0 0 0 0\nf f32_div_one 0 0 0 0 0\nf f32_neg 0 0 0 0 0\nf f32_add_self 0 0 1 0 0\nf f32_combine 0 0 1 0 0\nf f32_combine_over 1 0 2 0 0\nf f32_fold 0 0 2 0 0\nf f32_fold_granted 0 0 0 0 0\nf f32_double 0 0 1 0 0\nf f32_double_big 0 0 1 0 0\nf f32_double_frac 0 0 1 0 0\nf f32_mixed_ok 0 0 1 0 0\nf f32_mixed_zero 1 0 2 0 0\nf f32_mixed_ungranted 1 0 2 0 0\nf f64_combine 0 0 1 0 0\nf f64_add_self 0 0 1 0 0\nf f64_combine_over 1 0 2 0 0\nf f64_fold_zero 0 0 2 0 0\nf f64_fold_over 0 0 2 0 0\nf f64_mixed_zero 1 0 2 0 0\nf f64_mixed_ok 0 0 1 0 0\n-2147483648 -2147483648 0\n-2147483648 -2147483648 0\n16 -2147483646 -1294967296 0 -2147483647\n24\n0 6 inf inf\n2.0 2.0 2.0 2.0\n16.0 0.0 30.0 0.0\n18.0 16777218.0 0.2 -4.0 0.0 -4.0\n16.0 0.0 1e-100 1e+200\n0.0 -4.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -709,10 +614,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.typed_element_laws_prefer_their_type"
 desc = "A family law covers its family and stops there: the integer family's laws (`typed_pass::apply_i32`, one law per fact for every integer type since the fold) rewrite both integer combines of `typed_cross.cml` -- `i32_c` and the `int` one, `i64_c` -- and leave the float ones at both widths. A law that leaked into another element type would change one of the other lines, and a law that covered only one width would leave one of the two integer lines alone."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_cross.cml"
 args = ["${case}", "typed_cross_counts::report", "typed_pass::apply_i32", "typed_cross_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["i32_c 0 1\ni64_c 0 1\nf32_c 1 2\nf64_c 1 2\n16 16 16.0 16.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -720,10 +623,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_element_laws_prefer_their_type_f32"
 desc = "The floating half of the same boundary: the floating family's laws (`typed_pass::apply_f32`) rewrite both float combines -- `f32_c` and `f64_c` -- and leave the integer ones alone at both widths. `float_double` is its own rule because the bound its condition reads is what the type decides, and it is named in the pass on its own."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_cross.cml"
 args = ["${case}", "typed_cross_counts::report", "typed_pass::apply_f32", "typed_cross_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["i32_c 1 2\ni64_c 1 2\nf32_c 0 1\nf64_c 0 1\n16 16 16.0 16.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -732,11 +633,9 @@ timeout_ms = 10000
 name = "rules.typed_laws_keep_the_answer"
 tier = "slow"
 desc = "The typed laws change the writings, not the answers: the target prints the same nine lines before and after `rules::simplify`, on the interpreter, the byte-code VM and the parallel scheduler. The values include INT_MIN through the neutral and negation laws, the wrapping combines and folds, a NaN and an infinity as inputs to the guard-rejected laws, and a subnormal double that the exact-doubling guard rejects."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_target.cml"
 args = ["${case}", "rules::simplify", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["-2147483648 -2147483648 0\n-2147483648 -2147483648 0\n16 -2147483646 -1294967296 0 -2147483647\n24\n0 6 inf inf\n2.0 2.0 2.0 2.0\n16.0 0.0 30.0 0.0\n18.0 16777218.0 0.2 -4.0 0.0 -4.0\n16.0 0.0 1e-100 1e+200\n0.0 -4.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -745,10 +644,8 @@ timeout_ms = 20000
 name = "rules.typed_library_also_covers_int64"
 tier = "slow"
 desc = "`rules::simplify` is the whole library, so on the same four-type target it rewrites all four combines, including the `int` and `float` ones; the typed passes above then show that the new laws are the missing element types, not a replacement."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_cross.cml"
 args = ["${case}", "typed_cross_counts::report", "rules::simplify", "typed_cross_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["i32_c 0 1\ni64_c 0 1\nf32_c 0 1\nf64_c 0 1\n16 16 16.0 16.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -756,11 +653,9 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_boundaries_not_crossed"
 desc = "The boundaries of the typed laws, computed and then computed through `rules::simplify`: (x*2)/2 at INT_MAX is -1, not INT_MAX; (x + 1e30) - 1e30 at 1.0 is 0.0, not 1.0; (x*3)/3 at 7.7 is 7.6999993, not 7.7; x*0 at an infinity is NaN, not 0.0; x/x at an infinity is NaN, not 1.0. The output is identical before and after, on the interpreter and the byte-code VM. **This entry pins an exact value and must not be turned into a ulp-bound assertion**: the number is one exact point -- a single rounding of a written value into the element type, or a widening that does not round -- so a 1-ulp difference is a defect here, and loosening this assertion would replace a real criterion with a blunt one."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_boundary.cml"
 args = ["${case}", "rules::simplify", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["-1 2147483647\n0.0 1.0\n7.6999993 7.7\nnan 0.0\nnan 1.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -768,10 +663,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_boundaries_are_real"
 desc = "The same boundary program under five deliberately wrong laws: each line collapses to the tempting answer, so the boundary test above would have caught a law that fired. (x*2)/2 at INT_MAX becomes INT_MAX, (x + 1e30) - 1e30 becomes 1.0, (x*3)/3 becomes 7.7, x*0 at an infinity becomes 0.0, and x/x becomes 1.0."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_boundary.cml"
 args = ["${case}", "typed_pass::apply_all_boundary_wrong", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["2147483647 2147483647\n1.0 1.0\n7.7 7.7\n0.0 0.0\n1.0 1.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -779,10 +672,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_exact_doubling_guard"
 desc = "The exact-doubling law on its own (`typed_pass::apply_double_only`), so the combine rule cannot take the same instances first: it fires for the integral coefficient 3, and does not fire for 8388609 (past the conservative 2^23 bound) or for 0.1 (not an integer). Source `x*3.0 + x*3.0` has two constant nodes; the matcher compares their values, not their identity."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_target.cml"
 args = ["${case}", "typed_counts::report", "typed_pass::apply_double_only", "typed_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["f f32_double 0 0 1 0 0\nf f32_double_big 1 0 2 0 0\nf f32_double_frac 1 0 2 0 0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -790,10 +681,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_exact_doubling_boundary"
 desc = "The exact-doubling guard at the subnormal: (x*0.1) + (x*0.1) for x = 7*min is 2*min, and the law does not fire. **This entry pins an exact value and must not be turned into a ulp-bound assertion**: the number is one exact point -- a single rounding of a written value into the element type, or a widening that does not round -- so a 1-ulp difference is a defect here, and loosening this assertion would replace a real criterion with a blunt one."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_boundary_double.cml"
 args = ["${case}", "typed_pass::apply_double_only", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["3e-45 9.80908925027372e-45\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -801,10 +690,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_exact_doubling_boundary_is_real"
 desc = "The same subnormal under the wrong doubling law: it fires and gives min, not 2*min, so the boundary test above is not vacuous. **This entry pins an exact value and must not be turned into a ulp-bound assertion**: the number is one exact point -- a single rounding of a written value into the element type, or a widening that does not round -- so a 1-ulp difference is a defect here, and loosening this assertion would replace a real criterion with a blunt one."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_boundary_double.cml"
 args = ["${case}", "typed_pass::apply_double_wrong", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["1e-45 9.80908925027372e-45\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -812,10 +699,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_guards_hold"
 desc = "The coefficient laws' value guards at the values they are about: an overflowing coefficient sum (x*3e38 + x*3e38 at 0), a product that underflows to zero ((x*1e-30)*1e-30 at 1e30), a product that overflows ((x*1e30)*1e30 at 1e-30), and a mixed pair whose sum is zero (x*3 + x*-3 at -1). The granted rules do not fire, and `rules::simplify` leaves the values alone."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_boundary_guards.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["0.0\n1e-30\n1e+30\n0.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -823,20 +708,16 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.typed_guards_are_real"
 desc = "The same guard program under the three unguarded coefficient laws: the overflowing sum becomes NaN, the underflowing product 0.0, the overflowing product infinity, and the zero-sum mix -0.0."
-kind = "behavior"
 case = "../../../cases/modules/rules/typed_boundary_guards.cml"
 args = ["${case}", "typed_pass::apply_all_guard_wrong", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nan\n0.0\ninf\n-0.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "rules.tensor_laws_counts"
 desc = "The tensor element laws of the standard rules, by operator count: `array_combine` folds x*3 + x*5 under the default reassociate, the mixed and the product-chain laws wait for the permissions their guards name, `array_double` (exact doubling) needs none, the bare-operand laws fold x*c + x with the same permissions as the two-term combine, `array_add_self` turns t + t into t*2, the neutral laws reach a bare tensor, a coefficient is an f32 value (the tensor's element type) so `inexact` folds as any other f32 pair does, and an i64 tensor takes the same law as an f32 one (the law is generic in the element type, as the f32 laws were typed and must not read it)."
-kind = "behavior"
 case = "../../../cases/modules/rules/tensor_target.cml"
 args = ["${case}", "tensor_counts::report", "rules::simplify", "tensor_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["combine 1 2\ncombine_mixed 1 2\ncombine_mixed_granted 1 2\nfold 0 2\nfold_granted 0 2\ndouble 1 2\nself 1 0\none 1 1\none_other 1 1\none_mixed 1 1\none_mixed_granted 1 1\nneutral 1 1\ninexact 1 2\ninexact_one 1 1\ni64_self 1 0\ni64_distribute 1 1\ncombine 0 1\ncombine_mixed 1 2\ncombine_mixed_granted 0 1\nfold 0 2\nfold_granted 0 1\ndouble 0 1\nself 0 1\none 0 1\none_other 0 1\none_mixed 1 1\none_mixed_granted 0 1\nneutral 0 0\ninexact 0 1\ninexact_one 0 1\ni64_self 0 1\ni64_distribute 1 1\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -844,10 +725,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.tensor_law_without_scalar"
 desc = "The doubling law where the program holds no scalar of the element type: `int[3]` is a value type and `int` is not, so the instance the law reads this node at is the one its element type solves. The counts read `i64_self 1 0` before the pass and `i64_self 0 1` after it, and the value is the tensor sum."
-kind = "behavior"
 case = "../../../cases/modules/rules/tensor_law_without_scalar.cml"
 args = ["${case}", "tensor_counts_one::report", "rules::simplify", "tensor_counts_one::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "i64_self 1 0\ni64_self 0 1\n[1152921504606846978, 4, 6]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -855,12 +734,10 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.tensor_laws_execute"
 desc = "The same tensor program after `rules::simplify` computes the values the laws promise, on the interpreter and the bytecode back ends alike. **This entry pins an exact value and must not be turned into a ulp-bound assertion**: the number is one exact point -- a single rounding of a written value into the element type, or a widening that does not round -- so a 1-ulp difference is a defect here, and loosening this assertion would replace a real criterion with a blunt one."
-kind = "behavior"
 case = "../../../cases/modules/rules/tensor_target.cml"
 args = ["${case}", "rules::simplify", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["[8.0, 16.0, 24.0]", "[6.0, 12.0, 18.0] [15.0, 30.0, 45.0]", "[3.0, 6.0, 9.0]", "[1.0, 2.0, 3.0]", "[0.3, 0.6, 0.90000004]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -868,10 +745,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.tensor_guards_hold"
 desc = "The tensor coefficient laws' value guards at the values they are about: an overflowing f32 coefficient sum (x*3e38 + x*3e38 at 0 is 0, not NaN), a product of coefficients that underflows to zero in f32 while the program's own chain does not ((x*1e-30)*1e-30 at 1e30 is 1e-30), and coefficients that cancel (x*3 + x*-3 at -1 is +0, not -0). The guarded rules do not fire and `rules::simplify` leaves the values alone."
-kind = "behavior"
 case = "../../../cases/modules/rules/tensor_boundary.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[0.0, 0.0, 0.0] 0.0", "[1e-30, 0.0, 0.0] 1e-30", "[0.0, 0.0, 0.0] 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -879,10 +754,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.tensor_guards_are_real"
 desc = "The same boundary program under the three unguarded tensor coefficient laws: the overflowing sum becomes NaN, the underflowing product 0, and the cancelling product -0, so the boundary test above would have caught a law that fired."
-kind = "behavior"
 case = "../../../cases/modules/rules/tensor_boundary.cml"
 args = ["${case}", "tensor_boundary::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[nan, nan, nan] 0.0", "[0.0, 0.0, 0.0] 1e-30", "[-0.0, 0.0, -0.0] 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -891,10 +764,8 @@ timeout_ms = 10000
 name = "rules.tensor_saturation_keeps_values"
 tier = "slow"
 desc = "The tensor saturation (both ways, including the i64 distribution over tensor add) rewrites the same program to writings that still compute the values of the program as written: the point of a two-way law is that either direction is the same value."
-kind = "behavior"
 case = "../../../cases/modules/rules/tensor_target.cml"
 args = ["${case}", "rules::saturate_all", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[8.0, 16.0, 24.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -902,10 +773,8 @@ timeout_ms = 30000
 [[tests]]
 name = "rules.strict_policy_refuses_reassociation"
 desc = "The numeric policy of the rewrite pass is its own parameter (design principles 8.4, 8.5): `rules::simplify` grants the default permissions and folds x*3 + x*5 into x*8 (0 adds, 1 product), and the exact doubling law fires under both policies."
-kind = "behavior"
 case = "../../../cases/modules/rules/strict_target.cml"
 args = ["${case}", "strict_target::report", "rules::simplify", "strict_target::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["combine 1 2\ndouble 1 2\ncombine 0 1\ndouble 0 1\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -913,10 +782,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.strict_policy_keeps_exact_laws"
 desc = "The same program under `rules::simplify strict=true`, which grants no permission: the reassociating combine does not fire (1 add, 2 products), while the exact doubling still does (0 adds, 1 product). A uniform policy would either hide the second law or let the first fire."
-kind = "behavior"
 case = "../../../cases/modules/rules/strict_target.cml"
 args = ["${case}", "strict_target::report", "rules::simplify", "strict=true", "strict_target::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["combine 1 2\ndouble 1 2\ncombine 1 2\ndouble 0 1\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -925,20 +792,16 @@ timeout_ms = 10000
 name = "rules.strict_saturation_runs"
 tier = "slow"
 desc = "The strict saturation, the two-way pass with the same policy parameter, runs and preserves the values of the program."
-kind = "behavior"
 case = "../../../cases/modules/rules/strict_target.cml"
 args = ["${case}", "rules::saturate_all", "strict=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["16.0 12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "rules.element_bare_term_laws"
 desc = "The bare-operand coefficient law on the four element families, in both orders: `x*3 + x` becomes `x*4` (one product, no addition, the counts go from 1 add and 1 product to 1 product), the i32 sum wraps as the program's does (2147483647 + 1 is INT_MIN), and the guards keep what they are about: `c = -1` (whose sum is zero), a mixed pair without the finite_math grant (1 add and 1 product stay), and the same pair with the grant, which folds."
-kind = "behavior"
 case = "../../../cases/modules/rules/bare_target.cml"
 args = ["${case}", "bare_counts::report", "rules::simplify", "bare_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["i32_combine_one 1 1\ni32_one_combine 1 1\ni32_combine_one_wrap 1 1\ni64_combine_one 1 1\ni64_one_combine 1 1\nf32_combine_one 1 1\nf32_one_combine 1 1\nf32_combine_one_zero 1 1\nf32_combine_one_mixed 1 1\nf32_combine_one_mixed_ok 1 1\nf64_combine_one 1 1\nf64_one_combine 1 1\nf64_combine_one_zero 1 1\ni32_combine_one 0 1\ni32_one_combine 0 1\ni32_combine_one_wrap 0 1\ni64_combine_one 0 1\ni64_one_combine 0 1\nf32_combine_one 0 1\nf32_one_combine 0 1\nf32_combine_one_zero 1 1\nf32_combine_one_mixed 1 1\nf32_combine_one_mixed_ok 0 1\nf64_combine_one 0 1\nf64_one_combine 0 1\nf64_combine_one_zero 1 1\n8 8 -2147483648\n12 12\n8.0 8.0 0.0 -4.0 -4.0\n8.0 8.0 0.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -946,10 +809,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.element_bare_term_boundaries"
 desc = "The bare-term law at the boundaries its guards name: `x * -1.0 + x` (whose coefficient sum is zero) keeps the program's +0.0 for -0.0, and `x * 0.0 + x` at infinity keeps the program's NaN (the implicit `x*1` is a product with zero, which the law would drop)."
-kind = "behavior"
 case = "../../../cases/modules/rules/bare_boundary.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["0.0 0.0\nnan inf\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -957,10 +818,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.element_bare_term_boundaries_are_real"
 desc = "The same program under the bare-term law without its guards: the -0.0 case becomes -0.0 and the infinite case becomes infinity, so each boundary line collapses."
-kind = "behavior"
 case = "../../../cases/modules/rules/bare_boundary.cml"
 args = ["${case}", "bare_boundary::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["-0.0 0.0\ninf inf\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -968,10 +827,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.rule_values_are_values"
 desc = "A rule is a `Rule` value, not a function: the pass picks a rule at run time (pick), puts it in a `Rule[]` built at run time (choose), concatenates two sets, reads the names back and applies the set. The set is `[bump_one, int_add_zero, int_add_zero]`, and both `bump_one` and `int_add_zero` match `x + 0`: under design 2.12 the collision is settled by the local `by: std::cost`, whose cheaper writing is `int_add_zero` (`x`), so order(5) prints 5 rather than the first rule's 6."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::values", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["values bump_one int_add_zero int_add_zero 3\n", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -979,10 +836,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.seq_runs_stages_in_order"
 desc = "seq applies the stages once each, in the written order: bump_one then bump_ten turns x+0 into x+11 (2 rewrites), while the reversed set leaves x+1 (1 rewrite, because bump_ten does not match x+0). The rewrite count, not only the result, tells the order."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::seq_order", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["seq_order 2 4 ", "\n16\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -991,10 +846,8 @@ timeout_ms = 10000
 name = "rules.seq_reverse_order"
 tier = "slow"
 desc = "The same two stages in the other order: bump_ten matches nothing (its own probe round), bump_one applies once, so the count is 1 and the result is 6. seq did not reorder the stages to find a match."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::seq_reverse", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["seq_reverse 1 3 ", "\n6\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1003,10 +856,8 @@ timeout_ms = 10000
 name = "rules.first_takes_the_first_stage_that_rewrites"
 tier = "slow"
 desc = "first tries the stages in the written order and stops at the first that rewrites: with [int_add_zero, bump_one] the zero law wins (order(5) is 5), with the two stages swapped bump_one wins (6). Both are 1 rewrite; the difference is the choice, not the count."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::first_zero", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["first_zero 1 2 ", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1015,10 +866,8 @@ timeout_ms = 10000
 name = "rules.first_choice_order"
 tier = "slow"
 desc = "The choice with the stages swapped: the bump rule is stage 0, so it rewrites and the zero law is not tried; the result is 6."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::first_bump", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["first_bump 1 2 ", "\n6\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1027,10 +876,8 @@ timeout_ms = 10000
 name = "rules.repeat_counts_rounds"
 tier = "slow"
 desc = "repeat applies one round at a time, so a rule that matches again every round fires exactly once per round: the step rule on x+0 for 5 rounds gives x+5 with rewrites=5 and rounds=5. An engine loop hidden inside repeat (or a round applied twice) would show a different count."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::repeat_five", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["repeat_five 5 5 ", "\n10\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1039,10 +886,8 @@ timeout_ms = 10000
 name = "rules.repeat_honours_the_budget"
 tier = "slow"
 desc = "repeat with a budget of 2 makes 2 rounds and 2 rewrites (x+2, prints 7): the budget is rounds, not calls of a pass that would run to a fixpoint."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::repeat_two", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["repeat_two 2 2 ", "\n7\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1051,10 +896,8 @@ timeout_ms = 10000
 name = "rules.alternate_alternates_rounds"
 tier = "slow"
 desc = "alternate runs one round of each stage per pair, a then b, so three pairs of step (+1) and step_ten (+10) give +33 with rewrites=6 and rounds=6: a pairwise schedule, not one stage to a fixpoint before the other."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::alternate_three", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["alternate_three 6 6 ", "\n38\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1063,10 +906,8 @@ timeout_ms = 10000
 name = "rules.until_reads_the_predicate_before_a_round"
 tier = "slow"
 desc = "until reads its predicate before each round: a predicate that is already true stops the schedule before the first round, so the program is unchanged (5), rewrites=0 and rounds=0. A scheduler that applied one round before checking would print 6 and rewrites=1."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::until_now", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["until_now 0 0 ", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1075,10 +916,8 @@ timeout_ms = 10000
 name = "rules.until_honours_the_budget"
 tier = "slow"
 desc = "until with a predicate that never holds and a budget of 2 makes two rounds (rewrites=2, x+2, prints 7)."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::until_budget", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["until_budget 2 2 ", "\n7\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1087,10 +926,8 @@ timeout_ms = 10000
 name = "rules.a_rule_set_that_must_not_fire"
 tier = "slow"
 desc = "A rule set whose rules match nothing (the product-by-zero law on a program with no product) applies 0 rewrites, makes the one probe round that proves the fixpoint, and leaves the program as it was (5). The count is pinned so a scheduler cannot claim a rewrite it did not make."
-kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::nothing", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nothing 0 1 ", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1113,10 +950,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.run_cost_is_measurable"
 desc = "`run` keeps what one whole application cost : on a graph of 200 functions holding one `x + 0` each, the first application makes the zero law fire 200 times in 2 rounds (the second round proves the fixpoint) and the second application on its result rewrites nothing in 1 round. The wall time and the visited/erased counts are printed but not pinned (they depend on the machine and the node order); the rewrites and rounds are."
-kind = "behavior"
 case = "../../../cases/modules/rules/bench_target.cml"
 args = ["${case}", "bench::measure", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["run_first rewrites 200 rounds 2 ", "run_again rewrites 0 rounds 1 ", "\n200\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -1124,10 +959,8 @@ timeout_ms = 30000
 [[tests]]
 name = "rules.attribution_records_without_changing_the_counters"
 desc = "The attribution record is optional (rewrite design 8.7): `bench::compare` runs the same application twice on the same 200-function program, once without the record and once with it, and prints both. The counters must agree (200 rewrites, 2 rounds, the same visited count) and the program must be unchanged; the wall times are printed for the comparison and not pinned, because they depend on the machine."
-kind = "behavior"
 case = "../../../cases/modules/rules/bench_target.cml"
 args = ["${case}", "bench::compare", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["bench off_seconds", "on_rewrites 200", "on_rounds 2", "\n200\n"]
 verify_script = """
 ({ input, assert }) => {
@@ -1151,10 +984,8 @@ timeout_ms = 30000
 [[tests]]
 name = "rules.explain_names_the_rule_that_fired"
 desc = "Attribution (rewrite design 8.7): two rules match the same `x + 0`; both add a writing, so `by: std::cost` chooses one locally and the equal-cost tie takes the earlier canonical result, `x + 1`. The record `explain_all` prints names `zero_to_one`, the rule that made the rewrite, and never `zero_to_two`, the rule that could have matched but did not."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::two_rules", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["by zero_to_one", "\n6\n"]
 expect_output_not_contains = ["zero_to_two"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1163,10 +994,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.explain_follows_the_seq_schedule"
 desc = "A `seq` schedule of two stages (rewrite design 8.5): the first stage's `zero_to_one` proof prints before the second stage's `bump_one` proof, and the chain follows the order of the stages, not their names or the node order."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::seq_order", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["by zero_to_one", "by bump_one", "\n7\n"]
 verify_script = """
 ({ input, assert }) => {
@@ -1183,10 +1012,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.explain_reports_a_rule_twice_in_one_round"
 desc = "Two `x + 0` sites in one function: the zero law fires twice in round 1, and the record carries two steps for that rule in that round. A record that collapsed them into one would be missing a rewrite the run counted."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_twice.cml"
 args = ["${case}", "explain_pass::twice_one_round", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["by add_zero", "\n12\n"]
 verify_script = """
 ({ input, assert }) => {
@@ -1204,10 +1031,8 @@ timeout_ms = 10000
 name = "rules.explain_says_nothing_matched"
 tier = "slow"
 desc = "A rule set that matches nothing: the record says in words that no rewrite matched and the program is unchanged, instead of printing an empty step table. The run still counts one round, the round that proved the fixpoint."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::nothing", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["no rewrite matched in 1 round: the program is unchanged", "\n5\n"]
 expect_output_not_contains = ["by mul_zero"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1231,10 +1056,8 @@ timeout_ms = 10000
 name = "rules.explain_chains_forward"
 tier = "slow"
 desc = "The record answers how supplied rules connected these two values: `explain(r, a, b)` prints the shortest chain between the addition the input had and the addition that replaced it, one step with its rule, round and graph, and nothing else of the record."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::chain_forward", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["chain %2 std:op/add_l : int ~> %4 std:op/add_l : int: 1 rewrite", "by zero_to_one", "round 1, graph f", "\n6\n"]
 expect_output_not_contains = ["nodes visited"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1244,10 +1067,8 @@ timeout_ms = 10000
 name = "rules.explain_chain_through_a_rewritten_value"
 tier = "slow"
 desc = "`x + 0` became `x + 1` and then `x + 2`: the chain between the input addition and the final one has two steps and names the intermediate `%4`, a value the final program no longer has. A chain that skipped it would not be a chain, and a chain that stopped at the first step would not connect the two values."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::chain_through", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["2 rewrites", "~> %4 std:op/add_l : int  by zero_to_one", "~> %6 std:op/add_l : int  by bump_one", "\n7\n"]
 verify_script = """
 ({ input, assert }) => {
@@ -1267,10 +1088,8 @@ timeout_ms = 10000
 name = "rules.explain_chain_reads_backwards"
 tier = "slow"
 desc = "The same pair asked from the final value to the input one: each step is read against its direction and marked `(backwards)`, and the chain still names both rewrites, in reverse order of the schedule. Reading a chain backwards must not invent a rewrite that never happened in that direction."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::chain_backwards", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["2 rewrites", "(backwards)", "by bump_one", "by zero_to_one", "\n7\n"]
 verify_script = """
 ({ input, assert }) => {
@@ -1288,10 +1107,8 @@ timeout_ms = 10000
 name = "rules.explain_refuses_unconnected_values"
 tier = "slow"
 desc = "A value no rewrite made (the parameter of `f`) and the addition a rewrite produced: no chain connects them, and `explain` refuses it with `NoChain` and says what it looked for, rather than printing an empty chain that would read as `equal`."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::chain_none", "std::nvm"]
-expect_exit = 0
 expect_output_contains = ["NoChain", "no chain of rewrites connects %0 and %4"]
 expect_stdout_contains = ["\n6\n"]
 expect_output_not_contains = ["unexpected chain"]
@@ -1302,10 +1119,8 @@ timeout_ms = 10000
 name = "rules.why_not_names_the_operator_mismatch"
 tier = "slow"
 desc = "`why_not` answers the other question 8.7 names: why a rule did not fire at a value. `mul_zero` at an addition: the pattern writes `:op/mul_l` where the value is `:op/add_l`, and the answer names both."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::why_not_operator", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["`mul_zero` did not fire at %2 std:op/add_l : int", "where the pattern writes the operator std:op/mul_l", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1314,10 +1129,8 @@ timeout_ms = 10000
 name = "rules.why_not_names_the_false_condition"
 tier = "slow"
 desc = "`add_zero_when` matches the addition `x + 0` and its condition is false: the answer says the left side matched, names the values it bound, and says the condition is false. It must not stop at `the pattern does not match`, which would be wrong."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::why_not_condition", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["the left side matches (%0 port : int)", "the condition is false", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1326,10 +1139,8 @@ timeout_ms = 10000
 name = "rules.why_not_reports_the_rule_that_fired"
 tier = "slow"
 desc = "At a value the rule did make, `why_not` does not answer `no chain`: it says the rule fired, in which round, in which graph, and from which value, so a user asking the wrong rule at the right value gets a correction rather than a silence."
-kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::why_not_fired", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["the rule fired here in round 1 of graph f", "%4 std:op/add_l : int was made from %2 std:op/add_l : int", "\n6\n"]
 expect_output_not_contains = ["did not fire"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1338,10 +1149,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.accuracy_check_compares_error"
 desc = "A rule that asks for `refine_accuracy` is checked by error, not by bits (rewrite design 2 (second version) 8.10). What this entry pins is the verdict word, the number of samples and the shape each row was drawn from; the ratio's digits are not pinned, because a ratio is one sample's worst point measured against the reference, and 7.1 promises the same bits on one device, not the same reading of a rounding on every device. `log(1 + x) => log1p(x)` samples 100 draws and stays inside the allowance with room to spare -- its worst sample spends under a quarter of the slack the contract allows, so the declared bound on `worst error ratio` is 0.25 -- where the same law written the other way is `refuted` with the sample printed: at `1e-300` the rewritten side answers 0 where the value is 1e-300 -- an error of 1 -- against an original the reference agrees with to its own last bits, so the ratio reads 2.2518e+15. The softmax rule is checked on a rank-1 tensor, a matrix and a rank-3 tensor with axis 2, each sampled from the axis operand rather than a fixed rank-1 shape, and a `sampled` row there cannot read above 1: the criterion is `right <= left + 2 ulp` and the ratio divides the same error by that same floor, so 1 is the edge the criterion draws and the three rows stop at it."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_accuracy.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const rows = new Map()
 for (const line of input.normalized.stdout.split('\n')) {
@@ -1391,10 +1200,8 @@ timeout_ms = 60000
 [[tests]]
 name = "rules.accuracy_rejects_naive_softmax"
 desc = "The naive softmax is not in the licensed set, and the refusal is visible: `check` measures `exp(x) / sum(exp(x), axis, true) => softmax(x, axis)` on f32 `[-1e-16, 27.004, -33.563]` and fails it, printing the sample, both errors (1.91128e-06 against 7.75714e-08) and the ratio. The stable form subtracts the maximum before exp, so exp's argument-scaling error grows with |x - max|."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_rejected_softmax.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["refuted tensor_softmax_naive: proposition error bound, evidence counterexample, the right side is worse at (tensor<f32> [3] {-1e-16, 27.004, -33.563}, 0)", "1.91128e-06", "7.75714e-08", "ratio 8.01648"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1402,10 +1209,8 @@ timeout_ms = 60000
 [[tests]]
 name = "rules.accuracy_library_passes_the_check"
 desc = "The rules of `rules::accuracy`, checked in two calls: the log-of-softmax rule passes the error check over vectors, matrices and rank-3 tensors (overflow, underflow, denormals and the near-zero log), and the folded scalar laws are checked by instance, `float_log1p<float>`, `float_log1p<f32>`, `float_expm1<float>` and `float_expm1<f32>`, each with its own worst-case error ratio. The verdict word and the 100 samples are pinned; the ratio's digits are not, and the bound those rows are held to is a third (0.35) of the slack the contract allows, which is the margin the four instances support -- they measure 0.20 to 0.27 over 100 draws each, so a rewrite that doubled its own error would break the bound while a re-reading of the last digit would not. Neither law has a `bf16`/`f16` instance to report: `math:log1p` and `math:expm1` are registered for `f32`/`f64`, and a failed instantiation is quiet. The log-of-softmax rule is measured in a call of its own over finite samples: a sample whose reference is not finite is outside the comparison domain, and over the 100 draws the row samples all of them and stops at the edge the criterion draws, so its bound is 1."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_accuracy_library.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const rows = new Map()
 for (const line of input.normalized.stdout.split('\n')) {
@@ -1439,11 +1244,9 @@ timeout_ms = 60000
 name = "rules.every_exported_rule_enters_the_check"
 tier = "slow"
 desc = "The check's input is the library's own list of exported rules, and a verify script asserts it name by name (the hand-written list is what drifts, and the library's rule -- no rule enters `stdlib/rules.cml` without passing the check -- has to be catchable by a test). The script reads `stdlib/rules.cml` (37 exported rules), the case's own source with its comments stripped, and this run's report, and fails unless the three name the same set: a rule added to the library and not to the case, a name the case invents, a rule the case hands over that reaches no line of the report, and any `refuted` in it. The gap this closes is measured: `array_sigmoid_chain` was exported, used by the fusion pass, and reached no `check` call of any case -- the gap this case closes. The library exports 37 rules today and the check cases hand over all of them (37 of 37); the folding lane counts the same coverage. NO rule of the library is `refuted`, and no rule is registered as excused either: the script holds no set of names it lets a `refuted` line through for, so that finding and every later one fail the run (`refuted` hard-fails, and a law a licence excuses is not registered: it is judged under the licence it asks for). The rules are handed over in the arrangements the two cases beside this one measured, and the seed of a rule now follows its identity rather than its place in the array, so this case's report is the one a check on coverage reads."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_every_rule.cml"
 args = ["${case}", "std::nvm"]
 verify_script_path = "../../../cases/modules/rules/verify/check_covers_every_rule.mjs"
-expect_exit = 0
 expect_stdout_contains = ["sampled array_sigmoid_chain: proposition equality, evidence samples 200, fired 8 of 8","sampled int_add_zero<int>: proposition equality, evidence samples 200, fired 64 of 64 admitted","sampled float_log1p<f32>: proposition error bound, evidence samples 100, worst error ratio","sampled array_log_softmax_of_softmax: proposition error bound, evidence samples 100, worst error ratio "]
 expect_output_not_contains = ["ok ", "FAIL ", "refuted", "a generic rule, whose instances are not checked here"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1457,11 +1260,9 @@ timeout_ms = 75000
 [[tests]]
 name = "rules.the_coverage_check_refuses_every_refuted_law"
 desc = "The negative space of the coverage guard: `cases/modules/rules/verify/check_covers_every_rule_rejects_refuted.mjs` feeds `cases/modules/rules/verify/check_covers_every_rule.mjs` reports built out of `stdlib/rules.cml`'s own export list and asserts both directions of its last rule -- a report in which no exported rule is `refuted` is accepted, and a report in which any one of them is refuted is refused, once per rule. The first direction is what a checker carrying a list of excused names fails, and the second is what a checker that let a `refuted` line through fails, so the pair says the guard is judging rather than printing a conclusion it was handed. The test above reads that script on the run's own report; this one is the reason that reading means something."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/rules/verify/check_covers_every_rule_rejects_refuted.mjs"
 args = ["${case}", "${test_tmp}"]
-expect_exit = 0
 expect_stdout_contains = ["37 exported rule(s) probed: a report with no rule refuted is accepted, and a report in which any one of them is refuted is refused (37 of 37)"]
 timeout_ms = 180000
 # Slow layer: over the 2 s the fast layer allows -- 4.52 s of
@@ -1471,10 +1272,8 @@ tier = "slow"
 [[tests]]
 name = "rules.const_parameter_is_a_value_in_when"
 desc = "A `const` parameter is the constant's value inside `when` (rewrite design 2 (second version) 1: the guard is written on the value, typed by the parameter's declaration, with no `constant(node, sample)` lookup and no `match … case null`). The law of the case drops the product when the coefficient is positive: `positive_case` (x * 3.0) prints 5.0 and `negative_case` (x * -3.0) keeps its product and prints -15.0."
-kind = "behavior"
 case = "../../../cases/modules/rules/when_values.cml"
 args = ["${case}", "when_values::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["5.0 -15.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1482,10 +1281,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.const_parameter_type_reads_its_own_type"
 desc = "The matcher checks a `const` parameter's declared type (rewrite design 2 (second version) 1: `const c: T` matches only a constant of type `T`; the `isI32`-style helpers are deleted). A coefficient takes the type of the value it multiplies, so the rule declared for an f32 coefficient reads the tensor's `x * 3.0` (6.0) and leaves the scalar's f64 coefficient alone (15.0)."
-kind = "behavior"
 case = "../../../cases/modules/rules/const_type.cml"
 args = ["${case}", "const_type::by_f32", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["6.0\n15.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1493,10 +1290,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.const_parameter_type_refuses_another_type"
 desc = "The other half of the same pair: the rule declared for an f64 coefficient reads the scalar program's and leaves the tensor's f32 coefficient alone (18.0). Without it, `rules.const_parameter_type_reads_its_own_type` would pass for a rule that never fires at all."
-kind = "behavior"
 case = "../../../cases/modules/rules/const_type.cml"
 args = ["${case}", "const_type::by_f64", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["18.0\n5.0\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1504,10 +1299,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.accuracy_licence_gates_simplify"
 desc = "The accuracy rules are in `rules::simplify`'s set but fire only where the node grants `refine_accuracy`: `plain` keeps `log(1 + x)` and returns 0 at 1e-30, `licensed` is rewritten to `log1p(x)` and returns 1e-30, and `guarded`, which grants the permission and is `#strict`, keeps its form because no permission applies under `#strict` (rewrite 8.10; design principles 8.4)."
-kind = "behavior"
 case = "../../../cases/modules/rules/accuracy_licence_target.cml"
 args = ["${case}", "accuracy_counts::report", "rules::simplify", "accuracy_counts::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["plain 1 0", "licensed 1 0", "guarded 1 0", "plain 1 0", "licensed 0 1", "guarded 1 0", "0.0 1e-30 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1515,10 +1308,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.generic_law_is_instantiated_per_type_tuple"
 desc = "A rule whose head declares a type parameter carries its templates, and the engine makes one instance per type tuple where it is applied: `add_zero` is written once for every integer type, and applied to `generic_target.cml` it rewrites both `int` additions and the `i32` one, each step of the proof naming the instance it came from (`add_zero<int>` for the two `int` sites, `add_zero<i32>` for the small one). `add_minus_zero` is the float law and fires on `x + -0.0` alone, which shows the two laws are separate and each has its own instance."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_law::counted", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["rewrites 4 rule add_zero", "4 rewrites in 2 rounds", "by add_zero<int>", "by add_zero<i32>", "by add_minus_zero<float>", "generic law", "7 8 9 1.5"]
 expect_output_not_contains = ["no operator", "GenericFunctionAsValue"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1527,10 +1318,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.generic_law_instance_is_read_out_by_why_not"
 desc = "The type-level conclusion of a generic rule is readable: `why_not` at a value names the instance its type has. At the `i32` addition it answers that the rule fired there as `add_zero<i32>`, and at the float `+ -0.0` -- which the integer law must not touch -- it answers that another instance, `add_minus_zero<float>`, fired. Which types a generic rule was instantiated at is thus said out loud, not inferred from the run ."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_law::why_i32", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["fired here in round 1 of graph i32_zero as `add_zero<i32>`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1539,10 +1328,8 @@ timeout_ms = 10000
 name = "rules.generic_law_instance_is_read_out_for_another_law"
 tier = "slow"
 desc = "The same read-out from the other side: at the float value the float law rewrote, `why_not` for the integer law names the instance that did fire there, `add_minus_zero<float>`. The two laws are separate rules with separate instances, and the answer to a question about one of them names the other rather than staying silent."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_law::why_float", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["another rule fired here", "by `add_minus_zero<float>`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1551,10 +1338,8 @@ timeout_ms = 10000
 name = "rules.generic_law_no_instance_is_said_by_why_not"
 tier = "slow"
 desc = "A type the law cannot be written for costs nothing but a remembered attempt: at the string value of `generic_target.cml`'s `greet` the engine's type solver sees `is_float::<T>()` fail for `string` at the type level, so it offers no tuple or instance for that node, and the run ends at exit 0 with its program intact. `why_not` reports that no instance could be made for the value's type; it does not repeat a body reason for a tuple the engine never materializes."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_law::why_no_instance", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["`add_minus_zero` is a generic rule, and no instance of it could be made for 'string'", "generic law", "7 8 9 1.5"]
 expect_output_not_contains = ["No matching function found for argument types: <> (string, float)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1564,10 +1349,8 @@ timeout_ms = 10000
 name = "rules.generic_literal_is_instantiated_for_the_type_that_holds_it"
 tier = "slow"
 desc = "A literal inside a generic rule's body takes its type where the body is instantiated, so `cancel_wide_addend` -- the wide addend cancels, asked of every integer type -- is a rule for the `int` sites of `generic_target.cml` and has no instance for the `i32` one. The proof of the run names the instance the `int` site was rewritten by (`cancel_wide_addend<int>`), and nothing of the attempt that the narrow type cannot have reaches the program: the run ends at exit 0 and the program still prints what it printed."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_literal_witness::why_wide", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["fired here in round 1", "as `cancel_wide_addend<int>`", "generic law", "7 8 9 1.5"]
 expect_output_not_contains = ["GenericFunctionAsValue", "cannot be represented as type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1577,10 +1360,8 @@ timeout_ms = 10000
 name = "rules.generic_literal_refusal_is_what_why_not_repeats"
 tier = "slow"
 desc = "The reason a generic rule has no instance is the verdict the body gave, not a phrase the maker guessed: `i32` satisfies `is_integer` and has `+` and `-`, so the pattern is writable there -- what is not is the literal `3000000000`, which the body refuses where it is instantiated. The refusal reports nothing where it happens (the run ends at exit 0 with its program intact) and `why_not` repeats it ."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
 args = ["${case}", "generic_literal_witness::why_narrow", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["no instance of it could be made for 'i32': The literal '3000000000' cannot be represented as type 'i32'", "generic law", "7 8 9 1.5"]
 expect_stdout_not_contains = ["the pattern has no operator for this type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1589,10 +1370,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.generic_condition_that_a_type_has_no_instance_of"
 desc = "A rule's condition is Camel code of its own declaration, and a type the program uses may be a type the condition cannot be written for. `combine_nonzero`'s guard is `nonzero::<T>`, whose body is `c != 0.0`: the maker tries `int`, the call has no instance there, and the attempt has to end as 'no instance' -- the `int` site of the target is left as written, the `float` site is rewritten by `combine_nonzero<float>`, and the run ends at exit 0 with its program intact. An instance that cannot be made for a type is asked for from inside the attempt itself, so this is also where a failed instantiation must not become a failure of the build."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_guard_target.cml"
 args = ["${case}", "generic_guard_law::counted", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["rewrites 1 rule combine_nonzero", "by combine_nonzero<float>", "7.5 16"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1614,20 +1393,16 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.generic_condition_refusal_is_what_why_not_repeats"
 desc = "The same attempt from the reader's side: at the `int` site `why_not` answers that the rule is generic and no instance could be made for `int`, with the verdict the guard's own body gave -- the missing `!=` -- as the reason. So a type a condition cannot be written for costs nothing where it was tried and is still explained where the user asks."
-kind = "behavior"
 case = "../../../cases/modules/rules/generic_guard_target.cml"
 args = ["${case}", "generic_guard_law::why_int", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["no instance of it could be made for 'int': No matching function found for argument types: <> (int, float)", "7.5 16"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "rules.check_program_parameter"
 desc = "`check`'s `over` parameter is the function the check is about, and `samples` and `seed` have defaults too, so the one-argument call the rule writes compiles as it stands there. The candidate set of a generic law is the types every operator group registered, and then the types of the values a program the call was given has, each once, in the order its graphs write them: what a group registers is the fixed signatures of the declaration modules, and The `load_npy` element-type change removed `load_npy`'s `(path: string) => Tensor` -- the last one that named a tensor whose element type is open -- so with no program no `sum_swap<Tensor>` instance is made any more (design principles 7.5). The case declares `Vec = f32[3]`, which no group registered, so `sum_swap<Vec>` is an instance only in the report of the call that gives `over: main`, and that instance prints under the array's text (`f32[3]`): the printed text of every spelling is the array's (`compile/array_alias.plan.toml`). The first and the third report are the same text: both spell the defaults (samples 100, seed 0), and with no program the candidate set is the registered types alone, which is every reading `check` had before the parameter existed."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_program_parameter.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -1647,10 +1422,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.check_named_with_argument"
 desc = "A named `with` argument means one position in every declaration of the overload set (A13): `check<samples: 1000, seed: 7>` reached no overload while the over-taking declaration named that position `over`, because a name one declaration puts at position 0 and the other at position 1 is one the call refuses (`OverloadParameterNames`). Both declarations now name position 0 `samples` and position 1 `seed`, and the function the check is about is the ordinary argument the arrow carries (`check<100, 1>(f)`) instead of a `with` parameter: a `with` parameter without a default may not stand in front of ones that have defaults (`WithParameterAfterDefault`), so `over` could not be moved behind them, and a function-typed `with` parameter takes no default (`null` has type `void`, and `F?` leaves `F` unbound, which the graph refuses as an undetermined static slot). The case writes one call by name and one by position and demands the same report, so a name that drifted to another position fails here instead of in a doc example."
-kind = "behavior"
 case = "../../../cases/modules/rules/check_named_with_argument.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1658,30 +1431,24 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.with_parameters_bound"
 desc = "A rule whose declaration writes `with` parameters is a function of them: `add_zero_tiled<1>` and `mul_one_scaled` (whose parameter has a default, so its name alone is a `Rule`) enter a rule set as `Rule` values. The report before and after shows the two functions that hold the pattern losing their addition, and the one that holds `x * 1` losing its product."
-kind = "behavior"
 case = "../../../cases/modules/rules/with_target.cml"
 args = ["${case}", "with_rules::report", "with_rules::apply", "with_rules::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["left 1 0\nright 2 0\nfolded 0 1\nleft 0 0\nright 1 0\nfolded 0 0\n3 7 5\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.with_parameters_the_condition_reads"
 desc = "The `when` of a rule with `with` parameters reads them: the same rule and the same program, bound to 0 instead of 1, refuses -- both additions stay -- while the rule bound by its default still fires. The value is what the two runs differ by."
-kind = "behavior"
 case = "../../../cases/modules/rules/with_target.cml"
 args = ["${case}", "with_rules::report", "with_rules::apply_refusing", "with_rules::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["left 1 0\nright 2 0\nfolded 0 1\nleft 1 0\nright 2 0\nfolded 0 0\n3 7 5\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rules.side_reads_the_with_parameter"
 desc = "The right side of a rule is a function of the rule's `with` parameters as its condition is: `add_shift` matches `x + 0` and writes `x + shift` on the right, so `left(3)` is `3 + 1` with the default and `3 + 7` when the rule is bound to 7. The two bindings are the two runs of one case, and the program as written prints 3."
-kind = "behavior"
 case = "../../../cases/modules/rules/rule_side_reads_param.cml"
 args = ["${case}", "rule_side_reads_param::apply_default", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^4$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1689,10 +1456,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.side_reads_the_bound_with_parameter"
 desc = "The value the right side reads is the one the use of the rule binds: the same rule as above under `add_shift<7>`, whose right side writes `x + 7`, so the run prints 10 and not 4."
-kind = "behavior"
 case = "../../../cases/modules/rules/rule_side_reads_param.cml"
 args = ["${case}", "rule_side_reads_param::apply_seven", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["10\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1700,10 +1465,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.right_side_builds_a_closure"
 desc = "A rule's right side builds a closure: `call_with_k` builds one over its `with` parameter k and `call_two_with_x` builds one over a pattern variable x, each written inline as a lambda in the rule's right side. The closure's inferred `pure` result type is the written pure type the left side's `f` returns. Under the first rule `higher` returns a closure adding 7 (17, where the program as written prints 13); under the second `higher_two` returns a closure adding the matched 3 (13, where the program as written prints 17)."
-kind = "behavior"
 case = "../../../cases/modules/rules/rule_rhs_closure.cml"
 args = ["${case}", "rule_rhs_closure::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["17\n13\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1711,10 +1474,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.type_and_with_parameters_are_one_channel"
 desc = "A rule may declare type parameters and `with` parameters together: the same declaration is generic in `::<T>` (instantiated at the type of the matched constant) and a function of `tile` (bound by `scaled_zero<7>`), and the two are one instance whose key is the pair. The rule fires at `7`, which the printed value shows."
-kind = "behavior"
 case = "../../../cases/modules/rules/rule_both_heads.cml"
 args = ["${case}", "rule_both_heads::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["10\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1722,10 +1483,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.fact_fragment_reads_the_with_parameter"
 desc = "The `with` parameters of a fact are handed to every function the fact is made of, so a `case` reads one: `at_cap` answers `cap` for a constant, `at_cap<9>` answers 9, and the argument is part of which fact this is -- the rule that asks for 5 fires and rewrites the product to a sum, and the one that asks for 9 does too, each under its own binding."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_with_case.cml"
 args = ["${case}", "fact_with_case::apply_default", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["103\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1733,10 +1492,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.fact_with_parameter_bound"
 desc = "The same fact at `cap = 9` is another fact: `at_cap<9>` is computed and cached apart from `at_cap`, its `case` reads the bound 9, and the rule whose condition asks for 9 fires where the one that asks for 5 would not."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_with_case.cml"
 args = ["${case}", "fact_with_case::apply_nine", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["203\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1762,7 +1519,6 @@ kind = "snapshot"
 tool = "camel-format"
 case = "../../../cases/modules/rules/with_format.cml"
 args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "golden/with_format.cml"
@@ -1772,20 +1528,16 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.with_parameter_and_a_type_parameter"
 desc = "The rule of the design draft 1: `with <tile: int>` and `rule tile_scale::<T>(x: T)`, one instantiation channel. The value is the factor of the product, and both sides read it: the pattern `x * tile` matches `x * 2` where the rule is bound to 2 and not where it is bound to 3 or 0, and the replacement `x + x * (tile - 1)` is built from it, which is where the addition of the two rewritten functions comes from. The four reports show the additions and products of the target's functions before and after each binding, and the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/modules/rules/with_generic_target.cml"
 args = ["${case}", "with_generic_rules::report", "with_generic_rules::counted_two", "with_generic_rules::report", "with_generic_rules::counted_three", "with_generic_rules::report", "with_generic_rules::counted_zero", "with_generic_rules::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["wide 0 1\n", "again 0 1\n", "thrice 0 1\n", "zeroed 0 1\n", "6 8 15 0\n"]
 timeout_ms = 30000
 
 [[tests]]
 name = "rules.with_parameter_and_a_type_parameter_instances"
 desc = "The proof of the rule bound to 2 names the instance each rewrite came from: the two sites of `x * 2` are one instance, `tile_scale<int>(tile = 2)`, and the same rule bound to 3 is another, `tile_scale<int>(tile = 3)` -- the value is half of the key the instance is made under. `check` then enumerates the instances of the one bound value, one row per instance."
-kind = "behavior"
 case = "../../../cases/modules/rules/with_generic_target.cml"
 args = ["${case}", "with_generic_rules::counted_two", "with_generic_rules::counted_three", "with_generic_rules::checked", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["rewrites 2 rule tile_scale\n", "tile_scale<int>(tile = 2)", "rewrites 1 rule tile_scale\n", "tile_scale<int>(tile = 3)", "6 8 15 0\n"]
 timeout_ms = 30000
 
@@ -1842,10 +1594,8 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.with_parameter_compile_time_arguments"
 desc = "A literal, a pure call of constants, and a `constas` value forwarded from the surrounding function are compile-time values a rule's `with` parameter accepts; the rewritten function values keep the target's result."
-kind = "behavior"
 case = "../../../cases/modules/rules/rule_with_compile_time_args.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["3 3 3\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1881,10 +1631,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.fact_with_argument_is_read_by_a_case"
 desc = "The arguments a fact is queried with are the fact's, and they reach the functions the declaration generates: `fact times` multiplies a constant by `with <factor: int>` and its initial case is the argument negated, so a case reads the value by name. Two rules ask the same pattern for different constants -- `mul_by_two` fires where `times<2>(y) == 4` (the constant is 2) and `mul_by_three` where `times<3>(y) == 9` (the constant is 3) -- and on a target with a product by 1 and a product by 2 the first rewrites the one product and the second none, so which constant a rule rewrites is the value the case read. `x * 2` is rewritten to `x + x`, so the numbers of the program are unchanged."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_with_value.cml"
 args = ["${case}", "fact_with_value::report", "fact_with_value::apply_two", "fact_with_value::report", "fact_with_value::apply_three", "fact_with_value::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["one 1 two 1\none 1 two 0\none 1 two 0\n7 14\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1892,10 +1640,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules.a_condition_whose_fact_query_finds_nothing_does_not_leave_a_frame_behind"
 desc = "A rule whose condition queries a fact over the parts of the redex and finds no value leaves the rewrite able to go on, and leaves nothing of its own behind. This is the minimal shape of the fact condition path: one two-parameter fact (`sub(a, b)`) whose case queries a second fact (`sign(y)`), asked from a rule's `when` about the operands of a product no subtraction has. The first query of `sub` answers nothing and throws `FactQueryNoValue`, which the condition turns into `false`; the query is asked again on the next match, and must not read anything of the evaluation that already ended. The point of the case is that the pass runs to the end and the product survives: it died with SIGSEGV on the host before the fix (exit 139, stdout stopping at the report before `apply`)."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_no_value.cml"
 args = ["${case}", "fact_no_value::report", "fact_no_value::apply", "fact_no_value::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["kept 1\nkept 1\nkept 14\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1983,91 +1729,73 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.fact_legal_forms_stay_compilable"
 desc = "The writings the fact rules leave open stay green, and the fact's value is real: a `const` case whose type comes from the head, a `const` case that writes the type of its constant itself, a case whose pattern binds variables (`case x + y`, which recurses into the same fact), the required `join` and `case _` last all compile in one declaration each. The rule `mul_by_sign` reads `sign(y) == 2` in its `when`, so the product `3 * 2` is rewritten to `3 + 100` and `left(3)` prints 103 rather than 106."
-kind = "behavior"
 case = "../../../cases/modules/rules/fact_legal_forms.cml"
 args = ["${case}", "fact_legal_forms::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["103\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 [[tests]]
 name = "saturate_rhs_from_an_enclosing_region"
 desc = "`x + 1 => x` matches `x + 1` in the arm of `&&` with `x` the parameter outside it. The writings of a value share a region, so saturation records no equivalence there instead of failing; saturate and extract from Camel, then the run, give the program's meaning."
-kind = "behavior"
 case = "../../../cases/modules/rules/saturate_outer_operand.cml"
 backends = ["nvm", "fvm"]
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "saturated false true false\n"
 timeout_ms = 20000
 
 [[tests]]
 name = "opt_saturate_rhs_from_an_enclosing_region"
 desc = "The same program through the pipeline's saturation: std::cxx::saturate keeps the writings it may, the extraction the pipeline names takes one per value, and the run gives the program's meaning."
-kind = "behavior"
 case = "../../../cases/modules/rules/saturate_outer_operand.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "saturated false true false\n"
 timeout_ms = 20000
 
 [[tests]]
 name = "opt_saturate_loop_with_an_unread_state"
 desc = "A loop whose condition reads one of two states, in a graph with classes of writings: the pipeline's saturation and the extraction the pipeline names keep the condition's port for the unread state, so the run gives the loop's value."
-kind = "behavior"
 case = "../../../cases/modules/rules/saturate_loop_unread_state.cml"
 backends = ["nvm", "fvm"]
 args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 timeout_ms = 20000
 
 [[tests]]
 name = "opt_saturate_program_importing_str"
 desc = "A program that imports str (whose cut has a loop of that shape) goes through the pipeline's saturation and runs."
-kind = "behavior"
 case = "../../../cases/modules/rules/saturate_imports_str.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true\n"
 timeout_ms = 20000
 [[tests]]
 name = "rules.abandoned_match_alone"
 desc = "faulting alone: the rule matches x + 0 and abandons the application, so nothing is rewritten and the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/modules/rules/abandoned_match_target.cml"
 args = ["${case}", "abandoned_match::measure_faulting", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["faulting rewrites 0\n3\n"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.abandoned_match_baseline_zero"
 desc = "zero alone: the baseline, x + 0 becomes x, one rewrite."
-kind = "behavior"
 case = "../../../cases/modules/rules/abandoned_match_target.cml"
 args = ["${case}", "abandoned_match::measure_zero", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["zero rewrites 1\n3\n"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.abandoned_match_tries_the_next_rule_at_the_root"
 desc = "faulting, zero: the abandoned match does not stop the root, so the next rule applies and the run reports one rewrite; an implementation that skipped the root after the abandoned match reports none."
-kind = "behavior"
 case = "../../../cases/modules/rules/abandoned_match_target.cml"
 args = ["${case}", "abandoned_match::measure_faulting_then_zero", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["faulting_zero rewrites 1\n3\n"]
 timeout_ms = 10000
 
 [[tests]]
 name = "rules.static_operator_fault_rolls_back_the_application"
 desc = "A right-side `static` call to an operator whose constant operands fault cannot be folded: the application is abandoned, the graph keeps the division, and `why_not` names the rule, the division root, the static operator step and the fault. The unchanged program still prints its branch value."
-kind = "behavior"
 case = "../../../cases/modules/rules/static_operator_fault.cml"
 args = ["${case}", "static_operator_fault::why_not_fault", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["rewrites 0\n", "7\n", "`static_div` did not fire at", "std:op/div_l", "static operator fold", "DivisionByZero"]
 expect_output_not_contains = ["__Match", "warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2076,10 +1804,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.delete_law_is_what_why_not_names"
 desc = "`why_not` at a product whose left operand is an external access names the delete law: `discard` replaces `x * 0` by 0, which would drop the print, and only a computation that writes no resource can be deleted (principle 11.2). The answer names the law, the access `debug:print` at that position, and the condition the law requires; the definition-site effect error names the same condition on the other side of a rule (`rules.blocks_effect_outside_the_left_side_is_refused`)."
-kind = "behavior"
 case = "../../../cases/modules/rules/why_not_delete.cml"
 args = ["${case}", "why_not_delete::why_not_delete", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["`discard` did not fire at %4 std:op/mul_l : int: the delete law does not allow dropping %2 debug:print : int: only a computation that writes no resource can be deleted (principle 11.2); it is an external access or a write of state the program owns, which the graph holds (principle 11.1), so no selected guard deletes it (protect_order=true, protect_faults=true)", "\n0\n"]
 expect_stderr_contains = ["] 41"]
 expect_output_not_contains = ["__Match", "warning"]
@@ -2089,10 +1815,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.fault_guard_is_what_why_not_names"
 desc = "`why_not` at a product whose left operand may fault names the selected guard that keeps it: `discard` replaces `x * 0` by 0, which would drop `a / b`; the delete law allows deleting only a computation that writes no resource (principle 11.2), and with the order guard off the selected guard protect_faults keeps the division because it may fault (protect_order=false, protect_faults=true). The unchanged program still prints its value."
-kind = "behavior"
 case = "../../../cases/modules/rules/why_not_fault_guard.cml"
 args = ["${case}", "why_not_fault_guard::why_not_fault_guard", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["`discard` did not fire at %4 std:op/mul_l : int: the delete law allows deleting only a computation that writes no resource (principle 11.2), and the selected guard protect_faults keeps %2 std:op/div_l : int: it may fault (protect_order=false, protect_faults=true)", "\n0\n"]
 expect_output_not_contains = ["__Match", "warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -2101,10 +1825,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.range_condition_reads_the_loop_element"
 desc = "A condition asks range of a redex operand. The loop element of 0 .. 5 spans [0, 4] and the condition is true; the element of 0 .. 9 spans [0, 8] and the condition is false; the element of a call's length of an environment value has no range fact and the query's absence is false. The add-by-zero of the small loop is the only one removed, and the three counts are 1 1 1 before and 0 1 1 after. One rule matches a call whose Range argument spans [0, 4] and rewrites it to a call with 0 .. 7; another writes its parameters reordered (r, h), matches a Range spanning [0, 5], and rewrites it to 0 .. 11. The direct calls at a Func root (range_small, range_mid, the literal probe count_range(0 .. 5)) and the calls through a function parameter at a Call root (use_small_range, use_mid_range) become 7 and 11; the [0, 8] ranges (range_big, use_big_range, the literal probe count_range(0 .. 9)) match neither and keep 9. The two call rules run with protect_faults:false because their RHS drops an unused Range constructor operand that may fault; the add-by-zero rule uses x and needs no guard off. The values are 4 8 7 9 0 7 9 11 11 107 109."
-kind = "behavior"
 case = "../../../cases/modules/rules/range_when.cml"
 args = ["${case}", "range_when::report", "range_when::apply", "range_when::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["adds 1 1 1\nadds 0 1 1\n4 8 7 9 0 7 9 11 11 107 109\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2112,10 +1834,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules.range_of_a_new_node_has_no_value"
 desc = "A rule rewrites x * 1 to x + 2, a new node, and a second rule asks the range of that node. The current value of x + 2 at x = 3 would be [5, 5], but the new node is not in the program the rewrite started from, so range finds nothing and the second rule's condition is false. The outer add of `0 + (x * 1)` survives: the count is one add before, two after."
-kind = "behavior"
 case = "../../../cases/modules/rules/range_new_node.cml"
 args = ["${case}", "range_new_node::report", "range_new_node::apply", "range_new_node::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["adds 1\nadds 2\n5\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2123,10 +1843,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules.range_of_a_changed_base_node_is_its_old_value"
 desc = "An edit replaces the constant 1 of subject's `x + 1` with 5, changing the add's operand in place; the add's current value would be 8, but its range is read from the program the edit started from and stays [4, 4]. The edited function still runs to 8, which proves the operand changed."
-kind = "behavior"
 case = "../../../cases/modules/rules/range_draft.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["before 4 4\nafter 4 4\nvalue 8\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2134,10 +1852,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules_static_array"
 desc = "An array the left side matched as a `const` is a compile-time value for the right side: a static call that spreads it into a literal and folds a `static loop` over the result is inlined from the function-value graph the rule template holds when the rule is applied, and the rewritten program prints the value the folded right side gives."
-kind = "behavior"
 case = "../../../cases/modules/rules/rules_static_array.cml"
 args = ["${case}", "rules_static_array::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "20\n"
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2145,10 +1861,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules_static_array_refused"
 desc = "An array of tuples is a value, but its elements cannot be read as compile-time constants: a rule whose right side reads such an array as a `const` abandons the application, its `why_not` names the matched value and the reason, and the program keeps the call it could not rewrite."
-kind = "behavior"
 case = "../../../cases/modules/rules/rules_static_array_refused.cml"
 args = ["${case}", "rules_static_array_refused::why_not_refused", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["11\n", "matched value of 'xs'", "its right side"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2156,10 +1870,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules_static_array_gc"
 desc = "A rule whose right side holds the direct callee of a `static` call as a function value: the rule is applied once, the heap is collected, and the same rule is applied again, so the function value its pattern holds must stay traced and usable and both rewritten functions print the value the folded right side gives."
-kind = "behavior"
 case = "../../../cases/modules/rules/rules_static_array_gc.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "first 20\nsecond 34\n"
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2167,7 +1879,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rules_static_effect_in_a_right_side_is_a_rule_error"
 desc = "A direct `static` call in a rule's right side is a function value held by the rule and expanded when the rule is applied, so a callee that has an effect or touches a resource is refused as a rule error at the rule. The engine answers with the error value `RuleInvalid`, the run ends without expanding the call, and the program prints the right side's own error."
-kind = "behavior"
 case = "../../../cases/modules/rules/rules_static_effect_refused.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -2179,10 +1890,8 @@ timeout_ms = 10000
 [[tests]]
 name = "rules.side_marks_not_function_names"
 desc = "A program's own functions named `foo__lhs`, `foo__rhs` and `foo__when` are not rule sides: the rewrite engine reads the mark the rule declaration put on its side graphs, so it rewrites each of these functions' bodies as it rewrites any other function. With the rule `x + 1 => x` each prints 5, where skipping the function as a rule side would print 6."
-kind = "behavior"
 case = "../../../cases/modules/rules/rule_side_marks.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "5\n5\n5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000

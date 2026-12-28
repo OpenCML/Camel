@@ -8,27 +8,27 @@ desc = "`array::sum`, `min` and `max` have native kernels of the `array` executo
 # over every element type the kernels have an executor for, with the two non-numeric ordered types
 # too.
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "array_reduction_kernels"
 desc = "The kernel and the Camel body agree on every element type: `sum` over int, i32, f32, f64, f16 and bf16, `min` and `max` over f32 and f16. An f32 array of 2^24 then 1025 ones answers 16778240 (the f64 sum 16778241 rounded once, ties to even) where a per-step f32 accumulator answers 16777216; an f32 array of 2^24 and 0.5 answers the even 16777216 with an exact f64 sum of 16777216.5; an f16 array of 32768, 1 and 1.5 (exact sum 32770.5, the midpoint between 32770 and 32772) answers 32770, and the same array with 1 and 0.5 (exact sum 32769.5, the midpoint between 32769 and 32770) answers 32770 as well — 32768 there would mean the kernel rounded through f32. NaN on either side of `min`/`max` gives NaN, -0 is below +0 (the bytes of the results), a `string[]` gives 'apple' and 'pear', and a `bool[]` gives false and true. An empty array gives +0 for `sum` and null for `min` and `max`. The values are the same on all four back ends."
-kind = "behavior"
 case = "../../../cases/modules/stdlib/array_reduction_kernels.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "sum {} 16778240.0\nf64 {} 16778241.0\nrounded {} 16778240.0\nstepwise {} 16777216.0\nmidpoint {} 16777216.5\nf16 {} {} 32770.0 32770.0\nbf16 {} 32800.0\nbody {}/6 6\nrounds-once {} {} true true\nties {} {} true true\nnan {} {} true true\nzeros {} {} true true\nhalfzeros {} {} {} true true true\nminmax {} {} true true\nordered {}/4 4\nempty {} true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "array_reduction_kernels.paths"
 desc = "In that run `std::profile` counts each element type's own kernel apart, and what the entry pins is three things read off the report: the six kernel rows exist with their counts (`array:sum_i` 1, `array:sum_l` 2, `array:sum_f` 4, `array:sum_d` 1, `array:min_f` 3, `array:max_f` 3) and are the only reduction rows; no `std:mark/` row is in the report at all, because the marks a fallback would have counted under are gone from the tree and a body's fold is a Camel function whose merges are the element type's own `std:op/` rows; and the program still answers what it answered. A compiler that ran the body for the direct calls as well would count the fallbacks' folds; one whose kernels did not run would not show the `array:` rows at all; one that gave the instances one executor to switch on the element type inside could not show one row per element type; and one that named a fallback again would show a row the third check refuses. Only a build that keeps the operator rows answers it, so the entry names that build."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/modules/stdlib/array_reduction_kernels.cml"
 args = ["${case}", "std::profile top=0 json=\"${test_tmp}/profile.json\"", "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -79,37 +79,27 @@ timeout_ms = 60000
 [[tests]]
 name = "array_reduction_arms"
 desc = "The rule's own case, over the module: `sum` over an `i32[]` is answered by the declaration for `is_elem_i32` (`array:sum_i`, 6), `sum` over a `float[]` by the declaration for `is_elem_f64` (`array:sum_d`, 4.0), and `sum` over a `c64[]` — which no declaration admits — by the body, whose complex arm gives (1 + 2i) + (3 + 4i) = 4 + 6i. A compiler that gave the complex instance an executor prints a number instead, and one that answered `i32` and `float` from a single declaration cannot produce both."
-kind = "behavior"
 case = "../../../cases/modules/stdlib/array_reduction_arms.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "i32 {} 6\nfloat {} 4.0\ncomplex {} 4+6i\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "array_reduction_complex_fold"
 desc = "The body's complex arm, written out with no array-module reduction in the program: the library `fold` folding a `c64[]` with the complex `+` gives `4+6i` on every back end."
-kind = "behavior"
 case = "../../../cases/modules/stdlib/array_reduction_complex_fold.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "before\nfold {} 4+6i\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "array_reduction_arms.paths"
 desc = "The same run under `std::profile`: each element type is answered by its own declaration and by no other, and what the entry pins is read off the report — `array:sum_i` once, `array:sum_d` once, those two and no other `array:sum*` row, and the complex call's path counted where it now lives: the body's `fold` folds two elements with the complex `+`, so `std:op/add_c` ran twice and no kernel row covers the complex call. A compiler with one executor per reduction switching on the element type inside shows one row for all three calls; one that gave the complex instance an executor counts an `array:sum_*` row three times; and one that named the fallback as an operator again would show a row none of these three checks names."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/modules/stdlib/array_reduction_arms.cml"
 args = ["${case}", "std::profile top=0 json=\"${test_tmp}/profile.json\"", "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -158,4 +148,3 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_code = "0x030001E0"
 expect_output_contains = ["array_sum_kernel_overlap.cml:29", "Two declarations of 'sum_kernel' both apply to the type 'int'", "(xs: T[]) => T — when is_integer::<T>()", "(xs: T[]) => T — when is_numeric::<T>()"]
-timeout_ms = 20000

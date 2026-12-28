@@ -33,17 +33,16 @@ timeout_ms = 20000
 snapshot_stream = "stdout"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script_path = "../../../cases/modules/rename/identity.mjs"
+args = ["${case}", "std::jgir", "std::nop"]
 
 [[tests]]
 name = "rename.env_graph_identity"
 desc = "`sys` -> `env`: the graph of a program that reads the environment and the working directory is unchanged apart from `env:` in the two operator URIs."
 case = "../../../cases/modules/rename/env_identity.cml"
-args = ["${case}", "std::jgir", "std::nop"]
 golden = "./golden/rename_identity.env.jgir.json"
 
 [[tests]]
 name = "rename.process_graph_identity"
 desc = "`os` -> `process`: the graph of a program that asks who it is and how many CPUs there are is unchanged apart from `process:` in the operator URIs."
 case = "../../../cases/modules/rename/process_identity.cml"
-args = ["${case}", "std::jgir", "std::nop"]
 golden = "./golden/rename_identity.process.jgir.json"

@@ -24,6 +24,9 @@ timeout_ms = 20000
 
 # The `.cmo` fixtures stay text (a compiled object would quietly make the refused-load cases pass
 # on a real module): this runs before them and says so.
+kind = "negative"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "broken_cmo_fixtures_are_text"
@@ -32,9 +35,7 @@ kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/module_resolution/broken_cmo_is_text.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["cmo_hit_stops/level/foo.cmo is text", "only_cml_and_cmo/cmo_beside_cml/thing.cmo is text"]
-timeout_ms = 20000
 
 # The ABI is a symbol the loader calls, not a field in the file's header: the case builds two real
 # shared objects -- one answers 3, one exports no version -- and reads both refusals as printed.
@@ -47,7 +48,6 @@ kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/module_resolution/abi_version_refused.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["is refused: ABI version mismatch", "exporting no version is refused"]
 timeout_ms = 60000
 
@@ -59,7 +59,6 @@ timeout_ms = 60000
 [[tests]]
 name = "cmo_hit_ends_the_import"
 desc = "A `.cmo` found in the importing module's own directory and refused by the loader ends the import: ModuleNotFound carries the loader's reason and the `.cmo` path, the candidate `level.helper.foo` (a working module under the `-I` root) is not tried, and the program does not run."
-kind = "negative"
 case = "../../../cases/modules/module_resolution/cmo_hit_stops/main.cml"
 args = ["--diag-format", "short", "-I", "roots/one", "${case}"]
 expect_exit = 1
@@ -71,18 +70,14 @@ expect_output_contains = ["Module 'foo' not found", "name=SemanticDiag::ModuleNo
 [[tests]]
 name = "markdown_is_not_a_module_file"
 desc = "`import thing` with `thing.md` beside the program and no `thing.cml`: ModuleNotFound, and the reason says which two file names name a module. The Markdown file is valid Camel text, so a lookup that accepted it would print 7."
-kind = "negative"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/markdown_only/main.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_output_contains = ["Module 'thing' not found", "name=SemanticDiag::ModuleNotFound", "no file 'thing.cml' or 'thing.cmo'"]
 
 [[tests]]
 name = "text_file_is_not_a_module_file"
 desc = "The same for `thing.txt`: the extension is not `.cml` or `.cmo`, so the file is not the module and the program does not run."
-kind = "negative"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/txt_only/main.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 # 700 is what the text file holds: a run that read it as the module printed that and no diagnostic.
 expect_stdout_not_contains = ["700"]
@@ -93,8 +88,6 @@ name = "cml_wins_over_another_extension"
 desc = "`thing.cml` (3) and `thing.md` (300) beside the program: the `.cml` is the module, so the value does not depend on the order the directory is listed in."
 kind = "behavior"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/md_and_cml/main.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 # The same rule where it was seen first, on the Python boundary: a package's `python_boundary.py`
@@ -110,17 +103,13 @@ name = "python_file_beside_the_cml_is_not_the_module"
 desc = "`thing.cml` (3) and `thing.py` beside the program: the `.cml` is the module `thing`, so the program prints 3. Which file the name resolves to does not depend on the order the directory lists it in, and a Python file is never read as Camel source."
 kind = "behavior"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/py_beside_cml/main.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 expect_output_not_contains = ["SyntaxDiag::UnexpectedToken", "thing.py"]
 
 [[tests]]
 name = "python_file_alone_is_not_a_module_file"
 desc = "`thing.py` and no `thing.cml`: only `.cml` and `.cmo` name a module file, so the import is ModuleNotFound and the reason names the two file names. The Python file is not read as source: a lookup that accepted it reported a syntax error inside it instead."
-kind = "negative"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/py_only/main.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_output_contains = ["Module 'thing' not found", "name=SemanticDiag::ModuleNotFound", "no file 'thing.cml' or 'thing.cmo'"]
 expect_output_not_contains = ["SyntaxDiag::UnexpectedToken", "thing.py"]
@@ -131,9 +120,7 @@ expect_output_not_contains = ["SyntaxDiag::UnexpectedToken", "thing.py"]
 [[tests]]
 name = "cmo_beside_cml_is_the_module"
 desc = "`thing.cmo` (a file the loader refuses) and `thing.cml` (3) beside the program: the name resolves to the `.cmo`, so the import fails with the loader's reason and the `.cml` is not used instead. The `.cml` beside a `.cmo` is its declaration module (design principles 9.4) and never replaces it."
-kind = "negative"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/cmo_beside_cml/main.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_output_contains = ["Module 'thing' not found", "Found .cmo but load failed", "thing.cmo"]
 
@@ -146,8 +133,6 @@ name = "entry_module_is_named_by_its_file"
 desc = "`counts.cml` writes `counts::twice(21)` and prints 42: the entry module's name is its file's name, so the module can qualify its own function, with no `module` declaration and no placeholder name."
 kind = "behavior"
 case = "../../../cases/modules/module_resolution/entry_name_is_file_name/counts.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
 
 #  ---- what may add a module root, and which values are checked ----
@@ -164,9 +149,7 @@ expect_stdout_exact = "42\n"
 [[tests]]
 name = "env_var_does_not_add_a_module_root"
 desc = "`CAMEL_MODULE_PATH` naming the directory that holds `only_here` is not searched: the variable adds no module root, so the import fails with ModuleNotFound, and the root is added by `-I` (the next case)."
-kind = "negative"
 case = "../../../cases/compile/module_imports/include_path/prog/only_from_include.cml"
-args = ["--diag-format", "short", "${case}"]
 envs = ["CAMEL_MODULE_PATH=../roots/one"]
 expect_exit = 1
 # 101 is what `only_here` returns: the variable used to add the root, and the run printed that.
@@ -176,11 +159,9 @@ expect_output_contains = ["Module 'only_here' not found", "name=SemanticDiag::Mo
 [[tests]]
 name = "camel_home_that_names_nothing_is_an_error"
 desc = "`CAMEL_HOME` pointing at a path that does not exist ends the run with an error naming the variable and the path, before anything is loaded: the run does not search a directory that is not there and fail later with 'module not found'. A checker of its own, because the runner sets `CAMEL_HOME` for every child it starts; the second half of it runs the same program with the installation root the run measures, which must still print 3."
-kind = "negative"
 tool = "node"
 case = "../../../cases/modules/module_resolution/camel_home_is_checked.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS a CAMEL_HOME that names nothing is refused", "PASS the installation root the run measures still runs the program"]
 timeout_ms = 30000
 
@@ -194,17 +175,13 @@ name = "a_module_loads_through_its_own_entry"
 desc = "`import math` runs `math::abs(-3)` and prints 3: the `.cmo` the lookup found is loaded through the entry named after the module."
 kind = "behavior"
 case = "../../../cases/modules/module_resolution/named_entry/loads.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 [[tests]]
 name = "an_entry_that_names_another_module_is_refused"
 desc = "A `.cmo` of the installation copied under the name `borrowed` is refused: the reason names `camel_module_create_borrowed` and the path, and the program does not run. A loader that bound a same-named routine, or reported a null factory, fails here."
-kind = "negative"
 tool = "node"
 case = "../../../cases/modules/module_resolution/named_entry_is_required.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS a module of the installation loads through its own entry", "PASS a .cmo with another module's entry is refused by name"]
 timeout_ms = 30000

@@ -9,29 +9,25 @@ tags = ["feat", "modules", "runtime", "static", "link"]
 # `.cmo` refusal from that context. The interpreter runs the same fixed inputs through the same
 # module operators; the case compares the values line for line.
 
+[defaults]
+kind = "behavior"
+tool = "node"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "staticmethods.five_operators_match_the_interpreter"
 desc = "`camel-staticcheck` installs the kernel and builtin entries, creates a `staticModulesOnly` context, registers math, str, random, time and env through `registerStaticModule`, and calls `math:sqrt`, `str:to_upper`, `rand:philox`, `time:strftime` and `env:get_env` through the executor table. Each result equals the interpreter's on the same inputs. The same context refuses a `.cmo` through `loadCmoModule` and through an unregistered import with the static-deployment diagnostic, while a `math` import of the registered module answers that module; an ordinary context in the same process still attempts a dynamic load."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/modules/static_link/static_vs_interpreter.mjs"
-args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS the static host and the interpreter agree on 5 module operators", "READ math:sqrt", "READ str:to_upper", "READ rand:philox", "READ time:strftime", "READ env:get_env"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
 name = "staticmethods.link_readings_have_no_compiler_or_std_objects"
 desc = "The link map of the closed host names no member of `libcamel-compiler.a`; its std members, if any, are listed (a module closure may pull a shared std object such as CPU feature selection, but no executor or pass). Each installed module archive, linked with its `LINK_MODULES` closure, the static kernel and static std for its module entry, is read for symbols the compiler archive supplies and for std archive members pulled (with sizes). `onnx` and `tiles` link without compiler symbols; only `transforms`, `rewrite`, `autodiff` and the test channel's modules may keep them. The entry is preconditioned on the link map the build writes: Windows and macOS, where the link step does not write `camel-staticcheck.map`, skip it with that reason; a non-Apple UNIX host runs the same reading, and a build there that did not write the map is a failure."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/modules/static_link/link_map_readings.mjs"
 skip_unless = ["node", "test/tools/have-staticcheck-link-map.mjs"]
-args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS static link readings", "MAP staticcheck compiler_members=0", "COMPILER_FREE", "PROBE onnx"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 300000

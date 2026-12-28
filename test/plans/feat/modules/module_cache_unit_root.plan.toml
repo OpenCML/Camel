@@ -3,46 +3,33 @@ tier = "fast"
 tags = ["feat","modules","module-cache"]
 desc = "Minimal programs for locating one link that crosses two graphs under the unit-top step."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "single_unit"
 desc = "One unit. Its top level is the program root, so this is the control: if it aborts, the step broke the one-unit case and nothing about imports is the question."
-kind = "behavior"
 case = "../../../cases/modules/module_cache_unit_root/single.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_output_contains = ["3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "import_functions_only"
 desc = "The entry unit imports a unit of functions only: that unit's top level holds no value."
-kind = "behavior"
 case = "../../../cases/modules/module_cache_unit_root/use_fn_only.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_output_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "import_a_top_level_value"
 desc = "The entry unit imports a unit whose top level holds `let k = 7`: a value that is a node of that unit's top level and is read from another unit."
-kind = "behavior"
 case = "../../../cases/modules/module_cache_unit_root/use_value_lib.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_output_contains = ["8"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "import_two_top_level_values"
 desc = "The entry unit imports two units whose top levels each hold a value: the two segments are copied into the root in import order, and each call reaches its own unit's value."
-kind = "behavior"
 case = "../../../cases/modules/module_cache_unit_root/use_two_value_libs.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_output_contains = ["30"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

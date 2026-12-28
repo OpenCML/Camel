@@ -6,74 +6,64 @@ tags = ["feat", "modules", "tiles"]
 # The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
 # pointer is held across a safepoint while the collector moves objects.
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "compiled_region_fresh_inputs"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/compiled_region.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--devices", "cpu",  "${case}", "test::test_outline_compiled", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n[4.0, 16.0, 36.0]\n[2.0, 4.0, 6.0]\n[8.0, 10.0, 12.0]\n[64.0, 100.0, 144.0]\n[4.0, 16.0, 36.0]\n"
 timeout_ms = 180000
 
 [[tests]]
 name = "compiled_region_invalidation_and_ownership"
-kind = "behavior"
 case = "../../../cases/modules/tiles/compiled_region.cml"
 args = ["--devices", "cpu", "${case}", "test::test_outline_compiled", "std::nvm"]
 envs = ["CAMEL_TILES_TEST_INVALIDATION=1"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 2\n[4.0, 16.0, 36.0]\n[2.0, 4.0, 6.0]\n[8.0, 10.0, 12.0]\n[64.0, 100.0, 144.0]\n[4.0, 16.0, 36.0]\n"
 timeout_ms = 180000
 
 [[tests]]
 name = "compiled_region_i64_leaf_reads_back"
-kind = "behavior"
 case = "../../../cases/modules/tiles/compiled_region.cml"
 args = ["--devices", "cpu", "${case}", "test::test_outline_compiled", "std::nvm"]
 envs = ["CAMEL_TILES_TEST_I64=1"]
-expect_exit = 0
 expect_stdout_contains = ["TILES_I64 {\"device\":[3,5],\"host\":[3,5],\"equal\":true}"]
 timeout_ms = 180000
 
 [[tests]]
 name = "compiled_region_tuple_and_embedded_axis"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--devices", "cpu",  "${case}", "test::test_outline_compiled", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 180000
 
 [[tests]]
 name = "compiled_region_parallel"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "--devices", "cpu",  "${case}", "test::test_outline_compiled", "std::prl"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 3\n23296.0\n"
 timeout_ms = 180000
 
 [[tests]]
 name = "returned_closure_captures"
-kind = "behavior"
 case = "../../../cases/modules/tiles/returned_closure_captures.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true\n[15.0, 38.0, 71.0]\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "with_after_norm_plans_like_the_written_call"
 desc = "reshape<shape> and sum<axis> reach the device compiler in the kernel's argument order: the derivative written with angle brackets has the plan of the one written with the shape and the axis in parentheses, and the same value."
-kind = "behavior"
 case = "../../../cases/modules/tiles/with_after_norm.cml"
 args = ["--devices", "cpu", "${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_starts_with = "[1.0, 1.0, 1.0, 1.0, 1.0, 1.0]\n0.0\n"
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -87,10 +77,8 @@ timeout_ms = 60000
 [[tests]]
 name = "extent_only_product"
 desc = "Specialization checks every contraction domain. A shape query needs no product payload, a returned product does, and a gather still checks the index values."
-kind = "behavior"
 case = "../../../cases/modules/tiles/extent_only_product.cml"
 args = ["--devices", "cpu", "--arg", "mismatch=false", "${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const [shape, payload, checked] = tiles.jsonLines(input)
@@ -102,7 +90,6 @@ assert(shape.numeric_permissions.every((grant) => grant === 0), input.stdout)
 [[tests]]
 name = "extent_only_product_invalid_domain"
 desc = "An incompatible contracted dimension fails at the product even when only its output shape is observed."
-kind = "behavior"
 case = "../../../cases/modules/tiles/extent_only_product.cml"
 args = ["--devices", "cpu", "--arg", "mismatch=true", "${case}", "std::fvm"]
 expect_exit = 1
@@ -110,10 +97,8 @@ expect_stderr_contains = ["headers node", "matmul inner dimensions differ: 2 vs 
 
 [[tests]]
 name = "cast_like_aliases_the_same_element_type"
-kind = "behavior"
 case = "../../../cases/modules/tiles/cast_like.cml"
 args = ["--devices", "cpu", "${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_starts_with = "[1.0, 1.0, 1.0]\n0.0\n"
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -148,10 +133,8 @@ timeout_ms = 10000
 
 [[tests]]
 name = "plan"
-kind = "behavior"
 case = "../../../cases/modules/tiles/plan.cml"
 args = ["--devices", "cpu", "${case}"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const [p] = tiles.jsonLines(input)
@@ -163,7 +146,6 @@ timeout_ms = 10000
 
 [[tests]]
 name = "plan_validation"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/plan_check.py"
 # The verifier itself: the build collects it into the install's `bin/` (scripts/collect-out.js, from
@@ -172,37 +154,30 @@ case = "../../../cases/modules/tiles/plan_check.py"
 # the check body had not started, so it could be neither green nor red, and the run counted it.
 require_artifacts = ["<install>/bin/tiles-plan-check*"]
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["tiles core views: quasi-affine maps, strided simplification, empty domains and rejected mutations passed", "tiles reduction domains: core extents, output permutations, canonical contributions and empty faults passed", "tiles position reduction: an argmax plan keeps the value and stores the loop index as i64 in its planned body and source", "tiles scalar i64: exact payloads, comparisons and nearest-even f64 casts passed", "tiles i64 position: the loop index reads into an i64 slot and stores that position, a plain symbol of the same name still refuses, and i64 arithmetic stays refused", "tiles loop source cache: exact domains, embedded bits, bindings and recursive contracts passed", "tiles multi-result storage: one producer, distinct writes and inclusive read lifetimes passed", "tiles regions: convexity, boundaries, liveness and dependency order passed", "tiles general reductions: scalar and sum-to core maps preserve contribution order", "tiles axis contracts: mapped traversal, numerical law and row eligibility passed", "tiles pointwise contracts: operand maps, bounds and row eligibility passed", "tiles kernel faults: IEEE conditions, resources and early-exit convergence passed", "tiles reduction laws: declared freedom required for parallel maximum", "tiles scalar expressions: typed rounding, FMA and IEEE bits passed", "tiles plan validation: 33 rejected mutations", "tiles index expressions: composition and checked evaluation passed", "tiles accesses: masked composition and lazy evaluation passed", "tiles ordered reductions: fusion boundaries and plan mutations passed", "tiles scalar inputs: typed payload and shape validation passed", "tiles source cache: values, literals, storage ownership and eviction passed", "tiles operator contracts: absent, replaced and incompatible declarations rejected", "tiles cast_like boundary: plans never name it, and a conversion is rejected", "tiles host storage: an f64 scalar keeps its eight bytes (2.0 is 0x4000000000000000, 3.0 is 0x4008000000000000), an f64 value held as numbers widens exactly, and an f32 tensor keeps its bits", "tiles narrow serial: f32 intermediate 0.2001953125 with a bf16 element and 0.199951171875 with an f16 element, bf16 wrote 0x3E4D 0.2001953125, f16 wrote 0x3266 0.199951171875", "tiles narrow serial: a store that rounds writes bf16 0x3C24 0.010009765625 and f16 0x211E 0.0099945068359375, one nearest-even rounding each", "tiles narrow serial: the same program writes bf16 1 -3 4 and f16 1 -3 4 (0.5 -1.5 2.0 doubled), which the host run sums to 2.0", "tiles narrow serial: 7 numeric element types, 0 refused"]
 timeout_ms = 10000
 
 [[tests]]
 name = "dynamic_gpu_shapes"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/dynamic_gpu_shapes.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["dynamic GPU shapes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "projected_closures"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/projected_closures.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["projected closure scopes passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "call_targets_report"
 desc = "The opt-in call report uses the post-compile JGIR IDs, resolves a private nested closure and leaves the multi-target call unresolved."
-kind = "behavior"
 case = "../../../cases/modules/tiles/nested_closure_placement.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const reports = tiles.rows(input, 'TILES_CALL_TARGETS ')
@@ -240,19 +215,15 @@ assert(expected.size === 0 && deviceClosure && unresolved, 'incomplete call evid
 
 [[tests]]
 name = "call_targets_report_disabled"
-kind = "behavior"
 case = "../../../cases/modules/tiles/nested_closure_placement.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nop"]
-expect_exit = 0
 expect_stdout_not_contains = ["TILES_CALL_TARGETS "]
 
 [[tests]]
 name = "timed_callback_instances"
 desc = "Two calls to `time::timed` in one program, one with a pure callback and one with a callback that prints, are two instances with different labels: the pure timer is `time::timed<int, int>` and the printing timer names `console` in its resource clause. A callback's resources are part of its instance, so the labels must not collapse into one."
-kind = "behavior"
 case = "../../../cases/modules/tiles/timed_callback_instances.cml"
 args = ["--devices", "cpu", "${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const { data } = tiles.jgir(input)
@@ -271,10 +242,8 @@ timeout_ms = 30000
 [[tests]]
 name = "resident_opaque_capture"
 desc = "A private callback keeps its device capture on the device and the host reads the call's result through one download. A dormant pullback family can keep its tape on the device without broadening the runtime call report."
-kind = "behavior"
 case = "../../../cases/modules/tiles/resident_opaque_capture.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const { lines, start, data } = tiles.jgir(input)
@@ -336,10 +305,8 @@ timeout_ms = 30000
 [[tests]]
 name = "resident_opaque_capture_pair"
 desc = "Two distinct device results remain resident until the private callback is passed to the host timer."
-kind = "behavior"
 case = "../../../cases/modules/tiles/resident_opaque_capture_pair.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jgir", "std::fvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -368,88 +335,70 @@ assert(tiles.node(gather, gather.exit).label === 'tiles:exec_block',
 
 [[tests]]
 name = "adam_tree"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/adam_tree.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["Adam tree decomposition passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "f32_gemm_dispatch_plans"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/f32_gemm_dispatch.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["f32 GEMM dispatch passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "label_loss_reference"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/label_loss.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["label loss: forward and gradient passed for 6 input cases on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "take_rows_reference"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/take_rows.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["take: 8 input cases passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "i64_slice_plan_and_values"
-kind = "behavior"
 case = "../../../cases/modules/tiles/i64_slice_resident.cml"
 args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ['"kernels":1', '"logical_bytes":72', '"std:op/slice_sub@1.1"', "[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]"]
 timeout_ms = 10000
 
 [[tests]]
 name = "argmax_axis_scope_reasons"
 desc = "The census names the argmax recipe once. A static f32 matrix outlines and a static f64 matrix stays on the host, where two neighboring integers above 2^24 remain distinguishable."
-kind = "behavior"
 case = "../../../cases/modules/tiles/argmax_axis_scope.cml"
 args = ["--devices", "cpu", "${case}", "tiles::census", "test::test_outline_compiled", "reasons=true", "declarations=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["TILES_CENSUS_DEVICE tensor:argmax_axis", "TILES_OUTLINED 1", "TILES_OPERATOR_DECLARATION tensor:argmax_axis declared major=1", "TILES_REGION_REASON tensor:argmax_axis eligible", "TILES_REGION_REASON tensor:argmax_axis unsupported_index_contract", "TILES_DECLARATIONS_3 tensor:layer_norm_grad undeclared major=-1; tensor:softmax declared major=1;", "TILES_OPERATOR_DECLARATION tensor:reshape declared major=1", "[1, 0]\n[1, 2]"]
 timeout_ms = 10000
 
 [[tests]]
 name = "mask_count"
-kind = "behavior"
 case = "../../../cases/modules/tiles/mask_count.cml"
 args = ["--devices", "cpu", "--arg", "on_device=false", "${case}", "tiles::compile", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[false, true, true, false]\n2.0\n0.0"]
 timeout_ms = 10000
 
 [[tests]]
 name = "matmul_relu_gradient_lowering"
 desc = "ReLU's pullback computes a bool mask, converts it to f32, and passes its gradient to both matrix operands."
-kind = "behavior"
 case = "../../../cases/modules/tiles/matmul_relu_gradient.cml"
 args = ["--devices", "cpu", "--arg", "measure=false", "${case}", "std::macro", "tiles::census", "test::test_outline_compiled", "reasons=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["TILES_CENSUS ops=9 device=9 gap=0", "TILES_CENSUS_DEVICE tensor:cast_like", "TILES_CENSUS_DEVICE tensor:matmul_grad_lhs", "TILES_CENSUS_DEVICE tensor:matmul_grad_rhs", "TILES_CENSUS_DEVICE tensor:gt", "TILES_REGION_REASON tensor:gt eligible", "TILES_REGION_REASON tensor:cast_like eligible", "TILES_REGION_REASON tensor:matmul_grad_lhs eligible", "TILES_REGION_REASON tensor:matmul_grad_rhs eligible", "{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
 timeout_ms = 10000
 
 [[tests]]
 name = "source"
-kind = "behavior"
 case = "../../../cases/modules/tiles/source.cml"
 args = ["--devices", "cpu", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["extern \"C\" __global__", "k_row<3ULL", "__fadd_rn(", "reinterpret_cast<float*>(v[2])[k_row]"]
 timeout_ms = 10000
 
@@ -484,10 +433,8 @@ timeout_ms = 10000
 
 [[tests]]
 name = "empty_axis_mean"
-kind = "behavior"
 case = "../../../cases/modules/tiles/empty_axis_mean.cml"
 args = ["--devices", "cpu", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ['"implementation":"empty_axis_mean_fault"', "atomicMin("]
 timeout_ms = 10000
 
@@ -497,11 +444,9 @@ timeout_ms = 10000
 # Static For loops emit one device recurrence, the same on all four backends.
 [[tests]]
 name = "loop_structure"
-kind = "behavior"
 case = "../../../cases/modules/tiles/loop_source.cml"
 args = ["--devices", "cpu", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["[3.0, 6.0, 9.0]", "const long long constant_3[2]", "for(unsigned long long k_iteration=0ULL;k_iteration<2ULL", "k_loop_input0=k_next0;"]
 timeout_ms = 10000
 
@@ -517,11 +462,9 @@ timeout_ms = 10000
 
 [[tests]]
 name = "regions"
-kind = "behavior"
 case = "../../../cases/modules/tiles/regions.cml"
 args = ["--devices", "cpu", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const plans = tiles.jsonLines(input)
@@ -548,11 +491,9 @@ timeout_ms = 10000
 [[tests]]
 name = "regions.fused"
 desc = "After tensor::fuse, Tiles analyses the program's operators: the matmul, add and relu of a marked linear group form one region. The pass used to leave matmul_add_relu in the graph, which the region analysis has no contract for."
-kind = "behavior"
 case = "../../../cases/modules/tiles/fused_linear.cml"
 args = ["${case}", "tensor::fuse", "std::nvm"]
 envs = ["CAMEL_TILES_DEVICE=invalid"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const plans = tiles.jsonLines(input)
@@ -567,77 +508,63 @@ timeout_ms = 10000
 [[tests]]
 name = "host_resident_region_execution"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_host_resident", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 180000
 
 [[tests]]
 name = "outlined_region_execution"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "native_region_invocation"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_native", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "native_region_invocation.jit_hot"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_native", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "host_resident_parallel"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_host_resident", "std::prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 3\n23296.0\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "native_parallel"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_native", "std::prl"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 3\n23296.0\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "gpu_preference.no_device"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit_hot_threshold0", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "false\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 timeout_ms = 30000
 
@@ -723,31 +650,26 @@ timeout_ms = 30000
 
 [[tests]]
 name = "device_startup.available"
-kind = "behavior"
 case = "../../../cases/modules/tiles/device_startup.cml"
 # The in-range case: device 0 is there, so the startup check passes and the program runs.
 args = ["--devices", "0", "${case}", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_exact = "ran\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "device_startup.cpu_always_passes"
-kind = "behavior"
 case = "../../../cases/modules/tiles/device_startup.cml"
 # --devices cpu asks for no device and is answered before any validator: it passes on every
 # machine, including one where CUDA_VISIBLE_DEVICES hides every device.
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "ran\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "gpu_probe.once_per_process"
 build = ["release"]
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 # No device: available() probes once, and the four preferred calls take the host fallback from that
 # cached miss instead of constructing the back end again. Before this run asked the driver
@@ -761,7 +683,6 @@ case = "../../../cases/modules/tiles/gpu_fallback.cml"
 args = ["-vv", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 skip_unless = ["node", "test/tools/have-cuda-build.mjs"]
-expect_exit = 0
 expect_stdout_exact = "false\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
@@ -774,13 +695,11 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_probe.host_only_is_silent"
 build = ["release"]
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 # `--devices cpu` is answered before the probe: the host-only selection never constructs the
 # back end, so there is nothing to log and the probe line does not appear at all.
 args = ["-vv", "--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "false\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
@@ -792,26 +711,22 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gpu_preference.host_only"
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 # --devices cpu: the host runs everything, including the preferred calls, and no device is
 # asked for; the output is the one the machine without a device gives.
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "false\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "gpu_preference.named_device"
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 # Device 0 is named, and the run takes the device path: available() is true and the preferred
 # functions execute on it. The probe uses the surface that existed before --devices, so a
 # broken option makes this test fail rather than skip.
 args = ["--devices", "0", "${case}", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_exact = "true\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 timeout_ms = 60000
 # Slow layer: over the 2 s the fast layer allows -- 2.34 s of
@@ -831,14 +746,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gpu_scope.supported_operator_compiles"
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_supported.cml"
 # The label is a fact `tiles::compile` reads, not an instruction to the runtime: with every
 # operator in the scope on the device capability list, the pass accepts it and the host fallback
 # (no CUDA here) computes the ordinary result.
 args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -869,13 +782,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.cpu_scope_is_not_refused"
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_cpu_escape.cml"
 # `#on(host)` writes the `on` fact with the value `("std.host", 0)`: the placement query answers the
 # host, so an unsupported-for-device operator in a `#on(host)` scope stays there and the program runs.
 args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["2.72"]
 timeout_ms = 30000
 
@@ -915,11 +826,9 @@ expect_stderr_contains = ["local.place", "claimed"]
 [[tests]]
 name = "place.foreign_place_outside_claim"
 desc = "A foreign place outside any scope Tiles claims is not refused: no pass claimed it, so the host computes the same values. An explicit `host` exit keeps a foreign place outside even when it is written inside a device scope's syntactic extent."
-kind = "behavior"
 case = "../../../cases/modules/tiles/place_foreign_outside.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -929,10 +838,8 @@ assert(lines.filter((line) => line === '3').length === 2, JSON.stringify(lines))
 [[tests]]
 name = "place.no_compile_same_values"
 desc = "Without `tiles::compile`, a place is a fact no pass reads: the host computes the same values, and a place the pass would refuse (`tiles::gpu(1)`) is not refused."
-kind = "behavior"
 case = "../../../cases/modules/tiles/place_without_compile.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -942,11 +849,9 @@ assert(lines.slice(-2).join('|') === '4|6', JSON.stringify(lines))
 [[tests]]
 name = "place.host_exit_function_from_device"
 desc = "A `host` function called from a `tiles::gpu(0)` scope is the written way out: the call crosses the boundary and the host computes it, while the rest of the scope stays a device unit. The placement report shows the device unit and its host node."
-kind = "behavior"
 case = "../../../cases/modules/tiles/place_host_exit_from_device.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -961,21 +866,17 @@ assert(helper.body === 'host' && helper.body_fact === 'host', JSON.stringify(hel
 [[tests]]
 name = "resident_cpu_block"
 desc = "A `#on(host)` block between two device regions is a boundary, and the residency conclusion names it: the block reads one device value (one download: `y`, read twice) and writes one (one upload), with nothing per round, and the program's number is the untagged program's."
-kind = "behavior"
 case = "../../../cases/modules/tiles/resident_cpu_block.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_output_contains = ['"downloads":1,"graph":"step","per_round":0,"uploads":1', "24.0"]
 timeout_ms = 30000
 
 [[tests]]
 name = "placement.compiles_only_device_nodes"
 desc = "An untagged tensor function and a CPU block keep their host addition; only the multiply inside the GPU function becomes a device submission."
-kind = "behavior"
 case = "../../../cases/modules/tiles/host_region_selection.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["[4.0, 6.0]", "[8.0, 18.0]"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -990,10 +891,8 @@ assert(segments.length === 1 && ops(segments[0].name).includes('tensor:multiply'
 [[tests]]
 name = "placement.shared_direct_callees"
 desc = "Host and GPU calls through the same two helpers each reach a unit at their own placement. Repeated calls use the same device graph."
-kind = "behavior"
 case = "../../../cases/modules/tiles/shared_callee_placement.cml"
 args = ["--devices", "cpu", "--arg", "card=true", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -1019,11 +918,9 @@ expect_stderr_contains = ["GpuScopeUnsupported", "the callee has no proven devic
 [[tests]]
 name = "placement.query"
 desc = "The placement query resolves a node from its own fact, then the nearest tagged region, then the function body. `tiles::compile` prints the answer as one TILES_PLACEMENT JSON line per graph; the pass still does not choose an executor. A nested `#on(host)` block overrides an outer `#on(tiles::gpu(0))` block, an untagged function is the host, and a `#on(tiles::gpu(0))` body is a device unit with a host escape inside it."
-kind = "behavior"
 case = "../../../cases/modules/tiles/placement_query.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const rows = tiles.placementRows(input)
@@ -1057,24 +954,20 @@ timeout_ms = 30000
 [[tests]]
 name = "preferred_resident_execution"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_preferred", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 5\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
 timeout_ms = 180000
 
 [[tests]]
 name = "public_region_pass"
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/tiles/public_pass.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::compile", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.program(input)
@@ -1085,12 +978,10 @@ timeout_ms = 180000
 [[tests]]
 name = "public_region_graph"
 desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#on(tiles::gpu(0))`, and only those: `chain`, `detour` (split in two at its `#on(host)` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/targets/gpu/placement.cn.md 3)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/public_pass_graph.py"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["Public Tiles pass: module loading and deferred target selection PASS"]
 timeout_ms = 20000
 [[tests]]
@@ -1118,11 +1009,9 @@ timeout_ms = 10000
 [[tests]]
 name = "placement.hash_covers_region_facts"
 desc = "Two programs whose nodes, names and edges are the same, whose block region says `gpu` in one and `cpu` in the other, hash differently: the portable graph hash includes the facts of a region (docs/design/targets/gpu/compile.cn.md 7). test::tags prints the hash of every graph; the script runs both and compares them."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/placement_hash.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["placement hash differs:"]
 timeout_ms = 30000
 
@@ -1134,11 +1023,9 @@ timeout_ms = 30000
 [[tests]]
 name = "literal.tensor_element_type_is_a_segment"
 desc = "`x * 2.0`, `1.0 - x` and `x / 0.0` over an `f32` tensor form one device region each, with the literal as a region input and no `scalar_tensor_operand` exclusion; the results are the ordinary ones. The `bf16` tensor's operator is no longer excluded for that reason either."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/scalar_literal.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["12.0", "-3.0"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -1163,11 +1050,9 @@ timeout_ms = 30000
 [[tests]]
 name = "literal.tensor_element_type_gpu_scope_compiles"
 desc = "The `#on(tiles::gpu(0))` scopes of the same program compile: no device program is refused, `tiles::compile` accepts every tagged function as a device unit, and the host computes the values (no CUDA device here)."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/scalar_literal.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_output_not_contains = ["has no device program", "cannot run on the device", "GpuScope"]
 expect_stdout_contains = ["12.0", "-3.0"]
 verify_script = """
@@ -1193,11 +1078,9 @@ timeout_ms = 30000
 [[tests]]
 name = "narrow.type_gate_reads_the_element_type"
 desc = "The region analysis of a `#on(tiles::gpu(0))` scope over a `bf16` and an `f16` tensor names the device's missing kernel (`device_element_kernel_missing`) and never `unresolved_type`: the type gate read the element type, so the reason it is in no region is a kernel this back end does not carry for a two-byte element. The host still computes both results (2.0), so the scope keeps working."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/narrow_element_kernel.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["2.0 2.0"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -1216,11 +1099,9 @@ timeout_ms = 30000
 [[tests]]
 name = "narrow.kernel_reason_names_the_missing_kernel"
 desc = "The same two scopes read through the outline pass: `TILES_REGION_REASON tensor:multiply device_element_kernel_missing`, no `unresolved_type` anywhere, and no refusal of the scope on a run without a device (`GpuScope`/`has no device program`), because that run computes the element on the host and has no device program to be missing."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/narrow_element_kernel.cml"
 args = ["--devices", "cpu", "${case}", "test::test_outline_compiled", "reasons=true", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["TILES_REGION_REASON tensor:multiply device_element_kernel_missing"]
 expect_output_not_contains = ["unresolved_type", "has no device program", "GpuScope"]
 timeout_ms = 30000
@@ -1232,7 +1113,6 @@ timeout_ms = 30000
 [[tests]]
 name = "narrow.device_has_no_kernel_for_the_element"
 desc = "The same case with a device in use: `#on(tiles::gpu(0))` scope 'double_bf16' is refused naming `tensor:multiply` and saying the device has no kernel for a bf16 element, under GpuScopeUnsupported -- the refusal is about the device half, and nothing runs on the host in its place."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/narrow_element_kernel.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
@@ -1248,11 +1128,9 @@ timeout_ms = 30000
 name = "gpu_scope.inspect_segments"
 build = ["release"]
 desc = "What a `#on(tiles::gpu(0))` scope is, read without a device (plan 2.1-2.3, 2.5): the body of a function tagged `#on(tiles::gpu(0))` or `#on(host)` is one segment of its own operators, an empty scope is planned as nothing at all (question 5: an empty scope is not a defect), and a body written in a loop keeps its segment in the loop."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_inspect.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["value 57.0"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -1274,11 +1152,9 @@ timeout_ms = 30000
 name = "gpu_scope.placement_facts"
 build = ["release"]
 desc = "The placement fact the scope is (plan 2.1-2.3): the declaration of a `#on(tiles::gpu(0))` function and every node written in it carry `gpu`, the body region is `gpu-required`, a `#on(host)` body is the host's, and an empty `#on(tiles::gpu(0))` scope is a device unit with no operator in it. Nothing warns: the tag has the reader it names."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.outputLines(input)
@@ -1300,22 +1176,18 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.placement_without_a_device"
 desc = "`--devices cpu` compiles the same support surface as a run with a device (plan 2.4): the program is accepted and the facts read from it are the same either way, because the support surface is decided while compiling and the option only says where the compiled segments run. This pair of entries pins the same reading twice — once without a device, once with one — and it is the identical list that makes them a comparison; a change to one has to be made to the other."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_output_contains = ['TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"pair"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":1,"graph":"empty"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"', 'TILES_PLACEMENT {"body":"host","body_fact":"host","gpu":0,"gpu_required":0,"graph":"kept"', "value 57.0"]
 timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.placement_with_a_device"
 desc = "The other half of the entry above: the same command with a device named reads the same facts, and the expected list is the same by construction. It needs a card only because naming one the host does not have is the other half of the rule."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_segments.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_output_contains = ['TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"pair"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":1,"graph":"empty"', 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"', 'TILES_PLACEMENT {"body":"host","body_fact":"host","gpu":0,"gpu_required":0,"graph":"kept"', "value 57.0"]
 timeout_ms = 60000
 # Slow layer: over the 2 s the fast layer allows -- 2.92 s of
@@ -1325,11 +1197,9 @@ tier = "slow"
 [[tests]]
 name = "gpu_scope.host_effect_is_the_boundary"
 desc = "A host effect in a `#on(tiles::gpu(0))` scope is the scope's boundary, not a refusal (plan 2.4, question 3): `println` written between two device operators stays on the host, and the scope is still one device unit around it. Before the rule the same program stopped with 'cannot run on the device' on `:io/println`, and the effect could not be written at all. The effect is a statement of the body's chain and the pass cuts the body into segments beside it, so the scope runs as two segments with the effect between them: a statement a segment replaces hands its place in the chain, and what that place carried, to the call that replaces it. `--devices cpu` runs the segments on the host, writes no transfer at all, and still prints what the effect observes — nothing waits, so the run counts no synchronisation. While the fix was missing the effect kept no edge to the exit, so the run printed `main`'s observation alone with the effect's transfer beside it, unwritten: this entry is red on exactly that, the body's line is missing."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_host_effect.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -1348,12 +1218,10 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.host_effect_synchronises"
 desc = "Where the host reads a value the device holds, the pass writes an explicit `download` there and the run waits there: `std::profile` counts the waits in `device_work.syncs` (waits, not values — `downloads`/`transfers` count values). The observation point of this program is the effect in the scope's body, whose `println` reads the segment's value, and it is the transfer the scope's boundary alone does not need. The numbers are the back end's only configuration: one device, one stream, the public synchronous path, so every transfer batch is one wait. The run counts 3 — the argument's upload, the value the effect reads, and the value `main` reads — where the same program counted 2 while the call that replaced the segment's statements did not take the effect's place in the chain, which left the effect and its transfer outside the executed graph. `--devices cpu` runs the segment on the host and counts none of them; `to_host_bytes` carries both readings the host makes. The counts are kept only by a profile build (a Release build prints `profile not recorded`), so this entry runs only on the profile build."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/modules/tiles/gpu_scope_host_effect.cml"
 args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const fs = await import('node:fs')
@@ -1378,10 +1246,8 @@ tier = "slow"
 name = "gpu_scope.write_outside_a_sync_block_runs_and_is_not_warned"
 build = ["release"]
 desc = "A write to a resource outside the program is used by the region it is written in (design principles 3.1): a `println` written in a `#on(tiles::gpu(0))` function body that is not a sync block runs, and nothing is reported for it -- the warning that named a statement which does not run went with the region roots. What stays demand-driven is a read. The reading belongs to the program and not to the device, so it holds whether the scope is cut into segments or not -- this entry is the run without `tiles::compile`, and it is red when the print stops running or when a warning is reported for it. The one diagnostic the program does report is the tag's, which the run without the pass carries."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_unused_effect.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "never\n12.0\n"
 verify_script = """
 const dropped = JSON.parse(input.stderr).filter((d) => d.message.includes('is never executed'))
@@ -1393,11 +1259,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.write_outside_a_sync_block_runs_through_the_pass"
 desc = "The same program through `tiles::compile` (`--devices cpu`, so no transfer is written): the scope is cut into segments, the statements of a segment become a call, and the write written outside a sync block still runs and is still not reported at all. A segment's replaced statements hand their orderings to the call that replaces them; that handover keeps the program's order, and the write's own region is what runs it. Red when the pass stops running the write, when it starts reporting it, or when it changes the program's line."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_unused_effect.cml"
 args = ["--devices", "cpu", "--diag-format", "json", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const program = tiles.program(input)
@@ -1414,11 +1278,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.arm_effect_runs_only_in_the_arm_taken"
 desc = "A `println` written in an arm of a `#on(tiles::gpu(0))` scope runs only when the program takes that arm: the arm is a region of its own, and a region runs the writes written in it, so only the arm the branch takes prints. A run that takes the first arm of one call and the second arm of the next prints each line once. The scope still runs on the device around the effects, and each arm is a segment of its own. Reading the arm's writes as the whole program's roots would run both arms, so both lines would be printed twice; that is the reading this entry pins (design principles 3.1, section 14, misreading 1)."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_arm_effect.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const program = tiles.program(input)
@@ -1458,11 +1320,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.macro_expansion_publishes_the_derived_graph"
 desc = "With `std::macro` before the pass the scope holds the derived graph instead of the macro operator, and every operator the backward pass writes is on the device capability list, so the pass accepts `grad(loss)` and the device computes the step: `TILES_PLACEMENT` shows `grad(loss)` as a `#on(tiles::gpu(0))` body — the derived graph inherits the primal's placement (plan 2.3, 2.6) — and the values the scope produced are the ones its host twin produced (`moved 0.0`, `wrong 0.0`). Red when the derived graph is refused, when its placement is not the primal's, or when the scope and the host disagree."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/grad_expand.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_output_not_contains = ["is a macro operator no pass has expanded", "GpuScopeUnsupported"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -1481,11 +1341,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.view_operators_compile_and_read_the_operand"
 desc = "The three operators a training step turns a tensor with — `permute`, `transpose` and `reshape` — write no element: what a device program for one is, is the address the core's own index instance gives, so the pass accepts a `#on(tiles::gpu(0))` scope holding them instead of refusing it. The run prints what each one computed: the permuted and transposed `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` read `[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]`, and the reshaped one is the operand's own buffer read in the order it was written. Red when a scope with a layout operator is refused, or when the address it reads is the operand's coordinates instead of the result's."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_views.cml"
 args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.program(input)
@@ -1496,11 +1354,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.report_reads_the_segments_a_pass_cut"
 desc = "`inspect`, `regions` and `source` on a `#on(tiles::gpu(0))` function through `tiles::compile`: the scope is cut, so each operator reads the graph each exec call carries, one plan per segment (`{"segments":[{"call":9,"graph":"pair/tiles.region/1","plan":...}]}`), and `regions` reports the segments as segments — the exec call is not one of the wrapper's `excluded` entries, which said `context_arguments` because a call with context arguments has no plan of its own. The `value` line is the same program's result: the reading changed and the program did not. Red when a report operator reads the wrapper instead of the segments a pass cut, or when the cut scope stops computing its value."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_report.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.program(input)
@@ -1530,11 +1386,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.report_without_a_pass_reads_the_whole_graph"
 desc = "The same program without `tiles::compile`: no pass has cut anything, so the same three operators read the whole graph — one plan (`values:7`, `kernels:1`, no `segments` reading), one region whose three members are the scope's statements, one upload and one download, and one generated program with no segment header. The report's `schema` is 1, and stays 1 while fields are only added: it goes up when a field that is already there changes meaning or is removed, so a reader finds the reading by its leading `{\"schema\":1,`. Red when the segment reading is taken without a cut scope (it would have nothing to read), when the whole-graph reading is lost, or when the number moves for a field that was only added."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_report.cml"
 args = ["--devices", "cpu", "${case}"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.program(input)
@@ -1565,11 +1419,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.benchmark_reads_the_segments_a_pass_cut"
 desc = "`benchmark` on a scope a pass has cut: the report is the plan of each segment plus what it cannot measure — the call that runs a segment binds its inputs while the scope runs, so this report has none, and samples taken from inputs nothing wrote are not the program's. Red when the operator times the wrapper, runs a segment with values it does not have, or drops the disclosure."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_benchmark.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const report = tiles.stdoutLines(input).find((line) => line.startsWith('{"schema":1,"inputs"'))
@@ -1614,11 +1466,9 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.regions_reads_the_segments_of_the_shared_cases"
 desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#on(host)` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#on(tiles::gpu(0))`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/targets/gpu/placement.cn.md 3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
-kind = "behavior"
 case = "../../../cases/modules/tiles/regions.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.program(input)
@@ -1642,11 +1492,9 @@ timeout_ms = 30000
 [[tests]]
 name = "literal.type_is_the_element_type"
 desc = "The graph itself: the literal operand of a tensor operator is built in the tensor's element type (`f32` beside an `f32` tensor, `bf16` beside a `bf16` one, and the tensor parameter of the `f64` spelling stays `float`). Printed as GIR, where every DATA node states its value type."
-kind = "behavior"
 case = "../../../cases/gpu/nofallback/scalar_literal.cml"
 args = ["--devices", "cpu", "${case}", "std::gir", "std::nop"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -1673,11 +1521,9 @@ timeout_ms = 30000
 [[tests]]
 name = "census.device_surface_has_no_gap"
 desc = "The operator surface of a program written against the capability table: four operators the device lowers and no operator outside the table, so the gap is empty and nothing is listed. A `#on(tiles::gpu(0))` scope would hold this program whole."
-kind = "behavior"
 case = "../../../cases/modules/tiles/census.cml"
 args = ["${case}", "tiles::census", "std::nop"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "TILES_CENSUS ops=4 device=4 gap=0\nTILES_CENSUS_DEVICE tensor:add\nTILES_CENSUS_DEVICE tensor:multiply\nTILES_CENSUS_DEVICE tensor:relu\nTILES_CENSUS_DEVICE tensor:sum\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1685,11 +1531,9 @@ timeout_ms = 30000
 [[tests]]
 name = "census.names_the_operator_without_a_device_program"
 desc = "One operator the device back end does not lower (`tanh`) is one gap line, named: the census counts the surface and lists every operator outside the table, which is the list the support surface has to empty."
-kind = "behavior"
 case = "../../../cases/modules/tiles/census_gap.cml"
 args = ["${case}", "tiles::census", "std::nop"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_exact = "TILES_CENSUS ops=2 device=1 gap=1\nTILES_CENSUS_DEVICE tensor:add\nTILES_CENSUS_GAP tensor:tanh\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1711,7 +1555,6 @@ timeout_ms = 30000
 [[tests]]
 name = "devices.name_is_refused"
 desc = "`--devices cuda` is not a device: the run is refused before anything executes, and the message says to write `cpu` or a CUDA ordinal."
-kind = "behavior"
 case = "../../../cases/modules/tiles/devices_ordinal.cml"
 args = ["--devices", "cuda", "${case}", "tiles::compile", "std::fvm"]
 expect_exit = 1
@@ -1722,7 +1565,6 @@ timeout_ms = 60000
 [[tests]]
 name = "devices.ordinal_this_machine_lacks_is_an_error"
 desc = "An ordinal the machine does not have is `DeviceUnavailable`, not a fallback: `--devices 65535` names the ordinal and says how many CUDA devices the machine has, and the run exits 1."
-kind = "behavior"
 case = "../../../cases/modules/tiles/devices_ordinal.cml"
 args = ["--devices", "65535", "${case}", "tiles::compile", "std::fvm"]
 expect_exit = 1
@@ -1733,10 +1575,8 @@ timeout_ms = 60000
 [[tests]]
 name = "devices.cpu_runs_the_program_on_the_host"
 desc = "`--devices cpu` is the explicit host-only selection: the same program runs and prints the host twin's number, and `TILES_RESIDENCY` still reports the `#on(tiles::gpu(0))` scope's values as device blocks -- the report is the graph's, not a record of which device ran."
-kind = "behavior"
 case = "../../../cases/modules/tiles/devices_ordinal.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["TILES_RESIDENCY {\"blocks\":{\"device\":2,\"host\":0},\"body\":\"device\"", "12.0"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 60000
@@ -1751,41 +1591,33 @@ timeout_ms = 60000
 [[tests]]
 name = "devices.fallback_warns_once"
 desc = "A run without `--devices` that has no device warns once for the process (two tagged scopes, one line), names the reason, and computes the program correctly on the host."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/tiles/devices_fallback.mjs"
 args = ["${case}", "--camel", "${camel}", "warn-once"]
-expect_exit = 0
 expect_stdout_contains = ["devices fallback warns once: PASS"]
 timeout_ms = 120000
 
 [[tests]]
 name = "devices.cpu_selection_is_silent"
 desc = "`--devices cpu` is the host selected on purpose, not a fallback: the program computes the same numbers and the run says no warning."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/tiles/devices_fallback.mjs"
 args = ["${case}", "--camel", "${camel}", "cpu-silent"]
-expect_exit = 0
 expect_stdout_contains = ["devices fallback cpu selection is silent: PASS"]
 timeout_ms = 120000
 
 [[tests]]
 name = "scalar_identity"
 desc = "Same-width scalar conversions preserve the declared payloads and introduce zero kernels."
-kind = "behavior"
 case = "../../../cases/modules/tiles/scalar_identity.cml"
 args = ["--devices", "cpu", "--arg", "device=false", "${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
 
 [[tests]]
 name = "gpu_scope.static_aggregate_arguments"
 desc = "A static device region takes one nested Model. Empty records and strings keep member reads at the host boundary."
-kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_aggregate.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const lines = tiles.stdoutLines(input)
@@ -1811,30 +1643,24 @@ timeout_ms = 30000
 [[tests]]
 name = "gpu_scope.sgd_tree"
 desc = "Native SGD compiles nested parameter trees. CPU execution preserves discrete leaves and distinguishes tensor and scalar rounding."
-kind = "behavior"
 case = "../../../cases/modules/tiles/sgd_tree.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["Function(graph=step/tiles.region/", "Function(graph=precise/tiles.region/", "old { weights: ([[1.0, 2.0], [3.0, 4.0]], [8.0, 12.0, 16.0]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "next { weights: ([[1.125, 1.75], [3.5, 3.0]], [7.5, 12.25, 16.75]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "again { weights: ([[1.0625, 1.875], [3.25, 3.5]], [7.75, 12.125, 16.375]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "tensor rounding [0.0]", "f32 scalar keeps wide product true", "f64 scalar keeps low bit true"]
 timeout_ms = 30000
 
 [[tests]]
 name = "synchronize_refuses_host_only"
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/synchronize.py"
 args = ["${case}", "--camel", "${camel}", "cpu"]
-expect_exit = 0
 expect_stdout_contains = ["Tiles synchronize passed on cpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "escaped_capture_crosses_array_write"
 desc = "A returned closure captures the maker's original array, while indexed assignment gives the caller a new array value."
-kind = "behavior"
 case = "../../../cases/modules/tiles/escaped_capture_write.cml"
 args = ["--devices", "cpu", "--arg", "n=4", "${case}", "tiles::compile", "std::gir", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["std:op/set_index", "20.0\n18.0\n30.0"]
 verify_script = """
 ({ input, assert }) => {
@@ -1858,11 +1684,9 @@ timeout_ms = 30000
 [[tests]]
 name = "native_host_addition"
 timeout_ms = 60000
-kind = "behavior"
 case = "../../../cases/modules/tiles/host_native_add.cml"
 args = ["--trace", "plan", "--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "-e", "process.exit(process.arch === 'x64' && ['win32','linux'].includes(process.platform) ? 0 : 1)"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const values = tiles.tailJson(input, 5)
@@ -1881,10 +1705,8 @@ assert(stores.join() === [4, 4, 257, 0].join(), 'unexpected native calls or stor
 [[tests]]
 name = "placement.staged_library_pullback"
 desc = "A device function called from a host function keeps its placement in the inlined forward region and in the transposed closure."
-kind = "behavior"
 case = "../../../cases/modules/tiles/placed_library_pullback.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["[4.0, 6.0] [2.0, 4.0]"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -1899,11 +1721,9 @@ timeout_ms = 20000
 [[tests]]
 name = "placement.shared_callee_is_one_device_unit"
 desc = "The decision that a function the device alone calls is one unit, pinned where it shows: the callee handed over as an argument and called only inside the `#on(tiles::gpu(0))` body is specialised by its execution placement, so the body reports itself as one device unit, the closure gets a graph of its own, and both calls print the same array."
-kind = "behavior"
 case = "../../../cases/modules/tiles/shared_closure_specialized.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["\"body\":\"gpu-required\"", "\"blocks\":{\"device\":1,\"host\":0}", "[4.0, 6.0]"]
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
@@ -1925,10 +1745,8 @@ timeout_ms = 180000
 [[tests]]
 name = "regions.host_shape_metadata"
 desc = "The region report states the nodes a plan attribute is built from (`hostShapeNodes`). A `#on(tiles::gpu(0))` body whose extents come from `shape(y)` is answered without a device, so the list is empty and the analysis says why: the same query is still kept off the device side and named in the exclusions, and the list and the exclusions must agree. The positive reading needs a device, where `shape_metadata_list` proves the same rewrite by running."
-kind = "behavior"
 case = "../../../cases/modules/tiles/host_shape_metadata.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const plan = tiles.jsonLines(input).pop()
@@ -1944,12 +1762,10 @@ timeout_ms = 10000
 [[tests]]
 name = "upload_download_grad"
 desc = "A function that uploads its weight and its input, multiplies them, and downloads the product is differentiated by the library's `grad` and by the engine's `with_grad`; the same computation with no transfer is the CPU reference. `upload` and `download` are pure value identities, and their transpose laws are each other, so the cotangent goes back across both boundaries and the gradients read `[4.0, 5.0, 6.0]` at every position. The engine's native transfer rules send the cotangent through the opposite transfer too, and its value and gradient agree with the library's (`engine_gap = 0`, `engine_agrees = true`). Under `--devices cpu` the transfers are value identities and the product stays on the host; the trace names `jvp_upload_tensor` and `jvp_download_tensor` in the forward walk and `download_tensor_t` and `upload_tensor_t` in the reverse walk, so a walk that dropped a transfer or used the forward direction twice cannot pass."
-kind = "behavior"
 case = "../../../cases/modules/tiles/upload_download_grad.cml"
 args = ["--devices", "cpu", "--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_stdout_contains = ["moved = [4.0, 5.0, 6.0]", "plain = [4.0, 5.0, 6.0]", "engine = [4.0, 5.0, 6.0]", "engine_value = 32.0", "engine_gap = 0.000000", "engine_agrees = true", "analytic = [4.0, 5.0, 6.0]"]
 expect_output_contains = ["\"law\":\"jvp_upload_tensor\"", "\"law\":\"jvp_download_tensor\"", "\"law\":\"download_tensor_t\"", "\"law\":\"upload_tensor_t\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1958,12 +1774,10 @@ timeout_ms = 30000
 [[tests]]
 name = "upload_download_jvp"
 desc = "The forward derivative of a function that uploads its input, multiplies it by itself, and downloads the product carries the tangent through the same transfers. At `x = [1, 2, 3]` and seed `[4, 5, 6]` the value is `[1, 4, 9]` and the tangent is `[8, 20, 36]`; the trace names `jvp_upload_tensor` and `jvp_download_tensor`, so the tangent followed the value's placement rather than staying in one place."
-kind = "behavior"
 case = "../../../cases/modules/tiles/upload_download_jvp.cml"
 args = ["--devices", "cpu", "--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_stdout_contains = ["value = [1.0, 4.0, 9.0]", "tangent = [8.0, 20.0, 36.0]"]
 expect_output_contains = ["\"law\":\"jvp_upload_tensor\"", "\"law\":\"jvp_download_tensor\"", "\"law\":\"jvp_mul_tensor\"", "REINTERP jvp function=moved", "exit=Tuple{chain,tangent} tangent=computed source=ruleset"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

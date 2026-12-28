@@ -3,91 +3,67 @@ order = 360
 tier = "fast"
 tags = ["feat", "modules", "std"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 10000
+
 [[tests]]
 name = "array.sort_basic"
 desc = "Exercises the sort of the array module on a new array and the merge of two sorted arrays written as `sort(concat(a, b))`."
-kind = "behavior"
 case = "../../../cases/modules/std/array/sort_basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["  sort([3,1,2]) -> [1, 2, 3] unchanged: [3, 1, 2]", "  sort(concat([1,3,5], [2,4,6])) -> [1, 2, 3, 4, 5, 6]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "array.every_operator"
 desc = "Every function of array that has a native atom, called through `array::`, answers the value it answered as an operator of algo: sort, argsort, flatten and unique, and sort leaves its argument unchanged."
-kind = "behavior"
 case = "../../../cases/modules/std/array/every_operator.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n[1, 2, 0]\n[1, 2, 3]\n[3, 1, 2]\n[1, 2, 3] [3, 1, 2]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "hash.basic"
 desc = "Exercises deterministic hashing and multi-round hashing from the hash module."
-kind = "behavior"
 case = "../../../cases/modules/std/hash/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["  digest = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "  deterministic = true", "  differs from sha256 = true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "env.basic"
 desc = "Exercises environment and working-directory queries from the env module."
-kind = "behavior"
 case = "../../../cases/modules/std/env/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^=== Env Module Basic Tests ===$", "^  get_env OK, PATH len = \\d+$", "^  cwd = .+$", "^=== Env tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "env.string_equality"
 desc = "Strings created by a module compare by content with literals, and branches on the comparison pick the right arm."
-kind = "behavior"
 case = "../../../cases/modules/std/env/string_equality.cml"
-args = ["${case}"]
 envs = ["CAMEL_TEST_STRING_EQ=abc"]
-expect_exit = 0
 expect_stdout_contains = ["eq_empty=true ne_empty=false eq_value=true", "arm unset", "arm set", "picked=12"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fs.basic"
 desc = "Exercises directory creation, file IO, metadata queries, chunk reads, and the line stream of read_lines: read_lines gives the lines back, and a missing file gives one NotFound error position."
-kind = "behavior"
 case = "../../../cases/modules/std/fs/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["read_lines count = 3", "lines =|alpha|beta|", "missing count = 1", "missing =|error:NotFound"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fs.write_lines"
 desc = "write_lines consumes read_lines(..)->map(..) one line at a time and writes each line with its line feed (including the last empty one); the caller names fs, since the upstream stream, its map and the writes all reach fs, and the copied text reads back as written."
-kind = "behavior"
 case = "../../../cases/modules/std/fs/write_lines.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["write_lines = ok", "copied text = true", "copied count = 3", "copied lines =|alpha|beta|"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fs.remove"
 desc = "fs.remove and fs.remove_dir return void!: a missing path is a NotFound error value, a directory passed to remove and a file or non-empty directory passed to remove_dir are IOError with the operator as location, and no removal recurses."
-kind = "behavior"
 case = "../../../cases/modules/std/fs/remove.cml"
 args = ["${case}", "std::nvm", "--arg", "mode=0", "--arg", "path="]
-expect_exit = 0
 expect_stdout_contains = ["ok | -", "NotFound | <fs::remove> | missing", "IOError | <fs::remove> | is a directory", "IOError | <fs::remove_dir> | not empty", "IOError | <fs::remove_dir> | not a directory", "exists after remove = false", "not-empty contents survive = true", "exists after remove_dir = false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -95,11 +71,8 @@ timeout_ms = 8000
 [[tests]]
 name = "fs.remove_permissions"
 desc = "A removal the file system refuses is an error value of kind PermissionDenied (not NotFound), carries the operator as its location, and leaves the entry in place. The verifier arranges the refusal with a deny ACE (Windows) or the containing directory's permission bits, and prints why it stopped when the machine will not grant one -- a runner whose ACLs do not bind the process used to fail the run instead of reporting the reason."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/std/fs/remove_permissions.mjs"
-args = ["${case}"]
-expect_exit = 0
 # Both outcomes of arranging the refusal begin with the same words: "passed" when the deny bound
 # the process, "skipped (…)" with the reason when it did not.
 expect_stdout_contains = ["fs.remove permission checks"]
@@ -109,65 +82,42 @@ timeout_ms = 20000
 [[tests]]
 name = "io.basic"
 desc = "Exercises the minimal console IO surface provided by the io module."
-kind = "behavior"
 case = "../../../cases/modules/std/io/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["=== IO Module Basic Tests ===", "[1] print(1 + 2)", "3", "[2] println('hello')", "hello", "=== IO tests completed ==="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "json.decode"
 desc = "Exercises JSON decoding across primitives, arrays, structs, and a round trip."
-kind = "behavior"
 case = "../../../cases/modules/std/json/decode.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["  decode('42') = 42", "  decode('[1,2,3]') = [1, 2, 3]", "  .a = 1 , .b = x", "  decode(...).id = 1 , .name = test , .vals = [10, 20]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "json.encode"
 desc = "Exercises JSON encoding for primitives, tuples, arrays, and pretty-printed structs."
-kind = "behavior"
 case = "../../../cases/modules/std/json/encode.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["  encode(42) = 42", "  encode(3.14) = 3.14", "  encode(true) = true", "  encode('hello') = \"hello\"", "  encode([1,2,3]) = [1,2,3]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "math.basic"
 desc = "Exercises representative scalar math intrinsics exposed by the math module."
-kind = "behavior"
 case = "../../../cases/modules/std/math/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^\\[1\\] sqrt\\(4\\.0\\) = 2(\\.0+)?$", "^\\[2\\] abs\\(-3\\) = 3$", "^\\[3\\] round\\(3\\.7\\) = 4(\\.0+)?$", "^\\[4\\] ceil\\(3\\.2\\) = 4(\\.0+)?$", "^\\[5\\] floor\\(3\\.8\\) = 3(\\.0+)?$", "^\\[6\\] exp\\(0\\.0\\) = 1(\\.0+)?$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "process.basic"
 desc = "Exercises non-interactive process helpers such as identity lookup, sleeping, and CPU discovery."
-kind = "behavior"
 case = "../../../cases/modules/std/process/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^  user = .+$", "^  logical cpu count = \\d+$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "pyplot.simple"
 desc = "Exercises the smallest pyplot smoke path for a single plot call: one plot through matplotlib, one file written into the test's scratch directory. This is the only case that runs pyplot end to end (the compile plans cover its declarations only), so it stays; the four-second bound it used to carry was a speed test in disguise, and the timeout below is a hang detector."
-kind = "behavior"
 case = "../../../cases/modules/std/pyplot/simple.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["pyplot.plot OK"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -175,32 +125,22 @@ timeout_ms = 60000
 [[tests]]
 name = "python.basic"
 desc = "Exercises the minimal embedded-Python bridge: builtin call, eval, and unwrap."
-kind = "behavior"
 case = "../../../cases/modules/std/python/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["  1 + 2 = 3", "  text-of-object"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "python.integration"
 desc = "Exercises broader Python interop including imports, attrs, scripts, exec, and kwargs."
-kind = "behavior"
 case = "../../../cases/modules/std/python/main.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["Exec: Hello from exec!", "Hello from Python script!", "Script executed successfully.", "Hi, World!", "4.0", "hello world"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "python.integration.prl"
 desc = "The same under PRL: Python operators run on worker threads of the scheduler (each takes the GIL; a thread without it crashes inside the interpreter)."
-kind = "behavior"
 case = "../../../cases/modules/std/python/main.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["=== All tests completed ==="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -208,100 +148,67 @@ timeout_ms = 20000
 [[tests]]
 name = "python.errors"
 desc = "A Python exception is an error value of kind PythonError whose message starts with the exception class (a missing module, a missing attribute, a bad call, a syntax error), and from_py refuses with PythonTypeError and a path when the object is not the kind asked for: 5 is not a bool, bytes is not a string, 1e300 is not an f32, True is not an int, 1.5 is not an int, and a list, tuple or dict must have the right elements."
-kind = "behavior"
 case = "../../../cases/modules/std/python/errors.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "PythonError: KeyError: 'missing'\nPythonError: ModuleNotFoundError: No module named 'no_such_module_zzz'\nPythonError: AttributeError: 'int' object has no attribute 'nope'\nPythonError: ValueError: invalid literal for int() with base 10: 'x'\nPythonError: AttributeError: module 'math' has no attribute 'nope'\nPythonError: SyntaxError\nok\nok 5\nok 2.0\nok 1.5\nok text\nPythonTypeError: value: expected a bool, found int\nok true\nPythonTypeError: value: expected a str, found bytes\nPythonTypeError: value: the number 1e+300 does not fit an f32\nPythonTypeError: value: expected an int, found bool\nPythonTypeError: value: expected an int, found float\nPythonTypeError: value: the int 1099511627776 does not fit an i32\nPythonTypeError: value[1]: expected an int, found str\nPythonTypeError: value: expected a tuple of 2 element(s), found 3\nPythonTypeError: value: missing field 'b'\nok [1, 2, 3]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "python.no_python_form"
 desc = "A value without a Python form (a map) is refused where `to_py` is called: the condition `has_python_form` of the declaration is false for it."
 kind = "negative"
 case = "../../../cases/modules/std/python/err_no_python_form.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["err_no_python_form.cml:6:18", "No candidate of 'to_py' applies to", "when has_python_form::<T>()", "name=SemanticDiag::WhenConditionUnmet"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "random.basic"
 desc = "Exercises seeded random generation APIs so deterministic behavior can be observed."
-kind = "behavior"
 case = "../../../cases/modules/std/random/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^=== Random Module Basic Tests ===$", "^  rand\\(\\) = -?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$", "^  randn\\(\\) = -?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$", "^  randint<0, 11> = \\d+$", "^  choice = [123]$", "^  shuffle = \\[[1-5](, [1-5]){4}\\]$", "^=== Random tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "re.basic"
 desc = "Exercises regex matching with positive, anchored, and negative patterns."
-kind = "behavior"
 case = "../../../cases/modules/std/re/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^=== RE Module Basic Tests ===$", "^  match = true$", "^  match = false$", "^=== RE tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "sim.basic"
 desc = "Exercises simulation helpers with fixed seeds to preserve deterministic Monte Carlo results."
-kind = "behavior"
 case = "../../../cases/modules/std/sim/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["  hits = 7863", "  same seed same result = true", "  price = 5.894325529519635"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "statistics.basic"
 desc = "Exercises basic descriptive statistics on a simple numeric dataset."
-kind = "behavior"
 case = "../../../cases/modules/std/statistics/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^  mean = 3(\\.0+)?$", "^  stdev = 1\\.5811388300841898$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "this.basic"
 desc = "Exercises the this module as a lightweight builtin import and execution check."
-kind = "behavior"
 case = "../../../cases/modules/std/this/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["The Zen of Camel", "Let the graph speak."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "time.basic"
 desc = "Exercises wall-clock capture and timestamp formatting from the time module."
-kind = "behavior"
 case = "../../../cases/modules/std/time/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^=== Time Module Basic Tests ===$", "^  now = \\d+(\\.\\d+)?([eE][+-]?\\d+)?$", "^  fmt = \\d{4}-\\d{2}-\\d{2}$", "^=== Time tests completed ===$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 
 [[tests]]
 name = "array.sort_reference"
 desc = "The `sort` of the array module (the `-ed` twin is gone, design principles 14.5) against Python's sorted() on generated int and float arrays (random, duplicates, sorted, reversed, constant; lengths 1 to 257; fixed seed), the input of every form unchanged (no operator sorts its argument in place, 11.3), also as the rebinding `v = v->sort` that sorts in place when nothing else holds the array (11.3), and 200000 already sorted / reversed elements. The sorts once returned unsorted arrays (wrong quicksort partition), and no sort ordered floats (slots were compared as unsigned integers)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/std/array/sort_reference.py"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["450 results and one large program, 0 wrong", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -310,42 +217,29 @@ timeout_ms = 120000
 [[tests]]
 name = "env.unset_and_empty"
 desc = "An environment variable that is not set is null, and one set to a value gives that value; `??` supplies the default for the first only."
-kind = "behavior"
 case = "../../../cases/modules/std/env/unset_and_empty.cml"
-args = ["${case}"]
 envs = ["CAMEL_TEST_ENV_SET=abc"]
-expect_exit = 0
 expect_stdout_exact = "unset\nset to abc\ndefault\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "time.utc_text"
 desc = "A moment is written and read in UTC: the fields of a text are the fields of the moment, and a text without the format is an error value that `!!` replaces."
-kind = "behavior"
 case = "../../../cases/modules/std/time/utc_text.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "86400.0\n1000000000.0\n1970-01-02 00:00\n2001-09-09T01:46:40\n-1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "re.match"
 desc = "`find` returns the first `Match` or null with positions in code points (text outside ASCII and above the BMP) and null for a group that took no part; `find_all`, `replace`, `replace_with`, `split`, `validate` and `has_match` are written on it."
-kind = "behavior"
 case = "../../../cases/modules/std/re/match.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "5-7:42 none\n12-13:7 2-2:\n4-6:42 1-3:本語\n2-3:1\n[key, val, null]\n[1, 22]\n[0, 1, 2, 3]\na+b+c a!b 日・本\na<1>b<22>\n[a, b, c] 1\n[0-9]+ bad\ntrue true\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "re.find_start_out_of_range"
 desc = "A search that starts after the end of the text is the fault InvalidArgument, naming the start and the length."
 kind = "negative"
 case = "../../../cases/modules/std/re/invalid_start.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["start 9 is outside 0..3"]
 expect_output_not_contains = ["not reached"]

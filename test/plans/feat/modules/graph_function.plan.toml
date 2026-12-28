@@ -8,13 +8,13 @@ desc = "The graph module takes and gives functions, not snapshots of a program (
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+expect_exit = 0
 
 [[tests]]
 name = "graph_function.reads"
 desc = "`graph_of(f)` is the body of the function and `graphs_of(f)` the graphs it reaches, each once, in the order of their ids."
 case = "../../../cases/modules/graph_function/reads.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n[helper, f]\nf\ntrue\n"
 
 [[tests]]
@@ -22,7 +22,6 @@ name = "graph_function.edit_and_commit"
 desc = "A transaction on a function: replace a node, commit, and the function that comes back computes the same and has fewer nodes; the function it was opened on is unchanged."
 case = "../../../cases/modules/graph_function/edit.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\n10 10\ntrue\n"
 
 [[tests]]
@@ -37,117 +36,91 @@ expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 [[tests]]
 name = "graph_function.inline_args"
 desc = "`inline(at, fn, args…)`: the argument list is the call the body is made as, so the edited function prints the body's own line with the argument bound to its parameter."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_args.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "edited runs:\nresult = 1.5\n"
 
 [[tests]]
 name = "graph_function.inline_args_arities"
 desc = "The declaration `inline::<G>(at: Node, fn: G, ...args)` takes no argument (the library's own case), one, and two."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_args_arities.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
 name = "graph_function.inline_args_type_refused"
 desc = "An argument that does not fit the callee's parameter is refused at `inline`, the step that writes it."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_args_type_refused.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["refused:", "argument 1 of the argument list has type string, the function value's parameter is float"]
 [[tests]]
 name = "graph_function.inline_edge_type_refused"
 desc = "An operator's input re-pointed to a wrong type is refused at the commit, against the signature the compiler wrote for that call."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_edge_type_refused.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["commit refused", "'std:op/mul_l' takes no such arguments"]
 
 [[tests]]
 name = "graph_function.inline_edge_type_kept"
 desc = "The same edit with an argument of the same type commits: the check refuses no graph a call could have written."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_edge_type_kept.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["commit ok"]
 
 [[tests]]
 name = "graph_function.edit_that_changes_nothing_returns_its_function"
 desc = "An `edit` block whose body makes no edit hands back the function it was given: the graph of the result is the graph of the argument."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/edit_nothing.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "true true\n"
 
 [[tests]]
 name = "graph_function.helper_reading_the_draft_keeps_its_place"
 desc = "A helper that reads the draft through its parameter is an access to it: a call whose result is unused, a call through `exit`, and a `println` with a helper argument all run before the commit, and the blocks end as functions."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/block_helper_order.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "unused result: ok\nexit through a helper: ok\nnodes: 3\nprinted: ok\n"
 
 [[tests]]
 name = "graph_function.nested_view_with_println_passes_the_type_check"
 desc = "A view inside a view that prints is accepted by a pass that checks every call against its type."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/nested_view_println.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["digraph GraphIR {", "label=\"graph:nodes\"", "label=\"std:io/println\""]
 
 [[tests]]
 name = "graph_function.nested_view_with_println_runs"
 desc = "The same program runs and prints what the two views read."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/nested_view_println.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true true\n"
 
 [[tests]]
 name = "graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks"
 desc = "A `return` in the body of a loop or of a function written in an edit block ends that construct; the block is accepted."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/loop_return_in_edit.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "6 8\nedited\n"
 
 [[tests]]
 name = "graph_function.edit_block_reads_spelling_through_helper"
 desc = "An edit block whose body calls a helper that reads the spelling is accepted in a function that declares spelling: the value wrapping the block closure has no clause of its own and reaches what the closure reaches."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/edit_block_spelling.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "ok\n"
 
 [[tests]]
 name = "graph_function.commit_refused_is_the_blocks_value"
 desc = "A commit the order check refuses is the block's value, an error value naming the check and the two nodes, and the program that wrote the block goes on to read it: the draft is given up, the function the block tried to change keeps the nodes it had, and it still computes what it computed (design `graph-editing` 6.4)."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/commit_refused_is_the_blocks_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered", "no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other", "[unchanged] before=4 after=4", "[after] the program goes on"]
 
 [[tests]]
 name = "graph_function.inline_hands_the_body_the_value_at_the_node"
 desc = "A node argument of `inline` stands at the inserted body's parameter as the value that node carries, so the body reads the value at the place the splice stands instead of the handle that names it (design `graph-editing` 2); anchored on the chained statement, whose place the body takes over, the spliced print runs and the edited function answers what the function it was made from answered."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_hands_the_body_the_value_at_the_node.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "result = 9.0\n[call] 9.0\nsquare 9.0\n[untouched] 9.0\n"
 
 # A5: a region that had no write when it was built gets its exit `GATE` from the splice that brings
@@ -156,10 +129,8 @@ expect_stdout_exact = "result = 9.0\n[call] 9.0\nsquare 9.0\n[untouched] 9.0\n"
 [[tests]]
 name = "graph_function.inline_lays_the_region_exit_gate_it_was_missing"
 desc = "A body spliced at a pure node of a function that promised the write and made none: the splice lays the exit `GATE` the region was missing, so the inserted print runs and the edited function answers what it was made from."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_lays_the_region_exit_gate_it_was_missing.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "result = 9.0\n[call] 9.0\n[untouched] 9.0\n"
 
 # The other half: the writes a splice adds carry no order against the writes already there, so the
@@ -168,10 +139,8 @@ expect_stdout_exact = "result = 9.0\n[call] 9.0\n[untouched] 9.0\n"
 [[tests]]
 name = "graph_function.inline_leaves_the_writes_unordered_and_the_commit_refuses"
 desc = "The same splice into a function that already prints: both writes reach the console, nothing makes one wait for the other, so the commit is refused and the refusal is the block's value."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_leaves_the_writes_unordered_and_the_commit_refuses.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 4 of graph 'square' (std:io/println), in one region of graph 'square', has no order against node 10 of graph 'square' (std:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order\nsquare 9.0\n[untouched] 9.0\n"
 
 # `fuse`: the for consumer and the stream loop it ranges over become one loop. The case pins the
@@ -182,28 +151,22 @@ expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph
 [[tests]]
 name = "graph_function.fuse_primitive"
 desc = "`fuse` of an effect-only for loop over a stateful stream loop, and of a stateful consumer whose value is read: on the node VM, the bytecode VM, the JIT and the parallel scheduler the fused loop takes the consumer's place, runs on the producer's state value as a plain loop, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one; a stateful consumer whose value is read fuses into one loop and an EACH projection that keeps the value, and all four back ends agree on the exit code and on what is printed."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_primitive.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["[one] before loops=2 consumers=1", "[one] fused=true mid_loops=1 mid_consumers=0 loops=1 consumers=0 type=int norm=1 with=3 value_users=0", "[one] after\n0\n1\n1\n2\n2\n3\n[two] before loops=3", "[two] made=true,true kept=true users=1 mid_loops=3 mid_consumers=1 gone=true loops=2 consumers=0", "[two] after\n0\na1\n1\na2\n2\na3\n3\na4\n0\nb1\n1\nb2\n2\nb3\n3\nb4", "[valued] null=false loops=1 consumers=0", "0\n1\n1\n2\n2\n3\n[valued] run=6"]
 
 [[tests]]
 name = "graph_function.fuse_jgir"
 desc = "The fused function read as a JSON GIR document: the producer and its effect-only consumer are one loop, the gate that orders the round's effects is there, and the fused loop runs the producer before the consumer each round."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_jgir.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["\"format\": \"camel.gir\"", "\"kind\": \"LOOP\"", "\"kind\": \"GATE\"", "[jgir] ok=true", "[jgir] loops=1", "[jgir] after\n0\n1\n1\n2\n2\n3"]
 
 [[tests]]
 name = "graph_function.fuse_not_loop"
 desc = "`fuse` of a node that is not a loop is refused at the operator with the diagnostic and the reason; the edit block hands the refusal back as its value."
-kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_not_loop.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["[fuse] refused InvalidArgument:", "the node is not a loop"]

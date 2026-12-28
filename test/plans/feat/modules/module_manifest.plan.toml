@@ -13,13 +13,15 @@ build = ["release"]
 # parameter, so the three top-level values in `use_a` and `use_b` are three instances of the one
 # template; `yes` and `again` share the `int, true` key and keep both requesters.
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "rows.cold"
 desc = "a cold build prints the manifest rows of the templates, the top-level values and the modules; the operator reached through a re-export is a by-name reference to the module that declares it, and the instance table is the template's module's table"
-kind = "behavior"
 case = "../../../cases/modules/module_manifest/main.cml"
 args = ["-vv", "--log-include", "Manifest", "${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "10\n1\n2\n3\nhi\n"
 expect_stderr_contains = ["ManifestInstance table=@entry/tmpl_lib.cml templateModule=@entry/tmpl_lib.cml templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T templateOverload=0 key=19:@entry/tmpl_lib.cml13:Tools::choose31:(constas pick: bool, x: T) => T1:01:13:int1:14:true8:instance typeArgs=[int] constArgs=[true] owner=@entry/use_a.cml requesters=[@entry/use_a.cml,@entry/use_b.cml]", "ManifestInstance table=@entry/tmpl_lib.cml templateModule=@entry/tmpl_lib.cml templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T templateOverload=0 key=19:@entry/tmpl_lib.cml13:Tools::choose31:(constas pick: bool, x: T) => T1:01:13:int1:15:false8:instance typeArgs=[int] constArgs=[false] owner=@entry/use_a.cml requesters=[@entry/use_a.cml]", "ManifestInstance table=@entry/tmpl_lib.cml templateModule=@entry/tmpl_lib.cml templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T templateOverload=0 key=19:@entry/tmpl_lib.cml13:Tools::choose31:(constas pick: bool, x: T) => T1:01:16:string1:14:true8:instance typeArgs=[string] constArgs=[true] owner=@entry/use_a.cml requesters=[@entry/use_a.cml]", "ManifestMergedInstance key=19:@entry/tmpl_lib.cml13:Tools::choose31:(constas pick: bool, x: T) => T1:01:13:int1:14:true8:instance table=@entry/tmpl_lib.cml templateModule=@entry/tmpl_lib.cml templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T templateOverload=0 typeArgs=[int] constArgs=[true] owner=@entry/use_a.cml requesters=[@entry/use_a.cml,@entry/use_b.cml]", "ManifestImport module=@entry/use_re.cml targetModule=@entry/leaf.cml targetUnitModule=@entry/leaf.cml", "ManifestImport module=@entry/use_re.cml targetModule=@entry/facade.cml targetUnitModule=@entry/facade.cml", "ManifestImport module=@entry/use_a.cml targetModule=@entry/tmpl_lib.cml targetUnitModule=@entry/tmpl_lib.cml", "ManifestImport module=@entry/use_b.cml targetModule=@entry/tmpl_lib.cml targetUnitModule=@entry/tmpl_lib.cml", "ManifestImport module=@entry/main.cml targetModule=@entry/use_re.cml targetUnitModule=@entry/use_re.cml"]
 normalizers = ["strip_ansi", "normalize_newlines"]
@@ -67,11 +69,9 @@ assert(
 [[tests]]
 name = "cache.rows"
 desc = "a function-only imported unit is written on the cold run and read from the cache on the warm run; its manifest rows name the unit, keep its function rows, and the program table still holds it; a plain -vv run does not print manifest rows"
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-manifest.test.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000

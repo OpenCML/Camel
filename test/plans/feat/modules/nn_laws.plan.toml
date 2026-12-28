@@ -16,84 +16,57 @@ order = 362
 tier = "fast"
 tags = ["feat", "modules", "nn"]
 
-[[tests]]
-name = "library_law_conv2d"
-desc = "`sum(conv2d(x, w, b))` on a `[1, 1, 3, 3]` input and a `[1, 1, 2, 2]` kernel, asked of the library's forward transform and of the engine in one program. `src/stdlib/rulesets/jvp.cml#jvp_conv2d` is the convolution read once per operand with a zero in the other two places -- the operator is linear in each of its three tensors -- so the tangent of the sum is the seed convolved against the kernel, and the kernel's tangent convolved against the input, and the bias's. The engine's own gradient dotted with the seed is the number the law must reach, and the input's shape does not separate two wrong arithmetics while the kernel's four entries do."
+[defaults]
 kind = "behavior"
-case = "../../../cases/modules/nn/library_law_conv2d.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_output_contains = ["conv2d forward_ok=true"]
 expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "library_law_conv2d"
+desc = "`sum(conv2d(x, w, b))` on a `[1, 1, 3, 3]` input and a `[1, 1, 2, 2]` kernel, asked of the library's forward transform and of the engine in one program. `src/stdlib/rulesets/jvp.cml#jvp_conv2d` is the convolution read once per operand with a zero in the other two places -- the operator is linear in each of its three tensors -- so the tangent of the sum is the seed convolved against the kernel, and the kernel's tangent convolved against the input, and the bias's. The engine's own gradient dotted with the seed is the number the law must reach, and the input's shape does not separate two wrong arithmetics while the kernel's four entries do."
+case = "../../../cases/modules/nn/library_law_conv2d.cml"
+backends_agree = ["exit_code", "diagnostics"]
+expect_output_contains = ["conv2d forward_ok=true"]
 
 [[tests]]
 name = "library_law_max_pool2d"
 desc = "`sum(max_pool2d(x, 2))` on a `[1, 1, 4, 4]` input whose sixteen values are all distinct. The law is *not* `max_pool2d(dx)`: which position of a window survives is decided by `x`, so pooling the tangent would answer the tangent's own maximum. `jvp_max_pool2d` writes the engine's own `max_pool2d_grad(x, ones_like(y), k)` as a residual mask, sums each window's survivor with `avg_pool2d`, and scales back by the window's area, and the program pins the answer at -44 -- the seed read at the four survivors, -6, -8, -14 and -16 -- which is what the engine's gradient dotted with the seed also answers."
-kind = "behavior"
 case = "../../../cases/modules/nn/library_law_max_pool2d.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_output_contains = ["max_pool2d forward=-44.0 forward_ok=true"]
-expect_output_not_contains = ["skip="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "library_law_avg_pool2d"
 desc = "`sum(avg_pool2d(x, 2))` on the same `[1, 1, 4, 4]` input. A window's average is a sum divided by a count that reads no element, so the tangent is the pool of the tangents; the program pins the answer at 4 -- four windows, each averaging four ones -- which is also the engine's `0.25` in every one of the sixteen positions dotted with the seed."
-kind = "behavior"
 case = "../../../cases/modules/nn/library_law_avg_pool2d.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_output_contains = ["avg_pool2d forward=4.0 forward_ok=true"]
-expect_output_not_contains = ["skip="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "library_law_embedding"
 desc = "`sum(embedding(table, [0, 2, 2]))` on a `[4, 2]` table. A gather is a choice of rows and so is linear in the table: the forward law is the same gather of the table's tangent, and the indices read row 0 once and row 2 twice. The answer is 9 -- the seed read at rows 0, 2 and 2 -- and the accumulation is what the engine's `embedding_table_grad` gives when it is dotted with the seed."
-kind = "behavior"
 case = "../../../cases/modules/nn/library_law_embedding.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_output_contains = ["embedding forward=9.0 forward_ok=true"]
-expect_output_not_contains = ["skip="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 [[tests]]
 name = "conv2d_stride2_transpose"
 desc = "The transpose law of a convolution names the node's own window as its two last parameters and hands it to the shaped gradients as ordinary values, so `conv2d<2, 0>` reaches `conv2d_t` (a law fixed at `conv2d<1, 0>` would leave it without a cotangent). A bare `transpose` of it is refused, for the reason the pooling case below states: the law reads the kernel's value (and the input's, in the other branch), each is a parameter whose value the body reads, and `transpose(f)`'s type is written from the function's type and no body, so the operator has no port for it (`cause=parameter-value-not-promised`). The program must not answer a cotangent, which is what the marker pins."
 kind = "negative"
 case = "../../../cases/modules/nn/conv2d_stride2_transpose.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_output_contains = ["cause=parameter-value-not-promised", "transpose has no transpose for this function"]
 expect_output_not_contains = ["transpose should have been refused, and it answered"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 [[tests]]
 name = "max_pool2d_window_transpose"
 desc = "A pooling's transposed law is refused, not answered -- and the refusal is the operator's promise, not the law: `max_pool2d_t`'s right side is `max_pool2d_grad<2, 2, 0>(x, ct)` and reads `x`, `x` is a parameter whose value the body reads, so the member takes that value as a port (`ports=2 promised=1`, `(float[1, 1, 6, 6], float) => (float[1, 1, 6, 6],)`), and the type `transpose(f)` is written from -- `FunctionType`, no body -- has no parameter for it, so the operator refuses by name (`cause=parameter-value-not-promised`). The window `3, 1, 0` is still not what this refusal is about: the law is chosen on the operands' types (`transforms/transpose/rules.cpp#chooseTransposedRule`), not on the node's `with` arguments, so every window is refused here for the same reason. The program must not answer a cotangent computed for another window, which is what the marker pins."
 kind = "negative"
 case = "../../../cases/modules/nn/max_pool2d_window_transpose.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_output_contains = ["the body reads the value of the parameter at position 1, so its transpose takes that value as a port"]
 expect_output_not_contains = ["pooling transpose should have been refused, and it answered"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

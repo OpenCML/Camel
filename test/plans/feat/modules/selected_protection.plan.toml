@@ -8,19 +8,18 @@ desc = "Caller-selected deletion guards, extraction and explicit pass-boundary c
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+expect_exit = 0
 
 [[tests]]
 name = "pure.direct.11"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "pure.direct.10"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -28,7 +27,6 @@ name = "pure.direct.01"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -36,7 +34,6 @@ name = "pure.direct.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -44,7 +41,6 @@ name = "pure.saturated.11"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -52,7 +48,6 @@ name = "pure.saturated.10"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -60,7 +55,6 @@ name = "pure.saturated.01"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -68,21 +62,18 @@ name = "pure.saturated.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/pure.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "io.direct.11"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "io.direct.10"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -90,7 +81,6 @@ name = "io.direct.01"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -98,7 +88,6 @@ name = "io.direct.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -106,7 +95,6 @@ name = "io.saturated.11"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -114,7 +102,6 @@ name = "io.saturated.10"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -122,7 +109,6 @@ name = "io.saturated.01"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -130,7 +116,6 @@ name = "io.saturated.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -144,7 +129,6 @@ expect_output_contains = ["RuntimeDiag::DivisionByZero"]
 name = "fault.direct.10"
 case = "../../../cases/modules/selected_protection/fault.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -160,7 +144,6 @@ name = "fault.direct.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/fault.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -176,7 +159,6 @@ name = "fault.saturated.10"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/fault.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -192,7 +174,6 @@ name = "fault.saturated.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/fault.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -261,14 +242,12 @@ expect_output_contains = ["RuntimeDiag::DivisionByZero"]
 name = "shared.direct.11"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
 name = "shared.direct.10"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::direct", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
@@ -276,7 +255,6 @@ name = "shared.direct.01"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
@@ -284,7 +262,6 @@ name = "shared.direct.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
@@ -292,7 +269,6 @@ name = "shared.saturated.11"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
@@ -300,7 +276,6 @@ name = "shared.saturated.10"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::saturated", "order=true", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
@@ -308,7 +283,6 @@ name = "shared.saturated.01"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
@@ -316,21 +290,18 @@ name = "shared.saturated.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/shared.cml"
 args = ["${case}", "policy::saturated", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
 name = "cli-last.unchecked"
 case = "../../../cases/modules/selected_protection/cli-last.cml"
 args = ["${case}", "policy::unchecked", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
 name = "cli-last.checked"
 case = "../../../cases/modules/selected_protection/cli-last.cml"
 args = ["${case}", "policy::checked", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
@@ -338,21 +309,18 @@ name = "cli-last.omitted_check"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/cli-last.cml"
 args = ["${case}", "policy::omitted_check", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
 name = "cli-retained.unchecked"
 case = "../../../cases/modules/selected_protection/cli-retained.cml"
 args = ["${case}", "policy::unchecked", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "cli-retained.checked"
 case = "../../../cases/modules/selected_protection/cli-retained.cml"
 args = ["${case}", "policy::checked", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -360,7 +328,6 @@ name = "cli-retained.omitted_check"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/cli-retained.cml"
 args = ["${case}", "policy::omitted_check", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -368,7 +335,6 @@ name = "wrapper.forwarded"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::forwarded", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -376,14 +342,12 @@ name = "wrapper.omitted"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/io.cml"
 args = ["${case}", "policy::omitted", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "effect.direct.00"
 case = "../../../cases/modules/selected_protection/effect.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 41"]
 
@@ -391,7 +355,6 @@ expect_stderr_contains = ["] 41"]
 name = "effect.direct.01"
 case = "../../../cases/modules/selected_protection/effect.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 41"]
 
@@ -400,14 +363,11 @@ name = "effect.graph.00"
 tier = "slow"
 case = "../../../cases/modules/selected_protection/effect.cml"
 args = ["${case}", "policy::direct", "order=false", "faults=false", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_output_contains = ["debug:print"]
 
 [[tests]]
 name = "dead_write.direct.answer"
 desc = "The program runs and prints 1: `h` is put into the tuple `(1, h)` and `c` is written after it, the closure holds the value `c` had when it was made, so the write binds the name and does not reach it. Allowed since the rule that refused this write was retired (design principles 3.5, '闭包捕获的是值'). The write is a statement of its own inside a block and `w` is 0; the dead-write judgement's reading lives on `dead_write_held.direct.kept`."
-kind = "behavior"
 case = "../../../cases/modules/selected_protection/dead_write.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\n"

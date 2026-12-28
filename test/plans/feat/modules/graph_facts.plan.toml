@@ -7,33 +7,29 @@ desc = "Graph facts (camel/facts/facts.h, docs/internals/facts.cn.md section 4, 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "store_and_closure"
 desc = "test::facts: typed access, scopes, a Content fact read from the graph and not storable, a Target fact needs and checks its hash, a cross-graph fact, the validator, a commit that asks to edit main without changing it, a commit that changes main (the store matches a fact's anchors by graph object, not by identity -- `facts.cpp#sameAnchors`: the object, not the identity, is what an entry is matched by, so the commit's new main and root objects are not the objects the stored facts are about and those facts read absent; the fact on the still-same f stays valid), a new declaration (facts that read declarations go stale and the others stay), invalidation, GraphId pinning across commits, and a store whose owner supplies no function binding (the effect and resource walks read the graph access alone, so they still answer)."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS get_as_another_type rejected: ","FACTS node_fact_on_a_graph rejected: ","FACTS node_out_of_range rejected: ","FACTS store_graph_content rejected: ","FACTS target_without_hash rejected: ","FACTS get 11","FACTS content is the graph's","FACTS target_same valid","FACTS target_other stale","FACTS cross_graph valid","FACTS cross_graph_other_anchors absent","FACTS verify_wrong differs","FACTS verify_right equal","FACTS unchanged_revision_main kept","FACTS unchanged_main valid","FACTS id_main kept","FACTS id_f kept","FACTS id_root kept","FACTS revision_main new","FACTS revision_f kept","FACTS revision_root kept","FACTS after_commit_main absent","FACTS after_commit_root absent","FACTS after_commit_f valid","FACTS after_commit_cross_graph absent","FACTS after_declaration_reads_declarations stale","FACTS after_declaration_reads_none valid","FACTS invalidated absent","FACTS invalidated_graph absent","FACTS two_commits_f_id kept","FACTS two_commits_f_revision kept","FACTS two_commits_main_revision new","FACTS two_commits_f valid","FACTS two_commits_same_program_f valid","FACTS null_binding effects present","FACTS null_binding compute_all 2"]
 
 [[tests]]
 name = "test_pass_is_not_in_a_pipeline"
 desc = "test::facts is a test-only pass: no pipeline adds it, so a run that names no pass prints no facts."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["FACTS"]
 
 [[tests]]
 name = "inspect_facts"
 desc = "camel inspect --facts computes every core kind for the program and prints each fact with its stamp: shapes from types and from the call structure (matmul's [2, 4]; a parameter takes the shape its call site passes, so the open parameter of `twice` reads [2, 3]), the index instance of matmul with its fma_f32 law and of a full sum, 'none' where the facts give no instance, reorder freedom (in-order contract for matmul, regroup and permute for the sum under @numeric(reassociate)), effect summaries through loops, a For loop over a constant array of 2 and a While loop, the resources of the nodes that touch any (println writes the console; pure tensor code touches none), and the granted permission (class i, no stamp)."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["inspect", "--facts", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -64,11 +60,9 @@ assert(!facts.some(f => f.kind === 'core.resources' && f.anchors[0].graph === 'l
 [[tests]]
 name = "rewrite_inline"
 desc = "Facts computed before std::cxx::inline, which adds no operator declaration (the epoch is the same before and after): the seed leaves 355 facts on 9 graphs, and 18 more anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1); the graphs the inliner leaves -- countdown, layer, total and twice -- keep every seeded fact valid; it rewrites main (revision 9 -> 21), count (5 -> 20) and the root graph (a new object whose revision reads 1 as the seed's did) and drops prelude::last<int, pure> and prelude::collect<int, pure>. Of the seeded facts about the rewritten graphs, the few the inliner stored again on the new objects read valid (3 on count, 14 on main, 1 on the root: core.controlRegions and core.nodeEffects on count, core.arrangeable, core.controlRegions and core.nodeEffects on main, core.controlRegions on the root), none reads stale (the store carried no seeded fact to the new objects with a moved stamp), and the rest are gone (41 on count, 84 on main, 11 on the root), as are the 65 facts of the two dropped graphs and the 18 the walk from the root cannot reach. The recompute computes every seeded fact the program can still answer: 230 valid, none readable stale, 143 gone -- 65 of the dropped graphs, 18 whose anchor is a graph the walk from the root does not reach, 17 whose anchor node the rewritten graphs do not have, and 43 whose anchor node is there but the kind holds no fact for it after the inlining (the FACTS after gone lines name them: core.shape on main, core.constant on the root, count and main, core.targets on the root, core.calls and core.sequenceUse on the root, count and main, and core.range on the root, count and main). Every fact that verifies equals a fresh computation."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::cxx::inline", "test::facts_check"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS seeded core.range 55","FACTS seeded core.shape 22","FACTS seeded core.instance 5","FACTS seeded core.reorder 2","FACTS seeded core.effects 9","FACTS seeded core.loopDomain 3","FACTS seeded core.resources 8","FACTS seeded core.nodeEffects 78","FACTS seeded graph __root__ 12","FACTS seeded graph count 44","FACTS seeded graph countdown 42","FACTS seeded graph layer 21","FACTS seeded graph main 98","FACTS seeded graph prelude::collect<int, pure> 49","FACTS seeded graph prelude::last<int, pure> 16","FACTS seeded graph total 19","FACTS seeded graph twice 54","FACTS graph countdown valid=42 revalidated=0 stale=0 gone=0","FACTS graph layer valid=21 revalidated=0 stale=0 gone=0","FACTS graph total valid=19 revalidated=0 stale=0 gone=0","FACTS graph twice valid=54 revalidated=0 stale=0 gone=0","FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11","FACTS graph count valid=3 revalidated=0 stale=0 gone=41","FACTS graph main valid=14 revalidated=0 stale=0 gone=84","FACTS gone 219","60.0","FACTS after recompute valid=230 stale=0 gone=143","FACTS verify equal=222 differ=0"]
 verify_script = """
 const { rewriteInline } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
@@ -79,11 +73,9 @@ rewriteInline(assert, input)
 name = "rewrite_opt"
 tier = "slow"
 desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder and the core's effect, resource and whole-sequence kinds) and core.arrangeable, whose computation reads operator records, go stale, except for the facts std::opt computes again on an unchanged graph at the new epoch (one core.nodeEffects on layer); their shape, range, calls, controlRegions, sequenceUse, loopDomain and constant facts stay valid. std::opt rewrites count, countdown and __root__ into new graph objects and drops main, prelude::last<int, pure> and prelude::collect<int, pure>: the seed's facts are about the graphs the seed read, and the store carries a seeded fact to the new object only along the graph's version line and only while the anchor node exists. Of the seeded facts about the rewritten graphs, 4 on countdown, 3 on count and 1 on the root read valid (std::opt computed those facts on the new object again), and none read stale; the rest are gone; the dropped graphs take their 163 facts (main 98, last 16 and collect 49), and 18 more seeded facts are anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1). The recompute computes every seeded fact the program can still answer (the kinds the seed names and the facts of the kinds computing them keep), after which no fact a consumer can read is stale: 153 valid and 220 gone (the dropped graphs' 163 facts and the 18 the walk from the root cannot reach among them). Every fact that verifies equals a fresh computation."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::opt", "test::facts_check"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS seeded graph countdown 42","FACTS seeded graph main 98","FACTS seeded graph prelude::collect<int, pure> 49","FACTS seeded graph prelude::last<int, pure> 16","FACTS seeded core.range 55","FACTS graph layer valid=12 revalidated=0 stale=9 gone=0","FACTS graph total valid=10 revalidated=0 stale=9 gone=0","FACTS graph twice valid=30 revalidated=0 stale=24 gone=0","FACTS graph count valid=3 revalidated=0 stale=0 gone=41","FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38","FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11","FACTS gone 271","60.0","FACTS verify equal=145 differ=0","FACTS after recompute valid=153 stale=0 gone=220"]
 verify_script = """
 const { rewriteOpt } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
@@ -94,11 +86,9 @@ rewriteOpt(assert, input, 'std::opt', true)
 name = "rewrite_macro_simplify"
 tier = "slow"
 desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves. On the graphs std::opt did not change the declaration-reading kinds and core.arrangeable go stale, except for the facts std::opt computes again there at the new epoch (one core.nodeEffects on layer), and the facts that read none stay valid; on the graphs it rewrote (count, countdown, __root__) the 4 seeded facts on countdown, 3 on count and 1 on the root it computed again on the new object read valid, and none read stale; the rest are gone; std::opt drops main, and prelude::last<int, pure> and prelude::collect<int, pure> take their 163 seeded facts with them, and 18 more seeded facts anchored on a graph the walk from the root does not reach (a declaration the program holds and the walk leaves out; principles 2.3 and 3.1) counted with the gone. As in rewrite_opt the recompute makes every seeded fact the program can still answer valid (153), none that is gone readable (220), and every fact that verifies equals a fresh computation."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::macro", "std::opt", "test::facts_check"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS seeded graph countdown 42","FACTS seeded graph main 98","FACTS seeded graph prelude::collect<int, pure> 49","FACTS seeded graph prelude::last<int, pure> 16","FACTS seeded core.range 55","FACTS graph layer valid=12 revalidated=0 stale=9 gone=0","FACTS graph total valid=10 revalidated=0 stale=9 gone=0","FACTS graph twice valid=30 revalidated=0 stale=24 gone=0","FACTS graph count valid=3 revalidated=0 stale=0 gone=41","FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38","FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11","FACTS gone 271","60.0","FACTS verify equal=145 differ=0","FACTS after recompute valid=153 stale=0 gone=220"]
 verify_script = """
 const { rewriteOpt } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
@@ -109,22 +99,18 @@ rewriteOpt(assert, input, 'std::macro and std::opt', false)
 name = "anchors_closure"
 tier = "slow"
 desc = "test::facts_closure: a fact of an Anchors kind on main, when main calls f, carries f's identity and revision in its stamp: the closure of Dependence::Anchors reaches the graphs a fact's graph reaches at any depth, so a callee's change is in the caller's stamp even though main's revision is kept. The test reads that stamp from the stored fact. A commit that changes f makes a new f object but leaves main the object it was, because main's call names f through the environment table, which names every top-level function the unit declares; the store matches a fact's anchors by graph object, not by identity (`facts.cpp#sameAnchors`), so the probe on main reads stale while the probe on f's new object reads absent. The old expectation of absent on main was written when the caller itself was replaced by the commit."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts_closure"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS closure_before_main valid","FACTS closure_reads_f yes","FACTS closure_main_revision kept","FACTS closure_f_revision new","FACTS closure_main stale","FACTS closure_f absent"]
 
 [[tests]]
 name = "slots"
 tier = "slow"
 desc = "test::fact_slots: the slots a frozen graph keeps for the facts about it (camel/runtime/fact_slots.h) are the answer a reader gets without asking the store, so they are the one place a read can name a value nobody owns. A Graph fact's slot and a Node fact's slot are published when the store computes, cleared when that one fact is invalidated (and the store then answers absent), and cleared again when every fact about the graph goes -- which is the call `~GCGraph` makes through `facts::forgetGraph`. Each is published once more afterwards, so a cleared slot is a slot that works. The table itself is made by the graph's first fact: the one a compiled graph carries is smaller than the fixed thirty-two (table_smaller_than_the_fixed_thirty_two), registering more kinds does not enlarge it (table_not_grown_by_registration), a kind nobody has written has no slot (kind_without_a_fact_has_no_slot), a kind registered past thirty-two still lands in one after the growth (slot_past_thirty_two, table_covers_registered_kinds), and a reader that took the table before a growth reads it afterwards (table_grown_for_later_kind, old_table_read_after_growth). The store is left as the check found it."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::fact_slots"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS_SLOT graph_kind_registered ok","FACTS_SLOT node_kind_registered ok","FACTS_SLOT table_smaller_than_the_fixed_thirty_two ok","FACTS_SLOT graph_slot_published ok","FACTS_SLOT graph_slot_cleared_on_invalidate ok","FACTS_SLOT graph_fact_absent_after_invalidate ok","FACTS_SLOT graph_slot_republished ok","FACTS_SLOT node_slot_published ok","FACTS_SLOT node_slot_cleared_on_invalidate ok","FACTS_SLOT node_fact_absent_after_invalidate ok","FACTS_SLOT node_slot_republished ok","FACTS_SLOT graph_slot_cleared_on_invalidateGraph ok","FACTS_SLOT graph_fact_absent_after_invalidateGraph ok","FACTS_SLOT node_slot_cleared_on_invalidateGraph ok","FACTS_SLOT node_fact_absent_after_invalidateGraph ok","FACTS_SLOT graph_slot_republished_after_invalidateGraph ok","FACTS_SLOT node_slot_republished_after_invalidateGraph ok","FACTS_SLOT graphs_read ok","FACTS_SLOT kind_registered_past_thirty_two ok","FACTS_SLOT table_not_grown_by_registration ok","FACTS_SLOT kind_without_a_fact_has_no_slot ok","FACTS_SLOT slot_past_thirty_two ok","FACTS_SLOT table_covers_registered_kinds ok","FACTS_SLOT table_grown_for_later_kind ok","FACTS_SLOT old_table_read_after_growth ok"]
 verify_script = """
 const out = input.normalized.stdout
@@ -137,10 +123,8 @@ assert(!/ (wrong)$/m.test(out), 'a check was wrong')
 [[tests]]
 name = "draft_facts"
 desc = "The facts of a draft before any edit are the facts of the graph it was opened from: permissions, tags, region and shape are asked of each node of the published graph and of the node the draft copied. The first three pair and must agree; a shape is a program fact on the published graph and the copied local type on the draft, so the pairs must agree except where the published node is a parameter whose joined shape is the top (printed `-`) while the draft still prints its declared local shape. A draft node is named by the transaction that owns it, and the fact store keys on a published graph (camel/facts/facts.h, Anchor), so these are answered from the draft itself -- the same reading the published node gets for permissions, tags and region, because a draft copies the columns it reads (draft_view.h, permissionsOf); shape is the one that joins across calls, and a draft has no call sites to read."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/draft_facts.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 const { after, splitList } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
 const lines = input.normalized.stdout.split('\n')
@@ -178,10 +162,8 @@ assert(equal === 4, `expected four equal shapes, got ${equal}`)
 [[tests]]
 name = "draft_shape_dims"
 desc = "`shape_dims` answers the numeric extents of the same shape fact `shape_text` prints, for the published graph and for a draft: each node's dims are the printed shape's dimensions, with a numeric extent where the shape prints a number and `null` inside the list where it prints `?`. The top shape (`-`) is `null`, so the published parameter with no visible call site and every non-tensor node read `null`; the draft's local rank-one parameter and the multiply result read `[null]`, and the reshape result reads `[2, 3]` in both. This is the reading a price formula uses; the text query and the numeric query must not become two answers."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/draft_facts.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 const { after, splitList } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
 const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
@@ -223,10 +205,8 @@ for (const [label, dims] of [['published', published], ['draft', draft]]) {
 [[tests]]
 name = "draft_effects_refused"
 desc = "`effects` on a draft is refused rather than answered about the graph the draft was opened from. effectwalk walks a published GCGraph and a draft is not one, so before the refusal existed the query resolved the draft's GraphId in the program and printed the effect summary of the graph *before* the edits -- exit 0, no diagnostic, a silently wrong answer. The published query in the same case still answers (`true` for a function that prints)."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/draft_effects_refused.cml"
 args = ["${case}"]
-expect_exit = 0
 # The refusal ends the edit block, whose value is the error carrying the reason: the program prints it.
 expect_stdout_contains = ["published effects external", "true", "draft effects external", "refused:", "the effects of a draft are not computed: a draft has no published graph to walk"]
 
@@ -241,10 +221,8 @@ expect_stdout_contains = ["published effects external", "true", "draft effects e
 name = "two_commits_keep_a_fact"
 tier = "slow"
 desc = "A fact recorded on `f` is still readable after one more commit, which changed `main` and not `f`: the commit kept `f`'s GraphId and its revision, and the fact is found both through the program after the commit (`valid`) and through the program that recorded it (`valid`). A pin for the reading an `Anchor` keeps when it stops naming a Program -- it was green before that change, so it is not the reading that shows the change working."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts"]
-expect_exit = 0
 expect_stdout_contains = ["FACTS two_commits_f_id kept", "FACTS two_commits_f_revision kept", "FACTS two_commits_main_revision new", "FACTS two_commits_f valid", "FACTS two_commits_same_program_f valid"]
 timeout_ms = 30000
 
@@ -252,30 +230,24 @@ timeout_ms = 30000
 name = "upstream_constant_recomputes"
 tier = "slow"
 desc = "test::facts_upstream_seed then test::facts_upstream_check: the index instance of a node reads an integer array constant (the shape a reshape is written with). The constant is changed to the same integers in the other order, the version it replaced is collected, and the instance of the node is not carried to the new version and is computed again to another answer. A fact must not outlive the value of a constant it read."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_upstream_seed", "test::facts_upstream_check", "std::nop"]
 
-expect_exit = 0
 expect_stdout_contains = ["FACTS upstream checked carried=0 recomputed_differs=1"]
 expect_output_not_contains = ["FACTS upstream seeded none", "FACTS upstream checked none"]
 
 [[tests]]
 name = "sequence_use_of_first_reader"
 desc = "test::sequence_use reads `core.sequenceUse` for every function graph whose answer is not `none`, as `SEQUENCE_USE <graph> <first ordinary parameter type> <question>`, so the array and stream overloads of one reader are told apart. `prelude::first` is a body over an `if`: its condition asks whether the sequence is empty, its taken arm reads position 0 through `std:op/enter`, and its other arm is the default `null`. The fact must answer `first` for the array readers (`int[]` and `string[]`): before the entering operator was followed, the arm's answer was `none` and the reader was indistinguishable from a function that reads its sequence whole."
-kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_over_sequence.cml"
 args = ["${case}", "test::sequence_use"]
-expect_exit = 0
 expect_stdout_contains = ["SEQUENCE_USE prelude::first<int> int[] first", "SEQUENCE_USE prelude::first<string> string[] first"]
 
 [[tests]]
 name = "sequence_use_of_last_or_reader"
 desc = "test::sequence_use reads `core.sequenceUse` with the first ordinary parameter type, so the array and stream overloads of one reader are told apart. The stream `last_or` reads its stream through `collect`, whose comprehension appends each round unchanged to an empty array; the fact must answer `last_or` for the stream overload as it does for the array overload. Before that call was followed, the stream answer was `none` and a loop read through it was refused as reading the sequence whole."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_terminal_stream.cml"
 args = ["${case}", "test::sequence_use"]
-expect_exit = 0
 expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[], int)[] last_or", "SEQUENCE_USE prelude::last_or<(float[], int), pure> (float[], int).. pure last_or"]
 
 # A loop's effect summary comes from its form, its space and its regions (core.effects, read
@@ -288,12 +260,9 @@ expect_stdout_contains = ["SEQUENCE_USE prelude::last_or<(float[], int)> (float[
 [[tests]]
 name = "loop_effect_summary"
 desc = "`effects` on six functions with loops, printing `may_fault` then `may_not_terminate` for each. `bounded`, a `loop acc = 0 for x in xs do acc + x` over an array whose round cannot fault, prints `false false`: the `for` is bounded and none of its condition, filter or body may fault. `bounded_faulty`, the same `for` with `100 / d` in its round, prints `true false`: the round may fault and a `for` still ends with its array. A `for` whose round calls `f(x)` through a function value (a function value written in `main`, printed under `bounded_via_value`) prints `true true`. `spin`, a `while` whose condition and round cannot fault, prints `false true`: a `while` has no bound to read and may not end, and its fault is still only what its regions say. `spin_faulty` (a `while` with `100 / d` in its round) and the `while` whose round calls through a function value (printed under `spin_via_value`) print `true true`. Before a loop's two bits were read from its form and its regions, every one of the six printed `true true`."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/loop_effects.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "bounded\nfalse\nfalse\nbounded_faulty\ntrue\nfalse\nbounded_via_value\ntrue\ntrue\nspin\nfalse\ntrue\nspin_faulty\ntrue\ntrue\nspin_via_value\ntrue\ntrue\n"
-timeout_ms = 20000
 
 # The three cases below pin the two bits a `for` over a stream adds to its summary (core.effects,
 # read through `effects`): a stream space is pulled one element a round, pulling runs the
@@ -303,29 +272,20 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_over_infinite_stream"
 desc = "`effects` on a `for` over an infinite stream, printing `may_fault` then `may_not_terminate`. `endless` binds `s: int..` to the stream a `loop i = start while true do i + 1` hands, then loops `loop acc = 0 for x in s do acc + x`, and prints `true true`: pulling an element runs the producer's body in the loop, which may fault, and the stream need not end. The control `bounded`, the same loop over an array, prints `false false`. Before a loop's space was read, the `for` over that stream added nothing: the `may_not_terminate` the summary had was the `while`'s alone, and the fault was only what the rounds said."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/loop_over_infinite_stream.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "endless\ntrue\ntrue\nbounded\nfalse\nfalse\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "loop_over_stream_and_array"
 desc = "`effects` on a `for` whose space is several sequences, one of them a stream, printing `may_fault` then `may_not_terminate`. `paired` (`for (x, y) in (stream(xs), ys)`, the stream first) and `paired_other` (`(ys, stream(xs))`, the array first) both print `true false`: a round takes one element of every component, the rounds are ended by the shortest counted component (`ys`), so the loop ends, but a stream component is pulled a round and pulling runs the producer's body in the loop, so it may fault. The loop over the same two arrays (`counted`) prints `true true`, and neither bit is the loop's space: each component is read at the round's number with `[]`, which panics, and the shortest count is a call through a function value (`prelude::shortest`), which the walk reads as may fault and may not terminate. The control `bounded`, a `for` over one array, prints `false false`."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/loop_over_stream_and_array.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "paired\ntrue\nfalse\npaired_other\ntrue\nfalse\ncounted\ntrue\ntrue\nbounded\nfalse\nfalse\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "loop_over_faulting_stream"
 desc = "`effects` on a `for` over a finite stream whose producer may fault, printing `may_fault` then `may_not_terminate`. `faulty_finite` loops `for v in s` over `faulty_producer(xs)`, an `each for x in stream(xs) do 100 / x`: a stream that ends after the elements of `xs` but whose producer divides by zero when an element is pulled; the round `acc + v` cannot fault by itself. It prints `true true`: the loop's space is a stream, so pulling may fault and the graph does not know the stream ends. The control `bounded`, the same loop over an array, prints `false false`. Before a loop's space was read, the producer's fault reached the summary through the call, but the `for` over its stream added no `may_not_terminate`: every `for` was taken to end with a finite sequence."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts/loop_over_faulting_stream.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "faulty_finite\ntrue\ntrue\nbounded\nfalse\nfalse\n"
-timeout_ms = 20000

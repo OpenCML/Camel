@@ -5,16 +5,18 @@ desc = "The numbers two independent units get, read for both import orders."
 
 build = ["release"]
 
+[defaults]
+kind = "behavior"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "order_ab.numbers"
 desc = "the numbers two independent units get when the program imports them a then b"
-kind = "behavior"
 case = "../../../cases/modules/module_cache_order/main_ab.cml"
-args = ["-vv", "${case}", "std::nop"]
-expect_exit = 0
 expect_stderr_contains = ["UnitNumbers"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 verify_script = '''
 const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitNumbers'))
 if (!line) {
@@ -77,13 +79,9 @@ for (let at = 1; at < blocks.length; at++) {
 [[tests]]
 name = "order_ba.numbers"
 desc = "the numbers the same two units get when the program imports them b then a"
-kind = "behavior"
 case = "../../../cases/modules/module_cache_order/main_ba.cml"
-args = ["-vv", "${case}", "std::nop"]
-expect_exit = 0
 expect_stderr_contains = ["UnitNumbers"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 verify_script = '''
 const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitNumbers'))
 if (!line) {
@@ -146,10 +144,8 @@ for (let at = 1; at < blocks.length; at++) {
 [[tests]]
 name = "order_cross.load_criteria"
 desc = "The two import orders agree on every unit's relative-id digest, keep the program-level bases, move the two module blocks, and leave no nested graph."
-kind = "behavior"
 tool = "node"
 case = "../../../tools/module-cache-load/order_numbers.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["load criteria: both orders own every graph (nested 0)"]
 timeout_ms = 60000

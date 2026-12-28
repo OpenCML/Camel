@@ -4,31 +4,26 @@ tier = "fast"
 tags = ["feat", "modules", "stream"]
 desc = "The sequence library over streams in the prelude: the producers (unfold, empty, iterate), take, chunks, segments, zip and merge, with every example the declarations carry and the edges, then one stream value consumed from two places; map, filter, scan, collect, fold and foreach are exercised from the prelude"
 
-[[tests]]
-name = "stream_library.values"
-desc = "Each function gives the value its example states: unfold sums to 6, empty has no element, iterate doubles, take stops before the element after the n-th (and is empty for 0, short when the stream ends first), scan gives the running totals, chunks hands out the segment the round fills and the last partial segment when the stream ends, zip stops at the shorter stream, collect of an empty stream is the empty array, and a stream value consumed twice runs twice over the same elements. Four schedulers."
+[defaults]
 kind = "behavior"
-case = "../../../cases/modules/stream/library.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "6\n0\n[1, 2, 3]\n[1, 2, 4, 8]\n[2, 4, 6]\n[2, 4]\n[1, 2, 3]\n[] [1]\n[1, 3, 6]\n[[1, 2], [3]]\n[[1, 2], [3, 4]] []\n[(1, a), (2, b)]\n[] 0\n[1, 2, 3] [10, 20, 30]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "stream_library.values"
+desc = "Each function gives the value its example states: unfold sums to 6, empty has no element, iterate doubles, take stops before the element after the n-th (and is empty for 0, short when the stream ends first), scan gives the running totals, chunks hands out the segment the round fills and the last partial segment when the stream ends, zip stops at the shorter stream, collect of an empty stream is the empty array, and a stream value consumed twice runs twice over the same elements. Four schedulers."
+case = "../../../cases/modules/stream/library.cml"
+expect_stdout_exact = "6\n0\n[1, 2, 3]\n[1, 2, 4, 8]\n[2, 4, 6]\n[2, 4]\n[1, 2, 3]\n[] [1]\n[1, 3, 6]\n[[1, 2], [3]]\n[[1, 2], [3, 4]] []\n[(1, a), (2, b)]\n[] 0\n[1, 2, 3] [10, 20, 30]\n"
+
+[[tests]]
 name = "stream_library.segments"
 desc = "`segments` groups adjacent elements by key and hands out the last open group when the stream ends: five elements with keys 1,1,2,2,1 give [(1, [1, 1]), (2, [2, 2]), (1, [1])], an empty stream gives [], one element gives [(5, [5])], and on an infinite stream every group ends when the key changes, so taking two groups gives [(0, [1]), (1, [2, 3])]. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/segments.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[(1, [1, 1]), (2, [2, 2]), (1, [1])]\n[]\n[(5, [5])]\n[(0, [1]), (1, [2, 3])]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # `zip` written the way the prelude's own example writes it: two streams, no qualifier. The name
 # is declared twice -- the stream form takes two streams and the array form takes arrays
@@ -38,15 +33,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream_library.zip_takes_streams_unqualified"
 desc = "`zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect` is the prelude's stream form of `zip`: the array form of the same name is a candidate only where its `when ...is_array::<A>()` holds, and a stream does not satisfy it, so the call is not ambiguous and gives [(1, a), (2, b)]."
-kind = "behavior"
 case = "../../../cases/modules/stream/zip_streams_unqualified.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[(1, a), (2, b)]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # The positive control: the same call shape over arrays is the prelude's array form of `zip` and
 # its condition holds. The two cases differ in the arguments only, so a screening that dropped the
@@ -54,64 +44,31 @@ timeout_ms = 20000
 [[tests]]
 name = "stream_library.prelude_zip_still_takes_arrays"
 desc = "`zip([1, 2], ['a', 'b'])` is the prelude's array form of `zip`, whose `when ...is_array::<A>()` holds for two arrays: the call gives [(1, a), (2, b)] and no diagnostic."
-kind = "behavior"
 case = "../../../cases/modules/stream/zip_arrays_prelude.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[(1, a), (2, b)]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "stream_library.fold_and_foreach"
 desc = "`fold` on a stream combines its elements from left to right from the initial value and agrees with collecting the stream and folding the array; an empty stream gives the initial value. `foreach` calls its function for each element in the order the stream hands them out, and the program's own output follows that order. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/fold_and_foreach.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "10\ntrue\n17\n7\n1\n2\n3\n4\ndone\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "stream_library.merge_values"
 desc = "`merge` of two streams hands their elements out interleaved by round: equal runs give [1, 10, 2, 20, 3, 30], one empty side gives the other's elements, both empty give [], and a shorter first source leaves the second's remaining element to follow; the Map `merge` called with two Maps still takes its own overload and gives {a: 1, b: 20, c: 30}. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/merge_values.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 10, 2, 20, 3, 30]\n[1, 2]\n[7, 8]\n[]\n[1, 10, 2, 20, 30]\n{a: 1, b: 20, c: 30}\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "stream_library.merge_early_stop_pulls"
 desc = "`merge` reads the two sources' runs round-robin and a consumer that stops stops reading them: with sources that count every element they hand out, `take<2>` gives [100, 200] with each source pulled once, and `take<1>` gives [300] with the first source pulled once and the second opened but not pulled. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/merge_early_stop_pulls.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[100, 200]\n1 1\n[300]\n1 0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "stream_library.merge_controlled_arrival"
 desc = "`merge` of two effectful sources whose elements become ready at different times: one source sleeps before each element and the other does not. Every element of both is collected, the sorted multiset is the same on every scheduler, and each source is pulled exactly four times; the arrival order itself is not pinned. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/merge_controlled_arrival.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3, 4, 11, 12, 13, 14]\n4 4\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

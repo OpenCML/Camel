@@ -3,10 +3,13 @@ order = 832
 tier = "fast"
 tags = ["modules", "tiles"]
 
-[[tests]]
-name = "metadata_regions_and_data_shape_boundaries"
+[defaults]
 kind = "behavior"
 case = "../../../cases/modules/tiles/mapped_shape_provenance.cml"
+expect_exit = 1
+
+[[tests]]
+name = "metadata_regions_and_data_shape_boundaries"
 args = ["--devices", "cpu", "--arg", "mode=0", "--arg", "end=3", "${case}", "tiles::compile", "std::gir", "std::nvm"]
 expect_exit = 0
 verify_script = """
@@ -33,16 +36,10 @@ verify_script = """
 
 [[tests]]
 name = "inspect_declines_run_time_data_bound"
-kind = "behavior"
-case = "../../../cases/modules/tiles/mapped_shape_provenance.cml"
 args = ["--devices", "cpu", "--arg", "mode=2", "--arg", "end=3", "${case}", "std::nvm"]
-expect_exit = 1
 expect_stderr_contains = ["GraphNoDeviceProgram", "'tiles:inspect'", "operand 4 determines the device shape or indexing from run-time data"]
 
 [[tests]]
 name = "benchmark_declines_run_time_data_bound"
-kind = "behavior"
-case = "../../../cases/modules/tiles/mapped_shape_provenance.cml"
 args = ["--devices", "cpu", "--arg", "mode=3", "--arg", "end=3", "${case}", "std::nvm"]
-expect_exit = 1
 expect_stderr_contains = ["GraphNoDeviceProgram", "'tiles:benchmark'", "operand 4 determines the device shape or indexing from run-time data"]

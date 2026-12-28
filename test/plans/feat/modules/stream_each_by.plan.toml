@@ -4,161 +4,108 @@ tier = "fast"
 tags = ["feat", "modules", "stream"]
 desc = "`each ... by`: grouping by a key with value, stream and void bodies, `if` before grouping, co-group by a shared key, and `each arrived ... by`; with the four diagnostics that restrict the key and co-group."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "each_by.values"
 desc = "A value body reduces each group's element stream to a value and the result is a Map from key to that value: a `fold` over amounts, the same with the source written as a stream, an ordinary function taking the group's stream, a key expression `by user = 7` that does not name a pattern leaf, a key expression reading a module function and a pattern leaf, and the empty Map for an empty source. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_values.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "{1: 30, 2: 5}\n{1: 30, 2: 5}\n{1: 30, 2: 5}\n{7: [10, 5, 20]}\n{0: [20], 1: [10, 30]}\n{}\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.if_before_grouping"
 desc = "`each ... if ... by` filters first and groups what remains: a key whose elements are all filtered out has no entry, and a group's substreams hold only kept elements."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_if.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "{1: [20], 2: [25]}\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.running_total"
 desc = "A stream body over a group's amount substream: whether written directly as a `loop`, through `scan`, or through an ordinary function call, it yields its elements as the source elements arrive, so the finite input collects to [10, 5, 30] on the four schedulers. The order between groups is the input order: a group's result is placed where the last input element it uses sits (repetition.cn.md section 6.3); `each arrived ... by` is the form for completion order. The direct-loop infinite form is the next test and the callee infinite forms are `each_by.call_infinite` and `each_by.call_scan_infinite`."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_running_total.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[10, 5, 30]\n[10, 5, 30]\n[10, 5, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.infinite_stream_body"
 desc = "An infinite source over two keys with a stream body written directly as a `loop`: each group's running total is produced as its elements arrive, and taking the first ten stops the source. The interleaving follows the elements' arrival on the sequential backends; an out-of-order arrival pin for native parallel EACH is separate work."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_infinite.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 4, 6, 9, 12, 16, 20, 25, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.call_infinite"
 desc = "An infinite source over two keys with a stream body that hands each group's substream to an ordinary function call: `running(amount)` returns the stream of running totals from the callee's own repetition. The group substreams are read as elements arrive, so the first ten totals are produced before the source ends, in source arrival order. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_call_infinite.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 4, 6, 9, 12, 16, 20, 25, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.call_scan_infinite"
 desc = "An infinite source over two keys whose stream body consumes the group's substream through `amount->scan<...>`: the scan function returns the running-total stream from its own repetition. The first ten totals are produced while the source is still open, in source arrival order. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_call_scan_infinite.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 4, 6, 9, 12, 16, 20, 25, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.branch_call_infinite"
 desc = "An infinite source over two keys whose stream body branches on the key between two ordinary function calls, `running(amount)` and `doubled(amount)`. The branch's value is a stream, so each group's substream is read as its elements arrive and the first ten totals are produced before the source ends, in source arrival order."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_branch_call_infinite.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 2, 8, 6, 18, 12, 32, 20, 50, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.branch_loop_infinite"
 desc = "An infinite source over two keys whose stream body branches on the key between two repetitions written directly in the body. The branch's value is a stream, so each group's substream is read as its elements arrive and the first ten totals are produced before the source ends, in source arrival order."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_branch_loop_infinite.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 2, 8, 6, 18, 12, 32, 20, 50, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.void_body"
 desc = "A void body runs once per group for its effect and the repetition has no Map value; the body sees the key as a value."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_void.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.cogroup"
 desc = "Two sources joined by a key name shared by both tuple patterns: the key is one value in the body and every other name is that source's element stream; a key present on only one side has an empty stream on the other. The same result for array sources and stream sources."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_cogroup.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "{1: ([100], []), 2: ([200], [50]), 3: ([300], [70, 20]), 4: ([], [90])}\n{1: ([100], []), 2: ([200], [50]), 3: ([300], [70, 20]), 4: ([], [90])}\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.cogroup_zip"
 desc = "A co-group body that zips its two group substreams as a tuple space: a round pairs one element of each substream, each substream keeping its own order, once both elements have arrived, and a side that runs out ends its group's pairing. Groups interleave by input order: a pair is delivered where the last input element it uses sits, so one group's later pair can come between another group's pairs; the `[17, 8, 41]` expectation pins that (streams.cn.md section 5). Pinned for array sources and stream sources, a `loop` written directly in the body, the zip inside an ordinary function call, sides of different lengths with a key present on one side only, and a body that reads one substream only."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_cogroup_zip.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[17, 8, 41]\n[17, 8, 41]\n[17, 8, 41]\n[17, 41]\n[110, 330, 340]\n[10, 5, 30]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.arrived"
 desc = "`each arrived ... by` is accepted. On a sequential or reference backend arrival order is source order, so the case pins the accepted spelling and the finite result (groups by key, elements within a group in source order, Map keys in key order), not the order between groups: the arrival number is not a value the type checker or graph builder gives the body, so the observable order of out-of-order arrivals is left to the native parallel EACH work; both modifiers are accepted without creating a separate mechanism."
-kind = "behavior"
 case = "../../../cases/modules/stream/each_by_arrived.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "{1: [a1, a2], 2: [b1, b2]}\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "each_by.by_only_with_each"
