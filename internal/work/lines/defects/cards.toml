@@ -34,3 +34,9 @@ done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已�
 id = "C-1216-1118"
 do = "384 新红 autodiff.grad_after_inline.{fvm,jit,nvm}（归因 974 批 9）：先贴失败原文，静默算错最急；最省对照（批 9 第一父 vs 4ad7e85a0d 各只跑本案）；产出处修，不放宽期望、不加 known_fail；点名 autodiff_library_reverse+envtable。"
 done = "3 条转绿或按名拒并写进卡表；点名 autodiff_library_reverse 与 envtable 两计划过；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1123"
+do = "1029 step4 新墙：transpose 调 computed 函数值（closure 成员）需原值与方向参数，值半拿不到 source port 1（cube/linear 同形：source 的 tangent 即 backward 的参数）。候选：source port 1 作 linV 额外函数参数（捕获方向项进切线函数），或 transpose call 规则；先只读答选哪条。"
+done = "cube/linear 的 nvm、fvm 正确（grad_vjp_g_cube_scalar 四后端 12）；not-a-data-node/parameter-value-not-promised/PassEffectOrder 均不再出现；-Changed 对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-1029"]
