@@ -989,3 +989,8 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 ## 2026-12-28T11:50+08:00 1034 落 `e4c066685d`（快车道，卡关）；1037 交回（只改 slow-only GPU 计划期望，转快车道试）
 - **1034 落** `e4c066685d`（merge 9a2a63d6bf+6e5587d3c0，+91/−27 一文件，no compile 快车道），卡 C-1216-1034 关（commit e4c066685d）。
 - **1037 交回**（lane-reds-448）：`lane/C-1216-1037-gpu-reshape@7e3e96d7e9`，基 `2ed96367a2`，1 笔，只改 `test/plans/gpu/transformer.plan.toml` 的 slow-only 例 reshape_shape_metadata 的 desc/expect/verify（规则 29：649 `b04f86dd2f` 让 host 已证 literal extents 也 arbitrary 整图 gpu-required、无 FALLBACK；pre-fix run 20261228_163915_50468_oaoj 佐证）；case 未改、AST 未录；真 fallback 例 shape_metadata_list 原样未动并 PASS（`from_payload` 读 `choice[0]`）。读数：named slow run `20261228_183849_62844_p6in`（基 2ed96367a2）exit 0、2/2 PASS、provenance tip 7e3e96d7e9、binary sha 138cf5d287a2；ast-hashes exit 0 两趟；`-Changed` exit 2（fast 层 0 条，非读数）；guards 0；traces 0；process-traces 整树 report-only 36 条全在既有文件；无 src；merge-tree 对 7a7c1171c4 与 e4c066685d 均 rc=0。转 seat-2 试快车道。
+
+## 2026-12-28T18:51+08:00 关卡 C-1216-1037（7e859357a8）：slow-only GPU 计划期望按 649 修正（desc/expect/verify，规则 29 账）；真 fallback 例保留并 PASS；named run 2/2；-Changed 非读数；AST 未录；快车道落
+
+## 2026-12-28T11:58+08:00 1037 落 `7e859357a8`（快车道，卡关）
+- 落点 `7e859357a8b7`（subject "Merge the batch built at 0989f4f164b3: lane/C-1216-1037-gpu-reshape"；父 ba247307cab0 + 0989f4f164b3；`is-ancestor 7e3e96d7e9` rc=0；diff = 1 文件 test/plans/gpu/transformer.plan.toml +12/−7）；首次合并在旧尖 e4c066685d 上被 ba247307cab0（docs 2 笔）抢尖 → merge-batch 自算重合并后推成；no compile、builds 0、guards 0/0、moved-entries 0。卡 C-1216-1037 关（commit 7e859357a8）。reds-448 接 1036（绑定改到 1036；枝 lane/C-1216-1036-tiles-loss-pullback；工作树 prl-584b）。
