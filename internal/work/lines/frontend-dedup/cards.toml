@@ -6,7 +6,7 @@ done = "每步 -Changed 无新红、测试期望不改；第四步删除时把�
 [[card]]
 id = "C-1216-1058"
 do = "1047 第 4 步反馈 D：显式 with 实参应用位置记录不选声明——partial_application.overload_choice:39/42/45（scale<2>、at<[7.0,8.0]>、half<3>）、values:68（scale<0.5>）resolution==nullptr，旧 builder 靠图自选；检查器在此写出已选声明与绑定或 Undecided。"
-done = "四例记录有已选声明/绑定或明确 Undecided；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+done = "四例记录有已选声明/绑定或明确 Undecided；-Changed 无新红；**交回附 D-1229-39 五个退路口子只读计数+各一例（0 次的连代码删）**；三段选择整段删掉才算第 4 步完；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1059"
