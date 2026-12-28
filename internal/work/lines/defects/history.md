@@ -2187,3 +2187,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T07:50+08:00 空槽补 1101：lane-p6-audit 复用接 C-1216-1101（tiles everyDirectCall 按名静态引用漏判）；树 tangent-tuple @7189876615
 - 提醒：dev 槽 13/14、空 1；27 张卡没人做。按线次序挑 **C-1216-1101**（defects，974 同类隐患）：`shape_metadata.cpp:34 everyDirectCall` 用 `graph->staticGraphRefs()`（by-value 视图）判「是否被当函数值持有」，by-name 静态引用会漏；需 program-aware 静态视图（或复用 reachable 按名解析）；**先只读确认漏判例再修**；done：不漏判、一例钉住、`-Changed` NEW 0、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。基线按 D-1229-77（工具自己补齐；不含 d524d19e02 则非 fvm 红对 385 表核）。
 - 工作树：把 1119 已交回的 `tangent-tuple` 池位复用（旧租约过期接管；`-Reuse ... -Branch lane/C-1216-1101-tiles-by-name -Base origin/integration`；现 @7189876615、树净、hooks ready）；1119 枝未合仍在（批 15 pin 151415e53510）。车道 lane-p6-audit（inactive→复用）接 task-22，绑 dev/C-1216-1101。卡 1119 待批 15 落点后关。
+
+## 2026-12-29T08:02+08:00 D-1229-79 [defects]：1101 先确认漏判例再修；复用 1118「一张图引用哪些名字」遍历、不另写；1118 未落前只做确认
+- 决策者：**1101 先确认漏判例再修，同意；复用 1118 那条「一张图引用哪些名字」的遍历，不要另写一份；1118 没落之前只做确认。** 已转 lane-p6-audit（task-22 已更新）：现只读确认漏判例、不写实现不另写遍历；1118 第一笔落地后协调者告知再动手（在 1118 的遍历上复用）。
