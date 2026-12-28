@@ -463,6 +463,8 @@ static bytecode_vec_t compileRuntimeGraph(
         chainMarksAt.erase(found);
     };
 
+    // The graph is the same for every place of the loop: ask its table once.
+    const camel::runtime::EnvTable *table = program.enclosingTable(*graph);
     for (size_t i = 0; i < topoSortedIndices.size(); ++i) {
         const auto runtimeNodeIndex = topoSortedIndices[i];
         const auto *record          = graph->node(runtimeNodeIndex);
@@ -749,7 +751,7 @@ static bytecode_vec_t compileRuntimeGraph(
             // A bind is the CONSTRUCT instruction with no ordinary operand: its context operands
             // are the captured values and its extra operand names the target graph.
             const camel::runtime::GCGraph *target =
-                program.calleeOf(program.enclosingTable(*graph), *graph, runtimeNodeIndex);
+                program.calleeOf(table, *graph, runtimeNodeIndex);
             GUARD(target != nullptr, "a bind names a graph that is not in the program.");
             auto *bc = appendBytecode(
                 bytecodes,
@@ -848,8 +850,7 @@ static bytecode_vec_t compileRuntimeGraph(
 
             case camel::graph::NodeKind::Func: {
                 bool isTail              = plan.isTailCallAt(i);
-                auto *targetRuntimeGraph =
-                    program.calleeOf(program.enclosingTable(*graph), *graph, runtimeNodeIndex);
+                auto *targetRuntimeGraph = program.calleeOf(table, *graph, runtimeNodeIndex);
                 GUARD(
                     targetRuntimeGraph != nullptr,
                     std::format(

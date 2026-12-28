@@ -192,6 +192,14 @@ class EnvTableSet final : public camel::core::rtdata::Object {
     bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
     std::span<const EnvTable *const> all() const { return tables_; }
     std::size_t size() const { return tables_.size(); }
+    /// The table that holds `graph` as one of its own entries. A graph an entry names reads its
+    /// names in that entry's table; when more than one table of the set names the graph, the first
+    /// one in module-key order owns it (the order `all()` returns). The set records every entry
+    /// graph's table once, from the entries it is built with, and the tables' entries do not
+    /// change after the set is built: the answer is a lookup, not a scan of the entries. nullptr
+    /// when no entry names the graph (a generated graph, or the root of a program whose root table
+    /// stands for it).
+    const EnvTable *tableOwning(const GCGraph *graph) const;
 
   private:
     friend class EnvTableSetBuilder;
@@ -199,6 +207,10 @@ class EnvTableSet final : public camel::core::rtdata::Object {
     explicit EnvTableSet(std::vector<const EnvTable *> tables);
 
     std::vector<const EnvTable *> tables_; // sorted by module key
+    /// Each entry graph → the index in `tables_` of the table that names it. The graph object is
+    /// the key: an entry names the graph object it holds (`EnvEntry::graph`), and a table set
+    /// belongs to one program, which holds one object per graph for as long as it lives.
+    std::unordered_map<const GCGraph *, std::size_t> graphTables_;
 };
 
 /// Builds one table set for a load from the rows the compile side has already merged. It adds only

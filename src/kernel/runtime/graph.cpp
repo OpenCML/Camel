@@ -3233,6 +3233,8 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
         return;
     }
     validateRuntimeGraphEdges(program, graph, state);
+    // Every node of this graph resolves its call in the same table: ask once.
+    const EnvTable *table = program.enclosingTable(*graph);
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const GCNode *node = *it;
         if (node && node->kind == GCNodeKind::Loop) {
@@ -3250,7 +3252,7 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
         if (namedCallee != camel::core::kEmptySym && program.envTables() == nullptr) {
             continue;
         }
-        const auto *callee = program.calleeOf(program.enclosingTable(*graph), *graph, it.ref());
+        const auto *callee = program.calleeOf(table, *graph, it.ref());
         if (!callee || !callee->hasNodePayload()) {
             throw std::runtime_error(
                 namedCallee != camel::core::kEmptySym

@@ -1996,6 +1996,9 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
                 // table is what turns its name into a graph, so the closure has to ask it too, or a
                 // callee the rewrite reads would be left outside the graphs this commit delivers.
                 const GraphDraft &draft = drafts_.at(graph)->transaction->graph();
+                // The graph is the same for every node of this loop: ask the work program for its
+                // table once.
+                const EnvTable *table = work_->enclosingTable(*graph);
                 for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
                     const DraftNodeHeader *header = draft.header(ref);
                     if (header == nullptr ||
@@ -2014,9 +2017,7 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
                     // callees of a carried graph through the table, or a callee the delivery names
                     // would stand outside the closure the commit encodes.
                     if (carriedPhase) {
-                        if (GCGraph *target = work_->calleeOfName(
-                                work_->enclosingTable(*graph),
-                                draft.calleeNameOf(ref))) {
+                        if (GCGraph *target = work_->calleeOfName(table, draft.calleeNameOf(ref))) {
                             reach(target->id(), work_->graph(target->id()));
                         }
                     }
@@ -2042,12 +2043,12 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
             // The same for a frozen caller: its by-name direct callee is in the work table, and the
             // target can change between commits without the caller's graph being re-encoded.
             if (graph->hasNodePayload()) {
+                const EnvTable *table = work_->enclosingTable(*graph);
                 for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
                     if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                         continue;
                     }
-                    if (GCGraph *target =
-                            work_->calleeOf(work_->enclosingTable(*graph), *graph, it.ref())) {
+                    if (GCGraph *target = work_->calleeOf(table, *graph, it.ref())) {
                         reach(target->id(), work_->graph(target->id()));
                     }
                 }
@@ -3026,14 +3027,13 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
             refIds.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
         }
         nameIds(refIds);
+        const EnvTable *table = committed->enclosingTable(*graph);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (const auto *node = graph->node(it.ref());
                 node != nullptr && node->kind == GCNodeKind::Func) {
                 if (const GraphId callee = graph->calleeIdOf(it.ref()); isValid(callee)) {
                     nameIds(std::span(&callee, 1));
-                } else if (
-                    const GCGraph *target =
-                        committed->calleeOf(committed->enclosingTable(*graph), *graph, it.ref())) {
+                } else if (const GCGraph *target = committed->calleeOf(table, *graph, it.ref())) {
                     // A direct call by name carries no graph id; the environment table of the
                     // committed program is what names the graph the delivery keeps.
                     const auto targetId = target->id();

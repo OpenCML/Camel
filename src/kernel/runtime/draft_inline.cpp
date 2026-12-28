@@ -550,8 +550,9 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
     while (!work.empty()) {
         const auto *g = work.back();
         work.pop_back();
+        const EnvTable *table = program.enclosingTable(*g);
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            const auto *callee = program.calleeOf(program.enclosingTable(*g), *g, it.ref());
+            const auto *callee = program.calleeOf(table, *g, it.ref());
             if (!callee) {
                 continue;
             }
