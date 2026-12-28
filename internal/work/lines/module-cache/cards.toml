@@ -57,3 +57,8 @@ id = "C-1216-991"
 do = "标签与资源行（tag/resource）行内事实：标签目标/参数类型表索引/别名/类型参数/when、资源修饰/成员/导出/命名空间；读侧按事实登记模块 tag/resource 不解析；双向逐项比对检查，命中单位 tag/resource 不走 source/gct。"
 done = "37 单位冷建全部 tag/resource 行比对过（compared+unstated=行数，缺口有清单）；prelude/random 记 unstated；五程序热/关毫秒；guards/AST/traces；树净/枝尖/merge-tree；版本抬一。"
 after = ["C-1216-970"]
+
+[[card]]
+id = "C-1216-1007"
+do = "同名模块机器键：现尖按 module->name() 拼键五处（builder.cpp:1192、builder_modules.cpp:641、program.cpp:1020、name_table.cpp:196/474）先收成一个函数再换口径，用 moduleIdentityText；只换机器键（声明 from 不动、人看的仍写名、同名同现才区分）；身份含本机绝对路径不进跨机文本/金值。"
+done = "五处收成一个函数、机器键换身份、人看的仍写名；两同名模块各声明同名变换或算子、各调各的冷热两次都对（改前跑错如实报）；五程序或 991 aux 同口径；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
