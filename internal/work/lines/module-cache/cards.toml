@@ -67,3 +67,8 @@ done = "五处收成一个函数、机器键换身份、人看的仍写名；两
 id = "C-1216-1010"
 do = "同名模块各声明同名 tag 撞同一 TagId：visitTagDecl 令 tag.module=module name、tag.name=module name::ident，tags.cpp#declare 以 decl.name 为键；resource 走模块内 map 不撞；按 1007 同口径把 tag 注册键改机器身份、显示名仍人看名；两同名模块各声明同名 tag 的用例。"
 done = "两同名模块同名 tag 各得不同 TagId、用户可见名不变；同名模块计划不退；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1013"
+do = "970 步二：普通单位切——declareUnitBeforeParse 成唯一的路（源文件只在报错/模板体/求值取体时开、只解析该声明跨度）；非泛型行事实读侧、泛型模板、operator/pass 放开、导出 generic 回退去掉；declareCatalogueAuxRows 登记 aux 行；版本抬一档。"
+done = "命中单位 parse/gct 零；cache.aux.rows 差==aux 行数；五程序热/关毫秒按 D-1228-68 口径；用到它的计划冷热；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

@@ -57,5 +57,5 @@ done = "三函数原生声明（任意函数值/固定位/返回 Rule）；ruleM
 
 [[card]]
 id = "C-1216-1011"
-do = "实现 skeleton 律（skeleton.cn.md:54/6.1）：体内造闭包→reinterp<H>(代码)、捕获按 Lift 提升（随批变带批、不随批变照常量，同普通实参判据）；函数值类型按 Lift 逐位、元组内函数递归、无 RowsOf(函数)；共用走查（reinterp_walk.cpp:772 Bind 未实现）；答 jvp 现有捕获路能否并一处；例：体内闭包当场调/作结果成员/捕获一批一非批；vmap_grad_f 四后端绿摘 known_fail；先半页。"
+do = "两步：① 捕获的运行期 transform 答案函数值图不在 walker program，取图并 adopt 进 build；② skeleton 律（skeleton.cn.md:54/6.1）：体内造闭包 reinterp<H>(代码)、捕获按 Lift；类型按 Lift、无 RowsOf(函数)；共用走查；答 jvp 旧路；三例+vmap_grad_f 绿。"
 done = "体内造闭包三例四后端绿；vmap_grad_f 四后端对有限差分并摘 known_fail；共用走查一处（jvp 旧路并入或写明保留理由）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
