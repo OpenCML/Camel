@@ -1222,3 +1222,9 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - 枝 `lane/C-1216-1122-moved-entry` @ `4f89272c63a3533d1782bbd828b4d36a97174245`（父 `fc8afc1012`；只改 `test/selection/moved-entries.json` +8 行：`entries` 末尾派生移动行 old `trans.cpp/refuses_a_stream_type` → new `trans.cpp/stream_value_translates`，plan `test/plans/feat/trans/cpp.plan.toml`，`split:false, derived:true`，why=1066/D-1228-179 A）；树净。
 - 验证：`node scripts/check-moved-entries.mjs --before 'ce5814caf5^' --after HEAD` exit 0，`[moved-entries] 8991 entries before, 9004 after: 21 added, 8 removed, 1 moved`，moved(1)=该对，added/removed 里两名单均消失；`check-moved-entries.test` 11 checks 0 failed、`case-name-parts.test` 3/3；JSON `entries: 854` 可解析；对当时尖 merge-tree rc=0 树 `0ce7e5eb7f25`。日志 `D:\Temp\1122\moved-entries-check.log`。
 - 已报 seat-1 作快车道单枝候选（纯 test/selection JSON；不并 1119 批）。交回后 lane-p6-audit 切回 `lane/C-1216-1101-tiles-by-name`、自绑回 C-1216-1101 继续只读确认（1118 未落不写实现）。卡 1122 落点后关。
+
+## 2026-12-29T06:45+08:00 关卡 C-1216-1119（5de0d0325b）：注释与 GIR/设计一致、无同类残留；编过+便宜检查（guards/AST/traces/doc-links）；落点 5de0d0325bfe（批 15）；枝已删。
+
+## 2026-12-29T06:55+08:00 批 15 落（1119）：5de0d0325bfe；卡 1119 关；快车道批 16（1122）已起
+- 1119 落点 `5de0d0325bfe468f72504185790d508a47d650eb`（06:44:28，EXIT=0；父 `0fa881d4ce4d`+`6880eb1bc7b1`，`6880eb1bc7b1` 父 `33d9d0822225`+pin `151415e53510`，第二父=pin ✓）；树 `1ebdad577891`；5 文件 +39/−26；build 350.6 s；moved-entries 0；枝已删。**C-1216-1119 已关**（--commit 5de0d0325bfe）。
+- 快车道批 16：`lane/C-1216-1122-moved-entry` pin `4f89272c63a3`（只 moved-entries.json +8 行），06:44:58 起（`--no-build`）；落点出后报（含 moved 复核），卡 1122 落点后关。
