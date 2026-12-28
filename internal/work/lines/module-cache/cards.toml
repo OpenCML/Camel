@@ -56,3 +56,13 @@ done = "命中单位 parse/gct 零；cache.aux.rows 差==aux 行数；五程序�
 id = "C-1216-1016"
 do = "规则头池按短名：collectRuleHead(moduleName)→rule_index collected[module]/ruleHeads(module)→builder_cache:887/905 与 program.cpp:2375 computeResolvedRuleHeads；两同名且都声明 rule 的模块互读规则头（记录行还挂到别家 moduleKey）。"
 done = "池键改模块身份（parser 现只有 moduleName，需带身份）；两同名模块各声明 rule 的用例冷热命中、规则头各归各家；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1022"
+do = "all_stdlib.rows 期望错（374 唯一新红）：810 加 fs/hot/random/str 进 stdlib 清单、auxCounts 漏 random [0,1]、auxResource 7→8、auxCompared 16→17（实际 tag 9、resource 8；random export resource rng→0/1）；改 plan 一处。"
+done = "该 plan 转绿（四后端）；all_stdlib.rows 红消；-Changed NEW 0；快车道单枝；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1023"
+do = "970 余两步：三 prelude 切并删 buildSlices/presetExports；四 规则单位（等 966 已落）；承接 970（步一已落、步二=1013）。"
+done = "五程序热/关列毫秒每步报；命中单位 parse/gct 零；接口名字表==源码名字表检查过全部标准库；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree。"
