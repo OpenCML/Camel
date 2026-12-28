@@ -5223,6 +5223,14 @@
           "old": "stress.mm.gc/gc.runtime_graph_constants",
           "removed": true,
           "why": "the same command and output check as `modules.autodiff/pb_statics_gc.runtime`, which the slow layer reads; a stress plan is read by no automatic layer, so this copy added no coverage"
+        },
+        {
+          "old": "trans.cpp/refuses_a_stream_type",
+          "new": "trans.cpp/stream_value_translates",
+          "plan": "test/plans/feat/trans/cpp.plan.toml",
+          "split": false,
+          "derived": true,
+          "why": "1066 (D-1228-179 A) made a stream type a value std::cpp spells; the refusal entry became the behavior entry on the same program"
         }
       ]
 }
