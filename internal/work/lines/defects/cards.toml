@@ -52,10 +52,10 @@ done = "jvp 对预置 map/fold+捕获闭包四后端与有限差分对（或点�
 
 [[card]]
 id = "C-1216-1009"
-do = "现尖 class1 __rule_generic=2024（a958=0、b924d=14、b924l=2024；s=0、c=1、实参 string_bool_int_int_string；集中 ruleset 编译例 agg_251/252/253/256/258/269/270/271 等）；与 933 落地后实例拷贝/rule binding 记录读取相关；定位是缺陷还是预期，修或归因。"
-done = "归因（哪笔/哪条路让 __rule_generic 回高）；若缺陷修复并读数 class1 回 ≤ 基线、相关计划四后端绿；若预期写清判据并关；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "三个造规则函数（__rule/__rule_when/__rule_generic）声明写明：两侧收任意函数值、固定位类型、返回 Rule（写不出哪一位先报）；检查器照普通原生函数选中；删 ruleMakerCall 特例与 ruleMakerValueType（并 P120）；type_checker.cpp 不再出现三名字。"
+done = "三函数原生声明（任意函数值/固定位/返回 Rule）；ruleMakerCall 特例与 ruleMakerValueType 删净；type_checker.cpp 无三名字；527 探针 class1→0（agg+named）、rules/rulesets 四后端、-Changed 对 371 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1011"
-do = "vmap 提升 kept 梯度闭包的捕获 forward：其码图在体内建 lin 闭包、捕批残差 w，撞元素级层既定律 'a closure made in the body … the elementwise tier lifts none'（在 liftFunctionValue 捕获提升先停）；提升律墙（牵 1000/P121）；给提升律或按名拒，不按名补。"
-done = "定提升律并实现（或点亮名拒）；vmap_grad_f 四后端绿摘 known_fail（或拒并关）；与 1000/P121 关系写清；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "实现 skeleton 律（skeleton.cn.md:54/6.1）：体内造闭包→reinterp<H>(代码)、捕获按 Lift 提升（随批变带批、不随批变照常量，同普通实参判据）；函数值类型按 Lift 逐位、元组内函数递归、无 RowsOf(函数)；共用走查（reinterp_walk.cpp:772 Bind 未实现）；答 jvp 现有捕获路能否并一处；例：体内闭包当场调/作结果成员/捕获一批一非批；vmap_grad_f 四后端绿摘 known_fail；先半页。"
+done = "体内造闭包三例四后端绿；vmap_grad_f 四后端对有限差分并摘 known_fail；共用走查一处（jvp 旧路并入或写明保留理由）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
