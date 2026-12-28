@@ -593,3 +593,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-29T06:26+08:00 D-1229-72 [tools]：记录没落根因=git 把删旧增新认成改名（两边改成不同名字冲突）；修在 fsh-dev 1f93a6b9dc；385 手工补用 -X no-renames
 - 决策者：**386 的记录没落**，原因是 git 把「删最旧的记录、加新记录」认成改名，两边各改成不同名字就冲突。**已修并推上（fsh-dev `1f93a6b9dc`）：以后不再找改名；被拒时也会写出是哪个文件冲突。** 这次手工补的那笔：`git merge --no-ff --no-commit -X no-renames record/promotion-385-ed76295d4b4b`，**逐次耗时表照旧不带进树**。**387 用的是旧工具，它的记录多半也落不了，发布后照同一条命令补。**
 - 已转 seat-2（385 手工补、387 发布后同法补）；磁盘只读读数 06:20 已交（hostname tangshan88 等），余「别的用户合计」du 待 seat-1 补报。
+
+## 2026-12-29T06:28+08:00 D-1229-66 [tools] 补报「别的用户合计」：可读 16 用户 ≈646 GiB；hyzhen/swang/ccwan 读不到；df 05:48 88G avail
+- seat-1 只读 du /home/*（05:57）：**可读 16 位用户合计 ≈661,289 MB（≈646 GiB）**：`ycheng 257470、zcwang 118822、rrshi 59231、lycheng 58291、xmshi 45764、yzhao 42417、hczhang 40964、hrhe 26414、yy2024 8875、ywang 1812、zzc 1182、xrkang 1、zbwang 1`（MB；另 /home/admin 1）。**读不到（无权限，未计入）：hyzhen、swang、ccwan**（mode 700/750）；**/home/admin_user_1..8 是指向 /mnt/data3/… 的软链（另一文件系统，未计入）**。
+- 对照：zjwei 的 ~/camel-work 05:48 共 94,475 MB（.slots 50.8G+.readings 21.6G+.tmp 12.1G+checkouts 21.8G+其余）；**df 05:48：1.6T used / 88G avail（95%）**。.slots 明细：build-3 12678、build-2 12181、build-1 12053、build-0 7503、build-1.come-in 712 MB。.tmp 大头：C-1216-913 6048、c948 1663、fe2-snap 672、938 660、C-1216-959 420 MB（均未删）。已转决策者。
