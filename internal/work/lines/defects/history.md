@@ -1894,3 +1894,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T00:55+08:00 1086 开卡；1078 移 module-cache；1083 归 prl-each
 - **C-1216-1086 开卡**（defects）：`bindGenericAs` 期望普通函数类型时按模板声明的 with 参数个数 `withCount` 比、不减已绑定 with 实参（`genericFunctionTypeOf` 已减）；带 with 参数的 pass 作值/作 with 实参全 GenericArgumentsMismatch（rewrite.cml simplify 三形、opt::inline）；两处一致；三条 @example 转绿。（1080 的 3 真缺口由此收；1080 示例不动。）
 - **1078 已移 module-cache**（D-1229-17，lane-kernel-tidy）；**1083（=P137）归 lane-prl-each**（1078 四组/定稿已交回，转 1083；1078 不再等四组）。
+
+## 2026-12-29T00:55+08:00 D-1229-18（taken）：1086 排在 1058 后、同车道；var 参与选择、拒绝归检查器
+- **1086 改法**：先看三例（rewrite simplify 等）**检查器记录写没写对**；写对了 → `bindGenericAs` 照读记录、自己那份 with 个数比较删掉；没写对 → 补检查器（与 1058 同一段）；**排在 1058 交回之后、同一条车道（lane-rule-engine-b）接着做**；示例不动（真缺口不改示例）。卡面 do 已改。
+- **1058 var**：var 按类型照常参与选择；「能不能部分绑定」的拒绝**最好也由检查器报**，builder 那段 var 拒绝记入 1047 第四步（交回列进第四步删除清单）。
+- 文档批：1083/1086 卡（1083 上次文档操作被截掉，已从 106cbb160b 恢复；1086 重新入卡）、D-1229-18 记录，随下一提交推尖。
