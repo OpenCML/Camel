@@ -169,24 +169,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "vjp_loop_gradient.nvm"
-desc = "The library's gradient through a loop: at 3 for `f(x) = loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x*x*i`. `f(x) = 10x^2`: value 90, cotangent of `1.0` is `(60.0)`, gradient 60, cotangent of `2.0` is 120. Per-round weights 1,2,3,4 are the tape's own; pairing every round with one element would answer 24. The reading pins `tape=3 invariants=2`, `carried=1 ... answer=per-target`."
+name = "vjp_loop_gradient"
+desc = "The library's gradient through a loop: at 3 for `f(x) = loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x*x*i`. `f(x) = 10x^2`: value 90, cotangent of `1.0` is `(60.0)`, gradient 60, cotangent of `2.0` is 120. Per-round weights 1,2,3,4 are the tape's own; pairing every round with one element would answer 24. The reading pins `tape=3 invariants=2`, `carried=1 ... answer=per-target`; on the bytecode VM the transforms build one graph per call, so the numbers are the interpreter's. On `std::nvm` and on `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
-args = ["--trace", "transforms", "${case}", "std::nvm"]
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["answer=per-target", "vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "vjp_loop_gradient.fvm"
-desc = "The same case on the bytecode VM: the transforms build one graph per call, so the three schedulers read the numbers the interpreter reads."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
-args = ["--trace", "transforms", "${case}", "std::fvm"]
-expect_exit = 0
-expect_output_contains = ["vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
@@ -254,24 +244,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "vjp_const_function_answers_zero.nvm"
-desc = "The derivative of a constant function of an array: `vjp(const_fixed)([2.0, 3.0, 4.0])`'s pullback answers `([0.0, 0.0, 0.0])` at a cotangent of 1 and of 2, and the open-rank parameter, whose type states no extent, answers `([0.0, 0.0, 0.0])` -- the zero of the forward argument's shape, which the cut carries as a residual. A constant function of a number is the control and answers `(0.0)`."
+name = "vjp_const_function_answers_zero"
+desc = "The derivative of a constant function of an array: `vjp(const_fixed)([2.0, 3.0, 4.0])`'s pullback answers `([0.0, 0.0, 0.0])` at a cotangent of 1 and of 2, and the open-rank parameter, whose type states no extent, answers `([0.0, 0.0, 0.0])` -- the zero of the forward argument's shape, which the cut carries as a residual. A constant function of a number is the control and answers `(0.0)`. On the bytecode VM the zero array is a value the transposed graph carries -- a static constant for the stated shape -- so the schedule that runs it answers the same three arrays. On `std::nvm` and on `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["fixed value= 1.0", "fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open value= 1.0", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar value= 1.0", "scalar pullback(1.0)= (0.0)", "scalar pullback(2.0)= (0.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "vjp_const_function_answers_zero.fvm"
-desc = "The same case on the bytecode VM: the zero array is a value the transposed graph carries -- a static constant for the stated shape -- so the schedule that runs it answers the same three arrays."
-kind = "behavior"
-case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
-expect_output_contains = ["fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar pullback(1.0)= (0.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

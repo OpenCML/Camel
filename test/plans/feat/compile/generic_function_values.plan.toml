@@ -6,7 +6,7 @@ desc = "Generic functions as values and arguments: a name bound directly, one va
 
 [[tests]]
 name = "generic_function_values.nvm"
-desc = "A generic function bound directly (`let g = id`), called at two types; a generic function type on a binding; explicit `::<int>` on a value (nvm)."
+desc = "A generic function bound directly (`let g = id`), called at two types; a generic function type on a binding; explicit `::<int>` on a value (nvm; its own program, `nvm.cml`)."
 kind = "behavior"
 case = "../../../cases/compile/generic_function_values/nvm.cml"
 args = ["${case}", "${backend}"]
@@ -24,7 +24,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.fvm"
-desc = "Bound `with` arguments on a generic value (`choose<pick: false>`), a defaulted `with` parameter left open (`let bare = choose`), and a generic value as an operator argument (`map<id>`) (fvm)."
+desc = "Bound `with` arguments on a generic value (`choose<pick: false>`), a defaulted `with` parameter left open (`let bare = choose`), and a generic value as an operator argument (`map<id>`) (fvm; its own program, `fvm.cml`)."
 kind = "behavior"
 case = "../../../cases/compile/generic_function_values/fvm.cml"
 args = ["${case}", "${backend}"]
@@ -42,7 +42,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.jit"
-desc = "A generic function type with `when`, a receiver whose parameter is that type, and the passed template `opt::inline<growth_budget: 0>` applied by the receiver's body, at the receiver's own types, with its bound `with` argument travelling in the call (jit)."
+desc = "A generic function type with `when`, a receiver whose parameter is that type, and the passed template `opt::inline<growth_budget: 0>` applied by the receiver's body, at the receiver's own types, with its bound `with` argument travelling in the call (jit; its own program, `jit.cml`)."
 kind = "behavior"
 case = "../../../cases/compile/generic_function_values/jit.cml"
 args = ["${case}", "${backend}"]
@@ -60,7 +60,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.prl"
-desc = "A generic function value bound directly and under a declared generic function type, then passed to an ordinary function of concrete function type (prl)."
+desc = "A generic function value bound directly and under a declared generic function type, then passed to an ordinary function of concrete function type (prl; its own program, `prl.cml`)."
 kind = "behavior"
 case = "../../../cases/compile/generic_function_values/prl.cml"
 args = ["${case}", "${backend}"]
