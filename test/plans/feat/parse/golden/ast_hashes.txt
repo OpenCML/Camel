@@ -6371,6 +6371,7 @@ f22d1b95242947dc ok test/cases/trans/cpp/exec/tail_calls.cml
 191f020db998cba4 ok test/cases/trans/effect_trace/macro_effect.cml
 c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 b8822ae2906cf0d5 ok test/cases/trans/hand_on/nop_params.cml
+c133dbbcded7e0bb ok test/cases/trans/jvp_call/jvp_closure_map_fold.cml
 c7b6da7262984ae6 ok test/cases/trans/macro/basic.cml
 d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
 e44d53cf02a0d732 ok test/cases/trans/macro/branch_head_captured_array.cml
