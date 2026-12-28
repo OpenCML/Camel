@@ -1,10 +1,11 @@
 # The conformance matrix
 
 `scripts/check-conformance.mjs` compares a program's **recorded reading** -- what the
-specification says it prints and returns -- with what the implementation does on the unoptimized
-pipeline and after `std::opt`. It is the standing gate for the three comparisons a conformance
-study makes, kept in this tree so that a change to the builder, the effects or a pass cannot move
-a program's result without a red line naming the program, the comparison and both results.
+specification says it prints, observes on standard error and returns -- with what the
+implementation does on the unoptimized pipeline and after `std::opt`. It is the standing gate for
+the three comparisons a conformance study makes, kept in this tree so that a change to the builder,
+the effects or a pass cannot move a program's result without a red line naming the program, the
+comparison and both results.
 
 The cases are in `cases.json`; the programs are the tree's own, under `test/cases/`, so a case
 cannot drift from the plan that already runs it.
@@ -32,7 +33,7 @@ A red run prints one line per failure under the column that owns it:
 
 ```
 [conformance] FAIL before optimization: 1 of 7 cases -- the unoptimized implementation matches the recorded reading
-[conformance]   case 'same_resource_order', nvm: expected exit 9, stdout "9\n0\n", actual exit 9, stdout "0\n9\n" (3.3, ...)
+[conformance]   case 'fold_keeps_arm_effect', nvm: expected exit 0, stdout "1\n", stderr 2 observation(s) "1\n2", actual exit 0, stdout "1\n", stderr observations "[<case file>:<line>:<column>] 1\n[<case file>:<line>:<column>] 1" -- observation "2": expected 1 time(s), saw 0 (3.1 and 9.7, ...)
 ```
 
 Every run -- green or red -- prints the seven limits below ("What this gate does not cover") as
@@ -43,15 +44,18 @@ prove.
 
 | column | what it compares |
 |---|---|
-| **before optimization** | For each case and each back end (`nvm`, `fvm`, `jit`, `prl`), the unoptimized run's exit code and standard output equal the recorded reading. |
-| **across optimization** | The reading recorded before optimization equals the one recorded after it, and for each case and back end the optimized run's exit code and standard output equal the unoptimized run's. |
-| **after optimization** | For each case and each back end, the run with `std::opt` in front of the back end has the same exit code and standard output as the recorded reading. |
+| **before optimization** | For each case and each back end (`nvm`, `fvm`, `jit`, `prl`), the unoptimized run's exit code, standard output and recorded observations on standard error equal the recorded reading. |
+| **across optimization** | The reading recorded before optimization equals the one recorded after it (observations as a multiset: the same texts, the same counts), and for each case and back end the optimized run's exit code, standard output and observations equal the unoptimized run's. |
+| **after optimization** | For each case and each back end, the run with `std::opt` in front of the back end has the same exit code, standard output and observations as the recorded reading. |
 
 The reading is one value per case: the specification does not allow a program's result to depend
 on whether it was optimized, so `cases.json` records it once and a case that needs to record two
 different readings is itself the defect the middle column reports. The optional `reading_after`
 field exists only so that a study that has genuinely recorded two model runs can compare them; the
-cases here do not set it.
+cases here do not set it. The observations a program writes on standard error are recorded the same
+way: `stderr` lists the text of each observation, and a case without the field expects none. The
+list is a multiset -- the observation's channel orders nothing, so the order a run writes the
+lines in is not compared -- and `stderr_after` mirrors `reading_after`.
 
 **The columns do not fail independently, and that is the design.** A wrong reading reddens
 **before** and **after** together, because both compare a run with the same record; a wrong
@@ -62,21 +66,33 @@ independent measurement, and every per-back-end failure it reports is also a fai
 outer columns. A red run that names one column only is a wrong `case`, `exit` or `optimized` entry
 on the side that column reads.
 
-Standard output is normalized with the runner's own normalizers (`strip_ansi`,
-`normalize_newlines`, `trim_trailing_space`), so the comparison is the one the plan runner makes.
-Standard error is **not** compared: it carries diagnostics that the model has no counterpart for
-(a warning, for one). The exit code is compared because the specification
-makes `main`'s return value the program's exit code.
+Standard output and the recorded observations are normalized with the runner's own normalizers
+(`strip_ansi`, `normalize_newlines`, `trim_trailing_space`), so the comparison is the one the plan
+runner makes. Standard error is compared only for the observations `stderr` records: `debug::print`
+writes one line `[<place>] <text>` per observation, the place being the call's `file:line:column`,
+and the checker compares the lines by count, by text and by place, not by their order -- the
+observed channel orders nothing, so the scheduler and the optimizer may write the lines in any
+order -- so an observation that is dropped or doubled is red. Other lines on standard error --
+diagnostics the model has no counterpart for, a warning for one -- are not compared. The exit code
+is compared because the specification makes `main`'s return value the program's exit code.
 
 ## Where a reading comes from
 
 A reading is derived from the principle named beside the case in `cases.json`, not from what the
 implementation happened to print. The four cases under `test/cases/opt/effects/` and the two under
 `test/cases/linear/runtime/` were written from the review's minimal programs for the effect and
-ordering defects; their readings are the same numbers `effects_kept.plan.toml` and
-`same_resource_order.plan.toml` assert, because both were derived from the same principle. A case
-whose reading disagrees with its plan is a defect of one of the two, and the fix is to decide which
-one the principle supports -- never to copy the implementation's output into either.
+ordering defects; their readings -- the printed lines, the exit code and the debug observations on
+standard error -- are the same numbers `effects_kept.plan.toml` and `same_resource_order.plan.toml`
+assert, because both were derived from the same principle. A case whose reading disagrees with its
+plan is a defect of one of the two, and the fix is to decide which one the principle supports --
+never to copy the implementation's output into either. For the four cases that observe with
+`debug::print`, the effects-and-order tutorial places the observation on standard error, with its
+place and handing back `x` itself (`docs/design/release/tutorial/10_effects_and_order.cn.md:124`,
+"它写到标准错误、带上位置、交回 x 本身"); `stderr` records each observation, and stdout holds only
+what the program itself prints. The order the observations appear in is not part of the reading:
+the observed channel orders nothing, so the optimized run and the parallel scheduler may write the
+lines in a different order from the unoptimized one. What the matrix checks is that every recorded
+observation still appears, as many times as recorded.
 
 ## Coverage
 
@@ -117,9 +133,9 @@ Named here so that a green run is not read as more than it is:
 - **Graph shape is not compared.** Whether an order edge sits on the chain, on a `PICK`/`LOOP`, or
   outside a region is a property of the graph, not of the result; the linear plans' snapshots own
   it.
-- **Path coverage is stdout only.** Effects on `fs`, the clock, the environment, user-declared
-  resources and handle types are not exercised; every case here observes `stdout` and the exit
-  code.
+- **Path coverage is the standard streams and the exit code.** Effects on `fs`, the clock, the
+  environment, user-declared resources and handle types are not exercised; a case observes standard
+  output, its exit code, and the `debug::print` observations `stderr` records.
 - **Device and export paths.** GPU execution, ONNX export, the Python SDK and the C++ translation
   path have their own plans; the matrix runs the four CPU schedulers only.
 
@@ -141,9 +157,13 @@ Add the program under `test/cases/` (or, when it exists only for the matrix, und
 
 Keep `reading` derived from `principle`, and keep the case on the fast layer's cost budget: every
 case is 8 program runs (four back ends, two pipelines). A case that reproduces a defect keeps the
-principle in `principle` so that the next reader can check the reading without running anything.
+principle in `principle` so that the next reader can check the reading without running anything. A
+case that observes with `debug::print` lists the text of each observation in `stderr`; the order
+the list is written in is not compared, and the place `[<file>:<line>:<column>]` is read from the
+run and checked against the case file, not written in the manifest.
 
-Two optional fields: `reading_after` records a second model reading when a study has one (a case
-without it is read as "the result does not change under optimization", which is what the
-specification requires), and `optimized` names a pass list for this case only, for a case that
-belongs to one pass rather than to `std::opt`.
+Optional fields: `stderr` lists the observations on standard error (a case without it expects
+none) and `stderr_after` mirrors `reading_after`; `reading_after` records a second model reading
+when a study has one (a case without it is read as "the result does not change under
+optimization", which is what the specification requires); and `optimized` names a pass list for
+this case only, for a case that belongs to one pass rather than to `std::opt`.

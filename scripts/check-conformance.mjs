@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 // The conformance gate: every program in `test/conformance/cases.json` has one recorded result --
-// what the specification says it prints and returns -- and this script compares the implementation
-// with that reading on both sides of the optimizer.
+// what the specification says it prints, observes on standard error and returns -- and this script
+// compares the implementation with that reading on both sides of the optimizer.
 //
 // Why it exists: the fast layer proves each plan's cases on the pipeline that plan names, one plan
 // at a time. It does not prove that one program's result survives optimization, and no single
@@ -79,7 +79,7 @@ const NOT_COVERED = [
     'programs that must be refused are not cases: parse errors, type errors, refused declarations, faults and error values keep their own plans',
     'non-determinism is not asserted: an order the specification leaves open cannot be written as a reading',
     'graph shape is not compared: where an order edge sits is the linear plans\u2019 snapshots to own',
-    'coverage is stdout and the exit code only: fs, the clock, the environment, user-declared resources and handle types are not exercised',
+    'coverage is standard output, the exit code and the observations recorded for the case: fs, the clock, the environment, user-declared resources and handle types are not exercised',
     'device and export paths do not run: GPU execution, ONNX export, the Python SDK and the C++ translation have their own plans',
 ]
 
@@ -152,14 +152,103 @@ function clip(text, limit = 160) {
     return text.length <= limit ? text : `${text.slice(0, limit)}... (${text.length} chars)`
 }
 
-// What a run produced, in the words a failure reports it with.
-function actual(result) {
-    if (result.failed) return `did not start (${result.failed})`
-    return `exit ${result.code}, stdout ${json(clip(result.stdout))}`
+// `debug::print` -- the observation the effects-and-order tutorial defines
+// (docs/design/release/tutorial/10_effects_and_order.cn.md, "观察数据流里的中间值") -- writes one
+// line `[<place>] <text>` to standard error for each observation and hands its argument back; the
+// place is the call's own `file:line:column`, named by the file only. A case records in `stderr` the
+// text of each observation it makes. The observation's channel orders nothing, so the lines are
+// compared by count, by text and by place, not by order: every recorded text must be written as
+// many times as recorded, with its place, and an observation that is dropped or doubled is red.
+// Other lines on standard error (diagnostics the model has no counterpart for) are not observations
+// and are not compared.
+const OBSERVATION = /^\[(.*):(\d+):(\d+)\] (.*)$/
+
+function observations(result) {
+    const found = []
+    for (const line of result.stderr.split('\n')) {
+        const match = OBSERVATION.exec(line)
+        if (match) {
+            found.push({
+                place: match[1],
+                line: Number(match[2]),
+                column: Number(match[3]),
+                text: match[4],
+            })
+        }
+    }
+    return found
 }
 
-function expected(text, code) {
-    return `exit ${code}, stdout ${json(text)}`
+function observationLines(result) {
+    return observations(result).map((o) => `[${o.place}:${o.line}:${o.column}] ${o.text}`)
+}
+
+// What a run produced, in the words a failure reports it with: its exit code, its standard output,
+// and the observations it wrote on standard error when it wrote any.
+function actual(result) {
+    if (result.failed) return `did not start (${result.failed})`
+    const lines = observationLines(result)
+    const stderr = lines.length > 0 ? `, stderr observations ${json(clip(lines.join('\n')))}` : ''
+    return `exit ${result.code}, stdout ${json(clip(result.stdout))}${stderr}`
+}
+
+function expected(text, code, observed) {
+    const stderr =
+        observed.length > 0
+            ? `, stderr ${observed.length} observation(s) ${json(clip(observed.join('\n')))}`
+            : ''
+    return `exit ${code}, stdout ${json(text)}${stderr}`
+}
+
+// Why the run's observations are not the recorded ones, or null when they are: the total count,
+// then each observation's place and text. An observation names the file its call was written in,
+// and a case writes its own observations, so the place is a line of the case file. Order is not
+// compared: the observation's channel orders nothing, so the scheduler and the optimizer may write
+// the lines in any order; what has to hold is that each recorded text appears the recorded number
+// of times.
+function observationMismatch(result, entry, recorded) {
+    const seen = observations(result)
+    if (seen.length !== recorded.length) {
+        return `expected ${recorded.length} observation(s) on standard error, saw ${seen.length}`
+    }
+    const own = path.basename(entry.case)
+    for (const o of seen) {
+        if (o.place !== own || o.line < 1 || o.column < 1) {
+            return `observation ${json(`[${o.place}:${o.line}:${o.column}] ${o.text}`)} does not name a place in ${json(own)}`
+        }
+    }
+    const wanted = new Map()
+    for (const text of recorded) wanted.set(text, (wanted.get(text) || 0) + 1)
+    const got = new Map()
+    for (const o of seen) got.set(o.text, (got.get(o.text) || 0) + 1)
+    for (const [text, count] of wanted) {
+        const wrote = got.get(text) || 0
+        if (wrote !== count) {
+            return `observation ${json(text)}: expected ${count} time(s), saw ${wrote}`
+        }
+    }
+    for (const [text, count] of got) {
+        if (!wanted.has(text)) {
+            return `unexpected observation ${json(text)} (${count} time(s))`
+        }
+    }
+    return null
+}
+
+// Whether two runs wrote the same observations as a multiset: the same lines, each count equal,
+// whatever order the two runs wrote them in.
+function sameObservations(left, right) {
+    const a = observationLines(left).sort()
+    const b = observationLines(right).sort()
+    return a.length === b.length && a.every((line, i) => line === b[i])
+}
+
+// Whether two recorded observation lists are the same multiset; the order inside a list is the
+// order the recording was written in, which says nothing about the order a run may write.
+function sameRecordedObservations(left, right) {
+    const a = [...left].sort()
+    const b = [...right].sort()
+    return a.length === b.length && a.every((text, i) => text === b[i])
 }
 
 const failures = new Map(COLUMNS.map((column) => [column.key, []]))
@@ -176,14 +265,16 @@ for (const entry of cases) {
     const program = path.join(ROOT, entry.case)
     const reading = entry.reading
     const readingAfter = entry.reading_after === undefined ? reading : entry.reading_after
+    const observed = entry.stderr || []
+    const observedAfter = entry.stderr_after === undefined ? observed : entry.stderr_after
 
     // The two halves of the cross-optimization column that do not depend on a back end: the two
     // recorded readings, and then the same reading on both sides.
-    if (reading !== readingAfter) {
+    if (reading !== readingAfter || !sameRecordedObservations(observed, observedAfter)) {
         fail(
             'across',
             entry.name,
-            `case '${entry.name}': the reading recorded before optimization ${json(reading)} differs from the one recorded after it ${json(readingAfter)} (${entry.principle})`,
+            `case '${entry.name}': the reading recorded before optimization (stdout ${json(reading)}, stderr observations ${json(observed)}) differs from the one recorded after it (stdout ${json(readingAfter)}, stderr observations ${json(observedAfter)}) (${entry.principle})`,
         )
     }
 
@@ -196,12 +287,18 @@ for (const entry of cases) {
 
         if (unoptimized.failed) {
             fail('before', entry.name, `case '${entry.name}', ${backend}: ${actual(unoptimized)}; ${entry.principle}`)
-        } else if (unoptimized.code !== entry.exit || unoptimized.stdout !== reading) {
-            fail(
-                'before',
-                entry.name,
-                `case '${entry.name}', ${backend}: expected ${expected(reading, entry.exit)}, actual ${actual(unoptimized)} (${entry.principle})`,
-            )
+        } else {
+            const mismatch =
+                unoptimized.code === entry.exit && unoptimized.stdout === reading
+                    ? observationMismatch(unoptimized, entry, observed)
+                    : null
+            if (unoptimized.code !== entry.exit || unoptimized.stdout !== reading || mismatch !== null) {
+                fail(
+                    'before',
+                    entry.name,
+                    `case '${entry.name}', ${backend}: expected ${expected(reading, entry.exit, observed)}, actual ${actual(unoptimized)}${mismatch !== null ? ` -- ${mismatch}` : ''} (${entry.principle})`,
+                )
+            }
         }
 
         if (optimizedRun.failed || unoptimized.failed) {
@@ -212,7 +309,11 @@ for (const entry of cases) {
             continue
         }
 
-        if (optimizedRun.code !== unoptimized.code || optimizedRun.stdout !== unoptimized.stdout) {
+        if (
+            optimizedRun.code !== unoptimized.code ||
+            optimizedRun.stdout !== unoptimized.stdout ||
+            !sameObservations(optimizedRun, unoptimized)
+        ) {
             fail(
                 'across',
                 entry.name,
@@ -220,11 +321,19 @@ for (const entry of cases) {
             )
         }
 
-        if (optimizedRun.code !== entry.exit || optimizedRun.stdout !== readingAfter) {
+        const afterMismatch =
+            optimizedRun.code === entry.exit && optimizedRun.stdout === readingAfter
+                ? observationMismatch(optimizedRun, entry, observedAfter)
+                : null
+        if (
+            optimizedRun.code !== entry.exit ||
+            optimizedRun.stdout !== readingAfter ||
+            afterMismatch !== null
+        ) {
             fail(
                 'after',
                 entry.name,
-                `case '${entry.name}', ${backend}: expected ${expected(readingAfter, entry.exit)}, actual ${actual(optimizedRun)} (${entry.principle})`,
+                `case '${entry.name}', ${backend}: expected ${expected(readingAfter, entry.exit, observedAfter)}, actual ${actual(optimizedRun)}${afterMismatch !== null ? ` -- ${afterMismatch}` : ''} (${entry.principle})`,
             )
         }
     }
