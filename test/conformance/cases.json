@@ -1,5 +1,5 @@
 {
-  "about": "The conformance matrix: for each program, the result the specification says it has, compared with the implementation on the unoptimized pipeline and after std::opt. A reading is what the named principle says the program prints and returns; it is never copied from what the implementation happened to print. See README.md for the columns and their coverage.",
+  "about": "The conformance matrix: for each program, the result the specification says it has, compared with the implementation on the unoptimized pipeline and after std::opt. A reading is what the named principle says the program prints and returns; it is never copied from what the implementation happened to print. stderr records the observations a program writes on standard error with debug::print (the effects-and-order tutorial: it writes to standard error, with its place, and hands back x itself), one text per observation; the observation orders nothing, so the order is not compared. See README.md for the columns and their coverage.",
   "backends": ["nvm", "fvm", "jit", "prl"],
   "optimized": ["std::opt"],
   "cases": [
@@ -22,34 +22,38 @@
     {
       "name": "dce_effect_under_pure_arithmetic",
       "case": "test/cases/opt/effects/dce_effect_under_pure_arithmetic.cml",
-      "reading": "5\n",
+      "reading": "",
+      "stderr": ["5"],
       "exit": 0,
       "principle": "3.4, the effects of the statements a sync block writes happen",
-      "what": "The statement of a sync block prints 5 whether or not anything reads its value; dropping the unread subtraction may not drop the print. Old: exit 7 by the entry value (before ee550f53dc); now exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
+      "what": "The statement of a sync block observes 5 whether or not anything reads its value; dropping the unread subtraction may not drop the observation. The observation is debug::print: it writes to standard error with its place and hands its argument back (docs/design/release/tutorial/10_effects_and_order.cn.md:124: \"它写到标准错误、带上位置、交回 x 本身\"), so the program prints nothing on standard output. Old: exit 7 by the entry value (before ee550f53dc); now exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
     },
     {
       "name": "inline_argument_effect",
       "case": "test/cases/opt/effects/inline_argument_effect.cml",
-      "reading": "9\n5\n",
+      "reading": "5\n",
+      "stderr": ["9"],
       "exit": 0,
       "principle": "3.4, an argument is used where the call is written",
-      "what": "The argument println(9) runs although the callee never reads that parameter; inlining may not drop it with the unused port. Old: stdout 9 only, exit 5 by the entry value (before ee550f53dc); now the value is written out as a second line (stdout 9 then 5) and exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
+      "what": "The argument debug::print(9) runs although the callee never reads that parameter; inlining may not drop it with the unused port. The observation writes to standard error with its place and hands 9 back (docs/design/release/tutorial/10_effects_and_order.cn.md:124: \"它写到标准错误、带上位置、交回 x 本身\"); the 5 the callee returns is written out on standard output. Old: exit 5 by the entry value (before ee550f53dc); now exit 0. Recorded before ee550f53dc the entry value drove the exit code; from ee550f53dc a declared return type is the ask to write the value out and the exit code is only what process::exit sets, so the recorded exit is 0."
     },
     {
       "name": "fold_keeps_arm_effect",
       "case": "test/cases/opt/effects/fold_keeps_arm_effect.cml",
-      "reading": "1\n2\n1\n",
+      "reading": "1\n",
+      "stderr": ["1", "2"],
       "exit": 0,
       "principle": "3.1 and 9.7, what the program uses runs, and a rewrite keeps it",
-      "what": "The effect the dropped arm read from outside keeps running after the branch is folded."
+      "what": "The observation the dropped arm read from outside keeps running after the branch is folded: debug::print(1) before the branch observes 1 and the else arm's debug::print(2) observes 2, each as one line on standard error with its place (docs/design/release/tutorial/10_effects_and_order.cn.md:124: \"它写到标准错误、带上位置、交回 x 本身\"); the println prints 1 on standard output."
     },
     {
       "name": "branch_keeps_outer_effect",
       "case": "test/cases/opt/effects/branch_keeps_outer_effect.cml",
-      "reading": "1\n3\n4\n1\n3\n3\n",
+      "reading": "4\n3\n",
+      "stderr": ["1", "3", "1", "3"],
       "exit": 0,
       "principle": "3.1 and 9.7, the same, with the branch's value read by an arithmetic whose other operand is an effect",
-      "what": "Both calls print 1 before the 3 written after the branch, through the fold as well as without it."
+      "what": "Both calls observe 1 before the 3 written after the branch, through the fold as well as without it: debug::print(1) and debug::print(3) write one line each to standard error with its place (docs/design/release/tutorial/10_effects_and_order.cn.md:124: \"它写到标准错误、带上位置、交回 x 本身\"); the two println calls print 4 then 3 on standard output."
     },
     {
       "name": "unused_effect_not_executed",
