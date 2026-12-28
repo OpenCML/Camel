@@ -6283,6 +6283,7 @@ e3d42d41ad0c7026 ok test/cases/trans/cml/refuse/inline_region.cml
 5b9e8a98c824bcf5 ok test/cases/trans/cml/refuse/partial_value.cml
 c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 c7afd3d018aaf0bd ok test/cases/trans/compositions/grad_of_grad_quartic.cml
+c583419cd235f8f6 ok test/cases/trans/compositions/grad_vjp_g_cube_scalar.cml
 22d9f8edb4490697 ok test/cases/trans/compositions/grad_vjp_g_linear.cml
 f933c7b6aa297d1d ok test/cases/trans/compositions/grad_vmap_f.cml
 0e304b5e390751a9 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
