@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1052"
-do = "重录 ast_hashes（约 1440 .cml 仅注释）、重生成 diagnostics/stdlib-reference/camel-for-ai/coverage-table、clang-format 超宽注释、check-doc-snippets（编不过入 PENDING+抬 PENDING_MAX；文档写错单列）；只跑诊断/docs/parse/repo 计划+smoke。"
-done = "生成物与 ast_hashes 与尖一致、只读检查绿、四处计划+smoke 过；PENDING 增量与 PENDING_MAX、文档写错清单已报；规则 29/30、guards/AST/traces、树净/枝尖/底/笔数/merge-tree、src/compile 净增减一行；单独成批合（在编批之后）。"
-
-[[card]]
 id = "C-1216-1056"
 do = "核实 2ab40bde49 已把 DebugMap 两行（0cf11b2c44）收进 docs/internals/frontend.cn.md:141——1052 落地后确认该段在新页里且无旧页断链即关（原报“两行失落”为误报，无需另补）。"
 done = "1052 落地（落点含 1056 的核实）；docs/internals/frontend.cn.md 有 DebugMap 代码映像分组/释放/查询先定映像与 FastVM setPcOrigins 按映像发布两句、无旧页引用；树净。"
