@@ -7,60 +7,52 @@ tags = ["feat", "compile", "effects", "state", "ref"]
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "ref.float"
 desc = "A reference holds a float: `ref` takes the value, `get` reads it, `set` writes it and `update` advances it with a `pure` function of the content. The old library version admitted `int` only."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_float.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1.25\n2.5\n5.0\n"
 
 [[tests]]
 name = "ref.closure"
 desc = "A reference holds a closure: the function value goes in as a value, is read back, called, and replaced by another closure with `set`."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_closure.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "42\n42\n"
 
 [[tests]]
 name = "ref.struct_control"
 desc = "The control of `ref.holds_ref`: a reference whose content is a record holding an integer is legal, so the refusal of `Ref<Ref<int>>` is about the reference inside the content and not about a content with a shape."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_struct.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n30\n"
 
 [[tests]]
 name = "ref.closure_capture_control"
 desc = "The control of `ref.holds_ref_closure`: a closure that captures a plain value goes into a reference and is called (7 + 35 = 42), so the other refusal is about the reference the closure holds and not about a closure being a closure."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_closure_capture.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
 
 [[tests]]
 name = "ref.closure_deep_capture_control"
 desc = "The control of `ref.holds_ref_closure_deep`: a three-layer chain of captures whose bottom value is a plain integer goes into a reference and answers 42 through the call. The walk follows what each closure took, so this is the program that says the refusal three layers down is about the reference at the bottom and not about the depth or about a capture the walk declined to read."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_closure_capture_depth.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
 
 [[tests]]
@@ -110,12 +102,10 @@ expect_output_contains = ["cannot be the content of a reference", "captures cann
 [[tests]]
 name = "ref.closure_in_container_control"
 desc = "The control of the three container refusals: a record, a tuple and an array, each holding a closure whose chain of captures ends at an integer. All three boxes are legal and the program answers 42, 42 and 1, so the refusals are about the reference inside those closures and not about a container, and not about a walk that refuses what it cannot follow."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_closure_in_container_control.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "42\n42\n1\n"
 
 [[tests]]
@@ -159,24 +149,20 @@ expect_output_contains = ["cannot be the content of a reference", "captures cann
 name = "ref.content_survives_collection"
 tier = "slow"
 desc = "A reference keeps its content across collections, including a value written into the box after the box's handle was taken. The box is a C++ object the collector does not walk, so this is what its own root is for; under `--gc-stress` and `--gc-check verify=both` a missing root reads a wrong value here."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_content_survives.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "2000\nearly\npair 3\nwritten after the box was promoted\n"
 
 [[tests]]
 name = "ref.boxes_are_counted"
 tier = "slow"
 desc = "A box's lifetime is a count, so the count is read: `--gc-check foreign` prints the blocks made, released and still live at exit. A thousand boxes are made and one is kept; the case holds the runtime to the arithmetic -- `created` >= 1001, `created` = `released` + `live`, `disposed` = `live` -- not to one number, since `released` is what a running collection freed and backends may differ."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_are_counted.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["499500\n1000\n41"]
 expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
@@ -193,12 +179,10 @@ assert(counts.finalized === counts.released, 'a block the count released is a li
 name = "ref.boxes_loop_ten"
 tier = "slow"
 desc = "The same place makes ten boxes, one per element of a range, and each is dead when its element is done. `--gc-check foreign` reads the counters at exit: the boxes went (`released` >= 1) and the ones still counted are not the range's (`live` <= 10). `ref.boxes_loop_thousand` is the same program over a range a hundred times longer, and its `live` is read beside this one's."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["10 41"]
 expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
@@ -217,12 +201,10 @@ assert(counts.finalized === counts.released, 'a block the count released is a li
 name = "ref.boxes_loop_thousand"
 tier = "slow"
 desc = "As `ref.boxes_loop_ten`, over a range a hundred times longer: a thousand boxes made in one place, one per element, dead when the element is done. The judgement is the pair of readings: `live` here must be the size of `live` there (not a hundred times it) while the thousand are released (`released` >= 900), because a box is freed when its last handle goes and the element's handle with it."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_thousand.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["1000 41"]
 expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
@@ -241,12 +223,10 @@ assert(counts.finalized === counts.released, 'a block the count released is a li
 name = "ref.boxes_made_per_call_ten"
 tier = "slow"
 desc = "`live` = 0 is not reached and not asserted: a call makes a box and drops it, ten times over, and 2 blocks are still counted at exit (3 on nvm). What this entry asserts instead: `created` >= 11, `created` = `released` + `live`, `live` <= 3, `disposed` = `live`; its pair `ref.boxes_made_per_call_thousand` is the same program over a range a hundred times longer and reads the same size."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["10 41"]
 expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
@@ -264,12 +244,10 @@ assert(counts.finalized === counts.released, 'a block the count released is a li
 name = "ref.boxes_made_per_call_thousand"
 tier = "slow"
 desc = "`live` = 0 is not reached and not asserted: the same program as `ref.boxes_made_per_call_ten` over a range a hundred times longer, and 2 blocks are still counted at exit (3 on nvm). What this entry asserts instead: `created` >= 1001, `created` = `released` + `live`, `live` <= 3, `disposed` = `live` -- a thousand calls leave behind what ten left behind, not a hundred times more."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_thousand.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["1000 41"]
 expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
@@ -286,21 +264,17 @@ assert(counts.finalized === counts.released, 'a block the count released is a li
 [[tests]]
 name = "ref.unrelated_values"
 desc = "Two references made in one body are two resources, and their operations still run: `apart` writes once into each of its two references (33) and `same` writes twice into one and reads it back, which answers 22 only if the write order was kept (33 55)."
-kind = "behavior"
 case = "../../../cases/compile/ref/refs_unrelated.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "33\n55\n"
 
 [[tests]]
 name = "ref.unrelated_order"
 desc = "Two references made in one body are two resources: `camel inspect --gir` shows no ORDER or SYNC edge in graph `apart` (the operations on `a` and `b` are unrelated). In graph `same` the two writes to one reference keep their written order -- the earlier write before the later -- and the read has exactly one SYNC predecessor, the later write. The body is not `sync`, so the edges are the resource's."
-kind = "behavior"
 case = "../../../cases/compile/ref/refs_unrelated.cml"
 args = ["${inspect_gir}", "${case}"]
-expect_exit = 0
 verify_script = '''
 const url = await import('url')
 const { girBlocks } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
@@ -325,12 +299,9 @@ assert(read !== undefined && read.from === second.id, 'the read waits by SYNC on
 [[tests]]
 name = "ref.state_set_is_a_write"
 desc = "`camel inspect --ops` gives `state:set` one access to the reference it writes and declares it a write: replacing the box's content reads none of it, so the record does not carry the read-modify-write that would make two writes synchronize. The order of two writes follows from this record, and `ref.unrelated_order` reads the same reference with it."
-kind = "behavior"
 case = "../../../cases/compile/ref/refs_unrelated.cml"
 args = ["inspect", "--ops", "${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 20000
 verify_script = '''
 const ops = input.normalized.stdout.split('\n').filter((l) => l.startsWith('OPERATOR ')).map((l) => JSON.parse(l.slice(9)))
 const set = ops.find((o) => o.uri === 'state:set')
@@ -343,21 +314,17 @@ assert(/^write handle state:{1,2}Ref\b/.test(resources), 'state:set is one write
 [[tests]]
 name = "ref.one_box_two_names"
 desc = "One reference handed to one call twice: inside the callee the two `Ref<int>` parameters may name one box, so their accesses keep written order. `read_then_write` answers the old content, `12`; `write_then_read` the new content, `22`; the same read then write in a `sync` body answers `1` too; a box the body makes is provably not the parameter's and answers `12` in either order."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_one_box_two_names.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "12\n22\n1\n12\n"
 
 [[tests]]
 name = "ref.one_box_two_names_order"
 desc = "The same program through `camel inspect --gir`: the two same-typed handle parameters are one resource. `read_then_write` holds one ORDER edge from its read to the later write; `write_then_read` holds one SYNC edge from its write to the read that consumes it; `param_and_fresh` holds no ORDER and no SYNC edge -- a box the body made is provably not the caller's; no second edge joins the nodes."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_one_box_two_names.cml"
 args = ["${inspect_gir}", "${case}"]
-expect_exit = 0
 verify_script = '''
 const url = await import('url')
 const { girBlocks } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
@@ -381,10 +348,8 @@ assert(fresh.edges.length === 0, "a box the body made is provably not the caller
 [[tests]]
 name = "ref.call_reads_and_writes_order"
 desc = "One call `touch` reads its first handle parameter and writes its second; `span` hands it two same-typed names it cannot tell apart, so the call reads and writes one resource. `camel inspect --gir` shows one ORDER edge from the read before the call to the call and one SYNC edge from the call to the read after it: both accesses, a read and a write of the same key, stay in its footprint."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_call_reads_and_writes.cml"
 args = ["${inspect_gir}", "${case}"]
-expect_exit = 0
 verify_script = '''
 const url = await import('url')
 const { girBlocks } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
@@ -411,12 +376,10 @@ assert(order[0].from !== sync[0].to, 'the ORDER edge leaves the read before the 
 name = "ref.foreach_gives_back"
 tier = "slow"
 desc = "A `foreach` whose element captures a reference: the program prints 2, 3, 4 and the marking collector keeps the one box live until the exit disposes it; the count anchor finds the box and misses none."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["2\n3\n4\n"]
 verify_script = '''
 const url = await import('url')
@@ -432,23 +395,19 @@ assert(counts.found === 1 && counts.missing === 0, 'the count anchor found the b
 name = "ref.foreach_gives_back.count"
 tier = "slow"
 desc = "The same `foreach` under `--gc kind=count` on nvm, fvm and jit, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["2\n3\n4\n", "created=1 counted=1 released=1 live=0 disposed=0", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
 desc = "A `fold` whose `initial` is a reference, returning its accumulator: the program prints the box content (1) and the marking collector keeps the one box live until the exit disposes it; the count anchor finds the box and misses none."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["\n1\n"]
 verify_script = '''
 const url = await import('url')
@@ -464,22 +423,18 @@ assert(counts.found === 1 && counts.missing === 0, 'the count anchor found the b
 name = "ref.fold_takes_its_initial.count"
 tier = "slow"
 desc = "The same `fold` under `--gc kind=count` on nvm, fvm and jit, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 released=1 live=0 disposed=0`, `found=1 missing=0`). The fold picks between the initial box and the loop result; the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["\n1\n", "created=1 counted=1 released=1 live=0 disposed=0", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.unselected_arm_use.count"
 tier = "slow"
 desc = "A reference made before a branch and read only inside the arm not taken, under `--gc kind=count` on nvm, fvm and jit: the box's give-back row is inside the untaken arm, so the branch head returns that arm's rows and clears the slot. The box is released once (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_unselected_arm_use.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["\ntaken\n", "created=1 counted=1 released=1 live=0 disposed=0", "found=1 missing=0"]
 
 [[tests]]
@@ -511,13 +466,11 @@ expect_stdout_contains = ["FOREIGN_RESOURCES", "created=1 counted=1 released=1 l
 [[tests]]
 name = "ref.array_element"
 desc = "A `Ref` held by an array, reached through `xs[i]`: a write and two reads in one body (72 and 2, so both the write and the second element are the right box), a write through the element read through the box's own name (5), and `r7`'s shape -- the box escapes into a closure through an element and a later call reads it (2). All four back ends print the same bytes."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_array_element.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "a=72 b=5 r7=2\n"
 expect_no_diagnostics = true
 
@@ -525,32 +478,26 @@ expect_no_diagnostics = true
 name = "ref.array_element.count"
 tier = "slow"
 desc = "The same array-held references under `--gc kind=count` on nvm, fvm and jit: every box an array holds is counted; each element read takes its own reference and gives it back at the last use, the array's count ends with the array, and the count releases the four boxes at the exit (`created=4 counted=4 released=4 live=0 disposed=0 finalized=4`, `found=4 missing=0`)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_array_element.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["a=72 b=5 r7=2\n", "created=4 counted=4 released=4 live=0 disposed=0 finalized=4", "found=4 missing=0"]
 
 [[tests]]
 name = "ref.array_element.default"
 desc = "The same program through the default pipeline (the interpreter), answering what `ref.array_element` pins, so the reading is not one back end's."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_array_element.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "a=72 b=5 r7=2\n"
 [[tests]]
 name = "ref.counted_sites_are_a_diagnostic"
 build = ["release"]
 tier = "slow"
 desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints `PLAN_REF_SITES` lines on stderr and none on stdout."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
 backends = ["fvm"]
 args = ["--trace", "plan", "--gc-check", "foreign", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
 const logged = input.normalized.stderr.split('\n').filter((l) => l.includes('PLAN_REF_SITES ')).map((l) => l.trim())
@@ -561,10 +508,8 @@ assert(logged.every((l) => l.startsWith('PLAN_REF_SITES ')), 'every site is one 
 [[tests]]
 name = "ref.write_then_read_is_kept"
 desc = "The arrangeable fact's census for a program whose boxes are written before they are read: both `state:get` nodes are kept, and neither is freely arrangeable. Where the read stands is the footprint's answer (design principles 3.3), not the purity promise's, so a change to either of those two questions must keep this reading."
-kind = "behavior"
 case = "../../../cases/compile/ref/refwrite_dead_arm.cml"
 args = ["${case}", "test::facts_compare"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = '''
 ({ input, assert }) => {
@@ -585,50 +530,41 @@ verify_script = '''
     JSON.stringify(out.split('\n').filter(l => l.includes('answers_rows'))))
 }
 '''
-timeout_ms = 20000
 
 [[tests]]
 name = "ref.fetch_add"
 desc = "`fetch_add` answers the content from before the add and leaves the sum: an integer adds in `int`, a float in `float`, and an `i32` at its maximum wraps around as `+` does."
-kind = "behavior"
 case = "../../../cases/compile/ref/atomic_fetch_add.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "10\n15\n12\n1.5\n1.75\n2147483647\n-2147483648\n"
 
 [[tests]]
 name = "ref.set_if_null"
 desc = "`set_if_null` writes into an empty `Ref<int?>` and answers `true`; a second call finds the box full, answers `false` and leaves the first value; a box that started full answers `false` and keeps its content."
-kind = "behavior"
 case = "../../../cases/compile/ref/atomic_set_if_null.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\n7\nfalse\n7\nfalse\n3\n"
 
 [[tests]]
 name = "ref.compare_and_set"
 desc = "`compare_and_set` replaces the content only when it equals the expected value by `==`: a number, a `bool` and a `string` each answer `true` and write on a match, and answer `false` and leave the content on a mismatch."
-kind = "behavior"
 case = "../../../cases/compile/ref/atomic_compare_and_set.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\n4\nfalse\n4\nfalse\ntrue\nfalse\ntrue\nfalse\nshut\n"
 
 [[tests]]
 name = "ref.update_is_a_function"
 desc = "`update` is a function written in Camel, a `get`, the call of `f` and a `set`: it answers the new content, the box holds it, and a `compare_and_set` after it sees it. The results are the ones the operator gave."
-kind = "behavior"
 case = "../../../cases/compile/ref/atomic_update_is_two_accesses.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "6\n6\ntrue\n60\n"
 
 [[tests]]
@@ -654,12 +590,10 @@ expect_output_contains = ["{ a: int, b: int }&"]
 [[tests]]
 name = "ref.tuple_member_read_twice"
 desc = "Two reads of one element of a tuple that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. A plan that gives a reference back for each read and takes none lets the second read find the box released (`a Ref box that is still read has been released`)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -667,12 +601,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.struct_field_read_twice"
 desc = "Two reads of one field of a struct that holds a reference, each handed to `state::get`: a member read is a further holder of the box, so the plan takes a hold for each read and the box comes back once, after the last of them. A plan that gives a reference back for each read and takes none lets the second read find the box released (`a Ref box that is still read has been released`)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_struct_field_read_twice.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -680,12 +612,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.two_tuples_one_box"
 desc = "Two tuples that hold one box, each read through its element once: each member read is a further holder, so the plan takes a hold for each and the box is released once, after the last of them."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_two_tuples_one_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -693,12 +623,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.member_read_in_arm_and_after"
 desc = "A member read of a tuple that holds a box inside an if arm and another after it: each member read is a further holder, so the plan takes a hold for each and the box is released once, after the last of them."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_member_read_in_arm_and_after.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["5\n5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -706,12 +634,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.var_param_read_after"
 desc = "A `var` parameter is a place handed in and handed back (design principles 3.5): the callee writes the cell the caller handed in, and the caller reads that same cell after the call returns. What the call hands back for the argument is the caller's own place and not a value the callee made, so the read is a second use of one box and the box is alive there -- it shows what the callee wrote."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_read_after.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["1\n1\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -719,12 +645,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.var_param_plain"
 desc = "The control beside `ref.var_param_read_after`: an ordinary parameter is not handed back, so the call gives the plan's hold on the reference back when it returns while the caller's own name still holds the box; in this value representation the box is live at exit and disposed there (`created=1 counted=1 released=0 live=1 disposed=1`)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_plain.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["1\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -732,12 +656,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.var_param_not_written"
 desc = "A `var` parameter the callee only reads is still handed back: the part the call hands on is the caller's own place, so the read after the call is a read of that box and not of a value the callee made."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_not_written.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["7\n7\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -745,12 +667,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.var_param_read_before"
 desc = "A box read before the call that hands it over and again after it: the first read is the caller's own and the second goes through the handed-back value, so the release point is after the later of the two."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_read_before.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["3\n2\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -758,12 +678,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.var_param_alias"
 desc = "Two names for one box: the box is handed over through one and read through the other afterwards. A name is not the resource, so the read through the second name is a use of the box."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_alias.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["5\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -771,12 +689,10 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.var_param_twice"
 desc = "Two calls hand the same box over in a row and the caller reads it after both: each call's part is the caller's place, so the uses are the two calls and the read, and the give-back is after the last of them."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_var_param_twice.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 expect_stdout_contains = ["2\n", "created=1 counted=1 released=0 live=1 disposed=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -784,15 +700,11 @@ timeout_ms = 30000
 [[tests]]
 name = "ref.named_counter"
 desc = "`type Counter& = Cell` gives a reference its own identity: `Counter` names the handle, `get` reads the cell and `set` writes it. The box is made by the visible `ref`, and the name alone is used at every use."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_named_counter.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["1\n2\n2\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "ref.named_ref_ampersand"
@@ -830,15 +742,11 @@ expect_output_contains = ["cannot be the content of a reference", "it holds a re
 [[tests]]
 name = "ref.named_holder_clean"
 desc = "The control of `ref.named_ref_set_holds_ref_closure`: a named state type whose content is a record holding a function accepts a function that captures a value but no reference, at both `ref` and `set`."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_named_holder_clean.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["2\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "ref.named_ref_set_holds_ref_closure"
@@ -855,15 +763,11 @@ expect_output_contains = ["cannot be the content of a reference", "it holds a re
 [[tests]]
 name = "ref.named_holder_update_clean"
 desc = "The control of `ref.named_holder_update_holds_ref_closure`: a top-level generic function (`state::update`) writes its closure's result, and a closure that captured no reference is accepted at the call even though the generic body only holds a call result."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_named_holder_update_clean.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["2\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "ref.named_holder_update_holds_ref_closure"
@@ -892,25 +796,17 @@ expect_output_contains = ["cannot be the content of a reference", "it holds a re
 [[tests]]
 name = "ref.named_derived"
 desc = "`type Fd&` names a reference whose state is outside the program and `type Node& of Graph` is a derived reference; both are written by name alone (`Fd`, `Node`) after the declaration."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_named_derived.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["0\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "ref.anonymous_structural"
 desc = "Anonymous `Cell&` is structural: an alias `type Alias = Cell&` and a written `Cell&` are the same type in one place, and a box bound at one can be passed to the other."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_anonymous_structural.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["5\n6\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000

@@ -4,53 +4,43 @@ tier = "fast"
 tags = ["feat", "compile", "comprehension", "types"]
 desc = "A comprehension at a position that expects an array type is the comprehension"
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "comprehension_context.annotated"
 desc = "`let xs: f32[] = [f32(i) for i in 0..n]` has its elements, as without the annotation: in a `let`, a `var`, a struct field, an argument and a return. It was an empty array of the annotated type."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/annotated.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[0.0, 1.0, 2.0, 3.0] [0, 2, 4, 6] [0.0, 1.0, 2.0, 3.0] [0.0, 1.0, 2.0, 3.0] 6.0\n[0, 1, 4, 9] [2, 3]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.stream_collect"
 desc = "A comprehension over a finite stream is an array: `[x for x in s]` reads the stream to its end and `len` takes the result; `collect` is the library function with that body, and an `each` takes the delivery its position asks for (stream source into an array, range through `as int[]`, array delivered as a stream)."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/stream_collect.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 4, 6] 3\n[4, 5, 6] 3\n8 0\n[10, 11]\n[0, 3, 6, 9]\n[4, 8, 12]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.expected_delivery"
 desc = "An `each` takes the delivery its position asks for: an annotated `int[]` collects the rounds, an `as int[]` supplies that same expected array type, and an annotated `int..` hands the rounds on as a stream. The values are the same as without the expectations."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/expected_delivery.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[0, 2, 4, 6, 8] [1, 2, 3, 4, 5] [-1, 0, 1, 2, 3]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.expected_delivery.graph"
 desc = "The graph of the three `each` forms: the entry graph holds exactly three EACH nodes, two array valued (`a` and the `as int[]` form) and one stream valued (`c`). `as int[]` gives the expected type only, so it adds neither a `std:op/cast` node nor a second, collecting EACH."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/expected_delivery.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -66,29 +56,21 @@ const casts = (main.nodes || []).filter((n) => n.label === 'std:op/cast')
 assert(casts.length === 0, `the expectations added ${casts.length} cast node(s): ${casts.map((n) => n.outputType).join(', ')}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "comprehension_context.iter_stream"
 desc = "A type whose own `operator for` answers a stream is stream-shaped: an `each` over it with no position and a `loop` (with and without a state) hand their rounds out as a stream, and an `each` in an `int[]` position collects them; a space of several sequences one of which is a stream is stream-shaped the same way."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/iter_stream.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[20, 30, 40] [20, 30, 40] [20, 30, 40] [2, 5, 9] [10, 21, 32]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.iter_stream.graph"
 desc = "The graph of the five repetitions: one EACH is array valued (the annotated position), two are stream valued (the type's own `operator for` and a tuple space holding a stream), and both LOOP nodes -- with a state and without -- are stream valued."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/iter_stream.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -106,29 +88,21 @@ const loopStreams = loops.filter((n) => n.outputType === 'int.. pure')
 assert(loopStreams.length === 2, `expected two stream-valued LOOP nodes, got ${loops.map((n) => n.outputType).join(', ')}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "comprehension_context.loop_state_tuple"
 desc = "A `let` bound to a tuple whose elements are computed is a value the name takes (`(f(1), g(2, 3))` is an operand block handing on its literal): the loop starting from that name has its state type, hands its rounds on as a stream, and the `each` over it with no array position delivers a stream. The values are the states' components, so the reading says what was walked and delivered."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/loop_state_tuple.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 4, 7] [6, 8, 11]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.loop_state_tuple.graph"
 desc = "The graph of a loop starting from a computed tuple: its LOOP is stream valued, and both EACH nodes over it are stream valued -- no EACH is array valued."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/loop_state_tuple.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -144,29 +118,21 @@ assert(loops.length === 1, `expected one LOOP node in main, got ${loops.map((n) 
 assert(streamValued(loops[0].outputType), `expected the LOOP stream valued, got ${loops[0].outputType}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "comprehension_context.expected_delivery_loop"
 desc = "A `loop` takes the delivery its position asks for: under `int..` a counted `for` loop, over an array or a finite range and with or without `while`, hands its rounds out as a stream -- one element asked runs one round and not the rounds after it, and a round's fault ends the stream at that position -- while a `for` loop under `int[]` still collects its states."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/expected_delivery_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "counted\n1\nrange\n1\nstopping\n1\n[1, 2, 3]\ncounted\ncount 3\n1\n2\nerror:AtTwo\nend\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.expected_delivery_loop.graph"
 desc = "The graph of the loop deliveries: the LOOP node of the counted loop over an array under `int..`, of the counted loop over a range under `int..` and of the counted for-while loop under `int..` is stream valued, the LOOP node of the counted loop under `int[]` hands out its state and an `int[]` (the array position collects), and no `std:op/stream` converts an array at a stream position."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/expected_delivery_loop.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -188,29 +154,21 @@ assert(mainLoops.length === 1, `expected one LOOP node in main, got ${mainLoops.
 assert(mainLoops[0].outputType === '(int, int[])', `expected the main LOOP to hand out its state and an int[], got ${mainLoops[0].outputType}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "comprehension_context.expected_delivery_mirror"
 desc = "A `loop` takes the delivery its position asks for in the other direction too: under an `int[]` position a `loop` over a stream space collects the rounds (`[2, 3, 4]`) and a `loop` with only a `while` head collects its states (`[1, 2, 3]`), on all four back ends."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/expected_delivery_mirror.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 3, 4]\n[1, 2, 3]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "comprehension_context.expected_delivery_mirror.graph"
 desc = "The graph of the two mirror deliveries: the `for` LOOP over the stream space hands out the collected array alone (`(int[],)`), the `while`-only LOOP hands out its state and the collected array (`(int, int[])`); neither is stream valued, and the only stream conversion in the graph is the `stream([1, 2, 3])` space itself."
-kind = "behavior"
 case = "../../../cases/compile/comprehension_context/expected_delivery_mirror.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -226,5 +184,4 @@ const collects = (main.nodes || []).filter((n) => n.label === 'std:op/collect')
 assert(collects.length === 0, `the array positions added ${collects.map((n) => n.label).join(', ')}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000

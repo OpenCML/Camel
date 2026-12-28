@@ -4,13 +4,17 @@ order = 1015
 tier = "fast"
 tags = ["feat", "opt", "graph", "extract"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/cost/cost_choice.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
 [[tests]]
 name = "cost.saturated_both_writings"
 desc = "The saturation of `cost_choice.cml` under the program's own rule leaves one value with two writings, which `std::jgir` draws as one class: a `:op/div_d` node and a `:op/mul_d` node with a second `:op/mul_d` under it."
-kind = "behavior"
-case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const doc = JSON.parse(input.normalized.stdout.slice(input.normalized.stdout.indexOf('{')))
@@ -28,38 +32,24 @@ verify_script = """
   assert(writings.includes('std:op/mul_d'), 'no writing of the class is the product: ' + JSON.stringify(writings))
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "cost.default_reads_the_record"
 desc = "`rewrite::extract cost=rules::default` reads the cost the operator states in its record: the two products win over the division (9 against 10), so `halve` keeps two `:op/mul_d` nodes and prints 4.0."
-kind = "behavior"
-case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::default", "cost_choice::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["halve div 0 mul 2", "std:op/mul_d=3.0", "4.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "cost.nodes_ignores_the_record"
 tier = "slow"
 desc = "`rewrite::extract cost=rules::nodes` counts nodes and reads no record: it keeps the division (3 against 5), so `halve` has one `:op/div_d` and no product, and the program prints 4.0."
-kind = "behavior"
-case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::nodes", "cost_choice::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["halve div 1 mul 0", "std:op/div_d=8.0", "4.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 [[tests]]
 name = "cost.matrix_chain_both_writings"
 desc = "The saturation of `matrix_chain.cml` leaves one three-matrix product with both associations: four matmul nodes, the left writing's two products at 2,000,000 multiply-adds and the right writing's at 4,000."
-kind = "behavior"
 case = "../../../cases/opt/cost/matrix_chain.cml"
 args = ["${case}", "matrix_chain::saturated_report", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
@@ -86,16 +76,12 @@ verify_script = """
   }
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "cost.matrix_chain_default_reads_shapes"
 desc = "`rewrite::extract cost=rules::default` on the chain chooses the right association `A @ (B @ C)`: two matmuls, `f32 [2, 2]` at 4,000 and `f32 [1000, 2]` at 4,000, and the program computes 2000."
-kind = "behavior"
 case = "../../../cases/opt/cost/matrix_chain.cml"
 args = ["${case}", "matrix_chain::tabled", "rewrite::extract", "cost=rules::default", "matrix_chain::report", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
@@ -121,5 +107,3 @@ verify_script = """
   assert(lines.includes('chain result ok'), `the chain did not compute the expected value: ${JSON.stringify(lines.slice(-4))}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000

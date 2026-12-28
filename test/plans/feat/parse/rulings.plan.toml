@@ -4,15 +4,17 @@ tier = "fast"
 tags = ["feat", "parse", "syntax"]
 desc = "The syntax rules of design principles 6.2: the precedence of `^`, literals with an exponent, renamed imports, documentation comments, an `if` statement without a block, and the postfix marks of a type (`?`, `!` and the stream's `...`, read left to right). The right side of `as` is a type, a lambda's parameters are written in parentheses, and the head of `static for` is written without parentheses."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "rulings.power"
 desc = "`^` binds one level tighter than `*` and `/` and associates from right to left; the minus applies to the whole power, before a name and before a number alike (`-x ^ 2` is -(x ^ 2), `-2 ^ 2` is -4)."
-kind = "behavior"
 case = "../../../cases/parse/rulings/power.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["18 512 64 2", "-9 9 -4 -4 12", "0.5 2 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -20,10 +22,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.exponent_is_float"
 desc = "A literal with an exponent or a decimal point is a floating-point number: `1e5` is 100000.0 and can be passed where a float is wanted."
-kind = "behavior"
 case = "../../../cases/parse/rulings/exponent.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["100000.0 100000.0 0.01 2500.0 1.0", "50.0 100.5 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -31,12 +31,10 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.import_rename"
 desc = "`import { find as str_find, trim } from str` next to `import { find } from array`: the two `find` do not conflict, and renamed and plain names mix in one import."
-kind = "behavior"
 case = "../../../cases/parse/rulings/import_rename.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_output_not_contains = ["ImportNameConflict", "Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -57,10 +55,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.doc_comment_in_ast"
 desc = "The `///` lines right above a declaration are its documentation: `camel inspect --ast` lists it on a function, a `let` and an exported `let`; a `//` comment and a `////` line are not documentation."
-kind = "behavior"
 case = "../../../cases/parse/rulings/doc_comment.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["FuncDecl: square /// The square of a number. (+1 line)", "DataDecl: answer /// The answer.", "DataDecl: common /// Exported and documented."]
 expect_output_not_contains = ["FuncDecl: plain ///", "TypeDecl: Pair ///"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -69,10 +65,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.doc_comment_attribution_is_syntax"
 desc = "A `///` line belongs to the declaration that follows it: a blank line between the two changes nothing, a blank line inside a block of `///` lines does not split it, an ordinary `//` comment belongs to no declaration and ends the documentation, and the blank line after a declaration ends a block that reaches back over it."
-kind = "behavior"
 case = "../../../cases/parse/rulings/doc_comment_blank_line.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["FuncDecl: with_gap /// A blank line is not a gap between a declaration and its documentation.", "FuncDecl: exported /// Documentation written above an exported name, with a blank line between the two.", "DataDecl: gap_constant /// The answer, written below a blank line.", "FuncDecl: two_paragraphs /// The first paragraph of the documentation of `two_paragraphs`. (+1 line)", "FuncDecl: later /// The documentation of `two_paragraphs` above is not documentation of `later`: the `///` lines (+2 lines)"]
 expect_output_not_contains = ["FuncDecl: separated ///", "DataDecl: separated ///", "FuncDecl: two_paragraphs /// The second paragraph"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -81,11 +75,9 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.doc_comment_formatting"
 desc = "The formatter keeps documentation comments where they are: formatting the file twice gives the same text, with each `///` block right above its declaration."
-kind = "behavior"
 tool = "camel-format"
 case = "../../../cases/parse/rulings/doc_comment.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["/// The square of a number.\n/// Negative numbers are fine.\nfunc square", "/// The answer.\nlet answer", "/// Exported and documented.\nexport let common"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -93,10 +85,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.if_statement_without_block"
 desc = "`if c then stmt`, without a block and without `else`, is syntactically a statement (`camel check -s`); what such an `if` means is the business of the semantic rules."
-kind = "behavior"
 case = "../../../cases/parse/rulings/if_statement.cml"
 args = ["check", "-s", "${case}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -104,10 +94,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.loop_ast"
 desc = "The `do` form of a loop: `loop s = a, t = b (for x in xs)? (while c)? (if c)? do e` parses to a `LoopExpr` node with the state and element names: four children without `if` (first values, optional sequence, optional `while` condition, body) and five with it. It covers one- and two-state heads, a struct literal as state and body, and an `if` filter with and without `while`."
-kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["LoopExpr: acc for x", "LoopExpr: i, acc", "LoopExpr: p for d", "LoopExpr: hit for x", "LoopExpr: sum for x", "LoopExpr: count for x", "StructData"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -115,10 +103,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.loop_gct"
 desc = "The tree of the compiler (GCT) has one LOOP node per loop, with its kind and names: the first values and the sequence as children, the condition, the filter and the body each an EXEC of its own."
-kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"
 args = ["inspect", "--gct", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["LOOP: for (acc) in x", "LOOP: while (i, acc)", "LOOP: for (p) in d", "LOOP: for-while (hit) in x", "LOOP: for (sum) in x", "LOOP: for-while (count) in x"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -127,10 +113,8 @@ timeout_ms = 8000
 name = "rulings.loop_graph"
 tier = "slow"
 desc = "Each loop is one LOOP node of the graph, of its form (`LOOP for-while`); its condition and its body are regions of the graph."
-kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"
 args = ["${case}", "std::rgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["tooltip=\"LOOP for", "tooltip=\"LOOP while", "tooltip=\"LOOP for-while"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -177,12 +161,10 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.minus_by_precedence"
 desc = "The minus is always an operator (design principles 6.2): looser than `^` and `->`, tighter than the other binary operators, the same before a literal and a name. `-2 ^ 2` and `-x ^ 2` are -4, `-2->inc` and `-x->inc` are -3; the smallest int and i32 can still be written; `2.0 ^ -1.0 ^ 2.0` has a signed exponent."
-kind = "behavior"
 case = "../../../cases/parse/rulings/minus.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["-4 -4 4 0.5", "-3 -3 -6 7 4 1", "-9223372036854775808 -2.5 [-1, 2] -3", "-2147483648"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -190,12 +172,10 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.eager_and_or"
 desc = "`&` and `|` are ordinary binary operators that evaluate both sides: `&` above `|`, both above `&&` and below the comparisons; both operands of `&` are evaluated when the left one is false."
-kind = "behavior"
 case = "../../../cases/parse/rulings/eager_logic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["true true true true", "left\nright\nfalse"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -203,10 +183,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.logical_operators_marked_in_ast"
 desc = "In the AST `&&` and `||` are operators of their own kind (LogicalAnd, LogicalOr, printed `&&` and `||`), distinct from `&` and `|`, so that a later stage can turn them into branches."
-kind = "behavior"
 case = "../../../cases/parse/rulings/eager_logic.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["BinaryExpr: &&", "BinaryExpr: &\n", "BinaryExpr: |\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -214,10 +192,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.null_comparison_parses"
 desc = "`x == null` and `x != null` are syntactically ordinary comparisons (`camel check -s`)."
-kind = "behavior"
 case = "../../../cases/parse/rulings/null_compare.cml"
 args = ["check", "-s", "${case}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -237,12 +213,10 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.not_by_precedence"
 desc = "`!` and `~` are at the level of the unary minus (design principles 6.2): looser than `^` and `->`, tighter than the other binary operators. `!t->always` is `!(t->always)`, `~n->inc` is `~(n->inc)`, `~n * 3` is `(~n) * 3`."
-kind = "behavior"
 case = "../../../cases/parse/rulings/not_by_precedence.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["false true false\n-4 -4 -9 3\ntrue true true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -266,10 +240,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.stream_type_marks"
 desc = "`...` is a postfix mark of a type beside `?` and `!`, read left to right: `T..` is the stream of T, `T?..` the stream of a nullable T, `T!..` the stream of a fallible T, `T..?` the possibly absent stream, `T[3]..` the stream of three-element arrays, `T[...]..` the stream of open-rank arrays, and an item of a tuple takes one. `T[...]` is an array whose extents are a prefix, not a stream."
-kind = "behavior"
 case = "../../../cases/parse/rulings/stream_type_marks.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "4\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -313,7 +285,6 @@ desc = "The `for ... in ...` head of `static for` is written without parentheses
 kind = "snapshot"
 case = "../../../cases/parse/rulings/static_for_head_names.cml"
 args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "golden/static_for_head_names.txt"
@@ -323,12 +294,10 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.dotdot_precedence"
 desc = "`..` is level 6a: looser than `+`/`-`, tighter than the comparisons, and looser than `->`, so `1..n+1` is `1..(n+1)`; the interval's value is `Range` (`{ start: 1, stop: 4, step: 1 }` for `1..4`, half-open). The levels around it also hold: `!xs->contains<1>` is `!(xs->contains(1))`, `-n->inc` is `-(n->inc)`, `-2 ^ 2` is `-(2 ^ 2)`, `-n + 1` is `(-n) + 1`."
-kind = "behavior"
 case = "../../../cases/parse/rulings/dotdot_precedence.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "{ start: 1, stop: 4, step: 1 }\n{ start: 0, stop: 4, step: 1 }\n{ start: -1, stop: 2, step: 1 }\n{ start: -1, stop: 3, step: 1 }\n8\n8\nfalse false\n-4 -2\n-2 0\n4 -4\n-2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -365,12 +334,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "rulings.open_interval_values"
 desc = "A range written with an end left out is a value: `1..`, `..4` and `..` are the same record `Range = { start: int?, stop: int?, step: int }` with the missing end standing in a field that has no value. The slices `xs[1..]` and `xs[..2]` fill a missing end in from the array, and a `..` that begins an argument is the value it begins; `print(...xs)` still has three dots."
-kind = "behavior"
 case = "../../../cases/parse/rulings/open_interval_values.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["1 4 1 4 0 1 3 2", "4 10 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -378,10 +345,8 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.open_interval_in_a_value_position"
 desc = "An interval written with an end left out is a value the program holds in a name: `1..4`, `..3`, `2..` and `..` are bound in one program, the field each left-out end stands in has no value, and the program runs to its end. `len(1..4)` is 3."
-kind = "behavior"
 case = "../../../cases/parse/rulings/open_interval_in_a_value_position.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -426,12 +391,10 @@ timeout_ms = 8000
 [[tests]]
 name = "rulings.count_until_by_while"
 desc = "Counting until a condition holds is the counting `while` loop, the writing the rule sends the open interval `a..` to: one counter stops at the first square that is not below 1000, and two counters stop when the running sum passes 100 (their value is the tuple of both). No range is asked for whose end is a condition, and every back end prints the same three numbers."
-kind = "behavior"
 case = "../../../cases/parse/rulings/count_until.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "32 14 105\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

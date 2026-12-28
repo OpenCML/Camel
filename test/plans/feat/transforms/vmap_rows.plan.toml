@@ -6,102 +6,66 @@
 # row by row, and prints both results and their largest difference; a batched function that agrees
 # with the loop prints `maxdiff 0.0`.
 
-[[tests]]
-name = "vmap_rows.elementwise"
-desc = "An element-wise body (x * 2 + 1) batched over five rows agrees with the loop row by row."
+[defaults]
 kind = "behavior"
-case = "../../../../benchmarks/rq3/n2/n2_elementwise.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-expect_stdout_contains = ["maxdiff 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 60000
+
+[[tests]]
+name = "vmap_rows.elementwise"
+desc = "An element-wise body (x * 2 + 1) batched over five rows agrees with the loop row by row."
+case = "../../../../benchmarks/rq3/n2/n2_elementwise.cml"
+expect_stdout_contains = ["maxdiff 0.0"]
 
 [[tests]]
 name = "vmap_rows.branch_arms_differ"
 desc = "A branch whose condition depends on the row, with two pure arms: both arms are evaluated and the result is selected element by element, which agrees with the loop."
-kind = "behavior"
 case = "../../../../benchmarks/rq3/n2/n2_branch_arms_differ.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["maxdiff 0.0"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.branch_constant_arm"
 desc = "relu written as a branch whose else arm is the constant 0.0: the constant is broadcast to the batch before the element-wise selection, so the batched result has the batch's shape and agrees with the loop."
-kind = "behavior"
 case = "../../../../benchmarks/rq3/n2/n2_branch_constant_arm.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["maxdiff 0.0"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.relu_constant_else"
 desc = "relu written with the else arm x * 0.0, which already has the batch's shape: batched, it agrees with the loop."
-kind = "behavior"
 case = "../../../../benchmarks/rq3/n2/n2_relu_constant_else.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["maxdiff 0.0"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.function_value"
 desc = "The batched body calls a lambda it defines, twice: batching reads the graph the function value carries, and the result agrees with the loop."
-kind = "behavior"
 case = "../../../../benchmarks/rq3/n2/n2_function_value.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["maxdiff 0.0"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.row_reduction"
 desc = "A body that reduces its own row to one value: batched over rows, each row reduces to its own value, as the loop does."
-kind = "behavior"
 case = "../../../../benchmarks/rq3/n2/n2_row_reduction.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["maxdiff 0.0"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.loop_count_from_row"
 desc = "A loop whose round count is read from the example, batched: `n2_loop_count_from_row` runs `while i < int(x)` rounds, so the rows do not all run the same number of rounds. The loop's value is an unfused stream, so `vmap` refuses by name (`vmap does not batch a stream-delivering loop yet`) at the loop's own source position (line 8, column 13)."
 kind = "negative"
 case = "../../../../benchmarks/rq3/n2/n2_loop_count_from_row.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
 expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused -- a transform reads only streams that fusion removes (streams note 2.10/R7), and the batching entry does not run `opt::fuse` for the caller: `opt::fuse` (or `std::opt`) removes a stream-delivering loop only when fusion removes the construct whole (a loop consumed for its effects), and leaves the stream a generator, `->stream` or a value-reading loop hands out; write the sequence without a stream (an array) instead", "n2_loop_count_from_row.cml:8:13"]
 expect_output_not_contains = ["a loop whose round count", "vmap does not batch a port yet"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "vmap_rows.loop_constant_count"
 desc = "A loop whose round count is computed from the values it carries, batched: `n2_loop_constant_count` runs `while i < 3` rounds, where the 3 is read from the value a round carries. The loop's value is an unfused stream, so `vmap` refuses by name (`vmap does not batch a stream-delivering loop yet`) at the loop's own source position (line 8, column 13)."
 kind = "negative"
 case = "../../../../benchmarks/rq3/n2/n2_loop_constant_count.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
 expect_stderr_contains = ["vmap does not batch a stream-delivering loop yet", "the stream is not fused -- a transform reads only streams that fusion removes (streams note 2.10/R7), and the batching entry does not run `opt::fuse` for the caller: `opt::fuse` (or `std::opt`) removes a stream-delivering loop only when fusion removes the construct whole (a loop consumed for its effects), and leaves the stream a generator, `->stream` or a value-reading loop hands out; write the sequence without a stream (an array) instead", "n2_loop_constant_count.cml:8:13"]
 expect_output_not_contains = ["a loop whose round count", "vmap does not batch a port yet"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000

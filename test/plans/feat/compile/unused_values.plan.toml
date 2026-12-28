@@ -7,14 +7,15 @@ desc = "A statement whose value nobody uses gives exactly one diagnostic, whatev
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+kind = "behavior"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "unused_values.fallible_sync"
 desc = "A `T!` statement in a `sync` body: it runs, the value nothing takes is lost, and the one diagnostic is UnusedFallibleValue."
 kind = "negative"
 case = "../../../cases/compile/unused_values/fallible_sync.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "done\n"
 verify_script = """
 assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
@@ -27,8 +28,6 @@ name = "unused_values.fallible_body"
 desc = "The same `T!` statement in a body that is not `sync`: the call does not run, and its value is still a `T!` nothing takes. One diagnostic, UnusedFallibleValue -- nothing else is reported for a statement that does not run."
 kind = "negative"
 case = "../../../cases/compile/unused_values/fallible_body.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "3\n"
 verify_script = """
 assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
@@ -39,10 +38,7 @@ assert(input.diagnostics[0].line === 13 && input.diagnostics[0].column === 5, JS
 [[tests]]
 name = "unused_values.effect_sync"
 desc = "An effect statement of a `sync` body runs: it is on the chain, so neither the unused-value warning nor anything else is reported, and both lines are printed in the order they are written."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_sync.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "first\nsecond\n"
 verify_script = """
 assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
@@ -51,10 +47,7 @@ assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
 [[tests]]
 name = "unused_values.a_call_that_writes_runs"
 desc = "A call written as a statement of a body that is not `sync` is one of that body's writes when its callee writes, so the body's `GATE` reads it and the call runs: the print happens and no diagnostic is reported. It pins the other half: the call runs, the callee still hands its value on, and the lines keep their order."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_body.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "never printed\n4\n"
 verify_script = """
 assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
@@ -66,7 +59,6 @@ name = "unused_values.pure_sync"
 desc = "A pure statement of a `sync` body whose value nobody uses: one diagnostic, the error UnusedPureResult."
 kind = "negative"
 case = "../../../cases/compile/unused_values/pure_sync.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 verify_script = """
 assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
@@ -79,7 +71,6 @@ name = "unused_values.pure_body"
 desc = "The same pure statement in a body that is not `sync`: one diagnostic, the error UnusedPureResult."
 kind = "negative"
 case = "../../../cases/compile/unused_values/pure_body.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 verify_script = """
 assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
@@ -90,10 +81,7 @@ assert(input.diagnostics[0].line === 7 && input.diagnostics[0].column === 5, JSO
 [[tests]]
 name = "unused_values.loop_statements_used"
 desc = "What a loop takes from its own statements is used -- the condition it asks and the body's value that becomes the next state -- so neither is UnusedPureResult, and a body that drops what it gives (the empty arm of an `if` without `else`) is judged by its own last statement, not by a loop body at the same address. A body map keyed by their addresses reported `s + b` here."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/loop_statements_used.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "6\n"
 verify_script = """
 assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
@@ -102,11 +90,9 @@ assert(input.diagnostics.length === 0, JSON.stringify(input.diagnostics))
 [[tests]]
 name = "unused_values.one_input_one_answer"
 desc = "The same program compiled forty times gives forty answers: exit 0 and no diagnostic. The example is one the address-keyed body map failed on about one compile in ten, reporting a value nobody took at another line. A net for another such map, not a repro: with the fix reverted it still passes, since which body collides depends on the binary's layout; `loop_statements_used` reds every time."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/compile/unused_values/repeat_compile.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["one input, one answer: PASS (40 compiles"]
 timeout_ms = 120000
 tier = "slow"
@@ -116,7 +102,6 @@ name = "unused_values.called_fallible"
 desc = "A `T!` called as a function is an error, not an invariant violation and not a dropped statement: the call has nothing to run, the error the value may hold has nowhere to be read, and the `CalledFallibleValue` diagnostic points at the call. Aborting in `visitLinkNode` is not the answer, and neither is a warning that drops the statement and exits 0."
 kind = "negative"
 case = "../../../cases/compile/unused_values/called_fallible.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 verify_script = """
 assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
@@ -130,7 +115,6 @@ name = "unused_values.called_fallible_pipeline"
 desc = "The shape the report was written from: `let step = loss->cse->with_grad` then `println(step<2.0>(3.0))`. The call of the fallible value is `CalledFallibleValue` at the call, the run stops with exit 1, and the entry is not reported as missing a `main` -- the module has one, and `EntryModuleMissingMain` here would send the writer to a function that is written."
 kind = "negative"
 case = "../../../cases/compile/unused_values/called_fallible_pipeline.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 verify_script = """
 assert(input.diagnostics.length === 1, JSON.stringify(input.diagnostics))
@@ -143,10 +127,8 @@ tier = "slow"
 [[tests]]
 name = "unused_values.loop_body_runs_each_round"
 desc = "An effect written as a statement of a `loop` body that is not a sync block runs in every round: the loop's value is used, so the loop runs, so the write its body holds is a root of the loop body's region. The three `i=` lines and then `total=3` print, and nothing is reported. Only `total=3` printed before the rule."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_loop_body_dropped.cml"
 args = ["--diag-format", "text", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -158,10 +140,8 @@ assert(!input.normalized.stderr.includes('is never executed'), `the write is a r
 [[tests]]
 name = "unused_values.help_loop_body_do_sync_runs"
 desc = "`do sync { ... }` on a loop body: the three calls run and the loop's value is unchanged (`total=3`), which is now the same output as the body that is not a sync block (`unused_values.loop_body_runs_each_round`) -- a write in a running region runs either way."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_loop_body_do_sync.cml"
 args = ["--diag-format", "text", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -173,10 +153,8 @@ assert(!input.normalized.stderr.includes('is never executed'), input.normalized.
 [[tests]]
 name = "unused_values.sync_statement_in_a_loop_body_runs"
 desc = "A `sync { ... }` block written as a statement of a loop body is a block, not a region the program chooses to run or not, so it runs with the region around it and the call inside it runs each round (design principles 3.1). `0`, `1`, `2` and `total=3` print and nothing is reported. This entry used to measure the opposite; the rule is the one that stands."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_sync_statement_in_a_loop_body.cml"
 args = ["--diag-format", "text", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -190,7 +168,6 @@ name = "unused_values.help_let_sync_is_not_a_program"
 desc = "The second writing the old help invited is refused by the parser: a sync block cannot be bound to a name (`let u = sync { ... }`), because `sync` modifies a block and is not an expression. The help no longer offers it, and this case keeps the reason: the writing is not a worse remedy, it is not a program."
 kind = "negative"
 case = "../../../cases/compile/unused_values/effect_let_sync_is_not_a_program.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_stderr_contains = ["Unexpected 'sync'", "expected an expression"]
@@ -199,10 +176,8 @@ tier = "slow"
 [[tests]]
 name = "unused_values.help_if_arm_then_sync_runs"
 desc = "The remedy the help gives for an effect written in an `if`'s arm, written as `then sync { ... }`: both statements of the arm run although the `if` is a statement whose value nobody takes, and nothing is reported. A plain arm would run only its value (`println('then=2')`), which is the reading the help replaces."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_if_then_sync.cml"
 args = ["--diag-format", "text", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -215,10 +190,8 @@ tier = "slow"
 [[tests]]
 name = "unused_values.help_if_arm_else_sync_runs"
 desc = "The other half of the same remedy: `else sync { ... }`. The same program with the condition the other way, so the arm that prints is the one the help names for it, and the arm not taken prints nothing."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_if_else_sync.cml"
 args = ["--diag-format", "text", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -231,10 +204,8 @@ tier = "slow"
 [[tests]]
 name = "unused_values.help_function_body_sync_runs"
 desc = "The remedy the help gives for an effect written in a function body, written as `func f(): T sync { ... }`: the body is a sync block, so the call written there runs when the function runs, and nothing is reported. The declaration is the whole difference from a body that is not `sync`, where the same call does not run."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/effect_function_body_sync.cml"
 args = ["--diag-format", "text", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -249,8 +220,6 @@ name = "unused_values.fallible_repetition"
 desc = "A fallible call written as a statement inside a loop or an each is reported like one outside: UnusedFallibleValue at the call, while the loop, the each and the join that hold it are not reported at all -- a loop's last state, an each's array of results and a join's stream are not one evaluation result a statement could drop. Three diagnostics: control, loop round, each body."
 kind = "negative"
 case = "../../../cases/compile/unused_values/fallible_repetition.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "done\n"
 verify_script = """
 assert(input.diagnostics.length === 3, JSON.stringify(input.diagnostics))
@@ -263,8 +232,5 @@ assert(input.diagnostics[2].line === 23 && input.diagnostics[2].column === 31, J
 [[tests]]
 name = "unused_values.tail_let_initializer_has_its_own_position"
 desc = "A `let` written last in a `=> void` function's body binds a name: its initializer is in the position of that name, and the position the body hands on (taking no value) does not reach inside it. The reduction's element function is the reduction's function: `acc + x` is its result, not a dropped value (previously UnusedPureResult at `acc + x`). A line per element proves the body ran."
-kind = "behavior"
 case = "../../../cases/compile/unused_values/tail_let_initializer_takes_its_own_position.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\n3\n6\n"

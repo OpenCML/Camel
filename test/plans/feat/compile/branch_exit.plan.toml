@@ -4,15 +4,17 @@ tier = "fast"
 tags = ["feat", "compile", "warnings", "branches"]
 desc = "The warning for a return in an arm of an if / match whose value nothing uses."
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"
+expect_exit = 0
+
 [[tests]]
 name = "unused_arm_exit"
 desc = "Every return in an arm of an unused if / match is warned about at the statement, with the branch as the second location, `return null` too; the program runs as before, alike on the four back ends."
-kind = "behavior"
-case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stderr_contains = ["[Warn]: This 'return' gives the value of the 'if' it is in, and nothing uses that value: it does not leave the function. [the value of this 'if' is not used at 11:5]", "This 'return' gives the value of the 'match' it is in", "[the value of this 'match' is not used at 31:5]", "name=SemanticDiag::ExitInUnusedBranch, code=0x03100090"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
@@ -37,13 +39,11 @@ timeout_ms = 20000
 name = "used_arm_exit"
 build = ["release"]
 desc = "No warning where the value of the branch is used: the last expression of a body, the operand of return, a let, an argument, an element, an operand; a lambda or a used branch inside an unused arm."
-kind = "behavior"
 case = "../../../cases/compile/branch_exit/used_arm_exit.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -66,10 +66,7 @@ timeout_ms = 20000
 name = "unused_arm_exit.wno"
 build = ["release"]
 desc = "-Wno-exit-in-unused-branch switches the warning off."
-kind = "behavior"
-case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"
 args = ["-Wno-exit-in-unused-branch", "${case}"]
-expect_exit = 0
 verify_script = """
 assert(input.stderr === '', 'no warning: ' + input.stderr)
 """
@@ -79,8 +76,6 @@ timeout_ms = 8000
 name = "unused_arm_exit.werror"
 tier = "slow"
 desc = "-Werror=ExitInUnusedBranch makes it an error and the program does not run."
-kind = "behavior"
-case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"
 args = ["-Werror=ExitInUnusedBranch", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["[Error]:", "name=SemanticDiag::ExitInUnusedBranch"]

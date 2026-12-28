@@ -4,26 +4,22 @@ order = 342
 tier = "slow"
 tags = ["feat", "opt", "perf"]
 
-[[tests]]
-name = "second_pass.perf_fib_smoke"
-desc = "The CPU time of the second std::opt over the timed helper's program as a ratio of the first std::opt's in the same run, against a bound derived from the measurement: red (3601.0 ms against 178.0, 20.2 times) while the helper built its answer by concatenating a recursion, green (1669.8 ms against 207.9, 8.03 times) with the helper rewritten as one fold over the interval, against 14 times."
+[defaults]
 kind = "behavior"
 parallel = false
 tool = "node"
 case = "../../../tools/opt-cost/second_pass.mjs"
-args = ["${case}", "--case", "test/cases/linear/jit/perf_fib_smoke.cml", "--max-ratio", "14", "--index", "2", "--backend", "jit"]
 expect_exit = 0
-expect_stdout_contains = ["opt_second_pass case=", "perf_fib_smoke.cml backend=jit", "pass=std::opt index=2 baseline_index=1", "ratio=", "max_ratio=14", "result=PASS"]
 timeout_ms = 120000
+
+[[tests]]
+name = "second_pass.perf_fib_smoke"
+desc = "The CPU time of the second std::opt over the timed helper's program as a ratio of the first std::opt's in the same run, against a bound derived from the measurement: red (3601.0 ms against 178.0, 20.2 times) while the helper built its answer by concatenating a recursion, green (1669.8 ms against 207.9, 8.03 times) with the helper rewritten as one fold over the interval, against 14 times."
+args = ["${case}", "--case", "test/cases/linear/jit/perf_fib_smoke.cml", "--max-ratio", "14", "--index", "2", "--backend", "jit"]
+expect_stdout_contains = ["opt_second_pass case=", "perf_fib_smoke.cml backend=jit", "pass=std::opt index=2 baseline_index=1", "ratio=", "max_ratio=14", "result=PASS"]
 
 [[tests]]
 name = "second_pass.concat_chain"
 desc = "The same reading on the chain written as its own program (a run-time recursion whose answer is one concat per level), which no helper rewrite can take out of the tree: 1413.2 ms against 159.5, 8.86 times, against the same bound of 14."
-kind = "behavior"
-parallel = false
-tool = "node"
-case = "../../../tools/opt-cost/second_pass.mjs"
 args = ["${case}", "--case", "test/cases/opt/generic/concat_chain.cml", "--max-ratio", "14", "--index", "2", "--backend", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["opt_second_pass case=", "concat_chain.cml backend=jit", "pass=std::opt index=2 baseline_index=1", "ratio=", "max_ratio=14", "result=PASS"]
-timeout_ms = 120000

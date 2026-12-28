@@ -112,7 +112,6 @@ kind = "behavior"
 case = "../../../cases/consistency/generic_values/err_no_context.cml"
 args = ["${case}", "nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["1"]
 
 [[tests]]
@@ -193,7 +192,6 @@ name = "generic_values.candidate_body_fails"
 desc = "Two generic overloads of one name both apply to the function type the position fixes, by signature and `when`; the first one's body would fail for these types, but a candidate is selected by its signature and its `when` condition before its body is compiled, so the failing body neither removes it nor selects the second. Two candidates applying to the same position are an error, not resolved by written order (design principles 6.4; generics 6), so both bindings are refused as `GenericFunctionAsValue` with `more than one overload fits the function type here`."
 kind = "negative"
 case = "../../../cases/consistency/generic_values/candidate_body_fails.cml"
-args = ["${case}", "${backend}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericFunctionAsValue"
 expect_diagnostic_line = 18

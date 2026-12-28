@@ -5,6 +5,9 @@ tier = "fast"
 tags = ["feat", "compile", "var", "resources", "alias"]
 desc = "Two `var` parameters of one graph cannot be one cell -- a call that hands one name to both is refused (`VarArgumentSameRoot`, design principles 3.5) -- so the resource query answers that two uses on them are unordered. The refusal itself is the premise and is pinned beside it."
 
+[defaults]
+timeout_ms = 30000
+
 [[tests]]
 name = "var_param_alias.two_cells_two_writes_unordered"
 desc = "Inside `both(var a: int, var b: int)` the two calls of `bump` take two values and hand two back: a `var` parameter is a value passed in and out, so the calls reach no resource and the resource reading has no order between them (and lists no access for them). The caller that handed one name to both would have been refused. The names after the call hold what each call handed back."
@@ -24,7 +27,6 @@ assert(printed.join(' ') === '2 3', `the two names after the call are not 2 and 
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "var_param_alias.same_root_refused"
@@ -35,4 +37,3 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::VarArgumentSameRoot"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000

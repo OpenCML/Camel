@@ -7,25 +7,23 @@ desc = "Numeric permissions are tags: `#reassociate`, `#contract`, `#approx_math
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "permissions.results"
 desc = "Tags grant permissions only: the program prints the same values in the byte-code interpreter and the parallel scheduler, and the group `finite_math`, `#strict` on a function and on a block are accepted."
-kind = "behavior"
 case = "../../../cases/compile/tags/permissions.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1.0 2.0 3.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0\n"
 
 [[tests]]
 name = "permissions.gir"
 desc = "std::gir shows a permission tag in the `numeric=` column and never in `attrs=`: `tagged` has contract, `tagged2` reassociate, `finite` the group, `grouped` both, `drifting` nondeterministic; a tag before a block grants inside it; `plain` has none. `#strict` is a tag of the code: its nodes carry `strict` in `attrs=` and keep their explicit permissions in `numeric=`."
-kind = "behavior"
 case = "../../../cases/compile/tags/permissions.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -77,10 +75,8 @@ for (const fn of ['plain', 'tagged', 'blockTagged', 'tagged2', 'finite', 'groupe
 [[tests]]
 name = "permissions.strict_algebra"
 desc = "Strict allows no permission, so it must not turn `x*0.1 + x*0.1` into `x*0.2`: that reassociation changes the rounding path and needs `reassociate`. It may still use exact transformations -- CSE, and the exact doubling `x + x => x*2.0`. `tightPair` has two different coefficients: the reassociating combine does not fire there, while the default policy folds it into `x*0.4`."
-kind = "behavior"
 case = "../../../cases/compile/tags/strict_algebra.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::cse", "std::cxx::algebra", "std::cxx::dce", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -154,10 +150,8 @@ assert(pairCoefficients.includes('0.1') && pairCoefficients.includes('0.3'), `ti
 [[tests]]
 name = "permissions.strict_doubling_exact"
 desc = "The exact-doubling law `x + x => x * 2.0` is what lets the strict algebra stage above use a rewrite without a permission, so the two sides must agree bit for bit. Without any pass, the program prints both sides for the sign of zero, the subnormals, the normal boundary, the largest finite value, the overflow threshold, the infinities and a NaN; every pair must print the same text."
-kind = "behavior"
 case = "../../../cases/compile/tags/strict_doubling.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const rows = input.normalized.stdout.trim().split('\n').map((line) => line.trim().split(' '))
@@ -222,8 +216,6 @@ expect_output_contains = ["nondeterministic_sub", "op/nondeterministic_sub_l", "
 [[tests]]
 name = "permissions.nondeterministic_granted"
 desc = "The same call inside a function tagged `#nondeterministic` is allowed and runs the implementation the declaration names: the kernel of `test_support` subtracts where the body adds, so the printed value is the kernel's (design principles 8.8, contract 6; 7.5)."
-kind = "behavior"
 case = "../../../cases/compile/tags/nondeterministic_granted.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "granted=-4\n"

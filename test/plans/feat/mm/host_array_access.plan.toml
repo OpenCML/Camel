@@ -46,4 +46,3 @@ case = "../../../cases/modules/host_array_access_reshape.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = "[2]\n2 2 0 0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

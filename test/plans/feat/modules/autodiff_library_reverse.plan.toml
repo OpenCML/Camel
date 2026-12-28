@@ -4,15 +4,17 @@ tier = "fast"
 tags = ["feat", "modules", "autodiff", "library", "rules"]
 desc = "The reverse laws of `lib/rulesets/transpose.cml` (`softmax_t`, `pow_t`, `conv2d_t`, `max_pool2d_t`, `avg_pool2d_t`, `embedding_t`, `sum_to_t`, `layer_norm_t`, the two `softmax_cross_entropy_t`), each read against the engine's rule or pullback for the same key; a case says whether the library's own composition walks the law or stops before it (`skip=law-reads-a-value`, `skip=call-no-transpose`)."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+
 [[tests]]
 name = "autodiff.elementwise_forward_both_legs"
 desc = "`abs`, `log`, `maximum` and `minimum` through both legs: the numbers separate the laws a reader might write instead (`abs` at the boundary zero, `log`'s `ct / x`, and both extrema putting the tie in the last lane on the left operand). `elementwise all_same=true` is the reading on nvm and fvm."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_forward_elementwise_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["abs grad engine=", "log grad engine=", "maximum grad engine=", "minimum grad engine=", "elementwise all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -20,12 +22,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.softmax_layer_norm_pow_reverse_laws"
 desc = "`softmax`, `layer_norm` and `^` through both legs: `softmax` and `^` are compared between the library's and the engine's tables on one program, and the engine's `layer_norm` number is printed as the law's target. `softmax_layer_norm_pow all_same=true` is the reading."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["cube grad engine=", "softmax engine=", "layer_norm engine=", "softmax_layer_norm_pow all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -33,12 +32,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.softmax_cross_entropy_both_forms"
 desc = "Both forms of `softmax_cross_entropy` through the library's `grad` and `vjp`, the engine's `grad`, a central difference and a direct transpose of the one-hot form: the logits' cotangents agree, the target's cotangent is zero (the engine's pullback accumulates `inputs[0]` alone), and the label form's gradient equals the equivalent one-hot target's. `softmax_cross_entropy both_forms ok=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["softmax_cross_entropy target grad library=", "softmax_cross_entropy target_zero library=", "softmax_cross_entropy labels grad library=", "softmax_cross_entropy direct_transpose target=", "softmax_cross_entropy both_forms ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -46,12 +42,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.batch_norm_train_both_legs"
 desc = "`batch_norm_train` through its forward rule and its reverse law, against the engine and a central difference: forward `x`, `gamma` and `beta` match, the library's `grad` and `vjp` match the engine's pullback for all three, and `transpose` of the call in `beta` answers the engine's beta gradient. The 2 x 2 x 2 input has distinct channels; `batch_norm_train both_legs ok=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_batch_norm_train_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["batch_norm_train forward_x fwd=", "batch_norm_train forward_gamma fwd=", "batch_norm_train forward_beta fwd=", "batch_norm_train grad_x library=", "batch_norm_train grad_gamma library=", "batch_norm_train grad_beta library=", "batch_norm_train direct_transpose beta=", "batch_norm_train both_legs ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -59,12 +52,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.nn_reverse_laws"
 desc = "`conv2d`, `avg_pool2d` and `embedding` through both legs, each law the module's own gradient operator (`conv2d_input_grad` and kin). The library's leg is refused with `skip=law-reads-a-value` (an adjoint of a convolution needs the kernel at the other operand); the engine's numbers are printed and guarded by `nn engine_answered=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_nn.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["conv2d engine=", "pools engine=", "embedding engine=", "nn engine_answered=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -72,12 +62,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.sum_to_reverse_laws"
 desc = "`sum_to`, the tensor module's own reduction and the operator every broadcast product's cotangent is written with, through the engine, the library and a central difference, on a 2 x 2 input with a squared seed: both gradients are [[8.0, 12.0], [8.0, 12.0]] and `sum_to engine_is_expected=true fd_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_sum_to.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["sum_to engine=[[8.0, 12.0], [8.0, 12.0]] library=[[8.0, 12.0], [8.0, 12.0]]", "sum_to engine_is_expected=true fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -85,12 +72,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.broadcast_like_both_halves"
 desc = "`broadcast_like`, the spread that undoes `sum_to`, through both halves with tensor and scalar first operands, against the engine's `broadcastLikeVjp`: the direct transpose, `jvp` and `grad` readings agree (`tensor_ok=true scalar_ok=true`)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_broadcast_like.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["broadcast_like direct tensor=[4.0, 6.0] scalar=10.0 tensor_ok=true scalar_ok=true", "broadcast_like jvp tensor_ok=true scalar_ok=true", "broadcast_like grad tensor=[4.0, 8.0] engine=[4.0, 8.0] ok=true scalar=16.0 library=16.0 ok=true", "broadcast_like second scalar=8.0 engine=8.0 ok=true tensor=4.0 ok=true", "broadcast_like all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -98,12 +82,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.scatter_into_both_halves"
 desc = "`scatter_into` and its axis call form through both halves, with the index and axis discrete, against the engine's `scatterAddArrayVjp`: `jvp` value [1.0, 6.0, 3.0] and tangent [0.25, 1.0, 0.75], the transpose `base=[1.0, 2.0, 3.0] delta=2.0`, and the gradients agree."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scatter_into.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["scatter_into jvp value=[1.0, 6.0, 3.0] tangent=[0.25, 1.0, 0.75] ok=true", "scatter_into transpose base=[1.0, 2.0, 3.0] delta=2.0 ok=true", "scatter_into grad engine=732.0 library=732.0 ok=true", "scatter_into second library_first=732.0 library_second=1464.0 engine_first=732.0 engine_second=1464.0 ok=true", "scatter_into axis jvp value=[11.0, 2.0, 23.0, 4.0] tangent=[0.75, 0.5, 2.25, 1.0] ok=true", "scatter_into axis transpose base=[1.0, 2.0, 3.0, 4.0] delta=[1.0, 3.0] ok=true", "scatter_into axis grad base engine=5340.0 library=5340.0 ok=true", "scatter_into axis grad both engine=3051.0 library=3051.0 ok=true", "scatter_into axis second base library_first=5340.0 library_second=1740.0 engine_first=5340.0 engine_second=1740.0 ok=true", "scatter_into axis second both library_first=3051.0 library_second=6102.0 engine_first=3051.0 engine_second=6102.0 ok=true", "scatter_into axis grad delta_only engine=1998.0 library=1998.0 ok=true", "scatter_into axis second delta_only library_first=1998.0 library_second=2844.0 engine_first=1998.0 engine_second=2844.0 ok=true", "scatter_into axis0 grad base engine=3540.0 library=3540.0 ok=true", "scatter_into axis0 second base library_first=3540.0 library_second=1140.0 engine_first=3540.0 engine_second=1140.0 ok=true", "scatter_into axis0 grad both engine=2457.0 library=2457.0 ok=true", "scatter_into axis0 second both library_first=2457.0 library_second=4914.0 engine_first=2457.0 engine_second=4914.0 ok=true", "scatter_into axis0 grad delta_only engine=1692.0 library=1692.0 ok=true", "scatter_into axis0 second delta_only library_first=1692.0 library_second=2628.0 engine_first=1692.0 engine_second=2628.0 ok=true", "scatter_into all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -111,12 +92,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.scatter_rows_slice_both_halves"
 desc = "`scatter_rows` and `scatter_slice`, including their axis call forms, through both halves against the engine's `scatterTakeArrayVjp` and `scatterSliceArrayVjp` and hand arithmetic: both forward laws and both adjoints agree (`jvp_ok=true back_ok=true`)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scatter_rows_slice.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["scatter_rows axis0 value00=31.0 value20=15.0 tangent00=1.75 delta_back10=1.0 jvp_ok=true back_ok=true", "scatter_rows axis1 value00=21.0 value02=13.0 tangent10=3.0 delta_back10=6.0 jvp_ok=true back_ok=true", "scatter_slice axis0 value00=1.0 value20=0.0 tangent11=1.0 like_back00=0.0 jvp_ok=true back_ok=true", "scatter_slice axis1 value02=2.0 value11=0.0 tangent12=1.0 dx_back11=6.0 jvp_ok=true back_ok=true", "scatter_rows grad engine=430293.0 library=430293.0 ok=true", "scatter_rows second library_first=430293.0 library_second=860586.0 engine_first=430293.0 engine_second=860586.0 ok=true", "scatter_slice grad engine=300.0 library=300.0 ok=true", "scatter_slice second library_first=300.0 library_second=600.0 engine_first=300.0 engine_second=600.0 ok=true", "scatter_rows_slice all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -124,12 +102,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.axis_reduction_flag_omitted"
 desc = "`sum<0>`, `mean<1>`, `max<0>` and `min<1>` -- the axis written without `keepdims` -- through both legs: the one-axis laws answer the one-port call, and the numbers are the engine's. `axis_flag_omitted all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_axis_reduction_flag_omitted.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["sum<0> library=[[2.0, 3.5], [2.0, 3.5], [2.0, 3.5]]", "axis_flag_omitted all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -137,10 +112,8 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_is_read_by_the_library"
 desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, so the number says which one was used: the engine and the library both answer 20.0, and differentiating the body would answer 8.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_not_body.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["20.0\n20.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -148,12 +121,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_library_engine_central"
 desc = "Functions declared with `#vjp(rule)` whose rules state the true derivative, read three ways: the engine, the library's reverse transform, and the central difference of the function itself. A scalar `cube`, and `hadamard` on two `float[2, 3]` arrays whose rule answers a tuple of two gradients, read at a cotangent and along a direction that are different in every lane."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["vjp_rule all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -161,12 +131,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_called_in_a_loop_body"
 desc = "A function declared with `#vjp(rule)` called in the body of a loop, on a value that depends on the round before: the pullback calls the rule once per round, in reverse. Engine, library and the central difference of the loop agree."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_in_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["vjp_rule_in_loop all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -174,12 +141,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_closes_over_a_constant"
 desc = "A function declared with `#vjp(rule)` whose rule reads module constants (a `float[2, 3]` array): the transposed member calls the rule and the rule reads the constant where it runs. The gradient agrees with the central difference along a direction different in every lane."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_constant.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["vjp_rule_constant all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -187,7 +151,6 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_reading_the_scope_is_refused"
 desc = "A rule that reads a module value is not a function of the program alone, and the reverse transform calls a rule with the parameters and a cotangent only: the library refuses the call by name, at the call. (The engine stops on the same program inside the encoder, `closure-arity mismatch`.)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_reads_scope.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -198,7 +161,6 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_of_the_wrong_gradient_type_is_refused"
 desc = "A gather whose `#vjp` rule answers an `f32` gradient for a `float[]` parameter, under the library's `grad`: an `f32` zero read as the `float` gradient is exactly 0.0, so the library refuses the rule by name rather than print 0.0 where the derivative is [0, 1, 0]."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_wrong_gradient_type.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -209,10 +171,8 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_of_the_function_asked_for"
 desc = "A function that declares a `#vjp` rule that is not its body's derivative (`3 * dy` against `2 * x * dy`), asked for as the function to differentiate under the library's `vjp`: the pullback at 1.0 is the rule's 3.0, never the body's 4.0, and the value is the body's 4.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_top_level.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["value=4.0 pullback=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -220,10 +180,8 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_of_the_function_asked_for_with_form"
 desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 12.1): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` compares against the library."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_top_level_with.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["3.0"]
 expect_stdout_not_contains = ["4.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -232,10 +190,8 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_not_body_at_the_call"
 desc = "The call of a function whose `#vjp` rule (`3 * dy`) is not the derivative of its body (`x * x`): engine and library both answer 6.0, the body's would be 8.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_not_body_call.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["6.0\n6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -243,7 +199,6 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.vjp_rule_has_no_forward"
 desc = "`jvp` of a function that calls one declared with `#vjp(rule)`: the lifted call reaches a stub whose body fails with the named fault `VjpHasNoForward`, so a forward-only use stops there and prints no derivative."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_forward_only.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -254,7 +209,6 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.function_value_recursion_is_refused_by_name"
 desc = "`grad` of a recursive function that passes a function value on, under the library: the refusal is `split has no rule for this function` naming `jvp_of_iterate<pure>`, before the lift would read the callee's code as a function type."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_function_value_recursion.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -265,12 +219,10 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.library_member_read_under_macro"
 desc = "The library's `with_grad` of a struct-weight and a tuple-weight loss, expanded by `std::macro`: the cut and the transpose are groups over the graphs the library builds, and the readings are `struct_member_read_grad value=7.0 dw=10.0 db=2.0` and `tuple_member_read_grad value=28.0 dp=26.0 dq=2.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_member_read_under_macro.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "struct_member_read_grad value=7.0 dw=10.0 db=2.0\ntuple_member_read_grad value=28.0 dp=26.0 dq=2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -278,12 +230,10 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.library_square_under_macro"
 desc = "The library's `grad` of `x * x`, expanded by `std::macro`: the macro pass commits the graph between the cut and the transpose, and the record of which arguments are tangents survives the commit -- the reading is `6.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_square_under_macro.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -291,12 +241,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.library_scalar_width"
 desc = "`grad_scalar_width.cml` under the library's `with_grad`: an `f32` scalar weight of a tensor product with the loss converted `f32(sum(...))`, and the library answers `library_scalar_width multiply=(12.0,6.0)`, the engine's numbers."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scalar_width.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "library_scalar_width multiply=(12.0,6.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -304,12 +251,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.slice_and_take_both_legs"
 desc = "A slice and a take of rows through both legs, on a 4 x 3 array with a squared seed: the first-axis range, a range on the second axis, a negative step, an open end, the five-word call form, and a row read twice by a take; the library's cotangents are the hand ones."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_slice_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["rows library=[[0.0, 0.0, 0.0], [8.0, 10.0, 12.0], [14.0, 16.0, 18.0], [0.0, 0.0, 0.0]]", "take library=[[0.0, 0.0, 0.0], [16.0, 20.0, 24.0], [0.0, 0.0, 0.0], [20.0, 22.0, 24.0]]", "slice_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -317,12 +261,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.reshape_both_legs"
 desc = "A reshape through both legs, on a 3 x 4 array with a squared seed: read as twelve numbers, a vector read as 4 x 3, and a target with a `-1`; `reshape_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reshape_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["flat library=[[2.0, 4.0, 6.0, 8.0], [10.0, 12.0, 14.0, 16.0], [18.0, 20.0, 22.0, 24.0]]", "reshape_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -330,12 +271,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.constant_operators_both_legs"
 desc = "Operators that read nothing with a tangent space (`zeros` of a shape list, `numel`) mixed with a live parameter, through both legs. Nothing such an operator reads has a direction, so its tangent is the zero of its answer's own space and no rule is asked; the library used to refuse with `jvp has no forward rule for tensor:zeros`. The gradient is `2 * x * numel(x)` = [6, 12, 18]."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_constant_operators.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["library=[6.0, 12.0, 18.0]", "constant_operators all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -343,12 +281,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.erf_widths_both_legs"
 desc = "`erf` and `erfc` of an array through both legs at `f64` and `f32`: the laws build `2 / sqrt(pi)` as an array from the operand (`ones_like(x) * k`), so one law serves every width; `erf_widths all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_erf_widths.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["erf64 library=[0.4151074974205947, 1.1283791670955126, 0.4151074974205947]", "erf_widths all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -356,12 +291,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.concat_squared_seed"
 desc = "A join of two arrays under the library's `vjp`: parts of different lengths along the axis (2 x 3 with 1 x 3, then 2 x 2 with 2 x 1 along `-1`) and a squared seed, so each part reads back its own values doubled; `concat_squared_seed matches_hand_value=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_concat_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["rows a=[[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]] b=[[14.0, 16.0, 18.0]]", "cols a=[[2.0, 4.0], [6.0, 8.0]] b=[[10.0], [12.0]]", "concat_squared_seed matches_hand_value=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -369,12 +301,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.append_both_legs"
 desc = "An array append through both legs, the array's own elements and the appended value all moving with the parameter, under a squared seed ([x, 2x, 3x], `sum(y * y) = 14x^2`, gradient 28x = 56.0 at 2): `append one library=56.0 twice library=56.0` and `append_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_append_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["append one library=56.0 twice library=56.0", "append_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -382,12 +311,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.data_dependent_loop"
 desc = "The running example's case A under the library's `with_grad` against the engine's: a struct weight with an open-rank tensor field, a tail recursion whose round count is data, and `v @ m.w`; `data_dependent_loop all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_data_dependent_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["value=-0.07575157284736633", "data_dependent_loop all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -395,12 +321,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.loop_in_place"
 desc = "`loop_grad_in_place.cml` under the library: a loop that grows an array one element a round, with the state's tangent typed `float[...]` where the state is a `float[]`; the reading is `library_loop_in_place a=2.0 b=2.0 va=(4.0, 2.0)`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_in_place.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["library_loop_in_place a=2.0 b=2.0 va=(4.0, 2.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -408,10 +331,8 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.row_take_cast_index"
 desc = "The row take of `array_take_grad.cml` under the library: the index array is an `int[3]` cast of a literal, which the lift carries as a value with no tangent; the gradient is the scatter of the three picked cotangents."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_row_take_cast_index.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_output_contains = ["[7.0, 0.0, 3.0, 0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -419,12 +340,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.struct_discrete_member"
 desc = "A struct with an `int` field (`{w: float, n: int}`) under the library's `grad`, against the engine's and central differences: the lift carries the struct as the tuple of its members' lifts in field order, and the float member's gradient is real ([4.0, 24.0, 48.0]) while the int's is zero. `struct_discrete_member all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_struct_discrete_member.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["scalar library=80.0 engine=80.0", "array library=[4.0, 24.0, 48.0] engine=[4.0, 24.0, 48.0]", "rounds library=17.75 engine=17.75", "struct_discrete_member all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -432,12 +350,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.effect_runs_once"
 desc = "A print and a write to a module-level `var` in a differentiated function, under the library and the engine: the statements go on the forward half's exit gate and run once, so both print `value=9.0 grad=6.0 writes=1` and `effect_runs_once all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_effect_runs_once.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["engine value=9.0 grad=6.0 writes=1", "library value=9.0 grad=6.0 writes=1", "effect_runs_once all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -445,7 +360,6 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.refusal_names_the_variable"
 desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library: the refusal names the construct (`has nothing to rebind: write \\`let\\``, line 10) with the engine's sentence that gradients do not flow through variables."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_variable_read.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -458,12 +372,10 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.grad_after_inline"
 desc = "The library's `with_grad` of `sum((x @ w)^2) * 3.0 + 1.0` after the inliner, against the engine's and a central difference: the linear map ends in a call whose body was spliced in as a region of the caller, and the reading is `library value=2.657500207424164 grad=[[6.3, -2.25], [2.1000001, -0.75]]` with `grad_after_inline all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_grad_after_inline.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["library value=2.657500207424164 grad=[[6.3, -2.25], [2.1000001, -0.75]]", "grad_after_inline all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -471,12 +383,10 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.grad_after_inline_pass"
 desc = "The same program with the inliner alone, the pass that made the splice the transposition skipped (`autodiff.grad_after_inline` runs it after the whole of `std::opt`)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_grad_after_inline.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["grad_after_inline all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -484,12 +394,10 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.grad_after_inline_bytecode"
 desc = "The library's `with_grad` of `x @ w` and `tanh` after the whole of `std::opt`, on the bytecode VM and the JIT: the execution plan of the `with_grad` instance graph is the plan of the version the optimizer left; `grad_after_inline_bytecode all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_grad_after_inline_bytecode.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["bytecode value=", "grad_after_inline_bytecode all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -497,12 +405,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.captured_var_written"
 desc = "A differentiated function that calls a function writing two module-level `var`s, under the library and the engine from the same counters: the call's value is `(value, calls, total)`, and both legs print `value=19.0 grad=6.0 calls=1 total=2` with `captured_var_written all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_captured_var_written.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["engine value=19.0 grad=6.0 calls=1 total=2", "library value=19.0 grad=6.0 calls=1 total=2", "captured_var_written all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -510,12 +415,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.captured_vars_three"
 desc = "One call that writes three module-level `var`s, under the library and the engine from zero counters: the call hands on three versions after its value and the lift and the cut keep all three with the mask that names them. Value 42.0, gradient 24.0, writes 1, 2 and 3 on both backends."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_captured_vars_three.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["engine value=42.0 grad=24.0 writes=1 2 3", "library value=42.0 grad=24.0 writes=1 2 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -523,7 +425,6 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.refuses_write_in_loop"
 desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (`has nothing to rebind: write \\`let\\``, line 8), since the cut of a call to a function that answers the pair is built where the callee's cut is known and a loop body builds its members one at a time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_write_in_loop.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -536,12 +437,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.struct_loop_state"
 desc = "A struct that is the state of a loop, under the library against the engine: its tangent is the struct of the fields' tangents, built by a fill that lists the fields the body writes and leaves the others to its template; `all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_struct_loop_state.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -549,12 +447,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_collect_range"
 desc = "A loop that only appends to a state that starts as `[]` over a range whose bound is computed at run time (`for i in 0 .. n`), under the library against the engine and the hand derivative: `losses[0] + losses[n-1]` of `i * w` has gradient n - 1 (3.0 at n = 4, 5.0 at n = 6), and a quadratic loss 12.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_collect_range.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["range linear engine=3.0 library=3.0", "range linear_n6 engine=5.0 library=5.0", "range quadratic engine=12.0 library=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -562,12 +457,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_branch"
 desc = "A branch in a round of a `while` loop whose arms both read a weight, under the library against the engine and a central difference: the round's tape element holds the enum of the arm that ran, and the weight's cotangent leaves through the branch and is summed over the rounds; `while_branch engine=403.37237952000004 library=403.37237952000004 fd_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_branch.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["while_branch engine=403.37237952000004 library=403.37237952000004 fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -575,12 +467,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.refuses_nested_grad"
 desc = "`grad(grad(f))` under the library, a positive on the number: the inner gradient's body answers its value beside the pullback, and the closure rule of nested-transforms 2.5 carries the captures and their directions across the `split` cut, so the call through the function member of the lifted answer is cut with the captures' tangents in hand. f(x) = x^3 at x = 2: f'(2) = 12 and f''(2) = 12, so the program prints `12.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -588,12 +477,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.data_parameter"
 desc = "A function with an integer array and an integer beside the weight, under the library against the engine, and the pullback of a function with an integer array parameter: a discrete parameter's gradient is the zero of its own type, so the gradient is `[[4.0, 12.0, 24.0]]` and the pullback's cotangents are `([2.0, 3.0], [0, 0])`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_data_parameter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["data_parameter engine=[[4.0, 12.0, 24.0]] library=[[4.0, 12.0, 24.0]] all_same=true", "pullback value=6.0 cotangents=([2.0, 3.0], [0, 0])"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -601,12 +487,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.discrete_result"
 desc = "A function whose result is a boolean or an integer, under the library against the engine: its derivative is zero wherever it is defined, so the gradient is the zero of the weight's type and `with_grad=(true, 0.0)`; `discrete_result all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_discrete_result.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["discrete_result bool engine=0.0 library=0.0 int engine=0.0 library=0.0 with_grad=(true, 0.0)", "discrete_result all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -614,12 +497,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.mixed_parameter"
 desc = "A model with an integer field and an integer array field, and a tuple model with an integer member: the gradient is the model's own type, with the float member's real gradient ([12.0, 24.0, 36.0]) and the discrete members at zero. `mixed_parameter engine=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]]` agrees with the library, and the tuple form answers `([8.0, 16.0], 0)`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_mixed_parameter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["mixed_parameter engine=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]] library=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]]", "mixed_parameter tuple engine=([8.0, 16.0], 0) library=([8.0, 16.0], 0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -627,12 +507,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.gelu_both_legs"
 desc = "`gelu` through the library, the engine and a central difference on a 2 x 3 array with a squared seed: the linear half is the tangent times the slope, written `mul_stated` with the operand's extents beside it; `gelu all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_gelu_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["gelu library=[[0.599723854705219, 0.03240807097496484, 4.245774205093942]", "gelu all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -640,12 +517,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.literal_both_legs"
 desc = "The pullback of an array literal with computed and constant elements, through the library, the engine and a central difference: a 2 x 3 literal with four computed elements and a rank-one literal of four with three, each loss the sum plus ten times the maximum; `literal library matrix=94.0 row=93.0` and `literal_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_literal_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["literal library matrix=94.0 row=93.0", "literal_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -653,12 +527,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.conv2d_both_legs"
 desc = "`conv2d<1, 0>` through the engine, the library and a central difference, for each of its three operands, on a 3 x 4 image and a 2 x 2 kernel with a squared seed: `conv2d library b=[22.625]` and `conv2d_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_conv2d_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["conv2d library b=[22.625]", "conv2d_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -666,12 +537,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.pool_both_legs"
 desc = "`avg_pool2d<2, 2, 0>` and `max_pool2d<2, 2, 0>` through the engine, the library and a central difference, on a 4 x 6 image with two channels and a loss that weighs every output position differently: `pool library avg_total=-1.28125` and `pool_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_pool_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["pool library avg_total=-1.28125", "pool_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -679,12 +547,9 @@ timeout_ms = 30000
 [[tests]]
 name = "autodiff.layer_norm_both_legs"
 desc = "`layer_norm` through the engine, the library and a central difference, for each of its three operands, on a 2 x 3 input with a loss that weighs every output position differently: `layer_norm library beta=[3.5, 2.0, -1.5]` and `layer_norm_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_layer_norm_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["layer_norm library beta=[3.5, 2.0, -1.5]", "layer_norm_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -692,12 +557,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.struct_whole_and_member_both_legs"
 desc = "A struct of two arrays of open rank (lengths 2 and 3) read both whole and by member, through the engine, the library and a central difference: the caller's cotangent is the sum of what the call sent back and what the member read adds; `struct library={ a: [2.0, 4.0], b: [4.0, -5.0, 13.0] }` and `struct_both_legs all_same=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_struct_whole_and_member_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["struct library={ a: [2.0, 4.0], b: [4.0, -5.0, 13.0] }", "struct_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -705,12 +567,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.nested_model"
 desc = "A model that holds another model, with an integer member, as the weight a gradient is asked of, under the library against the engine: a member read of a member read, the inner model passed on whole, and the whole model passed on to a function that reads it. Each answer is the model's own type with every member's cotangent in its place and the integer member's zero. Value 95.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_nested_model.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["nested_model chained engine={ l: { w: [3.0, 4.0] }, depth: 0 } library={ l: { w: [3.0, 4.0] }, depth: 0 }", "nested_model whole engine={ l: { w: [0.9950548, 0.9993293] }, depth: 0 } library={ l: { w: [0.9950548, 0.9993293] }, depth: 0 }"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -718,12 +577,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.unread_member"
 desc = "A model with a member the loss never reads, of an array whose length the type does not state, as the weight a gradient is asked of, under the library against the engine, at the top and one model down. The gradient is the model's own type, so the unread member holds the zero of its own shape, which is the shape of that member of the model's own forward value. Value 95.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_unread_member.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["unread_member top engine={ a: [3.0, 4.0], b: [0.0, 0.0, 0.0] } library={ a: [3.0, 4.0], b: [0.0, 0.0, 0.0] }", "unread_member nested engine={ inner: { a: [3.0, 4.0], b: [0.0, 0.0, 0.0] }, c: [3.0, 4.0] } library={ inner: { a: [3.0, 4.0], b: [0.0, 0.0, 0.0] }, c: [3.0, 4.0] }"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -731,12 +587,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_element_tangent"
 desc = "A loop that walks an array whose elements move with the differentiated value, under the library against the engine and hand derivatives: [2.0, 4.0, 6.0] for the sum of squares of [1, 2, 3], [12.0, 8.0, 6.0] for the product of (1 + x), 14.25 for the sum of x*x/2 over [w, 2w, w*w] at w = 1.5, and a `jvp` reading of value 14.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_element_tangent.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["total engine=[2.0, 4.0, 6.0] library=[2.0, 4.0, 6.0]", "weighted engine=[12.0, 8.0, 6.0] library=[12.0, 8.0, 6.0]", "scaled engine=14.25 library=14.25", "jvp value=14.0 tangent=8.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -744,12 +597,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.record_array"
 desc = "An array of records as the weight a gradient is asked of, under the library against the engine and hand derivatives: one element read (gradient [{x: 0, y: 0}, {x: 1, y: 2}]), a record read whole and by member ({x: 20, y: 2} at (2, 20)), and a loop over records whose members move; the readings agree with the engine's."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_record_array.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["record_array read_both engine=[{ x: 0.0, y: 0.0 }, { x: 1.0, y: 2.0 }] library=[{ x: 0.0, y: 0.0 }, { x: 1.0, y: 2.0 }]", "record_array read_whole engine=[{ x: 0.0, y: 0.0 }, { x: 20.0, y: 2.0 }] library=[{ x: 0.0, y: 0.0 }, { x: 20.0, y: 2.0 }]", "record_array walk engine=7.0 library=7.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -757,12 +607,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.record_whole_and_member"
 desc = "A record and a tuple each read whole and by member at once, under the library's reverse transform, the engine and a central difference: `ps[1]`, a branch join, a callee whose answer the caller uses both ways, a branch returned as one component of an aggregate, and a record construction. The library answers 6.0, 3.0, 6.0, 4.0, 5.0 with values 15.0, 7.0, -9.0, 8.0, 10.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_record_whole_and_member.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["record_whole read value=15.0 engine=6.0", "record_whole read library=6.0 library_agrees=true", "record_whole branch value=7.0 engine=3.0", "record_whole branch library=3.0 library_agrees=true", "record_whole branch_neg value=-9.0 engine=6.0", "record_whole branch_neg library=6.0 library_agrees=true", "record_whole callee value=7.0 engine=3.0", "record_whole callee library=3.0 library_agrees=true", "record_whole callee_neg value=-9.0 engine=6.0", "record_whole callee_neg library=6.0 library_agrees=true", "record_whole returned value=7.0 engine=3.0", "record_whole returned library=3.0 library_agrees=true", "record_whole returned_neg value=-9.0 engine=6.0", "record_whole returned_neg library=6.0 library_agrees=true", "record_whole fill value=8.0 engine=4.0", "record_whole fill library=4.0 library_agrees=true", "record_whole fill_returned value=10.0 engine=5.0", "record_whole fill_returned library=5.0 library_agrees=true", "record_whole record_fill value=10.0 engine=5.0", "record_whole record_fill library=5.0 library_agrees=true"]
 expect_stdout_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -771,12 +618,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_collect_tangent"
 desc = "A loop that collects a value each round, read afterwards by index, under forward mode: the loop collects the tangents beside the values in a slot of its own, and a read of the collected array reads the same place of the tangent array. `jvp(collect)(2.0, 1.0)` of `l0 + 2*l1 + l2*l2` over the collected values answers value 46.0, tangent 41.0, and the record form 6.0 and 3.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_collect_tangent.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["collect value=46.0 tangent=41.0", "collect_records value=6.0 tangent=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -784,12 +628,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.two_loops"
 desc = "A function that runs two loops one after the other, the second over the array the first builds, under the library against the engine and hand arithmetic: xs = [w, 2w, .., n*w] and the sum of x*x over it give 56.0 at w = 2 for n = 3 (28w) and 120.0 for n = 4 (60w), in both legs."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_two_loops.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["two_loops n3 engine=56.0 library=56.0", "two_loops n4 engine=120.0 library=120.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -797,12 +638,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_collect_grad"
 desc = "A loop that collects a value each round, read afterwards by index, under the library against the engine and hand arithmetic: `l0 + 2*l1 + l2*l2` over the collected [x*w] for x = [1, 2, 3] is 5w + 9w^2, gradient 41.0 at w = 2, and the record form's gradient is 3.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_collect_grad.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["collect_grad engine=41.0 library=41.0", "collect_records_grad engine=3.0 library=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -810,12 +648,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.branch_residual"
 desc = "A branch in the middle of a function, under the library against the engine and hand arithmetic: `k = if x > 0 then 2x else 1; k * x` has gradient 12.0 at 3 and 1.0 at -3, and `k = if x > 0 then x*x*x else 2x; k * x` has 108.0 at 3 and -12.0 at -3, in both legs."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_branch_residual.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["branch constant_arm positive engine=12.0 library=12.0", "branch constant_arm negative engine=1.0 library=1.0", "branch computed_arm positive engine=108.0 library=108.0", "branch computed_arm negative engine=-12.0 library=-12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -823,12 +658,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.branch_tuple"
 desc = "A branch whose arms yield a tuple, under the library against the engine and hand arithmetic: members with a tangent and members without (an integer, a constant) in one tuple, `(x*x, 2, 7)` against `(3x, 3, 7)` read as `t.0 * (t.1 + t.2)` has gradient 54.0 at 3 and 30.0 at -3; the engine and the library agree on every shape."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_branch_tuple.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["tuple mixed_members positive engine=54.0 library=54.0", "tuple mixed_members negative engine=30.0 library=30.0", "tuple constant_float positive engine=12.0 library=12.0", "tuple constant_float negative engine=9.0 library=9.0", "tuple two_pairs positive engine=108.0 library=108.0", "tuple two_pairs negative engine=-324.0 library=-324.0", "tuple no_tangent positive engine=12.0 library=12.0", "tuple no_tangent negative engine=-18.0 library=-18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -836,12 +668,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_branch_in_machine"
 desc = "A user's `if` inside the round of a loop over a range whose bound is computed at run time (`for i in 0 .. n`), under the library against a hand forward derivative beside the loop and a central difference (the engine does not differentiate a branch inside such a loop): `machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_branch_in_machine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -849,12 +678,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.effect_runs_once_with_a_loop"
 desc = "A statement of a differentiated function (a write of a module variable and a print) runs once in the forward pass whether the function has no loop, holds a `loop ... for`, or calls a recursion that is lifted as a loop: `effect_dropped no_loop=1 loop=1 recursion=1` and `effect_engine no_loop=1 loop=1 recursion=1`, with `effect_values agree=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_effect_dropped_with_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["effect_dropped no_loop=1 loop=1 recursion=1", "effect_engine no_loop=1 loop=1 recursion=1", "effect_values agree=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -862,12 +688,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.effect_in_callee_of_looped_body"
 desc = "A call to a function that writes a module variable (and answers an `int`, so its answer has no tangent space), in the body of a function that holds a loop, under the library: the value 3.71 and the gradient 2.8 at w = 0.9 and x = 1 (s1 = w x + 1, s2 = w s1 + 2, ds2/dw = s1 + w x)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_effect_in_callee_of_looped_body.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["(3.71, 2.8)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -875,12 +698,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.scalar_weight_in_tensor_loop"
 desc = "A scalar weight that scales a tensor state in a loop (`w - w * lr` for three rounds, `sum` of the result, `d/dlr = -3 (1 - lr)^2 (1 + 2) = -7.29` at lr = 0.1 and w = [1, 2]), under the library, the engine and a central difference: the library answers `(2.1870000000000003, -7.290000000000001)` and `fd_agrees true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["scalar weight  library (2.1870000000000003, -7.290000000000001) engine (2.1870000000000003, -7.290000000000001) fd_agrees true", "rank-1 weight  library (2.1870000000000003, [-7.290000000000001]) engine (2.1870000000000003, [-7.290000000000001])"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -888,9 +708,7 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.gradient_kernels_refuse_f16_tensor"
 desc = "The library's boundary: a loop whose state is an `f16` tensor is refused when the reverse walk reaches the gradient kernels, which take `f32` and `f64` tensors only, and the refusal names the type (`does not support a value of type 'f16[...]'`, `it takes f32 and f64 tensors`)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
@@ -900,12 +718,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.or_in_stop_condition"
 desc = "`||` in the stop condition of a recursion (`if x > 100.0 || i >= 3 then x else run(i + 1, x * w + 1.0)`) under the library against the engine and a central difference: three rounds at w = 0.9 read (3.439, 5.23) and a run stopped on the value (w = 2, stops at 127) reads (127.0, 321.0); `or_stop` agrees and `fd_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_or_in_stop_condition.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["or_stop three_rounds library=(3.439, 5.23) engine=(3.439, 5.23) fd_agrees=true", "or_stop value_stops library=(127.0, 321.0) engine=(127.0, 321.0) fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -913,12 +728,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.helper_call_in_recursion"
 desc = "A call to a helper function of the program inside the step of a recursion (`run(i + 1, halve(x) * w + 1.0)`) under the library against the engine and a central difference: value 1.743625, gradient 1.25375 at w = 0.9; `helper_call library=1.743625 engine=1.743625 fd_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_helper_call_in_recursion.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["helper_call library=(1.743625, 1.25375) engine=(1.743625, 1.25375) fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -926,12 +738,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.scalar_abs_vjp_branch_and_straight"
 desc = "A scalar `abs` under `grad` from `vjp` in the two shapes the lifted graph can take, each checked against a central difference at w = 0.5, x = 3.0, y = 6.0: `branch abs=-3.0`, `straight abs=-3.0`, `branch max=-3.0` and `branch square=-27.0`, each with `fd_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_scalar_abs_vjp.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["branch abs=-3.0 fd_agrees=true", "straight abs=-3.0 fd_agrees=true", "branch max=-3.0 fd_agrees=true", "branch square=-27.0 fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -939,12 +748,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.loop_output_times_weight"
 desc = "The output of a `loop` over a tensor state -- its last state, the sequence it leaves read by `->last` -- multiplied by a weight the loop never reads (`sum(h->last * m.wo)`), under the library against the engine and a central difference on one entry of the weight: `loop_output value=-0.018853277854908063 engine_agrees=true fd_wo0_agrees=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_loop_output_times_weight.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["loop_output value=-0.018853277854908063 engine_agrees=true fd_wo0_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -952,12 +758,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.tuple_state_while_write"
 desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against a central difference: the write is made once and the gradient agrees."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_tuple_state_while_write.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trimEnd().split(String.fromCharCode(10))
 assert(lines.length === 1, `expected one line, got ${lines.length}: ${JSON.stringify(lines)}`)
@@ -975,10 +778,8 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.local_tensor_start"
 desc = "A tensor built inside the differentiated function from a literal (`[1.0, 2.0] as f64[]`) and passed as the start of a recursion, under the library: a cast of a literal has the zero tangent of its own space, and the gradient is taken with respect to the weight."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_local_tensor_start.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_output_contains = ["(1.7530000000000003, [2.43, 3.8400000000000007])"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -986,12 +787,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.branch_chain"
 desc = "A branch whose arms read the tangent of a branch computed before it, under the library against the engine: `k = if x > 0 then 2x else 1 + x`, `m = if k > 3 then k x else k + x^2`, `f = m k` has gradient 108.0 at 3, 14.0 at 1 and 6.0 at -2, in both legs."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_branch_chain.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["chain at 3 engine=108.0 library=108.0", "chain at 1 engine=14.0 library=14.0", "chain at -2 engine=6.0 library=6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -999,29 +797,23 @@ timeout_ms = 20000
 [[tests]]
 name = "probe.max_reverse"
 desc = "max_pool2d through the library's vjp, trace on: the gradient equals the engine's, element for element."
-kind = "behavior"
 case = "../../../cases/modules/nn/pooling/probe_max_reverse.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["probe max_reverse diff=0.0"]
 
 [[tests]]
 name = "probe.avg_reverse"
 desc = "avg_pool2d through the library's vjp, trace on: the gradient equals the engine's, element for element."
-kind = "behavior"
 case = "../../../cases/modules/nn/pooling/probe_avg_reverse.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["probe avg_reverse diff=0.0"]
 
 [[tests]]
 name = "autodiff.int_array_state_last"
 desc = "A loop whose state is an `int[]`, read out with `->last`, under the library's `grad`: an array of integers has no member that moves, so the lift carries the state as it is and the collected loop this case reaches is refused with `split does not build this function`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_int_array_state_last.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
@@ -1032,12 +824,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.print_identity_both_legs"
 desc = "`debug::print` is an observation that gives its value back, so the derivative crosses it unchanged: under the engine's `grad`/`with_grad`, the library's `grad` and `vjp`, and a direct `transpose`, a scalar affine function and a fixed-shape array function carry their tangents and cotangents through it (`scalar_ok=true arrays_ok=true`)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_print_identity.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_ok=true", "arrays_ok=true"]
 expect_stderr_contains = ["[library_print_identity.cml:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1046,12 +835,9 @@ timeout_ms = 20000
 [[tests]]
 name = "autodiff.slice_index_take_forms_both_legs"
 desc = "The five-word slice, the four-word slice and the index-take read through both legs of `grad`, on `[[1,2,3],[4,5,6],[7,8,9],[10,11,12]]` with a sum-of-squares loss: `slice(x, 0, 0, 4, 2)` reads rows 0 and 2, so the library's vjp answers `[[2.0, 4.0, 6.0], [0.0, 0.0, 0.0], [14.0, 16.0, 18.0], [0.0, 0.0, 0.0]]`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/library_slice_index_take_forms_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["five library=[[2.0, 4.0, 6.0], [0.0, 0.0, 0.0], [14.0, 16.0, 18.0], [0.0, 0.0, 0.0]]", "gather library=[[0.0, 0.0, 0.0], [16.0, 20.0, 24.0], [0.0, 0.0, 0.0], [20.0, 22.0, 24.0]]", "slice_index_take_both_legs five=true four=true gather=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

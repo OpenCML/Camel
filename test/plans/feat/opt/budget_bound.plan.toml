@@ -3,14 +3,17 @@ order = 342
 tier = "fast"
 tags = ["feat", "opt", "budget"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/generic/budget_bound.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "budget_bound.1024"
 desc = "growth_budget=1024: the program is permute(6) = 8660 calls, as before, and has at most 1024 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
-kind = "behavior"
-case = "../../../cases/opt/generic/budget_bound.cml"
 args = ["${case}", "std::opt growth_budget=1024", "std::stats", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -19,16 +22,11 @@ assert(stats.nodes <= 1024 + 200, `program too large for the budget: ${stats.nod
 assert(out.endsWith('8660'), `unexpected output: ${out}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "budget_bound.2048"
 desc = "growth_budget=2048: the program is permute(6) = 8660 calls, as before, and has at most 2048 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
-kind = "behavior"
-case = "../../../cases/opt/generic/budget_bound.cml"
 args = ["${case}", "std::opt growth_budget=2048", "std::stats", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -37,16 +35,11 @@ assert(stats.nodes <= 2048 + 200, `program too large for the budget: ${stats.nod
 assert(out.endsWith('8660'), `unexpected output: ${out}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "budget_bound.4096"
 desc = "growth_budget=4096: the program is permute(6) = 8660 calls, as before, and has at most 4096 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
-kind = "behavior"
-case = "../../../cases/opt/generic/budget_bound.cml"
 args = ["${case}", "std::opt growth_budget=4096", "std::stats", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()

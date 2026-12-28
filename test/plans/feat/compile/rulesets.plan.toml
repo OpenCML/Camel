@@ -4,10 +4,12 @@ tier = "fast"
 tags = ["feat", "compile", "rulesets", "transforms"]
 desc = "A ruleset is a module of the standard library the transforms read: `rulesets.jvp` exports `Lift<T>` (a value and the tangent of that value) and `lift`, which turns a value into itself plus the zero tangent of its type -- the zero number for a float, the zero tensor for a tensor, and the empty tuple where the type has no tangent"
 
+[defaults]
+kind = "behavior"
+
 [[tests]]
 name = "rulesets.jvp_lift"
 desc = "`lift(3.0)` is `(3.0, 0.0)`: a float's tangent is a float and the zero of it is the zero number. `lift(7)` is `7` with the empty tuple -- the `()` annotation is the type assertion, not a printed value."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/jvp_lift.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -20,7 +22,6 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_rule_heads"
 desc = "The index of a module's rules is built from the heads of their left sides, read where the rules are written: `x + w` is filed under `+`, `x * w` under `*`, and `-x` under `-`. The probe prints one line per rule, so the index is read rather than assumed."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.probe_rule_heads.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -55,7 +56,6 @@ expect_diagnostic_line = 16
 [[tests]]
 name = "rulesets_two_laws_of_a_value_are_not_a_duplicate"
 desc = "Two laws of one head where the module declares no rule set: an empty nominal struct is a shape several markers have, so a type without the mark `#ruleset` declares no rule set, the module keeps its laws as values a transform may be handed, and the second is not refused."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.two_laws_of_a_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -68,7 +68,6 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_two_types_one_spelling_are_two_laws"
 desc = "Two rules of one key whose parameter types are written the same way and are two types: the module declares `type T = float`, the first rule's head declares a type parameter `T` that wins inside its own declaration, and the second rule's `T` is the module's. The index compares the compiled types -- `(T, T)` against `(float, float)` -- so the table holds both laws under `+/2`."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.two_types_one_spelling.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -92,7 +91,6 @@ expect_diagnostic_line = 3
 [[tests]]
 name = "rulesets_arity_keeps_two_primitives_apart"
 desc = "`-x` and `x - w` write the same operator token and are two primitives (`__neg__` and `__sub__`). The index files a rule by the operator and the number of operands, so one module holds a rule for each and neither is refused as the other's duplicate."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.probe_arity.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -105,7 +103,6 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_arity_of_a_call_counts_its_arguments"
 desc = "A rule whose left side is a call is filed under the head of that call and the number of arguments it writes: `one(a)` is `one/1`, `two(a, b)` is `two/2`, `three(a, b, c)` is `three/3`. The count is the arguments, not the children of the call's bracket node -- those are the same three for every call, which files all three rules under three; the arity is part of the key, pinned through the pass."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.probe_call_arity.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -119,7 +116,6 @@ timeout_ms = 20000
 name = "rulesets_lookup_answers_and_says_why_not"
 tier = "slow"
 desc = "`lookupRule(family, head, arity)` asked by `std::rulesets` (`query=`) answers: `-` on one operand in `rulesets.jvp` is `jvp_neg`, on two is `jvp_sub`, and a family no module declares is unknown. A miss names its cause apart: write the rule, or import the ruleset. The three binding tables are checked against the index: every binding resolves and each family holds exactly its table's keys."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/compile/rulesets/rulesets_lookup.py"
 args = ["${case}", "--camel", "${camel}"]
@@ -131,7 +127,6 @@ timeout_ms = 60000
 [[tests]]
 name = "rulesets_keys_are_derived_and_the_exceptions_are_printed"
 desc = "No operator is bound to a key by hand: `std::rulesets forward=true` prints the operators whose key cannot be derived from the operator. `xs[i]` is a bracket form, so `:op/idx_arr`'s rule is filed under the call `index_into(x, i)`. Asked with an operator and no field (`query=std:op/itod`), a conversion's key is its destination's spelling (`float`); `:var/get` converts nothing and has no key."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_lookup.cml"
 args = ["${case}", "std::rulesets", "forward=true", "query=std:op/itod;std:op/dtol;:var/get;std:op/idx_arr;std:op/idx_arr@3", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -145,7 +140,6 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_probe_missing_says_no_rule_for_div"
 desc = "A ruleset with four of the five scalar primitives answers `no rule` for `/` and a name for the other four. The missing rule is a property of a test ruleset, not of the production one, so the production rules stay complete; what it pins is the index's answer and nothing more -- the refusal at the primitive belongs to `reinterp`."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_missing.cml"
 args = ["${case}", "std::rulesets", "query=rulesets.probe_missing|std:op/add_d|2;rulesets.probe_missing|std:op/neg_d|1;rulesets.probe_missing|std:op/mul_d|2;rulesets.probe_missing|std:op/div_d|2", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -158,7 +152,6 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_vmap_elementwise_keys"
 desc = "The `vmap` ruleset files the elementwise tier under the five keys the scalar arithmetic has: `+`, `-`, `*`, `/` at two operands and `-` at one (the operand count is part of the key). `std::rulesets query=` asks the index as a transform does: every key resolves to its `vmap_*` rule, `+` at three operands has no rule, and a right side takes lifted operands and answers one batch."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_ruleset.cml"
 args = ["${case}", "std::rulesets", "query=rulesets.vmap|std:op/add_d|2;rulesets.vmap|std:op/sub_d|2;rulesets.vmap|std:op/neg_d|1;rulesets.vmap|std:op/mul_d|2;rulesets.vmap|std:op/div_d|2;rulesets.vmap|std:op/add_d|3", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -171,7 +164,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_elementwise_agrees_with_row_by_row_map"
 desc = "The ruleset alone: `array.vmap` is a row-writing `map`, and these are the numbers a batched function has to answer -- `[1.5, 4.0, 6.5, 0.25]` for `x*2.0 + x/2.0 - 1.0`, `[0.375, 6.0, -9.0]` for its negation, and `lift(3.0)` the batch of one row (`[3.0]`). The pairs are compared with each other rather than with a written golden, because what this pins is that the two writings are one computation."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_ruleset.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -191,7 +183,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_transform_agrees_with_row_by_row_map"
 desc = "`reinterp<vmap>` against the row-by-row `map` of the same function: `vmap(f)(xs)` and `xs->map(f)` print the same numbers bit for bit. The transform asks `rulesets.vmap` for every primitive of the body and calls the function the rule names with the batches, so the reading beside the values is the count: `asked=4 found=4` for `f` and `asked=5 found=5` for `g`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_elementwise.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -212,7 +203,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_elementwise_without_the_optimizer"
 desc = "The elementwise tier with no pass, the run the optimized one is held to: `vmap(f)(xs)` and `xs->map(f)` print `[1.5, 4.0, 6.5, 0.25]` and `vmap(g)(ys)` and `ys->map(g)` print `[0.375, 6.0, -9.0]`. This entry names no back end and no reading of its own beyond the four values: what it is for is being the base of `vmap_elementwise_after_std_opt`, which has to answer the same bytes."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_elementwise.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -236,7 +226,6 @@ timeout_ms = 30000
 [[tests]]
 name = "vmap_rewritten_body_without_the_optimizer"
 desc = "The second cell for the order a body is read in, and the one that shows the *order* and not the removed places: `h(x) = (x * 2.0 + x * 3.0) * 2.0` batched with no pass, `[10.0, 20.0, 30.0, 5.0]`, beside the same function row by row. The case is the base of `vmap_rewritten_body_after_std_opt`, which compares to it."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_rewritten_order.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -259,7 +248,6 @@ timeout_ms = 30000
 [[tests]]
 name = "vmap_batches_the_product_of_two_arrays"
 desc = "`r * r` on a row, batched: its rule is filed under the call the law's left side is written with -- `multiply(x, w)` at two operands. The rule was reached (`asked=1 found=1 missing=0 rules=vmap_rule_mul_tensor`); `[[1, 2, 3], [4, 5, 6]]` squared is `[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]` both ways, a batch of one row `[[4.0, 9.0, 16.0]]`."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_array_product.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -280,7 +268,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_batches_the_arithmetic_of_two_arrays"
 desc = "`r + r`, `c - r`, `r * r` and `c / r` on rows, batched: the tensor module's elementwise `add`, `subtract`, `multiply` and `divide` each have a rule in `rulesets.vmap` under the call the law is written with (`add(x, w)`, `subtract(x, w)`, `multiply(x, w)`, `divide(x, w)` at two operands), and each was reached (`rules=vmap_rule_add_tensor`, `rules=vmap_rule_sub_tensor`, `rules=vmap_rule_mul_tensor`, `rules=vmap_rule_div_tensor`, `elements=f32`); `[[1, 2, 3], [4, 5, 6]]` plus itself is `[[2, 4, 6], [8, 10, 12]]`, and with the two-row constant `c = [[10, 20, 30], [40, 50, 60]]` on the left `c - r` is `[[[9, 18, 27], [39, 48, 57]], [[6, 15, 24], [36, 45, 54]]]` and `c / r` is `[[[10, 10, 10], [40, 25, 20]], [[2.5, 4, 5], [10, 10, 10]]]`, each equal to the row-by-row `array.vmap`."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_array_arithmetic.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -303,7 +290,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_batches_the_element_of_a_row"
 desc = "`r[0] + r[1]` on a row, batched: `:op/idx_arr` reduces rank, so its rule is instantiated at the result type (`f32`) while the value indexed is the row (`f32[3]`). The reading names them (`asked=3 found=3 missing=0 rules=vmap_rule_idx,vmap_rule_idx,vmap_rule_add`); `[[1, 2, 3], [4, 5, 6]]` gives `[3.0, 9.0]` both ways, a batch of one row `[15.0]`."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_row_element.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -324,7 +310,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_matmul_agrees_with_row_by_row_map"
 desc = "`matmul` batched: the batch is one axis in front of both operands, the axes `matmul` already walks, so the rule is the lifted operator. `f` multiplies by `w = [[1, 2], [3, 4]]`, and rows `[[1, 2], [3, 4]]` and `[[5, 6], [7, 8]]` answer `[[7, 10], [15, 22]]` and `[[23, 34], [31, 46]]`. The row-by-row `array.vmap` is compared as a string: `asked=1 found=1 missing=0 rules=vmap_rule_matmul`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_matmul.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -345,7 +330,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_argmax_shifts_the_axis_and_agrees_with_row_by_row_map"
 desc = "`argmax_axis`/`argmin_axis` answer `int64` positions, so their rules read the element from an operand, not from the node, whose type is the positions. Three rows of `float[2, 3]` -- `[[1, 9, 3], [4, 5, 6]]`, `[[7, 2, 5], [0, 8, 1]]`, `[[2, 2, 1], [3, 1, 3]]` -- have their largest positions down columns and along rows pinned, each result printed beside the row-by-row `array.vmap`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_argmax.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -368,7 +352,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_reductions_shift_the_axis_and_agree_with_row_by_row_map"
 desc = "Reductions along an axis, batched: the axis is kept as an extent of one with `keepdims`, dropped without it, and the batch adds one axis in front, so the rule translates only the operator's axis argument (a row axis `a` is `a + 1`, an axis from the last stays). Column sums are `[5, 7, 9]`, `[50, 70, 90]`, `[1, 4, 9]`; other reductions compare with the row-by-row `array.vmap` (`asked=1 found=1`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_reductions.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -390,7 +373,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_whole_reduction_keeps_the_batch_axis_and_agrees_with_row_by_row_map"
 desc = "A whole reduction, batched: `sum(xs)` takes no axis, so the rule folds each row's axes after the batch axis, a batch of `float[3]` rows answering `float[?]`. Rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` sum to `6`, `15`, `0`, their means are `2`, `5`, `0`, sums doubled `12`, `30`, `0`; `asked=1 found=1 missing=0` for sum and mean, `asked=2 found=2 missing=0` for sum-then-multiply."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_whole_reduction.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -412,7 +394,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_whole_extrema_keep_the_batch_axis_and_agree_with_row_by_row_map"
 desc = "Whole-tensor `max` and `min`, batched: the rule folds away each axis the row had -- the folded answer is the row's own extremum. Rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` answer maxima `3`, `6`, `1` and minima `1`, `4`, `-1`; signed zeros answer `0.0` and `-0.0`; a NaN row answers `nan`. Readings: `asked=1 found=1 missing=0 rules=vmap_rule_max elements=float`, the same for `min`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_whole_extrema.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -436,7 +417,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_transform_batches_a_call_by_its_callee"
 desc = "A call the family holds no rule for is answered by the callee batched itself: `g` calls `f`, `rulesets.vmap` is asked by the key a call already has and holds nothing under `f`, so `f` is made once as `reinterp<vmap>` of its graph and the call becomes a call of it with the batch of its argument. The count reads `asked=2 found=2` for `g`, and the batched answer is `[3.0, 5.0, 7.0]` twice."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_call_batched.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -449,7 +429,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_transform_refuses_a_primitive_of_a_callee"
 desc = "A callee is batched like any function, so a primitive of it that the family has no rule for refuses by name where written: `f` calls `sin`, `rulesets.vmap` has no rule for that primitive, and `vmap(g)` stops at the `sin` in `f` (`uri=math:sin_d`) with `asked=1 found=0 missing=1`, not at the call of `f`. The same primitive `jvp` refuses by name; it is a primitive no family binds, not a comparison."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -472,7 +451,6 @@ expect_stderr_contains = ["probe_rule_mul"]
 [[tests]]
 name = "vmap_whole_argmax_reads_each_row_as_one_line"
 desc = "The whole-tensor argmax and argmin batched: the rule is a reshape of the batch to `[rows, -1]` and a reduction of its last axis, one row's elements, not a fold of the row's axes. Rows `[1, 2, 3]`, `[4, 9, 6]`, `[7, 8, 5]` answer `[2, 1, 1]` for the maximum and `[0, 0, 2]` for the minimum. Readings: `asked=1 found=1 missing=0 rules=vmap_rule_argmax elements=float`, the same for `argmin`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_whole_argmax.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -496,7 +474,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_row_max_and_min_are_one_pass"
 desc = "The batched `max`/`min` of a row through the batching transform: `[[1.0, -0.0, 2.0], [3.0, 5.0, 4.0], [nan, 1.0, 2.0]]` answers `[2.0, 5.0, nan]` and `[-0.0, 3.0, nan]`; the control `sum` keeps its fold. The readings name the rule that answered (`asked=1 found=1 missing=0` with the rule's own name), and the row-reduction helpers are gone, asserted by name."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_row_reductions.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -509,7 +486,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_layout_ops_are_batched_through_their_written_arguments"
 desc = "The six layout operators whose axis or shape is a `with` argument, batched: `reshape<[2, 2]>` of a row of four, three rows at once is `[3, 2, 2]`; `unsqueeze<0>` and `unsqueeze<1>` put it first and last; `transpose` and `permute<[1, 0]>` transpose each row; `concat<1>` joins a row to itself into a 2x4; `dim<1>` answers `[2, 2]`. Each reading names its rule, beside the row's own reshape as control."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_layout_ops.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -522,7 +498,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_refuses_an_answer_of_one_row"
 desc = "`vmap(width)(planes)` after `std::opt`: the pass folds `width(r) = dim<1>(r)` to `2`, so the body's answer is a constant, lifted as the batch of one row. One row is not the batch the caller has (`planes` has two), so the transform refuses: `skip=body construct=an answer of one row` and `transforms: vmap has no batching for this function.`, exit 1. The lines before `width` are asserted as printed."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_layout_ops.cml"
 args = ["--trace", "transforms", "${case}", "std::opt", "std::nvm"]
 expect_exit = 1
@@ -532,7 +507,6 @@ timeout_ms = 30000
 [[tests]]
 name = "vmap_where_is_instantiated_on_the_value_arms"
 desc = "`where(cond, a, b)` batched: a constant mask `[true, false, true]` over `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` answers `[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]` and with a constant second arm `[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]`; a scalar arm `x = [1, 2, 3]` -- a batch of scalars `[n]` -- against the constant mask and arm of the row's shape `[1, 3]` is padded to `[n, 1]` and answers `[[1.0, 5.0, 1.0], [2.0, 5.0, 2.0], [3.0, 5.0, 3.0]]`, the row-wise answers under the batch's axis. The reading is `asked=1 found=1 missing=0 rules=vmap_rule_where elements=float` -- instantiated on the arms' element, not on the condition's `bool`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_where_condition.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -544,7 +518,6 @@ timeout_ms = 20000
 [[tests]]
 name = "ruleset_index_agrees_with_the_transform"
 desc = "The batching index's two doors, on one program: the table `std::rulesets` prints, the answers `lookupRule` gives for the same keys, and the transform's `asked=... rules=<rule>` readings for the primitives a body reaches. All three agree: every answer is the table's rule for that key -- except the eighteen keys that hold two laws, where the singular lookup refuses and the plural one is asked."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}", "--camel", "${camel}"]
@@ -556,7 +529,6 @@ timeout_ms = 120000
 [[tests]]
 name = "ruleset_index_table_is_the_whole_index"
 desc = "The whole `rulesets.vmap` table, compared as text with the table recorded for it: a row added, dropped or reordered is red here, which is the half of the pair that the plan report cannot show on its own -- a long stdout is elided as `omitted N line(s) above`. The table is recorded whole in `golden/rulesets/vmap_index_table.txt`; the entry asserts the checker's verdict."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_table.mjs"
 args = ["${case}", "--camel", "${camel}"]
@@ -567,7 +539,6 @@ timeout_ms = 40000
 [[tests]]
 name = "vmap_fold_helpers_are_gone"
 desc = "The two fold helpers the row-wise `max` and `min` used are deleted from `stdlib/rulesets/vmap.cml`, and what replaced them is the operator: `max<1, false>(reshape<[shape(xs)[0], -1]>(xs))` and the same with `min_axis`. The keys `max/1` and `min/1` still name `vmap_max` and `vmap_min` -- the deletion is a helper's, not a key's -- and `sum`/`mean` still fold."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/rulesets/deleted_row_reduction_helpers.mjs"
 args = ["${case}"]
@@ -578,7 +549,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_reads_a_captured_value"
 desc = "A function that captures a value, batched: `vmap(make(3.0))` over `[1.0, 2.0, 3.0]` answers `[4.0, 5.0, 6.0]`, because the capture is a constant of the batched graph, not the batch element. The second line is the same with two captures: `make2(2.0, 1.0)` answers `(x) => x * a + b`, so the batch is `[3.0, 5.0, 7.0]`. The reading beside them is the count: one for `+`, two for `*` then `+`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_capture_is_a_constant.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -591,7 +561,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_batches_a_conversion"
 desc = "A conversion inside a batched body: `x + f32(c)` with `c` a captured `float` converts every element of the batch, so `vmap` answers `[-0.5, 0.5, 2.5, 4.5]` for `c = 0.5` over `[-1.0, 0.0, 2.0, 4.0]`, as the per-sample loop answers row by row. The reading beside the numbers is the count and the rule: two primitives asked and both answered, the first `vmap_rule_f32` -- the conversion's rule."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_conversion_is_an_element.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -628,7 +597,6 @@ timeout_ms = 20000
 [[tests]]
 name = "remat_keeps_a_captured_value"
 desc = "A function that captures a value through a `with` parameter, declared `#recompute`: the cut of its lift keeps the parameters -- `x` and `c` -- and computes `x + c` again on the backward pass, so a call at c = 3.0 answers value 4.0 and tangent 1.0, where a capture dropped from the cut would answer with the zero of its slot. The cut says `recompute=1`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/remat_capture_is_a_constant.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -640,7 +608,6 @@ timeout_ms = 20000
 [[tests]]
 name = "ruleset_rhs_signature_components_are_interned"
 desc = "Every component of a rule's right-side signature is a type the table holds. A rule's right side is a function value; its closure type was interned but not its result: `() => 0.0`'s result had `typeId()` 0, which is `kNoTypeId`. `std::rulesets sig=true` prints `SIG ... interned=yes|no|absent` for every component of each `<rule>__rhs` graph, and every line is asserted: none `no` or `absent`."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets_signature_interned.cml"
 args = ["${case}", "std::rulesets", "sig=true"]
 expect_exit = 0
@@ -668,7 +635,6 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_rule_heads_twice_is_idempotent"
 desc = "Reading one ruleset module's collected heads twice in one process answers the same batch both times (`first=1 second=1 same=yes`), and filing that batch twice leaves one rule under the key (`indexed=1 duplicates=0`): a module built a second time in the same process must see its heads rather than an emptied pool. The real table the program imports is printed beside it and must stay at its own size."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rule_heads_twice_is_idempotent.cml"
 args = ["${case}", "test::rule_heads_twice", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -681,7 +647,6 @@ timeout_ms = 20000
 [[tests]]
 name = "exported_group_name_is_callable_from_another_module"
 desc = "`import { multiply } from tensor` makes the exported group a callable name in this program: `multiply(x, w)` on two `f32[3]` answers `[3.0, 8.0, 15.0]`, the same bytes `x * w` answers -- `tensor:multiply` is the array product, exported under the word `multiply` beside the sign it is declared with, and the name is a call like any other."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/exported_group_name_is_callable.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -692,7 +657,6 @@ timeout_ms = 20000
 [[tests]]
 name = "exported_group_name_heads_a_law"
 desc = "A rule's left side written as the call of the imported name is filed under the operator the group is: `std::rulesets` prints two rows, `tensor:multiply/2 -> product_law` and `multiply/2 -> product_law` -- the group's URI, and the word as written. `tensor_control_law` is the same file's control, filed under the scalar product's rows, so the module's rules do reach the index."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.exported_group_name.cml"
 args = ["${case}", "std::rulesets"]
 expect_exit = 0
@@ -703,7 +667,6 @@ timeout_ms = 20000
 [[tests]]
 name = "ruleset_declared_rules_are_indexed_under_any_name"
 desc = "A module whose name begins with `rulesets.` is the easy half: it writes two rules with call heads (`one(a)`, `two(a, b)`), so the index holds one key per rule, and `std::rulesets` prints both rows under the module's name. The reading beside it is the same bytes under a name that does not begin with `rulesets.`, and it has to print the same two rows."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.declared_rules_are_indexed.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -716,7 +679,6 @@ timeout_ms = 20000
 [[tests]]
 name = "ruleset_declared_rules_are_indexed_under_a_name_that_is_not_one"
 desc = "The same bytes as `ruleset_declared_rules_are_indexed_under_any_name`, under a name nothing singles out: `declared_rules_are_indexed_plain` writes the same two rules and has to be read as a rule set all the same. The rows are the same two keys and the same two rule names as the sibling entry's, so an index that files by what a module declares answers the pair alike."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/declared_rules_are_indexed_plain.cml"
 args = ["${case}", "std::rulesets", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -729,7 +691,6 @@ timeout_ms = 20000
 [[tests]]
 name = "ruleset_the_optimizer_brings_the_laws_it_lives_on"
 desc = "`stdlib/rules.cml` is the optimizer's own library of laws, and it declares rules like any other module: a program that runs `std::opt` builds it, so the table `std::rulesets` prints after the pass holds a family named `rules`. The entry asks for one row of that family and not for a count."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/ruleset_optimizer_laws.cml"
 args = ["${case}", "std::opt", "std::rulesets", "std::nop"]
 expect_exit = 0
@@ -740,7 +701,6 @@ timeout_ms = 30000
 [[tests]]
 name = "rulesets_a_rule_set_uses_its_own_generic_rule_in_its_body"
 desc = "A rule-set module's body uses one of its own generic jvp rules: the rule is a law whose sides answer the value and the tangent closure, two result types by design. The family fact is read before the body is built, so the rule registered while the body is built already knows it is part of a rule set and the use in the same body instantiates it."
-kind = "behavior"
 case = "../../../cases/compile/rulesets/rulesets.uses_its_own_generic_rule.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]

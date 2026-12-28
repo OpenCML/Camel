@@ -3,14 +3,16 @@ order = 490
 tier = "fast"
 tags = ["feat", "opt", "inline", "autodiff", "rule-tag", "cxx", "differential"]
 
+[defaults]
+case = "../../../cases/opt/inline/rule_tag_kept.cml"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "inline_rule_tag.by_cpp"
 desc = "The C++ inliner (`std::cxx::inline`) on a program whose function declares `#vjp(rule)`: `main` keeps its call of `scale` (14 nodes, one FUNC; the tags are read in a `view` block, whose body is a graph of its own, so `main` holds the call of that block and not the nodes of its body) instead of the body being spliced in, `grad(use)` answers the rule's 5.0, and `declaration_tags` still names `vjp`."
 kind = "behavior"
-case = "../../../cases/opt/inline/rule_tag_kept.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nvm"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const nl = String.fromCharCode(10)
 const text = input.normalized.stdout.trim()
@@ -38,10 +40,7 @@ if (last !== want) {
 name = "inline_rule_tag.by_camel"
 desc = "The Camel inliner (`opt::inline`) on the same program: the same graphs and the same reading, byte for byte -- `expandable` asks `declaration_tags` before it expands a call, so the call of `scale` is left as written."
 kind = "differential"
-case = "../../../cases/opt/inline/rule_tag_kept.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nvm"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "inline_rule_tag.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 verify_script = """

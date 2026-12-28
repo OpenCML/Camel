@@ -3,85 +3,62 @@ tier = "fast"
 tags = ["feat","compile","edit-view"]
 desc = "The `edit`/`view` front end as the design writes it: what the compiler makes of each example, read through `check` and through the schedulers."
 
+[defaults]
+kind = "behavior"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "editview.a_pure_position_refuses_an_impure_value"
 desc = "The same relation read the other way: `pure` runs one way only, so a function that writes the console does not fit a parameter that states `pure`, and the call is refused."
-kind = "behavior"
 case = "../../../cases/compile/edit_view_b/a_pure_position_refuses_an_impure_value.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_output_contains = ["pure"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.syntax_only"
 desc = "`return edit d from f { f }` — the smallest edit block, with a body that needs nothing resolved. Syntax only: what the parser makes of the head. The block's value is the function the commit produces (`G!`), not the last expression of the body, so the enclosing return type is what pins it."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/syntax_only.cml"
 args = ["check", "-s", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.syntax_only_semantic"
 desc = "The same file through the semantic check: what the names and types of an edit block make of it."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/syntax_only.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.edit_value_is_the_function"
 desc = "`edit d from f { 42 }` where a function is expected: the block hands over the function, not the last expression its body writes (design 6, 15.1)."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/edit_value.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.edit_value_is_not_the_body"
 desc = "The counter-proof, first half: the body's last expression is `report(42)`, which runs and says so, and the block's value is still the function. Its twin writes `report(43)` in that place; the answer is the function's in both, only the body's own line differs."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.edit_value_is_not_the_body_twin"
 desc = "The counter-proof, second half: the same block with `report(43)` as the body's last expression. Read beside its twin: what the body's tail changes is the body's own line, and what it does not change is the answer, so the block's value is the function and not that tail."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/body_last_expression_43.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 43", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.body_fault_keeps_function"
 desc = "An edit block whose body faults: the block's value is the error the fault became, and the function the head was given answers as it did before -- the changes of an edit block are all in or not at all."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/body_fault_keeps_function.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["block= -1", "old= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.body_return"
@@ -94,343 +71,212 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::BlockBodyExitSkipsTheCommit"
 expect_stderr_contains = ["A block runs to its end; to change nothing, write no edit"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.head_evaluated_once"
 desc = "An edit block's head expression is evaluated once though the lowering reads the function it gives twice -- `open(f)` opens its draft and the commit is given the same function as witness: a head whose evaluation can be seen prints once, the whole output is compared, and the answer is the committed function's."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/head_evaluated_once.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "head called\nblock= 10\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.view_value_is_the_body"
 desc = "`view d = f { f }` where the function type is expected: a view block's value is its body's value, so this passes."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.view_value_is_not_an_int"
 desc = "The other side: the same view block where an `int` is expected is refused, so the body's value is what is pinned."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_not_an_int.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["does not match the function's declared return type 'int'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.view_semantic"
 desc = "`view d = f { f }` through the semantic check: a view block's value is the body's value, so this is the smallest block whose type is decided."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_only.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_fold"
 desc = "Design section 2, example 1 (`fold_zero_adds`): an edit block over `nodes`, `filter`, `foreach` and `replace`."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_fold.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_log"
 desc = "Design section 2, example 2 (`log_result`): the block head writes the new function type, and the body reads the exit, inlines a writing function and replaces the exit."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_count"
 desc = "Design section 2, example 3 (`count_muls`): a view block whose value is the body's value."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_count.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec12_step"
 desc = "Design section 12, first example: the two edit steps, the second of which the document says is refused at once."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec12_step.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec12_escape"
 desc = "Design section 12, second example: the handle leaving its view block is refused where the block is written, by the name of the rule."
 kind = "negative"
 case = "../../../cases/compile/edit_view/sec12_escape.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::HandleLeavesBlock"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.view_value_is_a_plain_value"
 desc = "A `view` block whose body ends in a plain value stands for that value (design 15.1, 4.5): the block is an `int` where it is written, not the closure its body was put in. The position is written as `let n: int` so the reading is the declared one."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.root_observable_as_graph"
 desc = "`view d = inc { nodes(d) }`: the name a view block's head binds is the block's root, the graph its body reads (design 15.1), so `nodes` -- which takes a `Graph` -- reads it. The name is not the function the block is over."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/root_observable_as_graph.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.root_observable_as_function"
 desc = "The head's name is a `Graph` handle and a handle is not callable, so `view d = inc { d(2.0) }` is refused: `Invalid call to 'd' with argument types <> (float): the value this call stands on has type 'Graph', and that is not a function`."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/root_observable_as_function.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_output_contains = ["Invalid call to 'd' with argument types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.root_handle_in_gir"
 desc = "The root handle the compiler emits is `graph_of`'s call: the block's `d` is `graph_of(f)`, so the GIR of a program with a headed block holds a node of that operator, and the reading can name it."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
 args = ["${case}", "std::gir"]
-expect_exit = 0
 expect_stdout_contains = ["graph_of"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.if_without_else"
 desc = "An edit block's body with nothing to change writes no edit: its `if` has no `else`, the `then` path is not taken and the body reaches its end, so the commit runs on the function the body was given. What is asserted is what a caller can see: the count of nodes a `view` block reads from the returned function and the answer that function gives."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/if_without_else.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nodes= 1", "answer= 5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.p_inline_after_the_fix"
 desc = "(`exit(d)` hands out a `Node?`) an edit reads the exit, unpacks it explicitly, inlines a function into it and replaces it."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/p_inline_after_the_fix.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.p_replace_after_the_fix"
 desc = "`exit(d)` hands out a `Node?`: the edit unpacks it into `out` and writes `replace(out, inline(out, ...))`, so both reads are the node after the explicit unpack."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/p_replace_after_the_fix.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.n_exit_of_a_void_graph"
 desc = "`exit` of a graph that yields nothing is `null`, not a fault: inside the block the program asks whether it is null, so no handle leaves the block, and it prints true."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/n_exit_of_a_void_graph.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "true\n"
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.commit_of_user_visible"
 desc = "The commit an edit block lowers to is `commit(d)`; the witness-taking spelling is not a name a program can write and importing it is refused rather than resolving to an internal."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/commit_of_user_visible.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["commit_of"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_log_no_expected_type"
 desc = "Design section 2, example 2 with no expected type anywhere: the block's value is the head's own type (`((x: float) => float)!`), and an `int` function returning it is refused naming that type. The fallback the page names (no `let` type, no return type, no argument position) is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log_no_expected_type.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["((x: float) => float)!"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.edit_head_writes_the_committed_type"
 desc = "An `edit` block's head writes the function type `G`, naming the `console` effect while the function the block opens reaches nothing and nothing outside the block writes a type. A body that writes nothing fits where `console` is allowed, so the head's wider declaration is a promise the commit publishes the function under; the block's value is that committed function, and the program calls it."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/edit_head_writes_the_committed_type.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[head] committed: 3.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.edit_head_type_wins_over_position"
 desc = "The head's written type is the declaration over the position's type: the position allows `console`, the head promises `pure`, and the edited function writes `console`. A commit reading the position would publish it; the head's promise makes the commit refuse and name the resource the declaration does not cover."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/edit_head_type_wins_over_position.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[head-wins] refused", "GraphInvalid", "console"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.view_head_writes_the_body_type"
 desc = "A `view` block's head writes the type its body delivers. The body's `1` is an integer by itself, and the written `float` is the only type the block and the function's return have to go on, so the block's value is a `float` and the function returns it."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_head_writes_the_body_type.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[view] 1.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_log_effect_exceeds_declared"
 desc = "The head declares no effect while the body inlines a printing closure, so the commit refuses the block with the check every commit owes (`reaches past the effect its own type declares`): the block states no type. The program catches the refusal and prints it, exit 0, since a caught refusal is a value and exit 1 with stderr is for one that leaves through `!` or `main`."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log_effect_exceeds_declared.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["refused", "GraphInvalid", "reaches past the effect its own type declares"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.sec2_log_as_argument"
 desc = "Design section 2, example 2 handed to a parameter whose type is `((x: float) => float uses var console)!`: the argument position is the third place the block's type comes from, and the value is `G!` there."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/sec2_log_as_argument.cml"
-args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.argument_control_mismatch"
 desc = "The control for the argument position: a plain argument that does not match its parameter is still refused, as an argument mismatch of the call whose open callback makes it a resource-generic template, so the block's mark alone is what lets a block state its type in a parameter position."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/argument_control_mismatch.cml"
-args = ["check", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["SemanticDiag::GenericArgumentsMismatch"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_effect_exceeds_block_type"
 desc = "The block states `uses var console` while the function it opens reaches `fs`, and the type is written outside the block, so the declaration the commit answers for is that type: the refusal is the declared-side one, the graph touches `fs` which the declaration does not name. The program catches the refusal and prints it, exit 0, and fails if the body commits silently."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_effect_exceeds_block_type.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["GraphInvalid", "touches resource 'fs'", "declaration does not name"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_mismatch"
 desc = "The block's type states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes and the commit refuses with `RuntimeDiag::DeclaredSignatureMismatch`, not a crash or a silent publication. The program catches and prints the refusal, exit 0; a publication would print neither `refused` nor the rule."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_mismatch.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["refused", "GraphInvalid", "signature is not the one the edit block declares"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_fewer_resources"
 desc = "The block declares `uses var console` and the function it opens reaches nothing: fewer resources fit where more are allowed, so the commit goes through and the program prints `committed` and the call's number."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_fewer_resources.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[fewer] committed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.declared_signature_more_resources"
 desc = "The block declares `pure` and the function it opens writes `console`: the published graph is not usable where the declaration promises `pure`, so the commit refuses and names `console`; the program catches and prints the refusal, exit 0, and a publication would print `committed` instead."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/declared_signature_more_resources.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[more] refused", "GraphInvalid", "console"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.generic_block"
 desc = "A block inside a generic function (`F` a type parameter, the function it opens known only at the instance) does not reach its commit's resolution: at the instance `relabel<(x: int) => int pure>` the type checker reports `No matching function found for argument types: <> (Draft<(x: int) => int pur...`, reading a call that states no type arguments."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/generic_block.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["published"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "editview.block_type_not_a_function"
@@ -446,4 +292,3 @@ expect_output_contains = ["An edit block yields a function (the new type of the 
 expect_diagnostic_name = "SemanticDiag::EditBlockTypeNotAFunction"
 expect_diagnostic_file = "block_type_not_a_function.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000

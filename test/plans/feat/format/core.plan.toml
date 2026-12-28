@@ -3,82 +3,61 @@ order = 320
 tier = "fast"
 tags = ["feat", "format", "formatter"]
 
+[defaults]
+kind = "snapshot"
+tool = "camel-format"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 [[tests]]
 name = "format.namespace_snapshot"
 desc = "Formats namespace, using namespace, and type-qualified calls through camel-format."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/namespace_messy.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/namespace.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.mixed_arguments_snapshot"
 desc = "Preserves commas between positional and named arguments in calls and type-qualified constructors."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/mixed_arguments.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/mixed_arguments.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.fstring_snapshot"
 desc = "A formatted string (backticks) is a single token: its text, interpolations included, is kept as written, while the code around it is formatted."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/fstring.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/fstring.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.options_snapshot"
 desc = "Applies quote preference and tab-size options through camel-format."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/options.cml"
 args = ["--quote-prefer", "double", "--tab-size", "2", "${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/options.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.use_tabs_option"
 desc = "Applies tab indentation when --use-tabs is passed."
 kind = "behavior"
-tool = "camel-format"
 case = "../../../cases/format/options.cml"
 args = ["--use-tabs", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["\tlet msg = 'hello'"]
 expect_stdout_not_contains = ["    let msg = 'hello'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.pattern_empty_refused"
 desc = "Empty tuple and struct match patterns are refused with the parser's diagnostic instead of formatted: a pattern is an identifier, a variant path, a literal or `_`, so `case ()` and `case {}` are ordinary syntax errors (the formatter parses before it writes, and it must not format what the parser refuses)."
 kind = "negative"
-tool = "camel-format"
 case = "../../../cases/format/pattern_empty.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
@@ -87,29 +66,20 @@ expect_diagnostic_column = 29
 expect_output_contains = ["Unexpected '('; expected a pattern."]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.tuple_singleton_snapshot"
 desc = "Preserves singleton tuple commas in both type and value syntax."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/tuple_singleton.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/tuple_singleton.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.syntax_error"
 desc = "Reports parser diagnostics instead of crashing on malformed input."
 kind = "negative"
-tool = "camel-format"
 case = "../../../cases/format/syntax_error.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
@@ -117,295 +87,169 @@ expect_diagnostic_line = 1
 expect_diagnostic_column = 11
 expect_output_contains = ["Unexpected ':'; expected ',', ')', 'var', 'constas' or a name."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.type_params_snapshot"
 desc = "A type declaration with parameters keeps them (`type Pair<T> = ...`, also written `Pair<T>=`), as do head type parameters and applied type functions in signatures."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/type_params.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/type_params.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.compose_and_return_type_snapshot"
 desc = "A result type comes after `=>`, a named type argument is written `A: int`, the composition is `f <> g`, `..` is spaced as a binary operator and a slice's `..` is tight; the source is written back unchanged."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/compose_and_return_type.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/compose_and_return_type.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.match_and_type_arguments_snapshot"
 desc = "Formats a match whose arms are a literal and enum patterns, and calls with positional and named explicit type arguments."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/match_and_type_arguments.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/match_and_type_arguments.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.static_for_and_access_snapshot"
 desc = "Formats `static for n, F in fields T => 块` and a compile-time field access `t.[key]`, in both an expression and a tuple access."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/static_for_and_access.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/static_for_and_access.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.subscript_snapshot"
 desc = "Every subscript form prints as it is written: `xs[a..b]`, `xs[..b]`, `xs[..]`, `xs[a..]`, `xs[range(a, 4, 1)]`, `xs[range(len(xs) - 1, -1, -1)]`, `xs[range(0, len(xs), 2)]`, `xs[range(a, b, step)]`, and a plain index."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/subscript.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/subscript.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.when_clause_snapshot"
 desc = "A declaration's applicability condition follows the result type: `when is_ordered::<T>()` is one space after it, whatever spacing the source used, and it is not dropped; a condition written on its own line is joined to the signature when the head fits the wrap width. A rule's condition is written between its parameters and its body, never after the body."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/when_clause.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/when_clause.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.static_loop_snapshot"
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/static_loop.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/static_loop.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.loop_filter_round_trip"
 desc = "The formatter prints a loop head's `if` filter after its `while` and before `do`, so the formatted text parses back to the same two clauses (with and without `while`). The state-less head prints two spaces after `loop`."
 kind = "behavior"
-tool = "camel-format"
 case = "../../../cases/format/loop_filter.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "func main() {\n    let a = loop  for n in [1, 2, 3] if n > 1 do n\n    let b = loop acc = 0 for n in [1, 2, 3, 4] while acc < 4 if n > 1 do acc + n\n    println(a, b)\n}\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.indices_snapshot"
 desc = "Formats the one-name header of `indices`, in both a `static loop` and a tuple comprehension."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/indices.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/indices.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.imports_first_declaration_snapshot"
 desc = "Formats a file whose first declaration is an import, written in an order other than the one camel-format prints (module `x` before module `y`). The gap in front of the first declaration is empty, and no comment lookup runs in front of the token stream."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/imports_first_declaration.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/imports_first_declaration.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.line_comment_before_then_snapshot"
 desc = "A `//` comment between the condition of an `if` and `then`: the comment ends its line, so `then` is written on the next one."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/line_comment_before_then.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/line_comment_before_then.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.line_comment_in_returned_if_snapshot"
 desc = "The same gap where the conditional is the value of a `return` (`return if len(hits) == 0 // ... then ...`): `then` is written on the line after the comment, where the parser finds it."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/line_comment_in_returned_if.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/line_comment_in_returned_if.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.line_comment_in_arguments_snapshot"
 desc = "A `//` comment after an argument of a call keeps the line it was written on, and the argument that follows it stays on the next one."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/line_comment_in_arguments.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/line_comment_in_arguments.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.line_comment_after_let_snapshot"
 desc = "A `//` comment at the end of a `let` ends that line, and the declaration that follows it stays on its own."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/line_comment_after_let.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/line_comment_after_let.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.match_guard_snapshot"
 desc = "Formats the guard of a match case (`case p when c => body`): the guard stands between the patterns and the arm, and it is kept where it was written rather than being read as a second pattern."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/match_guard_messy.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/match_guard.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.wrap_wide_rule_snapshot"
 desc = "A rule declaration head wider than the wrap width (80): the `when` clause goes on a line of its own, indented one level, and the body's opening brace stays at the end of that line. A rule whose head fits keeps the condition on the signature's line (design principles 6.4)."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/wrap_wide_rule.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/wrap_wide_rule.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.wrap_wide_func_snapshot"
 desc = "A generic function signature still wider than the wrap width (80) after its `when` clause moved to a line of its own: the parameters go one per line, indented one level, and the result type follows the closing parenthesis. A head that fits keeps the clause on the signature's line (design principles 6.4)."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/wrap_wide_func.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/wrap_wide_func.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.each_family_snapshot"
 desc = "Formats `each` heads with the first-kept and arrived joins: the condition, `do` left out, a tuple space, and a body that is an `if`."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/each_family.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/each_family.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.each_arrived_snapshot"
 desc = "Formats `each arrived` heads with and without a condition: the `arrived` modifier between `each` and `for` is written back, so the formatted source keeps the arrival join instead of becoming an `each` by position."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/each_arrived.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/each_arrived.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.uses_clauses_snapshot"
 desc = "The formatter writes a `uses` clause in canonical form: a one-entry bracket list becomes one bare entry, while a clause with several resources keeps its bracket list."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/uses_clauses.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/uses_clauses.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "format.function_type_when_snapshot"
 desc = "A generic function type keeps its type parameters and its applicability condition: `<F>(f: F) => F! when is_function::<F>()` formats with both, so the head parameters are not lost and the condition is not dropped, and the formatted text is a fixed point."
-kind = "snapshot"
-tool = "camel-format"
 case = "../../../cases/format/function_type_when.cml"
-args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/function_type_when.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000

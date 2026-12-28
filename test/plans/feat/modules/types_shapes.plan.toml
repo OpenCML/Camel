@@ -4,6 +4,13 @@ tier = "fast"
 tags = ["feat", "modules", "types", "match-type"]
 desc = "The shapes `match type` names beside struct, tuple and func (array, nullable, fallible, map, set) and the predicates of `types` over them"
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
 [[tests]]
 name = "types_shapes.values"
 desc = "Each shape word selects exactly its family (an array of any rank, `T?`, `T!`, a map, a set), a struct, a tuple and a function keep theirs, a scalar is a leaf, `_` takes every type no shape took, and the predicates agree. Four schedulers."
@@ -20,14 +27,9 @@ timeout_ms = 20000
 [[tests]]
 name = "types_shapes.identity_after_shape"
 desc = "An identity pattern after the shape that selects it (`case map`, then `case Map<string, int>`) is StaticMatchPatternCannotMatch."
-kind = "negative"
 case = "../../../cases/modules/types/shape_after_shape.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StaticMatchPatternCannotMatch"
 expect_diagnostic_line = 5
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "types_shapes.type_functions"
@@ -58,39 +60,24 @@ timeout_ms = 20000
 [[tests]]
 name = "types_shapes.type_function_not_applicable"
 desc = "A type function given a type it is not defined for (`ElementOf<int>`) is TypeFunctionNotApplicable, where the instance that makes it is built: the sentence is the one a written `match type` with no case that selects the subject gives."
-kind = "negative"
 case = "../../../cases/modules/types/type_function_not_applicable.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 25
 expect_output_contains = ["The type function '", "no case selects int"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "types_shapes.type_function_written_wrong"
 desc = "`ElementOf<int>` written with a concrete argument is refused at the type, where it is written."
-kind = "negative"
 case = "../../../cases/modules/types/type_function_written_wrong.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_diagnostic_line = 6
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "types_shapes.type_function_no_case"
 desc = "A `match type` of a type function that no case selects for the type it is given is TypeFunctionNotApplicable, where the instance is made."
-kind = "negative"
 case = "../../../cases/modules/types/type_function_no_case.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 25
 expect_output_contains = ["no case selects int"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

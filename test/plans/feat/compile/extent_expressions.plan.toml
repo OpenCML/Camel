@@ -4,6 +4,13 @@ tier = "fast"
 tags = ["feat", "compile", "extents", "arrays"]
 desc = "An extent of a type is a linear form or an integer expression over the dimension names and the `constas` parameters of the signature, evaluated at a call when the names are bound: the dimension of an argument, or the constant a call gives a `constas` parameter (the one way a value enters a type)"
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
 [[tests]]
 name = "extent_expressions.values"
 desc = "`window(3, x)` has the static length `n - w + 1`, `conv_len(3, 2, 1, x)` the length `(n + 2 * p - k) / s + 1` of a convolution's output, each assigned to a position that states the length. Four schedulers."
@@ -20,24 +27,14 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_expressions.window_mismatch"
 desc = "A length known where the call is written is checked there: `window(3, x)` over a `f32[8]` is `f32[6]`, so a position that asks for 4 is a DeclaredTypeMismatch."
-kind = "negative"
 case = "../../../cases/compile/extents/computed_mismatch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "extent_expressions.conv_mismatch"
 desc = "The output length of the convolution is evaluated from the argument's length and the `constas` values of the call, `(8 + 2 * 1 - 3) / 2 + 1 = 4`, so a position that asks for 5 is a DeclaredTypeMismatch (the call has the type `f32[4]`)."
-kind = "negative"
 case = "../../../cases/compile/extents/computed_conv_mismatch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "extent_expressions.call_values"
@@ -55,13 +52,8 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_expressions.call_mismatch"
 desc = "The call in the extent is run at build time: `conv_out(8, 3, 2, 1)` is 4, so a position that asks for 5 is a DeclaredTypeMismatch where the call is written."
-kind = "negative"
 case = "../../../cases/compile/extents/computed_call_mismatch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "extent_expressions.conv2d_shape"
@@ -79,25 +71,15 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_expressions.negative"
 desc = "An extent the `constas` values of the call make negative is no dimension: a kernel of 20 over a padded input of 10 gives -9, and the call is ExtentNotADimension where it is written."
-kind = "negative"
 case = "../../../cases/compile/extents/computed_negative.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ExtentNotADimension"
 expect_output_contains = ["which is not a dimension"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "extent_expressions.runtime_stride"
 desc = "The stride of a convolution is a `constas` parameter, the one way a value enters an extent: a stride only known when the program runs is a ConstasValueNotConstant where the call is written."
-kind = "negative"
 case = "../../../cases/compile/extents/computed_runtime_stride.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "extent_expressions.conv2d_pipeline"

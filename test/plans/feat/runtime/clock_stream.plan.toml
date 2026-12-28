@@ -6,36 +6,28 @@ tags = ["runtime", "time"]
 # consumer slower than the period sees, and how a non-positive period is refused. On the virtual clock
 # the planned instants are exact and a rerun prints the same bytes; no pull duration is pinned.
 
-[[tests]]
-name = "clock_stream.planned_instants"
-desc = "on `std::nvm`, `std::fvm` and `std::prl` with `clock=virtual`: three pulls of `ticks(0.01)` answer moments one period apart from the first pull; a consumer that slept past five periods sees the next planned instant, not the ones it missed; `ticks(0)` and `ticks(-1)` are refused as `InvalidArgument`; one pull answers one moment"
+[defaults]
 kind = "behavior"
 case = "../../../cases/runtime/ticks/planned_instants.cml"
-args = ["${case}", "${backend}", "clock=virtual"]
-backends = ["nvm", "fvm", "prl"]
 expect_exit = 0
 expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
 timeout_ms = 30000
+
+[[tests]]
+name = "clock_stream.planned_instants"
+desc = "on `std::nvm`, `std::fvm` and `std::prl` with `clock=virtual`: three pulls of `ticks(0.01)` answer moments one period apart from the first pull; a consumer that slept past five periods sees the next planned instant, not the ones it missed; `ticks(0)` and `ticks(-1)` are refused as `InvalidArgument`; one pull answers one moment"
+args = ["${case}", "${backend}", "clock=virtual"]
+backends = ["nvm", "fvm", "prl"]
 
 [[tests]]
 name = "clock_stream.planned_instants_repeat"
 desc = "the same virtual-clock run again: two runs of one program print the same bytes"
-kind = "behavior"
-case = "../../../cases/runtime/ticks/planned_instants.cml"
 args = ["${case}", "std::nvm", "clock=virtual"]
 backends = ["nvm"]
-expect_exit = 0
-expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "clock_stream.planned_instants"
 desc = "the JIT-ing fast VM plans and waits on the clock stream: its compiled path and its interpreted path agree"
-kind = "behavior"
-case = "../../../cases/runtime/ticks/planned_instants.cml"
 args = ["${case}", "std::jit", "clock=virtual"]
 backends = ["jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
-expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
-timeout_ms = 30000

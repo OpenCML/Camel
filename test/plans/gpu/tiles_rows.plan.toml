@@ -8,14 +8,14 @@ tags = ["gpu", "tiles"]
 # a co-tenant on the lowest ordinal costs a skip rather than a failure that reads as ours.
 [defaults]
 cuda_free_device = true
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 60000
 
 [[tests]]
 name = "shared_row_regions"
-kind = "behavior"
 case = "../../cases/modules/tiles/row_regions.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.trim().split(/\r?\n/)
@@ -32,10 +32,7 @@ for (const i of [4,5,7,8,9]) assert(Number(lines[i]) === 0, `basic arithmetic or
 
 [[tests]]
 name = "strict_sum_bits"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/row_bits.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["row bits: signed zeros, subnormals, nonfinite values and wide exponent fallback passed"]
-timeout_ms = 60000

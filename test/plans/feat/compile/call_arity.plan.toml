@@ -4,30 +4,24 @@ tier = "fast"
 tags = ["feat", "compile", "calls", "arity"]
 desc = "The number of arguments a call may pass: a call carries no per-argument tangent record, so sixteen and seventeen ordinary arguments are both called and run on every back end."
 
-[[tests]]
-name = "call_arity.sixteen_arguments"
-desc = "A function of sixteen ordinary parameters is called with sixteen arguments: the call runs on every back end with the sum of its arguments printed."
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/call_arity/sixteen_arguments.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_stdout_exact = "136\n"
 timeout_ms = 30000
+
+[[tests]]
+name = "call_arity.sixteen_arguments"
+desc = "A function of sixteen ordinary parameters is called with sixteen arguments: the call runs on every back end with the sum of its arguments printed."
+case = "../../../cases/compile/call_arity/sixteen_arguments.cml"
+expect_stdout_exact = "136\n"
 
 [[tests]]
 name = "call_arity.seventeen_arguments"
 desc = "A function of seventeen ordinary parameters is called with seventeen arguments: the call runs on every back end with the sum of its arguments printed."
-kind = "behavior"
 case = "../../../cases/compile/call_arity/seventeen_arguments.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_stdout_exact = "153\n"
-timeout_ms = 30000

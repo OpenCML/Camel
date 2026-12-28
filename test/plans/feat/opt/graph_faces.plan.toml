@@ -20,51 +20,38 @@ The entry that ran `test::regions` on `../../../cases/opt/generic/arm_tail_gate.
 block can sit on its body without being read from an arm across two branches.
 """
 
-[[tests]]
-name = "graph_faces.readings_absolute"
-desc = "The readings of the graph that has 10 nodes, with both writings on it: five past the end is 15 (10 + 5) and answers nothing on both faces; the erased node is 9, the last one that is neither a port nor the answer, null in the draft and a record in the encoding; the branch is node 5, the graph's only PICK, two arms on both; and both faces name node 5, the branch, as the answer."
+[defaults]
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::graph_faces", "std::nvm"]
-
 expect_exit = 0
-expect_output_contains = ["[GF] regions 3/3 exit 5/5 slots 2/2 node 0 0/0", "[NF] dead 15 draft=null frozen=null", "[NF] erased 9 draft=null frozen=record", "[BF] pick 5 arms 2/2", "[GF] nodes 10", "[NF] dead past=15 gap=5 beyond=1 both=1", "[NF] erased at=9 last=1 draft-null=1 frozen-record=1", "[BF] pick at=5 only=1 arms-same=1 arms=2", "[GF] exit at=5 same=1 answer=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "graph_faces.readings_absolute"
+desc = "The readings of the graph that has 10 nodes, with both writings on it: five past the end is 15 (10 + 5) and answers nothing on both faces; the erased node is 9, the last one that is neither a port nor the answer, null in the draft and a record in the encoding; the branch is node 5, the graph's only PICK, two arms on both; and both faces name node 5, the branch, as the answer."
+
+expect_output_contains = ["[GF] regions 3/3 exit 5/5 slots 2/2 node 0 0/0", "[NF] dead 15 draft=null frozen=null", "[NF] erased 9 draft=null frozen=record", "[BF] pick 5 arms 2/2", "[GF] nodes 10", "[NF] dead past=15 gap=5 beyond=1 both=1", "[NF] erased at=9 last=1 draft-null=1 frozen-record=1", "[BF] pick at=5 only=1 arms-same=1 arms=2", "[GF] exit at=5 same=1 answer=1"]
 tier = "slow"
 
 [[tests]]
 name = "graph_faces.view_agrees"
 desc = "The view's own consistency check: one graph read twice through `camel::graph::GraphView` (as the decoded draft and as the frozen graph) answers the same twice (`[VF] agree=1`), and the five face answers are printed beside the representation's own on the same graph: label, `isOperRecord` against the stored OPER count, `kernelArgumentsOf`, static area size and `staticIndexOf` with `constantOf`."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
-args = ["${case}", "test::graph_faces", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["[VF] agree=1", "[GC] caps name=1 oper=1 args=1 slots=1 index=1", "[GC] name length ", " draft-empty=1", "[GC] oper real ", " stored ", " same=1", "[GC] args nodes ", "[GC] slots graph 2 view 2 same=1 draft 2 draft-view 2 draft-same=1", "[GC] static at ", " value=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_faces.view_ports"
 desc = "The face's port answer against the graph's own, node by node, on the branch graph: the nodes are enumerated from the graph (not `view.nodes()`), so the PICK is compared too, and `[VP] agree=1` says every node answers the same list on both sides."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::view_ports", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["join ref=", "[VP] agree=1 graphs=3", "ports=31 joins=1 joinports=3", "[VW] agree=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_faces.readings_body"
 desc = "The same readings on a graph whose body does work of its own (`arm_tail_gate_regions.cml`), after `test::regions` put its two blocks down: a reference five past the end answers nothing on both faces, the branch is the graph's only PICK with two arms on both, the two faces name the same answer, with five regions and two static slots."
-kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate_regions.cml"
 args = ["${case}", "test::regions", "test::graph_faces", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["[GF] regions 5/5 exit ", "node 0 0/0", "[GF] nodes ", "slots ", "beyond=1 both=1", "last=1 draft-null=1 frozen-record=1", "only=1 arms-same=1 arms=2", "same=1 answer=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

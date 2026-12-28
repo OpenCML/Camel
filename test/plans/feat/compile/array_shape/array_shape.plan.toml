@@ -4,13 +4,16 @@ tier = "fast"
 tags = ["feat", "compile", "types", "array", "dimensions", "syntax"]
 desc = "The array type's source syntax (docs/design/values/arrays.cn.md section 1): `f32[4]`, `f32[n]`, `f32[?]`, `f32[...]` and `f32[...rest]`, a shape argument `[n, 4]` of a module type, the binding of dimension names in a signature, and the diagnostics the shape is refused with."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+timeout_ms = 8000
+
 [[tests]]
 name = "syntax"
 desc = "`f32[4]`, `f32[?]` and `f32[]` are written where a type goes; the empty bracket is the same type as `?`, and a four-element array is read at index 0 and measured by len."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/syntax.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -20,26 +23,18 @@ assert(lines[1].trim() === '4', `count(a) printed ${lines[1]}`)
 assert(lines[2].trim() === '4', `total(c) printed ${lines[2]}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "nested"
 desc = "`f32[][]` is an array of arrays (one bracket per dimension): two rows, each of two elements, and the last element reached by two indices."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/nested.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["3", "2", "6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "binding"
 desc = "The name `n` binds in the first parameter and is written by the second, so `dot` takes two arrays of one length."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/binding.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -47,40 +42,27 @@ const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
 assert(parseFloat(lines[0]) === 5, `dot printed ${lines[0]}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "pack"
 desc = "`float[3, ...rest]` is a rank at least two with the first dimension fixed, `f32[...]` any rank, and `len` reads the first dimension."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/pack.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^3$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "linear"
 desc = "`n + 1` keeps the name: the second argument is one longer than the first, and the call binds and checks it."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/linear.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^5$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "name_used_once"
 desc = "A dimension name written once in the signature constrains nothing: the compiler warns and suggests `?`, and the program still runs."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/warn_once.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stderr_contains = ["DimensionNameUsedOnce"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_pack_not_last"
@@ -91,7 +73,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionAfterAnyRank"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_pack_twice"
@@ -102,7 +83,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionAfterAnyRank"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_unbound"
@@ -113,7 +93,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameNotBound"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_const_shape"
@@ -125,7 +104,6 @@ expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_output_contains = ["Unexpected 'const'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_negative"
@@ -136,18 +114,15 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidExtentExpression"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_as"
 desc = "The checked conversion to `f32[4]` refuses a six-element array with the array type's message."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_as.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["conversion to 'f32[4]' failed: the array has shape [6]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_pack_name_bound"
@@ -162,171 +137,123 @@ expect_diagnostic_line = 4
 expect_diagnostic_column = 24
 expect_output_contains = ["The dimension name 'n' is already bound; write 'n' here."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "literal_length"
 desc = "A literal's elements are known where it is written: four of them fill an `f32[4]` position."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/literal_length.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^4$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_literal_length"
 desc = "Three elements written where the parameter states four are refused at the literal: the length a position states is exact, and a literal's elements are known where it is written. The refusal is the call's own NoMatchingFunction, whose candidate list is the evidence that no parameter takes the argument (the diagnostic is written over several lines, so its name is not asserted)."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_literal_length.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["count: (x: f32[4]) => int"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "call_agree"
 desc = "The control for the two refusals below: `n` is two from the first argument and the second has `n + 1` = three elements."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/call_agree.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^5$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_call_mismatch"
 desc = "One name is one value for the whole signature: a second argument whose extent differs from the one the first argument bound is refused, naming the argument and both extents."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_call_mismatch.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_code = "0x03000143"
 expect_output_contains = ["Argument y has extent 2"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_call_linear"
 desc = "A linear form is exact: `n` is two from the first argument, so the second must have exactly `n + 1` = three elements, and two is not a length the name may be moved to."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_call_linear.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_code = "0x03000143"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "unknown_not_inferred"
 desc = "`?` is a size nobody named, not a name: two `?` parameters take different lengths at one call."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/unknown_not_inferred.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^5$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_dimension"
 desc = "A `constas` value is a compile-time constant, so the name the shape writes is that value: the argument of exactly that extent runs."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/constant_dimension.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^4$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "empty_is_unknown"
 desc = "`[]` and `[?]` are one type written two ways: a value of either spelling passes for the other, and neither constrains the length."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/empty_is_unknown.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^6$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_return_shape"
 desc = "A return type that states a shape promises it: a body returning its parameter, whose extent is the name the signature binds and not the constant the return type declares, is refused."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_return_shape.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ReturnNeedsConversion"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "literal_rank_two"
 desc = "A nested literal at a position that states a rank is one array of that shape (design principles 7.1, 7.4): the extent reads [2, 2] and the array holds four elements, not two rows."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/literal_rank_two.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[2, 2]", "4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "literal_rank_two_gir"
 desc = "The same literal in the GIR: one DATA node whose value type is the shape the position states, `f32[2, 2]`, not an `f32[]` of four elements."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/literal_rank_two.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["f32[2, 2]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "nested_rows"
 desc = "Without an annotation a nested literal stays an array of arrays: two rows of two, and rows that differ in length are two rows still (design principles 7.1, 7.4)."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/nested_rows.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["2\n2\n2\n2\n3.0\n3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "nested_rows_gir"
 desc = "The type the compiler gives that literal: `float[][]`, one bracket per dimension, not one rank-2 shape."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/nested_rows.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["float[][]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "reshape_constant"
 desc = "A constant `reshape` folds to the array it names, and the folded constant is read for its own shape: the extent is [2, 2] and the element count is four."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/reshape_constant.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[2, 2]", "4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_literal_rank"
 desc = "A flat literal where a rank-2 shape is stated is refused at the literal: `[1.0, 2.0, 3.0, 4.0]` is an `f32[4]`, and nothing reshapes it into the `f32[2, 2]` the annotation states (design principles 7.1, 7.4)."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_literal_rank.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_code = "0x03000143"
@@ -334,14 +261,12 @@ expect_diagnostic_line = 5
 expect_diagnostic_column = 24
 expect_output_contains = ["The array literal written here has extent 4, but the position states the shape 'f32[2, 2]'."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_literal_ragged"
 desc = "Rows of one rank-2 array are one length: a literal whose rows differ is refused at the literal, with the shape it writes against the shape the position states."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_literal_ragged.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 expect_diagnostic_code = "0x03000143"
@@ -349,14 +274,12 @@ expect_diagnostic_line = 5
 expect_diagnostic_column = 24
 expect_output_contains = ["The array literal written here has extent 2, but the position states the shape 'f32[2, 2]'."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_nonliteral_rank"
 desc = "A non-literal one-dimensional constant is refused where the annotation states another shape: `one` is an `f32[4]`, and its element count does not make it the `f32[2, 2]` declared; only a source whose nesting gives the shape (a nested literal, a folded `reshape` constant) is read as the declared shape."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_nonliteral_rank.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
 expect_diagnostic_code = "0x03000110"
@@ -364,16 +287,13 @@ expect_diagnostic_line = 10
 expect_diagnostic_column = 5
 expect_output_contains = ["This value has type 'f32[4]', which is not the declared type 'f32[2, 2]'."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "named_dimension_makes_no_instance"
 desc = "A named dimension is not part of an instance's key: a function whose parameter is `f32[n]` is not generic, and the graph holds its declaration `(xs: f32[n], k: int) => f32 pure` and no instance of it. The declaration carries the empty resource set its body reaches, the name is written once in the signature, and the compiler warns with DimensionNameUsedOnce."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/grow_named_dimension.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 envs = ["CAMEL_GROW_DEPTH=2"]
-expect_exit = 0
 expect_stderr_contains = ["DimensionNameUsedOnce"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -388,26 +308,20 @@ const grow = doc.graphs.find((g) => g.name === 'grow')
 assert(grow && grow.signature === '(xs: f32[n], k: int) => f32 pure', `grow is declared '${grow && grow.signature}'`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "let_shape"
 desc = "The shape a declaration writes is the type of the value it binds: `let x: f32[3] = [1.0, 2.0, 3.0]` is one `f32[3]`, so a call to a parameter that states that shape needs no conversion, and the literal keeps its three elements; `f32[...]` binds the name and the value keeps its shape, so `len` of a two-by-two array is 2, not 4."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/let_shape.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "let_shape_on_the_graph"
 desc = "The graph of the same program: the literal under `f32[3]` is one DATA of `f32[3]`, not the `f32[]` its elements alone give it, and the two-by-two literal under `f32[...]` is a DATA of `f32[2, 2]` under a CAST to the declared type -- the annotation gives the name its type, and the conversion is checked when it runs."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/let_shape.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split(String.fromCharCode(10))
@@ -421,26 +335,20 @@ verify_script = """
   assert(data('f32[]').length === 0, `a literal kept the unknown shape: ${data('f32[]').join(' | ')}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "let_named_dimension"
 desc = "A dimension name a parameter type binds is in scope in the body (design principles 7.4): `let out: f32[n] = [1.0, 2.0, 3.0]` names the extent `xs` bound and takes that declared type, just as the return type writes it, so `ones` returns what the call's argument makes `n` and `len` is three."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/let_named_dimension.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "let_named_dimension_on_the_graph"
 desc = "The graph of the same program: the literal is a DATA of the shape its elements give it and a CAST to the declared `f32[n]` binds the name to that type -- a named dimension makes no instance, so the declaration's own graph states the extent the call supplies and the conversion is checked when it runs."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/let_named_dimension.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split(String.fromCharCode(10))
@@ -450,7 +358,6 @@ verify_script = """
   assert(ports.length >= 2, `the parameter and the binding are not f32[n]: ${ports.join(' | ')}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_other_body"
@@ -462,7 +369,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameNotBound"
 expect_output_contains = ["'n'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_nested_body"
@@ -474,551 +380,411 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameNotBound"
 expect_output_contains = ["'n'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_element"
 desc = "The ranks `f32[...]` takes include rank zero, which is the element itself (design principles 7.4): a value of type `f32` enters the position -- it is that value, not an array holding it -- and a rank-1 and a rank-2 array enter as the arrays they are. The same element declared `f32[...]` and written with `as f32[...]` is still the number: it prints as one, so no array was made for it."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_element.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n1\n1\n2.5\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_one_refuses_element"
 desc = "`f32[]` states one dimension, so it is not `f32[...]`: the value of rank zero the open rank takes is refused here. The refusal is the call's own NoMatchingFunction, whose candidate list is the evidence that the parameter is `f32[]` (the diagnostic is written over several lines, so its name is not asserted)."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/rank_one_refuses_element.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["rank: (v: f32[]) => int"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_tuple_element"
 desc = "The element of an open rank is the type the value has at rank zero (design principles 7.4): `(int, f32)[...]` takes a tuple -- the element itself -- and an array of tuples, one tuple per element."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_tuple_element.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_literal_element"
 desc = "A literal in a position declared `T[...]` is the element: rank zero is included, so `let x: f32[...] = 1.0` is the f32 and `let t: (int, f32)[...] = (7, 2.5)` the tuple, while `[1.0, 2.0]` enters as a rank-1 array; arithmetic on the name runs in the element type."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_literal_element.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2.0\n[1.0, 2.0]\n(7, 2.5)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_one_refuses_literal"
 desc = "`f32[]` states one dimension, so the literal the open rank takes as the element is a value the type cannot hold: refused at the literal with LiteralNotRepresentable, not wrapped around and not cut off."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/rank_one_refuses_literal.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
 expect_output_contains = ["f32[]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "rank_zero_show"
 desc = "`show(1.0)` with `v: f32[...]` (design principles 7.4): the slot takes the element and the callee prints the value it was given. Before the conversion on that edge the same program exited 139 on `show(2.5)`; after it the four backends print the same two lines. / The same program on the bytecode VM: `show(1.0)` prints `1.0` and `show(2.5)` prints `2.5`, the same two lines as the node VM."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_show.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_show"
 tier = "slow"
 desc = "The same program on the JIT: `show(1.0)` prints `1.0` and `show(2.5)` prints `2.5`, the same two lines as the node VM. / The same program on the prl scheduler: `show(1.0)` prints `1.0` and `show(2.5)` prints `2.5`, the same two lines as the node VM."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_show.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_parameter_slot"
 desc = "The element into a `f32[...]` parameter and back out as `f32` (design principles 7.4): the two conversions are the compiler's, and the slot prints the same two lines the other slots print."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_parameter_slot.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_let_slot"
 desc = "A name declared `f32[...]` and given the element is the same rule as a parameter (design principles 7.4): one value, wrapped once, printing the same two lines."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_let_slot.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_field_slot"
 desc = "A struct field declared `f32[...]` filled from a computed value: the FILL's element input is converted as it enters, so the field reads back as the element (design principles 7.4) and prints the same two lines. Before that entrance converted, this read the field as an array and crashed."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_field_slot.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_var_slot"
 desc = "A `var` declared `f32[...]`, written at the declaration and again later: both writes enter the same slot the same way (design principles 7.4), and the value prints the same two lines."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_var_slot.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "rank_zero_field_literal"
 desc = "A struct field declared `f32[...]` filled from a literal is the rank-zero value of the element, made at the data level: the field reads back as `1.5` and `2.5`, and the bytecode VM reads the same."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_field_literal.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.5\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "rank_zero_slot_let"
 desc = "The `let` slot: a declaration gives its value the type it stands in, so a rank-zero array slot reads back its element whether the value is a literal or computed, and nothing of the rank-zero array is visible."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_let.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_let"
 tier = "slow"
 desc = "The `let` slot: a declaration gives its value the type it stands in, so a rank-zero array slot reads back its element whether the value is a literal or computed, and nothing of the rank-zero array is visible."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_let.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_parameter"
 desc = "The parameter slot and the call-argument row with it: a literal argument and a computed one both read as the value handed in."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_parameter.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_parameter"
 tier = "slow"
 desc = "The parameter slot and the call-argument row with it: a literal argument and a computed one both read as the value handed in."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_parameter.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_field"
 desc = "The field slot: a struct field declared `f32[...]` filled from a literal and from a computed value reads back as the element both ways."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_field.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_field"
 tier = "slow"
 desc = "The field slot: a struct field declared `f32[...]` filled from a literal and from a computed value reads back as the element both ways."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_field.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_var"
 desc = "The `var` slot: the declaration write and a later write are both positions, and a literal write and a computed one read back as the element."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_var.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_var"
 tier = "slow"
 desc = "The `var` slot: the declaration write and a later write are both positions, and a literal write and a computed one read back as the element."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_var.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_array_element"
 desc = "An array whose element type is an open rank: `[1.0, 2.5]` and `[one, two]` are two rank-zero elements each -- the data side for literal elements, the FILL side for computed ones -- and both read as their elements."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_array_element.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_array_element"
 tier = "slow"
 desc = "An array whose element type is an open rank: `[1.0, 2.5]` and `[one, two]` are two rank-zero elements each -- the data side for literal elements, the FILL side for computed ones -- and both read as their elements."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_array_element.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_return"
 desc = "The `return` slot: a function returning `f32[...]` hands back the element whether it returns a literal or a computed value."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_return.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_return"
 tier = "slow"
 desc = "The `return` slot: a function returning `f32[...]` hands back the element whether it returns a literal or a computed value."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_return.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_tuple_element"
 desc = "The tuple element slot: a tuple element is a position with a type like a field, converted per element, so a tuple of open-rank elements reads back as its elements for both writings."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_tuple_element.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_tuple_element"
 tier = "slow"
 desc = "The tuple element slot: a tuple element is a position with a type like a field, converted per element, so a tuple of open-rank elements reads back as its elements for both writings."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_tuple_element.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_nested_field"
 desc = "A field of `f32[...]` one level down: the nested literal is the named type its field states and the field inside it is the rank-zero value of the element, taken one after the other."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_nested_field.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_slot_nested_field"
 tier = "slow"
 desc = "A field of `f32[...]` one level down: the nested literal is the named type its field states and the field inside it is the rank-zero value of the element, taken one after the other."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_slot_nested_field.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n2.5\n1.0\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_reads_its_elements"
 desc = "A position on an open-rank value is flat: `at(x: float[...], i: int)` on a `float[2, 2]` answers 1.0, 4.0, 2.0 and 3.0 for 0, 3, 1 and 2, the elements in row order, and 4 is the fault `Index 4 is out of range for the elements of length 4`; the bytecode VM reads the same."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_reads_its_elements.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n4.0\n2.0\n3.0\nerror IndexOutOfRange: Index 4 is out of range for the elements of length 4.\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "index_on_a_rank_two_value"
 desc = "`xs[i, j]`, `xs[i][j]` and a rank-1 subscript on a `float[2, 2]`: `xs[1, 0]` answers 3.0 and `xs[1][1]` 4.0; out-of-range faults name an array of length 2 (the row), dimension 1 of the input array, the first dimension of the input array and an array of length 3, and each read addresses the position it names."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/index_on_a_rank_two_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3.0\nerror IndexOutOfRange: Index 2 is out of range for an array of length 2.\nerror IndexOutOfRange: Index 5 is out of range for dimension 1 of the input array of length 2.\nerror IndexOutOfRange: Index 3 is out of range for an array of length 3.\n4.0\nerror IndexOutOfRange: Index 2 is out of range for the first dimension of the input array of length 2.\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "var_rebind_append"
 desc = "A `var v: f32[3]` refuses the `f32[]` its own append hands back: the name holds a length, and the append's has none."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/var_rebind_append.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["'=' takes a value of the variable's own type: f32[3]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "var_rebind_same_shape"
 desc = "The control: a write of the shape the annotation states is what the bound allows."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/var_rebind_same_shape.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "var_open_rebind_append"
 desc = "A name declared `f32[]` states no length, so it takes the append's `f32[]`: the annotation is what widens it, and the write is the one the bound allows."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/var_open_rebind_append.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_let_fixed_append_result"
 desc = "The `let` case beside these: its declared shape refuses the append's `f32[]`, and the refusals above are the same check, not a second one."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_let_fixed_append_result.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_var_literal_long"
 desc = "A literal longer than the annotation states is refused where the literal is written, before any write can happen."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_var_literal_long.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_var_literal_short"
 desc = "The same on the other side: two elements where the annotation states three."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_var_literal_short.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "literal_length_in_type"
 desc = "A flat literal's length enters its type (`[1, 2, 3]` is `int[3]`); the same literal still enters an open `int[]` position."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/literal_length_in_type.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n3\n5\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "range_subscript_value"
 desc = "A subscript dispatches on the value's type: a `Range` value slices by its fields (and step), an `int` takes a position, an `int[]` takes indices; a row slice keeps whole rows."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/range_subscript_value.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[20, 30, 40]\n[20, 30, 40]\n[10, 30, 50]\n30\n[10, 30]\n[[3, 4], [5, 6]]\n[[2], [4], [6]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "rows_along_first_dimension"
 desc = "On a value of rows, `map` hands each row to its function, `filter` keeps whole rows, and `sort` orders rows lexicographically (prefix rows first, equal rows stable); the input is unchanged."
-kind = "behavior"
 case = "../../../../cases/compile/array_shape/rows_along_first_dimension.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[2, 2, 2]\n[[3, 1], [2, 0]]\n[[1, 2], [2, 0], [3, 1]]\n[[3, 1], [1, 2], [2, 0]]\n[[1], [1, 2], [1, 2], [1, 2, 0]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_constant_index_oob"
 desc = "A constant index outside the extent the literal's type states is a compile-time rejection by the subscript operator, not a runtime fault."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_constant_index_oob.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["index 2 is outside axis 0 of extent 2"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_constant_slice_oob"
 desc = "A constant slice bound outside the extent the literal's type states is a compile-time rejection by the slice operator."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_constant_slice_oob.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["slice bounds 0..4 are outside axis 0 of extent 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_is_parameter"
 desc = "A runtime parameter may not share the name a dimension of the same signature binds."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_is_parameter.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_is_local"
 desc = "A local variable may not share the name a dimension of the enclosing signature binds."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_is_local.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_is_loop"
 desc = "A loop state may not share the name a dimension of the enclosing signature binds."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_is_loop.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_is_match"
 desc = "A match pattern's runtime binding may not share the name a dimension of the enclosing signature binds."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_is_match.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_is_each"
 desc = "An `each` binder may not share the name a dimension of the enclosing signature binds."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_is_each.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_is_comprehension"
 desc = "A comprehension's binder may not share the name a dimension of the enclosing signature binds."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_is_comprehension.cml"
-args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DimensionNameIsVariable"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

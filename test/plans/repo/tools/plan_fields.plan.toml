@@ -27,14 +27,16 @@ desc = "A plan field the runner never reads is not a test: the guard that reads 
 # moved and nobody accepted it; an entry that rewrote the baseline would be a check that passes by
 # recording whatever it found.
 
-[[tests]]
-name = "plan_fields.tree"
-desc = "Every `[[tests]]` entry of every plan file, with `[defaults]` merged the way `loadPlanTests` merges it, is read against what its kind evaluates: a field written and never read is reported by file, entry, field and kind. A Python entry the runner hides the machine's cards from, in a place where it must ask for one, is reported by name when it declares neither `cuda_devices` nor `cuda_free_device`: that child runs with no device while the entry's own precondition says there is one. The reading is compared with the accepted count in `test/tools/plan-fields-baseline.json` and the exit code is the wall -- growing is red, coming down is green and says to accept the new number, and no baseline at all is red rather than a pass over nothing. `ratchet=` is `grown` only on the red, so the two lines this entry asks for are the reading and the verdict."
+[defaults]
 kind = "behavior"
 tool = "node"
 case = "../../../tools/check-plan-fields.mjs"
-args = ["${case}"]
 expect_exit = 0
+
+[[tests]]
+name = "plan_fields.tree"
+desc = "Every `[[tests]]` entry of every plan file, with `[defaults]` merged the way `loadPlanTests` merges it, is read against what its kind evaluates: a field written and never read is reported by file, entry, field and kind. A Python entry the runner hides the machine's cards from, in a place where it must ask for one, is reported by name when it declares neither `cuda_devices` nor `cuda_free_device`: that child runs with no device while the entry's own precondition says there is one. The reading is compared with the accepted count in `test/tools/plan-fields-baseline.json` and the exit code is the wall -- growing is red, coming down is green and says to accept the new number, and no baseline at all is red rather than a pass over nothing. `ratchet=` is `grown` only on the red, so the two lines this entry asks for are the reading and the verdict."
+args = ["${case}"]
 expect_stdout_contains = ["plan-fields read", "ratchet="]
 expect_stdout_not_contains = ["ratchet=grown", "FAIL plan-fields"]
 timeout_ms = 120000
@@ -42,10 +44,6 @@ timeout_ms = 120000
 [[tests]]
 name = "plan_fields.table"
 desc = "The table the guard decides by is read against `test/tools/run-tests.mjs` itself: the three kind-gated blocks of `validateTest` by name and by the fields each one reads, and every field listed as evaluated for every kind has to be read somewhere in the runner. A hard-coded table that outlives the code it describes is the same defect one level up -- a guard that asserts nothing -- so the runner's shape is checked rather than assumed, and a fourth gated kind or a field that moves out of a block fails here by name."
-kind = "behavior"
-tool = "node"
-case = "../../../tools/check-plan-fields.mjs"
 args = ["${case}", "--verify-runner"]
-expect_exit = 0
 expect_stdout_contains = ["plan-fields table ok"]
 timeout_ms = 60000

@@ -1,12 +1,14 @@
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "defun.fixed_before_opt"
 build = ["release"]
 desc = "The pass is a step of the optimizer's own definition and not an optional one: a program that writes only std::opt has its function values lowered before the optimizer's rounds run, so no call through a value is left after it, the step the optimizer runs inside itself says nothing on the program's own output, and the program prints the same line as without it."
-kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(!lines.some((line) => line.includes('DEFUNCTIONALIZE')), 'the step the optimizer runs inside itself reports nothing: ' + input.normalized.stdout)
@@ -22,11 +24,9 @@ timeout_ms = 15000
 [[tests]]
 name = "defun.four_backends"
 desc = "std::defunctionalize gives every function value one form -- a variant of the enum of its type, with the values it captured -- and turns the calls through them into direct calls, or one match where only the run time knows the tag: four cases print what they print without the pass, on all four backends, and the counts say no call through a value and no closure is left."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/opt/defun/four_backends.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["Defunctionalization gives function values one form without changing results: PASS"]
 timeout_ms = 120000
 tier = "slow"
@@ -35,10 +35,8 @@ tier = "slow"
 name = "defun.higher_order.plain"
 build = ["release"]
 desc = "Without the pass the program runs as written: one line, no warning, exit 0."
-kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'HIGHER ORDER named=16 lambda=104 pairs=[10, 40, 90] taken=25 other=-5\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', 'no warning without passes: ' + input.normalized.stderr)
@@ -51,10 +49,8 @@ name = "defun.higher_order.lowered"
 build = ["release"]
 tier = "slow"
 desc = "Three functions of one family called through parameters become one enum with three variants and one match on the tag, and two functions of one family called by name become direct calls: no call through a value and no closure is left, the two families of one parameter each get their own enum, and the program prints the same line."
-kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -79,10 +75,8 @@ timeout_ms = 8000
 name = "defun.captured.lowered"
 build = ["release"]
 desc = "A closure is a function value with the values it captured, and it is lowered like any other: the captures become the variant's data and the call through them one match, so a program whose function values are all lowered keeps no closure and no call through a value, and prints the same line."
-kind = "behavior"
 case = "../../../cases/opt/defun/captured.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -101,10 +95,8 @@ timeout_ms = 8000
 name = "defun.effects.kept"
 build = ["release"]
 desc = "A function value that prints runs once per call and in the order the program writes: the pass changes which calls are direct and not which effects run."
-kind = "behavior"
 case = "../../../cases/opt/defun/effects.cml"
 args = ["${case}", "std::defunctionalize", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n').filter((line) => !line.startsWith('DEFUNCTIONALIZE '))
 assert(lines.length === 3, 'three lines of program output: ' + JSON.stringify(lines))
@@ -119,20 +111,16 @@ timeout_ms = 8000
 name = "defun.pipeline_order_free"
 tier = "slow"
 desc = "The pass is not an optimizer's round and needs no other pass: before std::opt it lowers the same calls, the optimizer still has a function to hand to its rules, and the program runs the same on the JIT."
-kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::defunctionalize", "std::opt", "std::jit"]
-expect_exit = 0
 expect_stdout_contains = ["HIGHER ORDER named=16 lambda=104 pairs=[10, 40, 90] taken=25 other=-5"]
 timeout_ms = 15000
 
 [[tests]]
 name = "defun.native_map.kept"
 desc = "A higher-order operator calls what it is given inside the operator (zip and map here), so a function value handed to one is not a call this pass can see: that family is refused as a whole, the closure is still there, the program prints the same line, and the warning names the type and the reason."
-kind = "behavior"
 case = "../../../cases/opt/defun/native_map.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -154,10 +142,8 @@ timeout_ms = 8000
 name = "defun.struct_field_entry.refused"
 build = ["release"]
 desc = "A function type inside the field of a named struct is an argument of the entry function: the mention reaches the field, the family is refused whole with the entry-argument reason and stays as written, and the warning names the type and the reason."
-kind = "behavior"
 case = "../../../cases/opt/defun/struct_field_entry.cml"
 args = ["${case}", "std::defunctionalize", "std::nop"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines.length === 2, 'the report and refusal record only: ' + input.normalized.stdout)
@@ -174,10 +160,8 @@ timeout_ms = 8000
 name = "defun.struct_field_entry_anon.refused"
 build = ["release"]
 desc = "A function type inside a field of an anonymous struct is an argument of the entry function: the mention reaches the field, the family is refused whole with the entry-argument reason and stays as written, and the warning names the type and the reason."
-kind = "behavior"
 case = "../../../cases/opt/defun/struct_field_entry_anon.cml"
 args = ["${case}", "std::defunctionalize", "std::nop"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines.length === 2, 'the report and refusal record only: ' + input.normalized.stdout)
@@ -193,10 +177,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.value_tag.plain"
 desc = "Without the pass the program is what it is: two direct calls and the one call through the function value, no closure, one line."
-kind = "behavior"
 case = "../../../cases/opt/defun/value_tag.cml"
 args = ["${case}", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines.length === 2, 'a statistics line and the program line: ' + input.normalized.stdout)
@@ -212,10 +194,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.value_tag.tag"
 desc = "The pass gives the one-valued function type the enum form (one variant, no data) and turns its one call into a direct call: the counts move from 2 direct / 1 indirect to 3 direct / 1 indirect (the one left is the shell's call of the entry function), no closure and no branch is added, and the program prints the same line."
-kind = "behavior"
 case = "../../../cases/opt/defun/value_tag.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines.length === 4, 'the pass lines, a statistics line and the program line: ' + JSON.stringify(lines))
@@ -234,10 +214,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.family_shape.plain"
 desc = "Without the pass the program is what it is: a value of `() => void` handed to a parameter, a value of `(x: int) => int` handed to a parameter, one line."
-kind = "behavior"
 case = "../../../cases/opt/defun/family_shape.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "FAMILY a=42\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
@@ -245,10 +223,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.family_shape.by_structure"
 desc = "A family is the signatures with the same parameters and result, not the assignable ones: `() => void` and `() => int` are two families, both single-function families are rewritten, while `(x: int) => int` and its `pure` spelling stay one family (`types=1`)."
-kind = "behavior"
 case = "../../../cases/opt/defun/family_shape.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -268,10 +244,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.closure_dispatch.plain"
 desc = "Without the pass the program is what it is: three functions a parameter may hold, two of them closures over different values, one line."
-kind = "behavior"
 case = "../../../cases/opt/defun/closure_dispatch.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "DISPATCH p=11 q=12 r=30\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
@@ -280,10 +254,8 @@ timeout_ms = 8000
 name = "defun.closure_dispatch.lowered"
 build = ["release"]
 desc = "A family of three functions, two of which capture a value, becomes one enum with three variants (the captures their data) and the call becomes one match; no closure or call through a value is left, and the program prints the same three numbers."
-kind = "behavior"
 case = "../../../cases/opt/defun/closure_dispatch.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -304,10 +276,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.fold_and_dispatch.plain"
 desc = "Without the pass the program is what it is: one call through a function value written in this graph and one through a parameter, one line."
-kind = "behavior"
 case = "../../../cases/opt/defun/fold_and_dispatch.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "FOLD folded=12 dispatched=12\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
@@ -316,10 +286,8 @@ timeout_ms = 8000
 name = "defun.fold_and_dispatch.folded"
 build = ["release"]
 desc = "Two calls through the same closure: the one whose callee is the value written in this graph folds (the tag is known, the captures are passed as arguments, no match is built), and the one through the parameter of a family with one variant takes the captures out of the value and calls the function directly. Neither adds a branch, and the program prints the same two numbers."
-kind = "behavior"
 case = "../../../cases/opt/defun/fold_and_dispatch.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -339,10 +307,8 @@ timeout_ms = 8000
 [[tests]]
 name = "defun.widened_parameter.merged"
 desc = "A lambda that returns its write is handed to a parameter that says void: the family is lowered into one enum, the call inside the callee dispatches on it, and the program prints what it prints without the pass."
-kind = "behavior"
 case = "../../../cases/effects/callback_write_through_parameter.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -363,10 +329,8 @@ timeout_ms = 20000
 [[tests]]
 name = "defun.widened_parameter.wrapped"
 desc = "A program that widens into a function type which builds values of its own is lowered: the parameter's family gains a variant holding the value family's enum, the wrapper dispatches over it, and the program prints what it prints without the pass."
-kind = "behavior"
 case = "../../../cases/opt/defun/widened_own_values.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -394,10 +358,8 @@ timeout_ms = 20000
 [[tests]]
 name = "defun.widened_parameter.void_body_effect.plain"
 desc = "A valued function that prints and returns `x * 10` is widened where a parameter says `(x: int) => void`: the wrapper calls it and drops what it gives. Before any inlining the body's print runs once and the call's `void` result is the wrapper's drop, so the program prints `void_g 1` and `ten 2`."
-kind = "behavior"
 case = "../../../cases/opt/defun/widened_void_body_effect.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -420,10 +382,8 @@ timeout_ms = 20000
 [[tests]]
 name = "defun.widened_parameter.void_body_effect.through_opt"
 desc = "The same program through the optimizer: the wrapper and the valued function are inlined, the body's `println` still runs once, and the `void` call's value is dropped at the call instead of retyping the body's multiplication as `void`. The program prints the same two lines as before the inlining."
-kind = "behavior"
 case = "../../../cases/opt/defun/widened_void_body_effect.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -444,10 +404,8 @@ timeout_ms = 20000
 [[tests]]
 name = "defun.nested_signature.lowered"
 desc = "A program whose signatures hold one another is lowered in one pass: the signature of `twice` says the middle family's enum where it wrote its function type, the middle says the inner one's, and the call in `twice` dispatches over the tag. The outer function type has no family of its own: its only value is folded away before the freeze, and a dead value is not counted; the program prints what it prints without the pass."
-kind = "behavior"
 case = "../../../cases/opt/defun/nested_signature.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
@@ -472,10 +430,8 @@ timeout_ms = 20000
 [[tests]]
 name = "defun.closure_captures_function"
 desc = "A closure the standard library makes captures the function value its caller passed (`zip_with`'s `f`, `all`'s `pred`): lowered, the captured value is a tag of its own family's enum and the closure's variant stores it in its field, whose declared type names that enum. The optimizing pipeline folds the closure into a static value and publishes it; the declaration naming the function type it was written with had the traced value refused as a function, and now the program prints what it prints without the pass."
-kind = "behavior"
 case = "../../../cases/opt/defun/closure_captures_function.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines[lines.length - 1] === 'CAPTURED_FUNCTION pairs=2 every=false', 'the program prints what it prints: ' + JSON.stringify(lines.slice(-2)))
@@ -488,12 +444,10 @@ timeout_ms = 20000
 name = "defun.closure_captures_function.four_backends"
 tier = "slow"
 desc = "The same program on all four back ends: the lowered closure whose captured value is a function value is a variant holding another family's tag, built, traced and dispatched at run time, and every back end prints the same line."
-kind = "behavior"
 case = "../../../cases/opt/defun/closure_captures_function.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "std::cxx::inline", "std::opt", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["CAPTURED_FUNCTION pairs=2 every=false"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -502,10 +456,8 @@ timeout_ms = 30000
 name = "defun.debug_dispatch"
 tier = "slow"
 desc = "`debug=true` writes the dispatch the pass is about to lower, member by member and variant by variant, before it lowers it: the reading a program the pass cannot lower is diagnosed with, and nothing else the pass writes changes."
-kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::defunctionalize", "debug=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["HIGHER ORDER"]
 expect_stderr_contains = ["[defun] dispatch members=", "[defun]   variant tag="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -515,10 +467,8 @@ timeout_ms = 10000
 name = "defun.debug_off_by_default"
 tier = "slow"
 desc = "The same program with the pass named and `debug` not given writes no dispatch: the reading is off by default."
-kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
 args = ["${case}", "std::defunctionalize", "std::nvm"]
-expect_exit = 0
 expect_output_not_contains = ["[defun] dispatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -527,10 +477,8 @@ timeout_ms = 10000
 name = "defun.stream.pull_lowered"
 build = ["release"]
 desc = "The function value this program calls is the closure `twice` reaches through the value it was handed: one family of type `(x: int) => int`, one value, both calls, no closure left. The stream value names no family, and the program prints its two lines."
-kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 assert(lines.includes('DEFUNCTIONALIZE types=1 values=1 calls=2 refused=0'), 'the closure is lowered and both calls through it are counted: ' + input.normalized.stdout)
@@ -550,10 +498,8 @@ timeout_ms = 15000
 name = "defun.stream.pull_through_opt"
 build = ["release"]
 desc = "The optimizer's own pipeline starts with the defunctionalizer, so what it hands out has no call through a value and no closure left. The stream the same program gives out is a value on either side of the pass -- it is read through `prelude::collect` and never called -- and the two lines the program prints are the same with the pipeline as without it."
-kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const stats = JSON.parse(lines.find((line) => line.startsWith('GRAPH_STATS ')).replace('GRAPH_STATS ', ''))
@@ -568,30 +514,24 @@ timeout_ms = 15000
 [[tests]]
 name = "defun.effect_place_after_inline"
 desc = "An effect written after a call keeps its place in the chain when the call is inlined: the program names the lowering and the splice and nothing after them, so the place the `println` lost is read where it was taken. The value is `with_grad`'s, the shape the report was written on; the pass leaves the gradient family as written, so the call it splices is a devirtualized one."
-kind = "behavior"
 case = "../../../cases/opt/defun/effect_place_after_inline.cml"
 args = ["${case}", "std::defunctionalize", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["step 0 -0.28125", "step 1 -0.28125", "step 2 -0.28125", "ok"]
 timeout_ms = 20000
 
 [[tests]]
 name = "defun.effect_place_after_inline.plain"
 desc = "The control: the same shape with a plain function value instead of `with_grad`'s, so the place the effect lost and the splice that took it are read without the gradient's path. The pass lowers this family and the call it inlines is a direct one, which is the other road into the same splice; it failed the same way before the splice kept a gate's other waits."
-kind = "behavior"
 case = "../../../cases/opt/defun/effect_place_after_inline_plain.cml"
 args = ["${case}", "std::defunctionalize", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["step 0 -0.1875", "step 1 -0.1875", "step 2 -0.1875", "ok"]
 timeout_ms = 20000
 
 [[tests]]
 name = "defun.effect_place_after_inline_plain.opt"
 desc = "The same program through the whole optimizer prints what it prints without the pass: the call the splice inlines sits in a block whose chain already passes an effect, and the branch the fold dissolves inside the inlined body hands its taken arm's code to that chain. Every step the recursion prints is read back, because an arm whose chain the fold does not enter keeps its output reachable by a data edge alone and loses it with no error."
-kind = "behavior"
 case = "../../../cases/opt/defun/effect_place_after_inline_plain.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "step 0 -0.1875\nstep 1 -0.1875\nstep 2 -0.1875\nok\n"
 timeout_ms = 30000
 

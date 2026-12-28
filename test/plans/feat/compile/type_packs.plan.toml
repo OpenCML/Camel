@@ -4,45 +4,37 @@ tier = "fast"
 tags = ["feat", "compile", "types", "packs"]
 desc = "`ParamsOf<F>`, `WithOf<F>`, `ResultOf<F>` take a function type apart; `...xs: ...A` binds `A` to the arguments' types, and `when ...pred::<A>()` asks every member. `Tangent<T>`: float/tensor is its own tangent space, tuple/struct member by member, integer/`bool`/`string` the empty tuple. `Gradient<F>` is a function's derivative from `F`'s parameters and first `with` cotangent."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "type_packs.function_parts"
 desc = "`(...ParamsOf<F>)` is the tuple of the ordinary parameters, `(...WithOf<F>)` of the `with` ones, `ResultOf<F>` the result type; a pack of one member is a tuple of one, not the member."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/function_parts.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\nfalse\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.zip_values"
 desc = "`zip(a, b)` and `zip(a, b, c)` are the declaration `zip::<...A>(...xs: ...A): (...ElementOf<A>)[] when ...is_array::<A>()` of the prelude: the result type has one element type for each array, and the values are the tuples. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/zip_values.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[(1, x), (2, y), (3, z)]\n[(1, x, 1.5), (2, y, 2.5), (3, z, 3.5)]\n3 3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.rest_function"
 desc = "A function with a body takes a pack the same way: `firsts::<...A>(...xs: ...A): (...ElementOf<A>)` binds `A` to the types of the arrays it is given."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/rest_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "(1, x)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.length_mismatch"
@@ -54,7 +46,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_output_contains = ["ParamsOf<F> has 1 member(s)", "WithOf<F> has 2 member(s)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.zip_not_array"
@@ -65,7 +56,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.rest_not_array"
@@ -76,84 +66,54 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.function_pack_params"
 desc = "A pack in a function type's parameter list: `(...ParamsOf<F>) => R`, `(...P) => R` and `<...WithOf<F>>` for the `with` parameters. `Swap<F>`, `Pullback<F>`, `Vjp<F>` and a re-assembled `Weighted<F>` are the function types written out, for a function of no parameter, of one (a pack of one member is the tuple `(int,)`) and of three."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/function_pack_params.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.function_pack_binding"
 desc = "A pack in a function type's parameter list is bound by the function the argument is, declared at the head (`::<...P>`) or by its first occurrence (`...A`, as a dimension name is bound by the first shape that writes it); the result type written over it gives the function back with the parameters it had. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/function_pack_binding.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3 7\n7 7\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.tangent_space"
 desc = "`Tangent<T>` is the type a tangent of a value of `T` has: a float and a tensor of floats are their own tangent space, a tuple and a struct take the tangent space of each member in that member's own place, and an integer, a `bool` and a `string` take the empty tuple -- the value that carries no data, which a rule ignores."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/tangent_space.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.gradient_type"
 desc = "`Gradient<F>` is the derivative of a function type, computed from `F` (`ParamsOf`, `WithOf`, `FirstOf<WithOf<F>>` for the result), so `FirstOf<WithOf<Loss>>` is the weight's type, `Gradient<Loss>` is the same type as the one written out in full, and it is not `Loss` itself. The annotated value is the engine's `grad`, so annotation and answer are one type."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/gradient_type.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\nfalse\ngradient_type g=[2.0, 2.0]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.gradient_type.printed"
 desc = "The same program under `std::gir`: the node `autodiff:grad` states its `value_type`, `<w: float[2]> (x: float) => float[2] pure` -- weight type in the `with` list, parameter, and a cotangent of the weight's type as result, with the signature's names (`w`, `x`) and resource clause (`pure`), part of a function's type. `Gradient<Loss>` computes the same type."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/gradient_type.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["<w: float[2]> (x: float) => float[2] pure"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.taken_apart_in_a_program"
 desc = "A program takes a pack apart itself: `type Head<P> = match type P { case (W, ...Rest) => W }` is the pattern, unimported. `Head<WithOf<Loss>>` is the weight's type, `Head<ParamsOf<Loss>>` the parameter's; `RestOf<P>` gives the rest and `...RestOf<...>` writes it back (empty when none); `FirstWithOf<F>` is a function type from `F`, `Gradient<F>`'s shape from the pattern alone."
-kind = "behavior"
 case = "../../../cases/compile/type_packs/pack_taken_apart.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "type_packs.taken_apart_from_an_empty_pack"
@@ -165,4 +125,3 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_output_contains = ["'pack<>' is not applicable", "a type pack is a list of types"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000

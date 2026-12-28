@@ -8,10 +8,10 @@ kind = "behavior"
 expect_exit = 0
 timeout_ms = 8000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 
 [[tests]]
 name = "autodiff.open_input.macro"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","std::macro","std::jgir", "std::nop"]
 verify_script = '''
 ({ input, assert }) => {
@@ -26,7 +26,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.opt"
 desc = "`std::opt` leaves this graph with the print ordered into the exit by the SYNC edge alone; no control edge is expected beside it."
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","std::macro","std::opt","std::jgir", "std::nop"]
 verify_script = '''
 ({ input, assert }) => {
@@ -50,7 +49,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.macro.x2"
 tier = "slow"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=2","std::macro","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -63,7 +61,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.macro.x3"
 tier = "slow"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=3","std::macro","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -76,7 +73,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.macro.x-1"
 tier = "slow"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=-1","std::macro","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -89,7 +85,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.opt.x2"
 tier = "slow"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=2","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -102,7 +97,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.opt.x3"
 tier = "slow"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=3","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -115,7 +109,6 @@ verify_script = '''
 [[tests]]
 name = "autodiff.open_input.opt.x-1"
 tier = "slow"
-case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=-1","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]

@@ -7,6 +7,9 @@ desc = "Declarations of one name with the same parameters and different `when` c
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
 
 [[tests]]
 name = "when_overloads.generic"
@@ -33,10 +36,7 @@ expect_stdout_exact = "fast wide\n"
 [[tests]]
 name = "when_overloads.none_applies"
 desc = "No condition holds for the argument: WhenConditionUnmet at the call, listing each candidate and its condition."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_none_applies.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 expect_diagnostic_line = 12
 expect_output_contains = ["when is_float::<T>()", "when is_complex::<T>()"]
@@ -44,10 +44,7 @@ expect_output_contains = ["when is_float::<T>()", "when is_complex::<T>()"]
 [[tests]]
 name = "when_overloads.ambiguous_call"
 desc = "Two overloads apply to one call: AmbiguousCall at the call, listing the condition of each."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_ambiguous.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::AmbiguousCall"
 expect_diagnostic_line = 12
 expect_output_contains = ["when fast", "when wide"]
@@ -55,30 +52,21 @@ expect_output_contains = ["when fast", "when wide"]
 [[tests]]
 name = "when_overloads.overlap"
 desc = "Conditions a registered type satisfies together (`is_float` inside `is_numeric`) are WhenDeclarationOverlap at the second declaration."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_overlap.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_line = 7
 
 [[tests]]
 name = "when_overloads.same_condition"
 desc = "The same condition written twice overlaps itself: WhenDeclarationOverlap."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_same_condition.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenDeclarationOverlap"
 expect_diagnostic_line = 7
 
 [[tests]]
 name = "when_overloads.no_condition_is_redeclaration"
 desc = "A declaration without a `when` beside one with a `when` takes every type the other takes: it is a Redeclaration, not an overload."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_no_when.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::Redeclaration"
 expect_diagnostic_line = 7
 
@@ -118,10 +106,7 @@ expect_stdout_exact = "integer integer\n"
 [[tests]]
 name = "when_overloads.err_value_guarded_plain"
 desc = "A guarded ordinary function is not a candidate at a value position (its `when` is answered where it is instantiated): a guarded `(x: int) => string` beside a plain `(x: string) => string` has no single function value, and the builder reports the name with two functions of that name."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_value_guarded_plain.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
 expect_diagnostic_line = 21
 expect_diagnostic_column = 33
@@ -130,10 +115,7 @@ expect_output_contains = ["used as a value here, but it names 2 functions of tha
 [[tests]]
 name = "when_overloads.err_value_split"
 desc = "Two ordinary overloads with the same signature split by `when` type predicates are neither a candidate at a value position: the checker selects nothing for the name at the argument, and the builder reports it as two functions of that name."
-kind = "negative"
 case = "../../../cases/compile/when_overloads/err_value_split.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
 expect_diagnostic_line = 24
 expect_diagnostic_column = 18

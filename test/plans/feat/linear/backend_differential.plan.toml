@@ -3,6 +3,14 @@ order = 364
 tier = "slow"
 tags = ["feat", "linear", "fvm", "nvm", "differential"]
 
+[defaults]
+kind = "behavior"
+tool = "node"
+case = "../../../tools/backend-differential.mjs"
+cores = 12
+expect_exit = 0
+expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
+
 # The differential of the two interpreters: `test/tools/backend-differential.mjs` reads the plan
 # tree, takes the programs it declares over the cases under `test/cases/`, runs each one on
 # `std::nvm` and on `std::fvm`, and reports program by program whether the two gave the same answer
@@ -49,31 +57,19 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 [[tests]]
 name = "backend_differential.compile"
 desc = "A sample of the programs declared by a plan under `test/plans/feat/compile/` or `test/plans/feat/opt/` (`--plans`, `--sample 12`, `--keep test/tools/backend-differential-findings.txt`) is run on std::nvm and on std::fvm and the two answers are compared: each plan file keeps its first program and every twelfth after it, and the programs the findings list names are always read; the tool's selection is reported with its exclusion and sample counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
-kind = "behavior"
-tool = "node"
-case = "../../../tools/backend-differential.mjs"
 args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/feat/compile/,test/plans/feat/opt/", "--sample", "12", "--keep", "test/tools/backend-differential-findings.txt", "--report", "test/results/backend-differential/report-compile.json"]
-cores = 12
-expect_exit = 0
 expect_stdout_contains = ["[differential] --plans test/plans/feat/compile/,test/plans/feat/opt/", "[sample] --sample 12: ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-compile-"]
 # No `pending` class: the run finishes the lifetimes its count released before the counters are read,
 # so a `finalized=` that moves between the back ends is a `differ` like any other moved field. The
 # summary line and the verdict lines must not name that class again.
-expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
 # The bound the whole reading had (9600000/4 = 2400000 ms of CPU) kept for this half.
 timeout_ms = 9600000
 
 [[tests]]
 name = "backend_differential.rest"
 desc = "A sample of the programs declared by a plan under `test/plans/` other than `feat/compile/` and `feat/opt/` (`--plans` with the two directories taken out, `--sample 12`, `--keep test/tools/backend-differential-findings.txt`) is run on std::nvm and on std::fvm and the two answers are compared: each plan file keeps its first program and every twelfth after it, and the programs the findings list names are always read; the tool's selection is reported with its exclusion and sample counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry, as in the compile entry: self-agreement on `std::nvm` on both sides, and a planted one-character difference that must be seen."
-kind = "behavior"
-tool = "node"
-case = "../../../tools/backend-differential.mjs"
 args = ["${case}", "--camel", "${camel}", "--self-test", "--jobs", "6", "--plans", "test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "--sample", "12", "--keep", "test/tools/backend-differential-findings.txt", "--report", "test/results/backend-differential/report-rest.json"]
-cores = 12
-expect_exit = 0
 expect_stdout_contains = ["[differential] --plans test/plans/,!test/plans/feat/compile/,!test/plans/feat/opt/", "[sample] --sample 12: ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-rest-"]
-expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
 # The bound the whole reading had (9600000/4 = 2400000 ms of CPU) kept for this half: the sampled
 # reading is smaller, and the bound stays on the side of the host's load rather than the work's.
 timeout_ms = 12000000

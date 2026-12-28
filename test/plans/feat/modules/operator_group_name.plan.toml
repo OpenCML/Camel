@@ -7,6 +7,9 @@ tags = ["feat", "modules", "tensor"]
 # array product's own name; `*` is the spelling it also answers. The two entries below are the two
 # halves of one fact: the name is a call the import brings, and it is nothing without the import.
 
+[defaults]
+timeout_ms = 10000
+
 [[tests]]
 name = "multiply_is_a_name"
 desc = "An operator group imported by its own name is a callable name, and a call of it answers what its spelling answers."
@@ -23,7 +26,6 @@ verify_script = """
   assert(lines[0] === '32.0', 'the product summed to ' + lines[0] + ', not 32.0')
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "multiply_without_import"
@@ -37,4 +39,3 @@ expect_diagnostic_line = 9
 expect_diagnostic_column = 17
 expect_stderr_contains = ["Unresolved reference: 'multiply'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

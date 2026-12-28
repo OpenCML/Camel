@@ -13,12 +13,12 @@ kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["not reached", "Segmentation fault", "dumped core"]
 timeout_ms = 60000
+args = ["${case}", "${backend}"]
 
 [[tests]]
 name = "linear"
 desc = "A linear chain: every statement of the body prints, so the order the lines come out in is the order the nodes ran in. The last line prints a value two unordered calls made, which only a back end that ran both before it can print."
 case = "../../../cases/para/exec_pred/linear.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """linear 0
@@ -32,7 +32,6 @@ linear 4 164
 name = "branch"
 desc = "A branch: one arm runs and the other does not, what an arm reads from outside the branch is computed before it is taken, and the arm's own arithmetic is a scope the parallel scheduler cuts into tasks."
 case = "../../../cases/para/exec_pred/branch.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """pick enter 3
@@ -50,7 +49,6 @@ name = "branch.nested_arm"
 tier = "fast"
 desc = "A branch inside another branch's arm: the outer arm's value is the inner branch's merged value. Each arm prints, so a wrong outer or inner choice shows in the lines, and the value printed after the branch shows that both merges delivered it."
 case = "../../../cases/para/exec_pred/branch_nested_arm.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """outer low 0
@@ -68,7 +66,6 @@ answer 2 20
 name = "loop"
 desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states. The scheduler runs the graph with the loop on its bytecode path and the lines must still be the reference's."
 case = "../../../cases/para/exec_pred/loop.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """loop before
@@ -85,7 +82,6 @@ loop done [1, 0]
 name = "sync_block"
 desc = "A sync block: its statements run in the order they are written, and a value it hands on that is not its own is forwarded through a GATE -- the node whose sync predecessor the shared function has to keep. A block body in a function and in a lambda."
 case = "../../../cases/para/exec_pred/sync_block.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """main 1
@@ -100,7 +96,6 @@ main 2 11
 name = "fault"
 desc = "A computation that may fault: `divide` stays on the sync chain and its value reaches the next statement through a GATE; the fault itself is caught by `attempt` and becomes an error value, and the statements after it still run in order."
 case = "../../../cases/para/exec_pred/fault.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """fault 1
@@ -113,7 +108,6 @@ fault 4 3
 name = "io"
 desc = "External access: println, a module operator, a value built by a comprehension and a reduction over an array, then two higher-order calls neither of which waits for the other."
 case = "../../../cases/para/exec_pred/io.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """io 1 3.1622776601683795
@@ -127,7 +121,6 @@ io 5 [2, 4, 6] [2, 5, 10]
 name = "order_edge"
 desc = "Two effectful calls with nothing between them but an order edge: both write the console, and the plan waits for that edge like for any other. The first two lines are the edge's answer, the third the sum the calls returned."
 case = "../../../cases/para/exec_pred/order_edge.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_stdout_exact = """order 1

@@ -3,29 +3,29 @@ order = 324
 tier = "fast"
 tags = ["feat", "opt", "fold", "diagnostics"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 8000
+
 [[tests]]
 name = "constant_fault_untaken.default"
 build = ["release"]
 desc = "Design principles 3.6: a constant expression that can only fault (`1 / 0`) in an arm that is not taken. Without passes nothing faults and nothing is warned: 7, exit 0."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '7\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', 'no warning without passes: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.fold"
 build = ["release"]
 desc = "std::cxx::fold does not fold `1 / 0`: the program prints 7 and exits 0 as without passes, and one warning ConstantExpressionFaults on stderr points at the division (line 16, column 29)."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
 args = ["${case}", "std::cxx::fold"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '7\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 const lines = input.normalized.stderr.trim().split('\n')
@@ -33,67 +33,52 @@ assert(lines.length === 1, 'one warning line: ' + input.normalized.stderr)
 assert(lines[0].includes('fold_constant_fault.cml:15:29: [Warn]: This constant expression faults whenever it is evaluated (DivisionByZero); it is not folded.'), lines[0])
 assert(lines[0].endsWith('(name=RuntimeDiag::ConstantExpressionFaults, code=0x04100015)'), lines[0])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.fold_simplify_fvm"
 build = ["release"]
 tier = "slow"
 desc = "The warning is given once per expression in a pipeline: std::cxx::fold and then std::opt (which runs fold again in every round) print one line, and the program runs as without passes on FastVM."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
 args = ["${case}", "std::cxx::fold", "std::opt", "std::fvm"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '7\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 const lines = input.normalized.stderr.trim().split('\n')
 assert(lines.length === 1, 'one warning line: ' + input.normalized.stderr)
 assert(lines[0].includes(':15:29: [Warn]:') && lines[0].includes('RuntimeDiag::ConstantExpressionFaults'), lines[0])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.simplify_jit"
 build = ["release"]
 tier = "slow"
 desc = "std::opt alone: one warning, 7, exit 0 on the JIT."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '7\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 const lines = input.normalized.stderr.trim().split('\n')
 assert(lines.length === 1, 'one warning line: ' + input.normalized.stderr)
 assert(lines[0].includes(':15:29: [Warn]:') && lines[0].includes('RuntimeDiag::ConstantExpressionFaults'), lines[0])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.inline_no_fold"
 build = ["release"]
 tier = "slow"
 desc = "A pipeline without fold (std::cxx::inline) says nothing: the warning belongs to the pass that would have folded the expression."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
 args = ["${case}", "std::cxx::inline"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '7\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', 'no warning: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.default"
 build = ["release"]
 desc = "The same expression where the run reaches it, without passes: 'before' is printed, then the division by zero is reported at line 11, column 15, exit 1."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -103,14 +88,11 @@ assert(out.length === 1 && out[0] === 'before', 'stdout: ' + input.normalized.st
 const err = input.normalized.stderr
 assert(err.includes('fold_constant_fault_reached.cml:10:15: [Error]: Attempted division by zero.') && err.includes('RuntimeDiag::DivisionByZero'), err)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.fold"
 build = ["release"]
 desc = "With std::cxx::fold the program behaves the same (3.9): 'before', then the division by zero at the same position, exit 1. The warning on stderr names that position before the run."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
 args = ["${case}", "std::cxx::fold"]
 expect_exit = 1
@@ -122,15 +104,12 @@ assert(lines.length === 2, 'the warning and the fault, both on stderr: ' + input
 assert(lines[0].includes('fold_constant_fault_reached.cml:10:15: [Warn]:') && lines[0].includes('RuntimeDiag::ConstantExpressionFaults'), lines[0])
 assert(lines[1].includes('fold_constant_fault_reached.cml:10:15: [Error]: Attempted division by zero.') && lines[1].includes('RuntimeDiag::DivisionByZero'), lines[1])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.simplify_fvm"
 build = ["release"]
 tier = "slow"
 desc = "The same under std::opt on FastVM: unchanged behaviour, one warning."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 1
@@ -142,14 +121,11 @@ assert(lines.length === 2, 'the warning and the fault, both on stderr: ' + input
 assert(lines[0].includes(':10:15: [Warn]:') && lines[0].includes('RuntimeDiag::ConstantExpressionFaults'), lines[0])
 assert(lines[1].includes('fold_constant_fault_reached.cml:10:15: [Error]: Attempted division by zero.') && lines[1].includes('RuntimeDiag::DivisionByZero'), lines[1])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.json"
 tier = "slow"
 desc = "With --diag-format json the warning is one JSON array on stderr (severity Warn, stage pass:std::cxx::fold, the position of the division), and stdout is the program's own output; the error array is on stderr too and holds the error only."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
 args = ["--diag-format", "json", "${case}", "std::cxx::fold", "std::opt"]
 expect_exit = 1
@@ -165,44 +141,33 @@ const errors = JSON.parse(input.normalized.stderr.slice('before\n'.length))
 assert(errors.length === 1 && errors[0].severity === 'Error' && errors[0].data.name === 'RuntimeDiag::DivisionByZero', JSON.stringify(errors))
 assert(errors[0].range.start.line === 9 && errors[0].range.start.character === 14, JSON.stringify(errors[0].range))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fail_is_intended.fold"
 build = ["release"]
 desc = "A deliberate `fail('Kind', message)` is not a constant expression that faults by accident: std::cxx::fold folds the program without a ConstantExpressionFaults warning."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_fail_is_intended.cml"
 args = ["${case}", "std::cxx::fold"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '3\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(!input.normalized.stderr.includes('ConstantExpressionFaults'), 'no warning for a fail: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fail_is_intended.opt"
 build = ["release"]
 desc = "A deliberate `fail('Kind', message)` is not a constant expression that faults by accident: std::opt folds the program without a ConstantExpressionFaults warning."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_fail_is_intended.cml"
 args = ["${case}", "std::opt"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '3\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(!input.normalized.stderr.includes('ConstantExpressionFaults'), 'no warning for a fail: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "conversion_fault_reached.default"
 build = ["release"]
 desc = "A conversion call with a constant argument that necessarily faults (`u8(300)`) is not folded (design `operators/integers` 6): without passes it prints 'before' and faults at the call with ConversionOutOfRange at line 9, column 17."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_conversion.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
@@ -213,14 +178,11 @@ assert(err.includes('fold_constant_conversion.cml:9:17: [Error]: Cannot convert 
 assert(err.includes('(name=RuntimeDiag::ConversionOutOfRange, code=0x04000050)'), err)
 assert(!err.includes('ConstantExpressionFaults'), 'no warning without passes: ' + err)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000
 
 [[tests]]
 name = "conversion_fault_reached.fold"
 build = ["release"]
 desc = "std::cxx::fold warns at the written conversion call (`ConstantExpressionFaults`, ConversionOutOfRange, line 9, column 17) and leaves it to run time, where the same fault is reported at the same place after 'before'."
-kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_conversion.cml"
 args = ["--diag-format", "short", "${case}", "std::cxx::fold"]
 expect_exit = 1
@@ -232,5 +194,3 @@ assert(err.includes('(name=RuntimeDiag::ConstantExpressionFaults, code=0x0410001
 assert(err.includes('fold_constant_conversion.cml:9:17: [Error]: Cannot convert 300 to u8'), err)
 assert(err.includes('(name=RuntimeDiag::ConversionOutOfRange, code=0x04000050)'), err)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 8000

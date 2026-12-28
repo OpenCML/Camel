@@ -4,78 +4,66 @@ tier = "fast"
 tags = ["feat", "compile", "entry"]
 desc = "`main` with parameters: the entry graph takes them, `--arg name=value` binds them, what `main` returns goes to the output (`-o`, standard output by default) and gives no exit code (a case that exits non-zero calls `exit(code)`)."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 8000
+
 [[tests]]
 name = "entry_args.scalars_default"
 desc = "A `main` with int, float, string and bool parameters runs on the default pipeline with its values from `--arg`; the value it returns (4) is the function's own and gives no exit code, so the exit code is 0 (design principles 10.6)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_fvm"
 desc = "The same program under std::fvm. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars"
 tier = "slow"
 desc = "The same program under std::nvm. The value `main` returns (4) is the function's own and gives no exit code. / The same program under std::jit. The value `main` returns (4) is the function's own and gives no exit code. / The same program under std::prl. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "${backend}"]
 backends = ["nvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_simplify"
 tier = "slow"
 desc = "The same program after std::opt (then the default scheduler) and after std::macro std::opt under std::fvm: the rewriting passes accept an entry graph whose main has parameters. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::opt"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_macro_simplify_fvm"
 tier = "slow"
 desc = "std::macro std::opt std::fvm on the same program. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.rgir_open_parameters"
 tier = "slow"
 desc = "std::rgir on the program without any --arg: a dump needs no values. The entry graph has one port per parameter of main, named like it, and passes them on to main."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "std::rgir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["[Error]", "error[RuntimeDiag::", "runtime arity", "arity mismatch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -85,16 +73,13 @@ for (const name of ['n', 'rate', 'name', 'loud']) {
 }
 assert(input.normalized.stdout.split('[label="0|3", type="NORM"]').length - 1 === 2, 'the entry graph passes four arguments to main (and main four to println)')
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.rgir_partly_bound"
 tier = "slow"
 desc = "A bound parameter is a constant of the entry graph, the others stay ports: with --arg n=3 the entry graph has three ports left."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "std::rgir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -102,13 +87,11 @@ const ports = (name) => input.normalized.stdout.split('label="' + name + '", typ
 assert(ports('n') === 1, 'n is bound: only the port of main itself is left, got ' + ports('n'))
 assert(ports('rate') === 2 && ports('name') === 2 && ports('loud') === 2, 'the other parameters stay ports of the entry graph')
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.missing_argument"
 tier = "slow"
 desc = "Running needs every parameter: a missing value is the error EntryArgumentMissing located at the definition of main, naming the parameters without a value; nothing runs (no zeros, no random values)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3"]
 expect_exit = 1
@@ -119,16 +102,13 @@ expect_diagnostic_column = 1
 expect_output_contains = ["No value was given for the parameters 'rate', 'name' and 'loud' of 'main'", "--arg name=value"]
 expect_output_not_contains = ["hi", "arity", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.missing_argument_json"
 desc = "The same under each scheduler in --diag-format json: one diagnostic, stage run, a source range, and the program does not run."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/entry_args/missing.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["std::fvm: EntryArgumentMissing", "std::nvm: EntryArgumentMissing", "std::jit: EntryArgumentMissing", "std::prl: EntryArgumentMissing", "default: EntryArgumentMissing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -138,7 +118,6 @@ timeout_ms = 30000
 name = "entry_args.unknown_name"
 tier = "slow"
 desc = "An --arg that names no parameter is EntryArgumentInvalid at main and lists the parameters; the program does not run."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "--arg", "extra=1"]
 expect_exit = 1
@@ -149,13 +128,11 @@ expect_diagnostic_column = 1
 expect_output_contains = ["Cannot bind the argument 'extra' of 'main'", "its parameters: n, rate, name, loud"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.bad_literal"
 tier = "slow"
 desc = "A value that is not a literal of the parameter's type is refused, naming the argument."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=three", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -164,13 +141,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'n' of 'main': Cannot convert the string 'three' to int"]
 expect_output_not_contains = ["hi "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_hex_refused"
 tier = "slow"
 desc = "A float parameter reads the language's whole number grammar, not strtod's: the hexadecimal float `0x1.8p1` is refused as a located error."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0x1.8p1", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -179,13 +154,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string '0x1.8p1' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_trailing_dot_refused"
 tier = "slow"
 desc = "`1.` has no digit after the decimal point and is not a number text of the language (reference 2.5.2), so a float parameter refuses it."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=1.", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -194,13 +167,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string '1.' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_leading_dot_refused"
 tier = "slow"
 desc = "`.5` has no digit before the decimal point and is not a number text of the language (reference 2.5.2), so a float parameter refuses it."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=.5", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -209,20 +180,16 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string '.5' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_hex"
 tier = "slow"
 desc = "An integer parameter reads a hexadecimal token as the language does (`--arg n=0x10` is 16), and a float parameter reads one too (`--arg rate=0xFF` is 255.0), because a source literal in those positions does. The value `main` returns (17) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=0x10", "--arg", "rate=0xFF", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 16 255.0 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_leading_zero_refused"
@@ -235,32 +202,25 @@ expect_exit = 1
 expect_output_contains = ["077"]
 expect_output_not_contains = ["hi 77", "63"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_binary_value"
 tier = "slow"
 desc = "A binary token is read as the language reads it (`0b1010` is 10), and a real token that fits prints as itself (`0.5`). The value `main` returns (11) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=0b1010", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 10 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_bases_at_width"
 desc = "An integer token is read at the declared width too: `0x7FFFFFFF` is the largest i32, and `0xFF` is a float, each converted once."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=0x7FFFFFFF", "--arg", "rate=0xFF"]
-expect_exit = 0
 expect_stdout_contains = ["2147483647 255.0"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.leading_zero_decimal_refused"
@@ -273,13 +233,11 @@ expect_exit = 1
 expect_output_contains = ["09"]
 expect_output_not_contains = ["hi 9"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.int_exponent_refused"
 tier = "slow"
 desc = "`1e3` is a real token, not an integer one; an integer parameter refuses it, as `let n: int = 1e3` does (an entry argument is the token a literal is)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=1e3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -288,13 +246,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'n' of 'main': Cannot convert the string '1e3' to int"]
 expect_output_not_contains = ["hi "]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_too_large_for_float_refused"
 tier = "slow"
 desc = "An integer token whose value does not fit the int64 an integer literal is refused, naming the integer's range, not read as a float that could hold its magnitude: a source literal is refused the same way."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0xFFFFFFFFFFFFFFFF", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -303,13 +259,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert '0xFFFFFFFFFFFFFFFF' to float: the value is outside the range of an integer (-9223372036854775808 to 9223372036854775807)"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_hex_fraction_refused"
 tier = "slow"
 desc = "A hexadecimal fraction without the `p` exponent (`0x1.8`) is not a number token: the language has no hexadecimal float, and a hexadecimal integer token has no point."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0x1.8", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -318,13 +272,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string '0x1.8' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_leading_space_refused"
 tier = "slow"
 desc = "A number text has no blanks: a leading space is refused by the whole-token parser (strtod used to skip it)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate= 0.5", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -333,13 +285,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string ' 0.5' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_trailing_space_refused"
 tier = "slow"
 desc = "A number text has no blanks: a trailing space is refused."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5 ", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -348,13 +298,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string '0.5 ' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_overflow_refused"
 tier = "slow"
 desc = "A number too large for the declared float is a value that does not fit, refused rather than read as infinity: the message says it is out of range and names the range, not that it is not a number."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=1e9999", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -363,13 +311,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert '1e9999' to float: the value is outside the range of float (at most about 1.8e308 in magnitude)"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_underflow_refused"
 tier = "slow"
 desc = "A nonzero real token too small to tell from zero is refused, not read as 0.0: the same rule a source literal and a conversion function apply ."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=1e-9999", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -378,13 +324,11 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert '1e-9999' to float: the value is too small for float (the nearest value is zero)"]
 expect_output_not_contains = ["hi 3 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.int_overflow_refused"
 tier = "slow"
 desc = "An integer text that is a number but does not fit int is refused as out of range, with the range in the message; it is not 'not an integer'."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=99999999999999999999", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -393,38 +337,30 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'n' of 'main': Cannot convert '99999999999999999999' to int: the value is outside the range of int (-9223372036854775808 to 9223372036854775807)"]
 expect_output_not_contains = ["hi "]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_boundaries_fit"
 desc = "An `i32` parameter is read as an int32 and an `f32` as a float all the way: the boundary values of each fit and are converted once, at the declared width. 2147483647 is the largest i32 and 3.4028235e38 the largest f32 (printed as its shortest round-trip text)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=2147483647", "--arg", "rate=3.4028235e38"]
-expect_exit = 0
 expect_stdout_contains = ["2147483647 3.4028235e+38"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_min_and_f32_subnormal_fit"
 tier = "slow"
 desc = "The smallest i32 and the smallest positive f32 (a subnormal, 1.4e-45) fit: the width rule refuses a value the type cannot hold, not every value near its end."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=-2147483648", "--arg", "rate=1.4e-45"]
-expect_exit = 0
 expect_stdout_contains = ["-2147483648 1e-45"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_overflow_refused"
 tier = "slow"
 desc = "3000000000 is a number an `i32` cannot hold: it is refused as out of range, naming the declared type `i32` and its range, not read as an int64 and narrowed."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=3000000000", "--arg", "rate=0.5"]
 expect_exit = 1
@@ -433,13 +369,11 @@ expect_diagnostic_line = 7
 expect_output_contains = ["Cannot bind the argument 'n' of 'main': Cannot convert '3000000000' to i32: the value is outside the range of i32 (-2147483648 to 2147483647)"]
 expect_output_not_contains = ["2147483647 0.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_underflow_refused"
 tier = "slow"
 desc = "-2147483649 is one below the smallest i32: refused as out of range, naming `i32` and its range."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=-2147483649", "--arg", "rate=0.5"]
 expect_exit = 1
@@ -448,13 +382,11 @@ expect_diagnostic_line = 7
 expect_output_contains = ["Cannot convert '-2147483649' to i32: the value is outside the range of i32 (-2147483648 to 2147483647)"]
 expect_output_not_contains = ["2147483647 0.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_not_a_number_names_i32"
 tier = "slow"
 desc = "Text that is not an integer names the declared type too: the cause is InvalidNumberText and the message says `i32`."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=three", "--arg", "rate=0.5"]
 expect_exit = 1
@@ -463,13 +395,11 @@ expect_diagnostic_line = 7
 expect_output_contains = ["Cannot bind the argument 'n' of 'main': Cannot convert the string 'three' to i32"]
 expect_output_not_contains = ["2147483647 0.5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.f32_overflow_refused"
 tier = "slow"
 desc = "3.5e38 is a number an `f32` cannot hold: refused as out of range, naming `f32` and its range, rather than read as a double and narrowed to an infinity."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=3.5e38"]
 expect_exit = 1
@@ -478,13 +408,11 @@ expect_diagnostic_line = 7
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert '3.5e38' to f32: the value is outside the range of f32 (at most about 3.4e38 in magnitude)"]
 expect_output_not_contains = ["3 inf"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.f32_underflow_refused"
 tier = "slow"
 desc = "1e-50 is a number too small to tell from zero in an `f32`, and a source literal in an `f32` position is refused: the entry argument is refused with the same reason, not read as 0.0."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=1e-50"]
 expect_exit = 1
@@ -493,78 +421,61 @@ expect_diagnostic_line = 7
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert '1e-50' to f32: the value is too small for f32 (the nearest value is zero)"]
 expect_output_not_contains = ["3 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.f32_once_at_width"
 tier = "slow"
 desc = "A value that fits is converted once, at the declared width: 1.00000005960464479 sits just above the float midpoint 1 + 2^-24, out of the f32 range's even value but so close that a double rounds it to the midpoint and a second narrowing would give 1.0. Read once as a float it is the next float, 1.0000001."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "--arg", "n=1", "--arg", "rate=1.00000005960464479"]
-expect_exit = 0
 expect_stdout_contains = ["1 1.0000001"]
 expect_output_not_contains = ["1 1.0 "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_leading_plus"
 tier = "slow"
 desc = "A leading `+` is the number's sign in the language (reference 2.5.1) and is accepted: `+0.5` is `0.5`. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=+0.5", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 0.5 true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_inf"
 tier = "slow"
 desc = "`inf` is the text a float is printed as, so an entry argument reads it (reference 2.5.2); there is no source literal for it. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=inf", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 inf true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_negative_inf"
 tier = "slow"
 desc = "`-inf` is the printed negative infinity and is read back as one. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=-inf", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 -inf true"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_nan"
 tier = "slow"
 desc = "`nan` is the printed NaN and is read back as one; it carries no sign. The value `main` returns (4) is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=nan", "--arg", "name=hi", "--arg", "loud=true"]
-expect_exit = 0
 expect_stdout_contains = ["hi 3 nan true"]
 expect_output_not_contains = ["Error", "-nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_uppercase_inf_refused"
 tier = "slow"
 desc = "The language writes an infinity as `inf` (reference 2.5.2); `INF`, which strtod also reads, is not a number text and is refused."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=INF", "--arg", "name=hi", "--arg", "loud=true"]
 expect_exit = 1
@@ -573,25 +484,21 @@ expect_diagnostic_line = 6
 expect_output_contains = ["Cannot bind the argument 'rate' of 'main': Cannot convert the string 'INF' to float"]
 expect_output_not_contains = ["hi 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.given_twice"
 tier = "slow"
 desc = "An argument given twice is refused."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "n=4"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::EntryArgumentInvalid"
 expect_output_contains = ["the argument is given more than once"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.no_parameters"
 desc = "--arg on a program whose main takes no parameters is refused; without --arg the program runs as before."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/no_params.cml"
 args = ["${case}", "--arg", "x=1"]
 expect_exit = 1
@@ -600,50 +507,39 @@ expect_diagnostic_line = 1
 expect_output_contains = ["'main' takes no parameters"]
 expect_output_not_contains = ["ran\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_npy"
 desc = "Tensor parameters are read from .npy files: the default run prints tanh(x @ w) of the two fixtures, as the array it is (`tensor(..., dtype=...)` is gone with `Tensor`)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "--arg", "w=test/cases/compile/entry_args/w.npy"]
-expect_exit = 0
 expect_stdout_contains = ["[[0.33082116, 0.24491864, 0.15499073, 0.06241876], [0.06241876, 0.24491864, 0.41157007, 0.55459976]]"]
 expect_output_not_contains = ["tensor(", "Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_npy_jit"
 desc = "The same under std::jit."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "--arg", "w=test/cases/compile/entry_args/w.npy", "std::jit"]
-expect_exit = 0
 expect_stdout_contains = ["[[0.33082116, 0.24491864, 0.15499073, 0.06241876], [0.06241876, 0.24491864, 0.41157007, 0.55459976]]"]
 expect_output_not_contains = ["tensor(", "Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_npy_tf"
 tier = "slow"
 desc = "The same under std::prl."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "--arg", "w=test/cases/compile/entry_args/w.npy", "std::prl"]
-expect_exit = 0
 expect_stdout_contains = ["[[0.33082116, 0.24491864, 0.15499073, 0.06241876], [0.06241876, 0.24491864, 0.41157007, 0.55459976]]"]
 expect_output_not_contains = ["tensor(", "Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_wrong_shape"
 tier = "slow"
 desc = "A tensor that does not have the declared shape is refused when it is bound, with both shapes in the message; the program does not run."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/bad_shape.npy", "--arg", "w=test/cases/compile/entry_args/w.npy"]
 expect_exit = 1
@@ -652,28 +548,23 @@ expect_diagnostic_line = 8
 expect_output_contains = ["Cannot bind the argument 'x' of 'main'", "[2, 3]", "the array has shape [3, 3]"]
 expect_output_not_contains = ["tensor(["]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_missing_file"
 tier = "slow"
 desc = "A tensor argument that names no file is refused."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/absent.npy", "--arg", "w=test/cases/compile/entry_args/w.npy"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::EntryArgumentInvalid"
 expect_output_contains = ["an array parameter takes a .npy file", "does not exist"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.with_parameters"
 desc = "`with` parameters of main (the weights) get their values like ordinary ones; the two call forms `layer<w, b>(x)` and `x->layer<w, b>` print the same tanh(x @ w + b), as the array it is. The .npy extension may be left out (b)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/with_params.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "--arg", "w=test/cases/compile/entry_args/w.npy", "--arg", "b=test/cases/compile/entry_args/b"]
-expect_exit = 0
 expect_output_not_contains = ["tensor(", "Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -681,15 +572,12 @@ const out = input.normalized.stdout
 const count = (s) => out.split(s).length - 1
 assert(count('[[0.68779016, 0.0, 0.15499073, 0.18533319], [0.50983, 0.0, 0.41157007, 0.63514894]]') === 2, 'both call forms print tanh(x @ w + b): ' + out)
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.with_parameters_fvm"
 desc = "The same under std::macro std::opt std::fvm."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/with_params.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "--arg", "w=test/cases/compile/entry_args/w.npy", "--arg", "b=test/cases/compile/entry_args/b.npy", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
 expect_output_not_contains = ["tensor(", "Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -697,13 +585,11 @@ const out = input.normalized.stdout
 const count = (s) => out.split(s).length - 1
 assert(count('[[0.68779016, 0.0, 0.15499073, 0.18533319], [0.50983, 0.0, 0.41157007, 0.63514894]]') === 2, 'both call forms print tanh(x @ w + b): ' + out)
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.with_parameters_missing"
 tier = "slow"
 desc = "A `with` parameter without a value is reported like any other, `with` parameters first."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/with_params.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy"]
 expect_exit = 1
@@ -712,17 +598,14 @@ expect_diagnostic_line = 15
 expect_output_contains = ["No value was given for the parameters 'w' and 'b' of 'main'"]
 expect_output_not_contains = ["tensor(["]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.struct_directory_and_result"
 tier = "slow"
 desc = "A struct parameter is a directory with one .npy per leaf (fc.w.npy, fc.b.npy); `-o/--output` writes the returned tuple as a directory (0.npy, 1.npy) and a scalar as a text file (`EntryResultNotWritten` when main returns nothing); without `-o` the tuple prints as println prints it and an int result is written too, giving no exit code."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/entry_args/result.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["tuple result: 0.npy 1.npy", "scalar result: 4", "void result: EntryResultNotWritten", "tuple result on stdout: two tensors printed", "int result on stdout: written after the output, exit code 0", "void result on stdout: nothing printed", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -731,11 +614,9 @@ timeout_ms = 30000
 [[tests]]
 name = "entry_args.timeit"
 desc = "--timeit binds --arg like a plain run (two fresh executions print twice), and a missing argument there is the same located diagnostic (it used to print 'Compilation failed but no diagnostics were collected')."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/entry_args/timeit.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["timeit with arguments: 2 runs", "timeit without: EntryArgumentMissing", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -744,11 +625,9 @@ timeout_ms = 30000
 [[tests]]
 name = "entry_args.timeit_failure_iteration"
 desc = "A --timeit run that fails names the iteration that failed: a program dividing by zero on its third execution gives a JSON report with \"iteration\": 3, and the text report prints the same number in its [timeit] 3/5 ... failed line (neither used to say which iteration it was)."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/entry_args/timeit_failure.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["timeit failure json: iteration 3 division by zero", "timeit failure text: same iteration 3", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -758,109 +637,84 @@ timeout_ms = 30000
 name = "entry_args.cpp_bound"
 tier = "slow"
 desc = "std::cpp translates a main with parameters (design principles 13.2): values bound with --arg when it translates are constants of the program."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["main_(0, 3, 0.5, lit::str_hi, true)", "int main(int argc, char **argv)"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_open"
 tier = "slow"
 desc = "Parameters left open are read by the generated program from its command line, --arg name=value as camel takes them, each by its declared type (design principles 13.2). That the program's output and reports agree with camel's is checked by feat/trans/cpp.agree_with_fvm (test/tools/cppexec/expect.txt)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::EntryArguments args(argc, argv, {{\"n\", rt::EntryKind::Int}, {\"rate\", rt::EntryKind::Float}, {\"name\", rt::EntryKind::Text}, {\"loud\", rt::EntryKind::Bool}}", "args.integer(0), args.number(1), rt::Str(args.text(2)), args.boolean(3)"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_width_open"
 tier = "slow"
 desc = "An `i32` / `f32` parameter left open is read by the generated program at its declared width: rt::EntryKind::Int32 / Float32, with the refusals rendered for `i32` / `f32` and their ranges. That the program's output and reports agree with camel's byte for byte is checked by feat/trans/cpp.agree_with_fvm (test/tools/cppexec/expect.txt)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
 args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["{{\"n\", rt::EntryKind::Int32}, {\"rate\", rt::EntryKind::Float32}}", "args.integer32(0), args.number32(1)", "Cannot convert the string '\\0370' to i32.", "Cannot convert '\\0370' to i32: the value is outside the range of i32 (-2147483648 to 2147483647).", "Cannot convert '\\0370' to f32: the value is outside the range of f32 (at most about 3.4e38 in magnitude)."]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_text"
 desc = "A c128 and a c64 parameter are read from the language's complex text: `1+2i` has both parts, `0.5-0.25i` a negative imaginary part; each part is printed by the width the parameter declares (c128 as double, c64 as f32)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2i", "--arg", "w=0.5-0.25i"]
-expect_exit = 0
 expect_stdout_contains = ["1+2i 0.5-0.25i", "1.0 2.0", "0.5 -0.25", "1.5+1.75i"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_imaginary_only"
 desc = "A text with no real part is the imaginary part only, with its sign: `-2i` is `0-2i` and `4i` is `0+4i` (docs/reference/lexical.cn.md 6)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=-2i", "--arg", "w=4i"]
-expect_exit = 0
 expect_stdout_contains = ["0-2i 0+4i", "0.0 -2.0", "0.0 4.0"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_negative_parts"
 tier = "slow"
 desc = "A negative real part and a negative imaginary part: `-1.5-0.25i`; the sign of the imaginary part is the separator."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=-1.5-0.25i", "--arg", "w=-2i"]
-expect_exit = 0
 expect_stdout_contains = ["-1.5-0.25i 0-2i", "-1.5 -0.25", "-1.5-2.25i"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_text"
 tier = "slow"
 desc = "A real number is read as the real part with an imaginary part of zero, at both widths: a literal takes its type from context (design principles 7.1), so `z=1.5` is `1.5+0i` for the c128 and a negative `w=-2` is `-2+0i` for the c64."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1.5", "--arg", "w=-2"]
-expect_exit = 0
 expect_stdout_contains = ["1.5+0i -2+0i", "1.5 0.0", "-2.0 0.0", "-0.5+0i"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_exponent"
 tier = "slow"
 desc = "A real text with an exponent and an infinity are read as the real part, with an imaginary part of zero (`1e-3` is `0.001+0i`, `inf` is `inf+0i`)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1e-3", "--arg", "w=inf"]
-expect_exit = 0
 expect_stdout_contains = ["0.001+0i inf+0i", "0.001 0.0", "inf 0.0", "inf+0i"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_hex_refused"
 tier = "slow"
 desc = "A hexadecimal floating text is not a number the language writes (reference 2.5.2 has no hexadecimal float), so it is refused as a complex number too. The real entry parser reads the language's number grammar, not strtod's."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=0x1.8p1", "--arg", "w=-2"]
 expect_exit = 1
@@ -869,13 +723,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main'", "Cannot convert the string '0x1.8p1' to a complex number"]
 expect_output_not_contains = ["3+0i"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_trailing_dot_refused"
 tier = "slow"
 desc = "`1.` has no digit after the decimal point, which the language's number grammar requires (reference 2.5.2); it is not read as `1+0i`."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1.", "--arg", "w=-2"]
 expect_exit = 1
@@ -884,13 +736,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main'", "Cannot convert the string '1.' to a complex number"]
 expect_output_not_contains = ["1+0i"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_leading_space_refused"
 tier = "slow"
 desc = "A number text has no blanks: a leading space is refused, as it is for a float parameter."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z= 1.5", "--arg", "w=-2"]
 expect_exit = 1
@@ -899,39 +749,31 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main'", "Cannot convert the string ' 1.5' to a complex number"]
 expect_output_not_contains = ["1.5+0i"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_signed"
 tier = "slow"
 desc = "A leading `+` is the number's sign in the language (reference 2.5.1), so `+1.5` is read as `1.5+0i`."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=+1.5", "--arg", "w=-2"]
-expect_exit = 0
 expect_stdout_contains = ["1.5+0i -2+0i", "1.5 0.0", "-2.0 0.0", "-0.5+0i"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_nan"
 tier = "slow"
 desc = "A NaN real text is read as the real part (`nan` is `nan+0i`); it is a number, so it is not refused, and the NaN's sign is not written."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=nan", "--arg", "w=4i"]
-expect_exit = 0
 expect_stdout_contains = ["nan+0i 0+4i", "nan 0.0", "0.0 4.0", "nan+4i"]
 expect_output_not_contains = ["Error", "-nan"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_malformed"
 tier = "slow"
 desc = "A malformed complex text is the same located error at the argument, naming it and showing the text; the program does not run. `1+2` has no imaginary part (`i`), so it is not a complex number."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2", "--arg", "w=4i"]
 expect_exit = 1
@@ -940,13 +782,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main'", "Cannot convert the string '1+2' to a complex number"]
 expect_output_not_contains = ["0+4i", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_malformed_suffix"
 tier = "slow"
 desc = "The imaginary part must be the language's `i`: `1+2j` is refused like any other malformed complex text."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2j", "--arg", "w=4i"]
 expect_exit = 1
@@ -955,13 +795,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot convert the string '1+2j' to a complex number"]
 expect_output_not_contains = ["0+4i"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_not_a_number"
 tier = "slow"
 desc = "Text that is not a number at all is refused, not read as a complex value: `abc` is the located EntryArgumentInvalid."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=abc", "--arg", "w=4i"]
 expect_exit = 1
@@ -970,13 +808,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main'", "Cannot convert the string 'abc' to a complex number", "or a real number such as 1.5"]
 expect_output_not_contains = ["0+4i"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_incomplete"
 tier = "slow"
 desc = "An incomplete complex text is refused: `1+` has no imaginary part, and it is not a number either."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+", "--arg", "w=4i"]
 expect_exit = 1
@@ -985,13 +821,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main'", "Cannot convert the string '1+' to a complex number"]
 expect_output_not_contains = ["0+4i"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_out_of_range"
 tier = "slow"
 desc = "A complex text whose real part is a number c128 cannot hold is refused as out of range, naming the part and the range; it is not 'not a complex number'."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1e9999+2i", "--arg", "w=4i"]
 expect_exit = 1
@@ -1000,13 +834,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'z' of 'main': Cannot convert '1e9999+2i' to c128: the real part is outside the range of c128 (each part at most about 1.8e308 in magnitude)"]
 expect_output_not_contains = ["0+4i"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_imaginary_underflow_refused"
 tier = "slow"
 desc = "Each part of a complex text is a number token of the language: an imaginary part too small to tell from zero is refused with the part named, not read as `0i` ."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2i", "--arg", "w=1+1e-9999i"]
 expect_exit = 1
@@ -1015,39 +847,31 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'w' of 'main': Cannot convert '1+1e-9999i' to c64: the imaginary part is too small for c64 (the nearest value is zero)"]
 expect_output_not_contains = ["1+0i"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_integer_bases"
 tier = "slow"
 desc = "Each part of a complex text is one number token, so the integer tokens work in it too: `1+0x10i` is `1+16i`, and `0x10-0o77i` is `16-63i` (octal 63), as the same literals in the language are (octal is written `0o77`)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+0x10i", "--arg", "w=0x10-0o77i"]
-expect_exit = 0
 expect_stdout_contains = ["1+16i 16-63i", "1.0 16.0", "16.0 -63.0", "17-47i"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_c64_part_boundary_fit"
 tier = "slow"
 desc = "Each part of a c64 is a float: the largest f32 is a part it holds, converted once at that width, and the value prints as the f32 it was read as."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2i", "--arg", "w=3.4028235e38+1i"]
-expect_exit = 0
 expect_stdout_contains = ["1+2i 3.4028235e+38+1i", "3.4028235e+38 1.0"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_c64_real_part_out_of_range"
 tier = "slow"
 desc = "3.5e38 is a number a c64's real part cannot hold: refused as out of range, naming the part and `c64` with its range, rather than read at c128 width and narrowed."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2i", "--arg", "w=3.5e38+1i"]
 expect_exit = 1
@@ -1056,13 +880,11 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot bind the argument 'w' of 'main': Cannot convert '3.5e38+1i' to c64: the real part is outside the range of c64 (each part at most about 3.4e38 in magnitude)"]
 expect_output_not_contains = ["1+2i"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_c64_imaginary_part_out_of_range"
 tier = "slow"
 desc = "The same for the imaginary part of a c64: 3.5e38 does not fit a float, and the message names the imaginary part."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2i", "--arg", "w=1+3.5e38i"]
 expect_exit = 1
@@ -1071,67 +893,52 @@ expect_diagnostic_line = 10
 expect_output_contains = ["Cannot convert '1+3.5e38i' to c64: the imaginary part is outside the range of c64 (each part at most about 3.4e38 in magnitude)"]
 expect_output_not_contains = ["1+2i"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_complex_open"
 tier = "slow"
 desc = "A c64 / c128 parameter left open is read by the generated program from its command line: std::cpp used to refuse a complex entry parameter (TranslationRefused) and now writes rt::EntryKind::C64 / C128. That the two agree is checked by feat/trans/cpp.agree_with_fvm (test/tools/cppexec/expect.txt)."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["{\"z\", rt::EntryKind::C128}, {\"w\", rt::EntryKind::C64}", "args.c128(0), args.c64(1)"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_complex_bound"
 tier = "slow"
 desc = "A complex value bound with --arg when std::cpp translates is a constant of the program, a std::complex of the parameter's width."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1+2i", "--arg", "w=0.5-0.25i", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["std::complex<double>{1.0, 2.0}", "std::complex<float>{0.5f, -0.25f}"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_complex_real_bound"
 tier = "slow"
 desc = "A real text bound to a complex parameter with --arg is the real part of the constant std::cpp writes, with an imaginary part of zero."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
 args = ["${case}", "--arg", "z=1.5", "--arg", "w=-2", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["std::complex<double>{1.5, 0.0}", "std::complex<float>{-2.0f, 0.0f}"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_struct_refused"
 desc = "A parameter of a type the command line gives camel through files (a struct) is refused by std::cpp, located at main and naming the parameter."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/struct_scalars.cml"
 args = ["--diag-format", "short", "${case}", "std::cpp", "std::nop"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::TranslationRefused", ".cml:5:1:", "the parameter 'p' of 'main' has type", "std::cpp reads from the command line only the parameters of type int, i32, float, f32, c64, c128, bool and string"]
 expect_output_not_contains = ["internal error", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_npy_values"
 desc = "A .npy argument keeps the file's own shape and element count through the entry graph: the static value is cloned with its own extents, not with the rank-1 shape the size overload gives it (a (2, 3) file read back as [2] with 2 elements, and a matmul of two such values then failed with 'inner dimensions differ: 2 vs 3')."
-kind = "behavior"
 case = "../../../cases/compile/entry_args/npy_values.cml"
 args = ["${case}", "--arg", "x=test/cases/compile/entry_args/x.npy", "--arg", "w=test/cases/compile/entry_args/w.npy"]
-expect_exit = 0
 expect_stdout_contains = ["[2, 3] 6 [3, 4] 12"]
 expect_output_not_contains = ["Error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000

@@ -4,15 +4,18 @@ tier = "fast"
 tags = ["feat", "compile", "generics", "function-values"]
 desc = "Generic functions as values and arguments: a name bound directly, one value applied at several types, a generic function type, explicit type application, bound `with` arguments, and a generic receiver; instances are made where the value is applied, the template's `when` is checked there, the graph holds only concrete instances, and an undetermined template is a compile error."
 
-[[tests]]
-name = "generic_function_values.nvm"
-desc = "A generic function bound directly (`let g = id`), called at two types; a generic function type on a binding; explicit `::<int>` on a value (nvm; its own program, `nvm.cml`)."
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/generic_function_values/nvm.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "generic_function_values.nvm"
+desc = "A generic function bound directly (`let g = id`), called at two types; a generic function type on a binding; explicit `::<int>` on a value (nvm; its own program, `nvm.cml`)."
+case = "../../../cases/compile/generic_function_values/nvm.cml"
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -20,17 +23,12 @@ const want = ["1", "a", "2", "3"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.fvm"
 desc = "Bound `with` arguments on a generic value (`choose<pick: false>`), a defaulted `with` parameter left open (`let bare = choose`), and a generic value as an operator argument (`map<id>`) (fvm; its own program, `fvm.cml`)."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/fvm.cml"
-args = ["${case}", "${backend}"]
 backends = ["fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -38,17 +36,12 @@ const want = ["6", "y", "7", "[1, 2]"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.jit"
 desc = "A generic function type with `when`, a receiver whose parameter is that type, and the passed template `opt::inline<growth_budget: 0>` applied by the receiver's body, at the receiver's own types, with its bound `with` argument travelling in the call (jit; its own program, `jit.cml`)."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/jit.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -56,17 +49,12 @@ const want = ["7", "6"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.prl"
 desc = "A generic function value bound directly and under a declared generic function type, then passed to an ordinary function of concrete function type (prl; its own program, `prl.cml`)."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/prl.cml"
-args = ["${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -74,40 +62,27 @@ const want = ["21", "5"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.container"
 desc = "A container of generic function values (`[id, keep]`, also under `Id[]`): a constant index takes the template itself, a name bound to it applies the template at each argument's type later, and the same element is applied through `static for` and `static loop` over `indices`; read once on nvm and once on fvm."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/container.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "7\na\n9\na\n5\n0\n1\n1\n11\n9\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 15000
 
 [[tests]]
 name = "generic_function_values.container_receiver"
 desc = "A container of generic function values given to a receiver in another unit: the literal `[opt::inline<growth_budget: 0>, opt::fold, opt::cse]` is a list of templates, a constant index takes one out as the template itself with its bound `with` argument, and the receiver's unit instantiates it, so `passes[0]` is `inline` with `growth_budget: 0` and `passes[2]` is `cse`."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/container_receiver.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "generic_function_values.container_graph"
 desc = "The graph of `container.cml`: each template the constant indices and the static rounds take out is instantiated at the argument types (`id<int>`, `keep<int>`, `keep<string>`, `plus<int>`, `minus<int>`), each once; the list itself, a template graph or a generic function type is not in the graph."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/container.cml"
 args = ["${case}", "std::gir", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -124,7 +99,6 @@ assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
 assert(!graphs.some((l) => l.includes('<T>') || l.includes('<A>')), `a template graph: ${graphs.join(', ')}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.err_runtime_index"
@@ -132,12 +106,10 @@ desc = "A container of generic function values selected at a computed index: whi
 kind = "negative"
 case = "../../../cases/compile/generic_function_values/err_runtime_index.cml"
 args = ["${case}"]
-backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 expect_output_contains = ["name=SemanticDiag::GenericFunctionContainerAccess", "cannot be given its types here", "the index is known only when the program runs"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.err_required_with"
@@ -145,12 +117,10 @@ desc = "A generic function whose required `with` parameter has no default and no
 kind = "negative"
 case = "../../../cases/compile/generic_function_values/err_required_with.cml"
 args = ["${case}"]
-backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 expect_output_contains = ["name=SemanticDiag::ArgumentsMismatch", "<k: int> (x: int) => int", "cannot be called"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.when_at_application"
@@ -158,21 +128,16 @@ desc = "A generic function value bound under a generic function type keeps the t
 kind = "negative"
 case = "../../../cases/compile/generic_function_values/when_at_application.cml"
 args = ["${case}", "--diag-format", "short"]
-backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 expect_output_contains = ["name=SemanticDiag::WhenConditionUnmet", "when_at_application.cml:12:", "is_integer::<T>()"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.graph"
 desc = "The graph of `let g = id; g(1); g(\"a\")`, `let h: Id = id; h(\"a\")` and a concrete-typed binding passed to an ordinary function: the instances `id<int>` and `id<string>` exist once each and no template, generic function type or `$template` binding is in the graph."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -187,17 +152,11 @@ assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
 assert(!graphs.some((l) => l.includes('<T>') || l.includes('<A>')), `a template graph: ${graphs.join(', ')}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.fuse_pass_as_a_value"
 desc = "A template whose body opens a view/edit block (`opt::fuse`, through the passes it calls) passed as a value to a receiver whose parameter is a generic function type: the operator's declaring module is the one the program loaded (the `graph` the template's module imports), not a module file of that name beside the program; the pass runs and prints 6."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/fuse_pass_as_a_value.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -205,17 +164,11 @@ const want = ["6"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.fold_pass_called_directly"
 desc = "A template whose body reaches a view/edit block (`opt::fold`, through the rewrite rules it runs), called directly in the unit that imports it: the operator's declaring module is the one the program loaded, not a module file of that name beside the program; the pass runs and prints 6."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/fold_pass_called_directly.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -223,76 +176,44 @@ const want = ["6"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.receiver_both"
 desc = "A receiver parameter of generic function type (`f: <T>(x: T) => T`): the body applies the passed template at the type of each argument it gives it (`int` and `string`), not at a type guessed from the parameter's name or position. The three renamed examples of the card (`both`, `second`, `both_renamed`) read here."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/receiver_both.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "(1, x)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.receiver_second"
 desc = "The same receiver parameter applied only at the receiver's second type argument: the template is instantiated at `B` (`string`), not at `A`."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/receiver_second.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "x\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.receiver_renamed"
 desc = "The generic function type at a receiver parameter names its own type parameter `B`, the same name as the receiver's second type parameter: the two variables are different, so the passed template works `B` at `string` and the receiver's `B` is still `string`."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/receiver_renamed.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "(1, x)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.receiver_instances"
 desc = "Two templates given to one receiver (`id`, `pick`) are two instances; one template given twice is one instance. Read once on nvm and once on fvm."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/receiver_instances.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "(1, a)\n(2, b)\n(3, c)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.receiver_cross"
 desc = "A receiver written in another unit (`receiver_lib::to_fixpoint`), given templates the caller writes, `opt::inline<growth_budget: 0>` (a bound `with` argument travelling in the call) and `opt::cse` (none): the receiver's unit produces the instance for each template and the body applies it at the type of the argument, so `growth_budget: 0` reaches `inline` and the step still runs once."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/receiver_cross.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "generic_function_values.receiver_graph"
 desc = "The graph of `run(id, 1, 'a')`, `run(pick, 2, 'b')` and `run(id, 3, 'c')`: each instance of the receiver is named by the template it was given, so the two templates are two instances and the repeated template is one, and the passed template reaches the graph as the template itself, not as a value or a type variable."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/receiver_instances.cml"
 args = ["${case}", "std::gir", "std::nop"]
-backends = ["nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -308,30 +229,19 @@ assert(!out.includes('$template'), 'a template binding reached the graph')
 assert(!out.includes('TypeFunc'), 'a generic function type reached the graph')
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.fold_applied_to_main"
 desc = "`opt::fold` applied to `main` from inside `main`: the pass's graph captures opt's rule values, and the value `main` made from its own body before those captures existed is a BIND node that is given them at the link step; the pass is handed its function and the program prints 1."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/fold_applied_to_main.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_function_values.inline_applied_to_main"
 desc = "`opt::inline<growth_budget: 0>` applied to `main` from inside `main`: the pass's graph captures opt's unfold values, and the value `main` made from its own body before those captures existed is a BIND node that is given them at the link step; the pass is handed its function and the program prints 1."
-kind = "behavior"
 case = "../../../cases/compile/generic_function_values/inline_applied_to_main.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n"
-timeout_ms = 10000

@@ -7,27 +7,24 @@ desc = "The type of a loop's state: the type written at the head (`loop acc: int
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
 
 [[tests]]
 name = "expected_type_loop.parts"
 desc = "A float sequence in a `for` under an array of `int`, in an `if` arm and in a `match` arm compiles and runs; so do a `while` condition and `if`/`match` conditions that write float literals."
-kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/loop_parts.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[[4, 5, 6]]\n4\n[6, 5]\n[5] [0]\n[2]\n[1, 4] [0, 4]\n"
 
 [[tests]]
 name = "expected_type_loop.stated_state"
 desc = "A head that states the type of its states gives the loop that type: the empty array and `null` take it from the head, an annotated state of `f32` is a loop of `f32`, several states are stated one by one, and a `static loop` states its state too. A loop of one state gives the sequence of its rounds, so the value read out of it is its last round."
-kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/stated_state.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[0, 1, 4, 9, 16]\ntrue false\n6\ntrue\n6\n"
 
 [[tests]]
@@ -43,12 +40,9 @@ expect_diagnostic_line = 8
 [[tests]]
 name = "expected_type_loop.err_stated_state_partial"
 desc = "A head may state the type of one state and leave the next to its first value: the stated `a` is an int and the unstated `b` takes the int of its initial 0, so the loop runs and its last `a` is 3."
-kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/err_state_types_partial.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 [[tests]]
@@ -64,20 +58,14 @@ expect_diagnostic_line = 2
 [[tests]]
 name = "expected_type_loop.state_from_a_return"
 desc = "A loop whose state is written as `int[]` and starts as the empty array keeps that type; a body that hands the round's value back with `return` gives it the same way the expression does: the round gives the state its next value either way, so the loop runs and hands out `[0, 1, 2]` on each back end."
-kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/loop_state_from_a_return.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 expect_stdout_exact = "[0, 1, 2]\n"
 
 [[tests]]
 name = "expected_type_loop.growing_rounds"
 desc = "A loop whose state is written as `int[]` and starts as the empty array keeps that type, whatever grows it: a spread literal, a call returning a new array, `concat`, `append`, `a + [e]` through a program-defined concatenating operator, a branch that keeps the state on one arm, and a tuple of states all give the state the same array type."
-kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/growing_rounds.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[0, 1, 4, 9]\n[0, 2, 4, 6]\n[0, 1, 2, 3]\n[0, 2]\n[0, 1, 2, 3]\n[0, 1, 2, 3]\n[0, 1, 2, 3] 6\n"

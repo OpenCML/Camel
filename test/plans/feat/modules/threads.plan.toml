@@ -21,23 +21,21 @@ desc = "`-t` sets the tensor pool as it sets the scheduler -- under `--timeit` a
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "count.cli_one"
 desc = "`-t 1` reaches the tensor pool: `num_threads()` reports 1."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
 args = ["-t", "1", "--arg", "expected=1", "${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "threads=1 expected=1\n"
 
 [[tests]]
 name = "count.cli_four"
 desc = "`-t 4` reaches the tensor pool: `num_threads()` reports 4, not the hardware count."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "threads=4 expected=4\n"
 
 [[tests]]
@@ -47,10 +45,8 @@ tier = "slow"
 # one has to run with no `-t` for its program to read the machine's count.
 threads = "machine"
 desc = "Without `-t` the pool reports the hardware concurrency: the program compares `num_threads()` with `process.cpu_count()`, the same machine, and fails if they differ."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
 args = ["--arg", "expected=0", "${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^threads=([0-9]+) expected=([0-9]+)$/.exec(input.normalized.stdout.trim())
@@ -66,11 +62,9 @@ name = "count.env_ignored"
 # default, so this entry also runs with no `-t`.
 threads = "machine"
 desc = "`CAMEL_NUM_THREADS=1` without `-t` changes nothing: the pool still reports the hardware concurrency, so the retired variable cannot override the CLI or the default."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
 args = ["--arg", "expected=0", "${case}", "std::fvm"]
 envs = ["CAMEL_NUM_THREADS=1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^threads=([0-9]+) expected=([0-9]+)$/.exec(input.normalized.stdout.trim())
@@ -83,11 +77,9 @@ assert(Number(m[1]) >= 1, 'the pool reports ' + m[1])
 [[tests]]
 name = "count.cli_wins_over_env"
 desc = "With both set the command line is the one that counts: `-t 4` and `CAMEL_NUM_THREADS=1` report 4. The environment variable is no longer read."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "std::fvm"]
 envs = ["CAMEL_NUM_THREADS=1"]
-expect_exit = 0
 expect_stdout_exact = "threads=4 expected=4\n"
 
 # `--timeit` builds its own Context for every iteration (tools/camel-cli/timeit.cpp), and until
@@ -105,10 +97,8 @@ expect_stdout_exact = "threads=4 expected=4\n"
 name = "count.timeit_cli_four"
 tier = "slow"
 desc = "`-t 4` reaches the pool a `--timeit` run uses: with `--timeit std::prl/1` the program still reports `num_threads()` 4, not the machine's core count."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
 args = ["-t", "4", "--timeit", "std::prl/1", "--arg", "expected=4", "${case}", "std::prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^threads=([0-9]+) expected=([0-9]+)$/m.exec(input.normalized.stdout)
@@ -120,10 +110,8 @@ assert(Number(m[1]) === 4, 'the pool of the timed run reports ' + m[1] + ', the 
 [[tests]]
 name = "count.timeit_cli_one_serial"
 desc = "`-t 1` under `--timeit` is a serial run: one timed iteration of `std::fvm` on one thread adds no thread to the process (the count equals the baseline it started with) and the pool reports 1."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "1", "--timeit", "std::fvm/1", "${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^thread_pools baseline=([0-9]+) threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
@@ -137,10 +125,8 @@ assert(threads === baseline, 'the timed run leaves ' + threads + ' thread(s); th
 [[tests]]
 name = "values.cli_one"
 desc = "Reference run: at `-t 1` a column-sum reduction and a GEMM print the SHA-256 of their payloads. The program also checks that the pool reports 1."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_values.cml"
 args = ["-t", "1", "--arg", "expected=1", "${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["reduction=", "product="]
 
 [[tests]]
@@ -149,7 +135,6 @@ desc = "The same reduction and GEMM at `-t 4` are bit-identical to the run at `-
 kind = "differential"
 case = "../../../cases/modules/tensor/thread_values.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "std::fvm"]
-expect_exit = 0
 compare_to = "values.cli_one"
 compare_fields = ["exit_code", "stdout_normalized"]
 
@@ -160,7 +145,6 @@ kind = "differential"
 case = "../../../cases/modules/tensor/thread_values.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "std::fvm"]
 envs = ["CAMEL_NUM_THREADS=1"]
-expect_exit = 0
 compare_to = "values.cli_one"
 compare_fields = ["exit_code", "stdout_normalized"]
 
@@ -171,7 +155,6 @@ desc = "The same reduction and GEMM at `-t 8` are bit-identical to the run at `-
 kind = "differential"
 case = "../../../cases/modules/tensor/thread_values.cml"
 args = ["-t", "8", "--arg", "expected=8", "${case}", "std::fvm"]
-expect_exit = 0
 compare_to = "values.cli_one"
 compare_fields = ["exit_code", "stdout_normalized"]
 
@@ -197,10 +180,8 @@ compare_fields = ["exit_code", "stdout_normalized"]
 name = "gemm_budget.cli_one"
 tier = "slow"
 desc = "At `-t 1` the whole-work product is one library call on one thread and each call of the batch of four takes one thread: `gemm_threads` reports one chunk and `gemm_library_threads` 1, for both. (one library call for the whole product, or one chunk per worker when the library is absent)"
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "1", "--arg", "expected=1", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
@@ -218,10 +199,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "gemm_budget.cli_four"
 tier = "slow"
 desc = "At `-t 4` the whole-work product is one library call whose pool takes the four threads: `gemm_threads` reports one chunk and `gemm_library_threads` 4, while the batch's calls take one thread each. (one library call for the whole product, or one chunk per worker when the library is absent)"
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "4", "--arg", "expected=4", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
@@ -239,10 +218,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "gemm_budget.cli_eight"
 tier = "slow"
 desc = "At `-t 8` the whole-work product is one library call on the eight threads the run gave it, while the batch's calls take one each: the run's number is what ran, not a cap. (one library call for the whole product, or one chunk per worker when the library is absent)"
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "8", "--arg", "expected=8", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
@@ -260,10 +237,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "gemm_budget.cli_sixteen"
 tier = "slow"
 desc = "At `-t 16` the whole-work product is one library call on the sixteen threads the run gave it, and every call of the batch keeps one: one budget, spent by the library once, and the batch's split over the pool. (one library call for the whole product, or one chunk per worker when the library is absent)"
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
 args = ["-t", "16", "--arg", "expected=16", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^gemm_threads pool=(\d+) plain=(\d+) plain_lib=(\d+) batched=(\d+) batched_lib=(\d+) expected=(\d+) library=(.+)$/.exec(input.normalized.stdout.trim())
@@ -292,10 +267,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 [[tests]]
 name = "pools.cli_one"
 desc = "`-t 1` adds no thread -- the caller is the only one -- after the whole-work product and the batch have run: with a library open both pools are one thread, so there is no worker to see."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "1", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^thread_pools baseline=([0-9]+) threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
@@ -312,10 +285,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "pools.cli_four"
 tier = "slow"
 desc = "`-t 4` keeps the process within `2 x 4 - 2 = 6` threads above the baseline it started with: the caller, three tensor-pool workers and three library workers, with the whole-work product`s library call taking all four and the batch`s calls one each."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "4", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^thread_pools baseline=([0-9]+) threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
@@ -332,10 +303,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "pools.cli_eight"
 tier = "slow"
 desc = "`-t 8` keeps the process within `2 x 8 - 2 = 14` threads above the baseline it started with: the caller, seven tensor-pool workers and seven library workers, with the whole-work product`s library call taking all eight."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "8", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^thread_pools baseline=([0-9]+) threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
@@ -352,10 +321,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "pools.cli_sixteen"
 tier = "slow"
 desc = "`-t 16` keeps the process within `2 x 16 - 2 = 30` threads above the baseline it started with: the caller, fifteen tensor-pool workers and fifteen library workers. Only one pool multiplies at a time, and the two counts the products report say which."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "16", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^thread_pools baseline=([0-9]+) threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
@@ -375,10 +342,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "pools.cli_three"
 tier = "slow"
 desc = "`-t 3` keeps the process within `2 x 3 - 2 = 4` threads above the baseline it started with: the caller and two workers per pool, so the count follows the budget and not the machine's width."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["-t", "3", "${case}", "tensor::fuse", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const m = /^thread_pools baseline=([0-9]+) threads=([0-9]+) budget=([0-9]+) plain_lib=([0-9]+) batched_lib=([0-9]+) library=(.+)$/m.exec(input.normalized.stdout)
@@ -398,10 +363,8 @@ assert(Number(m[5]) === (library ? 1 : 0), 'the batched product reports ' + m[5]
 name = "inspect.tokens"
 tier = "slow"
 desc = "`inspect -T` prints the entry's token stream, not the run's thread pool: the token of the leading comment and of the first `import`, and no thread line."
-kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
 args = ["inspect", "-T", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n').filter((l) => l.trim() !== '')

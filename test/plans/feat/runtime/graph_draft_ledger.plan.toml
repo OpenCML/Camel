@@ -4,6 +4,10 @@ tier = "fast"
 tags = ["feat", "runtime", "graph", "ledger"]
 desc = "The direct-connection ledger of graph-store step 2 b as a gate: the references to `GraphDraft` outside the transaction, the construction points and the `GraphDraft::decode` points may only fall, and the check names which number rose and where when one does."
 
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 # The ledger records three numbers per commit so that "GraphDraft is deleted" is a number and not a
 # claim; this plan is that ledger as a fast-layer check. The case reads the tracked tree with `git
 # grep`, compares each number with the recorded baseline, and fails when one rose, naming the number,
@@ -12,7 +16,6 @@ desc = "The direct-connection ledger of graph-store step 2 b as a gate: the refe
 [[tests]]
 name = "runtime.graph_draft_ledger.never_rises"
 desc = "Every number of the direct-connection ledger is at or below its recorded baseline; a rise is red and names the number and the site."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/runtime/graph_draft_ledger/check.mjs"
 args = ["${case}"]
@@ -21,7 +24,6 @@ expect_exit = 0
 # cannot name today's value.
 expect_stdout_contains = ["[LEDGER] files ", "[LEDGER] ok"]
 expect_output_not_contains = ["[LEDGER] RED"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 # The check in `Handle::create` that a handle naming a program names a node that program has, and in
 # `GCGraph::nodeRegion` that a region belongs to a node that is there: the pass makes wrong queries on
@@ -30,7 +32,6 @@ timeout_ms = 60000
 [[tests]]
 name = "runtime.graph_draft_ledger.handle_and_region_invariants"
 desc = "A handle that claims a node the program does not have is refused where the handle is made, and `nodeRegion` of a ref the graph does not have aborts with the region guard's reading -- after the controls that a node that is there is allowed and answers region 0. Answering 0 for the node that is not there prints a line and exits 0, which this test rejects."
-kind = "behavior"
 case = "../../../cases/runtime/graph_draft_ledger/probe_handle.cml"
 args = ["${case}", "test::probe_handle"]
 expect_stdout_contains = ["HANDLE_PROBE allowed a node that is there: yes", "HANDLE_PROBE refused:", "REGION_PROBE body region of node 0: 0"]
@@ -48,5 +49,4 @@ if (input.signal !== null) {
     assert(input.exit_code === 3, `ended with exit ${input.exit_code}, not the abort`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

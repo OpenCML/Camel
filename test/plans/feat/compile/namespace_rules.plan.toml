@@ -8,86 +8,62 @@ desc = "Namespaces and imports by the rule: lookup in namespace blocks, scoped u
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "ns.p01_qualified"
 desc = "Row 1: m::f, m::N::f, m::A::B::f."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p01_qualified.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "4 2 3\n"
 
 [[tests]]
 name = "ns.p02_using_module"
 desc = "Row 2: using namespace <module>, then f and N::f."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p02_using_module.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "4 2\n"
 
 [[tests]]
 name = "ns.p03_using_nested"
 desc = "Row 3: using namespace <module>::<namespace>."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p03_using_nested.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2 0\n"
 
 [[tests]]
 name = "ns.p04_sibling"
 desc = "Row 4 (N1): a name of the same namespace block without the prefix (it was UnresolvedReference)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p04_sibling.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"
 
 [[tests]]
 name = "ns.p05_sibling_qualified"
 desc = "Row 4: the same name with the qualifier."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p05_sibling_qualified.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"
 
 [[tests]]
 name = "ns.p20_type_sibling"
 desc = "Row 5 (N1): a type of the same namespace block without the prefix (it was UnresolvedTypeReference)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p20_type_sibling.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 [[tests]]
 name = "ns.p06_using_local"
 desc = "Row 6 (N2): using namespace over a namespace of the module itself (it was UnresolvedReference)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p06_using_local.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 
 [[tests]]
 name = "ns.p07_reopen"
 desc = "Row 7: one namespace written in two blocks."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p07_reopen.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 [[tests]]
 name = "ns.p08_let_in_ns"
 desc = "Row 8 (N5): a value in a namespace block (it was a syntax error)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p08_let_in_ns.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "10\n"
 
 [[tests]]
@@ -103,19 +79,13 @@ expect_diagnostic_line = 5
 [[tests]]
 name = "ns.p10_import_as"
 desc = "Row 10 (N4): `import lib as L` (it was a syntax error)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p10_import_as.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "4\n"
 
 [[tests]]
 name = "ns.p11_rename"
 desc = "Row 11: import { a as b } from m."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p11_rename.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "4\n"
 
 [[tests]]
@@ -131,10 +101,7 @@ expect_diagnostic_line = 3
 [[tests]]
 name = "ns.p13_using_in_func"
 desc = "Row 13: using namespace in a function body applies there."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p13_using_in_func.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"
 
 [[tests]]
@@ -163,10 +130,7 @@ expect_output_contains = ["The name 'inc' is ambiguous here: lib::Tools::inc, li
 [[tests]]
 name = "ns.p15_using_shadow"
 desc = "Row 15 (N3): the module's own inc(int) comes before the one a using brings."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p15_using_shadow.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1001\n"
 
 [[tests]]
@@ -181,28 +145,19 @@ expect_output_contains = ["p25_overload_merge.cml:9:16: [Error]: No matching fun
 [[tests]]
 name = "ns.p16_import_named_ns"
 desc = "Row 17: a namespace imported by name."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p16_import_named_ns.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"
 
 [[tests]]
 name = "ns.p17_ns_path_decl"
 desc = "Row 18: namespace A::B { ... }."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p17_ns_path_decl.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "5\n"
 
 [[tests]]
 name = "ns.p18_self_module"
 desc = "Row 19 (N7): the module qualifies its own name with its own name (it was UnresolvedReference)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p18_self_module.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "6\n"
 
 [[tests]]
@@ -219,46 +174,31 @@ expect_output_not_contains = ["hidden.cml"]
 [[tests]]
 name = "ns.p21_fn_value"
 desc = "Row 20: a qualified name as a function value."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p21_fn_value.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[2, 3, 4]\n"
 
 [[tests]]
 name = "ns.p22_nested_sibling_outer"
 desc = "A nested namespace names something of the enclosing namespace."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p22_nested_sibling_outer.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"
 
 [[tests]]
 name = "ns.p26_ns_value_today"
 desc = "A top-level value used from a namespace function."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p26_ns_value_today.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "20\n"
 
 [[tests]]
 name = "ns.p27_import_from_ns"
 desc = "N6: import { ... } from m::N, with a renaming."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p27_import_from_ns.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2 0\n"
 
 [[tests]]
 name = "ns.p28_ns_values_export"
 desc = "N5: values of a namespace block, exported, used through the module and through a namespace imported by name; a value of the block that is not exported used by a function of the block."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p28_ns_values_export.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "10 20 11\n"
 
 [[tests]]
@@ -275,46 +215,33 @@ expect_diagnostic_column = 12
 [[tests]]
 name = "ns.p30_using_own_nested"
 desc = "N2, N1, N7: using of a nested namespace of the module in a function body, a relative qualified name, and the module's own name as a qualifier."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p30_using_own_nested.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "12\n"
 
 [[tests]]
 name = "ns.p31_import_one"
 desc = "N4: import a from m brings the name a; import m as x names the module."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p31_import_one.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "4 2\n"
 
 [[tests]]
 name = "ns.p32_layers"
 desc = "N3: a function imported by name comes before the built-in function of the same name (they were merged, and the built-in one was taken)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p32_layers.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "100\n"
 
 [[tests]]
 name = "ns.p01_graph_names"
 desc = "Row 21 (N8): graph names in the dump of the entry program p01_qualified.cml; a function of the entry module is shown without the module, an imported one with it (see ns.p01_rgir)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p01_qualified.cml"
 args = ["${case}", "std::rgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["lib::root", "lib::Tools::inc", "lib::Deep::Inner::three"]
 
 [[tests]]
 name = "ns.p23_graph_names.entry_module"
 desc = "Row 21 (N8), the other half: the function of the entry module carries no module in the dump even when a namespace holds a function of the same base name, so `f` and `N::f` are two nodes with those labels."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p23_graph_names.cml"
 args = ["${case}", "std::rgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["label=\"f\"", "label=\"N::f\""]
 
 [[tests]]
@@ -353,17 +280,11 @@ expect_output_contains = ["The name 'P' is ambiguous here: libt1::Shapes::P, lib
 [[tests]]
 name = "ns.p36_own_value_before_prelude"
 desc = "A value name this module declares and the prelude also exports (`join`): the module's own is the name the value means. The row above the prelude is this module's own names, and the two are not merged (design principles 14.2; the rows are one list in src/compile/src/name_layers.h)."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p36_own_value_before_prelude.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "own\n"
 
 [[tests]]
 name = "ns.p37_own_type_before_prelude"
 desc = "The same for a type name: the module declares its own `Range` and the prelude exports one too (`export type Range = { start: int?, stop: int?, step: int }`). The shapes differ, so taking the prelude's answer would not typecheck the program at all. Design principles 14.2."
-kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p37_own_type_before_prelude.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "6\n"

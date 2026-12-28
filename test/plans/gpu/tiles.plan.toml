@@ -11,46 +11,40 @@ tags = ["gpu", "modules", "tiles"]
 # declaration is the plan's because every test of the layer wants the same thing.
 [defaults]
 cuda_free_device = true
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "dynamic_gpu_shapes"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/dynamic_gpu_shapes.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["dynamic GPU shapes passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
 name = "projected_closures"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/projected_closures.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["projected closure scopes passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
 name = "returned_closure_captures"
-kind = "behavior"
 case = "../../cases/modules/tiles/returned_closure_captures.cml"
 args = ["--devices", "0", "${case}", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_exact = "true\n[15.0, 38.0, 71.0]\n"
 timeout_ms = 60000
 
 [[tests]]
 name = "returned_loss_pullback"
-kind = "behavior"
 case = "../../cases/modules/tiles/returned_loss_pullback.cml"
 args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.stdout.trim().split('\n')
@@ -78,44 +72,36 @@ timeout_ms = 60000
 
 [[tests]]
 name = "adam_tree"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/adam_tree.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["Adam tree decomposition passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
 name = "f32_gemm_dispatch"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/f32_gemm_dispatch.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["f32 GEMM dispatch passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
 name = "label_loss_and_faults"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/label_loss.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["label loss: forward and gradient passed for 6 input cases on gpu"]
 timeout_ms = 120000
 
 [[tests]]
 name = "label_loss_device_outputs"
-kind = "behavior"
 case = "../../cases/modules/tiles/label_loss.cml"
 args = ["--devices", "0", "--arg", "domain=0", "--arg", "first=1", "--arg", "second=1", "--arg", "backward=false", "--arg", "measure=true", "${case}", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const [host, device, gradient, measurement] = input.stdout.trim().split('\n')
@@ -137,21 +123,17 @@ timeout_ms = 60000
 
 [[tests]]
 name = "mask_count_resident"
-kind = "behavior"
 case = "../../cases/modules/tiles/mask_count.cml"
 args = ["--devices", "0", "--arg", "on_device=true", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["[false, true, true, false]\n2.0\n0.0\n[false, true, true, false]\n2\n[false, true, true, false]"]
 timeout_ms = 60000
 
 [[tests]]
 name = "mask_count_benchmark"
-kind = "behavior"
 case = "../../cases/modules/tiles/mask_count.cml"
 args = ["--devices", "0", "--arg", "on_device=true", "${case}", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const report = JSON.parse(input.stdout.trim().split('\n').at(-1))
@@ -165,21 +147,17 @@ timeout_ms = 60000
 
 [[tests]]
 name = "matmul_relu_gradient"
-kind = "behavior"
 case = "../../cases/modules/tiles/matmul_relu_gradient.cml"
 args = ["--devices", "0", "--arg", "measure=false", "${case}", "std::macro", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["{ x: [[0.0, 1.0, 0.0], [0.0, 0.0, 0.0]], w: [[0.0, -1.0], [0.0, 2.0], [0.0, 1.0]] }"]
 timeout_ms = 60000
 
 [[tests]]
 name = "matmul_relu_gradient_benchmark"
-kind = "behavior"
 case = "../../cases/modules/tiles/matmul_relu_gradient.cml"
 args = ["--devices", "0", "--arg", "measure=true", "${case}", "std::macro", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const [host, device, planText, reportText] = input.stdout.trim().split('\n')
@@ -208,52 +186,42 @@ timeout_ms = 60000
 
 [[tests]]
 name = "take_rows"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/take_rows.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["take: 8 input cases passed on gpu"]
 timeout_ms = 120000
 
 [[tests]]
 name = "i64_slice_resident_roundtrip"
-kind = "behavior"
 case = "../../cases/modules/tiles/i64_slice_resident.cml"
 args = ["--devices", "0", "--arg", "on_device=true", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["[9007199254740993, -9007199254740995, -7]\n[9007199254740993, -9007199254740995, -7]\n[9007199254740993, -9007199254740995, -7]\n[-9007199254740995, -7]\n[11, 9007199254740993, 22, -9007199254740995, 33, -7]"]
 timeout_ms = 60000
 
 [[tests]]
 name = "runtime_scalars"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/runtime_scalars.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: runtime scalar values", "std::fvm: runtime scalar values", "std::jit: runtime scalar values"]
 timeout_ms = 180000
 
 [[tests]]
 name = "ordered_reduction_fusion"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/reduction_fusion.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: fused reduction bytes", "std::fvm: fused reduction bytes", "std::jit: fused reduction bytes"]
 timeout_ms = 180000
 
 [[tests]]
 name = "whole_mean_fusion"
-kind = "behavior"
 case = "../../cases/modules/tiles/whole_mean_fusion.cml"
 args = ["--devices", "0", "${case}", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.stdout.trim().split(String.fromCharCode(10));
@@ -280,11 +248,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "matmul_rounding"
-kind = "behavior"
 case = "../../cases/modules/tiles/matmul_rounding.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === "-1.4210854715202004e-14,1.0", "matmul must follow a continuous increasing-k FMA chain") }
 """
@@ -294,20 +260,16 @@ timeout_ms = 60000
 
 [[tests]]
 name = "max_special_values"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/max_special.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["max width=127:", "max width=128:", "max width=257:", "max width=513:"]
 timeout_ms = 60000
 
 [[tests]]
 name = "max_grid_stride"
-kind = "behavior"
 case = "../../cases/modules/tiles/max_grid.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -318,10 +280,8 @@ timeout_ms = 60000
 
 [[tests]]
 name = "benchmark_protocol"
-kind = "behavior"
 case = "../../cases/modules/tiles/benchmark.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -356,11 +316,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "fusion"
-kind = "behavior"
 case = "../../cases/modules/tiles/fusion.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -379,11 +337,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "boundaries"
-kind = "behavior"
 case = "../../cases/modules/tiles/boundaries.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -397,38 +353,30 @@ timeout_ms = 60000
 
 [[tests]]
 name = "vector_add"
-kind = "behavior"
 case = "../../cases/modules/tiles/vector_add.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["165.0"]
 timeout_ms = 60000
 
 [[tests]]
 name = "softmax"
-kind = "behavior"
 case = "../../cases/modules/tiles/softmax.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["0.09003","0.2447","0.6652"]
 timeout_ms = 60000
 
 [[tests]]
 name = "matmul"
-kind = "behavior"
 case = "../../cases/modules/tiles/matmul.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["22.","28.","49.","64."]
 timeout_ms = 60000
 
 [[tests]]
 name = "consistency"
-kind = "behavior"
 case = "../../cases/modules/tiles/consistency.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -445,11 +393,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "index_maps"
-kind = "behavior"
 case = "../../cases/modules/tiles/index_maps.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -462,11 +408,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "mapped_fusion"
-kind = "behavior"
 case = "../../cases/modules/tiles/mapped_fusion.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.trim().split(/\r?\n/)
@@ -485,11 +429,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "aggregate_outputs"
-kind = "behavior"
 case = "../../cases/modules/tiles/outputs.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.trim().split(/\r?\n/)
@@ -506,11 +448,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "gradients"
-kind = "behavior"
 case = "../../cases/modules/tiles/gradients.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -523,11 +463,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "specialized_branches"
-kind = "behavior"
 case = "../../cases/modules/tiles/branches.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -541,11 +479,9 @@ timeout_ms = 60000
 [[tests]]
 name = "value_gradient"
 build = ["release"]
-kind = "behavior"
 case = "../../cases/modules/tiles/value_gradient.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.trim().split(/\r?\n/)
@@ -562,11 +498,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "resident_transfers"
-kind = "behavior"
 case = "../../cases/modules/tiles/resident.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -579,11 +513,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "resident_compute"
-kind = "behavior"
 case = "../../cases/modules/tiles/resident_compute.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.trim().split(/\r?\n/)
@@ -599,11 +531,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "resident_outputs"
-kind = "behavior"
 case = "../../cases/modules/tiles/resident_outputs.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -616,11 +546,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "resident_scalars"
-kind = "behavior"
 case = "../../cases/modules/tiles/resident_scalars.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -633,11 +561,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "scalar_arithmetic"
-kind = "behavior"
 case = "../../cases/modules/tiles/scalar_arithmetic.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.trim().split(/\r?\n/)
@@ -687,21 +613,17 @@ timeout_ms = 60000
 
 [[tests]]
 name = "module_lease"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/module_lease.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["tiles scalar i64 device: 2312 exact payload, cast and comparison results matched", "tiles module lease: eviction, launch and teardown passed", "tiles resources: cross-thread drain, release and context restoration passed", "tiles precision: subnormals, rounding and explicit FMA bits passed", "tiles scalar device: 9728 typed host/CUDA results matched"]
 timeout_ms = 60000
 
 [[tests]]
 name = "extrema_canonical_bits"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/extrema_bits.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: canonical extrema", "std::fvm: canonical extrema", "std::jit: canonical extrema"]
 # 15 subprocess runs; 10 s alone on an idle host, but the previous 60 s budget timed out in two
 # separate full sweeps on the shared host, so the budget covers a loaded one.
@@ -709,34 +631,28 @@ timeout_ms = 180000
 
 [[tests]]
 name = "numeric_permission_boundaries"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/numeric_permissions.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: numeric permission boundaries", "std::fvm: numeric permission boundaries", "std::jit: numeric permission boundaries", "std::cxx::inline std::fvm: numeric permission boundaries", "std::opt std::nvm: numeric permission boundaries"]
 timeout_ms = 180000
 
 [[tests]]
 name = "numeric_permissions_under_gc"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/numeric_permissions.py"
 # A python tool is the command, so a camel option in `args` would go to python. The script runs
 # camel itself; a collection at every third allocation and at every safepoint, with the heap verified
 # around it, is the condition this test wants, and the switches below reach the script's environment.
 args = ["${case}", "--camel-options", "--gc-stress alloc=3,safepoint=1 --gc-check verify=both"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: numeric permission boundaries", "std::opt std::nvm: numeric permission boundaries"]
 timeout_ms = 180000
 
 [[tests]]
 name = "matmul_edges"
-kind = "behavior"
 case = "../../cases/modules/tiles/matmul_edges.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => { assert(input.stdout.trim().split(/\s+/).join(",") === Array(8).fill("0.0").join(","), "matrix panel boundaries and empty shapes must equal the canonical CPU result") }
 """
@@ -746,11 +662,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "scalar_predicates"
-kind = "behavior"
 case = "../../cases/modules/tiles/scalar_predicates.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 verify_script = """
 ({input,assert}) => { assert(input.stdout.trim().split(/\s+/).join(",") === "true,true,0.0,1.0", "fault predicates must preserve NaNs, infinities and nonzero subnormal divisors") }
 """
@@ -760,11 +674,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "graph_facts"
-kind = "behavior"
 case = "../../cases/modules/tiles/graph_facts.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 timeout_ms = 30000
 verify_script = """
 ({ input, assert }) => {
@@ -787,10 +699,8 @@ for (const line of lines.slice(7)) assert(Number(line) === 0, 'fact-backed execu
 
 [[tests]]
 name = "benchmark_permission_gate"
-kind = "behavior"
 case = "../../cases/modules/tiles/numeric_benchmark.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const records = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(JSON.parse)
@@ -807,43 +717,35 @@ timeout_ms = 60000
 
 [[tests]]
 name = "arithmetic_bit_contract"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/arithmetic_bits.py"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["Arithmetic bits: six operations, four schedulers, signed zeros and subnormals PASS"]
 timeout_ms = 60000
 
 [[tests]]
 name = "transcendental_ulp_contract"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/math_ulp.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["Transcendental declared ULP bounds: four schedulers PASS"]
 timeout_ms = 60000
 
 [[tests]]
 name = "static_loop_device"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/loop_device.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: LOOP", "std::fvm: LOOP", "std::jit: LOOP", "std::prl: LOOP"]
 timeout_ms = 180000
 
 [[tests]]
 name = "counted_while_device"
 desc = "Runtime i64 bounds drive five rounds and zero rounds of the same device recurrence. Each call launches once and only final state is downloaded."
-kind = "behavior"
 case = "../../cases/modules/tiles/counted_while_device.cml"
 args = ["--devices", "0", "--arg", "start=9007199254740993", "--arg", "first=9007199254740998", "--arg", "second=9007199254740992", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["tiles:exec_block", "[32.0, -64.0, 16.0]\n9007199254740998\n[1.0, -2.0, 0.5]\n9007199254740993"]
 verify_script = """
 async ({ input, assert }) => {
@@ -861,11 +763,9 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_boundaries_faults_permissions"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/loop_checks.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: LOOP CPU boundaries", "std::fvm: LOOP CPU boundaries", "std::jit: LOOP CPU boundaries", "std::prl: LOOP CPU boundaries", "neighboring GPU regions preserved PASS"]
 # Four CPU back ends, a GPU region beside every loop and the permission checks: the script runs
 # many subprocesses and takes about 50 s alone, more than three minutes with the other GPU tests
@@ -874,23 +774,19 @@ timeout_ms = 360000
 
 [[tests]]
 name = "multi_state_loop_device"
-kind = "behavior"
 
 tool = "python"
 case = "../../cases/modules/tiles/loop_multi_device.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: multi-state LOOP", "std::fvm: multi-state LOOP", "std::jit: multi-state LOOP", "std::prl: multi-state LOOP"]
 timeout_ms = 180000
 
 [[tests]]
 name = "nested_loop_state"
 desc = "A static loop carries one tuple containing a struct and a scalar. State leaves advance simultaneously, two rounds reconstruct the tree, and an empty domain returns the initial value."
-kind = "behavior"
 case = "../../cases/modules/tiles/loop_nested_state.cml"
 args = ["--devices", "0", "--arg", "device=true", "${case}", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({input, assert}) => {
   const [cpu, zero, before, resident, gpu, empty, program] = input.stdout.trim().split(/\r?\n/)
@@ -906,7 +802,6 @@ verify_script = """
 
 [[tests]]
 name = "core_view_maps"
-kind = "behavior"
 
 tool = "python"
 case = "../../cases/modules/tiles/core_views.py"
@@ -914,27 +809,22 @@ args = ["${case}", "--camel", "${camel}"]
 # The case binds grad(loss) outside the wrapper it hands to run<f>: a loss that captures a
 # value is not macro-static, so the transform stays a runtime operator, and tiles::run has no
 # CPU fallback for an operator it cannot lower.
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: core views exact bits", "std::fvm: core views exact bits", "std::jit: core views exact bits", "std::prl: core views exact bits"]
 timeout_ms = 180000
 
 [[tests]]
 name = "async_native_submissions"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/async_submission.py"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["tiles async chain: distinct streams, exact bits, identities and empty outputs passed", "tiles async faults: two identity consumers preserve ancestor failures passed", "tiles f32 GEMM: missing library runs the generated kernel and other errors propagate", "tiles async take: wait and ready preserve the first invalid i64 index on empty rows", "tiles async ownership: empty consumers, eviction, early drop and cross-thread cleanup passed", "tiles async failures: event creation and record errors drain before releasing owners passed", "tiles async observers: concurrent ready and wait preserve results and faults passed", "tiles async staging: over 32 MiB distinct-stream transfer matches every output bit passed", "tiles async submit: concurrent same-source inputs and cache publication passed", "tiles pool: rounding, best fit, caps and trim counters passed", "tiles pool: device and pinned byte budgets passed", "tiles pool: uncached policy releases every block immediately passed", "tiles pool: pinned/device address reuse with verified payloads passed", "tiles pool: shared aliases keep a drained block out of the idle list passed", "tiles pool: cross-thread teardown restored the caller context passed", "tiles pool: concurrent workers never shared an active block passed", "tiles pool: backend isolation and non-owning idle entries passed", "tiles pool: OOM trim-and-retry-once and non-OOM rejection passed", "tiles pool: failed drain disables reuse and abandons outstanding blocks passed", "tiles pool: failed context activation disables reuse and abandons outstanding blocks passed", "tiles pool: shared-backend reuse, aliases and logical bounds passed"]
 timeout_ms = 120000
 
 [[tests]]
 name = "async_public_completion"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/async_execution.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["std::nvm: async public exact bits, completed results and eager faults PASS", "std::fvm: async public exact bits, completed results and eager faults PASS", "std::jit: async public exact bits, completed results and eager faults PASS", "std::prl: async public exact bits, completed results and eager faults PASS"]
 timeout_ms = 180000
 
@@ -946,14 +836,11 @@ timeout_ms = 180000
 
 [[tests]]
 name = "nofallback.supported_runs_on_device"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/supported.cml"
 # Every operator in the scope has a device program for its static shapes: the pass accepts it and
 # the region runs on the device (one kernel), not on the host.
 args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
-cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
@@ -971,7 +858,6 @@ timeout_ms = 60000
 
 [[tests]]
 name = "scope.one_compilation_for_two_calls"
-kind = "behavior"
 desc = "The unit of device compilation is the scope, not the call: the same `#on(tiles::gpu(0))` function called twice launches twice the work and compiles nothing more."
 tool = "node"
 case = "../../cases/modules/tiles/scope_reuse.mjs"
@@ -979,11 +865,9 @@ case = "../../cases/modules/tiles/scope_reuse.mjs"
 # called), so the assertion is a relation and not an absolute number: an artifact that is not
 # stored makes the second run compile twice as much.
 args = ["${case}", "--camel", "${camel}"]
-cuda_free_device = true
 # A host with no card at all is not a busy host (docs/test-plans.md, "A card that is not device 0"):
 # the runner hands out nothing there, so this case says for itself that it needs one.
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 expect_stdout_contains = ["scope reuse:"]
 timeout_ms = 120000
 
@@ -1016,13 +900,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "nofallback.outside_a_scope_host_path_is_temporary"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/host.cml"
 # The same program without the tag: no placement fact, and the matmul runs on the host. Pinned
 # as it is today; the host side of the preference path is scheduled for deletion.
 args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
 cuda_free_device = false
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
@@ -1042,14 +924,11 @@ timeout_ms = 60000
 
 [[tests]]
 name = "nofallback.shape_generic_call_still_retries"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/shape_generic.cml"
 # the type-only template cannot fix the shapes, so the run retries with the actual arguments
 # and still gets a device program. A refusal here would break a call the device can serve.
 args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::nvm"]
-cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
@@ -1073,7 +952,6 @@ case = "../../cases/gpu/nofallback/runtime_refusal.cml"
 # and the device refuses them. The run reports it instead of replaying the graph on the host.
 args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 # A run with no device is not a refusal: it is the host path `--devices cpu` names on purpose.
-cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GpuScopeNoDeviceProgram"
@@ -1083,19 +961,16 @@ timeout_ms = 60000
 
 [[tests]]
 name = "nofallback.cpu_escape_is_visible_in_the_source"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/cpu_escape.cml"
 # The other side of the rule: a `#on(host)` block inside the scope wins, so the operator the scope
 # refuses one line up runs on the host, and the program says so.
 args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["1.9633"]
 timeout_ms = 30000
 
 [[tests]]
 name = "nofallback.branch_arms_are_segments"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/branch.cml"
 # `regions<choose>()` before the rewrite: what the compiler would take for the whole program. An
 # operator in an arm is not excluded for its control edge (GPU design 2.5) — an arm is where it
@@ -1103,7 +978,6 @@ case = "../../cases/gpu/nofallback/branch.cml"
 # analysis of the program as written.
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stdout
@@ -1126,7 +1000,6 @@ timeout_ms = 30000
 
 [[tests]]
 name = "nofallback.branch_segment_is_written_in_the_arm"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/branch.cml"
 # Where the pass writes the arm's call: inside the arm region. Writing it in the body instead
 # would lift the arm's computation out of the branch and run the arm that is not taken, which is
@@ -1134,7 +1007,6 @@ case = "../../cases/gpu/nofallback/branch.cml"
 # structural guard and needs no device.
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::nop"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const NL = String.fromCharCode(10)
@@ -1165,13 +1037,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "nofallback.branch_scope_returns_what_the_host_returns"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/branch.cml"
 # The same program with and without the tag, through the pass: the arms compile, and the two
 # programs return the same values bit for bit.
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const sums = input.normalized.stdout.trimEnd().split(String.fromCharCode(10)).slice(-4)
@@ -1182,13 +1052,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "nofallback.loop_is_a_segment"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/loop.cml"
 # A loop is a statement of the scope's block and carries a control edge; that is where it runs,
 # so the LOOP node is a segment and keeps its condition and its body with it.
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const NL = String.fromCharCode(10)
@@ -1247,14 +1115,12 @@ timeout_ms = 30000
 
 [[tests]]
 name = "grad_expand.runtime_operator_values"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/grad_expand.cml"
 # No expansion pass: `with_grad` builds `grad(loss)` at run time, as it always has. The last two
 # lines are the distances of the two paths' gradients from each other and from the hand-written
 # `[5, 7, 9]` (the column sum of `x`); this run is the reference the next entry compares against.
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const NL = String.fromCharCode(10)
@@ -1274,7 +1140,6 @@ case = "../../cases/gpu/nofallback/grad_expand.cml"
 # printed — must be what the run without the pass printed.
 args = ["--devices", "cpu", "${case}", "std::macro", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 compare_to = "grad_expand.runtime_operator_values"
 compare_fields = ["stdout_normalized"]
 timeout_ms = 30000
@@ -1296,7 +1161,6 @@ timeout_ms = 30000
 
 [[tests]]
 name = "grad_expand.scope_sees_the_derived_graph"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/grad_expand.cml"
 # What the expansion moves: with `std::macro` before the pass the scope no longer holds
 # `autodiff:with_grad` — it holds the derived graph. It was refused for one of that graph's
@@ -1308,7 +1172,6 @@ case = "../../cases/gpu/nofallback/grad_expand.cml"
 # the scope's gradient agreeing with its host twin.
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const NL = String.fromCharCode(10)
@@ -1346,7 +1209,6 @@ timeout_ms = 30000
 
 [[tests]]
 name = "grad_expand.untagged_graph_unchanged"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/grad_expand_plain.cml"
 # A grad call site no scope covers: `tiles::compile` leaves the operator alone (it is the
 # consumer of a derived graph, not its author), and the program is dumped as a whole (`std::jgir`)
@@ -1354,7 +1216,6 @@ case = "../../cases/gpu/nofallback/grad_expand_plain.cml"
 # operator is still there and that no pass expanded it outside a scope.
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::nop"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const NL = String.fromCharCode(10)
@@ -1374,7 +1235,6 @@ timeout_ms = 30000
 
 [[tests]]
 name = "grad_expand.untagged_graph_runs_without_the_pass"
-kind = "behavior"
 case = "../../cases/gpu/nofallback/grad_expand_plain.cml"
 # The reference the entry below compares against: the same program with no `tiles::compile` in the
 # pipeline. `loss` is an ordinary `sync` function of three floats by three, so the run-time
@@ -1383,7 +1243,6 @@ case = "../../cases/gpu/nofallback/grad_expand_plain.cml"
 # This is the number the pair pins: not a number copied here but the one the operator produces.
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 expect_stdout_contains = ["gradient [5.0, 7.0, 9.0]", "wrong 0.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -1406,7 +1265,6 @@ case = "../../cases/gpu/nofallback/grad_expand_plain.cml"
 # compiled into a scope meets that refusal.
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
-expect_exit = 0
 compare_to = "grad_expand.untagged_graph_runs_without_the_pass"
 compare_fields = ["exit_code", "stdout_normalized"]
 expect_output_not_contains = ["macro operator no pass has expanded", "cannot run on the device", "has no device program"]
@@ -1424,13 +1282,11 @@ timeout_ms = 30000
 
 [[tests]]
 name = "resident_loop_declares_its_blocks"
-kind = "behavior"
 tool = "node"
 case = "../../cases/modules/tiles/resident_loop.mjs"
 args = ["${case}", "--camel", "${camel}"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 tier = "fast"
-expect_exit = 0
 expect_stdout_contains = ["Resident loop: PASS"]
 timeout_ms = 60000
 
@@ -1445,7 +1301,6 @@ timeout_ms = 60000
 [[tests]]
 name = "devices.ordinal_runs_on_device_zero"
 desc = "`--devices 0` names CUDA device 0 by its ordinal, and the `#on(tiles::gpu(0))` scope's values are device blocks (`blocks.device` 2, `blocks.host` 0)."
-kind = "behavior"
 case = "../../cases/modules/tiles/devices_ordinal.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
 tier = "fast"
@@ -1455,7 +1310,6 @@ tier = "fast"
 # the same question later, when the card is handed out; this probe answers it before either entry
 # starts, which is what makes the pair all-or-nothing.
 skip_unless = ["node", "test/tools/free-device.mjs"]
-expect_exit = 0
 expect_stdout_contains = ["TILES_RESIDENCY {\"blocks\":{\"device\":2,\"host\":0},\"body\":\"device\"", "12.0"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
@@ -1474,7 +1328,6 @@ skip_unless = ["node", "test/tools/free-device.mjs"]
 # `if (test.kind === 'differential')` block). Under a label kind (`behavior`) they were written
 # and never read -- `check-plan-fields` said so. The entry's point is that this run prints what its
 # twin printed, so the kind that compares is the kind it wants, not a second copy of the bytes.
-expect_exit = 0
 compare_to = "devices.ordinal_runs_on_device_zero"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines"]
@@ -1495,31 +1348,25 @@ timeout_ms = 60000
 [[tests]]
 name = "take_wait_only_valid_continues"
 desc = "A valid take whose result is discarded leaves the following sync statement reachable."
-kind = "behavior"
 case = "../../cases/modules/tiles/take_wait_only.cml"
 args = ["--devices", "0", "--arg", "index=1", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["after take"]
 timeout_ms = 60000
 
 [[tests]]
 name = "scalar_identity"
 desc = "Same-width scalar conversions preserve the declared payloads and introduce zero kernels."
-kind = "behavior"
 case = "../../cases/modules/tiles/scalar_identity.cml"
 args = ["--devices", "0", "--arg", "device=true", "${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["(1.0000000000000002, -0.0, 9007199254740995)", '"kernels":0', '"outputs":[0,1,2]']
 
 [[tests]]
 name = "gpu_scope.static_aggregate_arguments"
 desc = "Rebind a compiled nested Model on CUDA. Empty and nonnumeric siblings use the host member-read boundary."
-kind = "behavior"
 case = "../../cases/modules/tiles/gpu_scope_aggregate.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["model first [10.0, 21.0, 36.0]", "model second [6.0, 16.0, 30.0]", "model repeated [10.0, 21.0, 36.0]", "empty leaf [2.0, 4.0, 6.0]", "string leaf [5.0, 7.0, 9.0]"]
 expect_output_not_contains = ["no device for a #on(tiles::gpu(0)) scope"]
 timeout_ms = 60000
@@ -1527,11 +1374,9 @@ timeout_ms = 60000
 [[tests]]
 name = "gpu_scope.sgd_tree"
 desc = "Run native SGD on dynamic f32 tensor leaves and f32/f64 scalar leaves, preserving the old model and discrete fields."
-kind = "behavior"
 case = "../../cases/modules/tiles/sgd_tree.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::gir", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["Function(graph=step/tiles.region/", "Function(graph=precise/tiles.region/", "old { weights: ([[1.0, 2.0], [3.0, 4.0]], [8.0, 12.0, 16.0]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "next { weights: ([[1.125, 1.75], [3.5, 3.0]], [7.5, 12.25, 16.75]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "again { weights: ([[1.0625, 1.875], [3.25, 3.5]], [7.75, 12.125, 16.375]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "tensor rounding [0.0]", "f32 scalar keeps wide product true", "f64 scalar keeps low bit true"]
 expect_output_not_contains = ["no device for a #on(tiles::gpu(0)) scope"]
 timeout_ms = 60000
@@ -1567,11 +1412,9 @@ expect_output_not_contains = ["a reduction over no elements"]
 
 [[tests]]
 name = "untaken_axis_mean_and_nonempty_axis_with_empty_output"
-kind = "behavior"
 case = "../../cases/modules/tiles/empty_axis_mean_runtime.cml"
 args = ["--diag-format", "text", "--devices", "0", "--arg", "mode=3", "--arg", "index=9", "${case}", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["[7.0]\n[0]"]
 
 [[tests]]
@@ -1585,11 +1428,9 @@ expect_stderr_contains = ["RuntimeDiag::InvalidArgument", "Invalid argument of '
 
 [[tests]]
 name = "where_broadcast_and_shape_fill"
-kind = "behavior"
 case = "../../cases/modules/tiles/where_shape_fill.cml"
 args = ["--devices", "0", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 expect_stdout_contains = ["[[0.0, 20.0], [10.0, 0.0]]", "[[4.0, -3.0], [-3.0, 4.0]]"]
 verify_script = """
 async ({ input, assert }) => {
@@ -1601,11 +1442,9 @@ async ({ input, assert }) => {
 
 [[tests]]
 name = "checked_extents_and_typed_fill"
-kind = "behavior"
 case = "../../cases/modules/tiles/stated_extents.cml"
 args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["10.0", "[0, 0]", "[[-2.5, -2.5], [-2.5, -2.5]]"]
 
 [[tests]]
@@ -1638,21 +1477,17 @@ expect_stderr_contains = ["RuntimeDiag::DimensionMismatch", "Array shape mismatc
 [[tests]]
 name = "terminal_collection_state"
 desc = "A loop handing out a tuple of its states answers last and last_or with the collected state alone when its body also writes a var: the var is the loop's own state, not a position of the sequence."
-kind = "behavior"
 case = "../../cases/modules/tiles/terminal_collection_state.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["state [7.0, 14.0, 21.0]", "var [7.0, 14.0, 21.0]", "var_or [7.0, 14.0, 21.0]"]
 timeout_ms = 120000
 
 [[tests]]
 name = "terminal_collection_leaf"
 desc = "A loop carrying a var beside a leaf state answers last and last_or with that state's final value, not the whole next state, and its count with the rounds."
-kind = "behavior"
 case = "../../cases/modules/tiles/terminal_collection_leaf.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["leaf [4.0, 8.0, 12.0]", "count 4", "leaf_or [4.0, 8.0, 12.0]"]
 timeout_ms = 120000

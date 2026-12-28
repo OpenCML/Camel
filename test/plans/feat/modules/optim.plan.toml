@@ -3,17 +3,20 @@ order = 379
 tier = "fast"
 tags = ["feat", "modules", "optim", "optimizer", "tree"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
 [[tests]]
 name = "optim.trajectory_matches_native"
 desc = "The Camel optimizers against `nn` over a whole trajectory: sgd with a linear decay, adam with non-default constants and a cosine decay, adam with both sides' defaults, and the two AdamW properties (a zero decay is `adam`, and a decay is `adam` on a parameter tree decayed before every step). Every leaf of every step agrees bit for bit, the step count is the number of updates, and the schedules are the ones the loops read."
-kind = "behavior"
 case = "../../../cases/modules/optim/agreement.cml"
 args = ["${case}", "--arg", "steps=6", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["optim sgd steps=6 made=6 compared=24 mismatches=0", "optim adam steps=6 made=6 compared=24 mismatches=0", "optim adam_default steps=6 made=6 compared=24 mismatches=0", "optim adamw_zero_decay steps=6 made=6 compared=24 mismatches=0", "optim adamw_decay steps=6 made=6 compared=12 mismatches=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stdout}`)
@@ -52,19 +55,15 @@ const flat = match(/optim schedule constant step1=(\S+) step7=(\S+)/, out).slice
 assert(flat[0] === 0.02 && flat[1] === 0.02, `constant is not constant: ${flat}`)
 }
 """
-timeout_ms = 30000
 
 [[tests]]
 name = "optim.training_loop_matches_native"
 desc = "A training loop on c2's parameter tree: `with_grad` gives the gradient, the Camel optimizer advances the model with a cosine schedule, and `nn:adam` advances a second copy on the same gradient. The two hold the same parameters before every step, land on the same parameters and reach the same loss, while the loss curve the loop collected falls."
-kind = "behavior"
 case = "../../../cases/modules/optim/training.cml"
 args = ["${case}", "--arg", "steps=20", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["optim training steps=20 made=20 bad_steps=0 final_drift=0.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, match }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stdout}`)
@@ -90,19 +89,15 @@ assert(Number(numbers[0]) === losses[0], `the curve starts at ${numbers[0]}, not
 assert(Number(numbers[steps - 1]) === losses[1], `the curve ends at ${numbers[steps - 1]}, not at the last loss ${losses[1]}`)
 }
 """
-timeout_ms = 30000
 
 [[tests]]
 name = "optim.f64_leaf_keeps_its_element_type"
 desc = "A tensor leaf whose element type is written as f64 keeps f64: one `sgd` step of 16777217.0 with a rate of 0.5 is 16777216.5, a value no f32 can hold, in a leaf of 16 bytes, and one `adam` step of the same leaf stays f64 too, so the stored value is the f64 one and the leaf is not narrowed (design principles 8.4: the element type is exact)."
-kind = "behavior"
 case = "../../../cases/modules/optim/dtype_exact.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["optim dtype_exact steps=1 value=16777216.5", "optim dtype_exact scalar sgd=16777216.5 wide_sgd=16777216.5 adam=16777216.500049993 wide_adam=16777216.500049993"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, match }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stdout}`)
@@ -119,19 +114,15 @@ assert(Math.abs(adam[1] - 16777216.50005) < 0.000001, `the f64 adam step gave ${
 assert(adam[2] === 16, `the adam leaf is ${adam[2]} bytes, not 16`)
 }
 """
-timeout_ms = 30000
 
 [[tests]]
 name = "optim.native_tensor_leaf_keeps_its_element_type"
 desc = "A tensor leaf keeps its own element type through the native optimizers: after one `nn:sgd` step of a `f64[?]` leaf of 16777217.0 at a rate of 0.5 the leaf holds 16777216.5 (a value no f32 can hold) in 16 bytes, and its bytes decode as two f64 elements, while a `f32[?]` leaf of the same number stays 8 bytes of f32. Two `nn:adam` steps later the f64 leaf is still 16 bytes and its bytes are those of the Camel module's f64 arm bit for bit, so the moments carry the leaf's element type too."
-kind = "behavior"
 case = "../../../cases/modules/optim/native_dtype_exact.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["optim native_dtype_exact sgd leaves=4 elements=8 wide_bytes=16 narrow_bytes=8 wide_elements=2", "optim native_dtype_exact adam leaves=2 elements=4 wide_bytes=16 narrow_bytes=8 wide_agrees=1 narrow_agrees=1", "optim native_dtype_exact failures=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, match }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stdout}`)
@@ -175,19 +166,15 @@ assert(adam[5] === 1, 'the f32 leaf differs from the Camel f32 arm')
 assert(Number(match(new RegExp('optim native_dtype_exact failures=(\\d+)'), out)[1]) === 0, 'the case counted failures')
 }
 """
-timeout_ms = 30000
 
 [[tests]]
 name = "optim.written_dtype_leaves_agree_with_native"
 desc = "A tensor leaf of a written element type with an open extent keeps it on both sides: a `f64[?]` leaf built from `0.1` stays f64 through `nn:sgd` and two `nn:adam` steps (eight bytes an element) and a `f32[?]` one built from `f32(0.25)` stays f32 (four bytes an element), the Camel `optim` module lands on the same bytes as `nn` on both, and the Camel state's moments carry the parameter's element type. The byte width is the element type, and the plan decodes the bytes as f64 and as f32 rather than reading a printed number."
-kind = "behavior"
 case = "../../../cases/modules/optim/written_dtype_exact.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["optim written_dtype_exact gradient leaves=2 elements=4 wide_bytes=16 narrow_bytes=8", "optim written_dtype_exact sgd leaves=2 elements=4 wide_bytes=16 narrow_bytes=8 agrees_wide=1 agrees_narrow=1", "optim written_dtype_exact adam leaves=4 elements=8 wide_bytes=16 narrow_bytes=8 moment_wide=16 moment_narrow=8 agrees_wide=1 agrees_narrow=1", "optim written_dtype_exact failures=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stdout}`)
@@ -248,19 +235,15 @@ assert(approx(f64(adamWide, 0), -0.8999000099990001, 1e-12), `the f64 parameter 
 assert(Number(match(new RegExp('optim written_dtype_exact failures=(\\d+)'), out)[1]) === 0, 'the case counted failures')
 }
 """
-timeout_ms = 30000
 
 [[tests]]
 name = "optim.named_argument_crosses_the_overloads"
 desc = "The first parameter of `init` and of `update` is named `opt` in every overload, so `init(opt: ..., params: ...)` and `update(opt: ..., params: ..., grads: ..., state: ...)` bind at the overload set: each call reaches the overload its optimizer's type selects, by Adam's state (which carries the two moment trees) and by the numbers. One of the calls writes its four names in another order, which a binding that read the position the argument is written in would place wrongly, and every named call is compared with the same call written positionally. The parameters of the Adam overloads used to be named `adam_opt`, which no call could name at all: a named argument at a call of several declarations was refused, so this case could not be written."
-kind = "behavior"
 case = "../../../cases/modules/optim/named_args.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["optim named_args sgd=0.75 sgd_step=1", "adam_step=1 mismatches=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}: ${input.normalized.stdout}`)
@@ -283,7 +266,6 @@ assert(approx(adamV, 0.1875, 1e-15), `the adam state's second moment is ${adamV}
 assert(mismatches === 0, `the case counted ${mismatches} mismatches`)
 }
 """
-timeout_ms = 30000
 
 [[tests]]
 name = "optim.unknown_optimizer_is_refused"
@@ -316,32 +298,23 @@ timeout_ms = 10000
 [[tests]]
 name = "optim.derived_typeof_state"
 desc = "A generic result signature may write `AdamState<typeof(params)>`: the `typeof` inside the named derived type resolves against the instance's parameter ports before the body is built, so the value returned by `init` matches the declared result and its zero moments and step remain readable."
-kind = "behavior"
 case = "../../../cases/modules/optim/derived_typeof.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n0.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "optim.pass_qualified"
 desc = "A pass of the `opt` module is called through the module's name: `import opt` puts the module in scope and `loss->opt::cse` runs the pass on the function value, which then computes 12.0."
-kind = "behavior"
 case = "../../../cases/modules/optim/pass_qualified.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "12.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "optim.pass_imported_name"
 desc = "The same pass imported by its own name: `import { cse } from opt` puts `cse` in scope and `loss->cse` runs it on the function value, which then computes 12.0."
-kind = "behavior"
 case = "../../../cases/modules/optim/pass_imported_name.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "12.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

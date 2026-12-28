@@ -4,90 +4,68 @@ tier = "fast"
 tags = ["feat", "compile", "array", "spread", "syntax"]
 desc = "A spread item (`[0, ...xs, 9]`): the items written around the spreads joined in order, an array, a stream, a range and a string each read as the elements it contributes, an open-ended range delivering a stream, and the names the shape is refused with when what it spreads is not a sequence, or its elements have another type than the items written around it."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
 [[tests]]
 name = "array_spread"
 desc = "`[0, ...a, 3]` is the items around the spread and the spread's own elements, in that order: `[0, ...a, 3]`, `[0, ...a]`, `[...a, 3]`, `[...a]` and two spreads; a literal with no spread item is the literal it was."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/array_spread.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[0, 1, 2, 3]", "[0, 1, 2]", "[1, 2, 3]", "[1, 2]", "[1, 2, 1, 2]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "array_spread_runtime_length"
 desc = "The length of a spread is the length of its operand, so `[0, ...xs, 9]` is built when the program runs: one function returns `[0, 1, 2, 9]`, `[0, 9]` and an array of five elements."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/array_spread_runtime_length.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[0, 1, 2, 9]", "[0, 9]", "5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "type_pack_and_arg_spread"
 desc = "A type parameter pack at a declaration's head (`forward::<...T>`) and an argument spread at a call (`count(...xs)`): one pack member per argument in order, and an empty pack contributes no argument."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/type_pack_and_arg_spread.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "range_spread"
 desc = "A range spread is the integers the range names, in order: a finite range written with both ends, a range held in a name, and a range with its start left out (which counts from zero) each build the array `concat` joins; a range with its stop left out is refused as an array and delivers a stream in the open-range case."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/range_spread.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n[0, 1, 2, 3, 4]\n[0, 3, 6]\n[0, 1, 2]\n[1, 2, 3, 4]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "string_spread"
 desc = "A string spread is its one-character strings in code-point order: the same elements a repetition over the string hands out, standing around the written items in one array."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/string_spread.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[a, b, c]\n[<, a, b, >]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "open_range_spread"
 desc = "A range whose stop is left out delivers a stream: the literal is a JOIN of the written items and the open range's integers, pulled one round at a time. Taking three positions pulls three integers and no more, whether the open range is the only piece or follows a written item."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/open_range_spread.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[0, 1, 2]\n[10, 1, 2]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "round_range_spread"
 desc = "The same spread written where a round's value goes: each round of a stateless loop or an each hands out the integers of its finite range as its run, and the rounds' runs stand one after another in round order."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/round_range_spread.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 2, 3]\n[1, 2, 2, 3]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "array_spread_not_array"
@@ -98,7 +76,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadNotSequence"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "loop_body_spread_not_sequence"
@@ -109,7 +86,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::SpreadRoundNotSequence"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "each_body_spread_not_sequence"
@@ -120,7 +96,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::SpreadRoundNotSequence"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "array_spread_element_type"
@@ -131,7 +106,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArrayLiteralSpreadElementType"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "loop_body_spread_state"
@@ -142,17 +116,12 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoopStateBodySpread"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "loop_body_spread"
 desc = "A loop whose head declares no state hands the rounds' values out, and a spread where the body's value goes stands for a whole round's run: the runs stand one after another, in round order, and the round's run is joined into what the loop hands out."
-kind = "behavior"
 case = "../../../../cases/compile/spread_literal/loop_body_spread.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 1, 2, 2]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000

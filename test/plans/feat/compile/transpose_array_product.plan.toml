@@ -1,26 +1,21 @@
 
-[[tests]]
-name = "transpose_array_product.answers_both_operands"
-desc = "`x * w` on arrays is `tensor:multiply`, which scalar `mul_t` does not reach. The family files it under `mul_tensor`; the pullback answers `ct * w` for `xs`, `ct * xs` for `w`, each in the operand's own shape. `transpose` takes a number-returning function, so the reading sums: `f(xs, w) = sum(xs * w)` at xs = (1, 2, 3), w = (2, 3, 4) gives 20, `xs` cotangent (2, 3, 4), `w` cotangent (1, 2, 3)."
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/transforms/transpose_array_product.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_stdout_contains = ["value = 20.0", "d/dxs numel = 3", "d/dxs = 2.0 3.0 4.0", "d/dw numel = 3", "d/dw = 1.0 2.0 3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "transpose_array_product.answers_both_operands"
+desc = "`x * w` on arrays is `tensor:multiply`, which scalar `mul_t` does not reach. The family files it under `mul_tensor`; the pullback answers `ct * w` for `xs`, `ct * xs` for `w`, each in the operand's own shape. `transpose` takes a number-returning function, so the reading sums: `f(xs, w) = sum(xs * w)` at xs = (1, 2, 3), w = (2, 3, 4) gives 20, `xs` cotangent (2, 3, 4), `w` cotangent (1, 2, 3)."
+case = "../../../cases/compile/transforms/transpose_array_product.cml"
+expect_stdout_contains = ["value = 20.0", "d/dxs numel = 3", "d/dxs = 2.0 3.0 4.0", "d/dw numel = 3", "d/dw = 1.0 2.0 3.0"]
+
+[[tests]]
 name = "jvp_vjp_array_product.one_point_two_ends"
 desc = "One point, two rules: the pullback is `jvp_mul_tensor`'s adjoint. `f = sum(xs * w)` at xs = (1, 2, 3), w = (2, 3, 4), dxs = (1, -1, 2), dws = (0, 1, -1), ct = 1: value 20, forward tangent `sum(dxs*w) + sum(xs*dws)` = 6, pullback cotangents `w` = (2, 3, 4) for `xs`, `xs` = (1, 2, 3) for `w`. Numbers print together: `<jvp tangent, ct> = <dxs, d/dxs> + <dws, d/dw>`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_vjp_array_product_cross.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_stdout_contains = ["value = 20.0", "forward  <jvp tangent, ct> = 6.0", "backward <dxs, d/dxs> + <dws, d/dw> = 6.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

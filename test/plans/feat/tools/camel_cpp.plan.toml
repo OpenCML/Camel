@@ -10,39 +10,31 @@ desc = "`camel-cpp` translates a program without running it: a non-empty program
 # tool's output, not a source check: the installed `camel-cpp` is run on a copy of a program that
 # prints 832040, and the generated C++ must compile and run without carrying that output itself.
 
+[defaults]
+kind = "behavior"
+tool = "node"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 300000
+
 [[tests]]
 name = "camel_cpp.bridged_static_end_to_end"
 desc = "`camel-cpp` on a bridged program writes a main that registers the `this` module factory, links the archives its CAMEL_LINK manifest names, and runs: stdout equals `std::fvm` and ldd names no libcamel. A program with no module links only camel-kernel. On Linux the link maps are read too: the bridged map names no compiler object and the no-module map names no std object; on a host without `-Wl,-Map=` the map checks are skipped with the reason."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/camel_cpp/bridge_probe.mjs"
-args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS camel-cpp bridged"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 300000
 
 [[tests]]
 name = "camel_cpp.translates_without_running"
 desc = "`camel-cpp` on a non-empty program that prints 832040 exits 0 and writes a `.cpp` that compiles: the file holds no standalone 832040 line from a translation-time run, and the executable built from it prints exactly 832040 once."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/camel_cpp/translate_only.mjs"
-args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
 name = "camel_cpp.module_exports"
 desc = "`std::cpp::module_file` writes a module whose outward wrappers `program::host::...` take and give the standard C++ types a host has; a host `main` compiled with the generated source passes the host's own callback to a resource-generic export and to a decorated export, calls a decorated export through its decorator, and receives a failed `T!` and a fault as `program::host::FaultError` with the kind name, message and location. The host prints exactly `PASS module exports`."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/camel_cpp/module_exports.mjs"
-args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_exact = "PASS module exports\n"
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 300000

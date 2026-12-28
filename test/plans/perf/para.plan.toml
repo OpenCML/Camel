@@ -3,15 +3,17 @@ order = 410
 tier = "milestone"
 tags = ["perf", "para"]
 
+[defaults]
+kind = "benchmark"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "asian_option_mc.nvm_timeit"
 desc = "Benchmarks the heavy Asian option Monte Carlo workload on the baseline NVM scheduler."
-kind = "benchmark"
 case = "../../cases/para/core/asian_option_mc.cml"
 args = ["--timeit", "std::nvm/1", "--diag-format", "json", "${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The cost bound is this test's own CPU time (user + system), and the timeout below is its liveness
 # bound, by the rule:
 #
@@ -59,12 +61,9 @@ timeout_ms = 460000
 [[tests]]
 name = "asian_option_mc.prl_timeit"
 desc = "Benchmarks the heavy Asian option Monte Carlo workload on the PRL scheduler."
-kind = "benchmark"
 case = "../../cases/para/core/asian_option_mc.cml"
 args = ["--timeit", "std::prl/1", "--diag-format", "json", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::prl\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 70.24 s CPU read above (the higher of 70.12 s and 70.24 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above).
@@ -81,12 +80,9 @@ timeout_ms = 460000
 [[tests]]
 name = "merge_sort.nvm_timeit"
 desc = "Benchmarks the large recursive mergesort workload on the baseline NVM scheduler."
-kind = "benchmark"
 case = "../../cases/para/core/merge_sort.cml"
 args = ["--spaces", "block_mb=8192", "--timeit", "std::nvm/1", "--diag-format", "json", "${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 53.07 s CPU read above (the higher of 51.12 s and 53.07 s) rounded up: 1.64x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
@@ -96,12 +92,9 @@ timeout_ms = 348000
 [[tests]]
 name = "merge_sort.prl_timeit"
 desc = "Benchmarks the large recursive mergesort workload on the PRL scheduler."
-kind = "benchmark"
 case = "../../cases/para/core/merge_sort.cml"
 args = ["--spaces", "block_mb=16384", "--timeit", "std::prl/1", "--diag-format", "json", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::prl\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 69.90 s CPU read above (the higher of 69.90 s and 61.85 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
@@ -117,12 +110,9 @@ timeout_ms = 460000
 [[tests]]
 name = "merge_sort_blocks.fvm_timeit"
 desc = "Benchmarks the owner's block-leaf shape: a C++ leaf sort with Camel recursion above it."
-kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 # The same shape with the leaf written in Camel and tagged `#jit`, `benchmarks/parallel/cases/
@@ -138,20 +128,15 @@ desc = "The Camel leaf under `#jit`: the machine code sorts the blocks and the l
 kind = "behavior"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks_jit.cml"
 args = ["--arg", "n=1000000", "--arg", "leaf=10000", "${case}", "jit::compile", "std::jit hot_threshold=0"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_contains = ["[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]", "[999996, 999997, 999998, 999999]"]
 timeout_ms = 300000
 
 [[tests]]
 name = "merge_sort_blocks_prepared.fvm_timeit"
 desc = "The same block-leaf shape with the shuffle paid outside the window: read a prepared input, then sort."
-kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks_prepared.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "path=${test_tmp}/merge_sort_blocks_input.bin", "--arg", "n=1000000", "--arg", "leaf=10000", "--arg", "prepare=true", "${case}", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 # The same shape with the sorting timed inside the program (`merge_sort_blocks_timed.cml`): one
@@ -161,12 +146,9 @@ timeout_ms = 120000
 [[tests]]
 name = "merge_sort_blocks_timed.fvm_timeit"
 desc = "The owner's shape with the sorting timed in the program: one `time::timed` call around the sort, the shuffle outside."
-kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/merge_sort_blocks_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "n=8000000", "--arg", "leaf=10000", "${case}", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 # The sampling-timed Monte Carlo PI estimator (`mc_pi_timed.cml`): the sampling and the fold that
@@ -179,12 +161,9 @@ timeout_ms = 60000
 [[tests]]
 name = "mc_pi_timed.fvm_timeit"
 desc = "The Monte Carlo PI estimator with the sampling timed in the program: one `time::timed` call around the units and the fold."
-kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/mc_pi_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "repeat=16", "${case}", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 # The simulation-timed Monte Carlo estimator (`monte_carlo_timed.cml`), at the size the window readings
@@ -195,23 +174,17 @@ timeout_ms = 60000
 [[tests]]
 name = "monte_carlo_timed.fvm_timeit"
 desc = "The Monte Carlo estimator with the simulation timed in the program: one `time::timed` call around the streams."
-kind = "benchmark"
 case = "../../../benchmarks/parallel/cases/monte_carlo_timed.cml"
 args = ["--timeit", "std::fvm/1", "--diag-format", "json", "--arg", "seeds=16", "--arg", "m=200000", "${case}", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
 name = "monte_carlo_pi.nvm_timeit"
 desc = "Benchmarks the heavy Monte Carlo PI estimator on the baseline NVM scheduler."
-kind = "benchmark"
 case = "../../cases/para/core/monte_carlo_pi.cml"
 args = ["--timeit", "std::nvm/1", "--diag-format", "json", "${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::nvm\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 31.51 s CPU read above (the higher of 31.37 s and 31.51 s) rounded up: 1.65x the
 # busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above); this entry was one of the four the wall bound reddened.
@@ -221,12 +194,9 @@ timeout_ms = 208000
 [[tests]]
 name = "monte_carlo_pi.prl_timeit"
 desc = "Benchmarks the heavy Monte Carlo PI estimator on the PRL scheduler."
-kind = "benchmark"
 case = "../../cases/para/core/monte_carlo_pi.cml"
 args = ["--timeit", "std::prl/1", "--diag-format", "json", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 1", "\"pass\": \"std::prl\"", "\"mean_ms\":"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 1.63x the 32.16 s CPU read above (the highest of 31.63 s, 31.69 s and 32.16 s) rounded up: 1.65x
 # the busiest. The timeout below stays as the liveness bound (the rule quoted on
 # asian_option_mc.nvm_timeit above).

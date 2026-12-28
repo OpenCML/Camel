@@ -13,158 +13,112 @@ desc = "The parser's construct corpus: one small case for each construct the gra
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "constructs.enum"
 desc = "`type C = enum { ... }` with a bare variant, a tuple variant and a struct variant, and a match on each pattern form (`Shape::Empty`, `Shape::Circle(r)`, `Shape::Rect { w, h }`)."
-kind = "behavior"
 case = "../../../cases/parse/constructs/enum.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["g", "3.14159", "6.0", "0.0"]
 
 [[tests]]
 name = "constructs.tags"
 desc = "`tag` declarations with positions (`on nodes`, `on func`), a grouped tag (`= [a, b]`), a tagged type, a tagged field, and `#name`, `#[a, b]` and `#name(value)` uses."
-kind = "behavior"
 case = "../../../cases/parse/constructs/tags.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^3$"]
 
 [[tests]]
 name = "constructs.static_loop"
 desc = "`static loop` over the fields of a generic `T`, of a struct type, of a tuple type and of the empty struct, with one state and with two states."
-kind = "behavior"
 case = "../../../cases/parse/constructs/static_loop.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["6", "16 9", "9", "7"]
 
 [[tests]]
 name = "constructs.rest_signature"
 desc = "`...ts`, the last parameter of a signature, and `...e`, the last argument of a call: written out, expanded from a tuple literal, and forwarded as `...ts`."
-kind = "behavior"
 case = "../../../cases/parse/constructs/rest_signature.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["6", "9", "13"]
 
 [[tests]]
 name = "constructs.constas_param"
 desc = "`constas n: int`, a compile-time value parameter written before the ordinary parameters and read as an extent of another parameter's type."
-kind = "behavior"
 case = "../../../cases/parse/constructs/constas_param.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["3.0", "5.0"]
 
 [[tests]]
 name = "constructs.comprehensions"
 desc = "A `static for` written where a value is needed: the struct comprehension `{ ... }`, the tuple comprehension `( ... )`, a round whose body is a block, and the empty struct."
-kind = "behavior"
 case = "../../../cases/parse/constructs/comprehensions.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["2 4", "4 5", "11 21"]
 
 [[tests]]
 name = "constructs.fact"
 desc = "`fact name: type match v { ... } join f`: the cases that say what the fact is (a `const` case and a pattern case) and the clause that says how two facts are merged."
-kind = "behavior"
 case = "../../../cases/parse/constructs/fact.cml"
-args = ["${case}"]
-expect_exit = 0
 
 [[tests]]
 name = "constructs.operator_name"
 desc = "`func operator +(...)` and `func operator [](...)`: an operator overload declared with the `operator` name, and the same operator written at the call."
-kind = "behavior"
 case = "../../../cases/parse/constructs/operator_name.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["4 6", "20"]
 
 [[tests]]
 name = "constructs.type_arguments"
 desc = "Type arguments at a call: by position (`f::<int>`), by name in either order (`f::<A: int, B: string>`), and alone as a function value (`f::<T: float>`)."
-kind = "behavior"
 case = "../../../cases/parse/constructs/type_arguments.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["(1, s)", "2.5", "1"]
 
 [[tests]]
 name = "constructs.constas"
 desc = "`constas n` in a type argument (`f32[constas n]`) with a linear form over the same name (`[n + 1]`), and the named field index `t.[n]` it enables."
-kind = "behavior"
 case = "../../../cases/parse/constructs/constas.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["5.0"]
 
 [[tests]]
 name = "constructs.literals"
 desc = "The string tokens: `'...'` and `\"...\"` with escapes (`\\t`, `\\x`, `\\x1B`, `\\0`, `\\u{...}`), a plain string that spans a line, and the multi-line `'''...'''` and `\"\"\"...\"\"\"` forms."
-kind = "behavior"
 case = "../../../cases/parse/constructs/literals.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["it's a string", "a \"quoted\" word", "19 9"]
 
 [[tests]]
 name = "constructs.fstring"
 desc = "The `FSTRING` token: interpolation, a format specification, an expression, a nested format string, literal braces, the `\\${`, `\\`` and `\\u{...}` escapes, and a format string that spans lines."
-kind = "behavior"
 case = "../../../cases/parse/constructs/fstring.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["hello, Camel!", "pi = 3.50", "nested: <inner 42>", "braces { } are literal"]
 
 [[tests]]
 name = "constructs.match_guard"
 desc = "The guard of a match case (`case p when c => body`) in every pattern form: a literal and several alternatives, the wildcard, an enum's tuple and struct variants (the guard reads the names they bind), and the `T?` / `T!` patterns. A refused guard goes to the cases written after it."
-kind = "behavior"
 case = "../../../cases/parse/constructs/match_guard.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["30", "20", "6.0", "0.0", "4.0", "-0.5", "-1.0", "2", "3", "4", "7"]
 
 [[tests]]
 name = "constructs.resource_modifiers"
 desc = "The modifier a resource declaration carries after its name: `readonly` (`resource graph readonly`) beside `unordered`. `camel inspect --ast` prints `ResourceDecl: graph readonly` for it."
-kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifiers.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
 
 [[tests]]
 name = "constructs.resource_modifier_absent"
 desc = "The control of `constructs.resource_modifiers`: the same program with no modifier still parses, runs and prints the same value, and `camel inspect --ast` prints `ResourceDecl: graph` with no modifier. The two cases differ in those words alone, so the modifier is seen rather than dropped."
-kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifier_absent.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
 
 [[tests]]
 name = "constructs.resource_modifier_in_ast"
 desc = "`camel inspect --ast` of `resource_modifiers.cml` prints `ResourceDecl: graph readonly`, `ResourceDecl: spelling readonly` and `ResourceDecl: log_sink unordered`."
-kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifiers.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["ResourceDecl: graph readonly", "ResourceDecl: spelling readonly", "ResourceDecl: log_sink unordered"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifier_absent_in_ast"
 desc = "The other half of the pair: `camel inspect --ast` of the control prints `ResourceDecl: graph` and `ResourceDecl: spelling`, and no `readonly` at all. With the word and without it are two different readings, so the difference is in the tree and not in the case file's name."
-kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifier_absent.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["ResourceDecl: graph", "ResourceDecl: spelling"]
 expect_stdout_not_contains = ["readonly"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -172,30 +126,23 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 name = "constructs.resource_modifiers_all_words"
 desc = "The six words a resource declaration may write after its name: `unordered`, `idempotent`, `overwriting`, `readonly`, `observed` and `exclusive`. `camel inspect --ast` prints each declaration with the word it wrote, with `overwriting idempotent` printed in canonical order `idempotent overwriting`, so the words are a set and the order is the tree's."
-kind = "behavior"
 case = "../../../cases/effects/resource_modifier_words.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["ResourceDecl: queue unordered", "ResourceDecl: ledger idempotent", "ResourceDecl: cell_v idempotent overwriting", "ResourceDecl: geometry readonly", "ResourceDecl: trace observed", "ResourceDecl: session exclusive"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifiers_all_words_run"
 desc = "The five words a declaration may still write compile and run: `unordered`, `idempotent`, `overwriting`, `readonly` and `observed`, one declaration carrying two, print 42. `exclusive` is refused at the word (`compile.atomic/exclusive.word_is_refused`)."
-kind = "behavior"
 case = "../../../cases/effects/resource_modifier_words_run.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
 
 [[tests]]
 name = "constructs.resource_modifier_not_in_the_graph"
 tier = "slow"
 desc = "Where the modifier is not seen: `std::gir` prints the graph and a resource declaration is not a node of it, so a `graph readonly` declaration reaches `std::gir` as the same graph as `graph` with no modifier. This entry fails if the graph dump ever starts carrying declarations."
-kind = "behavior"
 case = "../../../cases/parse/constructs/resource_modifiers.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["digraph GraphIR"]
 expect_stdout_not_contains = ["readonly", "ResourceDecl"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

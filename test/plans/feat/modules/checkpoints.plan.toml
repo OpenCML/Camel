@@ -3,13 +3,16 @@ order = 361
 tier = "fast"
 tags = ["feat", "modules", "nn", "checkpoint"]
 
+[defaults]
+args = ["${case}"]
+timeout_ms = 10000
+
 [[tests]]
 name = "native_state_checkpoints"
 desc = "Native checkpoint publication and typed restore preserve complete optimizer state across process restarts."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/nn/checkpoint_verify.mjs"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["native checkpoints: schedulers, restart equality, GC, exact bits and rejection checks passed"]
 normalizers = ["normalize_newlines", "strip_ansi"]
@@ -24,7 +27,6 @@ desc = "A checkpoint written before the tree library rewrite loads with the valu
 kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/nn/checkpoint_fixture.mjs"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["checkpoint fixture: loaded, values and bytes unchanged"]
 normalizers = ["normalize_newlines", "strip_ansi"]
@@ -35,21 +37,17 @@ name = "unsupported_leaf_is_a_compile_error"
 desc = "A checkpoint leaf of a type no checkpoint can hold (an array of arrays) is refused when the program is compiled: the condition `has_ckpt_form` of `save_tree` does not hold."
 kind = "negative"
 case = "../../../cases/modules/nn/checkpoint_unsupported_leaf.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 expect_output_contains = ["has_ckpt_form", "save_tree"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "unsupported_load_target_is_a_compile_error"
 desc = "The same for the type argument of load_tree: `has_ckpt_form` of `load_tree` does not hold."
 kind = "negative"
 case = "../../../cases/modules/nn/checkpoint_unsupported_load.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 expect_output_contains = ["has_ckpt_form", "load_tree"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

@@ -9,144 +9,106 @@
 # is not one round result per element -- refuse by name at the comprehension with a cause reading
 # word (`each-keyed`, `each-filtered`, `each-arrived`, `each-space`, `each-results`).
 
-[[tests]]
-name = "each.array_and_counted"
-desc = "A linear `each` over an array space and over a counted interval space: `transpose(twice)` at [1, 2, 3] answers 2, 4, 6; `transpose(diag)` (a counted interval whose rounds add a constant) at [1, 2, 3] answers w's cotangent 1 + 2 + 3 = 6 by the merge tree over the rounds."
+[defaults]
 kind = "behavior"
-case = "../../../cases/trans/each/each_linear.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["twice d=2.0 4.0 6.0", "diag dw=6.0"]
 timeout_ms = 30000
+
+[[tests]]
+name = "each.array_and_counted"
+desc = "A linear `each` over an array space and over a counted interval space: `transpose(twice)` at [1, 2, 3] answers 2, 4, 6; `transpose(diag)` (a counted interval whose rounds add a constant) at [1, 2, 3] answers w's cotangent 1 + 2 + 3 = 6 by the merge tree over the rounds."
+case = "../../../cases/trans/each/each_linear.cml"
+expect_stdout_contains = ["twice d=2.0 4.0 6.0", "diag dw=6.0"]
 
 [[tests]]
 name = "each.nested"
 desc = "Two layers of rounds, an `each` inside an `each`: each layer transposes its own rounds and the rounds' shared value is accumulated across both layers. `grid`: 2 x 3 rounds over two counted spaces, each reading `w`, so w's cotangent is 6 at ones. `pair`: the outer space is the array `xs` and the inner space a counted range of two, so w's cotangent is 4 at ones over a 2 x 2 value."
-kind = "behavior"
 case = "../../../cases/trans/each/each_nested.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["grid dw=6.0", "pair dw=4.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.capture_and_empty"
 desc = "The value the rounds read from outside -- a parameter (`addw`), a `let` in the body (`addk`), a `with` parameter (`addwith`) -- takes the sum of every reading round's cotangent: dw = 1 + 2 + 3 = 6, dx0 = 3 * 6 = 18, and the `with` case's dx is the cotangent itself. An empty sequence is 0 rounds: every value's cotangent is 0 and the answer array has no elements."
-kind = "behavior"
 case = "../../../cases/trans/each/each_capture.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["addw dw=6.0 dx=1.0 2.0 3.0", "addw empty dw=0.0 len=0", "addk dx0=18.0 dx=1.0 2.0 3.0", "addk empty dx0=0.0 len=0", "addwith dx0=1.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.by_name_with"
 desc = "A round that calls a function by name: the transposed call calls the callee's transposed member, and the callee's `with` parameter is handed the forward value of the call's `with` argument. `byname` (callee `x * 2.0`) answers 2, 4, 6; `shifted` (callee `mulk<3.0>`, whose transposed body reads k) answers 3, 6, 9 -- a `with` value that never reached the transposed callee would read 0."
-kind = "behavior"
 case = "../../../cases/trans/each/each_by_name_with.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["byname dx=2.0 4.0 6.0", "shifted dx=3.0 6.0 9.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.inner_product"
 desc = "The adjoint identity `<J v, u> = <v, J' u>` on a function whose body is two `each` comprehensions, one per parameter: each side is 18.75 at v = ([1, 0.25, 0.5], [0.5, 1.5, 2.0]) and u = ([1.5, 0.5, 2.0], [1.0, 2.0, 0.5])."
-kind = "behavior"
 case = "../../../cases/trans/each/each_inner_product.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["identity left=18.75 right=18.75"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.graph_stays_each"
 desc = "The transposed graph of an `each` still has its `each`: the rounds stay an EACH and are not unrolled into one node per element. `transpose(twice)` (one array space, no value read from outside) has one EACH and no LOOP. `transpose(grid)` (two layers of counted rounds, each reading the shared `w`) has one EACH per reversed layer plus one EACH inside each layer's pairwise merge tree for the shared value's cotangent, and one LOOP per merge tree: four EACH and two LOOP nodes. Read by structure with `nodes` and `kind`."
-kind = "behavior"
 case = "../../../cases/trans/each/each_graph.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["transpose(twice) eachs=1 loops=0", "transpose(grid) eachs=4 loops=2"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.filtered_refused"
 desc = "An `each` whose rounds are filtered (`if`) has no transpose: a round the condition drops leaves no position in the value, so a cotangent cannot be paired with the round that produced it. The transpose refuses at the comprehension with `skip=each-filtered` and the reason, not with a wrong answer."
 kind = "negative"
 case = "../../../cases/trans/each/refuse_each_filtered_transpose.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_contains = ["skip=each-filtered", "transforms: transpose has no transpose for this function: an `each` whose rounds are filtered (`if`, `keep`) has no transpose", "leaves no position in the value"]
 expect_output_not_contains = ["1.0", "2.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.arrived_refused"
 desc = "An `each arrived` has no transpose: its results arrive in the order the rounds finish, not in the rounds' positions, so a cotangent by position cannot name the round it belongs to. The transpose refuses at the comprehension with `skip=each-arrived` and the reason."
 kind = "negative"
 case = "../../../cases/trans/each/refuse_each_arrived_transpose.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_contains = ["skip=each-arrived", "transforms: transpose has no transpose for this function: an `each arrived` has no transpose", "a cotangent by position cannot name the round it belongs to"]
 expect_output_not_contains = ["1.0", "2.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.space_refused"
 desc = "An `each` over a space that is neither one array nor one counted interval (a stream here) has no transpose: a cotangent goes back to the element at the round's position, and only a space numbered by the round's own number can name that position. The transpose refuses at the comprehension with `skip=each-space` and the reason."
 kind = "negative"
 case = "../../../cases/trans/each/refuse_each_space_transpose.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_contains = ["skip=each-space", "transforms: transpose has no transpose for this function: an `each` over a space that is neither one array nor one counted interval", "only a space whose rounds are numbered by the round's own number can take it"]
 expect_output_not_contains = ["space dw=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.results_refused"
 desc = "An `each` whose value is not the array of one round result per element (a spread body handing out two results per round) has no transpose: the transposition answers one cotangent per round at the round's position. The transpose refuses at the comprehension with `skip=each-results` and the reason."
 kind = "negative"
 case = "../../../cases/trans/each/refuse_each_results_transpose.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_contains = ["skip=each-results", "transforms: transpose has no transpose for this function: an `each` whose value is not the array of one round result per element has no transpose", "its rounds hand out a run or several results"]
 expect_output_not_contains = ["spread dx="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.shape_refused"
 desc = "An `each` whose inner rounds escape a value the outer round read from an unshaped array has no transpose: the transposed tree must write the zero of the escaped value for the empty case, and `f32[]` states no shape to write zeros of. The transpose refuses at the comprehension by name (`each-shape`) instead of inventing a length."
 kind = "negative"
 case = "../../../cases/trans/each/refuse_each_shape_transpose.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_contains = ["skip=each-shape", "transforms: transpose has no transpose for this function: the `each`'s rounds are not one body region taking the round's element and handing out the round's result, or a value a round read from outside has no zero the transposed tree can write for its empty case"]
 expect_output_not_contains = ["pair dw="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000

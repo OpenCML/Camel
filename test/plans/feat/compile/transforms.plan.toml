@@ -1,8 +1,11 @@
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+
 [[tests]]
 name = "jvp_is_a_function_value"
 desc = "`reinterp<jvp>(f)` is `jvp(f)`: it builds its own graph and answers a function value. Lifted to `(float, float) => (float, float)`, `jvp(f)(2.0, 1.0)` reads `(value, tangent)`. `x*x + 3/x` at 2 reads 5.5 and tangent 3.25. The reading says `source=ruleset` with `jvp_mul`, `jvp_div`, `jvp_add`; a primitive with no rule is refused. `REINTERP jvp built graph=… nodes=12 exit=11 regions=1 function=f`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_lifted.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -15,7 +18,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_branch.arms_are_each_interpreted"
 desc = "`f(x) = if x > 0 then x*x else -x` is differentiated the way it is written: the condition is copied and read by the `Pick`, never differentiated, and each arm's exit becomes the lifted pair of the arm's value and its tangent, which is what the `Join` yields. `jvp(f)(2.0, 1.0)` reads `(4, 4)` and `jvp(f)(-2.0, 1.0)` reads `(2, -1)`. The arms stay arms in the lifted graph."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_branch.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -28,7 +30,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop.state_is_lifted"
 desc = "A loop is reinterpreted by lifting its state: the LOOP node's value is the state, the rounds are a region of the same graph, and the lifted graph carries `(value, tangent)` from the initial `(0.0, 0.0)` through every round. `jvp(f)(3.0, 1.0)` reads `(36, 24)` -- `36` is `x*x` added four times at x = 3, `24` is `8x` added four times -- and the reading names the rules (`jvp_mul`, `jvp_add`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -41,7 +42,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop.array_state_is_lifted"
 desc = "A loop whose state is an array of floats is lifted like a float one: the pair is `(float[], float[])`, the body's result is a FILL with the FILL over the members' tangents. `loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k]` two rounds give `M = [[1,1],[10,11]]`: `f(1,2) = (3, 32)` and seeds read `(1, 10)` and `(1, 11)`. The reading names the three rules, `jvp_idx_arr` among them."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_array_state.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -54,7 +54,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop.struct_state_is_lifted"
 desc = "A struct-state loop is lifted like a tuple one, but members are read by key, a tuple's by number. Two programs: `identity(s) = loop x = s for k in [1.0, 10.0] do x` has Jacobian I; seeds `(1, 0)` and `(0, 1)` come back unchanged. `swap(s) = loop x = s for k in [1.0, 10.0] do { a: x.b, b: x.a + x.b * k }` has `M = [[1,1],[10,11]]`, `swap(1,2) = (3, 32)`, seeds `(1, 10)` and `(1, 11)`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_struct_state.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -67,9 +66,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_loop.rounds_are_undone_in_reverse"
 desc = "The pullback of a two-round loop reads `(1.0, 1.0)` and not `(1.0, 10.0)`: for `loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k]` the per-round map is `M_k = [[0,1],[1,k]]`, so `M = M_10 * M_1 = [[1,1],[10,11]]`, so a pullback must apply `M_1^T` after `M_10^T`. Reading the loop's first component, the correct walk gives `(1.0, 1.0)` and a copied range gives `(1.0, 10.0)`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_rounds_walk_backwards.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["value= 3.0", "grad= [1.0, 1.0]"]
@@ -79,7 +76,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop.value_only_is_still_lifted"
 desc = "A loop whose body does not touch the state's tangent (`s + 1.0` four times, so `f(3) = 4`) is lifted all the same: the state is carried as `(value, tangent)` from `(0.0, 0.0)`, the body reads only the value half, and the derivative stays 0 -- it does not flow through the state. The reading still says `tangent=computed source=ruleset`, and `jvp(f)(3.0, 1.0)` reads `(4, 0)`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_value_only.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -92,7 +88,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop.init_from_input_is_lifted"
 desc = "A loop whose state starts at the input, not at a constant: `loop s = x for i in [1, 2, 3] do s * x` is `f(x) = x**4`, so `jvp(f)(3, 1)` reads `(81, 108)`. The initial state's tangent is not zero-by-default: the state is a node on the chain like any other, so `x` hands in `x`'s tangent and only a constant hands in zero."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_init_from_input.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -105,7 +100,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_effect.runs_as_written_and_zero_tangent"
 desc = "A function with an effect (`println` in the body) is lifted so that the effect keeps running exactly as often as it did -- once -- while the numeric part is differentiated: `g(x) = x*x` with a print reads `effect`, then `9.0` and `6.0`. The effect has no tangent and none is invented for it, but the tangent of the value does not become zero because an effect sits beside it."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_effect.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -119,7 +113,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_call.callee_is_lifted_once"
 desc = "A function that calls another one is reinterpreted through the call: a `Func` node names the callee graph, so the lift gives the callee its own graph with the lifted signature, and the call passes `(value, tangent)` in and answers with the pair. `f(x) = g(x) + g(x)` with `g(x) = x*x` reads `(18, 12)` at `x = 3, dx = 1`, and `REINTERP jvp callees=1` says the two calls of `g` made one graph."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_call.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -132,9 +125,7 @@ timeout_ms = 20000
 [[tests]]
 name = "rulesets_probe_missing.at_the_primitive"
 desc = "With a primitive carrying no forward rule, `jvp(f)` is a diagnostic, not a value: it names the operator (`math:sin_d`), at the primitive's own position (`rulesets_probe_missing.cml:14:12`, the `sin`). The reading line names it (`skip=rule uri=math:sin_d`) and the exit is non-zero. The assertions pin `jvp cause=rule function=f uri=math:sin_d` and the reason (`no forward rule bound at all`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/rulesets_probe_missing.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -146,9 +137,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_arities"
 desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_arities.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["arity 1", "arity 2", "arity 3", "9.0", "24.0", "12.0", "8.0"]
@@ -159,9 +148,7 @@ timeout_ms = 8000
 name = "vjp_arities"
 tier = "slow"
 desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_arities.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["arity 1", "arity 2", "arity 3", "9.0", "24.0", "12.0", "8.0"]
@@ -171,7 +158,6 @@ timeout_ms = 8000
 [[tests]]
 name = "vjp_loop_gradient"
 desc = "The library's gradient through a loop: at 3 for `f(x) = loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x*x*i`. `f(x) = 10x^2`: value 90, cotangent of `1.0` is `(60.0)`, gradient 60, cotangent of `2.0` is 120. Per-round weights 1,2,3,4 are the tape's own; pairing every round with one element would answer 24. The reading pins `tape=3 invariants=2`, `carried=1 ... answer=per-target`; on the bytecode VM the transforms build one graph per call, so the numbers are the interpreter's. On `std::nvm` and on `std::fvm`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -184,7 +170,6 @@ timeout_ms = 20000
 name = "vjp_loop_gradient"
 tier = "slow"
 desc = "The same case with the JIT: the transposed graph is called through the same call path, so the numbers are the interpreter's. / The same case on the parallel scheduler: the loop runs its rounds and the reverse half its accumulators, and the answer is the interpreter's."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["jit", "prl"]
@@ -196,9 +181,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_unread_state_answers_zero"
 desc = "A parameter the loop never reads answers a zero cotangent: `transpose(k)` for `k(x) = loop s = 0.0 for i in [1, 2, 3] do s + 2.0` answers `(0.0)` for a cotangent of 1 and 0 (linear), where the same shape used to be refused with `skip=state-unread`; `m(x) = loop s = x ...` is the control and answers `(1.0)`. On paper `k(x) = 6` for all `x` so `k' = 0`, and `m(x) = x + 6` so `m' = 1`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["k value= 6.0", "k pullback(1.0)= (0.0)", "k pullback(2.0)= (0.0)", "m value= 9.0", "m pullback(1.0)= (1.0)"]
@@ -209,9 +192,7 @@ timeout_ms = 20000
 name = "transpose_unread_state_answers_zero"
 tier = "slow"
 desc = "The same case with the JIT: the transposed graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent. / The same case on the parallel scheduler: the reverse half's accumulator sees no delivery and answers the zero its slot holds."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["k value= 6.0", "k pullback(1.0)= (0.0)", "k pullback(2.0)= (0.0)", "m value= 9.0", "m pullback(1.0)= (1.0)"]
@@ -221,9 +202,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_loop_state_unread_answers_zero"
 desc = "A loop that is the whole answer, transposed through `vjp`: `h(x) = loop s = 0.0 for i in [1, 2, 3, 4] do s + 2.0` is 8.0 for every `x`, so its pullback answers `(0.0)` -- for a cotangent of 1 and of 2 alike, which a constant 1.0 would read as `(2.0)`. The half `split` hands out carries the loop's tape, so an answer that is a constant meets a member that carries a value."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["h value= 8.0", "h vjp value= 8.0", "h pullback(1.0)= (0.0)", "h pullback(2.0)= (0.0)"]
@@ -234,9 +213,7 @@ timeout_ms = 20000
 name = "vjp_loop_state_unread_answers_zero"
 tier = "slow"
 desc = "The same case with the JIT: the graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent. / The same case on the parallel scheduler: the region of the loop the answer is the whole of is seeded because its owner is in the execution, and the member the walk builds answers the zero its slot holds."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["h value= 8.0", "h vjp value= 8.0", "h pullback(1.0)= (0.0)", "h pullback(2.0)= (0.0)"]
@@ -246,9 +223,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_const_function_answers_zero"
 desc = "The derivative of a constant function of an array: `vjp(const_fixed)([2.0, 3.0, 4.0])`'s pullback answers `([0.0, 0.0, 0.0])` at a cotangent of 1 and of 2, and the open-rank parameter, whose type states no extent, answers `([0.0, 0.0, 0.0])` -- the zero of the forward argument's shape, which the cut carries as a residual. A constant function of a number is the control and answers `(0.0)`. On the bytecode VM the zero array is a value the transposed graph carries -- a static constant for the stated shape -- so the schedule that runs it answers the same three arrays. On `std::nvm` and on `std::fvm`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["fixed value= 1.0", "fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open value= 1.0", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar value= 1.0", "scalar pullback(1.0)= (0.0)", "scalar pullback(2.0)= (0.0)"]
@@ -259,9 +234,7 @@ timeout_ms = 20000
 name = "vjp_const_function_answers_zero"
 tier = "slow"
 desc = "The same case with the JIT: the transposed graph is built once and called twice per function, and the second call answers the same zero rather than the first call's cotangent. / The same case on the parallel scheduler: the answer is a constant of the transposed graph and no task computes it, so the schedule that spreads the graph over its lanes answers the same arrays."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
 expect_output_contains = ["fixed value= 1.0", "fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open value= 1.0", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar value= 1.0", "scalar pullback(1.0)= (0.0)", "scalar pullback(2.0)= (0.0)"]
@@ -271,7 +244,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_refusal_is_one_cause_in_four_places"
 desc = "One refusal, one cause, read in four: the header declares it, the word table spells it, `refusalSentence` renders it, and a site decides it -- the walk's `refuse` lambda or the record after the walk. Every cause has one word, one sentence and a site; a cause with no sentence lands on the one naming the shape; the word appears in the table only, and the caller renders the sentence from the cause."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/transpose_refusal/check.py"
 args = ["${case}"]
@@ -283,7 +255,6 @@ timeout_ms = 20000
 [[tests]]
 name = "reading_refusal_is_one_cause_in_one_table"
 desc = "A transform's refusal is a value with one spelling and one record. The header declares `RefusalCause`; `refusalCauseName` spells every cause once, in one file, with distinct lowercase words; no literal in any walk this check reads spells `skip=`, and every printed `skip=` is answered by that table; and every printed cause has a `noteRefusal` record beside it with that cause."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/reading_refusal/check.py"
 args = ["${case}"]
@@ -295,9 +266,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_api.carries_its_own_ruleset"
 desc = "A program importing only `vjp` gets a derivative: the library imports the rulesets it composes. For `f(x) = x*x*x` at 2 the program prints the value `8.0`, the cotangent `(12.0)` and the gradient `12.0`; the point is chosen so value and gradient differ. Without `rulesets.transpose` in `stdlib/vjp.cml` the run stops at the library's own line with `transpose has no transpose for this function`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_carries_its_ruleset.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -308,7 +277,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_api.the_transpose_import_is_load_bearing"
 desc = "Dropping `import rulesets.transpose` from `vjp.cml` stops the backward walk of a `vjp`-only program: it finds no family for `:op/add_d` and notes `READING_REFUSAL {transform, function, cause, uri}` on the library's own line (`stdlib/vjp.cml:<line>:`). With the line back the program exits 0 and prints `vjp_ruleset value=8.0`, `(12.0)`, `vjp_ruleset cotangent=12.0`, `vjp_ruleset grad=12.0`."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-vjp-ruleset.mjs"
 args = ["${case}", "--drop", "rulesets.transpose"]
@@ -321,7 +289,6 @@ timeout_ms = 30000
 name = "vjp_api.the_two_tables_are_compared"
 tier = "slow"
 desc = "`vjp-parity.mjs` compares the library's laws with the engine's registrations by `head@arity`. It pins: the real tree answers `0 new` and `stale=0` under `--strict`; a `fake_parity_op_t` law in a copy of `transpose.cml` exits 0; a `setRule` in a copy of `math/module.cpp` is reported by name (exit 1) and not with its exemption row (exit 0); an empty-left-side rule is named with the failure exit."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-vjp-parity.mjs"
 args = ["${case}"]
@@ -333,7 +300,6 @@ timeout_ms = 120000
 [[tests]]
 name = "vjp_api.the_forward_half_closes_over_the_backward_half"
 desc = "Every operator `stdlib/rulesets/transpose.cml` files a law for has a law in `stdlib/rulesets/jvp.cml`, matched by the `head@arity` key: `vjp-parity.mjs --closure` prints the counts and `0 missing` on this tree, and `check-transforms-closure.mjs` pins the real tree closed and a `fake_closure_op_t` backward law in a copy of the two rulesets, with no forward twin, reported by its key with exit 1."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-transforms-closure.mjs"
 args = ["${case}"]
@@ -345,10 +311,8 @@ timeout_ms = 120000
 [[tests]]
 name = "vjp_api.analytic_gradient"
 desc = "The library gradient against the paper result: `f(x, y) = x*x*y` at 3, 2: `df/dx = 2*x*y = 12`, `df/dy = x*x = 9`. `vjp(f)(3.0, 2.0)` gives `(y, pullback)`, `pullback(1.0)` the two cotangents; the program prints `f(3, 2) = 18.0`, `library y = 18.0`, then `library`/`analytic` for both. The library half is `transpose(split(reinterp<jvp>(f)))` in `stdlib/vjp.cml`; the program imports only `vjp`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_analytic_gradient.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "output_normalized"]
 expect_exit = 0
@@ -359,10 +323,8 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_api.library_grad_carries_the_second_with_value"
 desc = "The library's `grad` (`stdlib/vjp.cml#grad`) and the engine's (`autodiff`) on a function with two `with` values -- `loss(data) = (w * data) * scale` with `with <w: float, scale: float>`. `w` is the weight, `scale` is read and not differentiated. d/dw = data * scale = 12 at w = 2, data = 4, scale = 3; the program prints both 12s and their subtraction."
-kind = "behavior"
 case = "../../../cases/compile/transforms/library_grad_carries_the_second_with_value.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "output_normalized"]
 expect_exit = 0
@@ -373,9 +335,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_api.gradient_when_the_steps_land"
 desc = "`vjp(f)(2.0)` on `f(x) = x*x*x` reads `(8.0, (12.0))` and `grad(f_at)<2.0>` reads `12.0`: the three-step composition against the hand derivative, with the two rulesets imported by `stdlib/vjp.cml`. The 12.0 is `3*x^2` at 2; the pullback and the gradient wrapper read the same number. The point is 2, not 3, where all three numbers are 27; value (8.0) and gradient (12.0) differ."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -386,7 +346,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_api.gradient_under_std_opt"
 desc = "The entry above, with `std::opt` before the back end: `vjp(f)(2.0)` on `f(x) = x*x*x` still reads `(8.0, (12.0))` and `grad(f_at)<2.0>()` still reads `12.0`, so the optimizing pipeline neither refuses this program nor changes its numbers. The value read is the same one the unoptimized entry reads, line for line."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_gradient.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm"]
@@ -399,9 +358,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_api.split_halves"
 desc = "`split(jvp(f))` gives the two halves of `Lift<T> = (T, Tangent<T>)`: the first takes the ordinary parameters and answers `(ResultOf<F>, ResidualsOf<F>)` -- for `f(x) = x*x*x` at 3, the value `27.0` and the residuals in program order -- and the second takes those residuals and the cotangent `1.0` and answers `27.0`. `ResidualsOf<F>` appears in no signature; the test reads the numbers."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_split_halves.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -412,7 +369,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_runs_the_data_flow_backwards"
 desc = "`transpose(f)` is a linear function's pullback: a new function value, `f` untouched. The walk runs backwards; a value used k times gets k cotangents that add, each primitive replaced by the `rulesets.transpose` rule for it. `2*x + 3*x` uses its parameter twice: the cotangent 1.0 pulls back to 2 + 3 = 5; `(x*2 + x*3) * 4` answers 20. A non-constant other operand needs a residual the step lacks."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_straight_line.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -425,7 +381,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_after_algebra.without_optimization"
 desc = "The reference reading of the pair below: the program unoptimized. `linear(x) = 2*x + 3*x` reads 5 and 10, and its pullback is the slope 5 applied to the cotangent handed in -- `(5.0)` at 1.0 and `(15.0)` at 3.0. `chain(x) = (x*2 + x*3) * 4` reads 20 and 40 with the pullback `(20.0)` and `(40.0)`, and `deep(x) = ((x*2 + x*3) * 4) * 2` answers `(40.0)` and `(80.0)`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_after_algebra.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -448,7 +403,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop.state_read_twice_is_lifted"
 desc = "`loop s = x for i in [1, 2, 3] do s * s` is `f(x) = x^8`: at 3 the value is 6561 and the derivative 8*3^7 = 17496. The initial state is the input, not a constant, and the body reads it twice each round; a tangent that started at zero would read 0.0, one that carried only the last round would be off by a factor of the round count."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_state_read_twice.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -462,7 +416,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_call.three_calls_one_body"
 desc = "`g` is called three times in `f(x) = g(x) + g(x) + g(x) = 3 x^2`: the lift makes one body for it (`callees=1`), and the numbers are 27 at 3 with the derivative 6*3 = 18. A lift that made a body per call site would read `callees=3` and the same numbers; the count is what tells the two apart."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_call_three_times_one_body.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -475,7 +428,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_rule_instance_at_the_operand_type.f32"
 desc = "`g(x: f32) = x * x` differentiated by `jvp`: the body is all `f32`, so the `*` rule must be instantiated at `f32`, the operand's own type; lifted signature and pair are `(f32, f32)`. At `float` it builds `mul_tangent<float>` around `f32` values and the pass refuses the graph (four broken edges); `1.0` and `2.0` are read only when the type argument comes from the operand."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_rule_at_the_operand_type.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -489,7 +441,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_walks_each_arm_of_a_branch"
 desc = "`transpose` of a branch: the condition is read as it was. The transposed half takes the cotangent alone: `let (_, lin) = split(jvp(pick))(1.0)`, `transpose(lin)(1.0)`. `pick(x)` returns `2*x` for `x > 0`, else `3*x`; cotangent 1.0 pulls back to 2 and 3. `merged(x)` uses its parameter twice on one side (`2*x + 5*x`, else `4*x`): 7 and 4. Readings: `arms=2`, `rhs=add_t,mul_t`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_branch.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -502,7 +453,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_runs_a_loop_rounds_backwards"
 desc = "`transpose` of a loop whose body uses only constants: its rounds run in reverse with each rule transposed. The round count is the loop's own: a four-round loop answers 16, a three-round one 8. `thrice(x) = loop s = x for i in 0..3 do s * 2.0` reads 8 at x = 1, pulling back 1.0 to 8, 2.0 to 16. `nodes=11` is the iterating loop's shape: the count is `upper - lower`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -515,7 +465,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_escape.names_the_value_one_read"
 desc = "`read_one(x) = loop s = x for i in 0..3 do 2.0*s + x` reads the parameter inside the loop body, so every round's cotangent lands on `x`. The loop carries it as a second state and answers 15 -- `s = 2s + x` three times is `8x + 7x`, the state's own cotangent 8 plus the carried sum 7. The assertions pin the type, the rules `add_t,mul_t`, the answer `15.0` and `answer=summed`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_reads_one.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -528,7 +477,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_escape.one_value_read_twice_is_one_capture"
 desc = "`read_twice(x) = loop s = x for i in 0..3 do 2.0*s + x + x` reads the parameter through two `add`s, so two products hand a cotangent to one value. `captures=1`: the collection is keyed by the escaped value, not the product; the two cotangents add into one sum, so the line says `answer=summed` -- 22, since `s = 2s + 2x` three times is `8x + 14x`. Assertions pin `22.0` and `answer=summed`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_reads_twice.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -541,7 +489,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_escape.a_value_read_makes_it_nonlinear"
 desc = "`read_outer(x) = let k = x*x; loop s = x for i in 0..3 do 2.0*s + k + x` is `15x + 7x^2`, not linear in `x`. `transpose` takes a linear function; a law reading a parameter's value (here `mul_t` for `x*x`) makes it nonlinear. A port (`ports=2`) the type does not promise (`promised=1`) makes the build refuse: `cause=parameter-value-not-promised param=0 param-type=float`. `vjp` answers 29.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_reads_outer.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -554,7 +501,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_loop_escape.reads_outer"
 desc = "`vjp(read_outer)(1.0)`'s pullback at the cotangent 1.0 answers `29.0`: `read_outer` (`15x + 7x^2`) has derivative 15 + 14 at x = 1. The loop reads the parameter and a product from outside its body; through `vjp` both are residuals of the cut, and the walk reads `TRANSPOSE function=split_of_jvp_of_read_outer_backward carried=1 ... answer=summed`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_loop_escape_reads_outer.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -567,7 +513,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_tuple_component.reads_the_first_slot"
 desc = "`first(x) = let t = (x, 2x); t.0` returns one component of a tuple, and the pullback of 1.0 is 1: the tuple's cotangent is a value of the tuple's own shape, the read slot filled and the other zero. The companion case checks the zero from the other side."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_tuple_component_first.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -580,7 +525,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_tuple_component.reads_the_second_slot"
 desc = "`second(x) = let t = (x, 2x); t.1` is the same tuple read one slot over, and the pullback of 1.0 is 2, because the component read is `2x`. Together with the previous case it says the channel is slot by slot: filling every slot with the arriving cotangent would give 3 here (1 + 2), and giving it to the first slot always would answer 1 here and 2 for `first`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_tuple_component_second.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -593,9 +537,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_escape.two_states_before_the_escape"
 desc = "Two states and an accumulator: `carried(x) = let q = 2x; (loop s = x, p = x for i in 0..3 do (s + p, p + q)).0` = `10x` (`s' = s + p`, `p' = p + q`). The states arrive with different cotangents -- 1 for `s`, the value read out of the loop, and 0 for `p`, read by nothing but feeding `s` and coming back as 3 -- and the escape `q` adds those three rounds' worth, `q = 2x` turns into 6: 1 + 3 + 6."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_two_states.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
@@ -606,7 +548,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_escape.second_state_of_the_same_loop"
 desc = "The same two-state loop read one slot over: `carried_p(x) = let q = 2x; (loop s = x, p = x for i in 0..3 do (s + p, p + q)).1` is `7x` -- the same rounds reach `s = 10x, p = 7x`, and this case takes `p`. The previous case gets 10 by reading `.0`; here the cotangent seeds `p`, plus the same 6 through the escape `q = 2x`. `back(2.0)` answers 14, on no forward line."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_state_second.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -619,7 +560,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_tuple_component.reads_through_a_nested_tuple"
 desc = "`nested(x) = let t = ((x, 2x), 3x); t.0.1` reads two levels in: the value is the second component of the first component, `2x`, so the pullback is 2. The channel applies twice -- the outer cotangent carries a tuple in its first slot, that one carries 1 in its second slot, and the other slots (the outer `3x`, the inner `x`) are zero. `t.1` would give 3 and `t.0.0` 1."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_tuple_nested.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -632,7 +572,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_tuple_component.two_reads_of_one_tuple_add"
 desc = "`both(x) = let t = (x, 2x); t.0 + t.1` reads both components, so the value is `3x` and the pullback is 3: 1 through the first component, 2 through the second. The cotangent belongs to the value that holds the tuple, not to each read: two reads are two slots of one cotangent, so they add here."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_tuple_both_slots.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -646,9 +585,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_escape.int_is_a_zero_tangent_space"
 desc = "An escape whose target is an integer: `int_escape(x) = let n = int(3x); loop s = x for i in 0..3 do s + float(n)` answers 1.0 -- `x` contributes 1 and the truncation 0, an integer being a zero tangent space. Forward is 10.0; controls `float(int(5x)) + x` = 1.0 and `x + x` = 2.0. Transpose at the second cotangent answers 5.0, 3.0, 4.0, on no forward line."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_escape_int.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
@@ -661,7 +598,6 @@ timeout_ms = 20000
 name = "transpose_no_tangent.bool_condition"
 tier = "slow"
 desc = "A boolean inside a differentiable graph: `f(x) = let b = x > 0.0; if b then x*x else 0.5x`. At 2 the branch takes `x*x`: value 4, pullback 4, and the condition is a choice, not a magnitude: `b` contributes 0, a bool having no tangent space. The reading says so (`contribution=0 ... type=bool space=none`) beside `arms=2`. Transpose at cotangent 1 and 2 gives 4 then 8."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_no_tangent_bool.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -675,7 +611,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_no_tangent.function_value_without_a_capture"
 desc = "`double(x) = 2x` with `g(x) = let h = double; h(x)` -- a top-level function in a local -- answers 2 at cotangent 1 and 4 at cotangent 2, no `skip=`. `GCGraph::staticFunctionGraphOf` turns a function value into a graph id -- a DATA node of function type naming a static-reference graph -- refusing with a name . Beside `function_value_is_refused`, the capture case is read by skeleton 6.1's closure-call rule (the closure's code with its captures as leading parameters) and refuses at `call-value-missing`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_function_value_no_capture.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -690,7 +625,6 @@ name = "transpose_no_tangent.function_value_is_refused"
 desc = "A function value in a differentiable graph, `g2(x) = let h = (y: float) => y*x; h(2)`, is REFUSED by name, and the refusal is about a value the call does not carry: it first prints 2.0; skeleton 6.1's closure-call rule reads `h(2.0)` as the closure's code with the capture `x` as its leading parameter, so the walk builds the expanded member `__g_567____closure` (`type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t` -- capture value, parameter value, cotangent in; cotangents out), starts `g2`'s member (`type=(float, float) => (float,) nodes=4 arms=0 rhs=-`), and refuses at `ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float`: the expanded member reads the value of the capture's source `x`, `transpose(g2)`'s signature written from the function's type alone has no port for it, and the built callee's type has no parameter for that value."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_no_tangent_closure.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
@@ -718,7 +652,6 @@ timeout_ms = 20000
 [[tests]]
 name = "scalar_extremum_gradient_is_derivable"
 desc = "`with_grad` on a scalar `max`, `min`, `abs` and `relu` answers the gradient of the operand each one took, beside a central difference at h = 1e-3: (2.001 - 1.999) / 0.002 = 1.0 for `abs` and for `relu`. `abs` and `relu` lower to `max`, so all four reach one rule. A tie takes the left operand, and the last two lines print a scalar 1.0 beside an array [1.0, 1.0]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/scalar_extremum_gradient.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -742,7 +675,6 @@ name = "transpose_no_tangent.a_refusal_is_a_diagnostic_not_the_programs_output"
 desc = "The channel a refusal is spoken on: the `g2(x)` shape of `function_value_is_refused`, asserted `expect_stdout_starts_with = 2.0` -- one program line, nothing from the transform -- with the refusal on the diagnostic side: the expanded closure member is printed as `TRANSPOSE function=__g_567____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t`, `g2`'s member as `TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-`, and the refusal as `TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float` -- the expanded member reads the value of the capture's source `x`, and the operator's type has no port for it. It also reaches the reader as `transpose has no transpose for this function`."
 kind = "negative"
 case = "../../../cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
@@ -773,7 +705,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_no_tangent.tuple_member"
 desc = "A tuple with one member that has no tangent space: `k(x) = let t = (x, 3); float(t.1) + t.0`, whose paper answer is `3 + x` -- 5 at x = 2, pullback 1. A tuple with one member without a space stops only that member: 0 would be stopping too early, 2 counting the integer path as an identity, and 1 is what neither answers. `type=int space=none` names the zero on the second slot's read."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_no_tangent_tuple_member.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -786,7 +717,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_transposes_the_callee_and_calls_it"
 desc = "A call is a graph of its own, so its transpose is that graph's: the callee's transpose is built beside the caller's (one per callee, as `jvp` does), and the call passes its arguments then the cotangent. `g(x) = 2.0*x` called twice and added gives 4 at x = 1; a pullback through two calls sums them, 2 + 2 = 4. The callee's TRANSPOSE line precedes the caller's."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_call.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -798,7 +728,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose.function_parameter_is_handed_through"
 desc = "A function value as an argument -- `f(x) = apply(twice, x)` with `apply(fn, x) = fn(x) + fn(x)` -- differentiates: 4 at x = 3 (`4x`), 4 at cotangent 1. The callee inside `apply` is a **Port**; the walk turns it around without seeing behind it. `apply` takes an open callback, and the transposed signature keeps it with `pure`: `type=((y: float) => float pure, float) => (float,)`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_takes_a_function_parameter.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -814,7 +743,6 @@ name = "transpose.call_of_a_body_closure.bare_name_is_refused_by_name"
 desc = "`f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(twice, 2.0)`: the callee is a body-assembled closure, and skeleton 6.1's closure-call rule reaches its code with the capture `x` as a leading parameter. The expanded code's transposed member is built, and its rule for `a(b) * x` reads the value of `a(b)` -- a call through the parameter `a` -- which the caller does not carry: `TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`, and the call is refused `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure` (`callee` is the closure's code, no longer `none`). `f(3.0)` still prints 12.0."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -828,7 +756,6 @@ name = "transpose.call_of_a_body_closure.call_argument_is_not_read_as_the_callee
 desc = "`f(x) = let h = (y: float, z: float) => y * z * x; h(g(x), 1.0)`: paper answer 12 (`2x^2`), the reading is a named refusal after the closure's code is reached by the closure-call rule -- the expanded member's rule for `y * z * x` reads the value of `y * z`, and `g(x)` is a call in an ordinary argument the caller does not carry: `TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`, then `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure`. `g` is not taken for the callee; `f(3.0)` prints 18.0."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_call_first_argument_is_a_call.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -842,7 +769,6 @@ name = "transpose.call_of_a_body_closure.function_value_argument_is_not_read_as_
 desc = "The same walk, the argument carrying a **function value**: `f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(mk(x), 2.0)` with `mk(x) = (y) => x*y`. `mk` is not read out of the FUNC node in the first argument: the closure-call rule reaches the closure's code with `x` leading, its member's rule for `a(b) * x` reads the value of `a(b)` (a call through the parameter `a`), and the call is refused `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_569____closure` after `TRANSPOSE function=__g_569____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 ...`. `f(3.0)` prints 18.0."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -854,9 +780,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose.call_of_a_closure.by_value"
 desc = "Skeleton 6.1's closure-call rule: `f() = h(x)` with `let h = func (t: f32) { t * k }`, the closure capturing `k` from the caller's frame. A call of a closure is a call of its code with the captures as leading arguments, so the transposed call takes `k` first and reads its value; the gradient of the first `with` value `x` is `k = 2.0`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/closure_call_capture_by_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -866,9 +790,7 @@ timeout_ms = 30000
 [[tests]]
 name = "transpose.call_of_a_closure.capture_cotangent"
 desc = "Skeleton 6.1's closure-call rule, the capture's cotangent: `f() = h(x)` with `let h = func (t: f32) { t * k }` and the differentiated `with` value is `k` itself. The capture is a linear place of the call, so the transposed call answers its cotangent and the gradient of `k` at `k = 2.0, x = 3.0` is `x = 3.0`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/closure_call_capture_cotangent.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -878,9 +800,7 @@ timeout_ms = 30000
 [[tests]]
 name = "transpose.call_of_a_closure.capture_read_as_a_value"
 desc = "Skeleton 2.5's value half of the captures: `f() = h(x)` with `h(t) = t * f32(n)` holding the `int` `n`. The captured `n` has no tangent space, so the expanded code takes `n` as a value parameter and the transposed member reads it from the capture port; the gradient of the first `with` value `x` at `n = 8` is `f32(n) = 8.0`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/closure_call_capture_is_a_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -892,7 +812,6 @@ name = "transpose.callee_is_a_returned_function.is_a_linearity_refusal"
 desc = "`f(x) = mk(x)(2.0)`: the call applies a function the body **built out of `x`**, so `f` is not linear: a callee built from a linear input is a **linearity** refusal with `this function is not linear in the parameter at position 1: it builds the function this call applies out of that parameter`. The cause word is `callee-built-from-a-parameter`, `built-from=0` names `x`, `callee=none`."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_callee_is_a_returned_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -902,9 +821,7 @@ expect_output_not_contains = ["callee=mk", "TRANSPOSE function=mk ", "skip=signa
 [[tests]]
 name = "transpose_many_parameters"
 desc = "The refusal is the answer: `mul_tangent(x, w, dx, dw) = dx*w + x*dw`; `mul_t`'s right side reads the operands, so its pullback needs `w`'s and `dx`'s values: operands a split carries, and tangents it cannot value. The call's argument has none. `mt`'s member and the law's are built; the refusal is the call's: `skip=call-value-missing param=3 node=4 arg=1` on the member of `lin` itself, the callee's parameter at position 4 reading a value this call does not carry."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_many_parameters.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -931,7 +848,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_many_parameters.is_linear_in_the_cotangent"
 desc = "The same four-parameter pullback at cotangent 1 and 2: `(1.0, 1.0, 1.0, 1.0)` and `(2.0, 2.0, 2.0, 2.0)`. A transposition is **linear in the cotangent**: doubling the seed doubles each answer. `sum4(a, b, c, d) = a + b + c + d`: `add_t` reads no operand value, so the member takes the cotangent alone (`type=(float) => (float, float, float, float) nodes=7 arms=0 rhs=add_t`), each answer `ct`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_many_parameters_in_ct.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -944,7 +860,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_unread_parameters"
 desc = "`transpose(at)` where `at(x, w, dx, dw) = add_tangent(x, w, dx, dw) = dx + dw`: the operand parameters are in the signature and nowhere in the body, so the walk finds no cotangent for them and answers a zero rather than refusing. Answers at (3, 2, 1, 0): `(0.0, 0.0, 1.0, 1.0)` at cotangent 1 and `(0.0, 0.0, 2.0, 2.0)` at cotangent 2. At ct = 1 a pullback and a derivative table agree."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_parameters.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -957,9 +872,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_array_literal_member_projection"
 desc = "`transpose(identity3)` for `identity3(a, b, c) = [a, b, c]`: the constructed value is an `f32[3]` and its cotangent `[1.5, 2.5, 7.25]` projects member by member, so the answer is `a = 1.5`, `b = 2.5`, `c = 7.25`. The three numbers are **pairwise different**, each read by its own place (`g.0`, `g.1`, `g.2`). The construction's type is what the projection counts -- `f32[3]` states three."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_array_literal_member_projection.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -990,9 +903,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_array_literal_open_extent_projects"
 desc = "`transpose(pair)` for `pair(a, b) = [a, b]` declared to return `f32[]`: the type states no extent, but the construction's operands are its members, so the cotangent `[1.5, 2.5]` goes to `a` and `b` by index and the pullback prints `(1.5, 2.5)`. A literal writes the count in its operands."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_array_literal_open_extent_projects.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["pair_pullback= (1.5, 2.5)"]
@@ -1003,9 +914,7 @@ timeout_ms = 20000
 name = "transpose_call_of_a_zero_argument_closure_refuses_the_kind"
 build = ["release"]
 desc = "`f(x) = let g = () => x; g()`: the callee is a value the graph carries, not a static reference, so the walk reaches the call with no operand and no callee to transpose, refusing with the cause table's `kind` word **and the node's kind** -- `TRANSPOSE function=f skip=kind node=<> kind=8` (`8` is `GCNodeKind::Call`). The array case pins `kind=fill ...`, this one `kind=8`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_call_of_a_zero_argument_closure_refuses_the_kind.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
@@ -1041,7 +950,6 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_where_the_tangent_ignores_the_operands"
 desc = "`grad(plus_one)` -- the library's `grad` on its first `with` parameter -- at 3 is `1.0`: the lifted tangent of the sum is `add_tangent`, whose body is `dx + dw` and which ignores the operands, so the transposed half answers a zero for them. `grad(cube_plus_one)` at 3 is 27 and `grad(square_plus_one)` at 3 is 6, so the sum contributes nothing either way."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_where_the_tangent_ignores_the_operands.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1054,7 +962,6 @@ timeout_ms = 20000
 [[tests]]
 name = "tangent_space.the_type_answers"
 desc = "The tangent-space query answers three ways: `float` (with `f32`, `f16`, `bf16`) is its own space, `float[]` is its own space because its element is, `i32[]` has none because its element has none, `(float, i32)` has none because one member has none, and `string` has none at all. The reading is taken through `test::tangent_space`, which reads the program and gives it back unchanged."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_lifted.cml"
 args = ["${case}", "test::tangent_space", "${backend}"]
 backends = ["nvm"]
@@ -1067,9 +974,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_array_no_int"
 desc = "The gradient of an array through `vjp` on fvm, whose program contains no integer: `xs[0] * xs[1]` over `[3.0, 2.0]` answers `6.0` and the array cotangent `[2.0, 3.0]`. The transposed `index_into` member is built; the walk still needs the **array's value at the call site** (`TRANSPOSE-NEEDS ... param=0`, then `skip=call-value-missing ... arg=5`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_no_int.cml"
-args = ["${case}", "${backend}"]
 backends = ["fvm"]
 expect_exit = 0
 expect_stdout_contains = ["6.0", "[2.0, 3.0]"]
@@ -1078,9 +983,7 @@ timeout_ms = 15000
 [[tests]]
 name = "grad_array_fixed_shape"
 desc = "A `float[3]` parameter read at two positions: `xs[1] * xs[0]` over `[3.0, 2.0, 5.0]` answers `6.0`, and the cotangent is `2.0`, `3.0`, `0.0` position by position -- the third one the zero the body never reads. This is `grad_array_no_int` with the extent stated in the type, which is the shape the rule asks a caller to write."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_fixed_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["fvm"]
 expect_exit = 0
 expect_stdout_contains = ["value = 6.0", "d/dxs[0] = 2.0", "d/dxs[1] = 3.0", "d/dxs[2] = 0.0"]
@@ -1089,7 +992,6 @@ timeout_ms = 15000
 
 [[tests]]
 name = "grad_array_with_int.fvm"
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_with_int.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
@@ -1100,9 +1002,7 @@ timeout_ms = 15000
 [[tests]]
 name = "grad_array_int_parameter_first"
 desc = "`f(n, xs) = xs[n]` at (1, [3.0, 2.0]) through `vjp`: 2.0, `0` for the `int` -- the zero of its own type, since `Tangent<int>` is `int` -- and `[0.0, 1.0]` for `xs`. The backward half's type is `(int, float[])` and its one port is `dxs`, which is parameter 1: a port index read as a parameter index names `n`, so this is where the two readings differ. The `int` answers a member and takes no port."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_int_parameter_first.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["2.0", "\n0\n", "[0.0, 1.0]"]
@@ -1112,7 +1012,6 @@ timeout_ms = 20000
 
 [[tests]]
 name = "struct_member_by_index.jgir"
-kind = "behavior"
 case = "../../../cases/compile/transforms/struct_member_by_index.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
 expect_exit = 1
@@ -1123,7 +1022,6 @@ timeout_ms = 15000
 
 [[tests]]
 name = "cml_var_holding_a_lambda"
-kind = "behavior"
 case = "../../../cases/compile/transforms/cml_var_holding_a_lambda.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
@@ -1135,9 +1033,7 @@ timeout_ms = 15000
 [[tests]]
 name = "grad_of_an_array_parameter"
 desc = "The handed-over program: `xs[1] * xs[0]` over `[3.0, 2.0]`, read through `vjp` -- `6.0` and the array cotangent `[2.0, 3.0]`, each operator's value landing in the other's place. Same wall as the rest of the block: the element read's member is built, and the call site still needs the array's **value** (`param=0`, then `skip=call-value-missing ... arg=5`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_of_an_array_parameter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["6.0", "[2.0, 3.0]"]
@@ -1148,9 +1044,7 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_array_one_element"
 desc = "One element read: `xs[0]` over `[3.0]` -- `3.0` and the cotangent `[1.0]`, the smallest array a function of an array can have. Same wall: the element read's member is built, and the call site needs the array's **value** (`param=0`, then `skip=call-value-missing ... arg=2`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_one_element.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["3.0", "[1.0]"]
@@ -1160,9 +1054,7 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_array_two_elements_first"
 desc = "Two elements, only the first read: `xs[0]` over `[3.0, 2.0]` -- `3.0` and `[1.0, 0.0]`, where the second element's cotangent is a zero the law puts there rather than a number the read produces. Same wall (`param=0`, `skip=call-value-missing ... arg=2`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_two_elements_first.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["3.0", "[1.0, 0.0]"]
@@ -1172,9 +1064,7 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_array_sum"
 desc = "The sum: `xs[0] + xs[1]` over `[3.0, 2.0]` -- `5.0` and `[1.0, 1.0]`, each element contributing once. Same wall (`param=0`, `skip=call-value-missing ... arg=5`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_sum.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["5.0", "[1.0, 1.0]"]
@@ -1184,9 +1074,7 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_array_product"
 desc = "The product: `xs[0] * xs[1]` over `[3.0, 2.0]` -- `6.0` and `[2.0, 3.0]`, the other element's value in each place. Same wall (`param=0`, `skip=call-value-missing ... arg=5`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_array_product.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["6.0", "[2.0, 3.0]"]
@@ -1196,9 +1084,7 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_constant_beside_a_value"
 desc = "A constant operand is not missing: `grad(f_at)` at 2 is `7.0` for `f(x) = 5.0 + x * 7.0`, and `grad(g_at)` at 2 is `12.0` for `g(x) = x * 5.0 + x * 7.0`. The backward half asks for every data input of the node it copies; a bare `5.0` feeding `:op/add_d` is a constant never copied. Either half may write the constant again: it is a value like any other."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_constant_beside_a_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["7.0", "12.0"]
@@ -1208,7 +1094,6 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_of_a_division"
 desc = "`grad(divided_by_four)` at 8 is `0.25` for `x / 4.0`: the transposed `div_tangent` divides by `w * w`, a value not a constant, so `div_t`'s second position is reached and answered by the rule's second component. `grad(four_over)` at 2 is `-1.0` for `4.0 / x`, its cotangent `-(ct * x / (c * c))`. The run then stops: the backward half reads a value the transposed function does not carry."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_of_a_division.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1220,9 +1105,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transforms.jvp_matmul"
 desc = "The forward rule of `tensor:matmul` and of the read that follows it, `matmul(A, x)[0]`, answered by hand: `A · x = (5, 11)`, so the value is 5, and the tangents along `(1, 0)` and `(0, 1)` are 1 and 2. The read of one element of the product is `jvp_idx_arr` over a tensor of open rank (the product is a `float[...]`); that law is written for a rank-one `T[]` alone."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_matmul.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
@@ -1233,7 +1116,6 @@ timeout_ms = 30000
 [[tests]]
 name = "transpose_unread_parameter_answers_zero"
 desc = "`f(x, y) = x * 2.0` never reads `y`, and the transpose answers a zero cotangent for it: `back(1.0)` prints `(2.0, 0.0)` and exits 0. The case was written expecting a refusal and the first run answered `(2.0, 0.0)` -- a parameter the body does not read has no influence, so its cotangent is zero, and that is the reading this pins."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_parameter_answers_zero.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
@@ -1254,9 +1136,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_refuses_a_parameter_value_it_cannot_be_handed"
 desc = "`transpose(pick)` where `pick(x: float[3]) = x[1]`: the cotangent of `x` is a zero array of its shape with slot 1 filled, and the shape is written in the parameter's type, so the zero carrier answers it without being handed the value -- `back(1.0)` prints `([0.0, 1.0, 0.0])` and exits 0 on both back ends. Neither crash sentence appears (a norm-arity count on nvm, an abort with exit 134 on fvm)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_refuses_a_parameter_value_it_cannot_be_handed.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -1268,7 +1148,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_of_a_power"
 desc = "`x ^ 2.0`: `pow` is a written operation with rule `jvp_pow`: `x^2` reads value 9.0 and tangent 6.0 at x = 3, and 9.0 and -6.0 at x = -3. A constant exponent's tangent is a **structural** zero, so `x^w * log(x) * dw` is not built; `omit=structurally-zero-tangent` records it. An integer literal exponent gives one operator (`rules=jvp_pow`) and a constant `0.0` tangent, with the same `omit=`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_of_a_power.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1281,7 +1160,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_of_a_take"
 desc = "`xs[positions]` is `:op/idx_take`, the many-position read. Its rule is `jvp_idx_take`, filed under `index_take(x, positions)` at two operands; the read is linear, so the tangent is the take of the tangent. `row` pins the rank (`[[4.0, 5.0, 6.0]]`), `rows` the written order (`[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]`), and `reversed` a rank-1 array (`xs[[2, 0]]` answers `[3.0, 1.0]`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_idx_take.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1295,7 +1173,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_no_rule_when_no_tangent"
 desc = "A body whose only operator reads two constants: every tangent the lift hands its `pow` is structurally zero and the answer is the zero of its space. Does the lift still *ask a law* at that step? `value=8.0 tangent=0.0` prints, and no `REINTERP jvp rule=` line. A law consulted for a structurally-zero input (`REINTERP jvp rule=jvp_pow`) or a non-zero answer fails it."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_no_rule_when_no_tangent.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1308,7 +1185,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_structural_zero_at_the_wide_widths"
 desc = "A constant has no tangent: the lift hands the rule the zero of its type, and the expansion drops that zero's term. The criterion is *is this the zero constant its type registers?*. `float` and `f32` are pinned by **absence**: a negative base makes `x^w * log(x) * dw` NaN if copied, so the reading is `omit=structurally-zero-tangent`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1322,7 +1198,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_structural_zero_at_the_half_widths"
 desc = "`bf16` and `f16` have tangent spaces of their own, so a constant of one has one. The registry registers zeros for `f64`, `f32`, `bf16` and `f16`, and `zeroTangentConstantOf` answers which. A half-width power at a negative base pins the omitted product (`x^w * log(x) * dw`) and the remaining tangent. It fails if a width is listed by hand or a zero written in another width."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1336,9 +1211,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_a_value_is_not_a_structural_zero"
 desc = "Zero is a value; *structurally zero* is a fact about origin, and only that may be dropped. A product of two `float` parameters: both tangents are seeds, so both terms are computed (3.0 or 2.0 would be wrong). A power whose exponent is **seeded with `0.0`**: the tangent is arithmetically nothing, yet the answer is NaN, because `log(-3.0)` is asked for: a handed-in zero is a value."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_a_value_is_not_a_structural_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1350,9 +1223,7 @@ timeout_ms = 20000
 [[tests]]
 name = "tangent_of_a_pack_keeps_every_parameter"
 desc = "A type function applied to a pack answers one member per parameter. `...Tangent<ParamsOf<F>>` in a function type's parameter list -- the splice `types` writes -- keeps one member per parameter: `Tangent<float[...]>` is `float[...]` and `Tangent<int[...]>` is `int[...]`, so `(a: float[...], b: int[...], c: int[...]) => float` is six parameters, three values and then the tangent of each."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1363,9 +1234,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_hand_closed_lambda.same_answer_as_the_cut"
 desc = "Criterion: a hand-closed lambda and the second half `split` builds answer the same. `g(x) = x*x` at 3 lifts to `(x, dx) => (x*x, x*dx + x*dx)`, so the cut's second half is `lin(dx) = 6*dx`; a lambda written by hand over the same value, `(dx) => 2.0 * x * dx` with `x = 3`, is the same map without a cut. At cotangent 1 and 3 the four readings are 6, 18, 6, 18: 6/6 is the criterion."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_hand_closed_lambda.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
@@ -1376,7 +1245,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transforms.library_grad_is_the_composition"
 desc = "The library's `grad` is `vjp` + the seed, and `vjp` is `(y, transpose(lin))`. On one scalar model, the library's leg and the engine's (`grad`/`with_grad` on the first `with` parameter, bias moved to the front by a lambda) answer the same numbers: w = -0.75, b = -0.5, loss = 0.125. A tensor model is a boundary: `vjp` of a `float[...]` function stops at four walls."
-kind = "behavior"
 case = "../../../cases/compile/transforms/library_grad_is_the_composition.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1387,7 +1255,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.vjp_of_a_with_function"
 desc = "`vjp` of a `with`-parameter function: the lambda `vjp` answers hands its `with` list to `split(jvp(f))`, so `with` values reach the forward half. `scale(x) = w * x` at w = 2.0, x = 3.0 gives value 6.0, slope 2.0; `quadratic(x) = w * x + v * x * x` at w = 2.0, v = 3.0, x = 1.5 gives 9.75 and 11.0; exchanged at w = 3.0, v = 2.0, x = 1.0: 5.0 and 7.0. Each `with` value must land in its own slot."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_of_a_with_function.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1399,7 +1266,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.with_grad_composition_meets_the_split_wall"
 desc = "A library-level `with_grad` as composition 9.9 asks: the weight moved to an ordinary parameter by `first_with_as_param`, `vjp` differentiating it there. The number: `(0.125, -0.75)` for x = 1.5, t = 2.0, w = 0.5, b = 0.75 (err = -0.5, loss = 0.125, d(loss)/dw = -0.75). Two negative walls remain: `skip=exit` and `skip=forward`; `b` stays a `with` value."
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_composition_meets_the_split_wall.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1412,9 +1278,7 @@ timeout_ms = 8000
 name = "transforms.with_grad_from_the_library"
 desc = "The library's `with_grad` against the engine's, on the four groups of `grad_first_with_parameter.cml`: a scalar `with` weight, a struct weight, a tensor weight, and two `with` values, the second constant. Each line prints both `(value, gradient)` pairs, so switching `from autodiff` to `from vjp` changes nothing else. The order and type are the engine's (`ValueAndGradient<F>`)."
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_from_the_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -1426,9 +1290,7 @@ timeout_ms = 60000
 [[tests]]
 name = "transforms.with_grad_library_matches_engine"
 desc = "The library's `with_grad` against the engine's and a central finite difference, on each shape: straight-line scalars, a call, both branch arms on the weight, a fixed-count loop, a function after `opt::cse`, a tensor weight at a non-uniform point (`w = [1, 2, 3]`, `x = [4, 5, 6]`, gradient `[8, 20, 36]`). A finite difference, computed from values alone, fails when both are wrong the same way."
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_library_matches_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -1441,9 +1303,7 @@ timeout_ms = 60000
 name = "transforms.with_grad_case_study"
 desc = "`examples/case-study/train.cml` with the step reading its gradient from the library's `with_grad` pair: at two weights (`0` and `[[0.5], [-0.25]]`) engine and library `(loss, gradient)` agree and match a central difference in both entries (gradients `[[-4.5], [-1.5]]`, `[[-3.375], [-1.125]]`); the pair's value is `loss before`, 3.75; and 200 steps trained through it end at its own weights."
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_case_study.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -1455,7 +1315,6 @@ timeout_ms = 60000
 [[tests]]
 name = "transforms.jvp_lifts_a_call_through_a_value"
 desc = "A lifted body calls a function value as a call of `jvp(v)`; the run time answers which graph `v` is. `use(f, z) = f(z)`: `jvp(use)` answers with `(f, z, (), dz)`, and the adapter lifts `f` once, answering `(f(z), f'(z))`; `plain(y) = y*y` at 2 answers 4.0 with 4.0, `thrice(y) = 3*y` at 2 answers 6.0 with 3.0. One lifted function, two values, each answering its own graph's derivative."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_lifts_a_call_through_a_value.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1467,7 +1326,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.jvp_lifts_a_higher_order_parameter"
 desc = "A differentiated function takes a function **whose own parameter is a function**: `apply(h, f, z) = h(f, z)`. The boundary layer lifts both function arguments, and each `(h, f)` pair answers its own numbers: `apply(use, plain)` answers 4.0 with 4.0, `apply(compose, plain)` (where `compose(g, z) = 2*g(z)`) answers 8.0 with 8.0, and `apply(use, thrice)` answers 6.0 with 3.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_lifts_a_higher_order_parameter.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1479,7 +1337,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.jvp_captures_a_function"
 desc = "A closure that captures a function value is lifted over its closure: the lifted code holds the capture's lifted self (`liftedValueTypeOf`) where the source holds the source closure, so the lift of the closure closes over the lifted closure in the capture's place. The boundary `jvp(f)` keeps the source closure the caller holds, and the layer over the lifted code lifts each function capture once before it calls it. `f(x) = g(x) + 1` with `g(x) = x * x`: `f(2) = 5`, `f'(x) = 2x` at 2 is 4; `jvp(f)(2, 1)` answers y=5.0 t=4.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_captures_a_function.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1491,7 +1348,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.jvp_nested_captures_a_function"
 desc = "`jvp(jvp(f))` of a closure that captures a function value: the second lift lifts the lifted closure, so the capture is the lifted self of the lifted closure and the lifted value of the capture is lifted once more. `f(x) = g(x) + 1` with `g(x) = x * x`: `f(2) = 5`, `f' = 4`, `f'' = 2`; `jvp(jvp(f))(2, 1, 1, 0)` answers y=5.0 t0=4.0 t1=2.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_nested_captures_a_function.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1503,7 +1359,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.jvp_nested_captures_a_function_call_by_call"
 desc = "`jvp(jvp(f))` of a closure that captures a function value, with the lifted value `jvp(f)` called before it is lifted again: the boundary answer of `jvp(f)` is a closure over the source closure, and `jvp` of that answer is the lift of the lifted closure; both readings agree. `f(x) = g(x) + 1` with `g(x) = x * x`: the call first answers y=5.0 t=4.0 and the second lift answers y=5.0 t0=4.0 t1=2.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_nested_captures_a_function_call_by_call.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1515,7 +1370,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.jvp_returns_a_closure"
 desc = "A function that answers a closure: `mk(a)(x) = a * x`. `jvp(mk)` answers a closure whose value is `a * x` and whose direction is `da * x + a * dx`, and `jvp(jvp(mk))` the second lift of that closure. With (a, da) = (2, 1) and the closure called at (x, dx) = (3, 1): `jvp(mk)(2, 1)(3, 1) = (6, 5)` and `jvp(jvp(mk))(2, 1, 1, 0)(3, 1, 1, 0) = ((6, 5), (5, 2))`, where the tangent half's second member is `da'*x + da*x' + a'*dx + a*dx' = 2`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_returns_a_closure.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1527,7 +1381,6 @@ timeout_ms = 8000
 [[tests]]
 name = "transforms.split_of_a_call_through_a_value"
 desc = "`split` cutting a lifted body that calls a **function value**: the forward half calls `split(v)` and the cotangent goes to the `lin` it hands back. `use(f, z) = f(z)` cut once and called with `plain` answers `4.0` and a `lin` whose transposed half answers `(4.0)`; the same cut called with `thrice` answers `6.0` and `(3.0)`. One cut, two values, each answering its own graph."
-kind = "behavior"
 case = "../../../cases/compile/transforms/split_of_a_call_through_a_value.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -1539,9 +1392,7 @@ timeout_ms = 8000
 [[tests]]
 name = "pow_gradient_through_the_engine"
 desc = "`d(w^2)/dw` of a function whose differentiated `with` parameter is squared: the engine's `grad` answers it (6.0 at `w = 3`), one half of the anchor the deletion audit counts. The other half is `pow_gradient_through_the_library`: through `vjp` the same arithmetic -- `pow(x, 3.0)`, `math:pow_d` -- answers 12.0, this case's number for the exponent at `3.0` (`pow_cube_gradient_through_the_engine`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pow_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1552,9 +1403,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pow_cube_gradient_through_the_engine"
 desc = "The engine's `d(w^3)/dw` at `w = 2`: `12.0`, for the library's answer to be read beside. `pow_gradient_through_the_library` differentiates `pow(x, 3.0)` through `vjp` and answers 12.0; the engine has no rule for `math:pow_d` at all (no rule for `math:pow_d`), so the two spellings compare only as numbers. The exponent is `3.0`, not `2.0`, so value (8.0) and slope (12.0) are told apart."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pow_cube_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1565,9 +1414,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pow_gradient_through_the_library"
 desc = "`pow(x, w)` differentiated through `vjp`, three readings: `8.0` and `12.0` for `pow(2.0, 3.0)` in the base, `5.656854249492381` and `7.0710678118654755` for `pow(2.0, 2.5)` (a non-integer exponent: `2.5 * 2^1.5`), and `5.545177444479562` for `d/dn 2^n` at `n = 3` (`8 * ln 2`). The exponent branch needs the `log` law beside it (`log_d_t`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pow_gradient_through_the_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1578,9 +1425,7 @@ timeout_ms = 20000
 [[tests]]
 name = "math_scalar_gradient_through_the_library"
 desc = "`sqrt`, `erf` and `erfc` differentiated through `vjp`: kernels `math:sqrt_d`, `math:erf_d`, `math:erfc_d`. Three readings: `sqrt(9.0) = 3.0` with `d/dx = 0.16666666666666666`; `erf(1.0) = 0.8427007929497149` with derivative `matches=true` against `2/sqrt(pi) * exp(-1)`; `erfc(1.0) = 0.15729920705028513`, derivative negated. `erf`/`erfc` are checked within 4 ulp; the `sqrt` line stays exact."
-kind = "behavior"
 case = "../../../cases/compile/transforms/math_scalar_gradient_through_the_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1616,7 +1461,6 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_of_a_pow_call"
 desc = "The forward rule of `math:pow_d`: `pow` is `^`'s arithmetic its own operator and key. Three readings: `8.0`/`12.0` for `pow(2.0, 3.0)`, `5.656854249492381`/`7.0710678118654755` for `pow(2.0, 2.5)`, and `8.0`/`5.545177444479562` for the exponent lifted on its own (`d/dn 2^n` at `n = 3`). The last is the exponent branch `^` could not transpose; here it is written out."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_of_a_pow_call.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1629,7 +1473,6 @@ timeout_ms = 20000
 [[tests]]
 name = "pow_gradient_of_a_caret_through_the_library"
 desc = "The gradient through `vjp` for the `^` spelling: `jvp_pow` writes its law out instead of calling the two-port helper, so the linear half uses the operand's own tangents, and a structurally-zero tangent's term is omitted in the rule expansion. `(-3.0) ^ 2` answers 9.0 with tangent -6.0; the expansion names what it did **not** copy, absence not zero; both spellings agree at 3.0 and -3.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pow_gradient_of_a_caret_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1643,9 +1486,7 @@ timeout_ms = 20000
 [[tests]]
 name = "stop_gradient_gradient_through_the_engine"
 desc = "`d(stop_gradient(x))/dx` at `x = 4` through the engine's rules: the value passes through (`4.0`) and the gradient is the zero of its type (`0.0`). The rule `camel::core::noGradient` contributes nothing; the pullback materializes the missing contribution as the zero of the value's own type (`Backward::checkGradientType`). Pinned as one reading, `value` and `gradient` together."
-kind = "behavior"
 case = "../../../cases/compile/transforms/stop_gradient_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1656,7 +1497,6 @@ timeout_ms = 20000
 [[tests]]
 name = "stop_gradient_gradient_through_the_library"
 desc = "The same cut through `vjp` (`transpose(split(jvp(f)))`): both halves need a law. The answer is the engine's to the number, `4.0` and `0.0`: the result's tangent is the zero of its type and the argument's cotangent the same zero, the law's answer: no operand is read, and the type is the operator's own. `residuals=0` in the split says the same: nothing to carry, the tangent depending on no input."
-kind = "behavior"
 case = "../../../cases/compile/transforms/stop_gradient_gradient_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1669,9 +1509,7 @@ timeout_ms = 20000
 [[tests]]
 name = "relu_gradient_through_the_engine"
 desc = "The gradient of `sum(relu(w))` through the engine's own rule (`reluVjp`): the mask `[0.0, 0.0, 1.0, 0.0]` for the input `[-2.0, 0.0, 3.0, -0.5]`, which holds both signs and the boundary. The engine asks `y > 0` of the output and the library asks `x > 0` of the input; both sets are the same, so the zero has slope zero on both sides."
-kind = "behavior"
 case = "../../../cases/compile/transforms/relu_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1682,7 +1520,6 @@ timeout_ms = 20000
 [[tests]]
 name = "relu_gradient_through_the_library"
 desc = "`vjp`: `jvp_relu` and `relu_t` answer it; the forward rule writes the mask (`mul_stated(where(x > 0, 1, 0), dx, shape(x), shape(x))`). The mask depends on `x` alone, so `split` carries it as a residual (`residuals=2`); the walk uses `sum_stated_t` and `mul_stated_t`. The stated product is needed (no extents stated); `mul_tensor_t` is `skip=parameter-shape`, a three-operand `where` `skip=arity`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/relu_gradient_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1697,9 +1534,7 @@ timeout_ms = 20000
 [[tests]]
 name = "softmax_gradient_through_the_engine"
 desc = "The gradient of `sum(softmax<1>(x) * w)` through the engine: `[[-0.17007706463866937, -0.37517307550291684, -0.5460605174868518, 1.0913106576284373], [0.10848803305563078, -0.046500634627606695, -0.22389029087827908, 0.16190289245025496]]`. The components are the criterion: the true gradient sums to zero on every row. Wrong laws differ in every component."
-kind = "behavior"
 case = "../../../cases/compile/transforms/softmax_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1710,9 +1545,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transformer_step_gradient"
 desc = "A transformer step through the engine: `loss = 165.23036383453388`, `dL/db2 = [2.0, 5.0, 9.0, 15.0]`, `dL/db1 = [8.75, 6.0, 5.25, 11.0]`, `dL/dw2` row 0 `[4.38858824941554, 9.903549154057314, 18.680725652888395, 33.98233334009809]`, `dL/dwq1` row 0 `[2.6228809748826416, -2.760927341981728]`. The model: two attention heads (sequence 2, hidden 4, `softmax<1>`), layer norm, residual, FFN."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transformer_step_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["transformer step engine loss=165.23036383453388", "transformer step engine dL/db2=[2.0, 5.0, 9.0, 15.0]", "transformer step engine dL/db1=[8.75, 6.0, 5.25, 11.0]", "transformer step engine dL/dw2=[[4.38858824941554, 9.903549154057314, 18.680725652888395, 33.98233334009809], [1.9439192425555119, 4.379464831663211, 8.267303316774235, 15.059727593891907], [3.238849588840009, 8.386073108055626, 14.863772285735646, 24.002422780344464], [4.67971314135844, 9.83089421806433, 19.190320500781212, 36.96623719552007]]", "transformer step engine dL/dwq1=[[2.6228809748826416, -2.760927341981728], [1.3498587252198266, -1.4209039212840278], [2.8596244930894805, -3.0101310453573475], [1.3083234416734186, -1.3771825701825458]]", "transformer step library dL/db2[0]=2.0", "transformer step library dL/dwq1[0][0]=2.6228809748826416"]
@@ -1722,9 +1555,7 @@ timeout_ms = 60000
 [[tests]]
 name = "transformer_step_gradient_through_the_library"
 desc = "The transformer step of the entry above, asked of the library's `vjp`: the cotangent of `w2` is the engine's `dL/dw2` element for element, and the loss is `165.23036383453388`. The cut refuses a body (`skip=forward`) whose inputs would be copied from a work stack that skipped an input already pushed whose copy had not happened; a refusal names the kind by `KindFacts::displayName`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transformer_step_gradient_through_the_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["transformer step library loss=165.23036383453388 dL/dw2=[[4.38858824941554, 9.903549154057314, 18.680725652888395, 33.98233334009809], [1.9439192425555119, 4.379464831663211, 8.267303316774235, 15.059727593891907], [3.238849588840009, 8.386073108055626, 14.863772285735646, 24.002422780344464], [4.67971314135844, 9.83089421806433, 19.190320500781212, 36.96623719552007]]"]
@@ -1735,9 +1566,7 @@ timeout_ms = 60000
 [[tests]]
 name = "mean_axis1_keepdims_gradient_reads_the_row_length"
 desc = "`vjp` of `f(x) = sum(mean<1, true>(x) * [[10], [20]])` on `x = [[1, 2, 3], [4, 5, 6]]`: `120.0`, with cotangent `[[3.3333333333333335, 3.3333333333333335, 3.3333333333333335], [6.666666666666667, 6.666666666666667, 6.666666666666667]]` -- `w[i] / 3` (division, not a reciprocal multiply). Not the last axis, `keepdims` true (`keepdims` false is refused). `skip=arity uri=tensor:mean_axis` is absent."
-kind = "behavior"
 case = "../../../cases/compile/transforms/mean_axis1_keepdims_gradient_reads_the_row_length.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["mean_axis1 keepdims value=120.0 cotangent=[[3.3333333333333335, 3.3333333333333335, 3.3333333333333335], [6.666666666666667, 6.666666666666667, 6.666666666666667]]"]
@@ -1747,9 +1576,7 @@ timeout_ms = 20000
 [[tests]]
 name = "exp_gradient_through_the_engine"
 desc = "The gradient of `sum(exp(x))` through the engine's own rule (`expVjp`), both components written out: `[2.718281828459045, 7.38905609893065]` on `[1.0, 2.0]`. Both components are the criterion: a `exp_t` written as `ct` answers `[1.0, 1.0]` and one written as `ct * x` answers `[1.0, 2.0]`, so the pair separates the three laws without a tolerance."
-kind = "behavior"
 case = "../../../cases/compile/transforms/exp_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1760,7 +1587,6 @@ timeout_ms = 20000
 [[tests]]
 name = "exp_gradient_through_the_library"
 desc = "`vjp`: `value=10.107337927389695, `d=[2.718281828459045, 7.38905609893065]`. stderr pins `rules=jvp_exp,jvp_sum`. The backward half needs `exp(x)`, which no line computes, so the cut recomputes it (`residuals=2`, `rhs=sum_stated_t,mul_stated_t`). The product is `mul_stated(exp(x), dx, shape(x), shape(x))`, not bare `*`: the tangent states no extents, so `mul_tensor_t` is `skip=parameter-shape`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/exp_gradient_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1775,9 +1601,7 @@ timeout_ms = 20000
 [[tests]]
 name = "sigmoid_gradient_through_the_engine"
 desc = "The gradient of `sum(sigmoid(x))` through the engine's rule (`sigmoidVjp`), both components: `[0.2350037122015945, 0.19661193324148185]` on `[0.5, -1.0]`. The pair is the criterion: a `sigmoid_t` written as `ct` answers `[1.0, 1.0]` and one written as `ct * s(x)` (no `1 - s(x)` factor) answers `[0.6224593312018546, 0.2689414213699951]`, so the pair separates all three laws without a tolerance."
-kind = "behavior"
 case = "../../../cases/compile/transforms/sigmoid_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1788,7 +1612,6 @@ timeout_ms = 20000
 [[tests]]
 name = "sigmoid_gradient_through_the_library"
 desc = "`vjp`: `value=0.8914007525718497` and `d=[0.2350037122015945, 0.19661193324148185]`. The stderr pins `rules=jvp_sigmoid,jvp_sum`. The backward half needs `sigmoid(x)`, which no line computes, so it is a residue (`residuals=2`). Both products are `mul_stated` with `shape(x)` twice -- `s * (1 - s)` then `* dx` -- not bare `*`; the tangent states no extents (`skip=parameter-shape`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/sigmoid_gradient_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1802,9 +1625,7 @@ timeout_ms = 20000
 [[tests]]
 name = "tanh_gradient_through_the_engine"
 desc = "The gradient of `sum(tanh(x))` through the engine's own rule (`tanhVjp`), whole array on `[0.5, -1.0]`: `[0.7864477329659274, 0.41997434161402614]`. Both components are the criterion: a `tanh_t` written as `ct` answers `[1.0, 1.0]`, and one that drops the `1 - y*y` factor (writing `ct * tanh(x)`) answers `[0.46211715726000974, -0.7615941559557649]`, so the pair separates the three laws."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tanh_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1815,7 +1636,6 @@ timeout_ms = 20000
 [[tests]]
 name = "tanh_gradient_through_the_library"
 desc = "`vjp`: `value=-0.2994769986957551` and `d=[0.7864477329659274, 0.41997434161402614]`. The stderr pins `rules=jvp_tanh`. `y * y` is squared first, the tangent second, and both products are `mul_stated` with `shape(x)` twice: the last operand is the tangent, whose type states no extents, so a bare `*` is `skip=parameter-shape`. The walk is `rhs=sum_stated_t,mul_stated_t`, `residuals=2`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tanh_gradient_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1829,9 +1649,7 @@ timeout_ms = 20000
 [[tests]]
 name = "log_softmax_gradient_through_the_engine"
 desc = "The gradient of `sum(log_softmax<1>(x))` through the engine's own rule (`logSoftmaxVjp`), on `[1.0, 2.0, 3.0]`: `[0.7299082804888587, 0.2658145868356072, -0.9957228673244649]`. Two wrong laws separate without a tolerance: `ct` answers `[1.0, 1.0, 1.0]`, and `ct - sum(p * ct)` answers `[3.3306690738754696e-16, 3.3306690738754696e-16, 3.3306690738754696e-16]`, zero because `sum(p) = 1`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/log_softmax_gradient_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1842,7 +1660,6 @@ timeout_ms = 20000
 [[tests]]
 name = "pick_at_forward_rule_answers_both_directions"
 desc = "Both legs over `read(x) = pick_at(x, 1, 3)` on `x = [1.0, 2.0, 3.0]` and `dx = [0.5, 0.25, -1.0]`: the read is the second element, so the forward tangent is `dx[1] = 0.25` and the reverse leg's cotangent of 1.0 lands at position 1 alone, `dL/dx = [0.0, 1.0, 0.0]`. The third line ties the laws: `sum(dL/dx * dx) = 0.25`. The stderr side pins `rules=jvp_pick_at` and no `skip=` line."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pick_at_forward_rule.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1857,9 +1674,7 @@ timeout_ms = 20000
 [[tests]]
 name = "pick_at_gradient_answered_by_the_engine"
 desc = "The same read through `grad`: `engine dL/dw=[0.0, 1.0, 0.0]`, the library's `vjp` answer for the same program. The read is `w[1]` of the three-element `w`, so the gradient is the unit vector at position 1. The rule is the read's own adjoint: zeros in the tensor's shape with the cotangent added at `at[0]`, the construction the core files for `:op/idx_arr`. Pinned as the positive reading."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["engine dL/dw=[0.0, 1.0, 0.0]"]
@@ -1869,9 +1684,7 @@ timeout_ms = 20000
 [[tests]]
 name = "mean_axis_last.engine"
 desc = "The engine's gradient of `sum(mean<axis, true>(x))` on `x = [[1, 2, 3], [4, 5, 6]]` is `1 / 3` at every element -- a mean divides by the lane length (three) and `sum` hands every position cotangent 1. `mean<-1, true>` and `mean<1, true>` must give the same numbers. Wrong laws separate at the FIRST element: the other extent (2) answers `0.5` and `numel(x)` (6) answers `0.16666666666666666`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/mean_axis_last_through_the_engine.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["mean_axis_last last=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]", "mean_axis_last named=[[0.3333333333333333, 0.3333333333333333, 0.3333333333333333], [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]]", "mean_axis_last same=true"]
@@ -1881,7 +1694,6 @@ timeout_ms = 20000
 [[tests]]
 name = "mean_axis_last.through_the_library"
 desc = "The same through `vjp` answers the engine's numbers. The law states axis, flag and extents (`mean_axis_stated(dxs, stated_axis_shape(axis, keepdims, shape(xs)))`), so `mean_axis_cotangent` divides by `extent_product(at[2:])`, lane length extent 1. Value `7.0` on `x = [[1, 2, 3], [4, 5, 6]]` and pullback `1 / 3` at every element. Cut and walk: `rules=jvp_mean_axis,jvp_sum`, `residuals=4`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/mean_axis_last_through_the_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -1892,9 +1704,7 @@ expect_stderr_contains = ["rules=jvp_mean_axis,jvp_sum", "rhs=sum_stated_t,mean_
 [[tests]]
 name = "neg_gradient_both_legs"
 desc = "`sum(-x)` on `[-2.0, 0.5, 3.0]`: the engine's `negVjp` answers `[-1.0, -1.0, -1.0]` and the library's `neg_tensor_t` must answer the same three lanes, so `same=true`. `neg`'s slope is `-1`, so its law is the pure cotangent form `-ct`: a law written `ct` answers `[1.0, 1.0, 1.0]`. Walk `rhs=sum_t,neg_tensor_t`: `jvp_neg_tensor`'s right side is `-dx`, so the law is walked."
-kind = "behavior"
 case = "../../../cases/compile/transforms/neg_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1905,9 +1715,7 @@ timeout_ms = 20000
 [[tests]]
 name = "abs_gradient_both_legs"
 desc = "`sum(abs(x))` on `[-2.0, 0.0, 3.0, -0.5]`: the engine's `absVjp` answers `[-1.0, 1.0, 1.0, -1.0]` and the library's `abs_t` the same four lanes, `same=true`. Both signs AND the zero: `abs` has no derivative at `0`, and the engine asks `x >= 0`, putting the zero on the positive side; `x > 0` answers `[-1.0, -1.0, 1.0, -1.0]`. Walk `rhs=sum_stated_t,mul_stated_t`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/abs_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1919,9 +1727,7 @@ timeout_ms = 20000
 [[tests]]
 name = "sqrt_gradient_both_legs"
 desc = "`sum(sqrt(x))` on `[4.0, 2.25, 0.25]`: `[0.25, 0.3333333333333333, 1.0]` from `sqrtVjp` and `sqrt_t`, `same=true`. The slope needs `sqrt(x)`, so the law recomputes it. The law computes `(ct * 0.5) / sqrt(x)`. On `[0.0, -1.0]` both answer `[inf, nan]`. Both linear-half operators are **stated** (`mul_stated`, `div_stated`), since those tangents' type states no extents (`skip=parameter-shape`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/sqrt_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1933,9 +1739,7 @@ timeout_ms = 20000
 [[tests]]
 name = "log_gradient_both_legs"
 desc = "`sum(log(x))` on `[1.0, 2.0, 4.0]`: `[1.0, 0.5, 0.25]` from `logVjp` and `log_t`, `same=true`. On `[0.0, -1.0]` both answer `[inf, -1.0]`: `ct / x` never reads `log(x)`. `jvp_log`'s linear half is `div_stated` with `shape(x)` twice: a bare `/` on the **tangent** dividend is `skip=parameter-shape`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/log_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1947,9 +1751,7 @@ timeout_ms = 20000
 [[tests]]
 name = "rsqrt_gradient_both_legs"
 desc = "`sum(rsqrt(x))` on `[4.0, 1.0, 0.25]`: `[-0.0625, -0.5, -4.0]` from `rsqrtVjp` and `rsqrt_t`, `same=true`. The slope is `-0.5 * y^3` with `y = rsqrt(x)`; the law recomputes `y` in the engine's grouping. Sign-dropped and cube-dropped laws answer `[0.0625, 0.5, 4.0]` and `[-0.25, -0.5, -1.0]`. On `[0.0, -1.0]`: `[-inf, nan]`. Walk `rhs=sum_stated_t,mul_stated_t`: three `mul_stated` products."
-kind = "behavior"
 case = "../../../cases/compile/transforms/rsqrt_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1960,9 +1762,7 @@ timeout_ms = 20000
 [[tests]]
 name = "maximum_gradient_both_legs"
 desc = "`sum(maximum(x, w))` on `x = [-2.0, 0.0, 3.0, -0.5]`, `w = [1.0, 0.0, 1.0, 2.0]`: `[0.0, 1.0, 1.0, 0.0]`/`[1.0, 0.0, 0.0, 1.0]` for `x`/`w`, from `extremumVjp`/`maximum_t`, `same=true`. A tie (`x = w = 0.0`) is the left's: `ge`, so the law writes `>=`. Walk `rhs=sum_stated_t,add_stated_t,mul_stated_t`. Each product's extents are its own (`shape(maximum(x, w))`, `shape(x)`/`shape(w)`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/maximum_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1973,9 +1773,7 @@ timeout_ms = 20000
 [[tests]]
 name = "minimum_gradient_both_legs"
 desc = "The `maximum` mirror, both operands: `sum(minimum(x, w))` answers `[1.0, 1.0, 0.0, 1.0]`/`[0.0, 0.0, 1.0, 0.0]` for `x`/`w`, `extremumVjp`/`minimum_t`, `same=true`. A different comparison (`<=`), not a negation: the tie is the left's, and a `>=` law answers `[0.0, 1.0, 1.0, 0.0]`/`[1.0, 0.0, 0.0, 1.0]` for `x`/`w`, the `maximum` reading. `rhs=sum_stated_t,add_stated_t,mul_stated_t`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/minimum_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -1986,9 +1784,7 @@ timeout_ms = 20000
 [[tests]]
 name = "divide_gradient_both_legs"
 desc = "`sum(x / w)` on `x = [6.0, -3.0, 1.0]`, `w = [2.0, 4.0, 8.0]` **differentiating both operands**: `[0.5, 0.25, 0.125]` for `x` and `[-1.5, 0.1875, -0.015625]` for `w`, from `divideVjp` and `divide_t`, `same=true`. The linear half is `div_stated`, `mul_stated`, `subtract_stated`, all stated (`skip=parameter-shape`). Each term states its own shape (`shape(x)`, `shape(w)`, `shape(x / w)`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/divide_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2000,9 +1796,7 @@ timeout_ms = 20000
 [[tests]]
 name = "erf_gradient_both_legs"
 desc = "`erf`'s law, both legs. The slope is `2/sqrt(pi) * exp(-x*x)`, and the law chains the two products in the order whose transpose is the engine's own grouping -- `erfGrad` writes `pg * kScale * exp(-px*px)`, so the forward rule writes `(dx * exp(...)) * kScale` and the transposed product is `(ct * kScale) * exp(...)` bit for bit. The reading is three lanes with three different slopes."
-kind = "behavior"
 case = "../../../cases/compile/transforms/erf_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2013,9 +1807,7 @@ timeout_ms = 20000
 [[tests]]
 name = "erfc_gradient_both_legs"
 desc = "`erfc`'s law, both legs. The engine writes it as `erf_grad(x, neg(dy))`, so the answer is the `erf` slope with the sign in the constant rather than around the product -- `(-a) * b` and `-(a*b)` differ in no bit -- and the input goes through zero, where the sign of every lane separates this law from `erf`'s."
-kind = "behavior"
 case = "../../../cases/compile/transforms/erfc_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2026,9 +1818,7 @@ timeout_ms = 20000
 [[tests]]
 name = "gelu_gradient_both_legs"
 desc = "`gelu`'s law, both legs. The slope is the one the tanh form has -- `0.5*(1+t) + 0.5*x*(1-t*t)*kScale*(1+3*kCubic*x*x)` with `t = tanh(kScale*(x + kCubic*x^3))` -- written in the engine's token order and multiplied into the cotangent once, at the end. The `erf`/Phi form is the same number on paper and a different one in the last place, so the case measures which one the library answers."
-kind = "behavior"
 case = "../../../cases/compile/transforms/gelu_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2039,9 +1829,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_gradient_both_legs"
 desc = "`transpose`'s law, both legs: the operator is its own inverse, so both rules are one line. The sum is taken against a weight with four different powers of ten, because `sum(transpose(x))` equals `sum(x)` and would pass under a law that did nothing at all -- with the weight, the answer is `transpose(w)` and every lane separates a reflect from an identity."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2052,9 +1840,7 @@ timeout_ms = 20000
 [[tests]]
 name = "where_gradient_both_legs"
 desc = "`where`'s law, both legs, both branches: `d/da = where(c, ct, 0.0)` and `d/db = where(c, 0.0, ct)`, the engine's own two nodes (`whereVjp`) over the same condition: the same graph. The condition is computed (`a > 0.0`), so it crosses the cut as a residual. The forward half cannot write `where(c, dx, 0.0)` (three operands), so it answers `where(c, da, db)` and the transpose law takes it apart."
-kind = "behavior"
 case = "../../../cases/compile/transforms/where_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2065,9 +1851,7 @@ timeout_ms = 20000
 [[tests]]
 name = "max_gradient_both_legs"
 desc = "`max`'s law, both legs. The input carries a **tie** at the maximum, so the two likely laws are separable without arithmetic: a single-position argmax answers one `1.0`, a shared cotangent two `0.5`s, and the extremum's law `1.0` at both tied positions (`extremumAllVjp`, `strict_eq`). The mask is a value of `xs` alone, so the cut carries it and the linear half is a `where` and a `sum_stated`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/max_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2078,9 +1862,7 @@ timeout_ms = 20000
 [[tests]]
 name = "min_gradient_both_legs"
 desc = "`min`'s law, both legs: `max`'s mirror with the comparison turned round, on an input whose minimum is not the value a copied `max` law would select (so a law that lost its comparison answers zeros everywhere instead of ones). The minimum is tied too, and both tied positions take the whole cotangent."
-kind = "behavior"
 case = "../../../cases/compile/transforms/min_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2091,9 +1873,7 @@ timeout_ms = 20000
 [[tests]]
 name = "linear_gradient_both_legs"
 desc = "`linear`'s law, both legs. `linear(x, w) = x @ w` with `w` as `[in, out]`: `d/dx = ct @ wᵀ` and `d/dw = xᵀ @ ct`, the pair the engine reaches through `tensor:matmul_grad_lhs` / `_rhs` (`linearVjp`). Swapping the two answers gives the right shape and wrong numbers in one reading. Two operands, the no-bias form; a three-operand call needs its own law (laws take the node's ports)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/linear_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2106,7 +1886,6 @@ name = "extent_of_needs_a_type_that_states_its_shape"
 desc = "`extent_of::<A>()` answers the extents a type writes down; `float[]` writes none, so the call is refused where it is instantiated. The sentence names the type and the repair: a type that states no shape is refused in words. `transpose(pick)` on `x: float[3]` reads the same rule (`statedExtentsOf`) for the shape it spreads a cotangent over."
 kind = "negative"
 case = "../../../cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
@@ -2118,9 +1897,7 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_answers_the_type"
 desc = "`extent_of::<float[2, 3]>()` answers `[2, 3]`: the extents are a fact of the type argument and nothing else, and the value is settled where the call is built -- an OPER node records the call's instantiated type but not its type argument. The graph holds the `int[]` now (`:op/extent_of` in `builder_operators.cpp`), so the run reads a constant. The second line reads one element to pin the order."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_answers_the_type.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2132,7 +1909,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_of_a_sum_over_a_parameter"
 desc = "The transpose of `f(xs: float[3]) = sum(xs)`: the one number's cotangent is that number at every position, the shape is in the **type**, so the law is handed it -- `sum_from_type_t` names one port more than `tensor:sum`, the walk appends the extents `extent_of`'s rule reads, and `back(1.0)` answers `([1.0, 1.0, 1.0])`. The extents the law reads are not a value of the program: no array stands in."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_of_a_sum_over_a_parameter.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
@@ -2148,9 +1924,7 @@ timeout_ms = 20000
 [[tests]]
 name = "library_grad_of_a_with_weight"
 desc = "A `with` weight through the library: `grad(weighted)<3.0>(2.0)` and `with_grad(weighted)<3.0>(2.0)` both answer 3.0, `d/dy (x*y + x) = x`. `grad` is `vjp(first_with_as_param(f))` at the seed 1 first cotangent. `weighted<3.0>(5.0) = 18.0`: cotangents `6.0` (weight) and `3.0` (`t`). `mulxy(3.0, 2.0) = 6.0`, `d/dx = 2.0`, `d/dy = 3.0`, pins argument order (values then tangents, not interleaved)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/library_grad_of_a_with_weight.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2162,9 +1936,7 @@ timeout_ms = 20000
 [[tests]]
 name = "first_with_as_param_moves_the_weight"
 desc = "`reinterp<first_with_as_param>(f)`: a `with` weight becomes the first ordinary parameter. `weighted` is `x*y + x` with `x` a `with` value; at `x = 3, y = 2` the body is `9.0`, pullback `(y + 1, x) = (3.0, 3.0)`. **Both members are 3.0**, so: `squared` (`x*y*y`) at the same point gives `d/dx = 4.0`, `d/dy = 12.0`. A third line reads 4.0 through the library's `grad`, pinning which member it picked."
-kind = "behavior"
 case = "../../../cases/compile/transforms/first_with_as_param_moves_the_weight.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2176,9 +1948,7 @@ timeout_ms = 20000
 [[tests]]
 name = "exp_gradient_of_a_stated_shape"
 desc = "`sum(exp(x))` with `x: float[2]` instead of `float[]`, through both legs in one program: the engine's pullback (`grad`) and the library's (`vjp` -> `split(jvp)` -> `transpose`). Hand: `exp([1.0, 2.0]) = [2.718281828459045, 7.38905609893065]`, `value = 10.107337927389695`. The open-rank sibling states extents in `mul_stated`; here `shapeCarrierOf` reads them off `float[2]`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/exp_gradient_of_a_stated_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2190,9 +1960,7 @@ timeout_ms = 20000
 [[tests]]
 name = "broadcast_product_gradient_of_a_stated_shape"
 desc = "`sum(x * w)` with `x: float[3]`, `w: float[1]` -- a broadcasting product, shapes in the types, through both legs. Hand: product `[2.0, 4.0, 6.0]`, `value = 12.0`, cotangent `[1.0, 1.0, 1.0]`: `d/dx = broadcast(w) = [2.0, 2.0, 2.0]` (numel 3, `x`'s shape) and `d/dw = sum(ct * x) = [6.0]`. A clock: wrong spelling answers `d/dx numel=1 d/dx=[6.0]`, `d/dw numel=3 d/dw=[1.0, 2.0, 3.0]`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/broadcast_product_gradient_of_a_stated_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2204,9 +1972,7 @@ timeout_ms = 20000
 [[tests]]
 name = "broadcast_product_gradient_of_an_open_rank"
 desc = "`float[...]` operands: `jvp_mul_tensor` uses `mul_stated` with both shapes stated. The reading is the stated twin's: `value=12.0`, `d/dx numel=3 d/dx=[2.0, 2.0, 2.0]`, `d/dw numel=1 d/dw=[6.0]`; a bare `*` stops at `skip=parameter-shape uri=tensor:multiply position=0`. **Wrong spelling**: the other operand answers `d/dx numel=1 d/dx=[6.0]`, `d/dw numel=3 d/dw=[1.0, 2.0, 3.0]`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/broadcast_product_gradient_of_an_open_rank.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2216,9 +1982,7 @@ timeout_ms = 20000
 [[tests]]
 name = "relu_gradient_of_a_stated_shape"
 desc = "`sum(relu(x))` with `x: float[4] = [-1.5, 0.0, 2.5, 0.25]`: engine (`grad`, mask `y > 0`) and library (`vjp` -> `split(jvp)` -> `transpose`, mask `x > 0`). `mask = [0.0, 0.0, 1.0, 1.0]`, `value = 2.75`. A negative, the boundary and two positives separate `[0.0, 1.0, 1.0, 1.0]` and `ct`. Fixed-shape half: extents from the declaration here, the call (`mul_stated`) in the `float[]` sibling."
-kind = "behavior"
 case = "../../../cases/compile/transforms/relu_gradient_of_a_stated_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2230,9 +1994,7 @@ timeout_ms = 20000
 [[tests]]
 name = "sigmoid_gradient_of_a_stated_shape"
 desc = "`sum(sigmoid(x))` with `x: float[2] = [0.0, 2.0]`, both legs. Hand: `s(0) = 0.5`, `s(2) = 1/(1+e^-2) = 0.8807970779778823`, `value = 1.3807970779778822`, slope `s(x)(1-s(x))`, `d = [0.25, 0.10499358540350662]`. Wrong laws separate: `ct` gives `[1.0, 1.0]` and `ct * s(x)` (`1 - s(x)` dropped) `[0.5, 0.8807970779778823]`. Fixed-shape half: extents from the declaration here, `mul_stated` there."
-kind = "behavior"
 case = "../../../cases/compile/transforms/sigmoid_gradient_of_a_stated_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2244,9 +2006,7 @@ timeout_ms = 20000
 [[tests]]
 name = "tanh_gradient_of_a_stated_shape"
 desc = "`sum(tanh(x))` with `x: float[2] = [1.5, -2.0]`, both legs. `tanh(1.5) = 0.9051482536448664`, `tanh(-2.0) = -0.9640275800758169`, `value = -0.05887932643095051`, slope `1 - tanh^2(x)`, `d = [0.18070663892364858, 0.07065082485316443]`. Components differ and sit away from zero, separating `ct` and `1 - tanh(x)`. Fixed-shape half: extents in `mul_stated` for the `float[]` sibling, read here."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2258,9 +2018,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_loop_iterable_tangent"
 desc = "A `for` loop whose iterable is a value with a tangent: `jvp(f)` of `f(xs) = loop s = 0.0 for e in xs do s + e` at `xs = [1.0, 2.0]`, `dxs = [1.0, 1.0]`. The element `e` has the tangent of the array's element: the loop walks the values and their tangents zipped, so the tangent is the sum of the tangents, 2.0, beside the value 3.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_iterable_tangent.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2271,9 +2029,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_across_a_call"
 desc = "`grad` through a call, at one level and at two: `f(x) = 2.0 * x`, `g(x) = f(x) * x` (2x², so 12 at 3 and 20 at 5), `g2(x) = g(x) * x` (2x³, so 54 at 3), and `h(x) = 2.0 * x * x` -- the flat spelling of g -- as the guard that the flat path still reads 12. Each is read through `g_at`/`g2_at`/`h_at`, which hand the number in as the `with` parameter the library's `grad` differentiates."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_across_a_call.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2284,9 +2040,7 @@ timeout_ms = 20000
 [[tests]]
 name = "cross_call_gradient_is_not_zero"
 desc = "The gradient across a call, read through `vjp` and pinned as the number it must answer: `f(x) = 2.0 * x`, `g(x) = f(x) * x`, so `g(3) = 18` and `g'(3) = 4x = 12`, while the same arithmetic written flat (`flat`) answers 12.0 in the same run. What is guarded is that the cross-call gradient is not zero: the same defect through the `vjp` door, as the positive regression beside `grad_across_a_call`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/cross_call_gradient_is_not_zero.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2300,7 +2054,6 @@ name = "extent_of_refuses_an_open_rank_type"
 desc = "`float[...]` states neither rank nor length, so `extent_of::<float[...]>()` is refused where it is instantiated -- it must never answer `[]`, because an empty list is the rank-zero shape `sum_to` reduces to one element, a wrong number no diagnostic would name. The sentence names the type, the reason and the two repairs. The sibling `float[]` (`float[?]`) is refused by the same rule."
 kind = "negative"
 case = "../../../cases/compile/transforms/extent_of_refuses_an_open_rank_type.cml"
-args = ["${case}", "${backend}"]
 backends = ["fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
@@ -2313,9 +2066,7 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_answers_a_parameter_type"
 desc = "The rank is stated and the value is not the question: `func shape_of(t: float[4]) = extent_of::<float[4]>()` answers `[4]` without reading `t`. `std::gir` shows the answer as a `DATA` node of the graph with no edge leaving the `t` port (no operand of `extent_of` exists to read). A parameter whose cotangent is what the transposed function takes has no value to read."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_answers_a_parameter_type.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2327,9 +2078,7 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_is_not_shape"
 desc = "`extent_of` is not a second name for `shape`: `shape(xs)` asks a value and `extent_of::<A>()` asks a type. Both halves in one program -- on `float[2, 3]` the type states what the value has, so `shape(t) == extent_of::<float[2, 3]>()` is `true`; on `float[...]` only the value states it, so `shape(t)` still answers `[2]` while `extent_of::<float[...]>()` is the refusal its sibling entry pins."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_is_not_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2341,9 +2090,7 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_answers_a_known_operand"
 desc = "A known operand does not change the question: `extent_of::<A>` answers the type's extents with or without a value at hand. Four spellings answer `[2, 3]` -- `from_type`, `shape_of` (`xs` a parameter), `takes_it(extent_of::<float[2, 3]>)`, `typed_binding` -- and `shape(xs)` is the control. As a value, the name is settled by `Builder::functionValueOf` / `overloadValueFor`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_answers_a_known_operand.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2355,7 +2102,6 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_answers_a_known_operand.graph"
 desc = "The half that can fail while the numbers stay right: the graph holds the answer itself. `std::gir` shows a `DATA` node labelled `[2, 3]` and **no** `:op/extent_of` node at all -- no operand of the answer exists to read. Taking the shape from the value (`shape(xs)`) prints the same lines and puts an OPER node in the graph: this entry, not the numbers, says the answer is the type's."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_answers_a_known_operand.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
@@ -2367,9 +2113,7 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_a_name_is_a_value_everywhere"
 desc = "A name whose call is already its own answer is a function wherever a name may stand: a `let` with no type, a typed `return`, an array element, a function-type argument, and a type argument the declaration binds. All six answer the type argument's extents: `[2, 3]`, `[3]`, `[4]`, `[2, 3]`, `[2]`, `[2, 3]`. The rule is `Builder::settledAnswerOf`, asked by the call and by either name position."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_a_name_is_a_value_everywhere.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2380,7 +2124,6 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_a_name_is_a_value_everywhere.graph"
 desc = "The graph half: every one of those spellings holds its answer as a constant `DATA` node of type `int[]`, and the graph has **no** `:op/extent_of` node -- the answer of this builtin is never a call, so no path reaches a kernel. The `from_param` instance settles when the type argument is bound, which is the same rule applied at a type that was a name at the point the name was written."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_a_name_is_a_value_everywhere.cml"
 args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
@@ -2394,7 +2137,6 @@ name = "extent_of_names_the_open_position"
 desc = "A type whose shape is not written is refused, and the sentence names the **position** that is open, where the repair is written: `float[...]` states no rank: position 0 is open, `..` gives no later position a length; `float[2, ?]` leaves the second of two positions without a number; `float[]` (`float[?]`) has one position without a length. All three refusals report together, each at its own call."
 kind = "negative"
 case = "../../../cases/compile/transforms/extent_of_names_the_open_position.cml"
-args = ["${case}", "${backend}"]
 backends = ["fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 1
@@ -2407,9 +2149,7 @@ timeout_ms = 20000
 [[tests]]
 name = "extent_of_filling_the_named_position_answers"
 desc = "The control `extent_of_names_the_open_position` needs: this program fills exactly the named position and the call answers -- `float[?]`'s open position 0 becomes `float[3]`, which answers `[3]`, and `float[...]`'s open position 0 becomes `float[2, 3]`, which answers `[2, 3]`. A sentence naming the wrong position would pass the negative entry, which pins the words, but not this one."
-kind = "behavior"
 case = "../../../cases/compile/transforms/extent_of_filling_the_named_position_answers.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2421,7 +2161,6 @@ timeout_ms = 20000
 [[tests]]
 name = "chain_place_after_a_branch"
 desc = "The statement `sync` writes after a call whose inlined body ends in a branch arm. `pick`'s body is one branch, each arm ends with an effect; the caller then prints `pick(1)`. They cannot share a `sync` edge (the other arm does not run with the print), so the print heads its own block's chain, in the order the edge beside the call writes. `pick(1)` is 10 and `pick(-1)` is 20."
-kind = "behavior"
 case = "../../../cases/compile/transforms/chain_place_after_a_branch.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 expect_exit = 0
@@ -2465,9 +2204,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_answers_abs_through_a_call"
 desc = "The other route for the same pair: `vjp` of `f` (calling `g`, which writes `abs`) answers the value and gradient that `vjp` of `g` alone answers, element for element. The call does not change what the mask answers; the case prints both and compares them, so a cut that lost the carried mask at a call, or gave the tangent the wrong cotangent, is red here while the bare-transpose case stays refused."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_answers_abs_through_a_call.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2478,9 +2215,7 @@ timeout_ms = 20000
 [[tests]]
 name = "last_read_answers_its_gradient"
 desc = "The gradient of a body that reads the last element of an array. The read is linear, so its transpose scatters into an array of the operand's length -- the reverse side cannot compute that length (`T[]` states none). The linear half states the count (`pick_at(dxs, len(xs) - 1, len(xs))`), so the transposition can build its zeros. At (3, 2, 5) the value is 5.0 and the gradient is [0, 0, 1]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/last_read_answers_its_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2491,9 +2226,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_last_of_a_parameter"
 desc = "The gradient of a function whose body reads the last element of its array parameter. `last` is linear -- one position of the array is read -- so its transpose scatters the cotangent into the last position, with the length taken from the forward array. At (3, 2, 5) the last element is 5.0 and the gradient is [0, 0, 1]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_last_of_a_parameter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2504,9 +2237,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_last_of_a_map_result"
 desc = "A function whose body reads the last element of an array built by `map`. The map's body computes (`double`), so the EACH that builds the array is taped and its last-element transpose sends the cotangent back to the last position it read, with the length taken from the forward array. At w = (3, 2, 5) the mapped array is (6, 4, 10), its last position is 10.0, and the gradient is [0.0, 0.0, 2.0]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_last_of_a_map_result.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2517,7 +2248,6 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp_answers_abs_log_maximum_and_minimum"
 desc = "The route that takes these gradients, element by element: `split` cuts out the forward half and the transpose turns the **linear** half, so `vjp` answers `abs` [1, -2, 3]→[1.0, -1.0, 1.0], `log` [1, 2, 4]→[1.0, 0.5, 0.25], `maximum(x, [1,2,3])` [0, 2, 4]→[0.0, 1.0, 1.0] and `minimum` there→[1.0, 1.0, 0.0]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_answers_abs_log_maximum_and_minimum.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -2528,7 +2258,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_still_turns_linear_operators"
 desc = "The guard: `the family holds no rule for this operator` is about the index, not linearity, so the failure mode is a **linear** operator whose law is refused by mistake. It walks `Σx` (`sum`) through a bare `transpose` and pins [1, 1, 1]. `Σ(2x+1)` stops at `skip=rule-ranks uri=tensor:multiply rule=mul_tensor_t node=2 position=0 ranks=(1, ..)`, a law found whose instance cannot be made."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_still_turns_linear_operators.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -2539,7 +2268,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_still_turns_add_tensor"
 desc = "One operator is a sample: this walks **another** law (`add_tensor_t`, filed under the array sum) with two parameters, pinning `transpose`'s cotangents for `Σ(a + b)` at 1: `da` and `db` both [1.0, 1.0, 1.0]. The `rhs=` line names `add_tensor_t`, so a narrowed refusal that rejects that shape fails here by naming what it refused. The numbers' gradient claim is `vjp`'s."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_still_turns_add_tensor.cml"
 args = ["--trace", "transforms", "${case}"]
 expect_exit = 0
@@ -2551,7 +2279,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_still_turns_subtract"
 desc = "`subtract` has a law in **both** tables (`jvp_subtract`; `subtract_t`, `ct` and `-ct`), so `(a, b) ↦ Σ(a - b)` at cotangent 1 answers by definition: `da` is [1.0, 1.0, 1.0] and `db` is [-1.0, -1.0, -1.0]. It pins `max_abs_diff=0.000000000000e+00`: a law dropping the sign would answer [1.0, 1.0, 1.0] twice and the diff would read 2.0. The `rhs=` line names `subtract_t` among the walk's laws."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_still_turns_subtract.cml"
 args = ["--trace", "transforms", "${case}"]
 expect_exit = 0
@@ -2563,9 +2290,7 @@ timeout_ms = 20000
 [[tests]]
 name = "broadcast_add_subtract_gradient"
 desc = "`x + b`, `x - b` with `x: float[2, 3]`, `b: float[3]`, via `transpose` at a **weight** cotangent. `ct = [[1, 2, 3], [4, 5, 6]]`: `dL/db = [5, 7, 9]` for the sum (rows summed lane by lane) and `[-5, -7, -9]` for the difference. **`numel` is printed: the defect was a shape**: `b`'s cotangent arrived as the whole 2x3 tensor (`numel=6`) under a type that said `float[3]`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/broadcast_add_subtract_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2577,7 +2302,6 @@ timeout_ms = 20000
 [[tests]]
 name = "broadcast_difference_through_vjp"
 desc = "`vjp` of `step(w: float[2]) = sum((m - w) * (m - w))` on `m = [[1, 2], [3, 4]]`, `w = [0.5, 1.0]`: loss `16.5`, cotangent `[-6.0, -8.0]`. Broadcast, `dL/dw` is the **sum of what `w` fed**, not the `[2, 2]` cotangent it arrived on: unreduced `[-1, -2, -5, -6]` (`numel=4`), wrong-axis `[-6, -6]`/`[-8, -8]`. **Shape guard**: the old law answered the `[2, 2]` cotangent as `float[2]`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/broadcast_difference_through_vjp.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -2603,7 +2327,6 @@ timeout_ms = 20000
 [[tests]]
 name = "value_call_with_a_function_parameter"
 desc = "A call through a plain function-type parameter, inside `vjp`'s function: `vjp((h: (z: float) => float, w: float): float => h(w))(square, 3.0)` answers `value=9.0` and a pullback whose answer is `((), 6.0)`. The function parameter takes its type's `()` slot (halves line up by position), and the weight is differentiated through the call -- not the 0.0 a lift stopping at a value call would answer."
-kind = "behavior"
 case = "../../../cases/compile/transforms/value_call_with_a_function_parameter.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -2614,7 +2337,6 @@ timeout_ms = 15000
 [[tests]]
 name = "with_value_call_is_lifted"
 desc = "A call through a `with`-function parameter in a function `vjp` differentiates: `vjp((g: <k: float> () => float, w: float): float => g<2.0>() * w)(square, 3.0)` answers `value=12.0`, pullback `((), 4.0)`. The callee takes no ordinary parameter: `k = 2.0` is a body constant. `g`'s cotangent is `()`, a function type's tangent space; the numbers are 4.0 (weight) and 12.0 (value)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_value_call_is_lifted.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -2625,7 +2347,6 @@ timeout_ms = 15000
 [[tests]]
 name = "trace_off_prints_no_reading"
 desc = "The program below is transposed (`transpose_straight_line`, its `TRANSPOSE` reading pinned by `transpose_runs_the_data_flow_backwards`) with no `--trace` word. No compiler reading may appear in the output: not `TRANSPOSE`, not `REINTERP`, not the plan's site counts or vmap counters. `trace_transforms_reads_when_asked` is the other half: the reading exists and is not printed unasked."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_straight_line.cml"
 args = ["${case}"]
 backends = ["nvm"]
@@ -2638,7 +2359,6 @@ timeout_ms = 20000
 name = "trace_transforms_reads_when_asked"
 tier = "slow"
 desc = "The same case, one word different: `--trace transforms` on the command line. The reading appears, on the same line `transpose_runs_the_data_flow_backwards` pins, so the pair says something: the silence above is the switch being off, not the case having nothing to say. Two entries because one entry cannot assert both."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_straight_line.cml"
 args = ["--trace", "transforms", "${case}"]
 backends = ["nvm"]
@@ -2650,9 +2370,7 @@ timeout_ms = 20000
 [[tests]]
 name = "layer_norm.jvp_reads_the_lane_and_the_jacobian"
 desc = "`jvp` of `layer_norm` on `x = [[-3, 0, 3], [2, 5, 8]]`, `gamma = [1, 2, -1]`, `beta = [0.5, -0.5, 1]`, along `dx = [[1, 2, 0], [1, 1, -2]]`, `dgamma = [0.5, -1, 2]`, `dbeta = [0.25, 0, -0.5]`. Tangent `gamma * (J dx) + dgamma * xhat + dbeta` reads `(-0.5664955603087009, 0.8164959005147592, 2.153612016879025)` then `(-0.5664948798965844, 0.8164959005147592, 2.1536126972911416)`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/layer_norm_jvp.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2663,9 +2381,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transforms.jvp_range_loop_is_lifted"
 desc = "A range loop in a differentiated function lifts like the array loop. `over_an_array` walks `[1, 2, 3]`, `over_a_range` walks `0 .. 3`, whose `for` operator answers a stream (no tangent space); a loop is refused only when what it walks depends on the differentiated parameter. The stream is carried as is, the accumulator paired: both read 4.0 with tangent 1.0 over 3 rounds of `s + 1.0`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_range_loop_is_lifted.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_exact = "4.0\n1.0\n4.0\n1.0\n"
@@ -2674,7 +2390,6 @@ timeout_ms = 20000
 [[tests]]
 name = "transpose_loop_condition_reads_state"
 desc = "A loop that iterates nothing is refused by name: `halve(x)` halves `s` while it is above 1.0, so how many rounds there were is a value the rounds produced, and a transpose taken directly has no tape to read it from. The reading is `TRANSPOSE function=halve skip=state` with the loop's node: rounds are counted from the sequence it iterates, and this loop iterates none."
-kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_loop_condition_reads_state.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 expect_exit = 1
@@ -2685,9 +2400,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp.cotangent_of_a_discrete_result"
 desc = "A discrete result's cotangent is the zero of its own type: `gt` answers a `bool`, so `jvp(gt)(2.0, 1.0)` hands back `(true, false)` and `vjp(gt)(2.0)` takes a `bool` cotangent and answers the `float` parameter's gradient, `0.0`: a value with no tangent space contributes no cotangent. Four lines pin both halves; a refusal, another tangent type, or a nonzero pullback reads differently."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_discrete_cotangent.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_exact = "true\nfalse\ntrue\n0.0\n"
@@ -2696,9 +2409,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transforms.gradient_of_array_pow_through_the_library"
 desc = "`pow(lhs, rhs)` on tensors is `tensor:pow` (`powVjp`); `jvp_pow_tensor`/`pow_tensor_t` are read through one `vjp` each. Three programs: `sum(xs ^ [3, 3, 3])` gives `36.0` and `3 * x^2 = [3, 12, 27]`; `sum([2, 2] ^ ys)` gives `6.0` and `2^y * ln(2) = [1.3862943611198906, 2.772588722239781]`, the branch the engine rule refuses; `sum(xs ^ [2, 2, 2])` gives `14.0` and `2 * x = [2, 4, 6]`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/gradient_of_array_pow_through_the_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_exact = "36.0\n([3.0, 12.0, 27.0])\n6.0\n([1.3862943611198906, 2.772588722239781])\n14.0\n([2.0, 4.0, 6.0])\n"
@@ -2707,9 +2418,7 @@ timeout_ms = 20000
 [[tests]]
 name = "transforms.derivative_of_one_hot_is_zero"
 desc = "The forward derivative of `one_hot(labels, classes)` is the zero of the result's shape: a label is discrete, the row never moving. At `labels = [0, 2]`, `classes = 3`, the value is the two one-hot rows and the tangent the zero array, `[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]`. `jvp` over a discrete parameter still takes its tangent (`Tangent<int[]>` is the array), and no law reads it."
-kind = "behavior"
 case = "../../../cases/compile/transforms/derivative_of_one_hot.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_exact = "[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]\n[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]\n"
@@ -2719,9 +2428,7 @@ timeout_ms = 20000
 name = "pow_forward_both_legs"
 tier = "slow"
 desc = "`^` through both routes. `p(x) = x ^ 2.0` at 3.0, `dx = 1`: `jvp` (`jvp_pow`) and `with_grad` both answer `9.0` and `6.0`, `vjp` the same 6.0. `s(x) = x ^ x` at 3.0 separates the second term: tangent `x^x (ln x + 1) = 27 * 2.0986122886681098 = 56.66253179403897`; a law dropping it answers 27.0. `with_grad` refuses a varying exponent, so `s`'s second route is `vjp` (`pow_t`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/pow_forward_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2731,9 +2438,7 @@ timeout_ms = 20000
 [[tests]]
 name = "idx_take_forward_both_legs"
 desc = "`xs[[2, 0]]` (`:op/idx_take`), both legs. Forward takes the tangent in the order written -- `[3.0, 1.0]` for `xs = dxs = [1, 2, 3]` (`dxs[2]` then `dxs[0]`) -- and `with_grad` answers `[1.0, 0.0, 1.0]`. The tangent's lanes sum to 4.0, and the gradient along it is 4.0. A sorted take answers `[1.0, 3.0]`; a reverse handing every position the cotangent, `[1.0, 1.0, 1.0]`, is 5.0 along it."
-kind = "behavior"
 case = "../../../cases/compile/transforms/idx_take_forward_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2743,9 +2448,7 @@ timeout_ms = 20000
 [[tests]]
 name = "add_gradient_both_legs"
 desc = "`+` through both legs, the pair with no reading putting both on one number. `e = x + b`, `loss = sum(e * e)`, `x = [1.0, 2.0, 3.0]`, `b = [0.5, 1.0, 2.0]`: `loss = 36.25`, both legs `dL/db = [3.0, 6.0, 10.0] = 2e`. `with_grad` is the engine's leg, `vjp` (`jvp_add`, `add_t`) the library's. Wrong laws answer `[0.0, 0.0, 0.0]`, `[1.5, 3.0, 5.0]`, or the negative."
-kind = "behavior"
 case = "../../../cases/compile/transforms/add_gradient_both_legs.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
@@ -2756,9 +2459,7 @@ timeout_ms = 20000
 [[tests]]
 name = "matmul_transpose_nonuniform_cotangent"
 desc = "A product's cotangent, non-uniform seed, all `matmul` ranks: row×matrix, matrix×column, matrix×matrix, row×square. `vjp` (distinct seed) against `with_grad` of the same weighted sum (squared gap 0.0) and a central difference. The outer product once spread along the wrong axis: a seed of 1 and a square weight were right, non-square a broadcast error, non-uniform on a square a wrong number."
-kind = "behavior"
 case = "../../../cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["nonuniform vector_times_matrix dL/dw=[[0.85, -3.4], [0.75, -3.0], [-0.65, 2.6]] engine_gap=0.000000e+00 dL/dx_gap=0.000000e+00", "nonuniform vector_times_matrix directional_ok=true", "nonuniform matrix_times_vector dL/dx=[[0.25, 0.125, -0.375], [-1.0, -0.5, 1.5]] engine_gap=0.000000e+00 dL/du_gap=0.000000e+00", "nonuniform matrix_times_vector directional_ok=true", "nonuniform matrix_times_matrix dL/dw=[[2.0, -1.875], [-8.0, -4.75], [5.5, 2.5]] engine_gap=0.000000e+00 dL/dx_gap=0.000000e+00", "nonuniform matrix_times_matrix directional_ok=true", "nonuniform square dL/dw=[[0.85, -3.4, 6.8], [0.75, -3.0, 6.0], [-0.65, 2.6, -5.2]] engine_gap=0.000000e+00", "nonuniform square directional_ok=true"]
@@ -2768,9 +2469,7 @@ timeout_ms = 60000
 [[tests]]
 name = "library_grad_through_a_with_argument"
 desc = "A weight handed to a callee as its `with` value: `grad` answers the engine's number. `cube_in<x>() + x` at 2.0 is 13.0; a weight beside a constant weight (4.0), as both `with` value and argument (27.0), across two callees (37.0), and a tensor weight whose gradient is the non-uniform `x` ([3.0, -4.0, 0.5] where the library was zeros)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/library_grad_through_a_with_argument.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["with_arg outer library=13.0 engine=13.0", "with_arg twice library=4.0 engine=4.0", "with_arg both library=27.0 engine=27.0", "with_arg nested library=37.0 engine=37.0", "with_arg tensor library=[3.0, -4.0, 0.5] engine=[3.0, -4.0, 0.5]"]
@@ -2780,9 +2479,7 @@ timeout_ms = 60000
 [[tests]]
 name = "matmul_transpose_two_layers"
 desc = "`(x @ w1) @ w2` row and batch, non-uniform seed, no square: `vjp`'s cotangents for all three operands equal `with_grad`'s (squared gap 0.0). The second product's left operand is the first's open-rank answer; `matmul_stated_t` stopped there (`rank (0, 2, 1, 1)`); its cotangent is written for a row and a matrix from the value's rank, and a rank-three left operand reaches no helper."
-kind = "behavior"
 case = "../../../cases/compile/transforms/matmul_transpose_two_layers.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["two_layers row gap_w1=0.000000e+00 gap_w2=0.000000e+00 gap_x=0.000000e+00", "two_layers row directional_ok=true", "two_layers batch gap_w1=0.000000e+00 gap_w2=0.000000e+00", "two_layers batch directional_ok=true"]
@@ -2792,9 +2489,7 @@ timeout_ms = 60000
 [[tests]]
 name = "open_shape_products_gradient"
 desc = "Products, a mean and a bias over `float[...]` tensors, via `vjp`, `with_grad` and a central difference. Row×matrix, matrix×column and matrix×matrix match the engine (squared gap 0.0), as does `mean(x @ w + b)`: the shapes are forward values (`matmul_stated`, `mean_stated`), carried as residuals; `matmul_stated_t` reads ranks from them, never a type."
-kind = "behavior"
 case = "../../../cases/compile/transforms/open_shape_products_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2806,9 +2501,7 @@ timeout_ms = 60000
 [[tests]]
 name = "open_shape_f32_gradient"
 desc = "`mean(x @ w + b)`, a lane sum and a lane mean in `f32` with every tensor `f32[...]`, library against engine: the squared gap of each pair is below 1e-10 (both in `f32`). The cotangent laws of mean, lane sum and lane mean used `float` constants, so an `f32` cotangent met a `float` factor and the walk stopped at `skip=parameter-shape uri=tensor:mean_stated`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/open_shape_f32_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2820,9 +2513,7 @@ timeout_ms = 60000
 [[tests]]
 name = "open_shape_loop_gradient"
 desc = "A `float[...]` loop state through the library: `s' = (tanh(tanh(s @ w1) @ w2) + b) * i - mean<1, true>(s)`, non-uniform seed, no square shape. The library's cotangents of input and weights equal `with_grad`'s (squared gap 0.0) and a central difference. The shapes are operands the forward half computed, taped in a loop like any other value."
-kind = "behavior"
 case = "../../../cases/compile/transforms/open_shape_loop_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2834,9 +2525,7 @@ timeout_ms = 60000
 [[tests]]
 name = "unread_parameter_zero_after_keepdims"
 desc = "A never-read parameter is answered a zero of its own shape: the cotangent has `w`'s three elements, its squared gap to the engine's is 0.0, and the read operand matches a central difference. The functions are `sum<1, true>(x) * x`, `max` and `mean`: the forward half computes a `float[...]` of shape (2, 1) at the end of the closure where the pullback looked for `w`, and `w` was answered two zeros."
-kind = "behavior"
 case = "../../../cases/compile/transforms/unread_parameter_zero_after_keepdims.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2847,9 +2536,7 @@ timeout_ms = 60000
 [[tests]]
 name = "open_shape_loop_round_counts"
 desc = "`float[...]` state and weight, `s' = tanh(s * e + w)`, over arrays of 0, 1 and 3 elements: `vjp`'s cotangent of `w` has three elements, engine gap 0.0, a central difference agreeing. The weight's cotangent is a sum the loop carries, started at a zero of `w`'s own shape built from the cut's value, so a loop running no round answers three zeros, not the rank-zero zero."
-kind = "behavior"
 case = "../../../cases/compile/transforms/open_shape_loop_round_counts.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2860,9 +2547,7 @@ timeout_ms = 60000
 [[tests]]
 name = "stated_shape_loop_gradient"
 desc = "The `open_shape_loop_gradient` loop with every shape stated (`float[2, 3]` state, `float[3, 4]`/`float[4, 3]` weights, `float[3]` bias): cotangents of input and three weights equal the engine's (squared gap 0.0); central difference agrees. The pullback's second loop state is the tangent `float[2, 3]` while a rule types rounds without extents; body, first value and transposed seeds now use it."
-kind = "behavior"
 case = "../../../cases/compile/transforms/stated_shape_loop_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2874,9 +2559,7 @@ timeout_ms = 60000
 [[tests]]
 name = "softmax_gradient_open_shape"
 desc = "`softmax<1>`, `softmax<0>` and `log_softmax<1>` over `float[...]` tensors of shape (2, 4), non-uniform seeds, through `vjp`, `with_grad` and a central difference; and `softmax<1>` in `f32`. Both laws' tangents use the `*_stated` operators, carrying extents the forward half computed, so the reverse needs none from a type that states none. They agree to rounding (squared gap below 1e-10)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/softmax_gradient_open_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2888,9 +2571,7 @@ timeout_ms = 60000
 [[tests]]
 name = "f32_elementwise_gradient"
 desc = "`relu`, `abs`, `sqrt`, `rsqrt`, `maximum` and `minimum` over `f32[...]` tensors with non-uniform seeds, library against engine: every squared gap is below 1e-10 (both in `f32`), for both operands of the two binary ones, with negatives, a tie and a zero. The forward rules' `float` literals met an `f32` tangent and the lift stopped (`jvp has no forward rule for tensor:relu`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/f32_elementwise_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2902,9 +2583,7 @@ timeout_ms = 60000
 [[tests]]
 name = "split_node_reads_tangent_then_computed_value"
 desc = "`softmax<0>` over `[0, 0]` through `vjp` with the seed `[1, 0]` answers `[0.25, -0.25]`, hand value `p * (s - sum(p * s))`. The tangent is a subtraction whose first operand is the rule's tangent parameter and whose second is computed from it: the cut's work stack skipped an input already pushed, so the second operand was copied first and the cut refused (`a node whose input was not copied`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2944,9 +2623,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_call.discrete_array_argument_takes_its_zero"
 desc = "A call whose argument is an integer array read from a `with` struct: the lifted callee's tangent slot for it is typed with the array (a discrete array's tangent is itself), so the call site fills it with the zero its space builds from the value's shape. The labels' gradient is exactly 0.0 and the weights' is the sum of the one-hot rows the labels name, 2.0, at the value -2.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_call_of_a_discrete_array.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2956,9 +2633,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_laws.a_gradient_reaches_three_that_were_missing"
 desc = "Three laws a gradient reaches, checked against the central difference: `2.0 ^ x` (the `log(x)` term of `jvp_pow_tensor` states the base's shape, so a scalar base passes `mul_stated`'s extent check), `log_softmax(x)` with the axis omitted, and `layer_norm` whose gamma and beta are values the program computed (zero tangents are `zeros_like` of a known array)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_laws_a_gradient_reaches.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2968,9 +2643,7 @@ timeout_ms = 30000
 [[tests]]
 name = "jvp_carries_its_ruleset"
 desc = "`jvp` is the library's `reinterp<jvp>`: the rule set is a value the definition passes, not a caller's import. A program that imports nothing but `jvp` from `transforms` differentiates `x*x` at 3 -- value 9.0, derivative 6.0 -- and `reinterp<jvp>(f)` spelled out with the imported `rules` value answers the same pair. A value that is not the `rules` of a ruleset module is a named compile error there."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_carries_its_ruleset.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2980,9 +2653,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_closure_capture_moves"
 desc = "A closure made in the body of the differentiated function lifts together with its captures: the lifted closure is built over the captured value and its direction, so the derivative of `x * 2` through the closure's `x` is 2. Before, the capture entered the lifted closure with a zero direction and the call was refused by name."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_closure_capture_moves.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -2992,9 +2663,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_of_a_transpose"
 desc = "The lift of `transpose(w)` is the transposed member of `w`'s code closed over `w`'s captures and their directions, not the transpose of `w`'s lift. `w` scales its cotangent by `x`, the transposed function answers `x * ct`, and its tangent along `dx` is `ct * dx`: at x = 3, ct = 1 the answer is 3.0 and the tangent 1.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_of_a_transpose.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3004,9 +2673,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_calls_a_function"
 desc = "A call the batching family holds no rule for is a call of `reinterp<vmap>` of the callee, made once per callee: `g(x, y) = h(x) + h(y) - y` calls `h` twice and takes two parameters, each the batch of its argument, so `g(x, x) * 2` over [1, 2, 3] is [10, 20, 30] (h(x) + h(x) - x = 5x)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_calls_a_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3016,9 +2683,7 @@ timeout_ms = 20000
 [[tests]]
 name = "jvp_branch_arm_calls_a_value"
 desc = "An arm of a branch that calls a function value yields the answer of that call, which the lift reads through its two halves. The arm's result is the pair of the value half and the tangent, so `if x > 1 then square(x) else square(5)` at x = 3 is 9.0 with the tangent 6.0, and at x = 0.5 the other arm answers 25.0 with the tangent 0.0 (5 does not move)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_branch_arm_calls_a_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3028,9 +2693,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_tuples_lift_by_component"
 desc = "A tuple lifts by component, the law `jvp` states: the batch of `(a, b)` is the pair of the batches, so a construction in the body constructs lifted members, a member read is the lifted tuple's read, and a callee answering a pair is batched to one answering batches. `x*x + (x + 10)` over [1, 2, 3] is [12, 16, 22], and `2x * (x + 1)` through a callee answering `(2x, x + 1)` is [4, 12, 24]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_tuples_lift_by_component.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3040,9 +2703,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_function_value"
 desc = "A function value in the body lifts to the batched function of its graph, made once, and a call through the value is a call of it with the batches of the arguments. `square` written in the body is `y*y + 1`, so `square(x) * 2` over [1, 2, 3] is [4, 10, 20]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_function_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3052,9 +2713,7 @@ timeout_ms = 20000
 [[tests]]
 name = "vmap_closure_over_a_batch_is_lifted"
 desc = "A closure built in the body over a value that is a batch lifts by the closure rule (skeleton 6.1): the code graph is batched as `reinterp<vmap>` of that graph and the captures lift like tuple members, so `y * x + k` at y = 2.0, k = 3.0 and x = [1, 2, 3] answers [5, 7, 9] rather than reading x as one row for every row."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_closure_over_a_batch.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3065,9 +2724,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_through_a_closure_capture"
 desc = "A call through a closure the body built over a value that depends on the parameter is a call of the closure's code with the capture as an extra argument, so the capture's direction is an input of the call and the cut finds it where it refused (`the value half reads the tangent of parameter 0`). `scale(p)` with `scale` capturing `s = p*p` is p^3: the gradient at 2 is 12."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_through_a_closure_capture.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3077,9 +2734,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_arms_hand_out_a_parameter"
 desc = "The arms of a branch hand two different parameters out, and the one the taken arm does not choose does not move: its tangent is a zero made from its value where the arm hands it out. It is computed from its `with` port and crosses the cut as a residual; the backward half reads a value that crosses from the tuple, even as an arm's yield. The gradient of sum(a*a) at a = [1, 2] is [2, 4]."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_arms_hand_out_a_parameter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3089,9 +2744,7 @@ timeout_ms = 20000
 [[tests]]
 name = "scalar_extremum_library"
 desc = "The tangent of a scalar maximum is a branch of its own (`if a >= b then da else db`), a tangent joined from two arms and not a pair: the forward half carries only the arm the condition took, and the pullback answers the cotangent of the operand that won, the left one at a tie. `abs` and `relu` reach the same rule, `relu` with an operand that does not move. Library and engine agree."
-kind = "behavior"
 case = "../../../cases/compile/transforms/scalar_extremum_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3101,9 +2754,7 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_struct_all_discrete_library"
 desc = "A branch in the body of a function of two tangents of which only one has a cotangent space: the model is all discrete fields (its tangent has no space) and the argument's is the one the arms answer, though it is not the first port. The gradient of the model is its own type, all zeros."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_struct_all_discrete_library.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
@@ -3124,7 +2775,6 @@ timeout_ms = 15000
 [[tests]]
 name = "vmap_over_a_branch"
 desc = "A branch inside a `vmap`-batched function is taken, its condition computed from the row (`x > 0.0`), so arms are chosen element by element. Both arms are batches (`x * 2.0`, `x`), not a constant's one-row batch; the rule: `vmap_rule_gt` batches the comparison to a `bool` batch, arms being regions the walk writes. `[1.0, 2.0, 3.0]` answers `[2.0, 4.0, 6.0]`, as the row-by-row loop does."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_over_a_branch.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["fvm"]
@@ -3137,7 +2787,6 @@ timeout_ms = 30000
 [[tests]]
 name = "vmap_n2_batch_vs_loop"
 desc = "N2: `vmap(f)` over seven samples whose branches differ against `array`'s per-sample loop of the same function. The two answers must agree elementwise -- the row reads both arrays and the max difference the program prints, so a batched answer that chose one arm for the whole batch is refused by the numbers rather than by the text."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_n2_batch_vs_loop.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["fvm"]
@@ -3171,7 +2820,6 @@ timeout_ms = 30000
 [[tests]]
 name = "transpose_reverses_a_transfer"
 desc = "A linear function writing to the device and reading back is transposed and called. `upload`/`download` are value identities, so `move` keeps its type. The transpose of `upload` is `download` and the transpose of `download` is `upload`, the cotangent crossing back to the operand's side. The trace names both transfer laws; the transposed function reads the cotangent sum `[1, 2]`, `3.000`."
-kind = "behavior"
 case = "../../../cases/compile/transforms/device_value_into_transpose.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
@@ -3184,7 +2832,6 @@ timeout_ms = 20000
 [[tests]]
 name = "staged_pullback_captures"
 desc = "Two nested calls bind different residuals in each of two pullbacks. Calling them in reverse order uses each point's own values without running a transpose operator."
-kind = "behavior"
 case = "../../../cases/compile/transforms/staged_pullback_captures.cml"
 args = ["--trace", "transforms", "${case}", "std::macro", "std::fvm"]
 expect_exit = 0
@@ -3193,7 +2840,6 @@ expect_stdout_contains = ["13.0 61.0 22.0 20.0"]
 [[tests]]
 name = "mean_axis_two_lanes"
 desc = "`mean<0>` and `mean<1>` on `x = [[1, 2, 3], [4, 5, 6]]` answer `[2.5, 3.5, 4.5]` (the columns' means, a lane of 2) and `[2.0, 5.0]` (the rows' means, a lane of 3): two different positive axes, two lane lengths, two numbers, each asserted. The negative axis that used to name the second lane is refused before the operator runs, so nothing here compares two spellings of one lane."
-kind = "behavior"
 case = "../../../cases/compile/transforms/mean_axis_two_lanes.cml"
 args = ["${case}"]
 expect_stdout_exact = "mean_axis_two_lanes down=[2.5, 3.5, 4.5]\nmean_axis_two_lanes across=[2.0, 5.0]\n"
@@ -3201,7 +2847,6 @@ expect_stdout_exact = "mean_axis_two_lanes down=[2.5, 3.5, 4.5]\nmean_axis_two_l
 [[tests]]
 name = "transforms.with_grad_through_a_library_map"
 desc = "A `with_grad` over a library generic (`softmax_cross_entropy` through `logits<w>`): the pullback split copies the library's `prelude::map` instance, whose function value names `prelude::range_count`. A transform-made value carries its graph's module table, so the staged pullback during `std::macro` binds that value to the prelude table. The case prints the scalar loss and 2x2 `w`'s gradient."
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_through_a_library_map.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm"]

@@ -4,27 +4,27 @@ order = 372
 tier = "fast"
 tags = ["feat", "compile", "runtime", "slot"]
 
+[defaults]
+args = ["${case}", "${backend}"]
+timeout_ms = 8000
+
 [[tests]]
 name = "slot_encoding.negative_int_argument.nvm"
 desc = "A negative `int` handed to a parameter, read by arithmetic, formatting, a comparison and an overflow-past-int32 add: the node VM, the bytecode VM and the JIT print 2, -3, true, -2147483649."
 kind = "behavior"
 case = "../../../cases/compile/slot_encoding/negative_int_argument.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_exact = "2\n-3\ntrue\n-2147483649\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "slot_encoding.wrong_argument_type.nvm"
 desc = "A string handed to an `int` parameter: the declaration is the one the slot has, so the call is refused at compile time and neither the node VM nor the bytecode VM runs it."
 kind = "negative"
 case = "../../../cases/compile/slot_encoding/wrong_argument_type.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_output_contains = ["No matching function found for argument types: <> (string, int)."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

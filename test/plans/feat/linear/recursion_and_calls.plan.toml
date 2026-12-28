@@ -3,68 +3,52 @@ order = 344
 tier = "fast"
 tags = ["feat", "linear", "recursion", "calls"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 [[tests]]
 name = "tail_accumulator.nvm"
 desc = "Checks deep tail-recursive accumulation on NVM so self recursion does not collapse under a long linear run."
-kind = "behavior"
 case = "../../../cases/linear/nvm/acc.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_matches = ["^Start computing arithmetic_sum\\(n=100000, a=1, d=3\\)\\.\\.\\.$", "^Sum of arithmetic series = 14999950000 \\(computed in [0-9.]+ seconds\\)$"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fib_baseline.nvm"
 desc = "Checks baseline recursive call and return behavior on NVM with observable formatted output."
-kind = "behavior"
 case = "../../../cases/linear/nvm/fib.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_matches = ["^Start computing fibonacci\\(5\\)\\.\\.\\.$", "^Fibonacci\\(5\\) = 5 \\(computed in [0-9.]+ seconds\\)$"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fib_shared_counter.nvm"
 desc = "Checks recursive execution with shared mutable state and wait-based updates on NVM."
-kind = "behavior"
 case = "../../../cases/linear/nvm/fib1.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_matches = ["^Start computing fibonacci\\(10\\)\\.\\.\\.$", "^Total calls made: 177$", "^Fibonacci\\(10\\) = 55 \\(computed in [0-9.]+ seconds\\)$"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fib_nested_sync.nvm"
 desc = "Checks nested sync recursion preserves local mutable state across recursive closures."
-kind = "behavior"
 case = "../../../cases/linear/nvm/fib2.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_matches = ["^Start computing fibonacci\\(10\\)\\.\\.\\.$", "^Total calls made: 177$", "^Fibonacci\\(10\\) = 55 \\(computed in [0-9.]+ seconds\\)$"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "mutual_tail.nvm"
 desc = "Checks deep mutual tail recursion executes without overflow on the linear runtime."
-kind = "behavior"
 case = "../../../cases/linear/nvm/mutual_tail.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["mutual_tail(50000, 1, 0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fib_recursive.jit"
 desc = "Checks classic recursive execution on JIT across several Fibonacci depths and return joins."
-kind = "behavior"
 case = "../../../cases/linear/jit/fib_recursive.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -75,16 +59,12 @@ verify_script = """
     assert(Number(found[4]) === 610, `expected f15=610, got ${found[4]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "mutual_tail_check.jit"
 desc = "Checks JIT control transfer across simple mutual calls and their base-case returns."
-kind = "behavior"
 case = "../../../cases/linear/jit/mutual_tail_check.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -95,16 +75,12 @@ verify_script = """
     assert(Number(found[4]) === 0, `expected d=0, got ${found[4]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "nested_call_state.jit"
 desc = "Checks JIT preserves captured outer state across nested local recursion."
-kind = "behavior"
 case = "../../../cases/linear/jit/nested_call_state.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -113,16 +89,12 @@ verify_script = """
     assert(Number(found[2]) === 35, `expected expected=35, got ${found[2]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "tail_accumulate.jit"
 desc = "Checks deep tail-recursive accumulation remains stable under JIT execution."
-kind = "behavior"
 case = "../../../cases/linear/jit/tail_accumulate.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -131,16 +103,12 @@ verify_script = """
     assert(Number(found[2]) === 14999950000, `expected expected=14999950000, got ${found[2]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "hot_call_chain.jit"
 desc = "Stresses JIT dispatch on repeatedly invoked tiny helper functions in a hot call chain."
-kind = "behavior"
 case = "../../../cases/linear/jit/call_chain_hot.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -149,18 +117,12 @@ verify_script = """
     assert(Number(found[2]) === 6001, `expected b=6001, got ${found[2]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "perf_helper_smoke.jit"
 desc = "Checks the perf helper returns sane average and margin values under a small JIT workload."
-kind = "behavior"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split(String.fromCharCode(10)).filter((l) => l.length > 0)
@@ -180,11 +142,9 @@ verify_script = """
 [[tests]]
 name = "self_recursion_shapes.inline.jit"
 desc = "Self-recursive functions of one, two and three arguments and with a float argument, whose recursive arm reads parameters the other arm read first and passes them on in another order, compute the node VM's values once std::cxx::inline has made each a single graph the JIT compiles. A register loaded in one arm of the branch was reused in the other arm (garbage arguments: wrong values, or a recursion that never ended)."
-kind = "behavior"
 case = "../../../cases/linear/jit/self_recursion_shapes.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match, approx }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -195,17 +155,13 @@ verify_script = """
     assert(approx(Number(found[4]), 640.976807, 1e-4), `expected halves~=640.976807, got ${found[4]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "self_recursion_shapes.simplify.jit"
 tier = "slow"
 desc = "The same functions and values under std::macro std::opt on the JIT."
-kind = "behavior"
 case = "../../../cases/linear/jit/self_recursion_shapes.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match, approx }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -216,17 +172,13 @@ verify_script = """
     assert(approx(Number(found[4]), 640.976807, 1e-4), `expected halves~=640.976807, got ${found[4]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "self_recursion_shapes.inline.jit.compiled"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "The four functions are executed as machine code, not left to the interpreter: the JIT log names each as compiled, and the values are still the node VM's."
-kind = "behavior"
 case = "../../../cases/linear/jit/self_recursion_shapes.cml"
 args = ["-vv", "--log-include", "JIT", "${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match, approx }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -240,5 +192,3 @@ verify_script = """
     }
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000

@@ -21,13 +21,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 # --- values -----------------------------------------------------------------------------------
+expect_exit = 0
 
 [[tests]]
 name = "framed.operators"
 tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "Operators in tail loops, match on int and string, struct and tuple values, mutual recursion, a call through a function value, map and fold in a loop: the same values on every back end."
-expect_exit = 0
 expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmean 3.875\nweigh 3210\nwalk 5050 -100\nswap_sum 1\nparity true false\nfib 6765\ntwice 284626\ntotals 14415\n"
 
 [[tests]]
@@ -38,7 +38,6 @@ backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::jit"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'collatz' as framed code", "compiled & cached graph 'repeat' as framed code", "compiled & cached graph 'sum_at' as framed code", "compiled & cached graph 'mean' as framed code", "compiled & cached graph 'name_of' as framed code", "compiled & cached graph 'weight' as framed code", "compiled & cached graph 'weigh' as framed code", "compiled & cached graph 'walk' as framed code", "compiled & cached graph 'swap_sum' as framed code", "compiled & cached graph 'is_even' as framed code", "compiled & cached graph 'is_odd' as framed code", "compiled & cached graph 'fib' as frameless code", "compiled & cached graph 'twice' as framed code", "compiled & cached graph 'scaled_total' as framed code", "compiled & cached graph 'totals' as framed code", "collatz 111 118", "weigh 3210", "twice 284626", "totals 14415"]
 expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped core"]
 
@@ -50,7 +49,6 @@ backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::cxx::inline", "std::jit"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'collatz' as framed code", "compiled & cached graph 'weigh' as framed code", "compiled & cached graph 'fib' as frameless code", "collatz 111 118", "weigh 3210", "totals 14415"]
 expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped core"]
 
@@ -63,7 +61,6 @@ backends = ["fvm", "jit", "inline_jit"]
 args = ["--gc-stress", "safepoint=7", "--gc-check", "verify=both", "${case}", "${backend}"]
 sweep = false
 timeout_ms = 240000
-expect_exit = 0
 expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmean 3.875\nweigh 3210\nwalk 5050 -100\nswap_sum 1\nparity true false\nfib 6765\ntwice 284626\ntotals 14415\n"
 
 [[tests]]
@@ -73,7 +70,6 @@ desc = "An index out of range, a remainder by zero, a division by zero and a rec
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 envs = ["FAULT=none"]
-expect_exit = 0
 expect_stdout_starts_with = "62\n14\n14\n58\nIndexOutOfRange\nDivisionByZero\nDivisionByZero\nMaxRecursionDepthExceeded\n62\n58\nisolated\ndone\n"
 
 [[tests]]
@@ -139,7 +135,6 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::jit"]
 envs = ["FAULT=none"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'pick' as framed code", "compiled & cached graph 'picks' as framed code", "compiled & cached graph 'rem' as framed code", "compiled & cached graph 'quot' as framed code", "compiled & cached graph 'depth' as framed code", "isolated", "done"]
 
 # --- loops ------------------------------------------------------------------------------------
@@ -152,7 +147,6 @@ case = "../../../cases/linear/jit/framed_loops.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 envs = ["N=300000"]
 timeout_ms = 60000
-expect_exit = 0
 expect_stdout_starts_with = "1988895\n600001\n13500\n1688895\ndone\n"
 
 [[tests]]
@@ -166,7 +160,6 @@ args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "$
 envs = ["N=20000"]
 sweep = false
 timeout_ms = 240000
-expect_exit = 0
 expect_stdout_starts_with = "108894\n40001\n900\n88894\ndone\n"
 
 [[tests]]
@@ -179,7 +172,6 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::jit"]
 envs = ["N=5000"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'churn' as framed code", "compiled & cached graph 'ping' as framed code", "compiled & cached graph 'pong' as framed code", "compiled & cached graph 'build' as framed code", "compiled & cached graph 'total' as framed code", "compiled & cached graph 'digit_sum' as framed code", "done"]
 
 [[tests]]
@@ -190,7 +182,6 @@ backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'main' as framed code", "compiled & cached graph 'sum_squares' as framed code", "compiled & cached graph 'countdown' as framed code", "compiled & cached graph 'until_above' as framed code", "compiled & cached graph 'over_empty' as framed code", "compiled & cached graph 'nested' as framed code", "compiled & cached graph 'collects' as framed code", "compiled & cached graph 'rows_total' as framed code", "compiled & cached graph 'row_sum' as framed code", "compiled & cached graph 'through_call' as framed code", "compiled & cached graph 'square' as framed code", "compiled & cached graph 'ticks' as framed code", "compiled & cached graph 'sum_to' as framed code", "30", "21", "29"]
 expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]
 
@@ -212,7 +203,6 @@ backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'countdown' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'sum_to' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'sum_squares' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'until_above' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'nested' as framed code; loop rounds: helper: the round takes the next element of a sequence (2 loops)\n", "compiled & cached graph 'collects' as framed code; loop rounds: helper: the round takes the next element of a sequence\n", "compiled & cached graph 'ticks' as framed code; loop rounds: helper: the round takes the next element of a sequence\n"]
 expect_output_not_contains = ["'countdown' as framed code; loop rounds: native", "'sum_to' as framed code; loop rounds: native", "'sum_squares' as framed code; loop rounds: native", "'until_above' as framed code; loop rounds: native", "'nested' as framed code; loop rounds: native", "'collects' as framed code; loop rounds: native", "'ticks' as framed code; loop rounds: native", "'countdown' as framed code; loop rounds: helper: the round collects", "'sum_to' as framed code; loop rounds: helper: the round collects", "'sum_squares' as framed code; loop rounds: helper: the round collects", "'until_above' as framed code; loop rounds: helper: the round collects", "'nested' as framed code; loop rounds: helper: the round collects", "'collects' as framed code; loop rounds: helper: the round collects", "'ticks' as framed code; loop rounds: helper: the round collects", "compile skipped", "Segmentation fault", "dumped core"]
 
@@ -236,6 +226,5 @@ backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 sweep = false
 args = ["-vv", "${case}", "${run_inline_jit_hot_threshold0}"]
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'main' as framed code", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (12 loops)\n", "30", "21", "29"]
 expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops)", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (12 loops),", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round collects the values it produces", "OnDemand: compiled & cached graph 'main' as framed code; loop rounds: native rounds", "compile skipped", "Segmentation fault", "dumped core", "GC invariant violated"]

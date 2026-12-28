@@ -25,6 +25,14 @@ tags = ["feat", "modules", "autodiff", "jax"]
 # holds the gap list, the split between naming
 # and semantics, and the assertions each absent name must satisfy once it exists.
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+expect_output_not_contains = ["UnknownInternalError", "never printed"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "batching.axis0"
 desc = "Batching at a leading axis through `map`, over the values JAX's `vmap` documentation uses: `[0.0, 1.0, 2.0]->map<(x) => x * x>` is `[0.0, 1.0, 4.0]`, and an array of structs is batched the same way (one array, its one axis, the result by position)."
@@ -37,7 +45,6 @@ expect_exit = 0
 expect_stdout_exact = "jax_batching axis0\n[0.0, 1.0, 4.0]\njax_batching struct\n[2.0, 4.0, 6.0]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "derivatives.value_and_grad"
@@ -51,7 +58,6 @@ expect_exit = 0
 expect_stdout_exact = "jax_derivatives\n4.0\n(4.0, 4.0)\n4.0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "derivatives.has_aux"
@@ -65,35 +71,22 @@ expect_exit = 0
 expect_stdout_exact = "jax_has_aux\n(4.0, 6.0)\n((4.0, 6.0), 4.0)\n(4.0, 7)\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "absent.argnums"
 desc = "`argnums` is not a parameter of `grad`: the differentiated value is the first `with` parameter (design principles 12.1), so the call names a parameter the rule does not have and is refused as that -- the diagnostic names `argnums` rather than reporting a call that does not match."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/argnums.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentUnknown"
 expect_diagnostic_code = "0x030001CD"
 expect_output_contains = ["'argnums' is not a parameter of 'grad'"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "refused.has_aux_missing"
 desc = "A pair result without `has_aux` is refused, and the reason names the result type: `grad(f)` differentiates a float, and splitting the pair is written at the call."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/has_aux_plain.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NotDifferentiable"
 expect_diagnostic_code = "0x03000150"
 expect_output_contains = ["it returns (float, float), not a float"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "has_aux.false_is_the_plain_transform"
@@ -107,7 +100,6 @@ expect_exit = 0
 expect_stdout_exact = "has_aux_false\nplain=2.0\npositional=2.0\nnamed=2.0\nwritten_is_the_plain_answer=true\nstep value=6.0 grad=2.0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "has_aux.true_by_position"
@@ -121,49 +113,30 @@ expect_exit = 0
 expect_stdout_exact = "has_aux_true_positional\npositional grad=6.0 aux=5.0\nnamed grad=6.0 aux=5.0\nsame=true\nstep value=9.0 aux=5.0 grad=6.0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "refused.has_aux_not_constant"
 desc = "`has_aux` has to be a compile-time value: the value decides which implementation the call reaches, so a value the program computes names neither the split one nor the plain one. It is a `constas` parameter of the declaration, so the refusal is the one every such parameter gets -- `ConstasValueNotConstant`, naming the parameter and the type it was declared over -- and the transform's own diagnostic stays for what only the transform knows (the result shape it cannot differentiate)."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_diagnostic_code = "0x03000195"
 expect_output_contains = ["The value given for the 'constas' parameter 'has_aux' is not a compile-time constant of its parameter's type ('bool')."]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "refused.has_aux_not_constant_with"
 desc = "The same refusal in the other list: a declaration that writes `constas has_aux` in its `with` list and a call that hands it a value of the calling program is refused by the same diagnostic, with the same sentence, as the ordinary list's -- the wording belongs to the parameter, not to the position or to the transform."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant_with.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_diagnostic_code = "0x03000195"
 expect_output_contains = ["The value given for the 'constas' parameter 'has_aux' is not a compile-time constant of its parameter's type ('bool')."]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "refused.has_aux_not_constant_with_grad"
 desc = "`with_grad`'s `has_aux` is the same compile-time parameter `grad`'s is: the value a call gives it selects the implementation the call reaches (`autodiff:with_grad_aux` or `autodiff:with_grad_noaux`), so a value the program computes names neither, and the call is refused by the same sentence every `constas` parameter gets. The declaration writes it that way (`autodiff/signatures/autodiff.cml`), so the refusal is not the transform's: it is the parameter's."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/has_aux_not_constant_with_grad.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_diagnostic_code = "0x03000195"
 expect_output_contains = ["The value given for the 'constas' parameter 'has_aux' is not a compile-time constant of its parameter's type ('bool')."]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "batching.vmap"
@@ -177,7 +150,6 @@ expect_exit = 0
 expect_stdout_exact = "jax_vmap\n[0.0, 1.0, 4.0]\n[1.0, 4.0]\n[2.0, 4.0, 6.0]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "batching.tensor"
@@ -191,88 +163,51 @@ expect_exit = 0
 expect_stdout_exact = "jax_vmap_tensor\n[14.0, 77.0, 194.0, 3.0]\n[1.0, 4.0, 9.0]\n[2.0, 6.0]\n[3.0, 9.0, 15.0, 2.0]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "refused.vmap_two_parameters"
 desc = "`vmap` batches one parameter, so a function of two is refused instead of being batched over its first one: batching `add` that way would answer a question the program did not ask. Two parameters would be two batching parameters at once; the refusal names both shapes -- the argument's two parameters and the one-parameter row function the transform takes -- so the call says which parameters it had and which form it needed. JAX batches the second argument only because `in_axes` says so, and that parameter does not exist here."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/vmap_two_parameters.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_code = "0x03000053"
 expect_output_contains = ["argument 1 has type '(a: float, b: float) => float pure'", "its parameter 'f: (row: T) => U'"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "absent.in_axes"
 desc = "`in_axes` is not a parameter of `vmap`: it batches the leading axis, so an axis is not something a call can name. The call is refused as an unknown parameter and the diagnostic names `in_axes` -- an axis the transform cannot honour is not one a call can quietly ask for."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/vmap_in_axes.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentUnknown"
 expect_diagnostic_code = "0x030001CD"
 expect_output_contains = ["'in_axes' is not a parameter of"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "absent.jvp"
 desc = "`jvp` (JAX's forward-mode transform) is not a value: forward mode exists only as the tag `#jvp(rule)` and its scalar rules, so the call is refused and the diagnostic names it. When the transform lands this case flips to `(4.0, 4.0)` at x = 2 along 1.0."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/jvp.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_output_contains = ["Unresolved reference: 'jvp'"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "absent.vjp"
 desc = "`vjp` (JAX's reverse-mode transform for any result shape) is not a value: the name is the tag `#vjp(rule)`, the custom derivative of a declaration, so the call is refused and the diagnostic names it. When the transform lands this case flips to `(4.0, pullback)` with `pull(1.0) == 4.0`."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/vjp.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_output_contains = ["Unresolved reference: 'vjp'"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "absent.checkpoint"
 desc = "`checkpoint` is not a value and is not the trade's name either: the word in this tree names the persistence module `ckpt` (stdlib/ckpt.cml writes and reads a tree of leaves), so the call is refused and the diagnostic names it. Trading memory for recomputation is the label `#recompute` on a declaration (modules.remat); the call JAX writes is the one that must keep meaning persistence."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/checkpoint.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_output_contains = ["Unresolved reference: 'checkpoint'"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "absent.remat"
 desc = "`remat` is JAX's name for trading memory for recomputation (`jax.checkpoint` under its other name), and this tree writes the trade as the label `#recompute` on a declaration: a label is not a value, so the call shape JAX writes is refused and the diagnostic names the name. The trade was a function of the `transforms` module once, and the label replaced it (design principles 12.1 -- what to store or recompute is how a call runs, and a program writes it where the function is declared), so the pin is the refusal and the reading the trade has is `modules.remat`'s residual count."
-kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/remat.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_output_contains = ["Unresolved reference: 'remat'"]
-expect_output_not_contains = ["UnknownInternalError", "never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

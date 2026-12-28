@@ -8,18 +8,18 @@ desc = "An if without else has no value: its arm may be of any type, what the ar
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 timeout_ms = 20000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "if_without_else.statement"
 build = ["release"]
 desc = "Arms of type string, int and void under an if without else, as a statement, as the last statement of a body, with an empty else, inside a lambda: alike on the four back ends, without a diagnostic."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 const out = input.normalized.stdout.trim()
 const want = ['checking', 'big', '4', '2', 'tail', 'then', 'older', '1 1', '5', '9'].join('\n')
@@ -30,39 +30,31 @@ assert(input.stderr === '', 'no diagnostic: ' + input.stderr)
 [[tests]]
 name = "if_without_else.statement.opt"
 desc = "The same program through std::opt, std::nvm."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 expect_stdout_starts_with = "checking\nbig\n4\n2\ntail\nthen\nolder\n1 1\n5\n9\n"
 
 [[tests]]
 name = "if_without_else.statement.inline"
 tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 expect_stdout_starts_with = "checking\nbig\n4\n2\ntail\nthen\nolder\n1 1\n5\n9\n"
 
 [[tests]]
 name = "if_without_else.statement.inline_opt"
 tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
-expect_exit = 0
 expect_stdout_starts_with = "checking\nbig\n4\n2\ntail\nthen\nolder\n1 1\n5\n9\n"
 
 [[tests]]
 name = "if_without_else.graph"
 desc = "On the graph it is a branch with two arms and a void join: PICK and GATE, the missing else is null."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/as_statement_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["label=\"PICK\"", "label=\"GATE\"", "label=\"null\""]
 
 [[tests]]
@@ -102,20 +94,16 @@ expect_diagnostic_column = 12
 [[tests]]
 name = "if_without_else.return_null_in_arm"
 desc = "`return null` in an arm of an unused if is warned about like any other exit (it used to be exempt): it does not leave the function, and the program goes on, alike on the four back ends."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/return_null_in_arm.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_starts_with = "big\nafter\n9\n"
 expect_stderr_contains = ["name=SemanticDiag::ExitInUnusedBranch", "This 'return' gives the value of the 'if' it is in"]
 
 [[tests]]
 name = "if_without_else.older_effect_place"
 desc = "The effect of a call written in a later statement's argument runs where that statement is, not at the head of the block: the minimal form of `statement`."
-kind = "behavior"
 case = "../../../cases/consistency/if_without_else/older_effect_place.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 expect_stdout_starts_with = "before\nolder\n1 1\nafter\n"

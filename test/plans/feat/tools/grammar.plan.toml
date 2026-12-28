@@ -10,163 +10,101 @@ desc = "The TextMate grammar of the VS Code extension (editors/vscode): its tabl
 # reports the coverage it could not take instead of a module path the tree does not have. The
 # tests stay: a deleted test says nothing about what this plan reads.
 
+[defaults]
+kind = "snapshot"
+tool = "node"
+args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
+skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
+
 [[tests]]
 name = "grammar.tables"
 desc = "Every keyword of the lexer's token table (include/camel/parse/syntax/token_kinds.def) is matched by exactly one keyword pattern of the grammar and the grammar lists no other keyword; every operator and separator of the table is matched by an operator or punctuation pattern; the built-in type names are those of the compiler's root type scope; the contextual keywords of scripts/context-keywords.mjs (the table in docs/reference/lexical.cn.md, section 4.1) are the words of the grammar's contextual-keywords rule, each with a scope. No dependencies."
 kind = "behavior"
-tool = "node"
 case = "../../../../editors/vscode/scripts/check-grammar.mjs"
 args = ["${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
 expect_stdout_contains = ["grammar check passed"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
 name = "grammar.files"
 desc = "The grammar, the language configuration and the extension manifest are valid JSON and refer to each other consistently (scope name, paths, language id, the custom semantic token modifiers). No dependencies."
 kind = "behavior"
-tool = "node"
 case = "../../../../editors/vscode/scripts/check-manifest.mjs"
 args = ["${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
 expect_stdout_contains = ["manifest check passed"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
 name = "grammar.scopes.literals"
 desc = "Scopes of every literal form of the lexer: integers in each radix with and without exponent, reals, strings with escapes and placeholders, multi-line strings, formatted strings, booleans, null, tuple element access."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/literals.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/literals.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.comments"
 desc = "Scopes of line, block and documentation comments, of '#' command lines, and of comment openers inside strings."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/comments.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/comments.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.keywords"
 desc = "Scopes of every keyword of the lexer, by group: control, import, declaration, modifier, word operator, constant."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/keywords.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/keywords.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.operators"
 desc = "Scopes of every operator and punctuation token of the parser grammar, including ->, ..., ??, !!, the compound assignments, the expression's `&`, and the type marks `?` and `!`."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/operators.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/operators.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.functions"
 desc = "Scopes of function declarations, with-parameters, decorators, calls, with-arguments in angle brackets, pipeline targets and function literals."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/functions.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/functions.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.modules"
 desc = "Scopes of module declarations, imports with relative and dotted module names, namespaces and qualified names."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/modules.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/modules.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.types"
 desc = "Scopes of type declarations, type parameters, built-in type names and the carriers of let / var declarations."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/types.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/types.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.context_keywords"
 desc = "Scopes of every contextual keyword of the language reference (02, 2.4.1) in a position the parser reads it in, and of the same words as ordinary names, which stay names."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/tools/grammar/context_keywords.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/context_keywords.scopes"
-timeout_ms = 30000
 
 [[tests]]
 name = "grammar.scopes.real_var"
 desc = "Scopes of a real program: test/cases/linear/nvm/var.cml (var parameters and sync functions)."
-kind = "snapshot"
-tool = "node"
 case = "../../../cases/linear/nvm/var.cml"
-args = ["editors/vscode/scripts/tokenize.mjs", "${case}"]
-skip_unless = ["node", "test/tools/have-editors-tree.mjs"]
-expect_exit = 0
-normalizers = ["normalize_newlines"]
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/grammar/real_var.scopes"
-timeout_ms = 30000

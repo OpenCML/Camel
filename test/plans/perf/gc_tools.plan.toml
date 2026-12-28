@@ -27,6 +27,7 @@ kind = "behavior"
 tool = "python"
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 1800000
 
 [[tests]]
 name = "gc_tools.gcbench_workloads"
@@ -35,7 +36,6 @@ case = "../../tools/gcbench/gcbench.py"
 args = ["${case}", "--rounds", "1", "--only", "build_tree.nvm,map_chain.nvm,fib32.nvm,jit_const36.fvm,block_sort_merge.prl", "--camel", "${camel}"]
 expect_output_contains = ["build_tree.nvm", "map_chain.nvm", "fib32.nvm", "jit_const36.fvm", "block_sort_merge.prl"]
 expect_output_not_contains = ["FAILED", "OUTPUT DIFFERS", "Traceback"]
-timeout_ms = 1800000
 
 [[tests]]
 name = "gc_tools.perfbaseline_workloads"
@@ -44,4 +44,3 @@ case = "../../tools/perfbaseline/baseline.py"
 args = ["${case}", "--rounds", "1", "--no-scale", "--only", "build_tree,map_chain,jit_const"]
 expect_output_contains = ["| build_tree |", "| map_chain |", "| jit_const |"]
 expect_output_not_contains = ["Traceback", "no camel binary"]
-timeout_ms = 1800000

@@ -6,68 +6,50 @@
 # quadratic, whose mixed members hand a direction to the second `with` parameter of a closure the
 # outer `jvp` lifts by the leading prefix `<a, b>` (`a` with the zero direction).
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "nvm"]
+expect_exit = 0
+timeout_ms = 30000
+
 [[tests]]
 name = "lifted_member_call.nest_square"
 tier = "fast"
 desc = "`grad(grad(square))<2.0>()` calls the function member a lifted answer holds and reads the value and the second derivative at 2"
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_square.cml"
-args = ["${case}", "nvm"]
-expect_exit = 0
 expect_stdout_exact = "nested_square x=2.0 d1=4.0 d2=2.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.nest_cube"
 tier = "fast"
 desc = "`grad(grad(cube))<2.0>()` calls a function member of a lifted answer and reads the value and the second derivative at 2"
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_cube.cml"
-args = ["${case}", "nvm"]
-expect_exit = 0
 expect_stdout_exact = "nested_cube x=2.0 d1=12.0 d2=12.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.nest_quartic"
 tier = "fast"
 desc = "`grad(grad(quartic))<2.0>()` calls a function member of a lifted answer and reads the second derivative at 2"
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_quartic.cml"
-args = ["${case}", "nvm"]
-expect_exit = 0
 expect_stdout_exact = "nested_quartic d2=48.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.nested_grad_min"
 tier = "fast"
 desc = "the nest of the library's `grad` over a one-argument float function calls a function member of a lifted answer and reads the second derivative at 2"
-kind = "behavior"
 case = "../../../cases/trans/compositions/nested_grad_min.cml"
-args = ["${case}", "nvm"]
-expect_exit = 0
 expect_stdout_exact = "nested_grad_min second=2.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.nested_grad_through_a_binding"
 tier = "fast"
 desc = "the nest of the library's `grad` built through the `let` bindings of the inner function calls a function member of a lifted answer and reads the second derivative at 2"
-kind = "behavior"
 case = "../../../cases/trans/compositions/nested_grad_through_a_binding.cml"
-args = ["${case}", "nvm"]
-expect_exit = 0
 expect_stdout_exact = "nested_grad_through_a_binding second=12.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "lifted_member_call.hessian_of_a_quadratic"
 tier = "fast"
 desc = "the library's `hessian` over a two-argument quadratic, read through nested `grad`: the split cut of the lifted answer is built, and the outer `jvp` reads `df_da_of_b`'s call `grad(quadratic)<a, b>()`, which hands the direction to the second `with` parameter of the closure `grad(quadratic)`. The lift names the leading prefix `<a, b>`, `a` moving with the zero direction, and the five targets read [[2, 3], [3, 4]] with 0.0 skew"
-kind = "behavior"
 case = "../../../cases/trans/compositions/hessian_of_a_quadratic.cml"
-args = ["${case}", "nvm"]
-expect_exit = 0
 expect_stdout_contains = ["hessian h_aa=2.0", "hessian h_bb=4.0", "hessian h_ab=3.0", "hessian h_ba=3.0", "hessian h_ab_minus_h_ba=0.0"]
-timeout_ms = 30000

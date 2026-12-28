@@ -6,37 +6,26 @@ tags = ["feat", "compile", "loop", "stream"]
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_filter.cml"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+expect_stdout_exact = "[2, 3]\n[2, 6]\n[2, 5]\n[2, 3]\n[3, 7]\n[1, 3, 6]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
 name = "loop_filter"
 desc = "On `std::nvm`: filtered rounds over an array and a stream keep only the true rounds' values; a false round does not advance the state; `while` stops before the filter. / The same readings on the fast VM: a filter test is a marked LTST, not a new opcode. / The same readings on the parallel back end, whose LOOP rounds go through stepLoops."
-kind = "behavior"
-case = "../../../cases/compile/stream/loop_filter.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
-expect_stdout_exact = "[2, 3]\n[2, 6]\n[2, 5]\n[2, 3]\n[3, 7]\n[1, 3, 6]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
 name = "loop_filter"
 desc = "The same readings on the JIT back end; the graph's stream loops keep it on the interpreter. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
-kind = "behavior"
-case = "../../../cases/compile/stream/loop_filter.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
-expect_stdout_exact = "[2, 3]\n[2, 6]\n[2, 5]\n[2, 3]\n[3, 7]\n[1, 3, 6]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
 name = "loop_filter.opt"
 desc = "A filter's test is read through the filter region, not by a node: std::opt keeps it and the loop runs the same readings."
-kind = "behavior"
-case = "../../../cases/compile/stream/loop_filter.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
-expect_stdout_exact = "[2, 3]\n[2, 6]\n[2, 5]\n[2, 3]\n[3, 7]\n[1, 3, 6]\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]

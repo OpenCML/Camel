@@ -6,101 +6,80 @@ desc = "A tensor's element type is the one the program writes: f64[...] holds f6
 
 # The element type is the one written, through every step of the value's life.
 
-[[tests]]
-name = "f64_exact"
-desc = "`f64[...]` is f64 end to end: the sum of 16777217.0 (16777216.0 in f32), an f64 scalar product, an f64 mean, 8-byte elements in `to_bytes`, and a `from_bytes` round trip. Under f32 normalization the first line printed 16777216 and every element was four bytes."
+[defaults]
 kind = "behavior"
-case = "../../../../cases/modules/tensor/dtype/f64_exact.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
+args = ["${case}"]
 expect_exit = 0
-expect_stdout_exact = "16777217.0\n33554434.0\n4194305.0\n8\n[0, 0, 0, 16, 0, 0, 112, 65]\n16777217.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "f64_exact"
+desc = "`f64[...]` is f64 end to end: the sum of 16777217.0 (16777216.0 in f32), an f64 scalar product, an f64 mean, 8-byte elements in `to_bytes`, and a `from_bytes` round trip. Under f32 normalization the first line printed 16777216 and every element was four bytes."
+case = "../../../../cases/modules/tensor/dtype/f64_exact.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "16777217.0\n33554434.0\n4194305.0\n8\n[0, 0, 0, 16, 0, 0, 112, 65]\n16777217.0\n"
+
+[[tests]]
 name = "i32_exact"
 desc = "`i32[...]` is i32 end to end: four-byte elements in `to_bytes`, int32 wrapping in arithmetic (`2147483647 * 2` is -2, so the products sum to -4; under int64 normalization they summed to 4294967296), and a `from_bytes` round trip that gives the four bytes back."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/i32_exact.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "2147483646\n16\n[255, 255, 255, 127, 1, 0, 0, 0, 254, 255, 255, 255, 0, 0, 0, 0]\n-4\n[254, 255, 255, 255, 2, 0, 0, 0, 252, 255, 255, 255, 0, 0, 0, 0]\n[255, 255, 255, 127, 1, 0, 0, 0]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # The adjoint of an operator on an exact-typed tensor is of that element type: a gradient read at another width is not the derivative.
 [[tests]]
 name = "gather_grad_f64"
 desc = "`sum(w[labels])` on an `f64[...]` (w = [[1, 2, 3], [-4, 5, -6]], labels = [1, 0]) has adjoint 1.0 at every element: each row enters the loss once, so the gradient sums to 6.0 and each row to 3.0. The plain sum's gradient is pinned beside it: both start from a pullback whose scalar broadcast fills the tensor's own element type, not f32."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/gather_grad_f64.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "total=1.0 grad_sum=6.0\ngather=1.0 grad_sum=6.0 row0=3.0 row1=3.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # bf16 and f16 are stored element types of their own: two bytes; kernels compute in f32 and round once. A conversion the program writes needs no numeric permission (`change_precision` governs compiler-introduced lowering, design principles 8.2-8.3).
 
 [[tests]]
 name = "bf16_storage"
 desc = "`bf16[...]` and `f16[...]` hold two bytes per element and their own rounding: 0.1 is bf16 0x3DCD ([205, 61]) and f16 0x2E66 ([102, 46]), and reading either into f32 is exact (0x3DCD0000 is [0, 0, 205, 61], not the f32 0.1, which is [205, 204, 204, 61]); a bf16 sum of [1, 2^-8] rounds the halfway 1 + 2^-8 to 1 and 3 * 1.0078125 rounds to 3.03125 (ties to even)."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_storage.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "2\n[205, 61]\n[0, 0, 205, 61]\n[205, 204, 204, 61]\n2\n[102, 46]\n4\n[128, 63]\n2\n[66, 64]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # A written conversion is accepted and rounds once into the element type.
 [[tests]]
 name = "bf16_cast_no_permission"
 desc = "A conversion into bf16 written by the program is accepted with no tag and no numeric permission, because it is the precision the program asked for, not one the compiler introduces: 0.1 stores the nearest bf16 0x3DCD ([205, 61]) and reads back into f32 as 0x3DCD0000 ([0, 0, 205, 61])."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_cast_no_permission.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[205, 61]\n[0, 0, 205, 61]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "bf16_cast_under_strict"
 desc = "`#strict` revokes every numeric permission (design principles 8.4) and the written bf16 conversion needs none (7.2-7.3), so a function marked `#[strict, change_precision]` that casts into bf16 is accepted and stores the same nearest bf16 0x3DCD ([205, 61]). The previous revision refused it, reading the conversion as a compiler-introduced precision change that `#strict` revokes."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_cast_under_strict.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[205, 61]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # Rounding on values that separate the rules: an exact halfway, the largest finite value, one above the overflow threshold.
 [[tests]]
 name = "bf16_cast_boundaries"
 desc = "A written conversion into bf16 or f16 rounds once to nearest, ties to even, and overflows to infinity instead of flushing: 0.1 stores bf16 0x3DCD / f16 0x2E66; the halfway values 1 + 2^-8 and 1 + 2^-11 store 1.0, the even neighbour; 3.3895314e38 stores the largest finite bf16 0x7F7F while 3.4e38 and 65520.0 store +infinity (bf16 0x7F80, f16 0x7C00); 65504.0 stores the largest finite f16 0x7BFF."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_cast_boundaries.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[205, 61]\n[128, 63]\n[0, 0, 128, 63]\n[127, 127]\n[128, 127]\n[0, 0, 128, 127]\n[102, 46]\n[0, 60]\n[0, 0, 128, 63]\n[255, 123]\n[0, 124]\n[0, 0, 128, 127]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 verify_script = '''
 ({ input, assert }) => {
   // The case prints twelve lines of little-endian bytes: the two bytes of one stored element per
@@ -187,65 +166,46 @@ name = "spatial_kernel_refuses_an_integer_tensor"
 desc = "The spatial kernels take f32 and f64 tensors and no other element type: an integer tensor is refused at the call with RuntimeDiag::OperandTypeUnsupported, naming the operator, the argument's element type and the supported set, and is never narrowed to f32 (design principles 7.1, 13.4)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/f32_only.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::OperandTypeUnsupported"
 expect_output_contains = ["'conv2d' does not support a value of type 'i64[...]'", "it takes f32 and f64 tensors."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "f32_works"
 desc = "`f32[...]` is accepted as a parameter type and as the element type of a literal, and creation, arithmetic, reduction and `to_bytes` give the f32 values and IEEE-754 bytes on every backend."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/f32_works.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "10.0\n20.0\n0.0\n4.0\n[0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 64, 64, 0, 0, 128, 64]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # An f32 program whose bytes are pinned on their own: f32 storage, signed zero and NaN payloads.
 [[tests]]
 name = "f32_program_bytes_unchanged"
 desc = "The existing binary_bytes program (modules.tensor) prints the same bytes as before the element-type change: f32 signed zero, an int64 value that f32 cannot hold, bool bytes, an empty tensor and a view of the same block."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/binary_bytes.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[0, 0, 128, 63, 0, 0, 32, 192, 0, 0, 0, 0, 0, 0, 0, 128]\n[1, 0, 0, 0, 0, 0, 32, 0, 254, 255, 255, 255, 255, 255, 255, 255]\n[1, 0, 1]\n0\n[0, 0, 128, 63, 0, 0, 32, 192, 0, 0, 0, 0, 0, 0, 0, 128]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # The f32 arm of the broadcast gradient, pinned bit for bit: additions stay at f32's width.
 [[tests]]
 name = "f32_broadcast_grad"
 desc = "The f32 reading of the broadcast gradient (`sum(x * p0)` with p0 broadcast over rows, reduction `tensor:sum_to`) on values f32 cannot hold exactly: d/dx is the row broadcast of p0 = [[0.1, 0.3, 0.7], [0.1, 0.3, 0.7]] and d/dp0 the column sums [1.1, 0.8, 1.0]. Routing f32 through an f64 accumulator or narrowing f64 into f32 would move these bytes."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/f32_broadcast_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "gx [[0.1, 0.3, 0.7], [0.1, 0.3, 0.7]]\ngp [1.1, 0.8, 1.0]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # `%` over numeric arrays of the reduced element types: the language's truncated remainder, computed in f32 and rounded once, the operands' own element type.
 [[tests]]
 name = "bf16_modulo"
 desc = "`%` over numeric arrays of the reduced element types, the language's truncated remainder (sign of the left operand): 7.5 % 2.0 is 1.5, -7.5 % 2.0 is -1.5, 7.5 % -2.0 is 1.5, 1.0 % 4.0 is 1.0 for bf16 and f16; the result is the operands' own element type: four elements are eight bytes, bf16 0x3FC0/0xBFC0/0x3F80 and f16 0x3E00/0xBE00/0x3C00. f64/i32 arrays and a literal operand follow the same rule."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_modulo.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "bf16 values: 1.5 -1.5 1.5 1.0\nbf16 bytes: 8 [192, 63, 192, 191, 192, 63, 128, 63]\nf16 values: 1.5 -1.5 1.5 1.0\nf16 bytes: 8 [0, 62, 0, 190, 0, 62, 0, 60]\nf64 value: -1.5\ni32 value: -1\nmixed scalar: -1.5 15.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 # `load_npy` declares the element type of the file it reads (design principles 7.5):
 # the call writes it, or the position the call stands in fixes it, and the file's own element type
@@ -254,10 +214,7 @@ timeout_ms = 8000
 [[tests]]
 name = "npy_element_type"
 desc = "`load_npy` reads an f32 `.npy` as `f32[...]` (`load_npy::<f32>`) and the tree's only int64 `.npy` as `i64[...]` (`load_npy::<i64>`), each with the file's extents (3 and 2 elements); a third load writes no type argument and takes the element type from the declared type of the position it stands in (`let typed: f32[...] = load_npy(p)`)."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/npy_element_type.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -267,7 +224,6 @@ name = "npy_dtype_mismatch"
 desc = "An int64 `.npy` read as `load_npy::<f32>(p)` is a RuntimeDiag::RuntimeError at the call, at the position of the type argument the call writes (`npy_dtype_mismatch.cml:9:21`), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`) (design principles 7.1, 7.5)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_dtype_mismatch.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_output_contains = ["the file holds i64 and the program declares f32", "npy_dtype_mismatch.cml:9:21"]
@@ -279,7 +235,6 @@ name = "npy_no_element_type"
 desc = "`load_npy(p)` with no type argument, where no element type is expected, does not resolve: the element type is the one type variable no parameter mentions, so the call is refused (`SemanticDiag::NoMatchingFunction`) and the candidates print the five element types a `.npy` file can hold, each with its type argument (`<tensor:load_npy_f32>: ::<float32>(path: string) => float32[...]`)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_no_element_type.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "<tensor:load_npy_f32>: ::<float32>(path: string) => float32[...]", "<tensor:load_npy_i64>: ::<int64>(path: string) => int64[...]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -293,10 +248,7 @@ timeout_ms = 10000
 [[tests]]
 name = "npy_generic_wrapper"
 desc = "A generic function declares its result as `T[...]` and forwards the element type to a typed loader (`func read_as::<T>(p: string): T[...] { return load_npy::<T>(p) }`), and each call reads the file at the caller's element type: `read_as::<f32>` gives 3 elements and `read_as::<i64>` gives 2. The element type is a type variable of the head; no signature writes bare `Tensor`."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/npy_generic_wrapper.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -306,7 +258,6 @@ name = "npy_generic_wrapper_mismatch"
 desc = "The element type a generic wrapper declares reaches the load: `read_as::<f32>` on the int64 `.npy` is the same fault as a direct `load_npy::<f32>`, a RuntimeDiag::RuntimeError at the call inside the wrapper (`npy_generic_wrapper_mismatch.cml:9:20`, the body's `load_npy::<T>(p)` with `T` = f32), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_generic_wrapper_mismatch.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_output_contains = ["the file holds i64 and the program declares f32", "npy_generic_wrapper_mismatch.cml:9:20"]
@@ -316,172 +267,120 @@ timeout_ms = 10000
 [[tests]]
 name = "reduced_scalar_operand"
 desc = "A literal and an f32 value beside a `bf16[...]` or a `f16[...]` are read in the element type: `sum(b * 2.0)` is 20, `sum(b + 2.0)` is 18, `sum(h * 2.0)` is 20, `sum(where(b > 2.0, b, 0.0))` is 7, and a tensor on the right reads by the same rule (`sum(2.0 - b)` is -2). Read through a wider member of the storage, the products were 9.18e-40 and the sums 10."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/reduced_scalar_operand.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "20.0 5.0 18.0 6.0 5.0\n20.0 5.0 18.0 6.0\n20.0 20.0\n7.0 7.0\n20.0 18.0 -2.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "f64_variable_beside_f32_tensor"
 desc = "A value that carries an element type is that type: a float variable beside an f32 tensor is a mixed pair with no arm (design principles 7.1), refused rather than narrowed; only a literal takes its element type from context, which keeps `x * 0.5` with an f32 x a single-width call. The same holds for an f64 array whose extents no fact pins down."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/f64_variable_beside_f32_tensor.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["the scalar operand has type 'float', but the tensor's element type is 'f32'", "no implicit conversion between numeric types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "mixed_width_known_shapes"
 desc = "Two tensor operands of different element types are refused: the element type of each is the one its type carries, so `float[2] * f32[2]` matches no arm rather than being widened into one, and the report names the conversion to write (design principles 7.1)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/mixed_width_known_shapes.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["Invalid call to '__mul__'", "(float[2], f32[2])", "the two tensor operands have different element types ('float' and 'f32')", "float(value) or f32(value)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mixed_width_open_shapes"
 desc = "The same refusal with open shapes: `float[...] * f32[...]` is refused for its element types whether or not the extents are known, since a shape no fact pins down is not a number and not an open element type."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/mixed_width_open_shapes.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["(float[...], f32[...])", "the two tensor operands have different element types ('float' and 'f32')"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mixed_width_scalar_value"
 desc = "A scalar whose type is its own is refused beside a tensor of another element type, and a conversion is such a value: `f32(2)` beside an f64 array is the mixed call. Only a literal takes its element type from the context it is written in."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/mixed_width_scalar_value.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["the scalar operand has type 'f32', but the tensor's element type is 'float'", "write the conversion, float(value)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "one_width_arithmetic"
 desc = "The positive control of the mixed refusal: `f32 * f32` and `f64 * f64` compute as before, and a literal takes the element type of the context it is written in, so `x * 2.0` beside a tensor of either width needs no conversion."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/one_width_arithmetic.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "17.0\n17.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mask_bool_times_f32"
 desc = "A mask is a bool array, and a bool is an element type like any other: `mask * x` is a mixed pair with no arm (design principles 7.1) and the call is refused, naming the conversion to write. The rule is the same for every pair of element types; this one is not about the two float widths."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/mask_bool_times_f32.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["the two tensor operands have different element types ('f32' and 'bool')", "no implicit conversion between numeric types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mask_written_conversion"
 desc = "The two writings that read a mask through a written conversion: `where(mask, x, 0.0)` selects what the mask keeps, and `x * f32(mask)` reads the mask as the number it stands for. Both compute in the tensor's element type -- four bytes an element in `to_bytes` -- and both answer the numbers the mask idiom gives."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/mask_written_conversion.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "4.0\n4.0\n16\n16\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "int_beside_f32_tensor"
 desc = "An integer is an element type like any other on the array side: `i64[...] * f32[...]` states two of them and matches no arm (design principles 7.1), whatever the values would fit, and the report names the conversion to write."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/int_beside_f32_tensor.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["the two tensor operands have different element types ('f32' and 'int')", "no implicit conversion between numeric types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "int_written_conversion"
 desc = "The integer operand with its conversion written: `x * f32(k)` computes in the tensor's element type and answers the values the program asked for (design principles 7.1)."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/int_written_conversion.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "20.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "compare_mixed_width"
 desc = "A comparison reads its two operands at one element type, the rule of the arithmetic around it (design principles 6.2 and 7.1): `f64[...] === f32[...]` matches no arm, so the elementwise comparison is refused rather than answered at a width the program did not write."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/compare_mixed_width.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["the two tensor operands have different element types ('float' and 'f32')", "no implicit conversion between numeric types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "matmul_mixed_width"
 desc = "A product is computed in the one element type its two arrays state, so `f64[...] @ f32[...]` is the mixed pair that matches no arm (design principles 7.1), the same answer the arithmetic gives; the shape rule is untouched by it."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/matmul_mixed_width.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["the two tensor operands have different element types ('float' and 'f32')", "no implicit conversion between numeric types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "linalg_written_conversion"
 desc = "The product and the linear layer with the conversion written: `f64(x) @ w` computes in f64 because that is what the program wrote, and a bias is passed at the tensor's own element type rather than beside it (design principles 7.1). Both answer the numbers the same call answered when the widths were silently widened."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/linalg_written_conversion.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "10.0\n54.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "array_mask_elementwise"
 desc = "The mask an accuracy counts is an array: `===` compares elementwise, so its result is a `bool` array of the operands' shape (design principles 6.2); a mask is not a number, so the ones and zeros are read by a conversion the program writes. `float(hits)` and `where(hits, 1.0, 0.0)` read the same numbers: the nowhere-agreeing mask counts 0 and one agreeing at two of four positions counts 2 (0.5)."
-kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/array_mask_elementwise.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "0.0\n0.0\n2.0\n2.0\n0.0\n0.5\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "whole_value_equality"
 desc = "`==` on two arrays compares them by content and answers one `bool`, the elementwise comparison reduced (design principles 6.2), so its result is not an array: an array type is refused for it. The type written is `bool[]`, one dimension, which a `bool` is not; the open rank `bool[...]` would take it, because rank zero is the element itself (design principles 7.4)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/whole_value_equality.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
 expect_output_contains = ["This value has type 'bool', which is not the declared type 'bool[]'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000

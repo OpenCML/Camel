@@ -3,171 +3,133 @@ order = 331
 tier = "fast"
 tags = ["feat", "trans", "macro"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "basic"
 desc = "Exercises a single-step macro expansion into a concrete arithmetic expression."
-kind = "behavior"
 case = "../../../cases/trans/macro/basic.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "branch_chain"
 desc = "Exercises nested macro expansion that differs across branch arms."
-kind = "behavior"
 case = "../../../cases/trans/macro/branch_chain.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["83"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "branch_head_captured_array"
 desc = "A macro function folds a captured `var` array through a state loop whose body chooses between two elements with an `if`; the branch after the loop reads the array the loop left. std::macro evaluates the three constant calls ahead of time, and the four back ends print 10 for a four-element array, 1 for a one-element array and the unit 42 for the empty array."
-kind = "behavior"
 case = "../../../cases/trans/macro/branch_head_captured_array.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "10\n1\n42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "chain"
 desc = "Exercises multi-step macro expansion where one macro expands through another."
-kind = "behavior"
 case = "../../../cases/trans/macro/chain.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "deep_chain"
 desc = "Exercises deeper nested macro expansion so intermediate rewrites are not lost."
-kind = "behavior"
 case = "../../../cases/trans/macro/deep_chain.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "function_arg"
 desc = "Exercises the boundary where macro expansion must stop and leave a function-valued argument for runtime."
-kind = "behavior"
 case = "../../../cases/trans/macro/function_arg.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["20"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "function_constant"
 desc = "A named function is a constant argument: `with_grad(loss)` is evaluated by std::macro as `cube(3)` is, so the gradient function is built before the run. The log names that evaluation of `with_grad`, and the output is what the program prints without the pass."
-kind = "behavior"
 case = "../../../cases/trans/macro/function_constant.cml"
 args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
-expect_exit = 0
 expect_stdout_contains = ["27", "-3.0"]
 expect_stderr_contains = ["Execute direct macro 'vjp::with_grad<"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "recursive_captures"
 desc = "The imported rule set reaches a macro unchanged through self-recursive and mutually recursive calls. Closures carrying different integer values still compute their own results."
-kind = "behavior"
 case = "../../../cases/trans/macro/recursive_captures.cml"
 args = ["--log-level", "info", "${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 expect_stderr_contains = ["Execute direct macro 'vjp::with_grad<"]
 expect_stdout_exact = """3.0
 5.0
 14
 22
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "closure_runtime_call"
 desc = "Exercises a macro-generated closure whose captured static value is later invoked by the normal runtime."
-kind = "behavior"
 case = "../../../cases/trans/macro/closure_runtime_call.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "macro_closure_runtime_call value=42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "closure_isolation"
 desc = "Exercises two macro-generated closures so static captures cannot bleed between materialized function values."
-kind = "behavior"
 case = "../../../cases/trans/macro/closure_isolation.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "macro_closure_isolation lhs=15 rhs=25\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "functor"
 desc = "Exercises macro-generated closures passed onward as first-class function values."
-kind = "behavior"
 case = "../../../cases/trans/macro/functor.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "pipeline"
 desc = "Exercises macro expansion of a staged arithmetic pipeline with local temporaries."
-kind = "behavior"
 case = "../../../cases/trans/macro/pipeline.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_contains = ["43"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "runtime_boundary"
 desc = "Exercises the non-static input boundary where macro evaluation must defer the call to runtime execution."
-kind = "behavior"
 case = "../../../cases/trans/macro/runtime_boundary.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "macro_runtime_boundary value=42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "static_object_access"
 desc = "Exercises macro evaluation over static tuple and struct objects, including field access before materialization."
-kind = "behavior"
 case = "../../../cases/trans/macro/static_object_access.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "macro_static_object_access value=42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "failed_evaluation.error"
 desc = "A macro call with constant arguments whose evaluation fails is a run-time fault of std::macro: RuntimeDiag::MacroEvaluationFailed at the call (19:13), with the reason. The program does not run. The effect the evaluation performed before failing has happened at pass time (once per round of the pass)."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_evaluation.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 1
@@ -183,7 +145,6 @@ timeout_ms = 10000
 [[tests]]
 name = "failed_evaluation.json"
 desc = "With --diag-format json the failed evaluation is the only diagnostic: an Error with stage pass:std::macro and the call's range. No run-stage diagnostic follows, because nothing ran."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_evaluation.cml"
 args = ["--diag-format", "json", "${case}", "std::macro", "std::nvm"]
 expect_exit = 1
@@ -206,7 +167,6 @@ timeout_ms = 10000
 name = "failed_evaluation.without_macro"
 tier = "slow"
 desc = "Without std::macro the same macro function is an ordinary function: the program runs up to the failing call and stops there with the run-time error."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_evaluation.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -219,7 +179,6 @@ timeout_ms = 10000
 [[tests]]
 name = "failed_no_rule.error"
 desc = "grad over an operator without a derivative rule cannot be expanded by std::macro: a run-time fault located at the operator whose rule is missing (10:12), whose message names the operator and the macro call (15:13); the program does not start."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_no_rule.cml"
 args = ["${case}", "std::macro", "std::fvm"]
 expect_exit = 1
@@ -234,7 +193,6 @@ timeout_ms = 10000
 [[tests]]
 name = "failed_depth.error"
 desc = "A macro recursion deeper than the 64-frame evaluation limit is a failed evaluation: a run-time fault at the call (17:13) naming the limit, and the program does not run, although it runs without std::macro (next test). count(20) on the line before is evaluated without a diagnostic."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_depth.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 1
@@ -256,10 +214,8 @@ timeout_ms = 10000
 name = "failed_depth.without_macro"
 build = ["release"]
 desc = "The program that std::macro fails on for the evaluation depth runs without the pass and prints 20, 100, 7."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_depth.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -272,7 +228,6 @@ timeout_ms = 10000
 [[tests]]
 name = "failed_unreached.error"
 desc = "Consequence of the macro-failure rule: a failing macro call in a function nothing calls stops std::macro, at the call (11:12), although the program never reaches it."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_unreached.cml"
 args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 1
@@ -290,10 +245,8 @@ timeout_ms = 10000
 [[tests]]
 name = "failed_unreached.without_macro"
 desc = "The same program without std::macro runs and prints 42: the failing call is never reached."
-kind = "behavior"
 case = "../../../cases/trans/macro/failed_unreached.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_stdout_exact = "42\n"
 timeout_ms = 10000
@@ -301,10 +254,8 @@ timeout_ms = 10000
 [[tests]]
 name = "not_static.note"
 desc = "A macro call with an argument that is not a constant is the normal case, not a failure: the program runs (20, 7), nothing is printed at default level, and with -v a note names the call (10:12) and the argument."
-kind = "behavior"
 case = "../../../cases/trans/macro/not_static.cml"
 args = ["-v", "${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -320,10 +271,8 @@ timeout_ms = 10000
 name = "not_static.quiet"
 build = ["release"]
 desc = "The same program at the default log level: no diagnostic and nothing on stderr."
-kind = "behavior"
 case = "../../../cases/trans/macro/not_static.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -336,10 +285,8 @@ timeout_ms = 10000
 [[tests]]
 name = "tag_positions"
 desc = "The #macro tag is written on a function declaration, and only there: a top-level function, a nested one and a generic template are all expanded ahead of time when their arguments are constants (49, 6, 5)."
-kind = "behavior"
 case = "../../../cases/trans/macro/tag_positions.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_stdout_exact = "49\n6\n5\n"
 timeout_ms = 10000
@@ -347,7 +294,6 @@ timeout_ms = 10000
 [[tests]]
 name = "tag_on_block.error"
 desc = "#macro is declared on func, not on nodes: written before a block it is SemanticDiag::TagNotAtPosition at the tag name (7:6), not silently ignored."
-kind = "behavior"
 case = "../../../cases/trans/macro/tag_on_block.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -360,7 +306,6 @@ timeout_ms = 10000
 [[tests]]
 name = "tag_with_argument.error"
 desc = "The standard #macro tag declares no parameter: #macro(1) is SemanticDiag::TagArgumentCount at the tag name (6:2)."
-kind = "behavior"
 case = "../../../cases/trans/macro/tag_with_argument.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -373,7 +318,6 @@ timeout_ms = 10000
 [[tests]]
 name = "round_budget.error"
 desc = "A loop evaluated ahead of time runs at most --max-macro-rounds rounds: with --max-macro-rounds 3 the evaluation fails as a run-time fault of std::macro at the call (12:13), naming the limit."
-kind = "behavior"
 case = "../../../cases/trans/macro/round_budget.cml"
 args = ["--max-macro-rounds", "3", "${case}", "std::macro", "std::nvm"]
 expect_exit = 1
@@ -387,10 +331,8 @@ timeout_ms = 10000
 [[tests]]
 name = "round_budget.default"
 desc = "With the default macro-round limit the same loop finishes ahead of time and the program prints 500500."
-kind = "behavior"
 case = "../../../cases/trans/macro/round_budget.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_stdout_exact = "500500\n"
 timeout_ms = 10000
@@ -403,14 +345,12 @@ timeout_ms = 10000
 # reading that moved a program's output would be a change to every one of those assertions.
 [[tests]]
 name = "export_loop.reading"
-kind = "behavior"
 desc = "`std::macro` over export_loop.cml says where it is per round on stderr -- graph, calls, rewrites applied, branches, loops -- while its stdout stays the program's own output. The two rows the program prints are pinned with the word, not instead of it: a reading that only looked for `exported` would keep passing while the numbers changed underneath it."
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::macro", "report=true"]
 # `ONNX_OUT` points at a file this entry owns: the case reports its export refusal instead of discarding
 # it, and the pin lets the write succeed where the reading runs.
 envs = ["ONNX_OUT=${test_tmp}/export_loop.reading.onnx"]
-expect_exit = 0
 expect_stdout_contains = ["[[0.0625, 0.125], [0.1875, 0.25]]", "exported"]
 # The two rows this reads are named, not numbered: `graph=` is a counter's answer, so the assertion is
 # that the root graph is the one with the call and `iterate` the one with the branch.
@@ -419,33 +359,25 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 [[tests]]
 name = "ordinary_function_graph"
 desc = "The counterpart of macro_graph_refused, and what makes that entry a measurement: a program of ordinary functions holds no macro graph, so the pass prints it and exits 0. Its red condition is `isMacro` answering true for every graph -- then this program is refused as `it is a macro graph` and the pass exits 1."
-kind = "behavior"
 case = "../../../cases/trans/macro/ordinary_function_graph.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["func square(x: float) => float {", "    return x * x", "    print(square(3.0))"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "macro_graph_refused"
 desc = "The macro side: `#macro` on the declaration is recorded on the graph's exit node, so the graph answers `isMacro` and the pass refuses to print it, naming the graph. Its red condition is that fact not reaching the graph -- the pass then prints the program and exits 0."
-kind = "behavior"
 case = "../../../cases/trans/macro/macro_graph_refused.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 1
 expect_stderr_contains = ["it is a macro graph", "cannot print twice"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "grad_wrapper_graph"
 desc = "The other derivation: a graph whose exit is a call of a macro operator answers `isMacro` through the operator's own record, with no `#macro` declaration. `make_gradient` returns `grad(weighted)`, and `std::stats` prints one name and one boolean per graph in the walk's order; the root graph's boolean is false beside it."
-kind = "behavior"
 case = "../../../cases/trans/macro/grad_wrapper_graph.cml"
 args = ["${case}", "std::stats"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 verify_script = """
 ({ input, assert }) => {
@@ -466,11 +398,8 @@ assert(root >= 0 && stats.macro[root] === false, `an ordinary graph is not one: 
 [[tests]]
 name = "library_instance_dropped"
 desc = "The call of a macro that is a Camel function (the library with_grad, expanded in the second macro round after std::opt inlined the function holding the call) is replaced by its expansion, and the graph that macro was instantiated in for that call is not left behind: the committed graph's reference tables follow its live nodes, so the instance the replaced call named is no longer listed."
-kind = "behavior"
 case = "../../../cases/trans/macro/library_instance_dropped.cml"
 args = ["${case}", "std::macro", "std::opt", "std::macro", "std::stats"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 verify_script = """
 ({ input, assert }) => {
@@ -485,24 +414,18 @@ assert(left.length === 0, `the instance of with_grad that the call named is no l
 [[tests]]
 name = "constant_behind_a_projection"
 desc = "A #macro call's constant result reaches the next call through the projection an arrow writes: the operator between them only takes its input apart, so the argument is still a constant and std::macro evaluates the call it feeds. Its red condition is a judgement that stops at that operator for a reason other than the operator's declaration -- its name, say -- and leaves the call to the run."
-kind = "behavior"
 case = "../../../cases/trans/macro/constant_behind_a_projection.cml"
 args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
-expect_exit = 0
 expect_stdout_exact = "27\n"
 expect_stderr_contains = ["Execute direct macro 'cube"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "function_value_behind_a_projection"
 desc = "The same shape with a constant that is a function value carrying `with` parameters: the projection's declaration only takes its input apart, so the argument is still a constant and std::macro evaluates the call it feeds. After the pass the gradient folds to the constants 1.0 and -4.0 in the root graph, with no projection and no unexpanded macro call left."
-kind = "behavior"
 case = "../../../cases/trans/macro/function_value_behind_a_projection.cml"
 args = ["--log-level", "info", "${case}", "std::macro", "std::opt", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stderr_contains = ["Execute direct macro 'vjp::with_grad"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -523,22 +446,17 @@ timeout_ms = 60000
 [[tests]]
 name = "runtime_argument_stays_a_call"
 desc = "The same shape with a left side that is not a constant: the arrow's input is a call the compiler cannot evaluate, so the argument is not a constant and std::macro leaves the call to the run. The program prints the same number; what it does not write is the evaluation line. Its red condition is a judgement that treats a non-constant input as one."
-kind = "behavior"
 case = "../../../cases/trans/macro/runtime_argument_stays_a_call.cml"
 args = ["--log-level", "info", "${case}", "std::macro", "std::run"]
-expect_exit = 0
 expect_stdout_exact = "27\n"
 expect_output_not_contains = ["Execute direct macro 'cube"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "fault_independent_effects"
 desc = "A fault in a macro body skips what reads it and still runs the independent call beside it: `left` writes and divides by zero, `right` writes and returns 7, the try body's fault is caught by its own boundary, and both writes happen before the program prints the expanded `-1`."
-kind = "behavior"
 case = "../../../cases/trans/macro/fault_independent_effects.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trimEnd().split('\n').map((l) => l.trim()).filter(Boolean)
@@ -549,5 +467,4 @@ assert(lines.includes('right'), 'the independent call did not run: ' + JSON.stri
 assert(lines.every((l) => l === 'left' || l === 'right' || l === '-1'), 'unexpected output: ' + JSON.stringify(lines))
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

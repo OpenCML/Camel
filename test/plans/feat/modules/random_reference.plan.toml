@@ -4,16 +4,19 @@ tier = "fast"
 tags = ["feat", "modules", "random", "philox", "kernels"]
 desc = "The keyed draws against a Philox4x32-10 written outside the compiler: the Random123 known answers pin the reference, then key, fold_in, uniform at four widths, randint, the global stream and the whole-array draw must print its values"
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "reference.philox_values"
 desc = "fold_in, uniform (f64, f32, f16, bf16), randint (narrow and wide range), the keys of seed(7)'s stream and a rand(), and the 2x3 whole-array draw equal the reference; the array's elements are the scalar draws of the derived keys. Four schedulers."
-kind = "behavior"
 case = "../../../cases/modules/random/philox_reference.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const M32 = 0xFFFFFFFFn
@@ -87,16 +90,12 @@ const sc = at('scalars').split(' ').map(Number)
 assert(sc[0] === arr[0] && sc[1] === arr[1] && sc[2] === arr[5], 'the scalar draws are the elements')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "reference.kernel_call"
 desc = "A direct call of the whole-array draws is one kernel operator in the graph of main (rand:uniform_array, rand:normal_array), not the body's per-element philox calls: the kernel's type variable is stated by the call's type argument alone."
-kind = "behavior"
 case = "../../../cases/modules/random/kernel_call.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -107,4 +106,3 @@ assert(labels.filter((l) => l === 'rand:normal_array').length === 1, 'one normal
 assert(!labels.includes('rand:philox'), 'the body ran: ' + labels.join(' '))
 }
 """
-timeout_ms = 20000

@@ -18,29 +18,29 @@ desc = "A pass named through a module that is there: a module that provides no s
 #     the passes it does provide, and nothing else (no list of every pass of the compiler);
 #   * the module is not there at all: the pipeline's unknown-pass answer, with the list, unchanged.
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/modules/pass_not_found/main.cml"
+expect_exit = 1
+timeout_ms = 10000
+
 [[tests]]
 name = "pass_not_exported_by_its_module"
 desc = "declares_not_exported::run: the module declares `run` without `export`; the diagnostic says so, names the pass it does provide, and prints no global pass list."
 kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "declares_not_exported::run", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["PassNotExportedByModule", "Module 'declares_not_exported' declares 'run' but does not export it", "it provides the pass 'other'"]
 expect_output_not_contains = ["not found, available passes are", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
-timeout_ms = 10000
 
 # The module that declares `run` without exporting it is a working pass module: `other` runs.
 
 [[tests]]
 name = "the_other_pass_of_that_module_runs"
 desc = "declares_not_exported::other runs the program and prints 42: the module is usable, the name `run` is what is wrong."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "declares_not_exported::other", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "42\n"
-timeout_ms = 10000
 
 # A module that compiles and provides a pass, but not the one named.
 
@@ -49,24 +49,18 @@ name = "pass_absent_from_a_module_that_compiles"
 tier = "slow"
 desc = "no_pass::run: the module provides `ok` and no `run`; the diagnostic names the module and the pass it provides, and prints no global pass list."
 kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "no_pass::run", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["PassNotProvidedByModule", "Module 'no_pass' provides no pass 'run'", "it provides the pass 'ok'"]
 expect_output_not_contains = ["not found, available passes are", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "the_pass_that_module_provides_runs"
 tier = "slow"
 desc = "no_pass::ok runs the program and prints 42: the module loads fine, so the message above is about the name."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "no_pass::ok", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "42\n"
-timeout_ms = 10000
 
 # probe C: `std::opt` asks for `rules::simplify`, and this directory's rules.cml (found before
 # the standard library's) provides no pass at all. The message must say that, and it must name the
@@ -78,7 +72,6 @@ desc = "std::opt needs rules::simplify; the local rules.cml provides no pass: th
 kind = "negative"
 case = "../../../cases/modules/pass_not_found/shadowed_rules/main.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["PassNotProvidedByModule", "Module 'rules' provides no pass 'simplify'", "it provides no passes"]
 expect_output_not_contains = ["not found, available passes are", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
@@ -97,7 +90,6 @@ desc = "onnx::nosuchpass: `onnx` declares the pass `export` and no `nosuchpass`,
 kind = "negative"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "onnx::nosuchpass", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["PassNotProvidedByModule", "Module 'onnx' provides no pass 'nosuchpass'", "it provides the pass 'export_model'"]
 expect_output_not_contains = ["not found, available passes are", "2011"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
@@ -120,13 +112,10 @@ timeout_ms = 20000
 name = "pass_module_that_cannot_be_loaded"
 desc = "unloadable::run: the file is found and refused by the loader, so the diagnostic is InvalidPassParameter and keeps the loader's reason. unloadable::run: the help says the module itself did not load rather than teaching the key=value spelling; the module's own first reason is in the message the help points at."
 kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "unloadable::run", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["InvalidPassParameter", "its library 'unloadable' cannot be loaded", "Found .cmo but load failed", "The module 'unloadable' itself did not load", "Fix what the loader reported about the module"]
 expect_output_not_contains = ["not found, available passes are", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
-timeout_ms = 10000
 
 # The rule (pass-unavailable-diagnostics 1): a module that fails to load gets its
 # own `help`, one that says the module itself did not load and carries the module's own first
@@ -140,10 +129,7 @@ timeout_ms = 10000
 name = "json_help_of_a_module_that_cannot_be_loaded"
 tier = "slow"
 desc = "unloadable::run with --diag-format json: the whole help, unpinned by the terminal's wrapping; it names the module and carries the loader's first reason, which is the module's own diagnostic from the message."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "unloadable::run", "std::nvm"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
@@ -163,7 +149,6 @@ assert(!d.data.suggestion.includes('key=value'),
     'the parameter paragraph is not the help here: ' + d.data.suggestion)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 10000
 
 # The passing case, next to it: an unrelated missing pass of a module that does load keeps the
 # answer it has today -- `PassNotProvidedByModule`, with the declaration-driven list -- and no
@@ -175,10 +160,7 @@ timeout_ms = 10000
 name = "a_missing_pass_of_a_module_that_loads_keeps_its_own_help"
 tier = "slow"
 desc = "no_pass::run: the module loads, so the diagnostic stays PassNotProvidedByModule, its help is the one about a module's `.cml` pass declarations, and it is not the module-load help."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "no_pass::run", "std::nvm"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
@@ -195,7 +177,6 @@ assert(!d.data.suggestion.includes('did not load'),
     'a module that loads gets no module-load help: ' + d.data.suggestion)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 10000
 
 # the fixture stays text, so review can read it and no loader can accept it. A compiled
 # object (ELF, Mach-O, PE) has NUL bytes; committing one in the fixture's place fails here.
@@ -203,14 +184,12 @@ timeout_ms = 10000
 [[tests]]
 name = "the_unloadable_fixture_is_text"
 desc = "unloadable.cmo is plain text (no NUL byte, valid UTF-8), not a compiled object: the fixture stays readable and no platform's loader can accept it."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/pass_not_found/unloadable_is_text.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["unloadable.cmo is text"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 10000
 
 # The alias table is gone (a pass has one name, its declaration's), so the answer lists the
 # declared passes and no aliases: the listing is what exists, not what used to.
@@ -222,13 +201,10 @@ name = "a_name_with_no_module_stays_unknown"
 tier = "slow"
 desc = "none_such::run: no module file anywhere, so the pipeline still lists the passes it knows."
 kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "none_such::run", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["Pass <none_such::run> not found, available passes are:"]
 expect_output_not_contains = ["PassNotProvidedByModule", "PassNotExportedByModule", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
-timeout_ms = 10000
 
 # `std::null` was an alias of `std::nop`, and it is not a name a pass can have: a pass's
 # declaration is a function of the standard library, whose leaf has to be writable, and `null` is a
@@ -249,9 +225,7 @@ name = "the_deleted_null_spelling_is_not_a_pass"
 tier = "slow"
 desc = "`std::null` resolves to nothing: the pipeline answers the unknown-pass diagnostic and lists the passes and the aliases that exist, and the program does not run. The alias is not a name a pass can have (`null` is a keyword), and no diagnostic points at the spelling that replaced it."
 kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "std::null"]
-expect_exit = 1
 expect_output_contains = ["Unrecognized graph rewriting/scheduling/translation pass 'std::null'", "RuntimeDiag::UnrecognizedGraphPass", "Pass <std::null> not found, available passes are:"]
 # `std::null ->` is the line the alias would print in that listing; the whole point is that the
 # spelling is refused rather than resolved. `42` is the program's own output.
@@ -270,7 +244,6 @@ desc = "rewrite::nosuchpass: `rewrite` is a declaration module whose engines (`r
 kind = "negative"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "rewrite::nosuchpass", "std::nvm"]
-expect_exit = 1
 expect_output_contains = ["PassNotProvidedByModule", "Module 'rewrite' provides no pass 'nosuchpass'", "it provides the passes 'extract', 'first', 'fixpoint', 'optional', 'rewrite', 'saturate'"]
 expect_output_not_contains = ["not found, available passes are", "2011"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
@@ -287,10 +260,7 @@ timeout_ms = 20000
 name = "json_data_of_a_pass_the_module_does_not_provide"
 tier = "slow"
 desc = "no_pass::run with --diag-format json: one diagnostic whose data.stage names the module and the pass while both location fields stay empty (a command line has no file), and whose message names both. This is the hash::nosuchpass instance in the form its own module provides."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "no_pass::run", "std::nvm"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
@@ -311,10 +281,7 @@ timeout_ms = 20000
 name = "json_data_of_a_pass_the_module_does_not_export"
 tier = "slow"
 desc = "declares_not_exported::run with --diag-format json: the same envelope for the other module-specific code; stage names the module and the pass, both location fields are empty."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "declares_not_exported::run", "std::nvm"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
@@ -334,10 +301,7 @@ name = "json_data_of_a_pass_module_that_cannot_be_loaded"
 build = ["release"]
 tier = "slow"
 desc = "unloadable::run with --diag-format json: the pass specification is refused with InvalidPassParameter, and the same envelope holds -- stage names the specification, both location fields are empty because the refusal is about the command line (the loader's words are in the message and are not pinned here)."
-kind = "behavior"
-case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["--diag-format", "json", "${case}", "unloadable::run", "std::nvm"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
@@ -360,10 +324,8 @@ timeout_ms = 20000
 name = "json_data_of_the_reported_instance"
 tier = "slow"
 desc = "hash::nosuchpass with --diag-format json, the run this diagnostic was reported from: hash is a declaration module that provides no passes; the message is the whole answer and data.stage carries hash::nosuchpass, while both location fields are empty because a command line has no file."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "hash::nosuchpass"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one diagnostic: ' + input.stdout)
@@ -387,7 +349,6 @@ timeout_ms = 20000
 [[tests]]
 name = "the_pass_list_is_one_set_in_one_order"
 desc = "The list the unknown-pass diagnostic prints is the passes the pipeline knows, read as a list: the same names in the same order as the golden holds, so a pass added, removed or moved is a red line and a reworded description is not."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/pass_not_found/pass_names.mjs"
 args = ["${case}", "--camel", "${camel}"]

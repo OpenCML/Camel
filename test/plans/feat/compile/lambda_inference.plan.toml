@@ -3,17 +3,19 @@ order = 327
 tier = "fast"
 tags = ["feat", "compile", "lambda", "function_types", "inference"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
 [[tests]]
 name = "lambda_inference.positions"
 desc = "The three positions and the assignment: an argument, a `with` argument, a declared binding, an assignment to it, and a returned result; a lambda that writes no return type takes it from the expected type (1 as an f64 prints 1.0)."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/positions.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "arg 4 6\nwith 42\nmixed 15\nlet 42 101\nexit 1.0\nreturn 42 42 42\n"
 expect_output_not_contains = ["Warning", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.no_expected"
@@ -29,7 +31,6 @@ expect_diagnostic_column = 19
 expect_output_contains = ["The type of the parameter 'x' of this lambda is not written and cannot be inferred: nothing here expects a function type."]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.not_function"
@@ -45,7 +46,6 @@ expect_diagnostic_column = 24
 expect_output_contains = ["the type expected here, 'int', is not a function type"]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.arity"
@@ -61,19 +61,14 @@ expect_diagnostic_column = 25
 expect_output_contains = ["the expected type '(x: int, y: int) => int' takes 2 parameters and the lambda 1"]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.overload_typed"
 desc = "A lambda that writes its parameter types still picks the overload its own type picks, with two overloads of one name and with overloads told apart by the other argument: the same output as on 950b690f5, before inference existed."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/overload_typed.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "over 41 2.5\npick 42 string\n"
 expect_output_not_contains = ["Warning", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.overload_untyped"
@@ -89,7 +84,6 @@ expect_diagnostic_column = 24
 expect_output_contains = ["The type of the parameter 'x' of this lambda is not written and cannot be inferred: nothing here expects a function type."]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.call_in_place"
@@ -105,7 +99,6 @@ expect_diagnostic_column = 20
 expect_output_contains = ["The type of the parameter 'x' of this lambda is not written and cannot be inferred: nothing here expects a function type."]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.func_type"
@@ -120,64 +113,43 @@ expect_diagnostic_column = 19
 expect_output_contains = ["Expected ',' or ')' before '=>'"]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.generic"
 desc = "The former undecided case, now settled: a generic higher-order operator (`map`) binds its type variable from the ordinary argument before the lambda is lowered, so the lambda's parameter type follows without being written."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/generic.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[1, 4, 9]\n"
 expect_output_not_contains = ["Warning", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "lambda_inference.with_arguments"
 desc = "With-arguments take the types of the signature once the ordinary arguments are typed (design principles 7.9): `fold<(a, b) => a + b, 0>` on an int array, with a float accumulator `0.0`, and a tuple parameter that follows the element type of the array `map` maps over."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_arguments.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n4.0\n[11, 22]\n"
 expect_output_not_contains = ["Warning", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_list_from_the_position"
 desc = "A lambda takes the `with` list it does not write from the position it stands in, as it takes parameter types: `apply` expects `<w: float> (x: float) => float` and `(...xs) => 7.0` there is a function of a `with` argument; two `with` parameters keep the position's order."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_list_from_the_position.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "rest_hole 7.0\nnamed_hole 30.0\ntwo_with 6.0\n"
 expect_output_not_contains = ["Warning", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_pack_on_a_lambda"
 desc = "A lambda writes a pack among its `with` parameters and forwards it; the completion binds the pack to the position's `with` list: `through(scaled)` answers `<...ws> (x) => g<...ws>(x)` and gives 6.0 like the lambda reading `w`; `vjp` of a function with no `with` parameters has an empty pack (9.0, slope 6.0)."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_pack_on_a_lambda.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "named=6.00000000000000000 packed=6.00000000000000000\nsquare value=9.00000000000000000 slope=6.00000000000000000\n"
 expect_output_not_contains = ["Warning", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_list_from_a_pack_in_the_position"
 desc = "A position's `with` list can come from a pack (`...WithOf<F>`), instantiated to concrete parameters; a lambda `<w, ...rest>` there names the first and the pack absorbs the rest, and the ordinary parameters come from the same position: `two<2.0, 3.0>()` and `three<2.0>(3.0, 4.0)` = 24.0."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/with_list_from_a_pack_in_the_position.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "one (2.0, 1.0)\ntwo (2.0, 1.0)\nthree (24.0, 1.0)\n"
 expect_output_not_contains = ["Warning", "[Error]", "LambdaParameterWithoutType"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.with_list_from_a_pack_and_a_parameter_it_lacks"
 desc = "The other side: a position whose `with` list came from a pack still says how many parameters it takes, so a lambda writing one more is refused at the parameter it does not reach, with the expected type quoted."
@@ -192,7 +164,6 @@ expect_diagnostic_column = 67
 expect_output_contains = ["the expected type '<__pack_0_0: float> () => (float, float)' ends before the parameter at position 3, which the lambda writes"]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "lambda_inference.rest_parameter_beyond_the_position"
 desc = "The contract an ordinary rest parameter's completion keeps, pinned beside the pack: the position has to reach the rest parameter's own position and may have exactly as many ordinary members as the lambda writes before it. `apply` expects `(a: float) => float`, so `(a, b, ...xs)` asks for a member the position does not have, and the report names the rest parameter and the position it stands at."
@@ -207,136 +178,101 @@ expect_diagnostic_column = 31
 expect_output_contains = ["the expected type '(a: float) => float' ends before the rest parameter, which stands for the parameters from position 3 on"]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "foreach_lambda.array_form"
 desc = "The array literal: `[1, 2, 3]->foreach<func (x) { println(x) }>` -- `x` is an `int` by the function type the `with` position expects."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_form.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda.array_value_form"
 desc = "The same position with an array value (`to_array(0 .. 3)`) instead of a literal: the element type is the receiver's, and the lambda's parameter is still written without a type."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_value_form.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda.range_form"
 desc = "The range form: `(0 .. 3)->foreach<func (x) { println(x) }>`. The declaration names the same `with <f: (item: int) => void>`, so the lambda's parameter is inferable here too."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_form.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda.array_filter"
 desc = "The array form of `filter`, the example the prelude's own text writes."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_filter.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda.range_filter"
 desc = "The range form of `filter`: the prelude promises a lambda given to `filter` needs no parameter type, and this is the range spelling of that promise."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_filter.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda.range_typed"
 desc = "The range forms with every parameter type written: if these pass, the call form is fine and only the unwritten parameter is the question."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_typed.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda_family.array_map"
 desc = "The array form, green before this reading: `T` comes from the receiver, so the whole `with` parameter is typed before the lambda is built."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_map.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda_family.range_map"
 desc = "The range form: `with <f: (item: int) => U>` -- the parameter type is written in the declaration, the result is the lambda's own, and `x` must be an `int` without being written."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_map.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda_family.array_fold"
 desc = "`fold` on an array: the accumulator type is the initial value's and the lambda's two parameters follow it."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/array_fold.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda_family.range_fold"
 desc = "`fold` on a range, the same declaration with `item: int` written: the initial value types `U`, the lambda's two parameters follow it."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/range_fold.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_no_diagnostics = true
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda_family.extra_parameter_is_refused"
 desc = "A lambda with a parameter the position does not have: nothing expects its type, and the call must say so rather than invent one."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/negative_extra_parameter.cml"
 args = ["check", "${case}"]
 expect_exit = 1
 expect_output_contains = ["cannot be inferred"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "foreach_lambda_family.fewer_parameters_is_refused"
 desc = "A lambda with one parameter where the position has two: the second has nothing to take its type from, and the call must say so."
-kind = "behavior"
 case = "../../../cases/compile/lambda_inference/negative_fewer_parameters.cml"
 args = ["check", "${case}"]
 expect_exit = 1
 expect_output_contains = ["cannot be inferred"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

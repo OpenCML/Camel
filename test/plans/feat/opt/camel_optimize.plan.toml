@@ -3,147 +3,119 @@ order = 24
 tier = "fast"
 tags = ["opt", "camel-pass"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "camel_optimize.program_form"
 desc = "`opt::optimize` hands back the rewritten function: the three operations become one, and the reading is the same as the stages written out below."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/optimize.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n"
 
 [[tests]]
 name = "camel_optimize.same_stages"
 desc = "The stages `opt::optimize` is: inline, fold, cse, algebra, dce, written where the program calls them. The reading is the one above, byte for byte."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/stages.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n"
 
 [[tests]]
 name = "camel_optimize.pass_word"
 desc = "`camel prog.cml opt::optimize` is a pass word: it is accepted, it runs, and the pipeline hands on the program it ran over -- the entry function's graph is what the reading shows, and the function the pass was applied to is not `subject`."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
 [[tests]]
 name = "camel_optimize.rounds.by_cpp"
 desc = "The reference: `std::opt` runs rounds until the program stops changing and leaves twelve nodes, the body of `f` inlined into the entry graph and folded."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"nodes\":12,"]
 
 [[tests]]
 name = "camel_optimize.rounds.by_camel"
 desc = "`opt::optimize` repeats its stages until a round leaves the function as it was, and reaches the same body: fourteen nodes, the twelve of the reference and the two of the entry graph, which the Camel pass does not inline `main` into."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"nodes\":14,"]
 
 [[tests]]
 name = "camel_optimize.rounds.one_round_is_not_enough"
 desc = "The stages once each leave eighteen nodes: the second round is what removes the repeated addition."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "opt::inline", "opt::fold", "opt::cse", "opt::algebra", "opt::dce", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"nodes\":18,"]
 
 [[tests]]
 name = "camel_optimize.rounds.max_rounds"
 desc = "`max_rounds=1` is one round of the stages: the same eighteen nodes."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rounds.cml"
 args = ["${case}", "opt::optimize max_rounds=1", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"nodes\":18,"]
 
 [[tests]]
 name = "camel_optimize.growth_budget_reaches_the_inliner"
 desc = "`growth_budget=0` given to `opt::optimize` reaches its inline stage: both calls of `inc` stay calls, where the default inlines them."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "opt::optimize growth_budget=0", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"direct_calls\":2,"]
 
 [[tests]]
 name = "camel_optimize.default_inlines"
 desc = "The control for the case above: with the default budget no direct call is left."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"direct_calls\":0,"]
 
 [[tests]]
 name = "camel_optimize.root_value_keeps_its_table"
 desc = "A stage after an inline commit opens the carried root function value: its table names the graph versions the commit made, not the versions before it."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/root_value_table_after_inline.cml"
 args = ["${case}", "opt::optimize", "std::stats", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"direct_calls\":0,"]
 
 [[tests]]
 name = "camel_optimize.rules_omitted"
 desc = "The `with` parameter left out: the standard set alone, so the `+ 0` of the subject is gone."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rules_omitted.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["omitted"]
 
 [[tests]]
 name = "camel_optimize.rules_empty"
 desc = "`rules: []` is the same value as leaving the parameter out: the empty set adds nothing to the standard one."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rules_empty.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["empty"]
 
 [[tests]]
 name = "camel_optimize.rules_extra_rule_is_added"
 desc = "`[int_distribute]` is added to the standard set and not substituted for it: the distribution law opens the `x * (y + 2)` shape."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rules_extra.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["extra"]
 
 [[tests]]
 name = "camel_optimize.rules_pair_identical"
 desc = "`rules: []` and the parameter left out are one value: the same call of `opt::optimize`, twice, prints the same graph twice, byte for byte, and the two texts compare equal."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rules_pair.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["true"]
 
 [[tests]]
 name = "camel_optimize.pass_word_rules_empty"
 desc = "The same pass word with `rules=[]` written: the empty array constant of the declared type, the same value the default gives, so the same reading byte for byte."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize rules=[]", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "subject\n\n\nstd:op/mul_l\n\nstd:op/mul_l\nstd:op/add_l\n"
 
 [[tests]]
 name = "camel_optimize.rules_default_empty_accepted"
 desc = "A pass declared with `rules: Rule[] = []` runs: the default is a constant, so the pipeline binds it and nothing is called."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/pass_rules_empty/plain.cml"
 args = ["-I", ".", "${case}", "test::quiet", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["camel-ran-marker"]
 
 [[tests]]
@@ -169,19 +141,15 @@ expect_output_not_contains = ["camel-ran-marker"]
 [[tests]]
 name = "camel_optimize.rules_in_one_program"
 desc = "Three `opt::optimize` runs over one named function in one `main`, each unwrapped with `!!`: the runtime accepts the shape and prints the three readings."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/rules_in_one_program.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["omitted", "empty", "extra"]
 
 [[tests]]
 name = "camel_optimize.in_program_fold"
 desc = "`opt::optimize` run inside the program over a function that calls `fold`: expanding the call makes the graphs the next round matches in, and the callee's `size` is read from the draft's program, so the pass completes and `q(3.0)` is 15.0 (3 * 3 + (1 + 2 + 3))."
-kind = "behavior"
 case = "../../../cases/opt/camel_optimize/program_fold.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "q=15.0\n"

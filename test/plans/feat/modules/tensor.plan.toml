@@ -6,13 +6,15 @@ tags = ["feat", "modules", "tensor"]
 # The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
 # pointer is held across a safepoint while the collector moves objects.
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "binary_roundtrip"
 desc = "Typed and context-inferred binary decoding preserves storage bits, including NaN payloads and subnormals."
-kind = "behavior"
 case = "../../../cases/modules/tensor/binary_roundtrip.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -67,10 +69,8 @@ timeout_ms = 10000
 [[tests]]
 name = "binary_bytes"
 desc = "Little-endian tensor payloads preserve f32 signed zero, exact int64, bool, empty and view data."
-kind = "behavior"
 case = "../../../cases/modules/tensor/binary_bytes.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -86,10 +86,8 @@ timeout_ms = 10000
 [[tests]]
 name = "binary_aggregate_bytes"
 desc = "An array whose element type is a struct of pure data writes the element's layout bytes: each field little-endian at its own offset, the padding the layout keeps left as zeros, the fields in declaration order."
-kind = "behavior"
 case = "../../../cases/modules/tensor/binary_aggregate_bytes.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -104,10 +102,8 @@ timeout_ms = 10000
 [[tests]]
 name = "binary_aggregate_roundtrip"
 desc = "Reading a payload back into an array of a struct element type fills each field from its own offset, both for bytes the writer produced and for bytes written by hand."
-kind = "behavior"
 case = "../../../cases/modules/tensor/binary_aggregate_roundtrip.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -134,10 +130,8 @@ timeout_ms = 10000
 [[tests]]
 name = "broadcast_ops"
 desc = "NumPy-style broadcasting across arithmetic, comparison, where, cast, relu, and maximum."
-kind = "behavior"
 case = "../../../cases/modules/tensor/broadcast_ops.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, match }) => {
@@ -155,20 +149,16 @@ timeout_ms = 10000
 [[tests]]
 name = "broadcast_scalar_operand"
 desc = "The scalar side of a broadcasting operator: an f32 value whose type is its own beside a tensor, the round of a loop over a tensor whose shape is not fixed, and the tensor/literal controls."
-kind = "behavior"
 case = "../../../cases/modules/tensor/broadcast_scalar_operand.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["scalar param=18.0", "scalar local=18.0", "round loss=88.0", "round total=264.0", "round left=80.0", "round right=80.0", "round zeros=16.0", "tensor tensor=25.0", "tensor literal=5.0", "literal tensor=5.0"]
 timeout_ms = 10000
 
 [[tests]]
 name = "reductions"
 desc = "Axis reductions with keepdims, full reductions, and softmax/log_softmax along an axis."
-kind = "behavior"
 case = "../../../cases/modules/tensor/reductions.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
@@ -187,12 +177,10 @@ timeout_ms = 10000
 [[tests]]
 name = "sum_to_answers_a_leading_axis_reduction"
 desc = "Ruling 甲's answering half, which no refusal case can pin: `sum_to` reduces the **leading** axes of its operand to the extents its second argument states, and every axis the target states is kept as it states it. Three targets on two operands, and the answers separate the three reductions a broadcast's adjoint actually asks for -- `[2, 3]` to `[3]` removes one axis and answers three numbers, `[2, 3, 4]` to `[4]` removes two and answers four, each a sum of six elements, `[2, 3, 4]` to `[3, 4]` removes one of the three and answers each element as the sum of **two**. A reading that summed the trailing axis, kept the axis it removed, or summed the whole operand reddens a different line: the operand's total is 300 and no line here is 300. The four schedulers agree on all three."
-kind = "behavior"
 case = "../../../cases/modules/tensor/sum_to_answers_a_leading_axis_reduction.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "sum_to(m, [3]) = [5.0, 7.0, 9.0]\nsum_to(c, [4]) = [66.0, 72.0, 78.0, 84.0]\nsum_to(c, [3, 4]) = [[14.0, 16.0, 18.0, 20.0], [22.0, 24.0, 26.0, 28.0], [30.0, 32.0, 34.0, 36.0]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -200,12 +188,10 @@ timeout_ms = 10000
 [[tests]]
 name = "whole_reduction_element_type"
 desc = "The full-form `sum(t)`/`mean(t)` answer the operand's element type, exactly as the by-axis forms do (design principles 8.3): a function declaring `f32` and returning `sum(<f32 tensor>)` compiles (it was a `ReturnTypeMismatch` while the result was `float`), and the same holds at `f64`, `bf16` and `f16`. The bf16 and f16 readings then show the one rounding on the element type's own grid: the type's neighbour of 0.001 summed with 1.0 answers 1.0 for bf16 (spacing 2^-8) and 1.0009765625 for f16 (spacing 2^-10), while the same stored values through an f32 tensor answer the exact sum as f32 and through an f64 tensor the exact sum itself."
-kind = "behavior"
 case = "../../../cases/modules/tensor/whole_reduction_element_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -227,36 +213,30 @@ timeout_ms = 10000
 [[tests]]
 name = "mean_axis_elements"
 desc = "The mean keeps the element type, and its canonical form is `T(sum(float(x)) / float(numel(x)))` with the sum and the division in f64 and one rounding at the end: `mean<0, false>([1, 2, 4] as int[3])` answers `2` (that is `int(7 / 3)`, the conversion `int(·)` already has -- the number a caller reads as a lost average is exactly what the normative form asks for), `shape` of it answers `[]`, `keepdims` answers `[2]`, and the same three elements through `f32(xs)` answer `2.3333333`. `[16777216.0, 1.0, -16777216.0]` separates the accumulations: an f32 accumulator loses the `1` and answers `0`, the f64 one keeps it and answers `0.33333334`. Rows of an `int[2, 3]` reduced on axis 1 answer `[2, 4]`. The four schedulers agree on every line."
-kind = "behavior"
 case = "../../../cases/modules/tensor/mean_axis_elements.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "mean_axis_narrow"
 desc = "A narrow element type keeps the canonical form: the lane is summed in f64 and the unrounded total divided in f64, so the only rounding is the one that stores the quotient on the element type's own grid. Each line puts a `1` where the element type cannot keep it -- `16777216 + 1` is beyond the bf16 significand and `2048 + 1` beyond the f16 one -- so an accumulator of the element type would have lost it and answered `0`, while the f64 one answers `0.334` (bf16) and `0.3333` (f16): the neighbours of `1 / 3` on those two grids. The four schedulers agree on both lines."
-kind = "behavior"
 case = "../../../cases/modules/tensor/mean_axis_narrow.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "whole_reduction_rounding"
 desc = "The full-form `sum(t)`/`mean(t)` accumulate in f64 and round into the element type once (design principles 8.3): for an f32 tensor of 2^24 followed by 1025 ones the sum answers 16778240 (the exact f64 sum 16778241 rounded once, ties to even) where a per-step f32 fold answers 16777216, and this call answered the f64 accumulation 16778241.0 while its result type was `float`; the array reduction over the same elements and the tensor sum handed the array itself have the same value. The mean of 2^25, 7 and 7 answers 11184815 (the f64 quotient 11184815.333333334 rounded once), while rounding the sum to f32 first and dividing again gives 11184816 — two roundings — and the f64 mean of the widened tensor rounds once into exactly the value the f32 tensor's mean has, the width control."
-kind = "behavior"
 case = "../../../cases/modules/tensor/whole_reduction_rounding.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -291,10 +271,8 @@ timeout_ms = 10000
 [[tests]]
 name = "linalg_layout"
 desc = "Batched broadcasting matmul, matrix-vector matmul, linear, layer_norm, and layout operators."
-kind = "behavior"
 case = "../../../cases/modules/tensor/linalg_layout.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
@@ -313,7 +291,6 @@ timeout_ms = 10000
 [[tests]]
 name = "shape_error"
 desc = "Incompatible broadcasting reports DimensionMismatch with both shapes."
-kind = "behavior"
 case = "../../../cases/modules/tensor/shape_error.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -330,10 +307,8 @@ timeout_ms = 10000
 [[tests]]
 name = "static_types"
 desc = "Refined tensor types: a var binding widens at the same rank (Q5 of docs/design/values/arrays.cn.md 2), a cell keeps its rank so a value of another rank gets a binding of its own, branch joins unify, and seeded random is reproducible."
-kind = "behavior"
 case = "../../../cases/modules/tensor/static_types.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -345,10 +320,8 @@ timeout_ms = 10000
 [[tests]]
 name = "gemm_consistency"
 desc = "Blocked GEMM (odd sizes, K beyond one cache block, edge tiles) agrees with broadcast multiply-and-reduce."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_consistency.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, match }) => {
@@ -362,10 +335,8 @@ timeout_ms = 8000
 name = "gc_tail_chain"
 tier = "slow"
 desc = "Tensors in the root frame survive GC stress across a chain of distinct NodeVM tail calls (else-if ladder)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gc_tail_chain.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["gc_tail_chain sum=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -373,10 +344,8 @@ timeout_ms = 8000
 [[tests]]
 name = "cast_like_same_dtype"
 desc = "The gradient of `max` over booleans builds `cast_like` with both operands bool, reaching its same-element-type arm: the aliased mask is retained and released once, and the original bool input is still readable under count mode (`-GcMode counts`)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/cast_like_same_dtype.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["cast_like_same_dtype", "[false, false]", "[true, false]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -384,10 +353,8 @@ timeout_ms = 8000
 [[tests]]
 name = "struct_covariance"
 desc = "Structs, tuples, and arrays of precisely typed tensors are accepted where plain Tensor aggregates are declared."
-kind = "behavior"
 case = "../../../cases/modules/tensor/struct_covariance.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["covariance struct=5.0 array=8.0 tuple=5.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -395,10 +362,8 @@ timeout_ms = 10000
 [[tests]]
 name = "transcendentals"
 desc = "Vectorized exp/tanh/sigmoid/gelu/softmax: accurate ordinary values, IEEE-like saturation at the float range ends, and a subnormal e^-100 (27 * 2^-149, correctly rounded; it used to be flushed to 0)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/transcendentals.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
@@ -421,10 +386,8 @@ timeout_ms = 10000
 [[tests]]
 name = "fuse_linear_reference"
 desc = "Reference results of the tensor::fuse patterns without the pass."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["fuse a=0.0 c=-12.825001 chained=-12.825001 product=-12.625 d=-12.825001 e=-2.625"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -432,10 +395,8 @@ timeout_ms = 10000
 [[tests]]
 name = "fuse_linear_pass"
 desc = "tensor::fuse leaves every result unchanged, including chained patterns, a product with a second user, and a non-row bias."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
 args = ["${case}", "tensor::fuse"]
-expect_exit = 0
 expect_stdout_contains = ["fuse a=0.0 c=-12.825001 chained=-12.825001 product=-12.625 d=-12.825001 e=-2.625"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -444,10 +405,8 @@ timeout_ms = 10000
 name = "fuse_linear_graph"
 tier = "slow"
 desc = "tensor::fuse changes no operator: the graph keeps every matmul/add/relu and records tensor.kernel on each matmul and tensor.fusion on the nodes of the five groups it found; the product with a second reader is in no group."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
 args = ["${case}", "tensor::fuse", "std::gir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -472,10 +431,8 @@ timeout_ms = 10000
 name = "fuse_linear_graph_safe"
 tier = "slow"
 desc = "tensor::fuse safe_fp=true keeps the groups but records the canonical algorithm on every matmul (design principles 8.4)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
 args = ["${case}", "tensor::fuse safe_fp=true", "std::gir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -493,7 +450,6 @@ timeout_ms = 10000
 [[tests]]
 name = "static_shape_error"
 desc = "Shapes known from literals make an incompatible matmul a compile-time ArgumentsRejected error naming the conflict."
-kind = "behavior"
 case = "../../../cases/modules/tensor/static_shape_error.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -527,11 +483,9 @@ timeout_ms = 10000
 name = "reshape_view_gc"
 tier = "slow"
 desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (NodeVM). / reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (FastVM). / reshape shares its input's block: views that outlive their owners read the right elements while the collector marks the heap before and after every collection (the JIT)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["total 16380.0", "[2.0, 4.0, 6.0, 8.0, 10.0, 12.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -540,10 +494,8 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gradient_broadcast_axes"
-kind = "behavior"
 case = "../../../cases/modules/tensor/gradient_broadcast.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const values = input.stdout.trim().split(/\s+/).map(Number)
@@ -557,12 +509,10 @@ timeout_ms = 10000
 [[tests]]
 name = "numeric_contract"
 desc = "max and min are IEEE 754-2019 maximum/minimum on every operator (elementwise, axis reductions): a NaN on either side or anywhere in the reduced axis gives the canonical NaN (it printed only when it came first: max([1, NaN, 3]) was 3, max([NaN, 1, 3]) NaN), -0 is below +0 on either side (max([-0, 0]) was -0); relu(x) = maximum(x, +0) (relu(NaN) was 0); matmul is one fused multiply-add per step in one chain over the whole of k (2^24 then 511 ones gave 16777472: the ones were summed per 256-wide block first); softmax is exp(x - max) / sum(exp(x - max)) bit for bit (it multiplied by a rounded reciprocal). Alike on the four back ends."
-kind = "behavior"
 case = "../../../cases/modules/tensor/numeric_contract.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = """[nan, 0.0, 1.0, 0.0]
 [nan, nan, 0.0, 0.0]
 [nan, nan, 0.0, 0.0]
@@ -587,10 +537,8 @@ timeout_ms = 20000
 [[tests]]
 name = "nan_text_in_a_tensor"
 desc = "A NaN's text carries no sign, and the array's is the only print form (design principles 8.7, docs/design/operators/floating.cn.md 7): `inf - inf` is a NaN whose sign bit is set, and the printer hands the element to the C library, which writes `-nan` for it unless the value is made positive first. The same value writes `nan` as a scalar and in an f64 and an f32 array, and no program writes `tensor(` at all."
-kind = "behavior"
 case = "../../../cases/modules/tensor/nan_text_in_a_tensor.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["-nan", "tensor("]
 expect_stdout_exact = """scalar
 nan
@@ -609,10 +557,8 @@ timeout_ms = 20000
 [[tests]]
 name = "reduced_text_in_an_array"
 desc = "A bf16 and an f16 write the shortest digits that read back as the same element of their own type (design principles 8.7): `0.1 as bf16` prints `0.1`, not the f32 text `0.100097656` of the value it widens to. The digits are searched for in a buffer of their own (camel/utils/number_text.h, `shortestHalfDigits`) and read after that search returns, so the digits of both types are pinned here -- a candidate handed back as a view of that buffer reads as an empty digit string on a build whose frames were reused, and the element then carries no digits at all."
-kind = "behavior"
 case = "../../../cases/modules/tensor/reduced_text_in_an_array.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = """[0.1, -0.1, 1.0, -1.0, 100.0, -100.0]
 [0.1, -0.1, 1.0, -1.0, 100.0, -100.0]
 """
@@ -622,10 +568,8 @@ timeout_ms = 20000
 [[tests]]
 name = "fuse_bits.unfused"
 desc = "The reference bytes of `x @ w + b` and its relu without any pass (the program's own operators)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
 fuse_bits sums=-3.025 1.0
@@ -635,10 +579,8 @@ timeout_ms = 10000
 [[tests]]
 name = "fuse_bits.safe"
 desc = "In safe mode tensor::fuse safe_fp=true records the canonical algorithm on the matmul and the group; the bytes of the marked group are exactly the bytes of the unfused expression, bit for bit (7.4)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
 args = ["${case}", "tensor::fuse safe_fp=true"]
-expect_exit = 0
 expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
 fuse_bits sums=-3.025 1.0
@@ -649,10 +591,8 @@ timeout_ms = 10000
 name = "fuse_bits.default"
 tier = "slow"
 desc = "In default mode the marked group's bytes are still the unfused expression's: the library GEMM name resolves to the canonical kernel in a build without CAMEL_TENSOR_BLAS, and the fusion changed no operator."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
 args = ["${case}", "tensor::fuse"]
-expect_exit = 0
 expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
 fuse_bits sums=-3.025 1.0
@@ -663,11 +603,9 @@ timeout_ms = 10000
 name = "fuse_bits"
 tier = "slow"
 desc = "The FastVM carries the node's attributes into the operator call (the third extra word of OPER) and the JIT path (which falls back to the interpreter for OPER) prints the same bytes: the marked group prints the same bytes as on the node VM, and the attribute changes no number on a build without CAMEL_TENSOR_BLAS."
-kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
 args = ["${case}", "tensor::fuse", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
 fuse_bits sums=-3.025 1.0
@@ -677,10 +615,8 @@ timeout_ms = 10000
 [[tests]]
 name = "gemm_canonical"
 desc = "The GEMM is matmul's canonical algorithm, one fused multiply-add chain per element in ascending k (K = 600, beyond one cache block, with edge tiles). Reference output of the default GEMM unit."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = """gemm product_sum=-152.11356
 gemm affine_sum=-159.64394 relu_sum=3094.4185
 gemm linear_diff=0.0
@@ -691,10 +627,8 @@ timeout_ms = 8000
 [[tests]]
 name = "gemm_canonical.fused"
 desc = "In safe mode (tensor::fuse safe_fp=true) every matmul is withheld from the library GEMM (7.4), so the fused expression is bit-identical to the unfused one: K exceeds one cache block, which is where an accumulation order could show."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical.cml"
 args = ["${case}", "tensor::fuse safe_fp=true"]
-expect_exit = 0
 expect_stdout_exact = """gemm product_sum=-152.11356
 gemm affine_sum=-159.64394 relu_sum=3094.4185
 gemm linear_diff=0.0
@@ -706,10 +640,8 @@ timeout_ms = 8000
 name = "gemm_canonical.library"
 tier = "slow"
 desc = "K=600 is below the library's measured size threshold, so even with a BLAS the default policy's product runs the canonical kernel (diff 0). The test keeps the below-threshold side of the shape decision: the three sums are the canonical ones and the linear/canonical difference stays inside the licence's bound. The above-threshold equivalence is library_gemm.tolerance."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical.cml"
 args = ["${case}", "tensor::fuse"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
@@ -735,10 +667,8 @@ timeout_ms = 8000
 name = "gemm_canonical.generic_unit"
 tier = "slow"
 desc = "The portable GEMM unit (--tensor-isa generic hides AVX2/AVX-512) gives the same bits as the vector units: it writes each fused multiply-add explicitly (on an x86-64 processor without FMA it used to round twice)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical.cml"
 args = ["--tensor-isa", "generic", "${case}", "tensor::fuse safe_fp=true"]
-expect_exit = 0
 expect_stdout_exact = """gemm product_sum=-152.11356
 gemm affine_sum=-159.64394 relu_sum=3094.4185
 gemm linear_diff=0.0
@@ -749,10 +679,8 @@ timeout_ms = 20000
 [[tests]]
 name = "gemm_canonical.bits"
 desc = "The canonical GEMM's storage bits at the d=256 shapes, over the paths the band-major packing change touched: a column band reused by several row tiles, edge row tiles (M=300 leaves 12 rows), edge column panels (N=130 leaves 2 columns), and three K blocks through the carry buffer. The digests are the kernel's bits before that change; a rewriting that re-associates a chain changes them even when the error is small."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical_bits.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "gemm_bits small_n=2806496542438e70a88c5c1952eb62c7b4fbc1fbb077cbdf39af9975c0b076ca\ngemm_bits two_blocks=6fd4d0768e02365caf2501fbcbcb32573796ec59676f5b8a82e4019d2a4e0569\ngemm_bits edges=8ea973273e7e990e72f4ab90e6ff58011181e2f9663cee0a875cc66f2711514c\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -760,10 +688,8 @@ timeout_ms = 8000
 [[tests]]
 name = "gemm_canonical.bits.generic_unit"
 desc = "The same bit guard in the portable GEMM unit: the band-major packing is shared, so its bits must not move either."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical_bits.cml"
 args = ["--tensor-isa", "generic", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "gemm_bits small_n=2806496542438e70a88c5c1952eb62c7b4fbc1fbb077cbdf39af9975c0b076ca\ngemm_bits two_blocks=6fd4d0768e02365caf2501fbcbcb32573796ec59676f5b8a82e4019d2a4e0569\ngemm_bits edges=8ea973273e7e990e72f4ab90e6ff58011181e2f9663cee0a875cc66f2711514c\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -781,10 +707,8 @@ timeout_ms = 20000
 [[tests]]
 name = "gelu_grad.bits"
 desc = "The fused GELU gradient's storage bits at three shapes: the step's own width ([16, 32, 512], the FFN of the d=256 cell), a length that is not a whole number of vectors (1155 = 144 vectors of 8 and a scalar tail of 3), and one element. The digests are the three-pass chain's, shape for shape, in this unit: the kernel rounds the polynomial and the slope as the chain did and takes its tangent from the same vmath::tanh, so one loop in place of three passes moves no bit. No unit of the tensor module opts into contraction (`modules/tensor/CMakeLists.txt`), so these digests are the portable unit's too, digit for digit, and the entry below pins the same three lines through `--tensor-isa generic`: together they say that the reading is the same in both units, in both build configurations, and on a processor without AVX2/FMA (design principles 14.5). That is also why this entry has no `skip_unless`."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_bits.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "gelu_grad_bits ffn=7d29df4309e84b58ddea304f7cbf89c8389f99b103beb9975ae8c23d1d3f1199\ngelu_grad_bits tail=294f48ede40d6baef3432e1e4df86fe997657b7b9862e8eb2c4493709a521b2e\ngelu_grad_bits single=cddf8a6de1c1396d8be68b1c2638a1a2df081d7cb5e6611946552a1eded1fb27\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -792,11 +716,9 @@ timeout_ms = 8000
 [[tests]]
 name = "gelu_grad.bits.generic_unit"
 desc = "The same bit guard in the portable unit (--tensor-isa generic), which is the one whose bits do not depend on the processor: that unit has no fused multiply-add, so nothing in it can contract and a machine without FMA gives these digests too. Since the vector unit no longer opts into contraction either (`modules/tensor/CMakeLists.txt`), it now gives exactly these three lines as well, and the entry above pins them too: the two entries together say that this reading is the same in both units and in both build configurations."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_bits.cml"
 args = ["--tensor-isa", "generic", "${case}"]
 envs = ["CAMEL_TENSOR_ISA=generic"]
-expect_exit = 0
 expect_stdout_exact = "gelu_grad_bits ffn=7d29df4309e84b58ddea304f7cbf89c8389f99b103beb9975ae8c23d1d3f1199\ngelu_grad_bits tail=294f48ede40d6baef3432e1e4df86fe997657b7b9862e8eb2c4493709a521b2e\ngelu_grad_bits single=cddf8a6de1c1396d8be68b1c2638a1a2df081d7cb5e6611946552a1eded1fb27\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -804,10 +726,8 @@ timeout_ms = 20000
 [[tests]]
 name = "gelu_grad.f64"
 desc = "The gradient of `gelu` on an f64 array, element by element, against the value it is the derivative of: the engine's tanh approximation (the forward is 0.8411919906082768 at x = 1, not the erf form's 0.8413447460685429), which a central difference at h = 1e-3 reproduces to 1.3e-7. Before this was fixed the operator wrote its answer at f32 behind an `f64[...]` type: the case then read [0.0, 1.5769529523e-314, 0.0] -- zero where the answer was zero, a 1e-314-scale denormal where it was not, the reading moving with the input -- instead of [-0.08296408384578255, 0.5, 1.0829640838457826]. The three numbers are pinned within the error bound of the composition that computes them, not bit for bit (design principles 8.1: a transcendental is promised a written error bound in ulps, not the same bits on every device). Forward, at x = ±1: 0.5 x (1 + tanh(u)) with u = kScale (x + 0.044715 x^3) -- the tangent's declared 4 ulp, the polynomial's five roundings at 2.5 ulp amplified by (1 - t^2) u / t = 1.63 into t, and two roundings of the outer product: 3.3 ulp, declared 6. Gradient: t enters 1 - t^2, whose own error is 2t / (1 - t^2) = 2.55 times t's, and at x = -1 the terms +0.1588 and -0.2418 cancel into -0.0830, so the second term is 2.9 times the result and the composition is 51 ulp there (3.2 at x = +1): declared 64. The f32 gradient beside it is the arm that was right all along -- the same expression at 24 bits, so the same counts in f32 ulps (its bits are pinned shape by shape by `gelu_grad.bits`; this entry pins its value)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_f64.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 const numbersOf = (line, label) => {
     const prefix = label + '=['
@@ -852,10 +772,8 @@ timeout_ms = 8000
 [[tests]]
 name = "erf_grad.f64"
 desc = "The gradient of `erf` on an f64 array, element by element: 2/sqrt(pi) * exp(-x^2), which a central difference of the printed forward at h = 1e-3 reproduces to 3.8e-7. Before this was fixed the operator wrote its answer at f32 behind an `f64[...]` type, so the case read [0.0, 5.098027537e-315, 0.0] -- zero where the answer was zero and a 1e-314-scale denormal where it was not, the reading moving with the input -- instead of [0.4151074974205947, 1.1283791670955126, 0.4151074974205947]. The numbers are pinned within the composition's error bound (design principles 8.1): the forward is `erf`'s own declared 4 ulp plus the one rounding of the answer, declared 6; the gradient is `kScale * exp(-x^2)` at |x| = 1, where the exponent is exact, so the declared 2 ulp of `exp` plus the two roundings of the product -- 3.5 ulp in the result's own grid, the exp's being an ulp of 0.3679 against a result of 0.4151 -- declared 8. The f32 gradient beside it is the same expression at 24 bits, bounded at the same 8 counts of f32 ulps."
-kind = "behavior"
 case = "../../../cases/modules/tensor/erf_grad_f64.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 const numbersOf = (line, label) => {
     const prefix = label + '=['
@@ -897,10 +815,8 @@ timeout_ms = 8000
 [[tests]]
 name = "erfc_grad.f64"
 desc = "The gradient of `erfc` on an f64 array, element by element: `erfc`'s rule is `erf`'s with the incoming gradient negated, so this is -2/sqrt(pi) * exp(-x^2), which a central difference of the printed forward at h = 1e-3 reproduces to 3.8e-7. The `neg_erf` line is the identity that says the rule runs the right kernel: erfc = 1 - erf makes the two gradients exact negatives, so every element of their sum is 0.0 -- and a zero is a value 7.1 promises exactly, sign included, so that line is still compared bit for bit. Before this was fixed it read [0.0, 1.570800649e-314, 0.0] -- the erf reading with its sign turned, a f32 answer hidden in the low half of each f64 element -- instead of [-0.4151074974205947, -1.1283791670955126, -0.4151074974205947]. The other two lines are pinned within the composition's error bound (design principles 8.1): the forward is `erfc`'s declared 4 ulp plus the one rounding of the answer, declared 6; the gradient is `erf`'s expression with the sign of the incoming gradient turned (an exact negation), so the same 8 ulp -- `exp`'s declared 2 plus the two roundings of the product, at a result whose grid is 0.885 of the exp's. The f32 gradient beside it is the same expression at 24 bits, bounded at the same 8 counts of f32 ulps."
-kind = "behavior"
 case = "../../../cases/modules/tensor/erfc_grad_f64.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 const numbersOf = (line, label) => {
     const prefix = label + '=['
@@ -949,10 +865,8 @@ timeout_ms = 8000
 [[tests]]
 name = "numeric_contract.generic_unit"
 desc = "The numeric-contract program in the portable kernel units: the same output as the default units."
-kind = "behavior"
 case = "../../../cases/modules/tensor/numeric_contract.cml"
 args = ["--tensor-isa", "generic", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["matmul fma_step=0.00048834085\nmatmul chain=16777216.0\nsoftmax equal=0.0\nsoftmax axis=[nan, nan, nan]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -960,12 +874,10 @@ timeout_ms = 20000
 [[tests]]
 name = "int64_sum_exact"
 desc = "The sum of an int64 tensor accumulates exactly in int64 and wraps on overflow (design principles 7.1, 8.7): 2^53 + 1 + 1 + 1 is 9007199254740995 by axis and 9007199254740996.0 (the exact sum rounded once) in full, where an f64 accumulator gave 9007199254740992.0; INT64_MAX + 1 wraps to INT64_MIN in the full sum too. A mean of that exact sum answers the element type as the mean of any value does (design principles: `mean` is `T(sum(float(x)) / float(numel(x)))`), so `mean(big)` is the integer `3002399751580332` -- the f64 quotient of the exact sum, truncated by the conversion `int(·)`, and `mean<0>(wrap)` answers `[-4611686018427387904, -2]` in the element type."
-kind = "behavior"
 case = "../../../cases/modules/tensor/int64_sum.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = """9007199254740995
 3002399751580332
 9007199254740995
@@ -977,23 +889,19 @@ expect_stdout_exact = """9007199254740995
 [[tests]]
 name = "argmax_ieee"
 desc = "argmax and argmin compare by IEEE 754-2019 maximum and minimum (design principles 4.3): the first of equal extremes, the first NaN when there is one (for both), +0 above -0 (argmax of [-0, +0, -0, +0] is 1, argmin 0), integers by value."
-kind = "behavior"
 case = "../../../cases/modules/tensor/argmax_ieee.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1\n3\n1\n1\n1\n0\n0\n1\n1\n3\n[0, 0]\n[1, 2]\n[[0, 0, 1]]\n"
 
 [[tests]]
 name = "take_one_hot"
 desc = "take gathers rows along the first dimension from an int[] and from a rank-1 int64 tensor, keeps repeated rows (the result is [len(indices)] + shape[1:], a copy), and its reverse scatters the rows back with repeated rows accumulating; one_hot makes [n, classes] f32 rows. The integer-label and one-hot forms of softmax cross entropy agree in value and gradient."
-kind = "behavior"
 case = "../../../cases/modules/tensor/take_ops.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["shape=[3, 3] sum=45.0", "take tensor shape=[2, 3] sum=42.0", "take int32 sum=42.0", "take empty shape=[0, 3]", "one_hot=[[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] shape=[2, 3]", "one_hot empty shape=[0, 3]", "diff=0.0 grad_diff=0.0", "take grad=[[2.0, 2.0, 2.0], [1.0, 1.0, 1.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1004,12 +912,10 @@ timeout_ms = 20000
 [[tests]]
 name = "one_hot_rows_are_f32"
 desc = "one_hot([0, 2], 3) is a [2, 3] f32 tensor whose rows are the distributions: it prints as floats, shape is [2, 3], and the sum of its ones is 2.0 -- the rows stand beside logits without a conversion, which is what the signature file states it answers."
-kind = "behavior"
 case = "../../../cases/modules/tensor/one_hot_rows_are_f32.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]\n[2, 3]\n2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1021,12 +927,10 @@ timeout_ms = 20000
 [[tests]]
 name = "whole_extrema_read_every_element"
 desc = "max/min of a grid equal the axis form folded by hand, argmax/argmin answer the row-major position (2 and 1 for a grid whose maximum is the third element), -0 is below +0, a NaN wins both and takes position 1, a tie keeps the earliest, and an int tensor answers its element type and its position."
-kind = "behavior"
 case = "../../../cases/modules/tensor/whole_extrema.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "6.0\n6.0\n1.0\n1.0\n2\n1\n0.0\n-0.0\n1\n0\nnan\nnan\n1\n1\n1\n3\n7\n1\n1\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1037,12 +941,10 @@ timeout_ms = 20000
 [[tests]]
 name = "whole_extrema_of_an_empty_tensor_is_invalid_argument"
 desc = "max, min, argmax and argmin of an f32[0] fault `InvalidArgument`, each message naming the operator that was asked, and the isolated program prints all four kinds rather than exiting."
-kind = "behavior"
 case = "../../../cases/modules/tensor/whole_extrema_fault_kind.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "error InvalidArgument: Invalid argument of 'max': a tensor with no element has no maximum.\nerror InvalidArgument: Invalid argument of 'min': a tensor with no element has no minimum.\nerror InvalidArgument: Invalid argument of 'argmax': a tensor with no element has no maximum.\nerror InvalidArgument: Invalid argument of 'argmin': a tensor with no element has no minimum.\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1050,7 +952,6 @@ timeout_ms = 20000
 [[tests]]
 name = "whole_extrema_fault_stops_the_program"
 desc = "The same call without `attempt` is a fault and not a refusal at compile time: exit code 1 and the diagnostic naming the operator and the reason, at the call site."
-kind = "behavior"
 case = "../../../cases/modules/tensor/whole_extrema_on_an_empty_tensor.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1063,7 +964,6 @@ timeout_ms = 20000
 [[tests]]
 name = "take_out_of_range_is_compile_time"
 desc = "A constant row index outside the statically known first dimension is rejected at the call, with the index and the extent (design principles 3.6, 7.4)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/take_oob.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -1074,7 +974,6 @@ timeout_ms = 20000
 [[tests]]
 name = "take_negative_is_compile_time"
 desc = "A constant negative row index lies outside the extent the first dimension states, so it is rejected at the call as one at or past the extent is: an index takes a position counted from 0, not a count from the end (design principles 3.6, 7.4; types 5.3; expressions 7.1)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/take_negative.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1087,7 +986,6 @@ timeout_ms = 20000
 [[tests]]
 name = "take_runtime_out_of_range"
 desc = "An index known only at run time faults with a located IndexOutOfRange at the take call; a negative index does not wrap."
-kind = "behavior"
 case = "../../../cases/modules/tensor/take_runtime_oob.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1101,7 +999,6 @@ timeout_ms = 20000
 [[tests]]
 name = "one_hot_label_out_of_range"
 desc = "A class label outside [0, classes) is a located IndexOutOfRange at the one_hot call, with the class dimension and its length."
-kind = "behavior"
 case = "../../../cases/modules/tensor/one_hot_oob.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1114,12 +1011,10 @@ timeout_ms = 20000
 [[tests]]
 name = "print_value"
 desc = "An array value prints by its own extents and by the element type its declaration fixes, or, when the declaration fixes none (a `Tensor` parameter), by the type the value holds: a rank-2 value comes out nested and complete instead of as its first extent flat, and no element is `null`. The controls keep the rank-1 and rank-0 forms and the same value read through a declaration that names the element type."
-kind = "behavior"
 case = "../../../cases/modules/tensor/print_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -1222,11 +1117,9 @@ timeout_ms = 20000
 [[tests]]
 name = "generic_signature.element_type"
 desc = "The array spelling of a tensor signature's parameter is an explicit generic: `shape`, `numel`, `dim` and `to_bytes` take a `f32[3]`, a `f32[...]` and an `int[3]`, the argument's element type instantiates the type variable (`t[0]` is that type, so `firstElement` returns `f32` for the float array and `int` for the int array), and the rank is the argument's. The module `Tensor` spelling of the same names still stands, so what the tensor operators return is unchanged."
-kind = "behavior"
 case = "../../../cases/modules/tensor/generic_signature_element_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
@@ -1244,11 +1137,9 @@ timeout_ms = 10000
 [[tests]]
 name = "generic_signature.scalar_shape"
 desc = "A scalar has no dimensions: `shape` answers the empty list, with its length stated by the type's zero rank (design principles 7.4)."
-kind = "behavior"
 case = "../../../cases/modules/tensor/generic_signature_text_elements.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "[]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -1258,11 +1149,9 @@ timeout_ms = 10000
 [[tests]]
 name = "op_stats.table"
 desc = "`std::profile opstats=true` prints the kernel-timing table: one line per operator that ran, with its calls and its time, the module's kernels measured through timing trampolines instead of the kernels themselves."
-kind = "behavior"
 case = "../../../cases/modules/tensor/op_stats.cml"
 args = ["${case}", "std::profile", "report=false", "hints=false", "opstats=true", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["8"]
 expect_stderr_contains = ["tensor op stats:", "  operator                      calls     total ms    us/call      %", "  zeros ", "  add ", "  multiply ", "  sum "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1271,11 +1160,9 @@ timeout_ms = 10000
 [[tests]]
 name = "op_stats.off_by_default"
 desc = "The same program with `std::profile report=false hints=false` and no `opstats`: no table, no timing trampolines, and the program's own output unchanged."
-kind = "behavior"
 case = "../../../cases/modules/tensor/op_stats.cml"
 args = ["${case}", "std::profile", "report=false", "hints=false", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["8.0"]
 expect_output_not_contains = ["tensor op stats:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1287,12 +1174,10 @@ timeout_ms = 10000
 [[tests]]
 name = "not_mask"
 desc = "`!` takes a bool array -- a mask bound to a name, a written literal, and the mask `===` gives -- and negates it element by element: `[1,2],[3,4] !== [1,9],[3,0.5]` is `[[false, true], [false, true]]`, `!(a === b)` is the same answer, the two spellings compare equal element-wise, `![true, false]` is `[false, true]`, and negating a mask twice returns it. A bool array is not a numeric tensor (`isTensorType` answers for numeric arrays), so this is the one unary operator registered with the wider parameter kind; before it existed `!` on a mask had no overload and the element-wise `!==` had no spelling other than its own arm."
-kind = "behavior"
 case = "../../../cases/modules/tensor/not_mask.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[[false, true], [false, true]]\n[[false, true], [false, true]]\n[[true, true], [true, true]]\n[false, true, false]\n[false, true]\n[true, true, true]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1308,12 +1193,10 @@ timeout_ms = 10000
 [[tests]]
 name = "grad.f64.width"
 desc = "The gradient of an f64 tensor is written at f64's width, element for element: `sum(gelu(x))`, `sum(erf(x))`, `sum(erfc(x))` (which is `erf_grad` with dy negated) on x = [-1, 0, 1], and `layer_norm`'s three answers on x = [[1,2,3],[4,5,6]], gamma = [1, 0.5, 2], beta = [0.1, 0.2, 0.3]. Repair: before it, `gelu_grad` and `erf_grad` wrote an f32 buffer (12 bytes) behind an f64 type (24 bytes), so the low half of each element was an f32 the kernel wrote and the high half was not part of what it wrote -- the number read is a denormal of order 1e-314, deterministic for a given input, while the forward had answered at 8 bytes per element all along. `layer_norm_grad`'s `layerNormGradInfer` stated f32 while its kernel already wrote the input's width; its three answers are here as the guard against a re-narrowed buffer. `bytes=` is the storage's own length over `to_bytes`; the values are the analytic derivatives, checked against a central difference of the forward to 1e-9 and pinned to 1e-12 here."
-kind = "behavior"
 case = "../../../cases/modules/tensor/grad_f64_width.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert, approx, match }) => {
@@ -1346,12 +1229,10 @@ timeout_ms = 10000
 [[tests]]
 name = "two_arms_shared_array_reshape"
 desc = "Two parallel arms reshape the same inline constant, block-backed constant and counted array in both axes; a view of an inline constant is a snapshot, a block-backed constant carries a shared block, and both leave the source in place for the other arm. `two_arms_shared_array_reshape all_ok=true` is the reading; the four schedulers agree."
-kind = "behavior"
 case = "../../../cases/modules/tensor/two_arms_shared_array_reshape.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["two_arms_shared_array_reshape all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

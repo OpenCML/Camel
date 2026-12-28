@@ -17,15 +17,18 @@ order = 377
 tier = "fast"
 tags = ["feat", "modules", "graph", "edit"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "exit_is_the_node_the_function_hands_out"
 desc = "`exit` of the graph of `main` answers the addition the function returns: an operator node, of type `int`, an anchor, read by nothing -- and the same node an independent search for 'the addition that reads an addition' finds, which is what the query claims to be. Before this query existed a pass had to scan `nodes` and test `is_anchor` to name the node an edit that changes what the function gives has to put a value in the place of. The file `-o` names holds 55 -- the value on the node the pass read -- so the graph the pass read is the program that ran; the returned value is the function's own and gives no exit code."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits_exit.cml"
 args = ["-o", "${test_tmp}/edits_exit.txt", "${case}", "orderprobe::exit_shape", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "NodeKind::Oper int true 0 2 1\ntrue\n"
-timeout_ms = 20000
 verify_script = """
 const text = fs.readFileSync(input.test_tmp + '/edits_exit.txt', 'utf8').trim()
 assert(text === '55', JSON.stringify(text))
@@ -34,22 +37,16 @@ assert(text === '55', JSON.stringify(text))
 [[tests]]
 name = "params_are_the_ports_the_declaration_states"
 desc = "`params` of the graph of `inc` answers the one port node its declaration `(x: int)` makes: one node, of type `int`, and the same node `nodes` lists -- a port is a node of the graph like any other, which is what lets `add_param` add one and `erase` take an unused one away. Before this query existed a pass that had to know the parameters of a function counted the ports itself."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits.cml"
 args = ["${case}", "orderprobe::params_of", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "ports: 1 int\nin nodes: 1\n126\ntext\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_adds_an_edge_and_the_program_still_computes"
 desc = "Two `println` statements of `main` write to the console and neither is ordered by an order edge: `order_read` sees no order edge reaching the second, `order_add` writes one from the first, and the `order_read` after it sees one edge that reaches that `println`. The program prints the same two values, because an order edge only orders and never makes a node run (design principles 3.1). A pure node would drop the edge instead: the encoder keeps an ordering only where the node it reaches arranges itself nowhere (`src/runtime/graph.cpp`)."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits_order.cml"
 args = ["${case}", "orderprobe::order_read", "orderprobe::order_add", "orderprobe::order_read", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\nfalse\n1\ntrue\n28\n27\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_refuses_a_cycle"
@@ -59,7 +56,6 @@ case = "../../../cases/modules/graph_pass/edits_order.cml"
 args = ["${case}", "orderprobe::order_cycle", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["graph.order", "the edge would form a cycle"]
-timeout_ms = 20000
 
 # The anchor of the graph, replaced and erased: `replace(exit(d), v)` re-points what the exit hands
 # out and leaves both nodes in the graph; `erase` of the same node is still refused. The two readings
@@ -67,12 +63,8 @@ timeout_ms = 20000
 [[tests]]
 name = "replace_the_exit_points_the_graph_at_another_value"
 desc = "`replace(exit(d), v)` makes the function give `v`, keeps the exit node, and leaves the node that was the result before in the graph; the committed function returns the new value"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/replace_exit.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[before] handed=std:op/mul_l muls=1\n[after] anchor_alive=true old_alive=true old_users=0 handed= muls=1\n[committed] muls=1\n[run] the edited function:\nfirst\n7\n"
-timeout_ms = 20000
 
 # `replace(exit(d), v)` of a plain body: the exit is the value node itself, so the graph moves its
 # exit, output and return names to `v` and re-points the old value's other readers; a `sync` exit is
@@ -81,71 +73,43 @@ timeout_ms = 20000
 [[tests]]
 name = "replace_the_exit_of_a_plain_body_with_one_input"
 desc = "`replace(exit(d), v)` of a plain body whose exit is a one-input result (`-x`) moves the graph's exit, output and return names to `v` and keeps the old node. The input is not the handed value: replacing the exit makes the function give `v`, not `-v`."
-kind = "behavior"
 case = "../../../cases/modules/graph_edits/replace_exit_plain_one_input.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[edit] old_alive=true old_users=0 old_anchor=false exit_is_new=true\n7\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "replace_the_exit_of_a_sync_body_with_one_input"
 desc = "`replace(exit(d), v)` of a sync body changes the first normal input of the exit gate and keeps the gate; it must not take the return node's own input as the handed value. The function yields `v`, and the old result node stays in the graph."
-kind = "behavior"
 case = "../../../cases/modules/graph_edits/replace_exit_sync_one_input.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[edit] gate_stays=true old_alive=true old_users=0 forwarded_is_new=true\nside\n7\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "replace_the_exit_of_a_plain_body_with_two_inputs"
 desc = "`replace(exit(d), v)` of a plain body whose result has two inputs (`x * 1`) names the result node itself, not one of its inputs. The graph moves its names to `v`, the old node stays, and the function gives `v`."
-kind = "behavior"
 case = "../../../cases/modules/graph_edits/replace_exit_plain_two_inputs.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[edit] old_alive=true old_users=0 old_anchor=false exit_is_new=true\n7\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "replace_the_exit_rewires_the_result_nodes_other_readers"
 desc = "The result node is also read by an effect statement. Replacing the exit moves both that reader and the exit gate to the new value, so the statement prints it and the function returns it."
-kind = "behavior"
 case = "../../../cases/modules/graph_edits/replace_exit_sync_other_readers.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[edit] old_readers_before=2 old_readers_after=0 forwarded_is_new=true\n7\n7\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "replace_the_exit_when_the_exit_is_a_parameter"
 desc = "The exit of a function that returns a parameter is the port itself. `replace(exit(d), v)` moves the exit, output and return names off the port to `v`, the port stays, and the function gives `v`."
-kind = "behavior"
 case = "../../../cases/modules/graph_edits/replace_exit_parameter.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[edit] old_alive=true old_users=0 old_anchor=false exit_is_new=true\n7\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "erase_the_exit_is_still_refused"
 desc = "`erase` of the node the graph hands its value out of is refused with the reason it names, so the rule that a replacement may re-point an anchor did not loosen what may be deleted"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/erase_anchor_refused.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["refused:", "graph.erase", "the node anchors its graph"]
-timeout_ms = 20000
 # `eval(n)` takes the node as a value the program got at run time, not as a spelling the compiler can
 # see: the test folds two different nodes of the same function and pins both numbers, so a wrong
 # answer cannot hide behind a type check.
 [[tests]]
 name = "eval_folds_a_node_the_program_picked_at_run_time"
 desc = "`eval(n)` folds the constant operator of whichever arithmetic node the program selected at run time, and the two selections give two different values back from the edited function"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/eval_node.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[eval] which=0 op=std:op/add_l operands=2\nsubject runs\n[run] the edited function: 45\n"
-timeout_ms = 20000

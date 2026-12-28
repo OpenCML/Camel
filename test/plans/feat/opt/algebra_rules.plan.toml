@@ -12,7 +12,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "algebra_rules.agreement.by_cpp"
 desc = "The reference: std::cxx::algebra neutral_only=true on the ten neutral forms, followed by the same dce the library side runs; no pure operation is left and the prints stay."
-kind = "behavior"
 case = "../../../cases/opt/algebra_rules/agreement.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::cxx::dce values_only=true", "std::gir", "std::nop"]
 expect_stdout_contains = ["label=\"std:io/println\""]
@@ -83,7 +82,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "algebra_rules.divergence.by_cpp"
 desc = "The reference from this tree: std::cxx::algebra neutral_only=true keeps the add and mul anchors of `anchor_add` and `anchor_mul32` and the product over the print in `effect_mul_zero`."
-kind = "behavior"
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
 expect_stdout_contains = ["\"label\": \"std:op/add_l\"", "\"label\": \"std:op/mul_i\"", "\"label\": \"std:op/mul_l\"", "\"label\": \"debug:print\""]
@@ -194,10 +192,8 @@ compare_fields = ["exit_code", "stdout_normalized"]
 name = "algebra_rules.tensor.left_side_leaves_the_chain"
 tier = "slow"
 desc = "`array_combine` after the rewrite, counted: the replacement takes the whole matched left side, so the form comes out at 5 nodes and 6 edges, the shape `array_double` measures here; `tables.mjs` bounds it against the reference column and this entry names the number."
-kind = "behavior"
 case = "../../../cases/opt/algebra_rules/tensor_forms.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "measure::report", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -217,15 +213,12 @@ verify_script = """
   assert(field('println') === '1', `the effect the block writes was taken with the terms: ${row}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "algebra_rules.tensor.shared_term_stays"
 desc = "The reverse control of `array_combine`'s measurement: a term the program reads again keeps its place, so a matched product with another reader stays and the form has two products and no add."
-kind = "behavior"
 case = "../../../cases/opt/algebra_rules/shared_term.cml"
 args = ["${case}", "rules::simplify", "measure::report", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -242,4 +235,3 @@ verify_script = """
   assert(count('tensor_mul') === '2', `the term the program reads again did not stay beside the law's product: ${shared}`)
 }
 """
-timeout_ms = 20000

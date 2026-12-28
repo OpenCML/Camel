@@ -31,10 +31,8 @@ verify_script = """
 [[tests]]
 name = "inline_cycle.within_call_no_pass"
 desc = "The legal half of seed 23 with no pass: the program runs, prints its sixteen lines, and `std::stats` reads 36 direct calls; the closure only reads `v37`."
-kind = "behavior"
 case = "../../../cases/opt/inline_cycle/seed23_fold_inline_within_call.cml"
 args = ["${case}", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout || ''
@@ -50,10 +48,8 @@ verify_script = """
 [[tests]]
 name = "inline_cycle.within_call_fold_then_inline"
 desc = "The same program under the pair that found the defect: 1 direct call remains (from 36 with no pass) -- the lifted prelude specialization, which the program calls through a function value and no inliner can take -- and the sixteen lines are the ones the run without the passes prints. A pipeline that stops inlining leaves 36 here and turns the entry red."
-kind = "behavior"
 case = "../../../cases/opt/inline_cycle/seed23_fold_inline_within_call.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::inline", "std::stats", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout || ''

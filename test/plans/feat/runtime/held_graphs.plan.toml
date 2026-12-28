@@ -3,6 +3,14 @@ order = 385
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "witness"]
 desc = "The graphs a program holds survive a commit that retracts what nothing reads: `#impl` bodies are reached through their own holder and not from the root (design principles 8.8). `test::impl` lists what the program holds through `Program::implBodies`, so it lists the same bodies before and after the macro's commit, and the program prints the same three lines with and without the optimizer."
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
 # `test::impl` prints `IMPL bodies N` and one `IMPL graph <name> body=… nodes=… edges=…` line per graph
 # the program holds; the count covers every `#impl` body the program holds, imported modules included,
 # so the script names the bodies this case reads and reads the count against them. The listing names
@@ -10,10 +18,7 @@ desc = "The graphs a program holds survive a commit that retracts what nothing r
 [[tests]]
 name = "runtime.held_graphs.the_four_bodies_the_program_holds"
 desc = "The program holds the bodies it reads: `test_support::held_graphs_add<int>`, whose direct call folds into the module's kernel, and three from `str`, which the macro's filter, split and repeat reach through the function value. The listing carries every `#impl` body the program holds, imported modules' own among them, so the entry names the four and reads the count against them."
-kind = "behavior"
-case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "test::impl", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
@@ -33,16 +38,11 @@ verify_script = """
     }
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "runtime.held_graphs.the_commit_retracts_no_body_the_program_holds"
 desc = "After `std::macro` -- the pass whose commit folds the configuration read into a constant and retracts the graphs the expansion left unread -- the program still holds the same bodies. The commit that publishes the expansion is not allowed to take a body: what the program holds is not this commit's to take."
-kind = "behavior"
-case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "test::impl", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
@@ -62,29 +62,17 @@ verify_script = """
     }
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 # The two runs are the third assertion: the same program under `std::macro std::run` and
 # `std::macro std::opt std::run` prints the same three lines, byte for byte.
 [[tests]]
 name = "runtime.held_graphs.the_program_runs_after_the_macro_commit"
 desc = "The program runs after the macro pass: the folded configuration read prints once, the score it built is 186.0, and `test_support::held_graphs_add` returns 42 for the two arguments, its direct call folded into the kernel while the body stays part of the program. This is the reading the next entry is compared with."
-kind = "behavior"
-case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "std::run", "--arg", "a=19", "--arg", "b=23"]
-expect_exit = 0
 expect_stdout_exact = "reading test/cases/runtime/held_graphs/weights.txt\n186.0\n42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "runtime.held_graphs.the_program_runs_after_the_optimizer"
 desc = "The same program with `std::opt` between the macro pass and the run prints the same three lines, so the graphs the commit kept are the graphs the program runs with."
-kind = "behavior"
-case = "../../../cases/runtime/held_graphs/held_graphs_survive_the_commit.cml"
 args = ["${case}", "std::macro", "std::opt", "std::run", "--arg", "a=19", "--arg", "b=23"]
-expect_exit = 0
 expect_stdout_exact = "reading test/cases/runtime/held_graphs/weights.txt\n186.0\n42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000

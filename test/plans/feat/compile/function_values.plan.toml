@@ -4,14 +4,17 @@ tier = "fast"
 tags = ["feat", "compile", "closures", "functions"]
 desc = "Functions named as values: bound with let, returned, captured, and the value of a function that captures names."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+timeout_ms = 8000
+
 [[tests]]
 name = "nested_function_value"
 desc = "A function that captures a name, called directly and also used as a value; the value used to lack the captures and the run crashed (progen F25) (nvm)"
-kind = "behavior"
 case = "../../../cases/compile/function_values/nested_function_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -29,17 +32,13 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "nested_function_value"
 tier = "slow"
 desc = "A function that captures a name, called directly and also used as a value; the value used to lack the captures and the run crashed (progen F25) (jit)"
-kind = "behavior"
 case = "../../../cases/compile/function_values/nested_function_value.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -57,16 +56,12 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "return_named_function"
 desc = "A function named after return is returned as its function value; it used to be an internal error without a position (progen F31) (nvm)"
-kind = "behavior"
 case = "../../../cases/compile/function_values/return_named_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -79,17 +74,13 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "return_named_function"
 tier = "slow"
 desc = "A function named after return is returned as its function value; it used to be an internal error without a position (progen F31) (jit)"
-kind = "behavior"
 case = "../../../cases/compile/function_values/return_named_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -102,16 +93,12 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "let_named_function"
 desc = "let g = f binds the function value of f, which a lambda can capture; the capture used to be rejected (progen F33) (nvm)"
-kind = "behavior"
 case = "../../../cases/compile/function_values/let_named_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -126,17 +113,13 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "let_named_function"
 tier = "slow"
 desc = "let g = f binds the function value of f, which a lambda can capture; the capture used to be rejected (progen F33) (jit)"
-kind = "behavior"
 case = "../../../cases/compile/function_values/let_named_function.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -151,7 +134,6 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "return_operator_name"
@@ -167,7 +149,6 @@ expect_diagnostic_column = 5
 expect_output_contains = ["'println' is used as a value here, but it names an operator with 3 signatures"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "capture_operator_name"
@@ -183,7 +164,6 @@ expect_diagnostic_column = 9
 expect_output_contains = ["'p' is used as a value here, but it names an operator with 4 signatures"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "function_values.a_value_that_is_not_a_function"
@@ -199,7 +179,6 @@ expect_diagnostic_column = 14
 expect_output_contains = ["Invalid call to 't' with argument types <> (float)", "has type '(float, float)', and that is not a function", "there is nothing here to call"]
 expect_output_not_contains = ["Camel Invariant Violation", "Guarantee", "Target node of LINK must be a function or operator node", "never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "function_values.two_arguments_to_a_one_port_member"
@@ -218,14 +197,11 @@ assert(input.diagnostics[1].line === 29 && input.diagnostics[1].column === 34, J
 expect_output_contains = ["Function of type '(ct: float) => (float,)' cannot be called with argument types: <> (float, float)"]
 expect_output_not_contains = ["Camel Invariant Violation", "Guarantee", "never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "operator_name_has_a_graph"
 desc = "A name bound to an operator holds the operator's function value: `let p = len` binds it and `p('abc')` calls it, and the graph the value path built is printed by `std::gir`."
-kind = "behavior"
 case = "../../../cases/compile/function_values/operator_name_has_a_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["label=\"std:struct/len_str\", type=\"OPER\"", "type=\"CALL\", value_type=\"void\""]
 timeout_ms = 20000

@@ -7,90 +7,75 @@ desc = "The `do atomic` body of an `each` family node: a block locks the resourc
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "atomic.block_runs_the_same"
 desc = "`withdraw` reads a balance and writes it back inside `each for round in [0] do atomic { ... }`: the body runs as the ordinary round it is written as, so the sequential back ends print the same four lines (20, 10, 0, 0), and so do the others."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["20\n10\n0\n0"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.list_runs_the_same"
 desc = "`do atomic (source, target) { ... }` names both references the body touches: it runs as the same ordinary block and prints 32 and 10 on every back end."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block_list.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["32\n10"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.each_rounds_count_deterministically"
 desc = "Eight rounds of `each for round in 0 .. 8 do atomic { ... }` each read the counter, add one and write it back. The rounds may run on the pool as parallel ranges, and a round takes the locks of its `do atomic` block when it starts and releases them when it ends, so no round comes between another's read and write and the count is exactly 8 on every back end."
-kind = "behavior"
 case = "../../../cases/effects/atomic_each_rounds_counted.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["8"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.block_in_a_called_function_counts"
 desc = "The block stands in the function an `each` body calls, not in the body itself: eight rounds of `main`'s repetition each call `withdraw`, which holds the counter under `do atomic`, so the count is exactly 8. The repetition's own graph holds no Atomic region -- the one it calls does -- and the answer still has to be exact on every back end."
-kind = "behavior"
 case = "../../../cases/effects/atomic_called_by_each_round.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["8"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.gir_shows_the_footprint_lock"
 desc = "A body without a list locks its footprint, and `std::gir` shows it on the Atomic region of the block: the one reference `withdraw` is handed, named `state::Ref`, on a region whose parent is the body region the `do` opened (`region #2`, `parent=1`)."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "${run_gir}"]
-expect_exit = 0
 expect_stdout_contains = ["atomic parent=1 locks=\"[state::Ref]\""]
 
 [[tests]]
 name = "atomic.gir_shows_the_listed_locks"
 desc = "A body with a list locks exactly the list, and `std::gir` shows the entries as the program wrote them."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block_list.cml"
 args = ["${case}", "${run_gir}"]
-expect_exit = 0
 expect_stdout_contains = ["locks=\"[source, target]\""]
 
 [[tests]]
 name = "atomic.jgir_shows_the_locks"
 desc = "The JSON form of the dump carries the same lock names on the region, whose kind is `atomic`."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block_list.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"kind\": \"atomic\"", "\"locks\""]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
 [[tests]]
 name = "atomic.listed_untouched_warns"
 desc = "`do atomic (a, b)` with a body that touches only `a`: `b` is locked for no reason, a warning at the entry that names it. The body still runs."
-kind = "behavior"
 case = "../../../cases/effects/atomic_list_untouched.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_diagnostic_name = "SemanticDiag::AtomicListedUntouched"
 expect_stdout_contains = ["1"]
 expect_output_contains = ["atomic_list_untouched.cml:", "'b'"]
@@ -111,20 +96,16 @@ expect_output_contains = ["atomic_entry_not_resource.cml:", "is not a resource"]
 [[tests]]
 name = "atomic.normal_resource_listed_or_unlisted_runs"
 desc = "A resource that is not `exclusive` is written under `do atomic` like any other: the round with `session` in its list and the round with no list at all both run, the calls leave `a` at 3, and there is no warning. The two rounds stand in two graphs (each is its graph's only loop)."
-kind = "behavior"
 case = "../../../cases/effects/atomic_normal_resource.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["3"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "atomic.resource_list_narrows_runs"
 desc = "A list after `do atomic` narrows what the round locks; a normal resource left out of the list is not refused. `send` writes `session` under `do atomic (a)` in `main`, and the round runs and prints 1."
-kind = "behavior"
 case = "../../../cases/effects/atomic_resource_list_narrows.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["1"]
 expect_output_not_contains = ["error", "warning"]
 
@@ -164,7 +145,6 @@ expect_diagnostic_column = 9
 [[tests]]
 name = "atomic.nested_through_a_function_value_faults"
 desc = "A block entered through a function value is not known where the outer block is compiled: `f` calls `inner`, whose body holds a block of its own. The outer block's guard is held when the inner one is entered, so the run stops at the inner block with the named fault at the inner block's place instead of nesting; the parallel scheduler is the back end whose blocks take locks."
-kind = "behavior"
 case = "../../../cases/effects/atomic_nested_function_value.cml"
 args = ["${case}", "${run_prl}"]
 expect_exit = 1
@@ -177,11 +157,9 @@ expect_stderr_contains = ["An atomic block was entered while another is held"]
 
 [[tests]]
 name = "atomic.known_footprint_is_measured"
-kind = "behavior"
 desc = "A call through a function value stored in a struct field is instantiated per concrete callback: the field's function type takes the resources of the callback the construction stores, so the instance of `run_twice` carries a fixed field and the atomic round can name the handles its two calls write. The callback doubles its argument, so the round answers 6."
 case = "../../../cases/effects/err_atomic_unknown_footprint.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n"
 expect_output_not_contains = ["AtomicUnknownFootprint"]
 
@@ -210,69 +188,55 @@ expect_output_contains = ["err_resource_exclusive.cml:", "'session'", "do atomic
 [[tests]]
 name = "atomic.region_outside_each_body_is_reported"
 desc = "An Atomic region outside an `each` body is reported by name: a commit of a draft that puts the region in the graph's own body prints `RuntimeDiag::PassAtomicOutsideEachBody`, while the same region in the EACH body is read clean."
-kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
-expect_exit = 0
 expect_stdout_contains = ["ATOMIC_PLACEMENT program reports=0", "ATOMIC_PLACEMENT outside reports=1 check=atomic placement diag=RuntimeDiag::PassAtomicOutsideEachBody", "not in the body of an each-family node", "ATOMIC_PLACEMENT inside reports=0"]
 
 [[tests]]
 name = "atomic.lock_manager"
 desc = "Bodies that name the same resources in different orders take them in one canonical order (ambient resources by name, then handles), so eight threads keep exact counters without deadlock; a body that faults gives its resources back; a body entered under another is refused."
-kind = "behavior"
 case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
-expect_exit = 0
 expect_stdout_contains = ["ATOMIC_LOCKS order=console,handle,handle same_for_both_written_orders=yes exact=yes released_on_fault=yes nested=refused"]
 
 [[tests]]
 name = "atomic.inline_keeps_the_lock"
 desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument, and `std::gir` shows the three regions locking `state::Ref`; the inlined program prints the same on every back end that runs it."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "${run_inline_gir}"]
-expect_exit = 0
 expect_stdout_contains = ["atomic parent=", "locks=\"[state::Ref]\""]
 expect_output_not_contains = ["locks=\"[]\""]
 
 [[tests]]
 name = "atomic.inlined_runs_on_prl"
 desc = "The inlined program runs on the parallel scheduler with the same output as the others."
-kind = "behavior"
 case = "../../../cases/effects/atomic_block.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
-expect_exit = 0
 expect_stdout_contains = ["20\n10\n0\n0"]
 
 [[tests]]
 name = "atomic.each_collects_a_handle_read"
 desc = "A round with no call and no Atomic region: `println(each for round in [0] do state::get(counter))` reads the reference `main` holds and the repetition collects the value. Nothing in the body is a tail call, so the repetition is one the parallel scheduler may hand to parallel ranges, and the round reads `counter` from the frame its range was given. Prints `[7]` when that frame has the reference."
-kind = "behavior"
 case = "../../../cases/effects/each_collects_a_handle_read.cml"
 backends = ["prl"]
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["[7]"]
 
 [[tests]]
 name = "atomic.each_reads_a_parameter_ref"
 desc = "A round whose body is the read alone, of the `state::Ref` its function was handed, with no Atomic region anywhere: the round runs in a range, and the slot it reads is the one the parameter's port stands for -- a slot no node of the round writes, so the range's frame gets it carried. Prints `[7]`; a null operand here is the `state:` reading a reference the type says is there."
-kind = "behavior"
 case = "../../../cases/effects/each_reads_a_parameter_ref.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["[7]"]
 
 [[tests]]
 name = "atomic.cml_prints_the_block"
 desc = "`std::cml` writes the body back with its locks after the `do`, the one place the language reads the word: the printed source holds `do atomic (console) {`."
-kind = "behavior"
 tool = "node"
 case = "../../../tools/atomic-cml-roundtrip.mjs"
 args = ["${case}", "${camel}", "test/cases/effects/atomic_console.cml"]
-expect_exit = 0
 expect_stdout_contains = ["atomic block printed: yes"]
 
 [[tests]]

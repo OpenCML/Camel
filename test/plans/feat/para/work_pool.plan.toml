@@ -3,13 +3,16 @@ order = 990
 tier = "fast"
 tags = ["feat", "para", "exec"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 120000
+
 [[tests]]
 name = "checks"
 desc = "The work-stealing pool read from its own pass: the token order, a one-thread pool running the fork on the caller, group counts and joins, the wake race, nested-fork stress, and the push/pop, take-to-start and idle CPU readings."
-kind = "behavior"
 case = "../../../cases/para/work_pool/work_pool.cml"
 args = ["${case}", "test::work_pool"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -29,14 +32,10 @@ assert(/WORKPOOL idle threads=15 cpuMs=\d+ cpuNs=\d+/.test(out), 'a stopped pool
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "prl_fib_t16"
 desc = "Recursive Fibonacci on sixteen participants through `std::prl` answers 832040, the same result as the single-thread run."
-kind = "behavior"
 case = "../../../cases/linear/load/fib.cml"
 args = ["--threads", "16", "${case}", "std::prl"]
-expect_exit = 0
 expect_stdout_contains = ["832040"]
-timeout_ms = 120000

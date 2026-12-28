@@ -15,28 +15,26 @@ tags = ["feat", "mm", "gc", "program"]
 # The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
 # pointer is held across a safepoint while the collector moves objects.
 
+[defaults]
+kind = "behavior"
+args = [ "--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "std::cxx::specialize", "std::opt", "tensor::fuse", "std::cxx::dce", "std::cxx::fold", "std::macro", "std::cxx::devirtualize", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "root_window.gru_lite.stress"
 desc = "The same holder remains valid when a collection runs at every safepoint."
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/nn/gru_lite.cml"
-args = [ "--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "std::cxx::specialize", "std::opt", "tensor::fuse", "std::cxx::dce", "std::cxx::fold", "std::macro", "std::cxx::devirtualize", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["gru_lite metrics"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 [[tests]]
 name = "root_window.residual_mlp.stress"
 desc = "The residual model remains valid under ordinary collection."
 tier = "slow"
-kind = "behavior"
 case = "../../../cases/modules/nn/residual_mlp.cml"
-args = [ "--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "std::cxx::specialize", "std::opt", "tensor::fuse", "std::cxx::dce", "std::cxx::fold", "std::macro", "std::cxx::devirtualize", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["residual_mlp start"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 200 s, line 50 s. This case collects at every safepoint and then runs the same
 # pipeline as `residual_mlp_large_bytecode`, so its own cost is what decides the bound, and the
 # slowest leg is the one that reds: the `linux-x64-nojit` leg read 39150, 45770, 47320 and 48120 ms

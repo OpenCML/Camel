@@ -10,327 +10,199 @@ desc = "Every option the command line no longer has is refused as an unknown opt
 # hold the negative side of each deletion -- without them, "deleted" and "still there but never
 # read" look the same from the outside.
 
-[[tests]]
-name = "removed.error_format"
-desc = "`--error-format` is gone: the diagnostics format is `--diag-format`, in every command."
+[defaults]
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
-args = ["--error-format", "short", "${case}"]
 expect_exit = 1
-expect_stderr_contains = ["unknown option '--error-format'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
+name = "removed.error_format"
+desc = "`--error-format` is gone: the diagnostics format is `--diag-format`, in every command."
+args = ["--error-format", "short", "${case}"]
+expect_stderr_contains = ["unknown option '--error-format'"]
+
+[[tests]]
 name = "removed.short_error_format"
 desc = "`-E` is gone with it."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["-E", "short", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-E'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.output_format"
 tier = "slow"
 desc = "`--output-format` is gone: one name for the diagnostics format."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--output-format", "json", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--output-format'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.check_short_output_format"
 tier = "slow"
 desc = "`check -O` is gone with it: `check --diag-format` is the same option as the run's."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["check", "-O", "json", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-O'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.max_warning"
 tier = "slow"
 desc = "`--max-warning` is gone: the option is `--max-warnings`, plural."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--max-warning", "5", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--max-warning'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.short_max_warning"
 tier = "slow"
 desc = "`-N` is gone: the option keeps no single letter."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["-N", "5", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-N'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.block_limit"
 tier = "slow"
 desc = "`--block-limit` is gone: the data-block space is `--spaces block_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--block-limit", "64", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--block-limit'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.graph_gc_mb"
 tier = "slow"
 desc = "`--graph-gc-mb` is gone: the graph's collection floor is `--gc graph_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--graph-gc-mb", "8", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--graph-gc-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_nursery"
 tier = "slow"
 desc = "`--gc-nursery-mb` is gone: the young generation it sized is gone with the moving heap, and the collected heap is one non-moving mark-sweep space."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-nursery-mb", "1", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-nursery-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_promotion_age"
 tier = "slow"
 desc = "`--gc-promotion-age` is gone: nothing is promoted any more, because nothing moves."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-promotion-age", "2", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-promotion-age'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_kind"
 tier = "slow"
 desc = "`--gc kind` names the collector: `mark-sweep` or `count`. The removed `generational` is not one of its readings."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc", "kind=generational", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["Invalid --gc kind: 'generational'. Expected mark-sweep or count."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_large_threshold"
 tier = "slow"
 desc = "`--gc-large-threshold-kb` is gone: it is `--gc large_threshold_kb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-large-threshold-kb", "8", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-large-threshold-kb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_large_budget"
 tier = "slow"
 desc = "`--gc-large-budget-mb` is gone: it is `--gc large_budget_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-large-budget-mb", "1", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-large-budget-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_growth_percent"
 tier = "slow"
 desc = "`--gc-growth-percent` is gone: it is `--gc growth_percent=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-growth-percent", "50", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-growth-percent'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_heap_limit"
 tier = "slow"
 desc = "`--gc-heap-limit-mb` is gone: it is `--gc heap_limit_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-heap-limit-mb", "8", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-heap-limit-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.space_segment"
 tier = "slow"
 desc = "`--space-segment-kb` is gone: it is `--spaces segment_kb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--space-segment-kb", "4", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--space-segment-kb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.meta_space_limit"
 tier = "slow"
 desc = "`--meta-space-limit-mb` is gone: it is `--spaces meta_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--meta-space-limit-mb", "1", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--meta-space-limit-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.graph_space_limit"
 tier = "slow"
 desc = "`--graph-space-limit-mb` is gone: it is `--spaces graph_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--graph-space-limit-mb", "1", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--graph-space-limit-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.perm_space_limit"
 tier = "slow"
 desc = "`--perm-space-limit-mb` is gone: it is `--spaces perm_mb=N`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--perm-space-limit-mb", "1", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--perm-space-limit-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.no_cache_short"
 tier = "slow"
 desc = "`-n` is gone: the option keeps only `--no-cache`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["-n", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-n'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.docs_option"
 tier = "slow"
 desc = "`--docs` is gone: the documentation is the subcommand `camel docs`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--docs"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--docs'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.docs_short"
 tier = "slow"
 desc = "`-d` is gone with it: the information commands take no single letter."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["-d"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-d'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.about_option"
 tier = "slow"
 desc = "`--about` is gone: the copyright is the subcommand `camel about`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--about"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--about'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.about_short"
 tier = "slow"
 desc = "`-a` is gone with it."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["-a"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-a'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.zen_option"
 tier = "slow"
 desc = "`--zen` is gone: the Zen is the subcommand `camel zen`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--zen"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--zen'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.zen_short"
 tier = "slow"
 desc = "`-z` is gone with it."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["-z"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '-z'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "removed.explain_option"
 tier = "slow"
 desc = "`--explain` is gone: a diagnostic is described by the subcommand `camel explain <name>`."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--explain", "IndexOutOfRange"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--explain'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 # The parser is what refuses a retired spelling now, so the word it refuses must be refused as a
 # word. `--gc-nursery-mb` begins with the option `--gc`: a parser that matches a long option by
@@ -341,13 +213,8 @@ timeout_ms = 8000
 name = "removed.a_long_option_is_one_word"
 tier = "slow"
 desc = "`--gc-nursery-mb` is refused as an unknown option, not read as `--gc` with `-nursery-mb` attached."
-kind = "negative"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--gc-nursery-mb", "64", "${case}"]
-expect_exit = 1
 expect_stderr_contains = ["unknown option '--gc-nursery-mb'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 # And the other side of the same rule: the whole-word match did not take the `=` spelling with it.
 # `--time-phases=<file>` is one of the two long options the command line writes with `=`; it is
@@ -357,11 +224,9 @@ name = "removed.the_equals_spelling_still_works"
 tier = "slow"
 desc = "`--time-phases=<file>` is still accepted: the whole-word rule is about which words are one name, not about `=`."
 kind = "behavior"
-case = "../../../cases/compile/check/clean.cml"
 args = ["--time-phases=test/results/phases.txt", "${case}", "std::nop"]
 expect_exit = 0
 expect_stdout_exact = ""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
 # The positive side of each rename lives with the option it belongs to: `--diag-format` in
@@ -372,11 +237,9 @@ name = "subcommand.docs"
 tier = "slow"
 desc = "`camel docs` is the documentation command: it exits 0 and prints the documentation it has."
 kind = "behavior"
-case = "../../../cases/compile/check/clean.cml"
 args = ["docs"]
 expect_exit = 0
 expect_stdout_contains = ["Not implemented yet"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -384,11 +247,9 @@ name = "subcommand.about"
 tier = "slow"
 desc = "`camel about` prints the copyright and the build, and exits 0."
 kind = "behavior"
-case = "../../../cases/compile/check/clean.cml"
 args = ["about"]
 expect_exit = 0
 expect_stdout_contains = ["Camel v"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -396,11 +257,9 @@ name = "subcommand.zen"
 tier = "slow"
 desc = "`camel zen` prints the Zen of Camel, and exits 0."
 kind = "behavior"
-case = "../../../cases/compile/check/clean.cml"
 args = ["zen"]
 expect_exit = 0
 expect_stdout_contains = ["The Zen of Camel", "Let the graph speak.", "Order emerges from dependencies, not from syntax."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -408,11 +267,9 @@ name = "subcommand.explain"
 tier = "slow"
 desc = "`camel explain <name>` describes a diagnostic by name, the same text the option printed."
 kind = "behavior"
-case = "../../../cases/compile/check/clean.cml"
 args = ["explain", "IndexOutOfRange"]
 expect_exit = 0
 expect_stdout_contains = ["RuntimeDiag::IndexOutOfRange"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 # An option that reads key=value words is refused when a word carries a space around it, and the
 # refusal says what the writer did and prints the word as it should be written. The plan runner
@@ -424,50 +281,42 @@ timeout_ms = 10000
 name = "spelling.gc.refuses_space_after_comma"
 tier = "slow"
 desc = "`--gc large_budget_mb=64, large_threshold_kb=64` is refused, and the message names the comma and prints the compact word."
-kind = "negative"
 tool = "python"
 case = "../../../tools/option_spelling.py"
 args = ["${case}", "refuse", "../../../cases/compile/check/clean.cml", "gc"]
 expect_exit = 0
 expect_stdout_contains = ["camel exit=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 95000
 
 [[tests]]
 name = "spelling.spaces.refuses_space_after_comma"
 desc = "The same for `--spaces`."
-kind = "negative"
 tool = "python"
 case = "../../../tools/option_spelling.py"
 args = ["${case}", "refuse", "../../../cases/compile/check/clean.cml", "spaces"]
 expect_exit = 0
 expect_stdout_contains = ["camel exit=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 95000
 
 [[tests]]
 name = "spelling.gc_stress.refuses_space_after_comma"
 desc = "The same for `--gc-stress`."
-kind = "negative"
 tool = "python"
 case = "../../../tools/option_spelling.py"
 args = ["${case}", "refuse", "../../../cases/compile/check/clean.cml", "gc-stress"]
 expect_exit = 0
 expect_stdout_contains = ["camel exit=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 95000
 
 [[tests]]
 name = "spelling.gc_check.refuses_space_after_comma"
 tier = "slow"
 desc = "The same for `--gc-check`."
-kind = "negative"
 tool = "python"
 case = "../../../tools/option_spelling.py"
 args = ["${case}", "refuse", "../../../cases/compile/check/clean.cml", "gc-check"]
 expect_exit = 0
 expect_stdout_contains = ["camel exit=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 95000
 
 [[tests]]
@@ -480,7 +329,6 @@ case = "../../../tools/option_spelling.py"
 args = ["${case}", "accept", "test/cases/compile/check/clean.cml", "gc"]
 expect_exit = 0
 expect_stdout_contains = ["camel exit=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 95000
 
 [[tests]]
@@ -493,5 +341,4 @@ case = "../../../tools/option_spelling.py"
 args = ["${case}", "accept", "test/cases/compile/check/clean.cml", "spaces"]
 expect_exit = 0
 expect_stdout_contains = ["camel exit=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 95000

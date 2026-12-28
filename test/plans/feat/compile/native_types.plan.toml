@@ -8,12 +8,13 @@ desc = "Types a C++ module provides (design principles 8.8): `export type Graph`
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+args = ["${case}"]
+expect_exit = 1
 
 [[tests]]
 name = "native_types.argument_is_a_type_variable"
 desc = "`Node<T>` in a generic declaration compiles: a type variable is an argument of a module type like any other type."
 case = "../../../cases/compile/native_types/node_variable.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = ""
 
@@ -22,8 +23,6 @@ name = "native_types.not_provided"
 desc = "A type written without a right side that the module did not register is refused, and the report names the type and the module."
 kind = "negative"
 case = "../../../cases/compile/native_types/not_provided.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeTypeNotProvided"
 expect_output_contains = ["'Nope'", "'not_provided'"]
 
@@ -32,8 +31,6 @@ name = "native_types.type_function_no_body"
 desc = "A parameterised declaration without a right side is a type function a module may answer; a use that no loaded module answers is refused at the use, not at the declaration (design principles 7.6)."
 kind = "negative"
 case = "../../../cases/compile/native_types/type_function_no_body.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_diagnostic_line = 8
 expect_output_contains = ["Missing<int>"]
@@ -43,8 +40,6 @@ name = "native_types.identity_is_module_and_name"
 desc = "Another module that writes `export type Graph` has no such type: the identity is the module and the name, not the name."
 kind = "negative"
 case = "../../../cases/compile/native_types/identity_by_module.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeTypeNotProvided"
 expect_output_contains = ["'Graph'", "'identity_by_module'"]
 
@@ -53,6 +48,4 @@ name = "native_types.string_form_is_gone"
 desc = "`type X = 'text'` is a syntax error: a type is written out or provided without a right side, never named by a string."
 kind = "negative"
 case = "../../../cases/compile/native_types/string_form.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"

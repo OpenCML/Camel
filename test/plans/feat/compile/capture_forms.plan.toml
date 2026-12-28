@@ -4,365 +4,235 @@ tier = "fast"
 tags = ["feat", "compile", "capture"]
 desc = "Capture diagnostics through the generic forms (function value, type application, pipe call, callback, expected result, `with`, guarded value, rest body, template, `constas` body, open-rank body, rule and operator trials). A captured value reports at its declaration or closure write point, a false guard only the unmet condition, and an instance the checker leaves to the builder at the same point."
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "capture_forms.generic_value"
 desc = "A generic function given as a value instantiates in the expected function type; the closure write in its instance body reports once at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/generic_value.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
 expect_output_not_contains = ["GenericFunctionAsValue", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.explicit_value"
 desc = "An explicit type application given as a value reports the closure write in its instance body once at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/explicit_value.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
 expect_output_not_contains = ["GenericFunctionAsValue", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.pipe_call"
 desc = "A generic function called through a pipe reports the closure write in its instance body at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/pipe_call.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.callback_param"
 desc = "A generic function with a callback parameter reports the closure write in its instance body at the assignment (8:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/callback_param.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.result_expected"
 desc = "A result type that fixes the instance's type variable still walks the body; the closure write reports once at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/result_expected.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
 expect_output_not_contains = ["GenericFunctionAsValue", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.plain_with"
 desc = "A generic `with` function reports the closure write in its instance body once at the assignment (5:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/plain_with.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.resource_callback"
 desc = "A generic function whose callback is a resource argument reports the closure write in its instance body once at the assignment (9:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/resource_callback.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.overload_value_arity"
 desc = "Two generic overloads of one name chosen by a function value's arity each report their closure write; the name is not also reported as a generic function that cannot be given its types."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/overload_value_arity.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
 expect_output_contains = ["overload_value_arity.cml:13:9"]
 expect_output_not_contains = ["GenericFunctionAsValue", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.overload_value_guarded"
 desc = "Two guarded generic overloads of one name at a value position report the closure write of the instance the guard selects through the checker's capture walk, without a generic-value rejection beside it."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/overload_value_guarded.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 9
 expect_output_not_contains = ["GenericFunctionAsValue", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.head_guarded"
 desc = "A guarded generic call the checker cannot decide: the builder's instance request runs the checker's capture walk, which reports the closure write at the assignment (6:9); the builder's instance note stays beside it."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/head_guarded.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 9
 expect_output_contains = ["instantiated by the call"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.guard_false"
 desc = "A guarded generic call whose guard is false reports only the unmet condition and no capture in the unbuilt instance body."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/guard_false.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::WhenConditionUnmet", "guard_false.cml:13:20"]
 expect_output_not_contains = ["StreamCaptured", "ClosureAssignsCapturedName", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.nested_template"
 desc = "A generic template written inside another instance: the builder's request for the inner instance runs the checker's capture walk, which reports its closure write at the assignment (5:13), with both instance notes."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/nested_template.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 13
 expect_output_contains = ["inner<int>", "outer<int>"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.with_rest_stream"
 desc = "A with-rest body's captured stream and the top-level stream value report at their own origins (10:13 and 17:21), matching the plain body's two captures."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/with_rest_stream.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StreamCaptured"
 expect_diagnostic_code = "0x030001FA"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 13
 expect_output_contains = ["with_rest_stream.cml:17:21"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.stream_stage2"
 desc = "A generic instance body with a stream parameter reports its two captures at the value and declaration origins (16:21 and 9:17)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/stream_stage2.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StreamCaptured"
 expect_diagnostic_code = "0x030001FA"
 expect_diagnostic_line = 16
 expect_diagnostic_column = 21
 expect_output_contains = ["stream_stage2.cml:9:17"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.static_expansion_closure"
 desc = "A static call the build cannot settle expands the generic callee's body; the closure write in the expanded body reports at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/static_expansion_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.static_expansion_stream"
 desc = "A static expansion body that puts a top-level stream into a closure reports the stream capture at the stream value's origin (9:21)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/static_expansion_stream.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StreamCaptured"
 expect_diagnostic_code = "0x030001FA"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 21
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.condition_trial_closure"
 desc = "A guard predicate the builder evaluates as a condition trial: the builder's request runs the checker's capture walk, which reports the closure write at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/condition_trial_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
 expect_output_contains = ["is_ok<int>", "instantiated by the call"]
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.constas_instance_closure"
 desc = "A `with <constas>` instance reports the closure write at the assignment (5:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/constas_instance_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.open_rank_instance_closure"
 desc = "An instance whose parameter is an open-rank array reports the closure write at the assignment (4:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/open_rank_instance_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.function_param_instance_closure"
 desc = "An instance with a callback parameter reports the closure write at the assignment (8:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/function_param_instance_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.operator_trial_closure"
 desc = "A generic operator trial reports the closure write at the assignment (6:9)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/operator_trial_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 9
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.rule_trial_closure"
 desc = "A rule's right side tried while building a rewrite reports the closure write at the assignment (8:13)."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/rule_trial_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 13
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.rule_binding_closure"
 desc = "A rule with a `with` parameter is read where it is written: its right-side closure write reports at the assignment (6:13) even though the rule is never applied and the program has no try or fallback."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/rule_binding_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 13
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "capture_forms.rule_binding_used_closure"
 desc = "A rule with a `with` parameter applied by a pass reports the closure write in its right side once, at the declaration (9:13). The case handles the fallible pass result with a `match` and `fail`; it has no `try` or `!!`."
-kind = "negative"
 case = "../../../cases/compile/capture_forms/rule_binding_used_closure.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 13
-expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

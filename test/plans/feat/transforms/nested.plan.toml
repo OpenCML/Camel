@@ -8,153 +8,104 @@
 #   `pb_again`: f=x^3, the pullback at 2 is the linear map ct |-> 12 ct, whose own slope is 12
 #   `confusion`: d/dx ( x * (d/dy (x+y) at y=1) ) at x=1 == 1 (a confused reading gives 2)
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+timeout_ms = 30000
+
 [[tests]]
 name = "nested.nest_square"
 tier = "slow"
 desc = "criterion ①/②: the smallest nest of the library's `grad` in itself, f(x)=x*x at x=2: the first derivative is 4 and the second is 2. The second derivative is the number that says whether the nest ran at all, and the first is printed beside it so a refusal that also breaks the first derivative cannot pass as a second-order wall."
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_square.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "nested_square x=2.0 d1=4.0 d2=2.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.nest_cube"
 tier = "slow"
 desc = "criterion ①/②: the same nest for f(x)=x^3 at x=2, where both derivatives are 12. f'(2)=3x^2=12 and f''(2)=6x=12, so the two numbers agree -- which is why the square case is here too, and why a run that answers 12 twice has to be read together with it."
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_cube.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nested_cube x=2.0 d1=12.0 d2=12.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.nest_named"
 tier = "slow"
 desc = "A nest written through a named function, which goes around `first_with_as_param`: `dcube` has a `with` parameter of its own, so the outer `grad` moves it and then differentiates a body whose inner transform is already a function value. f(x)=x^3 at x=2: 12 and 12."
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_named.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nest_named x=2.0 d1=12.0 d2=12.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.nest_lambda"
 tier = "slow"
 desc = "criterion ①: the same nest with the inner transform written in the lambda's body rather than reached as a value. f(x)=x^3 at x=2, second derivative 12. The two writings differ in where the inner transform sits, and the plan keeps both because the first wall differed: a value reached as a function is the case `second_order_refused_captured.cml` pins for the engine's `grad`."
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_lambda.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["nest_lambda x=2.0 d2=12.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.captured_plain_shape"
 desc = "A plain function whose shape is the shape of a lifted function -- `(float, float) => (float, float)` is `Lift<(float) => float>` -- captured and called from inside the body `grad` differentiates. `pair(x, 2.0) = (2.0, 2.0x)`, so `r.0 + r.1 = 2.0 + 2.0x` has derivative 2.0 at x = 2.0. The lift of the body lifts the captured value by the capture law; nothing reads the plain function as lifted, because its graph carries no record of a lift (nested-transforms 2.5)."
-kind = "behavior"
 case = "../../../cases/trans/nested/captured_plain_shape.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["captured_plain_shape x=2.0 g=2.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.captured_plain_shape_agrees"
 tier = "slow"
 desc = "The same program on every back end: the gradient is 2.0 on `nvm`, `fvm`, `jit` and `prl`."
-kind = "behavior"
 case = "../../../cases/trans/nested/captured_plain_shape.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["captured_plain_shape x=2.0 g=2.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.hessian"
 tier = "slow"
 desc = "criterion ③ of the author's four readings: the Hessian of f(x) = x0^3 + x0*x1^2 at (2,3), one row per nested gradient. By hand the gradient is [21, 12] and the Hessian is [[12, 6], [6, 4]]. Each row is a nest -- `grad` of a function whose body already calls `grad` -- so the matrix cannot be right unless the recursion reaches the closure the inner cut answered."
-kind = "behavior"
 case = "../../../cases/trans/nested/hessian.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["hessian g=[21.0,12.0] row0=[12.0,6.0] row1=[6.0,4.0]"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.confusion"
 tier = "slow"
 desc = "criterion ④ (unfold): the classic perturbation-confusion example, `d/dx (x * (d/dy (x+y) at y=1)) at x=1`, which is 1. The inner transform sits in the body of the function the outer one differentiates, so it is the shape the plan's 'expected unfold' names; a confused implementation reads the outer tangent as the inner one and answers 2."
-kind = "behavior"
 case = "../../../cases/trans/nested/confusion.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["confusion x=1.0 d=1.0"]
 known_fail = ["nvm", "fvm"]
 known_fail_owner = "the jvp lift's refusal of a call through a closure made in the body from a moving value (`src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
 known_fail_reason = "the outer `jvp` refuses the call through the inner gradient closure in `outer__first_with_as_param` -- `transforms: jvp cannot differentiate through a call of a function made in the body from a value that moves` (the closure was made in the body and captures a value derived from the differentiated parameter; the reading names `outer__first_with_as_param`, cause `callee`). nested-transforms 2.2/2.4 has a closure made in the body lifted with its captures and their directions; that capture layer is the missing piece, so the lift refuses by name instead of dropping the derivative through the capture."
 known_fail_ends_when = { passes = "nested.confusion" }
 known_fail_note = "criterion ④. The expected answer is 1 and a confused implementation answers 2 (it reads the outer tangent as the inner one), which is what makes this reading worth keeping: the day the wall lifts, this is the entry that tells a correct nest from a plausible one. Today it prints nothing -- the refusal comes before the first number."
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.nest_quartic_forward"
 desc = "The forward second-order reading: `jvp(jvp(f))` for f(x)=x^4 at x=2 with the seed 1 answers ((16, 32), (32, 48)) -- the value and the once-lifted derivative, then the same derivative and the twice-lifted one. t1 = 48 is f''(2) = 12x^2 and t0 = 32 is f'(2) = 4x^3."
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_quartic_forward.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nested_quartic_forward y=16.0 t0=32.0 t1=48.0"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.nest_quartic"
 tier = "slow"
 desc = "The reverse half: `grad(grad(f))` for f(x)=x^4, whose hand-worked second derivative is f''(2)=48 (and f''(3)=108), prints 48.0."
-kind = "behavior"
 case = "../../../cases/trans/nested/nest_quartic.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["nested_quartic d2=48.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.rule_writes_a_constant"
 desc = "A reshape whose configuration is not one any law spells (`reshape<[2, 1, 2]>`) still reaches a law: `jvp_reshape` names `dims` as its second port, and the gradient of `sum(reshape<dims>(x))` is all ones by hand and in the engine's `grad`."
-kind = "behavior"
 case = "../../../cases/trans/nested/rule_writes_a_constant.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[1.0, 1.0, 1.0, 1.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "nested.rule_constant_agrees"
 desc = "The control for `nested.rule_writes_a_constant`: the same program at `reshape<[2, 2]>`, the configuration a law is written for, reads the same all-ones gradient."
-kind = "behavior"
 case = "../../../cases/trans/nested/rule_constant_agrees.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["agrees g0= 1.0  g3= 1.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000

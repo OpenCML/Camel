@@ -15,14 +15,17 @@ tags = ["feat", "tools", "facts", "kernel"]
 # read there; `no_new` stays in the line as the count of graphs the store could not answer for and
 # is pinned at zero, with `diff` still pinned at zero and `same` at least one graph.
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "test::facts_compare"]
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "facts.compare_effects"
 desc = "test::facts_compare reads the effect of every reachable graph through the fact layer (`fact::graphEffects`) and the effect of each of its nodes (`fact::nodeEffects`), and prints how often the graph's own answer agrees with the union of its nodes' answers. The program has a pure function, a branch, a loop and a call through a function value, so every level the walk visits is behind at least one graph of the case. A graph whose program runs outside a context has no store to read and is counted as no_context rather than answered; a graph with no nodes is counted as no_old. The run compares at least one graph, no graph's two answers differ, and no graph is answered by a store that does not exist."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
-args = ["${case}", "test::facts_compare"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -36,18 +39,13 @@ assert(num('no_new') === 0, `a graph was not answered by the one store: ${line}`
 assert(num('no_context') === 0, `a graph's program ran outside a context, so its effects were not compared: ${line}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "facts.arrangeable_fill_access"
 desc = "`core.arrangeable`'s answer for the three operations the compiler writes itself: a construction (`fill`), a member read by place (`access`) and one by name (`access_key`). Each is answered freely arrangeable -- it writes nothing, reaches nothing outside the program, cannot fault where it is written, and ends -- which is what lets a pass move one out of a loop body or an arm. The three are written as calls inside functions so that nothing folds: a construction of constants would be computed before any pass saw the graph and the row would be missing. The rows are the fact layer's own (`FACTS_COMPARE answers_row node_kind=oper oper=...`), one node each, free and not kept; a rewrite that answered one of them no is the red this case exists for."
-kind = "behavior"
 case = "../../../cases/tools/arrangeable_fill_access.cml"
-args = ["${case}", "test::facts_compare"]
-expect_exit = 0
 expect_stdout_contains = ["FACTS_COMPARE answers_row node_kind=oper oper=std:op/fill nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=std:op/access nodes=1 free=1 kept=0 no_fact=0", "FACTS_COMPARE answers_row node_kind=oper oper=std:op/access_key nodes=1 free=1 kept=0 no_fact=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # The fault of a conversion is the pair of types it converts between, asked at the node
 # (`runtime::nodeMayFault`, the same answer `core.arrangeable`'s fault term reads), not only the
@@ -59,10 +57,7 @@ timeout_ms = 20000
 [[tests]]
 name = "facts.effects_conversion_fault"
 desc = "test::facts_compare reads `core.nodeEffects` at two `:op/cast` nodes of one operator: the conversion `f32[...]` -> `f32[2,3]` checks the shape and may fault, the conversion `float[6]` -> `f32[]` keeps every value and cannot. The effect walk asks `runtime::nodeMayFault` at the node, so the two are answered separately; a walk that read only `OperatorTraits::mayFault` would answer both as faults. The graph-level effect is the union of the node answers and is compared against it."
-kind = "behavior"
 case = "../../../cases/tools/facts/conversions.cml"
-args = ["${case}", "test::facts_compare"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -76,4 +71,3 @@ assert(num('no_new') === 0, `a graph was not answered by the one store: ${line}`
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

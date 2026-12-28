@@ -34,112 +34,71 @@ desc = "The pages for AI readers are what their normative sources produce: the f
 # in a public document, and -- through `--budget` and a page whose fence does not compile -- the two
 # conditions the page itself is held to.
 
-[[tests]]
-name = "docs.ai_reference.current"
-desc = "Every generated region of the page and its two appendices is what its source produces, every diagnostic the prose names exists, and the page is within the one total it states."
+[defaults]
 kind = "behavior"
 tool = "node"
 case = "../../../scripts/camel-for-ai.mjs"
+expect_exit = 1
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "docs.ai_reference.current"
+desc = "Every generated region of the page and its two appendices is what its source produces, every diagnostic the prose names exists, and the page is within the one total it states."
 args = ["${case}", "--check"]
 expect_exit = 0
 expect_stdout_contains = ["docs/reference/camel-for-ai.md is what its sources produce", "docs/reference/camel-for-ai-diagnostics.md is what its sources produce", "docs/reference/camel-for-ai-stdlib-signatures.md is what its sources produce", "generated region(s)", "diagnostic name(s) cited by the prose", "characters (budget 20000)"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.page_over_budget"
 desc = "The page's one total is enforced: a page longer than the number it states fails, naming its length and the budget. The proof case runs the reduced page against a total small enough to be exceeded, so the red condition is pinned without a 20,000-character page in the fixture."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_ai_reference/fixture", "--budget", "1000"]
-expect_exit = 1
 expect_stdout_contains = ["the document is 3895 characters; its budget is 1000", "1 problem(s) in the AI reference"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.example_does_not_compile"
 desc = "An example the language does not accept is red: the checker compiles every `camel` fence of the page, and a fence with an unknown name fails naming the page and the diagnostic. The page's examples are otherwise held by docs.snippets_compile; this entry pins that the compile half of the page's rule can fail."
-kind = "behavior"
-tool = "node"
 case = "../../../scripts/check-doc-snippets.mjs"
 args = ["${case}", "test/plans/repo/docs_ai_reference/fixture/docs/reference/cases/stale-snippet.md", "--camel", "${camel}"]
-expect_exit = 1
 expect_stdout_contains = ["does not compile", "missing_name"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.errors_verified"
 desc = "Every counter-example in the page is compiled, and the diagnostic its entry names is the one the compiler reports: the errors section is checked against the compiler, not only against the registry."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 # The install is named on the command line: `${camel}` is the
 # compiler of the build under test. Only this entry starts a compiler, so only it names one.
 args = ["${case}", "--verify-errors", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["promises what the compiler answers", "counter-example(s) compiled"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
 name = "docs.ai_reference.fixture_consistent"
 desc = "The reduced pages of the proof case are consistent with the reduced sources beside them, and the check reads them through the same three-file layout as the real tree: the guard is green on a small root, so the red cases below are red for their own reason."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_ai_reference/fixture"]
 expect_exit = 0
 expect_stdout_contains = ["docs/reference/camel-for-ai.md is what its sources produce", "docs/reference/camel-for-ai-diagnostics.md is what its sources produce", "docs/reference/camel-for-ai-stdlib-signatures.md is what its sources produce", "4 diagnostic"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.stale_region"
 desc = "A generated region that no longer matches its source fails, naming the document, the region and the command that rewrites it."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_ai_reference/fixture", "--document", "docs/reference/cases/stale.md"]
-expect_exit = 1
 expect_stdout_contains = ["the 'diagnostics' region is not what its source produces", "run `node scripts/camel-for-ai.mjs --write`", "1 problem(s) in docs/reference/cases/stale.md"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.missing_marker"
 desc = "A region whose begin marker is gone is a defect, not an empty region; the check counts the markers and fails."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_ai_reference/fixture", "--document", "docs/reference/cases/no-marker.md"]
-expect_exit = 1
 expect_stdout_contains = ["the region 'precedence' has 1 marker(s); expected a begin and an end"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.unknown_diagnostic"
 desc = "A diagnostic the prose names but the registry does not declare fails, naming the diagnostic: a renamed or deleted diagnostic cannot stay in the page."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_ai_reference/fixture", "--document", "docs/reference/cases/unknown-diagnostic.md"]
-expect_exit = 1
 expect_stdout_contains = ["the document names SemanticDiag::EnumMatchNotExhaustive, which diagnostics/registry.tsv does not declare"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.ai_reference.task_number"
 desc = "A public page that names a task number fails: the documents describe the language, not the work that produced it."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/camel-for-ai.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_ai_reference/fixture", "--document", "docs/reference/cases/task-number.md"]
-expect_exit = 1
 expect_stdout_contains = ["docs/reference/cases/task-number.md:111", "the document names the task 'H123'"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000

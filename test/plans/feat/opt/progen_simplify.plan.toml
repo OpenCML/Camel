@@ -3,347 +3,237 @@ order = 323
 tier = "fast"
 tags = ["feat", "opt", "progen", "simplify", "regression"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 8000
+
 [[tests]]
 name = "simplify_nested_function_effect_lost.default"
 desc = "progen finding F07 under [no pass]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_nested_function_effect_lost.simplify_nvm"
 desc = "progen finding F07 under [std::opt std::nvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_nested_function_effect_lost.simplify"
 tier = "slow"
 desc = "progen finding F07 under `std::opt` on FastVM, the JIT and the parallel scheduler: a branch arm whose head is a pure value nothing follows any more is still run -- the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_nested_function_effect_lost.inline_fold"
 tier = "slow"
 desc = "progen finding F07 under `std::cxx::inline std::cxx::fold` on the node VM and the bytecode VM: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_nested_function_effect_lost.opt_fold_dce_nvm"
 tier = "slow"
 desc = "progen finding F07 under [std::opt std::cxx::fold std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_nested_function_effect_lost.macro_simplify_fvm"
 tier = "slow"
 desc = "progen finding F07 under [std::macro std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (its only user was pruned with an inner `if false`) is still run: the println of the nested sync function called in the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_nested_function_effect_lost.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_arm_write_lost.default"
 desc = "progen finding F11 under [no pass]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_arm_write_lost.simplify_nvm"
 desc = "progen finding F11 under [std::opt std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_arm_write_lost.simplify"
 desc = "progen finding F11 under `std::opt` on FastVM, the JIT and the parallel scheduler: a branch arm whose head is a pure value nothing follows any more is still run -- the write made in the taken arm is seen by the read after the branch."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
-timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
 name = "simplify_arm_write_lost.inline_dce"
 tier = "slow"
 desc = "progen finding F11 under `std::cxx::inline std::cxx::dce` on the node VM and the bytecode VM: the write made in the taken arm is seen by the read after the branch."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_arm_write_lost.opt_fold_dce_nvm"
 tier = "slow"
 desc = "progen finding F11 under [std::opt std::cxx::fold std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_arm_write_lost.macro_simplify_fvm"
 tier = "slow"
 desc = "progen finding F11 under [std::macro std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused `format` after it) is still run: the write to the variable made in the taken arm is seen by the read after the branch."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_arm_write_lost.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "a\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_crash.default"
 desc = "progen finding F23 under [no pass]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_crash.simplify_nvm"
 desc = "progen finding F23 under [std::opt std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_crash.simplify"
 tier = "slow"
 desc = "progen finding F23 under `std::opt` on FastVM, the JIT and the parallel scheduler: a branch arm whose head is a pure value nothing follows any more is still run -- the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_crash.inline_dce"
 tier = "slow"
 desc = "progen finding F23 under `std::cxx::inline std::cxx::dce` on the node VM and the bytecode VM: the JOIN reads the taken arm's string, not a slot never written."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_crash.opt_fold_dce_nvm"
 tier = "slow"
 desc = "progen finding F23 under [std::opt std::cxx::fold std::cxx::dce std::nvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
-timeout_ms = 8000
 
 [[tests]]
 name = "simplify_crash.macro_simplify_fvm"
 tier = "slow"
 desc = "progen finding F23 under [std::macro std::opt std::fvm]. A branch arm whose head is a pure value nothing follows any more (dce removed the unused variable's initializer chain) is still run: the JOIN reads the taken arm's string, not a slot never written (which crashed in `len`)."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/simplify_crash.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = ""
-timeout_ms = 8000
 
 [[tests]]
 name = "opt_lambda_effect_lost.default"
 desc = "progen finding F06 under [no pass]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "false\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "opt_lambda_effect_lost.opt_nvm"
 desc = "progen finding F06 under [std::opt std::nvm]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "false\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "opt_lambda_effect_lost.opt"
 tier = "slow"
 desc = "progen finding F06 under `std::opt` on FastVM, the JIT and the parallel scheduler: a branch arm whose head is a node nothing follows any more is still run -- the effect of a call with an unused result in a sync lambda is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "false\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_effect_lost.default"
 desc = "progen finding F08 under [no pass]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_effect_lost.inline_dce_nvm"
 desc = "progen finding F08 under [std::cxx::inline std::cxx::dce std::nvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_effect_lost.inline_dce"
 tier = "slow"
 desc = "progen finding F08 under `std::cxx::inline std::cxx::dce` on FastVM, the JIT and the parallel scheduler: a branch arm whose head is a node nothing follows any more is still run -- the println of the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_effect_lost.simplify_nvm"
 tier = "slow"
 desc = "progen finding F08 under [std::opt std::nvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_effect_lost.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_value.default"
 desc = "progen finding F13 under [no pass]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "1\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_value.inline_dce_nvm"
 desc = "progen finding F13 under [std::cxx::inline std::cxx::dce std::nvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "1\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_value.inline_dce"
 tier = "slow"
 desc = "progen finding F13 under `std::cxx::inline std::cxx::dce` on FastVM, the JIT and the parallel scheduler: a branch arm whose head is a node nothing follows any more is still run -- the JOIN reads the value the taken arm computed, not a slot never written."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "1\n"
-timeout_ms = 8000
 
 [[tests]]
 name = "inline_dce_arm_value.simplify_nvm"
 tier = "slow"
 desc = "progen finding F13 under [std::opt std::nvm]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the JOIN reads the value the taken arm computed, not a slot never written."
-kind = "behavior"
 case = "../../../cases/opt/progen/findings/inline_dce_arm_value.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
 expect_stdout_exact = "1\n"
-timeout_ms = 8000

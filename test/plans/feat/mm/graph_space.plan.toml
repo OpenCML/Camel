@@ -13,17 +13,21 @@ collect at 1 MB the high-water mark of the space stays a small multiple of what 
 The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects.
 """
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "graph_space.grad_in_a_loop"
 tier = "slow"
 desc = "4000 gradients built at run time: the output is right, the collector ran, and the graph space never held more than 6 MB (it held all of them, 12.9 MB, when nothing was freed). Pipeline: std::nvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["40000.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
@@ -40,14 +44,11 @@ timeout_ms = 30000
 name = "graph_space.grad_in_a_loop_fvm"
 tier = "slow"
 desc = "The same 4000 gradients under FastVM: the bytecode of a graph version the collector frees is given back and the next gradient is compiled into it, so the bytecode vector stays at about 11000 entries (all 4000 gradients kept would take more than 140000). The bytecode count is carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["40000.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
@@ -61,13 +62,10 @@ timeout_ms = 30000
 [[tests]]
 name = "graph_space.function_value_keeps_program"
 desc = "A function value of the heap keeps its graph and its environment table, not the Program it was made in: a test pass makes a program, lets the session that made it end, makes a function value of its graph, and commits the program that replaces it; after the graph space is collected between passes the function value still reads its graph (`alive=1` is the graph) and the table the value carries is still allocated and reads an entry, while the Program nothing else holds is freed once the runtime program moved on (`freed=1`)."
-kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["${case}", "test::keepfn", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["KEEPFN alive=1 freed=1", "table=1 read=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # Slow layer: over the 2 s the fast layer allows -- 2.29 s of
 # child wall clock.
@@ -82,12 +80,9 @@ tier = "slow"
 [[tests]]
 name = "graph_space.function_value_holds_program_count_mode"
 desc = "The same function value of the heap whose session ended before it was made, under `--gc kind=count`: a value is not traced, so the graph space roots a function value whose holders exceed the references from the values reached from the graph constant pools and from the pools themselves (here the pass's count is the outside holder); the value's trace keeps the graph and table the value names through the collection (`alive=1` is the graph), and the Program its value was made in is freed once the runtime program moved on (`freed=1`)."
-kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepfn", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPFN alive=1 freed=1", "table=1 read=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 # The root rule (docs/design/graph-model/storage.cn.md §7; docs/design/graph-model/storage.cn.md 7,
@@ -111,12 +106,8 @@ timeout_ms = 30000
 name = "graph_space.pool_capture_cycle_count_mode"
 tier = "fast"
 desc = "A constant pool holds F, F's closure captures G, and both name the graph the pool belongs to; nothing outside the pools holds either value. Under `--gc kind=count` the references that hold F and G are only the pool's and the ones the values the pool reaches make, so the loop is not a root: the committed program, its graph and its table are collected."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::pool_capture_cycle", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -128,18 +119,13 @@ assert(m[4] === '0', 'the table of the captured graph was still allocated after 
 assert(m[5] === '0', 'a dead table still read an entry')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_capture_cycle_mark_sweep"
 tier = "fast"
 desc = "The same pool loop under mark-sweep: the pool's function values are traced while the program that holds the pool is marked, and nothing roots that program; the loop is collected, graph and table with it."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::pool_capture_cycle", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -151,18 +137,13 @@ assert(m[4] === '0', 'the table of the captured graph was still allocated after 
 assert(m[5] === '0', 'a dead table still read an entry')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_capture_release_count_mode"
 tier = "fast"
 desc = "The pool loop read as a release chain in the count mode: the graph that holds the pool is collected, the pool's count of F reaches zero, and F's closure's count of G is dropped with F, in the one collection. The pool's count cannot be given back under the graph sweep, where the allocator's lock is held and the drop would free F and take that lock again, so it is queued and the collection runs the queue after releasing the lock. The counts the report prints are the raw ones: a negative count is a value marked shared because another thread can reach it, and its absolute value is the number of holders."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::pool_capture_release", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -179,18 +160,13 @@ assert(m[9] === '0', 'the table of the captured graph was still allocated after 
 assert(m[10] === '0', 'a dead table still read an entry')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_capture_release_mark_sweep"
 tier = "fast"
 desc = "The same release chain under mark-sweep: the pool's count of F only lowers F's number, which is given back in place, so the queue does not see it; the graph and its table are collected with the loop. The counts the report prints are the raw ones: a negative count is a value marked shared because another thread can reach it, and its absolute value is the number of holders."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::pool_capture_release", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -206,18 +182,13 @@ assert(m[9] === '0', 'the table of the captured graph was still allocated after 
 assert(m[10] === '0', 'a dead table still read an entry')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_capture_external_count_mode"
 tier = "fast"
 desc = "The same loop with a root handle on G: the holders outside the pools outnumber the references the pool and the values it reaches make, so G and the values its closure reaches are roots; the program, the graph and the table stay under `--gc kind=count`."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::pool_capture_external", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -227,18 +198,13 @@ assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did
 assert(m[3] === '1' && m[4] === '1' && m[5] === '1', `the externally held loop was not kept whole: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_capture_external_mark_sweep"
 tier = "fast"
 desc = "The same loop with a root handle on G under mark-sweep: the handle's trace marks G and the program its graph is in, and the graph and the table stay with it."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::pool_capture_external", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -248,18 +214,13 @@ assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did
 assert(m[3] === '1' && m[4] === '1' && m[5] === '1', `the externally held loop was not kept whole: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_functions_in_array_count_mode"
 tier = "fast"
 desc = "An ordinary array in a constant pool holds two function values of the pool's graph; nothing outside holds the array or the values. The pool reaches the array and the array reaches the values, so no holder exceeds the references the pool and the values it reaches make: the committed program, its graph and its table are collected under `--gc kind=count`."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::pool_functions_in_array", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -269,18 +230,13 @@ assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did
 assert(m[3] === '0' && m[4] === '0' && m[5] === '0', `the array-held loop was not collected whole: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.pool_functions_in_array_mark_sweep"
 tier = "fast"
 desc = "The same array in a constant pool under mark-sweep: the pool traces the array and the array traces its two function values while the pool's program is marked; nothing roots that program, so the loop is collected and the table with it."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::pool_functions_in_array", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -290,18 +246,13 @@ assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did
 assert(m[3] === '0' && m[4] === '0' && m[5] === '0', `the array-held loop was not collected whole: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.external_array_holds_functions_count_mode"
 tier = "fast"
 desc = "An ordinary array of two function values of a graph is held by a bare count only: it is in no graph and no root handle holds it. Under `--gc kind=count` the live heap function values are candidates, and the array's reference reaches each of them with no reference the pools and the values they reach make opposing it, so they are roots: the program, the graph and the table stay, and the table reads an entry."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::external_array_holds_functions", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -311,7 +262,6 @@ assert(m[1] !== 'none' && m[1] === m[2], `the value names a graph the commit did
 assert(m[3] === '1' && m[4] === '1' && m[5] === '1', `the externally held function values did not keep their graph and table: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 # The by-value reference cycle: test::graph_cycle builds two new graphs of the case,
 # each holding the other by value (a reference bound both ways), under a program of their own. With
@@ -324,12 +274,8 @@ timeout_ms = 20000
 name = "graph_space.graph_cycle_count_mode"
 tier = "fast"
 desc = "Two graphs that hold each other by value, under a program of their own that nothing roots: under `--gc kind=count` the graph space's mark-sweep (which is mark-sweep whatever the heap's mode) collects both graphs and the program over them, cycle and all; a second pair settled under a rooted program stays while that program is rooted and goes when it is let go."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::graph_cycle", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -340,18 +286,13 @@ assert(m[2] === '0' && m[3] === '1', `the unreferenced pair survived: ${m[0]}`)
 assert(m[4] === '1' && m[5] === '1', `the kept pair was not kept while rooted and freed after: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.graph_cycle_mark_sweep"
 tier = "fast"
 desc = "The same pair of graphs that hold each other by value under mark-sweep: the reachable pair stays while its program is rooted and is collected with it when the root is gone."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::graph_cycle", "std::nop"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -362,19 +303,15 @@ assert(m[2] === '0' && m[3] === '1', `the unreferenced pair survived: ${m[0]}`)
 assert(m[4] === '1' && m[5] === '1', `the kept pair was not kept while rooted and freed after: ${m[0]}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_space.encoded_graph_is_released"
 tier = "slow"
 desc = "test::graph_release: a pass that encodes a graph version (what a specialization does) and no program binds it does not leave it in the graph space. The version is a root graph with 20000 nodes more (about 560 KB); a collection while the pass runs keeps it, because the session that made it is still open. When the pass is over and no program bound it, the settle that ends the pass lets the next collection free it: the space it took is given back, and what the collector frees is the version itself, not only its chunks."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::graph_release", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["41"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -393,13 +330,10 @@ timeout_ms = 30000
 name = "graph_space.two_commits_keep_made_graph"
 tier = "slow"
 desc = "test::graph_release, two commits of one session with a collection between: the first commit delivers a copy of the graph the session made, so the session's book must name that copy for the second commit; after the pass settles the program the first commit handed on, the collection frees the old graph (which has no owner left), and the second commit still delivers the made graph."
-kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::graph_release", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["41"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -416,14 +350,11 @@ timeout_ms = 30000
 name = "graph_space.jit_entries_of_freed_versions"
 tier = "slow"
 desc = "The JIT compiles the graph of a run-time specialization the first time it is called and keeps the version it compiled for, by entry, so that the interpreter can find the graph of an entry. A version the collector frees has its entry erased (its address can be given to another graph, and the map would otherwise grow with every specialization). 4000 gradients are 12000 graph versions; with their entries kept it names 4000 versions (the JIT compiles lazily, once per version), with them erased only the versions alive at the end remain: 306. The fvm_* readings are carried only by a profile build: a Release build prints none, and a profile build without the JIT prints no such line, where the check is skipped (the JIT is compiled on x86-64 only)."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit"]
 
-expect_exit = 0
 expect_stdout_contains = ["40000.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
@@ -440,13 +371,10 @@ timeout_ms = 30000
 [[tests]]
 name = "graph_space.live_versions_fall_back"
 desc = "4000 gradients are 12000 graph versions made, and the exit statistics say how many the sweeps left alive: at least one sweep ran, and the most it ever left (Programs and versions) is a small fraction of what was made, the last count not above it."
-kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["40000.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
@@ -468,13 +396,10 @@ timeout_ms = 30000
 [[tests]]
 name = "graph_space.library_gradients_do_not_pile_up"
 desc = "300 gradients taken with the library's with_grad are 300 transposes built, and none of them is reachable once its round is over: the sweeps leave a number of versions that does not grow with the rounds. What stays is fixed by the library's rule programs and the CSE pipeline, 557 versions at 300 rounds; one version leaked per round would add 300 and reach 857, so the 700 ceiling still catches a leak while leaving the fixed set unmoved. The program ceiling stays 100."
-kind = "behavior"
 case = "../../../cases/mm/gc/graph_space_vjp.cml"
 args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["rounds=300 total=1725.000000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr
@@ -493,14 +418,11 @@ timeout_ms = 60000
 [[tests]]
 name = "graph_space.function_value_calls_do_not_pile_up"
 desc = "One function value called 10000 times: every call has the same graph version and environment table, so the closure program is built and compiled once. If each call made a program of its own, the graph space would hold 10000 programs and FastVM would compile a bytecode image for each; the sweeps and the bytecode vector would show it."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/mm/gc/function_value_calls.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["50005000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const err = input.normalized.stderr

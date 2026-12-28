@@ -8,6 +8,8 @@ desc = "A `T?` compared with `null` gives a bool, and the arm of an `if` that ex
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 timeout_ms = 20000
+kind = "negative"
+expect_exit = 1
 
 [[tests]]
 name = "narrowing.behaviour"
@@ -69,55 +71,43 @@ expect_stdout_contains = ["label=\"len_or_zero\"", "label=\"PICK\"", "label=\"st
 [[tests]]
 name = "narrowing.var"
 desc = "A `var` is not narrowed; the error says why at the test."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/var_not_narrowed.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "'x' still has the type 'int?' in this arm", "a 'var' may be rewritten between the test and the use"]
 
 [[tests]]
 name = "narrowing.under_or"
 desc = "A test under `||` does not narrow the arms of the `if`; the error says why."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/indirect_not_narrowed.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "'x' still has the type 'int?' in this arm", "not one under '||' or '!'"]
 
 [[tests]]
 name = "narrowing.negated"
 desc = "A negated test does not narrow; the error says why."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/negated_not_narrowed.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "not one under '||' or '!'"]
 
 [[tests]]
 name = "narrowing.else_of_conjunction"
 desc = "The else arm of a conjunction learns nothing; the error says why."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/else_of_conjunction.cml"
 args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "where the operands of '&&' do not all hold"]
 
 [[tests]]
 name = "narrowing.outside_arm"
 desc = "After the `if` the name is a `T?` again."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/outside_arm.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "outside_arm.cml:4:16:"]
 
 [[tests]]
 name = "narrowing.two_nullables"
 desc = "Two `T?` values are not compared with each other."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/compare_two_nullables.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "compare_two_nullables.cml:5:18:"]
 
 [[tests]]
@@ -164,18 +154,14 @@ assert(lines.some((l) => l.includes("the null case of 'match' is never taken")),
 [[tests]]
 name = "narrowing.shadowed_not_narrowed"
 desc = "A lambda parameter that shadows a narrowed name is not the narrowed name: `case null` over the plain `int` it is stays the plain match's own type error and is not reopened into a `T?` the way the narrowed name is. (`??` no longer tells the two apart: over a value that cannot be null it is allowed with the same warning either way.) Design principles 3.7."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/shadowed_not_narrowed.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::MatchCaseTypeMismatch", "shadowed_not_narrowed.cml:6:18:"]
 expect_output_not_contains = ["KnownNotNull"]
 
 [[tests]]
 name = "narrowing.functions"
 desc = "Two function values cannot be compared."
-kind = "negative"
 case = "../../../cases/consistency/narrowing/compare_functions.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "compare_functions.cml:12:18:"]

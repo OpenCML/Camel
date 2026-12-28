@@ -3,6 +3,12 @@ order = 345
 tier = "fast"
 tags = ["feat", "linear", "runtime", "negative"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/linear/runtime/sync_literal_operands.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "divide_by_zero.nvm"
 desc = "Checks runtime diagnostics report division by zero at the division expression (line and column)."
@@ -59,13 +65,10 @@ timeout_ms = 10000
 [[tests]]
 name = "effects_outside_sync"
 desc = "Every print of this case runs, whatever the body is: a write to a resource outside the program is used by the region it is written in (design principles 3.1), so an effectful call whose result is unused runs in a plain body too, and a nested sync block no longer drops its tail. Same output on every scheduler"
-kind = "behavior"
 case = "../../../cases/linear/runtime/effects_outside_sync.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_not_contains = ["never runs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end\n"
 timeout_ms = 10000
 
@@ -74,12 +77,9 @@ timeout_ms = 10000
 name = "effects_outside_sync.jit"
 tier = "slow"
 desc = "Every print of this case runs, whatever the body is: a write to a resource outside the program is used by the region it is written in (design principles 3.1), so an effectful call whose result is unused runs in a plain body too, and a nested sync block no longer drops its tail. Same output on every scheduler (jit)."
-kind = "behavior"
 case = "../../../cases/linear/runtime/effects_outside_sync.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 expect_output_not_contains = ["never runs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end\n"
 timeout_ms = 10000
 
@@ -87,34 +87,23 @@ timeout_ms = 10000
 name = "effects_outside_sync.tf"
 tier = "slow"
 desc = "Every print of this case runs, whatever the body is: a write to a resource outside the program is used by the region it is written in (design principles 3.1), so an effectful call whose result is unused runs in a plain body too, and a nested sync block no longer drops its tail. Same output on every scheduler (tf)."
-kind = "behavior"
 case = "../../../cases/linear/runtime/effects_outside_sync.cml"
 args = ["${case}", "std::prl"]
-expect_exit = 0
 expect_output_not_contains = ["never runs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "sync_literal_operands.reference"
 desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: no pass (printed one, four, nine first: the operands were outside the block's ordering)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
 [[tests]]
 name = "sync_literal_operands.fvm"
 desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: FastVM."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
@@ -122,12 +111,8 @@ timeout_ms = 6000
 name = "sync_literal_operands"
 tier = "slow"
 desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: the JIT. / Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: prl."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
@@ -135,11 +120,7 @@ timeout_ms = 6000
 name = "sync_literal_operands.macro_opt.nvm"
 tier = "slow"
 desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: std::macro then std::opt (the pipeline under which the weight loads of benchmarks/resnetbn changed order)."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
@@ -147,11 +128,7 @@ timeout_ms = 6000
 name = "sync_literal_operands.simplify.fvm"
 tier = "slow"
 desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: std::opt on FastVM."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000
 
@@ -159,10 +136,6 @@ timeout_ms = 6000
 name = "sync_literal_operands.macro_simplify.tf"
 tier = "slow"
 desc = "Effects reached through the operands of struct, tuple and array literals in a sync block run in written order, between the statements around the literal. Under: std::macro then std::opt on prl."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_literal_operands.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\ntwothreefivesixseveneight\n"
 timeout_ms = 6000

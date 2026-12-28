@@ -29,15 +29,18 @@ somehow skipped collection does not pass silently. The longer hunt, thousands of
 the frequency written down, is `python3 test/tools/timeitloop/timeitloop.py`.
 """
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 900000
+
 [[tests]]
 name = "gc_timeit_cycles.mark_sweep"
 desc = "Ten --timeit cycles of alloc_small: every cycle runs and the collector sweeps."
-kind = "behavior"
 case = "../../cases/mm/gc/alloc_small.cml"
 args = ["--passes", "std::profile gc_stats=1 report=false hints=false,std::nvm",  "--timeit", "std::nvm/10", "${case}", "--arg", "reps=200000", "--diag-format", "json"]
 
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.stdout.includes('"kind": "timeit"'), `no timeit summary on stdout: ${input.stdout}`)
@@ -59,13 +62,10 @@ timeout_ms = 300000
 [[tests]]
 name = "gc_soak_long.mark_sweep"
 desc = "2,000,000 steps: the elder space stays at two segments."
-kind = "behavior"
 case = "../../cases/mm/gc/gc_soak.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "rows=20000", "--arg", "reps=2000000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_soak total=9576131"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -83,18 +83,14 @@ assert(field('major') >= 200, `major collections ran throughout: ${line[0]}`)
 # busiest reading seen. This is the entry the wall clock reddened: see the table above.
 # The timeout below stays as the liveness bound (the rule quoted on
 # gc_timeit_cycles above).
-timeout_ms = 900000
 
 [[tests]]
 name = "gc_live_gb.mark_sweep"
 desc = "1.5 GB of small objects alive: the elder space grows to ten segments and is marked and swept."
-kind = "behavior"
 case = "../../cases/mm/gc/gc_live_large.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "mb=1024", "--arg", "reps=20", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_live_large blocks=1707 total=8454636"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const line = /.camel. gc: major=.*/.exec(input.normalized.stderr)
@@ -110,4 +106,3 @@ assert(field('elder_live_mb') >= 1400 && field('elder_reserved_mb') <= 2304, `el
 # 1.63x the 7.90 s CPU read above (the higher of 7.90 s and 7.22 s) rounded up: 1.65x the busiest.
 # The timeout below stays as the liveness bound (the rule quoted on
 # gc_timeit_cycles above).
-timeout_ms = 900000

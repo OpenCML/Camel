@@ -3,6 +3,10 @@ order = 380
 tier = "slow"
 tags = ["opt", "rewrite", "extract", "regress"]
 
+[defaults]
+kind = "differential"
+timeout_ms = 120000
+
 [[tests]]
 name = "extract_after_saturate.spectral_norm.plain"
 desc = "The reference: `spectral_norm` as written."
@@ -10,29 +14,24 @@ kind = "behavior"
 case = "../../../../benchmarks/classic/spectral_norm/main.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-timeout_ms = 120000
 
 [[tests]]
 name = "extract_after_saturate.spectral_norm.greedy"
 desc = "The greedy optimizer's run prints what the program as written prints."
-kind = "differential"
 case = "../../../../benchmarks/classic/spectral_norm/main.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 compare_to = "extract_after_saturate.spectral_norm.plain"
 compare_fields = ["exit_code", "stdout_normalized"]
-timeout_ms = 120000
 
 [[tests]]
 name = "extract_after_saturate.spectral_norm.saturated"
 desc = "Saturation then extraction completes, the graph passes the edge invariants, and the run prints what the program as written prints."
-kind = "differential"
 case = "../../../../benchmarks/classic/spectral_norm/main.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "std::nvm"]
 compare_to = "extract_after_saturate.spectral_norm.plain"
 compare_fields = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
-timeout_ms = 120000
 
 [[tests]]
 name = "extract_after_saturate.svm.plain"
@@ -42,26 +41,21 @@ case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["Trained SVM model:", "[[0.40356058], [0.1701323], [-2.3426142]]", "Predictions:", "[[-1.0], [-1.0], [-1.0], [1.0], [1.0], [1.0]]"]
-timeout_ms = 120000
 
 [[tests]]
 name = "extract_after_saturate.svm.greedy"
 desc = "The greedy optimizer's run prints what the program as written prints."
-kind = "differential"
 case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 compare_to = "extract_after_saturate.svm.plain"
 compare_fields = ["exit_code", "stdout_normalized"]
-timeout_ms = 120000
 
 [[tests]]
 name = "extract_after_saturate.svm.saturated"
 desc = "Saturation then extraction completes on the training step too, and the run prints what the program as written prints."
-kind = "differential"
 case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "std::nvm"]
 compare_to = "extract_after_saturate.svm.plain"
 compare_fields = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks"]
-timeout_ms = 120000

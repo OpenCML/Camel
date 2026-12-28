@@ -17,58 +17,36 @@ tags = ["feat", "modules", "autodiff", "remat"]
 # (identity), the cut a gradient makes (mark), a cut through a branch (arm), and the whole-section
 # cut with its residual count (split).
 
-[[tests]]
-name = "remat.identity"
-desc = "`#recompute` is a label on a declaration, not a change to a value: for `f(x, y) = x * x * y` at x = 3, y = 2 the labeled declaration and its plain twin print 18.0, df/dx = 12.0 and df/dy = 9.0 -- the value and the gradient read through `grad` on the two `with`-parameter orders. The two paths have to agree digit for digit: a label that moved a number would not be a recomputation of the same body."
+[defaults]
 kind = "behavior"
-case = "../../../cases/modules/autodiff/remat_identity.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["remat plain value=18.0 dfdx=12.0 dfdy=9.0", "remat value=18.0 dfdx=12.0 dfdy=9.0"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "remat.identity"
+desc = "`#recompute` is a label on a declaration, not a change to a value: for `f(x, y) = x * x * y` at x = 3, y = 2 the labeled declaration and its plain twin print 18.0, df/dx = 12.0 and df/dy = 9.0 -- the value and the gradient read through `grad` on the two `with`-parameter orders. The two paths have to agree digit for digit: a label that moved a number would not be a recomputation of the same body."
+case = "../../../cases/modules/autodiff/remat_identity.cml"
+expect_output_contains = ["remat plain value=18.0 dfdx=12.0 dfdy=9.0", "remat value=18.0 dfdx=12.0 dfdy=9.0"]
 
 [[tests]]
 name = "remat.attribute"
 desc = "The label read through a gradient, which is where a value can see it: `grad` of `f(x) = x * x * y` declared `#recompute` and of its plain twin answer the same 18.0 and df/dy = x*x = 9.0 at x = 3, y = 2. The number is where the label must not show up, and it does not: the fact is written once, at the declaration, and a call of the function is the same call with or without it. What the label does to a cut is read by `remat.split` and `remat.split_through_an_arm`."
-kind = "behavior"
 case = "../../../cases/trans/remat/remat_mark.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_output_contains = ["remat_mark plain value=18.0 dfdy=9.0", "remat_mark marked value=18.0 dfdy=9.0"]
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "remat.split_through_an_arm"
 desc = "The label through a branch: `split(jvp(plain))` and `split(jvp(h))` for a body whose arms compute `x * x * y` and `x * y` answer the same value and the same two partials at a point in each arm, digit for digit, and the labeled cut says `recompute=1`: the backward half makes the arm's products again."
-kind = "behavior"
 case = "../../../cases/trans/remat/remat_arm.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_output_contains = ["arm_remat positive plain value=18.0 dfdx=12.0 dfdy=9.0", "arm_remat positive marked value=18.0 dfdx=12.0 dfdy=9.0", "arm_remat negative plain value=-2.0 dfdx=2.0 dfdy=-1.0", "arm_remat negative marked value=-2.0 dfdx=2.0 dfdy=-1.0"]
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "remat.split"
 desc = "The label read where it matters, the cut: `split(jvp(plain))` for `h(x, y) = x * x * y` carries three residuals (x, y, and the product x*x the backward half's rule reads), and `split(jvp(h))` for the same body declared `#recompute` carries two -- the parameters -- and says `recompute=1`: the backward half makes x*x again from x. The four numbers are the same either way, digit for digit, so the reading is 'two residuals fewer, not one value different'. The two counts are 3 and 2 and not the 5 and 4 an earlier reading pinned: the list used to hold each parameter's **tangent** port as well -- copied in as if a port were a computed value -- and the parameters' value ports are `x` and `y` themselves, already members, so nothing is carried twice (modules/transforms/split.cpp#residualsOf)."
-kind = "behavior"
 case = "../../../cases/trans/remat/remat_split.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_output_contains = ["split_remat plain value=18.0 dfdx=12.0 dfdy=9.0", "split_remat marked value=18.0 dfdx=12.0 dfdy=9.0"]
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

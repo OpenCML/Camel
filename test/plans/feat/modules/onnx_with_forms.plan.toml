@@ -8,15 +8,18 @@ tags = ["feat", "modules", "onnx"]
 # in between), and `out` with `dynamic_axes`. Each form must be readable from the declaration
 # alone, and the model each one writes must be the one the request asked for.
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 [[tests]]
 name = "with_forms_all_defaults"
 desc = "Only `out` is given: `dynamic_axes` and `target` keep the defaults of the declaration, and the model has the static shape the example has."
-kind = "behavior"
 case = "../../../cases/modules/onnx/with_forms/all_defaults.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/with_forms_all_defaults.onnx"', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/with_forms_all_defaults.onnx"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
 const path = await import('path')
@@ -28,17 +31,13 @@ assert(model.ops.filter((o) => o === 'Mul').length === 1, `expected one product,
 assert(JSON.stringify(model.inputDims) === JSON.stringify([[2, 2]]), `the default dynamic_axes bakes the example shape in, got ${JSON.stringify(model.inputDims)}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "with_forms_only_target"
 desc = "`out` and `target` are given and `dynamic_axes` between them is skipped: the named argument reaches the third parameter of the declaration and the second keeps its default."
-kind = "behavior"
 case = "../../../cases/modules/onnx/with_forms/only_target.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/with_forms_only_target.onnx" target=none', "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/with_forms_only_target.onnx"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
 const path = await import('path')
@@ -50,5 +49,4 @@ assert(model.ops.filter((o) => o === 'Mul').length === 1, `expected one product,
 assert(JSON.stringify(model.inputDims) === JSON.stringify([[2, 2]]), `dynamic_axes was skipped, so it is still the default, got ${JSON.stringify(model.inputDims)}`)
 }
 """
-timeout_ms = 10000
 

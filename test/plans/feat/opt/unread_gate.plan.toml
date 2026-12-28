@@ -8,11 +8,11 @@ kind = "behavior"
 expect_exit = 0
 timeout_ms = 10000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+case = "../../../cases/opt/generic/unread_gate.cml"
 
 [[tests]]
 name = "unread_gate.before"
 desc = "The setup the dce entries are a regression against: after std::cxx::inline the graph carries a gate whose value has no reader (a discarded call's return) and the caller's return anchor. The gate total is not asserted; what makes the rewrite worth testing is that an unread gate exists to drop and that the exit anchor is still there to keep."
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
@@ -27,7 +27,6 @@ verify_script = '''
 [[tests]]
 name = "unread_gate.graph.inline_dce"
 desc = "One dce pass: the caller's return anchor is still there, no gate is left without a value reading it, and all eight of the program's effects survive (the effect count is the property, see the note above the entries)."
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
@@ -46,7 +45,6 @@ verify_script = '''
 name = "unread_gate.graph.inline_dce_twice"
 tier = "slow"
 desc = "dce is idempotent: the second pass leaves the same anchor, still no unread gate, and the same eight effects (the effect count is the property, see the note above the entries)."
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","std::cxx::dce","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
@@ -65,7 +63,6 @@ verify_script = '''
 name = "unread_gate.graph.opt"
 tier = "slow"
 desc = "The integrated std::opt pipeline does the same as dce here: the anchor gate is there, no gate is left unread, and the program's eight effects (the effect count is the property, see the note above the entries)."
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
@@ -84,7 +81,6 @@ verify_script = '''
 name = "unread_gate.graph.opt_dce"
 tier = "slow"
 desc = "std::opt followed by dce leaves the anchor gate, no unread gate, and the program's eight effects: the second removal finds nothing to drop (the effect count is the property, see the note above the entries)."
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::cxx::dce","std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{
@@ -102,7 +98,6 @@ verify_script = '''
 [[tests]]
 name = "unread_gate.results.reference"
 tier = "slow"
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -113,7 +108,6 @@ verify_script = '''
 [[tests]]
 name = "unread_gate.results.inline"
 tier = "slow"
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -124,7 +118,6 @@ verify_script = '''
 [[tests]]
 name = "unread_gate.results.inline_dce"
 tier = "slow"
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -135,7 +128,6 @@ verify_script = '''
 [[tests]]
 name = "unread_gate.results.opt"
 tier = "slow"
-case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]

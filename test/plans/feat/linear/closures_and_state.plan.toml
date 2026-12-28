@@ -3,57 +3,48 @@ order = 342
 tier = "fast"
 tags = ["feat", "linear", "closures", "state"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 10000
+
 [[tests]]
 name = "decorator_single.nvm"
 desc = "Checks a single decorator can wrap a function and adjust its result through a captured value."
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_single.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "decorator_multi.nvm"
 desc = "Checks stacked decorators compose in declaration order and preserve captured wrapper parameters."
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_multi.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "decorator_value_pass.nvm"
 desc = "Checks decorated functions remain first-class values when passed as call arguments."
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_value_pass.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "lambda_filter.nvm"
 desc = "Checks lambda capture and collection filtering inside a grid-render pipeline on NVM."
-kind = "behavior"
 case = "../../../cases/linear/nvm/lambda.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["..........\n..........\n..........\n..........\n..........\n.....O....\n.....O....\n.....O....\n..........\n.........."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "lambda_points.jit"
 desc = "Checks JIT execution of lambda-based filtering over struct arrays with captured bounds."
-kind = "behavior"
 case = "../../../cases/linear/jit/lambda_points.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -65,159 +56,119 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: NodeVM. / A write to a var parameter is read by the caller after the call (0 before, 1 after), on: FastVM."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n"
-timeout_ms = 10000
 
 
 [[tests]]
 name = "mutable_reference"
 tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: the JIT. / A write to a var parameter is read by the caller after the call (0 before, 1 after), on: prl."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference.inline.nvm"
 tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: std::cxx::inline on NodeVM."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
 args = ["${case}", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference.opt_cse.nvm"
 tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: std::opt std::cxx::cse (used to exit 1: the assignment wrote a constant the exit code shared)."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
 args = ["${case}", "std::opt", "std::cxx::cse", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "var_params"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: NodeVM. / var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: FastVM."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
 
 
 [[tests]]
 name = "var_params"
 tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: the JIT. / var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: prl."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "var_params.inline.fvm"
 tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::cxx::inline on FastVM."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "var_params.opt.nvm"
 tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::opt."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "var_params.opt_cse.nvm"
 tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, under `std::opt std::cxx::cse` on `std::nvm` and `std::jit`."
-kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
 args = ["${case}", "std::opt", "std::cxx::cse", "${backend}"]
 backends = ["nvm", "jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n3\n13\n6\n15\n8\n113\n20001\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "decorator_bare.nvm"
 desc = "Checks a decorator applied without with-arguments (@name) wraps the function."
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_bare.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "decorator_bare.macro"
 desc = "Checks a decorator applied without with-arguments (@name) wraps the function."
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_bare.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "decorator_local"
 desc = "Local decorator factories preserve enclosing sync order and closure captures."
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_local.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "before\n5.0\n16.0\nafter\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "decorator_local.macro"
-kind = "behavior"
 case = "../../../cases/linear/nvm/decorator_local.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "before\n5.0\n16.0\nafter\n"
-timeout_ms = 10000

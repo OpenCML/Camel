@@ -11,86 +11,52 @@
 # constant array and a batch of rows against a constant matrix, add, sub, mul and div on either side
 # and where with a scalar arm, each answer beside the row-by-row rray.vmap (library 4).
 
-[[tests]]
-name = "vmap_closures.called_on_the_spot"
-desc = "A closure the batched body makes over the batch parameter and calls on the spot: f(x) = 3 * x at x = [1, 2, 3], so the batched answer is [3, 6, 9]."
+[defaults]
 kind = "behavior"
-case = "../../../cases/trans/closures/called_on_the_spot.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "called_on_the_spot 3.0 6.0 9.0\n"
 timeout_ms = 30000
+
+[[tests]]
+name = "vmap_closures.called_on_the_spot"
+desc = "A closure the batched body makes over the batch parameter and calls on the spot: f(x) = 3 * x at x = [1, 2, 3], so the batched answer is [3, 6, 9]."
+case = "../../../cases/trans/closures/called_on_the_spot.cml"
+expect_stdout_exact = "called_on_the_spot 3.0 6.0 9.0\n"
 
 [[tests]]
 name = "vmap_closures.as_a_result_member"
 desc = "A closure the batched body makes and hands back as a member of its answer: the lifted answer is the pair of the batched doubled values [2, 4, 6] and the lifted closure, whose type is its lifted self and which answers x * y = [2, 6, 12] at y = [2, 3, 4]."
-kind = "behavior"
 case = "../../../cases/trans/closures/as_a_result_member.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "as_a_result_member values 2.0 4.0 6.0\nas_a_result_member products 2.0 6.0 12.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "vmap_closures.a_batch_and_a_flat_capture"
 desc = "A closure the batched body makes over one batch capture and one capture that does not vary with the batch: f(y) = y * x + 2.0 at y = 3.0 and x = [1, 2, 3], so the batched answer is [5, 8, 11]."
-kind = "behavior"
 case = "../../../cases/trans/closures/a_batch_and_a_flat_capture.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "a_batch_and_a_flat_capture 5.0 8.0 11.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "vmap_closures.constant_on_the_left"
 desc = "A constant written on the left of the arithmetic, in the batched body (1.0 + 3.0 * x) and in a closure the body makes (3.0 * y, called at x * 2.0): the one-row batch a constant lifts to broadcasts over the batch it meets on either side of the primitive, so x = [1, 2, 3] answers weighted [4, 7, 10] and scaled [6, 12, 18]."
-kind = "behavior"
 case = "../../../cases/trans/closures/constant_on_the_left.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "constant_on_the_left weighted 4.0 7.0 10.0\nconstant_on_the_left scaled 6.0 12.0 18.0\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "vmap_closures.constant_on_either_side"
 desc = "A constant written on either side of each arithmetic primitive in a batched body: add, sub, mul and div with the constant on the left and on the right, at x = [2, 4, 5] and 10.0 -- sub and div in both orders, so c - x is [8, 6, 5] while x - c is [-8, -6, -5], and c / x is [5, 2.5, 2] while x / c is [0.2, 0.4, 0.5]."
-kind = "behavior"
 case = "../../../cases/trans/vmap_broadcast/constant_on_either_side.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "add_left [12.0, 14.0, 15.0]\nadd_right [12.0, 14.0, 15.0]\nsub_left [8.0, 6.0, 5.0]\nsub_right [-8.0, -6.0, -5.0]\nmul_left [20.0, 40.0, 50.0]\nmul_right [20.0, 40.0, 50.0]\ndiv_left [5.0, 2.5, 2.0]\ndiv_right [0.2, 0.4, 0.5]\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "vmap_closures.array_operands_broadcast"
 desc = "The rule set's arithmetic of two arrays at different row ranks: a batch of scalars against a constant array (add, sub, mul, div, the constant on either side) at n = k = 3, n = 2 < k and n = 4 > k, a batch of rows against a two-row constant matrix, a scalar arm of where against a constant mask and arm, and the empty batch -- each batched answer printed beside the same function mapped row by row (array.vmap), so the padded answer is the row-by-row one: [n, 1] against [1, k] is [n, k], [n, 1, k] against [1, m, k] is [n, m, k], and no rows meet any batch to no rows."
-kind = "behavior"
 case = "../../../cases/trans/vmap_broadcast/array_operand_broadcast.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "add_r_equal [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0]] | [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0]]\nadd_l_equal [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0]] | [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0]]\nsub_r_equal [[1.0, 0.0, -1.0], [3.0, 2.0, 1.0], [4.0, 3.0, 2.0]] | [[1.0, 0.0, -1.0], [3.0, 2.0, 1.0], [4.0, 3.0, 2.0]]\nsub_l_equal [[-1.0, 0.0, 1.0], [-3.0, -2.0, -1.0], [-4.0, -3.0, -2.0]] | [[-1.0, 0.0, 1.0], [-3.0, -2.0, -1.0], [-4.0, -3.0, -2.0]]\nmul_r_equal [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0]] | [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0]]\nmul_l_equal [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0]] | [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0]]\ndiv_r_equal [[1.0, 0.5, 0.25], [2.0, 1.0, 0.5], [2.5, 1.25, 0.625]] | [[1.0, 0.5, 0.25], [2.0, 1.0, 0.5], [2.5, 1.25, 0.625]]\ndiv_l_equal [[1.0, 2.0, 4.0], [0.5, 1.0, 2.0], [0.4, 0.8, 1.6]] | [[1.0, 2.0, 4.0], [0.5, 1.0, 2.0], [0.4, 0.8, 1.6]]\nadd_r_short [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0]] | [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0]]\nadd_l_short [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0]] | [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0]]\nsub_r_short [[1.0, 0.0, -1.0], [3.0, 2.0, 1.0]] | [[1.0, 0.0, -1.0], [3.0, 2.0, 1.0]]\nsub_l_short [[-1.0, 0.0, 1.0], [-3.0, -2.0, -1.0]] | [[-1.0, 0.0, 1.0], [-3.0, -2.0, -1.0]]\nmul_r_short [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0]] | [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0]]\nmul_l_short [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0]] | [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0]]\ndiv_r_short [[1.0, 0.5, 0.25], [2.0, 1.0, 0.5]] | [[1.0, 0.5, 0.25], [2.0, 1.0, 0.5]]\ndiv_l_short [[1.0, 2.0, 4.0], [0.5, 1.0, 2.0]] | [[1.0, 2.0, 4.0], [0.5, 1.0, 2.0]]\nadd_r_long [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0], [18.0, 28.0, 38.0]] | [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0], [18.0, 28.0, 38.0]]\nadd_l_long [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0], [18.0, 28.0, 38.0]] | [[12.0, 22.0, 32.0], [14.0, 24.0, 34.0], [15.0, 25.0, 35.0], [18.0, 28.0, 38.0]]\nsub_r_long [[1.0, 0.0, -1.0], [3.0, 2.0, 1.0], [4.0, 3.0, 2.0], [7.0, 6.0, 5.0]] | [[1.0, 0.0, -1.0], [3.0, 2.0, 1.0], [4.0, 3.0, 2.0], [7.0, 6.0, 5.0]]\nsub_l_long [[-1.0, 0.0, 1.0], [-3.0, -2.0, -1.0], [-4.0, -3.0, -2.0], [-7.0, -6.0, -5.0]] | [[-1.0, 0.0, 1.0], [-3.0, -2.0, -1.0], [-4.0, -3.0, -2.0], [-7.0, -6.0, -5.0]]\nmul_r_long [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0], [8.0, 16.0, 24.0]] | [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0], [8.0, 16.0, 24.0]]\nmul_l_long [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0], [8.0, 16.0, 24.0]] | [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0], [8.0, 16.0, 24.0]]\ndiv_r_long [[1.0, 0.5, 0.25], [2.0, 1.0, 0.5], [2.5, 1.25, 0.625], [4.0, 2.0, 1.0]] | [[1.0, 0.5, 0.25], [2.0, 1.0, 0.5], [2.5, 1.25, 0.625], [4.0, 2.0, 1.0]]\ndiv_l_long [[1.0, 2.0, 4.0], [0.5, 1.0, 2.0], [0.4, 0.8, 1.6], [0.25, 0.5, 1.0]] | [[1.0, 2.0, 4.0], [0.5, 1.0, 2.0], [0.4, 0.8, 1.6], [0.25, 0.5, 1.0]]\nadd_m [[[11.0, 22.0, 33.0], [41.0, 52.0, 63.0]], [[14.0, 25.0, 36.0], [44.0, 55.0, 66.0]]] | [[[11.0, 22.0, 33.0], [41.0, 52.0, 63.0]], [[14.0, 25.0, 36.0], [44.0, 55.0, 66.0]]]\nadd_ml [[[11.0, 22.0, 33.0], [41.0, 52.0, 63.0]], [[14.0, 25.0, 36.0], [44.0, 55.0, 66.0]]] | [[[11.0, 22.0, 33.0], [41.0, 52.0, 63.0]], [[14.0, 25.0, 36.0], [44.0, 55.0, 66.0]]]\nsub_m [[[-9.0, -18.0, -27.0], [-39.0, -48.0, -57.0]], [[-6.0, -15.0, -24.0], [-36.0, -45.0, -54.0]]] | [[[-9.0, -18.0, -27.0], [-39.0, -48.0, -57.0]], [[-6.0, -15.0, -24.0], [-36.0, -45.0, -54.0]]]\nsub_ml [[[9.0, 18.0, 27.0], [39.0, 48.0, 57.0]], [[6.0, 15.0, 24.0], [36.0, 45.0, 54.0]]] | [[[9.0, 18.0, 27.0], [39.0, 48.0, 57.0]], [[6.0, 15.0, 24.0], [36.0, 45.0, 54.0]]]\nmul_m [[[10.0, 40.0, 90.0], [40.0, 100.0, 180.0]], [[40.0, 100.0, 180.0], [160.0, 250.0, 360.0]]] | [[[10.0, 40.0, 90.0], [40.0, 100.0, 180.0]], [[40.0, 100.0, 180.0], [160.0, 250.0, 360.0]]]\nmul_ml [[[10.0, 40.0, 90.0], [40.0, 100.0, 180.0]], [[40.0, 100.0, 180.0], [160.0, 250.0, 360.0]]] | [[[10.0, 40.0, 90.0], [40.0, 100.0, 180.0]], [[40.0, 100.0, 180.0], [160.0, 250.0, 360.0]]]\ndiv_m [[[0.1, 0.1, 0.1], [0.025, 0.04, 0.05]], [[0.4, 0.25, 0.2], [0.1, 0.1, 0.1]]] | [[[0.1, 0.1, 0.1], [0.025, 0.04, 0.05]], [[0.4, 0.25, 0.2], [0.1, 0.1, 0.1]]]\ndiv_ml [[[10.0, 10.0, 10.0], [40.0, 25.0, 20.0]], [[2.5, 4.0, 5.0], [10.0, 10.0, 10.0]]] | [[[10.0, 10.0, 10.0], [40.0, 25.0, 20.0]], [[2.5, 4.0, 5.0], [10.0, 10.0, 10.0]]]\nchoose [[1.0, 5.0, 1.0], [2.0, 5.0, 2.0], [3.0, 5.0, 3.0]] | [[1.0, 5.0, 1.0], [2.0, 5.0, 2.0], [3.0, 5.0, 3.0]]\nempty_add_r [] | []\nempty_twice [] | []\nempty_sq [] | []\nempty_row_c [] | []\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "vmap_closures.deep_helper_chain"
 desc = "A generic helper chain three calls deep on both sides of a batched addition: the body calls `top`, which calls `middle`, which calls `leaf`, all generic in the element, and the addition's rule right side calls `vmap_add`, whose row helper `vmap_add_row` calls its cell helper `vmap_add_cell`; the batched answer is the row-wise double [2, 4, 6]."
-kind = "behavior"
 case = "../../../cases/trans/closures/deep_helper_chain.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "deep_helper_chain 2.0 4.0 6.0\n"
-timeout_ms = 30000

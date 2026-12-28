@@ -8,17 +8,16 @@ kind = "behavior"
 expect_exit = 0
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
+args = ["${case}", "std::nvm"]
 
 [[tests]]
 name = "opt.special_values.preserved"
 desc = "The folded writing of a sum whose coefficients have the same sign gives the same special value as the original in every place: NaN stays NaN, +inf and -inf keep their signs, and a negative zero stays negative, on the special values the element type has."
 case = "../../../cases/opt/special_values/propagation.cml"
-args = ["${case}", "std::nvm"]
 expect_stdout_exact = "nan nan\n+inf +inf\n-inf -inf\n-0.0 -0.0\n"
 
 [[tests]]
 name = "opt.special_values.control"
 desc = "The control the check itself is held to: a mixed-sign fold cancels a negative zero into a positive one, so the same class comparison reports a difference. This pair is why the rule that rewrites that form also needs `no_signed_zeros` (and `no_infs`), and it shows the check is not blind to the sign of zero."
 case = "../../../cases/opt/special_values/control.cml"
-args = ["${case}", "std::nvm"]
 expect_stdout_exact = "+0.0 -0.0\n"

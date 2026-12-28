@@ -39,15 +39,17 @@ order = 378
 tier = "fast"
 tags = ["feat", "modules", "graph", "edit", "inline"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "inline_at_a_statement_takes_over_its_place"
 desc = "at a statement: the node is gone and the body stands in its place, held by the GATE the splice writes at the statement because a free direct call carries no order on its own, so the operator answers the node that holds the body's value, as at a pure node; at a pure node: the chain is unchanged and the body lands in an Inline region of that node's region; the node an effectful splice answers with is one `order` takes"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[run] subject, before any edit\nfirst\n5\n[pure] prints=2->2 body=0->1 sum_kept=1 sum_reads=call(inc),call(inc) sum_readers=1 value=const(42)\n[pure] body=1 node(s), region=RegionKind::Inline parent_is_sum_region=true\n[pure] chain=std:io/println<-std:io/println gate<-std:io/println -> std:io/println<-std:io/println gate<-std:io/println\n[pure] the edited function runs:\nfirst\n5\n[stmt] prints=2->1 body=0->1 value=const(42)\n[stmt] last=gate (written after std:io/println) anchor=gate reading const(42)\n[stmt] chain=std:io/println<-std:io/println gate<-std:io/println -> gate<-std:io/println gate<-gate\n[stmt] the edited function runs:\nfirst\n[order] carried=std:io/println ordered_after=2\n[order] prints=2->3 ordered_before=2 body=0 sum_kept=1\n[order] the edited function runs (the body runs: its write waits on the region exit gate):\nfirst\n5\nannounced\n"
-timeout_ms = 20000
 
 # The other half of the same reading, from the other end: the effect of a call through a function value
 # is the clause of that value's type, and a gradient's type carries the clause of the function it
@@ -60,11 +62,7 @@ timeout_ms = 20000
 [[tests]]
 name = "a_call_through_a_value_reaches_what_its_type_declares"
 desc = "a commit into a graph whose body holds a call through a gradient value: the type of that value prints the clause it derives, and the refusal that answers is PassEffectBeyondType, not PassEffectOrder -- as the block's error value, which the program that wrote the block reads (design `graph-editing` 6.4)"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/commit_effect.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-timeout_ms = 20000
 expect_stdout_contains = ["[type] the value the call runs: <w: float> (x: float) => float pure", "[commit] refused:", "write console", "reaches past the effect its own type declares"]
 # The other side of the same rule: `inline` takes over the place of a statement. A call is a statement
 # only by the rule's own words (design principles 3.1) and has no place of its own, so asking `inline`
@@ -73,12 +71,8 @@ expect_stdout_contains = ["[type] the value the call runs: <w: float> (x: float)
 [[tests]]
 name = "inline_refuses_a_call_that_has_no_place_to_take_over"
 desc = "a call of another function is not a place a statement holds, so `inline` at that call is refused with the position of the call itself; before this it crashed instead of answering"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/inline_call_place.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["calls: 2", "refused:", "graph.inline", "a call has no place of its own for a body to take over"]
-timeout_ms = 20000
 
 # The refusal that names a function node reads the clause of the body that node names, not a
 # function value out of the node's `with` inputs: a function node's `with` inputs are the
@@ -95,9 +89,5 @@ timeout_ms = 20000
 [[tests]]
 name = "a_function_nodes_refusal_reads_the_clause_of_the_body_it_names"
 desc = "an edit splices a direct call of a function whose type publishes no clause into a pure graph: the refusal answers for the function node and says the value it runs publishes no clause -- the sentence the node's own payload owes, not the `with` 0 value's"
-kind = "behavior"
 case = "../../../cases/modules/graph_function/commit_effect_function_node.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[commit] refused:", "publishes no resource clause"]
-timeout_ms = 20000

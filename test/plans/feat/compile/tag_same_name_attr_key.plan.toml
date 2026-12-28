@@ -14,14 +14,14 @@ timeout_ms = 180000
 # (`lib::t`) and marks its own exported type with it (`A` in `a`, `B` in `b`). `a.one` and `b.one`
 # mark a type of their own with the `lib` beside them and each asks, with that `lib`'s tag, about
 # its own type and the other one's; `a.one`'s question about `b.one`'s type is not answered.
-
-[[tests]]
-name = "attr_key.run"
-desc = "the tag of `a`'s `lib` does not answer `b.one`'s type marked with the tag of `b`'s `lib`, while each tag answers its own module's types: the program prints `other b a a b`, although both tags show the name `lib::t`."
 kind = "behavior"
 case = "../../../cases/compile/tag_same_name_attr_key/main.cml"
 args = ["${case}"]
 expect_exit = 0
+
+[[tests]]
+name = "attr_key.run"
+desc = "the tag of `a`'s `lib` does not answer `b.one`'s type marked with the tag of `b`'s `lib`, while each tag answers its own module's types: the program prints `other b a a b`, although both tags show the name `lib::t`."
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -33,10 +33,7 @@ assert(lines.length === 1 && lines[0] === 'other b a a b', out)
 [[tests]]
 name = "attr_key.inspect"
 desc = "`camel inspect --tags` lists two `tags of lib:` sections, each with `lib::t on type<x: int>` and exactly its own fact: `A : lib::t=1` in one, `B : lib::t=2` in the other."
-kind = "behavior"
-case = "../../../cases/compile/tag_same_name_attr_key/main.cml"
 args = ["inspect", "--tags", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -68,11 +65,7 @@ assert(libs.some((block) => facts(block)[0] === '  B : lib::t=2'), out)
 [[tests]]
 name = "attr_key.cold_and_warm"
 desc = "the same line and the same tag listing cold, warm and with the cache off, and the warm run takes both `lib` units from the cache"
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/tag-same-name-attr-key.test.mjs"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["checks, 0 failed", "tag-same-name-attr-key: ok"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 180000

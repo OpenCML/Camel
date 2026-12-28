@@ -3,16 +3,18 @@ tier = "fast"
 tags = ["feat","modules","module-cache"]
 desc = "The graph builder attributes every root node and root subgraph to the unit whose file it is written in, and the segments add up."
 
-[[tests]]
-name = "two_units.ownership"
-desc = "the graph builder attributes every root node and root subgraph to the unit whose file it is written in"
+[defaults]
 kind = "behavior"
-case = "../../../cases/modules/module_cache/main.cml"
 args = ["-vv", "${case}", "std::nop"]
 expect_exit = 0
 expect_stderr_contains = ["UnitOwnership"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "two_units.ownership"
+desc = "the graph builder attributes every root node and root subgraph to the unit whose file it is written in"
+case = "../../../cases/modules/module_cache/main.cml"
 verify_script = '''
 const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
 if (!line) {
@@ -90,13 +92,7 @@ assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' pay
 [[tests]]
 name = "generic_instance.ownership"
 desc = "an instance of a generic function is owned by the unit that asked for it, and the segments still add up"
-kind = "behavior"
 case = "../../../cases/modules/module_cache/main_generic.cml"
-args = ["-vv", "${case}", "std::nop"]
-expect_exit = 0
-expect_stderr_contains = ["UnitOwnership"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 verify_script = '''
 const line = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
 if (!line) {
@@ -175,13 +171,8 @@ assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' pay
 [[tests]]
 name = "ring_units.ownership"
 desc = "a cycle of imports stays attributed to the file each root node and root subgraph is written in: root ownership's cross-unit and unowned counts remain zero, and the link row still accounts for every id"
-kind = "behavior"
 case = "../../../cases/compile/module_imports/d3_ring.cml"
-args = ["-vv", "${case}", "std::nop"]
-expect_exit = 0
 expect_stderr_contains = ["UnitLink", "UnitOwnership"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 verify_script = '''
 const ownershipLine = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
 if (!ownershipLine) {

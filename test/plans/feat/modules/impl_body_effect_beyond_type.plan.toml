@@ -37,11 +37,11 @@ timeout_ms = 120000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
 # The body reaches past its declaration: refused when the module is loaded, before the program runs.
+case = "../../../cases/modules/autodiff/impl_body_beyond_declaration.cml"
+args = ["${case}", "std::opt", "std::nvm"]
 [[tests]]
 name = "impl_body_effect.declared_less_than_body"
 desc = "A body that writes while its operator declares nothing of the sort is refused at load with ImplBodyBeyondDeclaration, naming the body, the operator and the classes that are beyond; nothing runs."
-case = "../../../cases/modules/autodiff/impl_body_beyond_declaration.cml"
-args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"
 expect_diagnostic_code = "0x040001CC"
@@ -54,7 +54,6 @@ expect_output_not_contains = ["forward="]
 name = "impl_body_effect.body_within_declaration"
 desc = "The same #impl shape in a module of its own with a body that only computes: the program publishes, the forward call answers the kernel's 1.0, and the lift answers from the body (4.0 / 4.0)."
 case = "../../../cases/modules/autodiff/impl_body_within_declaration.cml"
-args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
 expect_output_contains = ["forward=1.0", "jvp y=4.0 dy=4.0"]
 expect_output_not_contains = ["dy=0.5", "ImplBodyBeyondDeclaration"]
@@ -64,7 +63,6 @@ expect_output_not_contains = ["dy=0.5", "ImplBodyBeyondDeclaration"]
 [[tests]]
 name = "impl_body_effect.declared_less_than_body_without_passes"
 desc = "The refused program through std::nvm alone: the judgement is made at load, so a pipeline with no rewriting pass reaches the same refusal."
-case = "../../../cases/modules/autodiff/impl_body_beyond_declaration.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::ImplBodyBeyondDeclaration"

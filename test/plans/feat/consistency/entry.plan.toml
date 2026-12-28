@@ -25,6 +25,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 # --- the result of the program ---------------------------------------------------------------
+expect_exit = 0
 
 [[tests]]
 name = "entry.undeclared_println"
@@ -32,7 +33,6 @@ build = ["release"]
 desc = "main without a declared return type whose body ends with println('a'): 'a' is printed once, by the call. (It was printed twice: the value println returns was taken for the result.)"
 case = "../../../cases/consistency/entry/undeclared_println.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'a\n', JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))
@@ -43,7 +43,6 @@ name = "entry.undeclared_int"
 desc = "main without a declared return type whose body ends with 3: the exit code is 0, not 3."
 case = "../../../cases/consistency/entry/undeclared_int.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'a\n', JSON.stringify(input.normalized.stdout))
 """
@@ -64,7 +63,6 @@ name = "entry.declared_string"
 desc = "main declared string whose body ends with println('a'): println returns 'a', which is the result; it is printed by the call and then as the result."
 case = "../../../cases/consistency/entry/declared_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'a\na\n', JSON.stringify(input.normalized.stdout))
 """
@@ -74,7 +72,6 @@ name = "entry.declared_int"
 desc = "main declared int returning 3: the value is written out as any other value is -- `3` on its own line after the program's output -- and the exit code is 0, because a return value is not an exit code."
 case = "../../../cases/consistency/entry/declared_int.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'a\n3\n', JSON.stringify(input.normalized.stdout))
 """
@@ -83,7 +80,6 @@ assert(input.normalized.stdout === 'a\n3\n', JSON.stringify(input.normalized.std
 name = "entry.exit_stops_program"
 desc = "process::exit(3) mid-program: the exit code is 3, the program's own output is written first, and the statement written after the call never runs -- `after` is not printed."
 case = "../../../cases/consistency/entry/exit_stops_program.cml"
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 3
 verify_script = """
@@ -181,7 +177,6 @@ build = ["release"]
 desc = "main declared int! that returns a value: the value is written out as any other value is -- 7 -- and gives no exit code; the exit code is 0 and standard error stays empty."
 case = "../../../cases/consistency/entry/fallible_ok.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'before\n7\n', JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))
@@ -192,7 +187,6 @@ name = "entry.fallible_ok_string"
 desc = "main declared string! that returns a value: the value is printed as the result."
 case = "../../../cases/consistency/entry/fallible_ok_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === 'hello camel\n', JSON.stringify(input.normalized.stdout))
 """
@@ -203,7 +197,6 @@ desc = "-o with main declared int! and a value: the function's value is written 
 case = "../../../cases/consistency/entry/fallible_ok.cml"
 backends = false
 args = ["-o", "${test_tmp}/entry_fallible_ok.out", "${case}"]
-expect_exit = 0
 verify_script = """
 const file = input.test_tmp + '/entry_fallible_ok.out'
 const text = fs.readFileSync(file, 'utf8')
@@ -217,7 +210,6 @@ build = ["release"]
 desc = "An error value handled with !! before main returns is not reported."
 case = "../../../cases/consistency/entry/error_handled.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout === '-1\n', JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', JSON.stringify(input.normalized.stderr))

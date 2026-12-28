@@ -7,15 +7,16 @@ desc = "The index semantics of operators (camel/core/index_semantics.h, docs/des
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+kind = "behavior"
+case = "../../../cases/modules/tensor/index_semantics.cml"
+expect_exit = 0
 
 [[tests]]
 name = "core"
 desc = "test::index_semantics (test-only): expressions simplify and intern as they are built (constants fold, a constant term goes right and a constant factor left, nested scales multiply), floordiv and mod are mathematical (-7 floordiv 2 = -4, -7 mod 2 = 1), the affine form of an expression with known parameters, and the forms outside the quasi-affine language are rejected (a product of two dims, a division by zero or by a dim, overflow). validate rejects a combining write without a law, a reduction written uniquely, an extent that depends on a dim, a divisor parameter not known to be positive (and accepts it once a constraint requires it), an expression id outside the instance. instantiate returns the declared instance, and none for an operator without index semantics, an instantiation function that finds none, one that throws, one that returns an invalid instance. splitDims of a matrix product by 4 on m and k keeps exactly M*N*K points inside the guard, with the original bounds as the guard; rowMajorView gives a transpose's and a slice's offset and strides, and none for a reshape across axes. A custom law whose order is `Unordered` gives no reordering at a node with no permission; an explicit `reassociate` grant regroups it."
-kind = "behavior"
 case = "../../../cases/consistency/values/max_min_special.cml"
 args = ["${case}", "test::index_semantics"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -75,19 +76,14 @@ for (const [check, reason] of [
 [[tests]]
 name = "core_test_pass_is_not_in_a_pipeline"
 desc = "test::index_semantics is a test-only pass: no pipeline adds it, so a run that names no pass prints no check."
-kind = "behavior"
 case = "../../../cases/consistency/values/max_min_special.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["INDEX "]
 
 [[tests]]
 name = "instances"
 desc = "`camel inspect --instances` prints the instance of every operator node whose operator declares index semantics (runtime::instanceOf on the frozen graph: input types and static inputs). Shapes fixed by the types: matmul's (m, n, k) with k the reduction, fma_f32 and the K extents required equal; the broadcast bias reads (d1); transpose reads (d1, d0); the core's slice node reads start + d0; reshape across axes linearizes and delinearizes; max with keepdims writes 0 on the reduced axis. An open extent is a parameter without a value; an unknown rank or two open extents that may broadcast give no instance (Q9). The sum in a function with @numeric(reassociate) may be regrouped and permuted, not without it; max_pool2d excludes the window's elements outside the input."
-kind = "behavior"
-case = "../../../cases/modules/tensor/index_semantics.cml"
 args = ["inspect", "--instances", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const rows = input.normalized.stdout.split('\n').filter((l) => l.startsWith('INSTANCE ')).map((l) => JSON.parse(l.slice(9)))
@@ -125,11 +121,8 @@ has(one('pooled', 'nn:max_pool2d'), 'norm 0   (d0, d1, stride*d2 + d4 - pad, str
 [[tests]]
 name = "declaration_evaluator"
 desc = "test::test_index_eval (test-only), the declaration evaluator of docs/design/testing/checking.cn.md 4: for every declared tensor operator and nn's pooling, deterministic pseudo-random calls (empty, size-1 and broadcast axes, negative axes, absent optional arguments, NaN, infinities, signed zeros, subnormals, int64 and bool elements) are executed from the declaration alone (domain, access maps with their validity policies, write map, reduction law) and compared with the CPU kernel: the same bits (exp and log within their declared 2 ulp), or both faulting. Every map is checked for soundness on the way (reads in range, writes inside the result, a unique write written exactly once). The facts that give no instance are queried too: unknown rank, Q9 broadcasts, constants that are not constant, a slice step of 0, a slice bound out of range or negative (a fault, design principles 3.6), mixed matmul dtypes. The core's own slice node, `:op/slice_sub`, has no module kernel left to be executed here (the module's slice is gone with its operator, and the query list below is what covers its declaration): a slice whose axis extent is not known still has an instance, its written bounds entering the declaration as checks against [0, n], and so does a backward one, which the core's reading accepts."
-kind = "behavior"
-case = "../../../cases/modules/tensor/index_semantics.cml"
 args = ["${case}", "test::test_index_eval"]
 
-expect_exit = 0
 timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
@@ -175,8 +168,5 @@ for (const l of [
 name = "evaluator_is_not_in_a_pipeline"
 tier = "slow"
 desc = "test::test_index_eval is a test-only pass: the test module contributes it, but no pipeline adds it, so a run that names no pass prints no evaluation."
-kind = "behavior"
-case = "../../../cases/modules/tensor/index_semantics.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["EVAL "]

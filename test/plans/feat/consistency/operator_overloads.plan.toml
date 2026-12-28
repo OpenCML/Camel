@@ -10,95 +10,78 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 timeout_ms = 20000
 
 # ---- Behaviour, alike on the four back ends and through the passes ----
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "operator_overloads.basic"
 desc = "Binary and unary operators, indexing, `<`, `&`, `|`, `!` on types of the program next to the built-in overloads; `+=`, `&=`, `|=` on such a type rebind through the plain operator."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/basic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 false 5.0\n4.0 7.0 3\n"
 
 [[tests]]
 name = "operator_overloads.basic.inline"
 desc = "The same program through std::cxx::inline, std::fvm: an overload is a function like any other."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/basic.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 false 5.0\n4.0 7.0 3\n"
 
 [[tests]]
 name = "operator_overloads.basic.simplify"
 tier = "slow"
 desc = "The same program through std::opt, std::jit."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/basic.cml"
 args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
 expect_stdout = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 false 5.0\n4.0 7.0 3\n"
 
 [[tests]]
 name = "operator_overloads.generic"
 desc = "Generic overloads (head type parameters) next to a plain one: each call takes the one overload that accepts its operands, and two generic overloads of one operator have instances of their own."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/generic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3] [x, y] (2, 9) (q, r) [1, 2, 3]\n"
 
 [[tests]]
 name = "operator_overloads.generic.inline"
 desc = "The same program through std::cxx::inline, std::opt, std::fvm."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/generic.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3] [x, y] (2, 9) (q, r) [1, 2, 3]\n"
 
 [[tests]]
 name = "operator_overloads.entering"
 desc = "An operand enters the `T?` parameter of an overload of the program, as an argument of a function does; the exact overload is taken first."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/entering.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "2 101 2\n"
 
 [[tests]]
 name = "operator_overloads.named_operator"
 desc = "`operator` is not a keyword: a function may still be called `operator`."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/named_operator.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"
 
 [[tests]]
 name = "operator_overloads.import_by_name"
 desc = "An import by name of another name of a module brings the module's operator overloads, a generic one included (its instance is built in the importing module); the built-in `==` still applies to ints."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/mods/use_named.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "11 -11 11 true false true\n"
 
 [[tests]]
 name = "operator_overloads.import_namespace"
 desc = "`import m` (the namespace only) brings the operator overloads of m as well."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/mods/use_namespace.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "5\n"
 
 # ---- Diagnostics ----
@@ -108,7 +91,6 @@ name = "operator_overloads.not_overloadable_logical"
 desc = "`&&` is a branch and cannot be overloaded; the diagnostic says why."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/not_overloadable_logical.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorNotOverloadable"
 expect_diagnostic_line = 7
@@ -120,7 +102,6 @@ name = "operator_overloads.not_overloadable_branch"
 desc = "`??` is a branch on a null mark and cannot be overloaded."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/not_overloadable_branch.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorNotOverloadable"
 expect_diagnostic_line = 7
@@ -132,7 +113,6 @@ name = "operator_overloads.not_overloadable_pipe"
 desc = "`->` passes a value to a function and cannot be overloaded."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/not_overloadable_pipe.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorNotOverloadable"
 expect_diagnostic_line = 7
@@ -144,7 +124,6 @@ name = "operator_overloads.compound_assignment"
 desc = "A compound assignment has no overload of its own: `a += b` is `a = a + b`."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/compound_assignment.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorNotOverloadable"
 expect_diagnostic_line = 7
@@ -156,7 +135,6 @@ name = "operator_overloads.conflict_builtin"
 desc = "An overload whose parameters a built-in overload takes is an error, not a replacement of the built-in operator."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/conflict_builtin.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadConflict"
 expect_diagnostic_line = 7
@@ -168,7 +146,6 @@ name = "operator_overloads.arity"
 desc = "A binary operator declared with one parameter."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/arity.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 expect_diagnostic_line = 7
@@ -180,7 +157,6 @@ name = "operator_overloads.arity_unary"
 desc = "A unary operator declared with two parameters."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/arity_unary.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 expect_diagnostic_line = 7
@@ -192,7 +168,6 @@ name = "operator_overloads.with_param"
 desc = "An operator has no with-parameters (a type parameter is declared at the head)."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/with_param.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 expect_diagnostic_line = 8
@@ -204,7 +179,6 @@ name = "operator_overloads.var_param"
 desc = "An operator has no var parameters."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/var_param.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadInvalid"
 expect_diagnostic_line = 7
@@ -216,7 +190,6 @@ name = "operator_overloads.ambiguous_generic"
 desc = "Two generic overloads both accept the operands and neither has the operands' types exactly: the call is ambiguous and both are listed (design principles 6.3 prefers only an exact overload)."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/ambiguous_generic.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::AmbiguousCall"
 expect_diagnostic_line = 15
@@ -228,7 +201,6 @@ name = "operator_overloads.ambiguous_modules"
 desc = "Two imported modules overload `+` for the same operands: the call is ambiguous and names both modules."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/mods/ambiguous_modules.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::AmbiguousCall"
 expect_diagnostic_line = 10
@@ -240,7 +212,6 @@ name = "operator_overloads.conflict_import"
 desc = "A module declares an overload whose parameters an overload it imports already takes; the diagnostic is reported where the offending declaration is (`plus_c.cml`), and the entry says so."
 kind = "negative"
 case = "../../../cases/consistency/operator_overloads/mods/conflict_import.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OperatorOverloadConflict"
 expect_diagnostic_line = 5
@@ -255,32 +226,25 @@ expect_output_contains = ["by module 'plus_a'"]
 [[tests]]
 name = "operator_overloads.struct_equality"
 desc = "An overload of `==` for exactly a struct type is more specific than the built-in comparison by content and is called (design principles 6.3); it gives `!=` as its negation; another struct type and the scalars keep the built-in operators. Alike on the four back ends."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/struct_equality.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true false false true\nfalse true\nfalse true\n"
 expect_output_not_contains = ["[Warn]", "[Error]"]
 
 [[tests]]
 name = "operator_overloads.struct_equality.passes"
 desc = "The same program through std::cxx::inline and std::opt."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/struct_equality.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true false false true\nfalse true\nfalse true\n"
 
 [[tests]]
 name = "operator_overloads.generic_and_exact"
 desc = "A generic overload and one for exactly the operand types both accept the operands: the exact one is called; operands it does not take go to the generic one (design principles 6.3)."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/generic_and_exact.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[y] [1, 2]\n"
 
 [[tests]]
@@ -306,23 +270,19 @@ expect_output_contains = ["returns 'int', not 'bool'", ".cml:9:"]
 [[tests]]
 name = "operator_overloads.strict_eq"
 desc = "An overload of `===` gives `!==`: `a !== b` is `!(a === b)` with that overload (design principles 6.2, 6.3), and a scalar or an array without an overload keeps the built-in comparison."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/strict_eq.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true false false true\ntrue true\n[true, true, false] [false, false, true]\n"
 expect_output_not_contains = ["[Warn]", "[Error]"]
 
 [[tests]]
 name = "operator_overloads.strict_eq.passes"
 desc = "The same program through std::cxx::inline and std::opt."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/strict_eq.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true false false true\ntrue true\n[true, true, false] [false, false, true]\n"
 
 [[tests]]
@@ -338,17 +298,11 @@ expect_output_contains = ["'!==' cannot be overloaded: it follows an overload of
 [[tests]]
 name = "operator_overloads.namespace_block"
 desc = "An operator declared in a namespace block belongs to the module (design principles 6.3): its signature names the block's types without a prefix, and importing the module brings it."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/ns/use_geo.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "11 22\n"
 
 [[tests]]
 name = "operator_overloads.namespace_block_local"
 desc = "The operator of a namespace block used in its own module, outside the block."
-kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/specific/ns/in_module.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n"

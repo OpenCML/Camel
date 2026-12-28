@@ -10,17 +10,19 @@ desc = "Properties of the sources that one platform's toolchain does not check f
 # includes inside another header (libstdc++, libc++ and the MSVC library differ there).
 # `node scripts/check-std-includes.mjs --fix` adds the missing lines.
 
+[defaults]
+kind = "behavior"
+tool = "node"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 [[tests]]
 name = "portability.std_includes"
 desc = "No source file relies on a standard header that only another standard header brings in."
-kind = "behavior"
-tool = "node"
 case = "../../../../scripts/check-std-includes.mjs"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["every standard header used is reached through its includes"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 # The list of C++ source roots every scanning script reads (scripts/lib/source-roots.mjs): a directory
 # under src/ or test/passes/ that holds C++ files and that no root owns, or a root that is no longer in
@@ -28,14 +30,8 @@ timeout_ms = 60000
 [[tests]]
 name = "portability.source_roots"
 desc = "Every directory holding C++ files under src/ and test/passes/ is owned by exactly one source root, and every root is in the tree."
-kind = "behavior"
-tool = "node"
 case = "../../../../scripts/lib/source-roots.mjs"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["is owned by exactly one"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 # The source tree is not an install. A `.cmo` is a module binary and a `.so` / `.dll` /
 # `.pdb` / `.o` is a linker output: both belong in `build/` or `out/<tag>/`, and the module loader
@@ -51,11 +47,5 @@ tier = "slow"
 name = "portability.source_artifacts"
 tier = "fast"
 desc = "No build output (.cmo, .so, .dll, .pdb, .o) sits under a source directory."
-kind = "behavior"
-tool = "node"
 case = "../../../../scripts/check-source-artifacts.mjs"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["no build output in the source tree"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000

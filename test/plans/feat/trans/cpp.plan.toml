@@ -3,29 +3,27 @@ order = 330
 tier = "fast"
 tags = ["feat", "trans", "cpp"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::cpp", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
 [[tests]]
 name = "exec_mod_scalar"
 desc = "A program of scalars is translated into C++ for the kernel runtime: it includes camel/rt.h and the heap-value headers under camel/standalone/ one by one, not the heap umbrella, its manifest names only camel-kernel, and `%` goes through rt::mod, which faults on zero at a located site (the program itself is built and run by agree_with_fvm)."
-kind = "behavior"
 case = "../../../cases/trans/cpp/exec_mod_scalar.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["#include \"camel/rt.h\"", "#include \"camel/standalone/array.h\"", "#include \"camel/standalone/opt.h\"", "#include \"camel/standalone/text.h\"", "// CAMEL_LINK: modules=; libraries=camel-kernel; open=0", "A program of the kernel runtime", "rt::mod(", "int main(int argc, char **argv) {", "return camel::rt::run(1000, [&] { return program::entry(argc, argv); });"]
 expect_output_not_contains = ["bridge.h", "camel/standalone/heap", "camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "complex_numbers"
 desc = "A complex number is translated as std::complex of its parts' width (c64 std::complex<float>, c128 std::complex<double>): `/` goes through rt::complexDiv (IEEE division of the parts, infinity or NaN for a complex zero rather than a fault, design principles 8.1), abs is rt::complexAbs (hypot), and `^` with an integer exponent is rt::pow. The program is built and run by agree_with_fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/complex_scalar.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["std::complex<double>{3.0, 4.0}", "std::complex<float>", "rt::complexDiv(", "rt::complexAbs(", "rt::pow(", "std::exp(", "rt::toText("]
 expect_output_not_contains = ["camel/core/", "libcamel", "TranslationRefused", "bridge"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 # A program of the kernel runtime does not print an entry value that is status-like (`int`, a `bool`, an
 # `int!` whose payload is an `int`): its generated entry discards the value where the interpreter prints
@@ -35,25 +33,17 @@ timeout_ms = 8000
 [[tests]]
 name = "slot_entry_for_scalar_function"
 desc = "A function whose parameter and result cross the slot interface as scalars gets an inline slot-interface entry next to its direct definition: the entry has the native target ABI, reads its normal argument from the borrowed span, returns the scalar in a slot, and leaves the direct call spelling in the generated body unchanged; the entry carries no native target object and no function handle."
-kind = "behavior"
 case = "../../../cases/trans/cpp/exec_mod_scalar.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["fib_slot_entry", "static_assert(std::is_same_v<decltype(&fib_slot_entry), ::NativeFunctionEntry>", "return fib(depth, 4);", "rt::tailRun(fib(depth, arg_0))"]
 expect_output_not_contains = ["TranslationRefused", "NativeFunctionTarget", "createNative", "heap::Fn", "camel_box_type_"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "slot_entry_skips_unsupported_types"
 desc = "Functions whose signature carries a handle, a `never` result or a `T!` do not get a slot-interface entry, while a scalar function of the same program does; skipping them adds no box/unbox specialization and no native target object."
-kind = "behavior"
 case = "../../../cases/trans/cpp/fail_program.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["limit_slot_entry", "static_assert(std::is_same_v<decltype(&limit_slot_entry), ::NativeFunctionEntry>"]
 expect_output_not_contains = ["TranslationRefused", "stop_slot_entry", "kind_slot_entry", "NativeFunctionTarget", "createNative", "heap::Fn", "camel_box_type_"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -64,12 +54,10 @@ name = "agree_with_fvm"
 # standalone question (`--baseline`), so the compile and the link are paid once for both readings.
 tier = "slow"
 desc = "The programs of test/tools/cppexec/expect.txt are translated with std::cpp, built with the system's C++ compiler and run; each prints what std::fvm prints and exits with its code: scalars and their text, strings, branches as statements, effect order, located faults, the recursion limit, tail calls as loops, exit codes, complex arithmetic and formatting, and module operators through the bridge. The same run asks each built executable the standalone question: its manifest names no std or module archive, `ldd` (or the link line where there is no reader) names no shared Camel library, and the programs that link them are exactly test/tools/cppexec/bridged.txt's set (one, the bridge's own `re:test` exception), in both directions."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--expect", "test/tools/cppexec/expect.txt", "--baseline=test/tools/cppexec/bridged.txt"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["PASS", "program(s) link no std/module archive and no shared libcamel", "all in the baseline"]
 expect_output_not_contains = ["FAIL", "is not in the baseline", "no longer links std or a module archive"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -81,12 +69,10 @@ name = "link_line_keeps_the_compilers_stdlib"
 # of the compiler's own libstdc++. `agree_with_fvm` builds and runs the same link, but stays green without
 # the fix on a compiler that adds that -L itself.
 desc = "The command a bridged program is linked with names the standard library of the compiler that builds it (the directory of libstdc++.so the compiler reports) and puts it in the program's rpath rather than leaving the host's search order to find one. A compiler that names no libstdc++.so keeps the link line it had and the case passes on that answer; it never invents a directory."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--link-line"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["link: ", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -99,13 +85,9 @@ timeout_ms = 60000
 [[tests]]
 name = "named_struct_types"
 desc = "A named struct type is one C++ struct named by its declaration, and a second declaration of the same layout is another name for it (`using Spot = Point;`); a type that writes its fields in another order is a struct of its own, and converting to it copies field by field in the declaration's order. The program itself is built and run by agree_with_fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/named_structs.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;", "box<program::Point>", "unbox<program::Point>", "camel_box_type_"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
 const copy = input.normalized.stdout.match(/Point{(lit::[A-Za-z_][A-Za-z0-9_]*)\.x,\s*\1\.y}/)
@@ -117,10 +99,7 @@ timeout_ms = 10000
 [[tests]]
 name = "main_io"
 desc = "Checks the C++ translation path preserves imports, formatting, timing calls, and stdout side effects."
-kind = "behavior"
 case = "../../../cases/trans/cpp/main_io.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["// Generated by `camel ", "// CAMEL_LINK: modules=; libraries=camel-kernel; open=0", "#include \"camel/rt.h\"", "rt::TailBox<void> main_(", "rt::println(v3_format);", "int main(int argc, char **argv) {"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -131,10 +110,8 @@ name = "main_after_devirtualize"
 # node naming its graph (written by `std::cxx::devirtualize`). The writer reads both; the graph such a
 # node names is still main, found by its name.
 desc = "After `std::cxx::devirtualize` the root still calls main and the writer translates the program instead of refusing it: the entry is the graph the root's FUNC node names, found by its name."
-kind = "behavior"
 case = "../../../cases/trans/cpp/main_io.cml"
 args = ["${case}", "std::cxx::devirtualize", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["int main(int argc, char **argv)"]
 expect_output_not_contains = ["TranslationRefused", "no call of 'main'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -147,10 +124,8 @@ name = "computed_top_level_after_devirtualize"
 # with it; with the call direct (`std::cxx::devirtualize`) that value is the entry call's own normal input
 # rather than something the closure holds. The program prints `7`, as std::fvm prints.
 desc = "A value the top level computes reaches main as the entry call's own argument once the call is direct; the writer translates the program (the root graph as `top_level`) instead of refusing it as a value only a literal could be."
-kind = "behavior"
 case = "../../../cases/compile/module_imports/d4_cpp_computed.cml"
 args = ["${case}", "std::cxx::devirtualize", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["int main(int argc, char **argv)", "seven("]
 expect_output_not_contains = ["TranslationRefused", "top level of the module"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -162,10 +137,8 @@ name = "top_level_fault_after_devirtualize"
 # (design principles 14.1), the generated report is at 6:14 and the program exits 1 as std::fvm does, and
 # `not reached` prints in neither.
 desc = "A fault in a value the top level computes is the program's first statement, whether the entry call is indirect or direct: the writer translates the program, and the report at the division is the interpreter's."
-kind = "behavior"
 case = "../../../cases/consistency/faults/top_level_fault.cml"
 args = ["${case}", "std::cxx::devirtualize", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["int main(int argc, char **argv)", "Attempted division by zero."]
 expect_output_not_contains = ["TranslationRefused", "top level of the module"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -174,59 +147,37 @@ timeout_ms = 10000
 [[tests]]
 name = "narrow_floats"
 desc = "bf16 and f16 are core value types, so a program that holds one is translated rather than refused: `rt::BF16`/`rt::F16` are sixteen bits of storage whose constant is the pattern itself, text is the shortest text, arithmetic is computed in f32 and rounded once, `/` is rt::div with zero faulting as for f32, and `^` is rt::pow; agree_with_fvm compares the two back ends byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/narrow_floats.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::BF16", "rt::F16", "rt::BF16::fromBits(uint16_t{", "rt::F16::fromBits(uint16_t{", "rt::div(", "rt::pow(", "rt::halfFromText<rt::BF16>(", "rt::halfFromText<rt::F16>(", "rt::convertArray<rt::BF16>(", "rt::convertArray<rt::F16>("]
 expect_output_not_contains = ["TranslationRefused", "no such element type", "camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "narrow_reductions"
 desc = "Module operators over a bf16 or f16: `tensor::sum` (rt::sumAll, the f64 accumulator rounded once into the element type), `math::min`/`math::max` (rt::halfMin/rt::halfMax, the IEEE 754-2019 comparison) and `math::abs` (rt::halfAbs). A half crosses no bridge, so these have rules of their own here, and agree_with_fvm compares the readings with the interpreter's."
-kind = "behavior"
 case = "../../../cases/trans/cpp/narrow_reductions.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::sumAll(", "rt::halfMin(", "rt::halfMax(", "rt::halfAbs("]
 expect_output_not_contains = ["TranslationRefused", "rt::bridge", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "narrow_mean"
 desc = "The mean of a bf16 or f16 value is the library's body -- total and count in f64, divided there and rounded once into the element type -- so it needs no rule of its own; the division is `rt::div`, where zero faults as for any float. agree_with_fvm compares the reading with the interpreter's."
-kind = "behavior"
 case = "../../../cases/trans/cpp/narrow_mean.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::div("]
 expect_output_not_contains = ["TranslationRefused", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "narrow_argmax"
 desc = "The positions read from a bf16 or f16 value: `argsort` names its element type (`array:argsort_bf`, `array:argsort_f6`) and answers with an index, so the rule is one per type while the answer's type is shared. `array::argmax` and `argmin` are loops over two-element `argsort`; translated into rt::halfArgsort with no bridged call, the readings in expect.txt are compared by agree_with_fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/narrow_argmax.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::halfArgsort("]
 expect_output_not_contains = ["TranslationRefused", "rt::bridge", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "narrow_one_program_twenty_times"
 desc = "One command, one input, twenty runs of it and then twenty-four more with eight alive at a time: every run has to write the same program. The program is a `for i in a..b` loop over a bf16 array's length that also holds a value of two ints, and the entry pins one program shape across all runs and no disagreement among overlapping runs."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/narrow_repeat.py"
 args = ["${case}", "test/cases/trans/cpp/narrow_argmax.cml"]
-expect_exit = 0
 expect_stdout_contains = ["20 of 20: exit 0", "PASS: 20 runs of one command wrote one program", "runs, 8 at a time:"]
 expect_output_not_contains = ["FAIL:", "cell(Tuple)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -236,11 +187,9 @@ tier = "slow"
 [[tests]]
 name = "every_expect_program_five_times"
 desc = "Every program the expect list names (147 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/narrow_repeat.py"
 args = ["${case}", "--expect=test/tools/cppexec/expect.txt", "--runs=5"]
-expect_exit = 0
 expect_stdout_contains = ["runs of each: 5", "runs of one command wrote one program", "PASS: "]
 expect_output_not_contains = ["FAIL:", "were written more than one way", "cell(Tuple)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -256,14 +205,11 @@ tier = "slow"
 name = "narrow_reductions_four_backends"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "A bf16 and an f16 on all four scheduling back ends -- std::nvm, std::fvm, std::cpp (the program std::cpp writes, built and run) and std::jit -- over the five programs that pin the two types: each back end's own output and exit code compared byte for byte. Where the build has no JIT the four are not four, and the entry is skipped there."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--four-backends", "test/cases/trans/cpp/narrow_reductions.cml", "test/cases/trans/cpp/fault_narrow_text_number.cml", "test/cases/trans/cpp/fault_narrow_text_range.cml", "test/cases/trans/cpp/fault_narrow_f16_range.cml", "test/cases/trans/cpp/narrow_div_zero.cml"]
-expect_exit = 0
 expect_stdout_contains = ["PASS: 5 of 5 programs say the same thing on four back ends"]
 expect_output_not_contains = ["differs", "not run on", "does not build"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 300000
 tier = "slow"
 
@@ -274,345 +220,213 @@ name = "narrow_reductions_needs_no_runtime"
 # camel-std, while the program still prints the same lines ('standalone' is a claim about the manifest
 # and the artifact, and only they can falsify it).
 desc = "The program std::cpp writes for a bf16 or f16 value links no std or module archive and needs no shared libcamel: its manifest names only camel-kernel, the generated code names no bridge operator, and `ldd` holds no shared Camel library. A program whose operator has no standalone translation links the std and module archives, and a half the bridge cannot carry must not be emitted as a bridged call."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--standalone", "test/cases/trans/cpp/narrow_reductions.cml"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["bridge: no", "needs: no std/module archive and no shared libcamel", "PASS: 1 of 1 program(s) link no std/module archive and no shared libcamel"]
 expect_output_not_contains = ["FAIL", "libcamel-std", "libcamel.so", "libcamel.dll", "camel-module-"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 tier = "slow"
 
 [[tests]]
 name = "every_entry_writes_its_own_file"
 desc = "No two entries of the expect list write one file: entries differ only in main's arguments (entry_args/complex.cml by 17, scalars.cml by 20, widths.cml by 9) and one pool builds them, so a file name carries its identity. The tool's names are compared; test/tools/cppexec/names.two-spellings.txt names one program two ways and must read as one entry, and the real list is clean (190 programs)."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--check-names", "--fixture=test/tools/cppexec/names.two-spellings.txt", "--expect=test/tools/cppexec/expect.txt"]
-expect_exit = 0
 expect_stdout_contains = ["the fixture: 2 spellings of 1 program", "no two share a file name"]
 expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
 name = "fault_narrow_text_number"
 desc = "A text that is not a number, read as a bf16, is a fault at run time, and the compiler renders its report into the site the conversion calls: the program is translated and carries the invalid-text sentence, with a placeholder where the value goes. That the program prints it, as the interpreter does byte for byte, is what agree_with_fvm compares (test/tools/cppexec/expect.txt)."
-kind = "behavior"
 case = "../../../cases/trans/cpp/fault_narrow_text_number.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["Cannot convert the string", "InvalidNumberText"]
 expect_output_not_contains = ["TranslationRefused"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fault_narrow_text_range"
 desc = "A text beyond what a bf16 can hold names the type and the range, which for bf16 is f32's because the text is read as f32 first; both ranges a reduced-precision conversion can name are one diagnostic at one place, so one site in the program carries the range as a value. agree_with_fvm compares the report with the interpreter's byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/fault_narrow_text_range.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["the value is outside the range of bf16 ("]
 expect_output_not_contains = ["TranslationRefused"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fault_narrow_f16_range"
 desc = "The one report only f16 reaches: a number f32 holds and f16 does not names the element type's own range (at most 65504), where a text beyond f32 names f32's. One site carries both, with the range as a value the runtime fills, so the program has one sentence and one run faults it one way; that the report is the interpreter's byte for byte is what agree_with_fvm compares."
-kind = "behavior"
 case = "../../../cases/trans/cpp/fault_narrow_f16_range.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["the value is outside the range of f16 ("]
 expect_output_not_contains = ["TranslationRefused"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "narrow_div_zero"
 desc = "A bf16 and an f16 divided by zero are the IEEE infinity of their type, not a fault: `/` is still `rt::div` (computed in f32 and rounded once), but the call carries no site because there is no report to make, and the program prints `after` and exits 0. The four back ends print the same lines; the conversions of text still fault as fault_narrow_text_number and fault_narrow_text_range pin."
-kind = "behavior"
 case = "../../../cases/trans/cpp/narrow_div_zero.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::div("]
 expect_output_not_contains = ["TranslationRefused", "DivisionByZero", "Attempted division by zero."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
 name = "literal_rank"
 desc = "A literal of several dimensions keeps its shape: the elements lie flat in row order and the extents travel in the same block, so the generated program holds `rt::Array<double>{{1.0, ..., 6.0}, {3, 2}}` and prints the three rows the interpreter prints, not the first extent's worth of elements. agree_with_fvm compares the program's output with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/literal_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["const rt::Array<double> array{{1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, {3, 2}};"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
 name = "literal_rows_computed"
 desc = "A nested literal at a position that states a rank is one value of that shape even when a leaf is computed: `[[1.0, 0.0 / 0.0], [0.0 / 0.0, 2.0]]` is the four elements of a `float[2, 2]` in row order, and the divisions are the NaNs the language gives them, printing `[1, nan, nan, 2]`. They stay operators (`rt::div(0.0, 0.0)`), and agree_with_fvm compares the output with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/literal_rows_computed.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::div(0.0, 0.0)"]
 expect_output_not_contains = ["RuntimeDiag::DivisionByZero", "Attempted division by zero.", "TranslationRefused", "ElementTypeMismatch", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
 name = "literal_rows_filled"
 desc = "A fill of a value of several dimensions is the elements and the shape in one block: `[[1.0, x], [x, 2.0]]` at a `float[2, 2]` position folds to `rt::Array<double>{{1.0, 2.0, 2.0, 2.0}, {2, 2}}` and prints the two rows the interpreter prints. agree_with_fvm compares the reading with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/literal_rows_filled.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::Array<double>{{1.0, 2.0, 2.0, 2.0}, {2, 2}}"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 tier = "slow"
 
 [[tests]]
 name = "abs_smallest_int"
 desc = "`math:abs` of the smallest integer answers the value itself -- it has no positive counterpart -- and the translation writes that wrap (`rt::intAbs`) instead of `std::abs`, whose answer there is undefined behaviour. `stdlib/math.cml`'s `gcd` recognises the smallest integer by `abs(a) < 0`, so the program prints the negative value then the fault; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/abs_smallest_int.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::intAbs(", "gcd does not accept the smallest integer"]
 expect_output_not_contains = ["std::abs(", "TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "empty_struct_text"
 desc = "A struct with no fields prints as the two braces with nothing between them: `{}`, including for a loop's zero-leaf state struct printed twice. agree_with_fvm compares the reading with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/linear/loops/zero_leaf_state.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["out += \"{}\";"]
 expect_output_not_contains = ["{  }", "TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "reshape_computed_shape"
 desc = "`reshape<[n, 3]>(y)` with n a parameter is a target shape computed at run time, so the call writes the extents the values have (`rt::reshapeBy(y, rt::Array<int64_t>{n, 3}, at_...)`), not those of the result type. A target changing the element count reports `[6] -> [3, 3]`; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/modules/tensor/shape_inference/computed_extent_run_time.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::reshapeBy(", "reshape changes tensor element count: ["]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "numel_rank"
 desc = "`numel` counts the elements of a value whatever its rank: six for a rank-2 value, four for its first two rows, eight for a rank-3 one, four for a value of one dimension. It reads the count the value holds and no dimension, so a value of several dimensions and one of an open rank are both answered by the run; agree_with_fvm compares the program with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/numel_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::numel("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mean_rank"
 desc = "The mean of a whole value is the sum divided by the element count in f64, one conversion into the element type: `mean([1, 2, 3, 4])` is `int(10 / 4)` = `2`, `mean([1, 2, 2])` is `int(5 / 3)` = `1` (toward zero, not integer division), `0.2` for an `f32[3]`, `3.5` for a rank-2 value and `7.0` for one element. A value with no element is a fault (mean_empty); agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/mean_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::meanAll<"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mean_empty"
 desc = "The mean of a value with no element is a fault at the call (`RuntimeDiag::InvalidArgument`, 'a reduction over no elements') for every element type, and it does not divide. The program faults at the second call, so it is not in expect.txt and the entry checks the translation's text; feat/modules/definitions.plan.toml's mean_empty_fault checks the fault on four back ends."
-kind = "behavior"
 case = "../../../cases/trans/cpp/mean_empty.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::meanAll<", "RuntimeDiag::InvalidArgument"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "arg_axis_rank"
 desc = "The position of the extreme along one dimension: the first lane element equal to its maximum (minimum), or its first NaN, with the extreme's own order (a NaN beyond every number, earlier position on a tie). `[1, 2]` for the columns of a rank-2 value, `[0, 0, 1]` for its rows, `[[1], [1], [0]]` with keepdims; lanes follow the extents, the answer is int64, and agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/arg_axis_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::argmaxAxis(", "rt::argminAxis("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "extreme_axis_rank"
 desc = "A maximum and minimum along one dimension fold each lane from the operation's identity and compare as the interpreter does: a NaN on either side gives the canonical quiet NaN and -0 is below +0. `[5.0, 4.0]` and `[-3.0, -2.0]` for the two axes of a rank-2 value, `[[-2.0], [0.0], [-3.0]]` with keepdims, `[0.0, 0.0]` against `[-0.0, -0.0]`; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/extreme_axis_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::maxAxis(", "rt::minAxis("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "sum_axis_rank"
 desc = "A reduction along one dimension adds each lane from +0 in ascending order and answers the dimensions it did not reduce in row-major order: `axis=0` of a rank-2 value gives `[9.0, 12.0]`, `axis=1` gives `[3.0, 7.0, 11.0]`, `keepdims` keeps the reduced dimension as one. The axis and flag arrive as call arguments or as the callee's constant; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/sum_axis_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::sumAxis("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mean_axis_rank"
 desc = "The mean along one dimension is the interpreter's steps: each lane added from +0 into a `double`, the unrounded total divided by the lane's extent in `double`, the quotient rounded into the element type once. So `[2.0, 5.0]` for an `f32[2, 3]` on axis 1, a one-dimensional value answers the mean itself, an empty lane is `InvalidArgument`, and agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/mean_axis_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::meanAxis("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "mean_axis_elements"
 desc = "The mean keeps the element type, canonical form `T(sum(float(x)) / float(numel(x)))`, so an integer value answers an integer: `mean<0, false>([1, 2, 4] as int[3])` is `2`, while the same elements through `f32(xs)` answer `2.3333333`. `[16777216.0, 1.0, -16777216.0]` separates the accumulators (f32 answers `0`, f64 `0.33333334`); agree_with_fvm compares."
-kind = "behavior"
 case = "../../../cases/trans/cpp/mean_axis_elements.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::meanAxis("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "sum_rank"
 desc = "The whole-value `sum` answers the element type: an integer result is the exact int64 accumulator and a float one the f64 accumulator converted once, added from +0 in element order -- `6.0` for a `float[3]`, `10` for an `int[4]`, `0.6` for an `f32[3]`, `21.0` for a rank-2 value and `6.0` for a column of two. Every rank is one rule; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/sum_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::sumAll("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "shape_rank"
 desc = "`shape(m)` answers the value's dimensions as `int[]` -- `[3, 2]` for a rank-2 value, `[4]` for one dimension, `[2, 2]` for a sliced one, `[2, 2, 2]` for a rank-3 one -- and the answer is a value of its own, not a view: the runtime copies the extents into storage of its own. agree_with_fvm compares the program with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/shape_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::shapeOf("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "slice_rank"
 desc = "A slice names one dimension of a value and keeps every other one whole: `m[0:2]` is the first two rows of a rank-2 value, `m[:, 1]` its second column, `len` of a row range answers the rows kept, and `t[1:]` of a rank-3 value is the rank-2 value behind its first row. agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/slice_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::sliceSub("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "slice_nullable_bound"
 desc = "A bound the program holds is a word of the port's type, `int?`: it may carry a position or the null, and the slice reads the null as that axis's own end on that side. The word is an `rt::Opt<int64_t>` in the generated C++ while the runtime's slice takes a `std::optional<int64_t>`, so the emitted argument names `rt::toOptional`; the entry's text and the program's place in expect.txt hold both."
-kind = "behavior"
 case = "../../../cases/trans/cpp/slice_nullable_bound.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::sliceSub(", "rt::toOptional(", "box<camel::standalone::Opt<int64_t>>", "unbox<camel::standalone::Opt<int64_t>>"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "tuple_heap_boxes"
 desc = "A program whose functions pass a pure `(int, int)` tuple and a pure Point gets heap box/unbox specializations for the generated tuple and struct types, alongside the typed forms it already uses; the same program is built and run by test/tools/cppexec/expect.txt, so the generated file compiles with the specializations in it."
-kind = "behavior"
 case = "../../../cases/consistency/values/structs_tuples.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["box<program::Tuple", "unbox<program::Tuple", "box<program::Point>", "camel_box_type_"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "tensor_ones"
 desc = "`tensor:ones` writes the tensor itself: `T[...]` is `rt::Array<T>` in this back end, and the rule builds the array from shape and fill instead of calling the runtime (`rt::filledArray<float>(lit::array, 1.0, \"ones\", at_...)`), every element the fill. Nothing crosses the bridge and the program needs no Camel library; agree_with_fvm compares with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_ones.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["const rt::Array<float> v1_ones = rt::filledArray<float>(lit::array, 1.0, \"ones\", at_", "rt::println(v1_ones);"]
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "tensor_ones_element"
 desc = "The element type a `tensor:ones` call states is the array's and the call's template argument (`rt::filledArray<double>(lit::array, 1.0, at_...)` for f64, `rt::filledArray<int64_t>(lit::array, 1, at_...)` for i64): the fill is `1.0` for floats and `1` for integers. `ones::<i64>([2, 2])` prints `[[1, 1], [1, 1]]`; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_ones_element.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["= rt::filledArray<double>(lit::array, 1.0, \"ones\", at_", "= rt::filledArray<int64_t>(lit::array, 1, \"ones\", at_"]
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "tensor_zeros"
 desc = "`tensor:zeros` is the rule of `tensor:ones` with the other fill: `rt::filledArray<float>(lit::array, 0.0, 'zeros', at_...)`, the fill's zero of the element type. agree_with_fvm builds and runs it against std::fvm byte for byte -- `[[0.0, 0.0], [0.0, 0.0]]`."
-kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_zeros.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["const rt::Array<float> v1_zeros = rt::filledArray<float>(lit::array, 0.0, \"zeros\", at_", "rt::println(v1_zeros);"]
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 # Snapshot: the exact `lit::<name>` literal names, the `at_<n>_<n>` site names and the
@@ -622,12 +436,8 @@ timeout_ms = 10000
 [[tests]]
 name = "tensor_half"
 desc = "`ones::<bf16>` and `zeros::<f16>` each write `rt::filledArray<T>` over a literal of its own shape, with the fill a value of the element type rounded once (modules/tensor/dtype.h), so the tensor is `rt::Array<rt::BF16>`/`rt::Array<rt::F16>` and the program needs no Camel library. agree_with_fvm compares with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_ones_half.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -643,25 +453,16 @@ timeout_ms = 10000
 [[tests]]
 name = "index_rank"
 desc = "A position on a value of several dimensions: `m[1]` is the second row (`rt::atRow`, one dimension less), `m[1, 0]` the element (`rt::atAxis`, every other dimension whole), `t[1]` of a rank-3 value the rank-2 value behind it, and `len` of a row the dimension left. agree_with_fvm compares with std::fvm; index_two_positions translate and agree too."
-kind = "behavior"
 case = "../../../cases/trans/cpp/index_rank.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::atRow(", "rt::atAxis("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
  
 [[tests]]
 name = "iterate_rows"
 desc = "`for` over a value of several dimensions walks its first dimension: the item is the row (one dimension less) and the rounds are the first extent, not the element count. The loop holds the item as `rt::atRow(v2_items, v3_round, at_...)` and breaks at the first extent; a one-dimensional value gives its elements, the item is a copy, and agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/iterate_rows.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::atRow(", ".extent(0))", "rt::at("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -669,91 +470,56 @@ name = "refuse_iterate_open"
 desc = "A `for` over a value whose rank is open is refused with the reason, because an item is an element on a one-dimensional value and a row on a several-dimensional one and no one C++ type holds both. The refusal names the loop `countRows` and is located at it; the positive half is `iterate_rows`."
 kind = "negative"
 case = "../../../cases/trans/cpp/refuse_iterate_open.cml"
-args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_line = 15
 expect_output_contains = ["Translation pass 'std::cpp' refused the graph", "walks a value whose rank is open", "no one C++ type holds both"]
 expect_output_not_contains = ["Segmentation fault", "UnknownInternalError", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "literal_open_shape"
 desc = "A literal of one dimension carries the dimension it has: `float[]` names the element type and leaves the length to the value, so the constant is written with its extents (`rt::Array<double>::shaped({1.0, 2.0, 3.0}, {3})`) and `shape` and `len` read [3] and 3. A type of open rank states nothing about the rank."
-kind = "behavior"
 case = "../../../cases/trans/cpp/literal_open_shape.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["::shaped({1.0, 2.0, 3.0}, {3})", "::shaped({4.0, 5.0}, {2})", "rt::asShape("]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "print_shape"
 desc = "Printing tells an element from an array of one: a value of no rank *is* the element (design principles 7.4), so a field of `f32[...]` holding one prints `1.5`, not `[1.5]`, while an array of one prints `[2.5]`. `shape` answers `[2]`, `append` states `[3, 4]`, and `'{:>6}'->format<x>` writes `   1.5` for the element and `[   1.5]` for the array; agree_with_fvm compares with std::fvm."
-kind = "behavior"
 case = "../../../cases/trans/cpp/print_shape.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::println(", "appendText"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "cast_shape_holds"
 desc = "`as` states the shape a value must have. Both types are the same `rt::Array<T>` here, so the conversion writes no bytes and checks the extents the type states: `rt::asShape(v, {2, 3}, 'float[2, 3]', at_...)` answers the value itself when rank and every stated extent match. The program keeps reading and prints both values; agree_with_fvm compares them with std::fvm byte for byte."
-kind = "behavior"
 case = "../../../cases/trans/cpp/cast_shape_holds.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::asShape(", "float[2, 3]", "{2, 3}"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "cast_shape_fault"
 desc = "A value that does not hold the shape its type states stops the program at the conversion with the interpreter's sentence (`conversion to 'float[3, 3]' failed: the array has shape [2, 2]`), at the conversion's own position. The check is the site's (`rt::asShape(v, {3, 3}, 'float[3, 3]', at_...)`); agree_with_fvm compares the report and exit status with std::fvm's."
-kind = "behavior"
 case = "../../../cases/trans/cpp/cast_shape_fault.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::asShape(", "float[3, 3]", "RuntimeDiag::RuntimeError"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "fault_unread_cast"
 desc = "A conversion that can fail runs where it is written, whether or not its value is read: `let unused = open2(...) as float[3, 3]` states a shape and the check is the statement, so dropping an unread value would drop the fault. The generated function keeps `rt::asShape(...)` and answers `conversion to 'float[3, 3]' failed...`; agree_with_fvm compares the report and exit status."
-kind = "behavior"
 case = "../../../cases/trans/cpp/fault_unread_cast.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::asShape(", "float[3, 3]", "RuntimeDiag::RuntimeError"]
 expect_output_not_contains = ["TranslationRefused", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "enum_types"
 desc = "An enum is translated as a struct of its own: a tag and a std::variant payload struct per variant, with make<Tag>, get<Tag, Index> and an appendText that writes it as the interpreter does; :enum/tag and :enum/field become rt::enumTag and rt::enumField. The program itself is built and run by agree_with_fvm."
-kind = "behavior"
 case = "../../../cases/consistency/values/enums.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["struct Shape {", "std::variant<std::monostate, Circle, Rect, Empty> value;", "Shape::make<", "rt::enumField<", "out += \"Shape::Circle\";", "box<program::Shape>", "box<program::Slot>"]
 expect_output_not_contains = ["camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "recursive_enum_types"
 desc = "A recursive enum is translated: the field that contains the enum is held through std::shared_ptr, not refused; make boxes it, get and appendText dereference it, and a generated destructor and operator== walk it on explicit stacks (camel/standalone/recursive.h). The million-node chain itself is built and run by agree_with_fvm, which checks the text and the equality result against std::fvm."
-kind = "behavior"
 case = "../../../cases/consistency/values/deep_enum_chain.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["struct Chain {", "std::shared_ptr<Chain>", "rt::box<Chain>", "rt::beginDestroy()", "std::vector<std::pair<const Chain *, const Chain *>> pending"]
 expect_output_not_contains = ["camel/core/", "libcamel", "TranslationRefused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -762,28 +528,20 @@ timeout_ms = 10000
 [[tests]]
 name = "links_runtime_warning"
 desc = "An operator std::cpp has no standalone translation for is called through the Camel runtime: the pass warns once at the first such call and says the generated program links the Camel kernel, std and module archives statically. The case calls `this:zen` (a string answer the bridge carries), and the entry reads the warning at the call, naming the operator, plus the link manifest."
-kind = "behavior"
 case = "../../../cases/trans/cpp/runtime_bridge.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_diagnostic_name = "RuntimeDiag::TranslationLinksRuntime"
 expect_diagnostic_code = "0x04100016"
 expect_diagnostic_line = 12
 expect_diagnostic_column = 17
 expect_stderr_contains = ["std::cpp has no standalone translation of the operator 'this:zen': the program it writes calls the Camel runtime there and links the Camel kernel, std and module archives statically."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "str_case_need_no_runtime"
 desc = "`str::to_upper` and `str::to_lower` have a translation of their own -- the unconditional Unicode case mappings, in tables the same generator writes for the runtime and the standalone runtime -- so a text of either kind answers the interpreter's text with no Camel library. The generated file names neither the bridge nor libcamel, and agree_with_fvm builds and runs it."
-kind = "behavior"
 case = "../../../cases/trans/cpp/str_case.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::toUpperCase(", "rt::toLowerCase("]
 expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -794,12 +552,10 @@ name = "rc19_seed70_builds_after_specialize"
 # the two are compared output for output (test/tools/cppexec/expect_specialize.txt).
 tier = "fast"
 desc = "The program of the E9 differential's `no matching function for call to 'f1'` shape, translated by std::cpp after `std::cxx::specialize`, built and run: it prints `r true` and exits 0, the same words std::fvm prints, with the closure that fills the second surviving parameter carrying the definition's own type."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--passes", "std::cxx::specialize", "--expect", "test/tools/cppexec/expect_specialize.txt"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["PASS: 1 of 1 programs agree with std::fvm"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -808,37 +564,27 @@ timeout_ms = 300000
 [[tests]]
 name = "every_fault_program_says_what_fvm_says"
 desc = "Every `fault_*` case in test/cases -- 50 programs, two of which std::cpp does not translate -- runs once by std::fvm and once as the program std::cpp writes, and the two reports are compared word for word (stdout and stderr together, and the exit code). The set of the 48 that differ has to be exactly test/tools/cppexec/fault_words.txt, in both directions; the list is empty, so all 48 agree."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--faults", "--fault-baseline=test/tools/cppexec/fault_words.txt"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["fault program(s) print what std::fvm prints"]
 expect_output_not_contains = ["FAIL:", "is not in the baseline", "now prints what std::fvm prints"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 900000
 tier = "slow"
 
 [[tests]]
 name = "bit_ops_need_no_runtime"
 desc = "The bit operations and shifts of the integers have a translation of their own: `bit_and`, `bit_or` and `bit_xor` are the C++ operators of the operand's width, and a shift is rt::intShl / rt::intShr with the count's check against that width. Nothing reaches the runtime bridge, so the generated file names neither the bridge nor libcamel; agree_with_fvm is what runs the case."
-kind = "behavior"
 case = "../../../cases/trans/cpp/bit_ops.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["#include \"camel/rt.h\"", "rt::intShl<", "rt::intShr<"]
 expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "print_gives_nothing_back_and_debug_writes"
 desc = "`println` and `print` are `=> void` in the language, so std::cpp writes `void`-returning functions as the declarations do (a static_assert pins each signature), and `debug::print` writes to stderr after the place the call was written and returns its value (design principles 3.1). agree_with_fvm shows stdout did not move; the stderr observation is not compared with the interpreter."
-kind = "behavior"
 case = "../../../cases/trans/cpp/print_and_debug.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::println(", "rt::print(", "rt::debugPrint("]
 expect_output_not_contains = ["TranslationRefused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -850,12 +596,10 @@ timeout_ms = 10000
 [[tests]]
 name = "named_structs_map_values"
 desc = "`(0 .. 3)->map<func (i: int) => Point { x: i, y: 10 - i }>` builds three Points; the array prints `[{ x: 0, y: 10 }, { x: 1, y: 9 }, { x: 2, y: 8 }]` on every back end."
-kind = "behavior"
 case = "../../../cases/trans/cpp/named_structs.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["{ x: 0, y: 10 }", "{ x: 1, y: 9 }", "{ x: 2, y: 8 }"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -863,10 +607,7 @@ timeout_ms = 20000
 [[tests]]
 name = "name_from_source"
 desc = "A source name stays one whatever it looks like: the function is called `cost__g_1__`, holding the compiler's mark on generated graph names, and by shape it would be written as `lambda` and not be a root. `GraphView::nameComesFromSource` tells the two apart, so the function keeps its name (written `cost__g_1`) and is a root; the entry asserts the name appears and no `lambda(` is written."
-kind = "behavior"
 case = "../../../cases/trans/cpp/name_from_source.cml"
-args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["cost__g_1"]
 expect_output_not_contains = ["lambda(", "TranslationRefused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -877,7 +618,6 @@ name = "refuses_a_stream_type"
 desc = "A stream type (`T..`) is a recipe, and the source this pass writes has no way to hold one: a program whose parameter is a stream is refused with a reason that names the stream type, rather than the type going unspelled and the program being refused somewhere else."
 kind = "negative"
 case = "../../../cases/compile/stream/arms_consume_once.cml"
-args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 1
 expect_stderr_contains = ["std::cpp has no spelling for a stream type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -889,12 +629,10 @@ name = "integer_widths_agree"
 # and operations, built with the system's compiler and run, and each line must print what std::fvm prints
 # and exit with its code.
 desc = "The eight integer widths through std::cpp: arithmetic, truncating division and remainder, power, bit operations, shifts, floor_div/floor_mod, abs, sign, min and max, conversions to wider unsigned types, and non-u8 arrays, compiled and run and compared with std::fvm."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/cppexec/run.py"
 args = ["${case}", "--expect", "test/tools/cppexec/integer_widths_expect.txt"]
 skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
-expect_exit = 0
 expect_stdout_contains = ["PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

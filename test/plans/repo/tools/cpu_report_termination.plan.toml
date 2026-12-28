@@ -13,12 +13,9 @@ desc = "A `camel` case its own bound ends still reports its CPU time: the runner
 # that prints a line and waits. What they assert is the figure and the byte count, and that the
 # orderly end still writes one line and only one.
 
-[[tests]]
-name = "runner.timeout_records_the_cpu_of_a_busy_case"
-desc = "A `camel` case that loops until its 2 s bound ends it is recorded with a CPU figure that is most of its own wall clock, and the row says it printed nothing: the verdict reads it as a case with no progress. Red when the figure is missing (the reading the verdict is judged on, absent from a case a signal ended), or when the absence is reported as the reason."
+[defaults]
 kind = "behavior"
 tool = "node"
-case = "../../../cases/repo/tools/cpu_report_timeout_busy.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS"]
@@ -26,13 +23,11 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
+name = "runner.timeout_records_the_cpu_of_a_busy_case"
+desc = "A `camel` case that loops until its 2 s bound ends it is recorded with a CPU figure that is most of its own wall clock, and the row says it printed nothing: the verdict reads it as a case with no progress. Red when the figure is missing (the reading the verdict is judged on, absent from a case a signal ended), or when the absence is reported as the reason."
+case = "../../../cases/repo/tools/cpu_report_timeout_busy.mjs"
+
+[[tests]]
 name = "runner.timeout_records_the_cpu_of_a_waiting_case"
 desc = "A `camel` case that prints one line and waits far past its bound, ended while it waits, is recorded with at most a quarter of its wall clock in CPU, and the row carries the bytes it had printed: the verdict reads it as in flight and not as a case that never got going. Red when the figure is missing or is more than a quarter of the wall clock, when the printed line is not counted, or when the verdict calls it a case without progress."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/repo/tools/cpu_report_timeout_sleep.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 180000

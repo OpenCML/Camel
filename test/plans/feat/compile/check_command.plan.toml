@@ -8,13 +8,13 @@ desc = "`camel check`: the exit code says whether an error was found, `-s` stops
 kind = "behavior"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+expect_exit = 1
 
 [[tests]]
 name = "check.semantic_error_exit"
 desc = "An unresolved name: the error is printed and the exit code is 1."
 case = "../../../cases/compile/check/semantic_error.cml"
 args = ["check", "--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_line = 2
 
@@ -39,7 +39,6 @@ name = "check.syntax_only_reports_syntax"
 desc = "`-s` reports a syntax error, with exit code 1; the diagnostic names the module the file declares."
 case = "../../../cases/compile/check/syntax_error.cml"
 args = ["check", "--syntax-only", "--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_line = 3
 expect_output_contains = ["(syntax_error)"]
@@ -58,7 +57,6 @@ name = "check.lexical_only_reports_lexical"
 desc = "`-i` reports an illegal character, with exit code 1."
 case = "../../../cases/compile/check/lexical_error.cml"
 args = ["check", "--lexical-only", "--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_diagnostic_name = "LexicalDiag::IllegalCharacter"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 15
@@ -69,7 +67,6 @@ tier = "slow"
 desc = "With `--diag-format json` the diagnostics array is written on standard error, standard output stays empty, and the exit code is 1 as well."
 case = "../../../cases/compile/check/semantic_error.cml"
 args = ["check", "--diag-format", "json", "${case}"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1 && diags[0].data.name === 'SemanticDiag::UnresolvedReference', input.stderr)
@@ -90,7 +87,6 @@ desc = "A library module has no entry to run: running it as a program is refused
 case = "../../../cases/compile/entry_args/library_without_main.cml"
 backends = false
 args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::EntryModuleMissingMain"
 expect_output_contains = ["Entry module 'library_without_main' must define a resolvable 'main'"]
 
@@ -100,7 +96,6 @@ tier = "slow"
 desc = "Running a file that does not parse: the syntax diagnostic reads `(syntax_error)`, not `(main)`."
 case = "../../../cases/compile/check/syntax_error.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_output_contains = ["(syntax_error)"]
 expect_output_not_contains = ["(main)"]
@@ -110,7 +105,6 @@ name = "check.lexical_limit_text"
 desc = "The frontend-only path stops at --max-errors and retains the rich diagnostic summary."
 case = "../../../cases/compile/check/lexical_many_errors.cml"
 args = ["check", "-i", "--max-errors", "2", "--diag-format", "text", "${case}"]
-expect_exit = 1
 expect_output_contains = ["camel: 2 errors; stopped at the limit of 2 errors"]
 verify_script = """
 assert((input.normalized.stderr.match(/error\[LexicalDiag::IllegalCharacter\]/g) || []).length === 2, 'exactly two lexical errors on stderr')
@@ -121,7 +115,6 @@ name = "check.lexical_limit_json"
 desc = "The same limit emits a valid diagnostics array with two located errors in JSON mode."
 case = "../../../cases/compile/check/lexical_many_errors.cml"
 args = ["check", "-i", "--max-errors", "2", "--diag-format", "json", "${case}"]
-expect_exit = 1
 verify_script = """
 const errors = JSON.parse(input.stderr)
 assert(errors.length === 2, 'exactly two JSON diagnostics')

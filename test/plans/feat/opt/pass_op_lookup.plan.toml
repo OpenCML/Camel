@@ -8,11 +8,12 @@ kind = "behavior"
 case = "../../../cases/opt/pass_op_lookup/plain.cml"
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+args = ["-I", ".", "${case}", "test::alias flag=true", "std::nvm"]
+expect_exit = 1
 
 [[tests]]
 name = "op.resolves_through_the_declaration"
 desc = "The declaration names the function `alias` and its `from` names the kernel `test:declared`; the pipeline is written `test::alias`, and the run prints `test:declared flag=true (given) declared=1`, which is the name resolved through `from`."
-args = ["-I", ".", "${case}", "test::alias flag=true", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["test::declared flag=true (given) declared=1", "camel-ran-marker"]
 
@@ -20,13 +21,10 @@ expect_stdout_contains = ["test::declared flag=true (given) declared=1", "camel-
 name = "op.names_only_the_declared_operator"
 desc = "The declaration writes `from 'test:declared'` and the name it is called by is `alias`, not `declared`: the kernel is reachable as `test::alias` and not as the name its implementation was registered under. This is the other reading of the same sentence -- the operator the declaration names is the name, so the implementation's own name is not one a pipeline can write."
 args = ["-I", ".", "${case}", "test::declared flag=true", "std::nvm"]
-expect_exit = 1
 expect_output_not_contains = ["camel-ran-marker"]
 
 [[tests]]
 name = "no_op.falls_back_to_module_and_function"
 desc = "The control: the same declaration with its `from` naming `test:alias` (`../pass_op_lookup_noop/`), a URI no kernel answers, so the name is refused and the program does not run. A pipeline that ignored `from` would accept the entry above the same way; a pipeline that derived the URI from the name alone could not accept it."
 case = "../../../cases/opt/pass_op_lookup_noop/plain.cml"
-args = ["-I", ".", "${case}", "test::alias flag=true", "std::nvm"]
-expect_exit = 1
 expect_output_not_contains = ["camel-ran-marker"]

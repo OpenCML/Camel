@@ -4,32 +4,29 @@ tier = "fast"
 tags = ["feat", "parse", "rules"]
 desc = "Rule declarations: `rule name(params) when condition { left => right }`, `<=>`, `const` parameters. The condition is written before the body it guards; the grammar reads them, the formatter writes them, and the compiler makes the pair of functions and the `Rule` value."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 [[tests]]
 name = "rules.ast"
 desc = "The AST of a rule is the pair of functions name__lhs and name__rhs, the declaration `let name = __rule(...)` whose initializer makes the Rule value, and for a rule with a condition the function name__when."
-kind = "behavior"
 case = "../../../cases/parse/rules/values.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["FuncDecl: mul_one__lhs", "FuncDecl: mul_one__rhs", "DataDecl: mul_one", "FuncDecl: swap__lhs", "FuncDecl: swap__rhs", "FuncDecl: guarded__lhs", "FuncDecl: guarded__rhs", "FuncDecl: guarded__when"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_head"
 desc = "A rule declares its type parameters after its name, like a function: `rule keep::<T>(x: T, y: T)` parses into the pair of functions `keep__lhs` and `keep__rhs`, named to `__rule_generic`, which registers their templates and gives the rule value its id."
-kind = "behavior"
 case = "../../../cases/parse/rules/generic_head.cml"
 args = ["${inspect_ast}", "${case}"]
-expect_exit = 0
 expect_stdout_contains = ["FuncDecl: keep__lhs", "FuncDecl: keep__rhs", "DataDecl: keep", "RefData: __rule_generic", "RefData: keep__lhs", "RefData: keep__rhs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.no_context_form"
 desc = "The head `rule fuse<f, g>` is not part of the language: a rule declares what it is parameterized over after its name, so names written directly after the rule's name are a syntax error that names the `(` the head needs."
-kind = "behavior"
 case = "../../../cases/parse/rules/no_context.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
@@ -37,47 +34,35 @@ expect_diagnostic_name = "SyntaxDiag::MissingToken"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 10
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.values"
 desc = "A rule is a value of the type Rule: the module rewrite reads its name, direction and const parameters back, and the two functions can be called."
-kind = "behavior"
 case = "../../../cases/parse/rules/values.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["mul_one false 0", "swap true 2", "guarded false 0", "7 7"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.names_stay_names"
 desc = "A variable may be called `rule` or `when`."
-kind = "behavior"
 case = "../../../cases/parse/rules/names.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_matches = ["^7$"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.needs_an_arrow"
 desc = "A rule body without `=>` or `<=>` is a located syntax error that names both."
-kind = "behavior"
 case = "../../../cases/parse/rules/no_arrow.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_line = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.when_after_the_body"
 desc = "A `when` written after the body of a rule is refused by name (design principles 6.4): the condition of a declaration is written before the body it guards, and the diagnostic says where it belongs instead of only that a token did not fit."
-kind = "behavior"
 case = "../../../cases/parse/rules/when_after_body.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
@@ -85,18 +70,13 @@ expect_diagnostic_name = "SyntaxDiag::WhenAfterBody"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 37
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.parameters_build"
 desc = "A rule that declares a parameter is built, and the optimizer's declaration read gets through the standard rules: the pair of the rule's own parameters is taken out of the list the declaration builds before the function's parameter list takes it, so no node is held by two containers at once. `std::opt` reads stdlib/rules.cml."
-kind = "behavior"
 case = "../../../cases/parse/rules/parameters.cml"
 args = ["${case}", "std::opt"]
-expect_exit = 0
 expect_stdout_exact = ""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "rules.format_snapshot"
@@ -105,9 +85,6 @@ kind = "snapshot"
 tool = "camel-format"
 case = "../../../cases/parse/rules/declared.cml"
 args = ["${case}"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "golden/rules_format.cml"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000

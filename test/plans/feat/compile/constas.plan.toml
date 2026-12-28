@@ -4,30 +4,29 @@ tier = "fast"
 tags = ["feat", "compile", "generics", "constas"]
 desc = "'constas' value parameters: a value of any compile-time type, any number of them in any position, among the ordinary parameters or the `with` ones; the value is part of the instance key and is read by the body as a static value. A missing value, a runtime variable or an unfoldable call, and a declaration used as a value are refused; a body-less declaration may carry `constas` parameters."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
 [[tests]]
 name = "constas_instances"
 desc = "`total(3, ...)` and `total(5, ...)` are two instances, each with its parameter's extent fixed by the value; the same value reuses the instance."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_param.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["3.0", "5.0", "3.0"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `constas instances changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_graph"
 desc = "The instance has no port for the `constas` value (`total<3>` takes only `x`), and the call passes no argument for it: the CALL node has one normal input, the tensor."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_param.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -50,32 +49,24 @@ for (const call of calls) {
 }
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_string"
 desc = "A string value is legal, is read by the body and is part of the instance key: `label<\"w\">` and `label<\"h\">` are two instances of a declaration no type constrains."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_string.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "w h w"
 assert(input.normalized.stdout.trim() === want, `string constas changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_string_graph"
 desc = "The string value is part of the instance key: two calls that differ only in the string make two graphs, `label<\"w\">` and `label<\"h\">`, each with the one port `n` and no port for the value."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_string.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -98,192 +89,144 @@ for (const call of callsOfW) {
 }
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_bool"
 desc = "A bool value is legal and is read by the body in a condition; the two values are two instances."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_bool.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "-3 3"
 assert(input.normalized.stdout.trim() === want, `bool constas changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_not_first"
 desc = "A `constas` parameter stands in any position among the ordinary parameters: `place(1, 2)` binds `x = 1` and `n = 2`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_not_first.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "12"
 assert(input.normalized.stdout.trim() === want, `constas position changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_middle_position"
 desc = "A `constas` in the middle of the list fixes what comes after it: `n` is the extent of `xs` and is read by the body, so `take(1, 3, ...)` and `take(2, 5, ...)` are two instances of their own."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_middle_position.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["133", "255"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `a middle constas changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_twice"
 desc = "A declaration takes any number of `constas` parameters, and each value is its own part of the instance key: `mix(1, 3, 2)` and `mix(2, 3, 1)` give different results."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_twice.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "132 231"
 assert(input.normalized.stdout.trim() === want, `two constas values changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_with_param"
 desc = "A `with` parameter may be `constas`: `scaled<3>(4)` and `scaled<5>(4)` write the value in the angle brackets, the body reads it as a compile-time value, and each is an instance of its own with no port for it."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_with_param.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["12", "20"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `constas on a with parameter changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_not_int"
 desc = "The value may be a `float`, not only an `int`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_not_int.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "5.0"
 assert(input.normalized.stdout.trim() === want, `float constas changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_unused"
 desc = "A `constas` value that no type reads is legal: the body reads it, and the two values are two instances."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_unused.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "13 14"
 assert(input.normalized.stdout.trim() === want, `the body read of a constas changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_with_rest"
 desc = "A `constas` parameter combines with a rest parameter: the value is bound before the expansion and the rest parameter takes the arguments left over."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_with_rest.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "4"
 assert(input.normalized.stdout.trim() === want, `constas with rest changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_column"
 desc = "`column(constas n: string, ...ts)` (the acceptance case of design 3.1.1 today): the field name is a compile-time string the body reads as the key of `ts.[j].[n]`, and two values are two instances picking different fields."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_column.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["1 3", "2 4"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `the column expansion changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_forward"
 desc = "A compile-time value is handed on to another `constas` parameter: `outer<3>` calls `inner<3>`, `outer<4>` calls `inner<4>`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_forward.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "13 14"
 assert(input.normalized.stdout.trim() === want, `forwarded constas value changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_forward_field"
 desc = "The field name a `static for` binds is a compile-time string the body hands to a `constas` parameter: `fields` picks `w` and `h`, and `pick` reads the field its value names."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_forward_field.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "(1, 2)"
 assert(input.normalized.stdout.trim() === want, `the field-name chain changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_forward_field_graph"
 desc = "Each field name makes its own instance of the callee: `pick<\"w\">` and `pick<\"h\">`, with no port for the name."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_forward_field.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -297,23 +240,18 @@ for (const graph of [w, h]) {
 }
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_forward_rest"
 desc = "A `constas` value and the rest parameter are handed on together: `columnOf(\"w\", a, b)` is `column<\"w\">(a, b)`, the shape `tree_map` uses to reach `column(n, ts)`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_forward_rest.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["(1, 3)", "(2, 4)"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `the forwarded column changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_no_type"
@@ -324,7 +262,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasTypeRequired"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_value_not_constant"
@@ -335,7 +272,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_middle_value_not_constant"
@@ -346,7 +282,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_missing_argument"
@@ -357,7 +292,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasArgumentMissing"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_argument_shape"
@@ -368,32 +302,24 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_tuple"
 desc = "A tuple value is part of the instance key element by element: `tag((1, 2))` and `tag((3, 4))` are two instances, and the same tuple again reuses its instance."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_tuple.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["12", "34", "12"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `tuple constas instances changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_tuple_graph"
 desc = "Two tuples that differ in one element make two graphs of the callee, and each call reaches its own: the value is part of the instance key."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_tuple.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -404,27 +330,19 @@ assert(first && second, `expected the instances tag<(1, 2)> and tag<(3, 4)>, got
 assert(first !== second, 'the two tuple values must make two instances')
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_composite_value"
 desc = "A tuple, an array and a struct of floats are `constas` values, and each is part of the instance key element by element: two values that differ only below the six decimals a print shows (`0.00000001` and `0.00000002`) are two instances, and each body reads its own value's first member and answers whether it is above `0.000000015` -- 2 for the lower value and 1 for the higher, six calls in all."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_composite_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2\n1\n2\n1\n2\n1\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_composite_value_graph"
 desc = "The instance name of a composite `constas` value writes its members in their shortest decimal that reads back as the same float: `tupleAbove<(1e-08, 0.0)>` and `tupleAbove<(2e-08, 0.0)>` are two graphs, as are the array and the struct pairs. Six values make six graphs whose names differ; a name cut down to `0.000000` would name both values alike."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_composite_value.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -443,7 +361,6 @@ assert(new Set(found).size === wanted.length, `the six values must make six grap
 assert(!names.some((name) => name.includes('0.000000')), `an instance name cut the value down: ${names.join(', ')}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_as_value"
@@ -454,7 +371,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasFunctionNeedsCall"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dimension_name_retired"
@@ -469,70 +385,53 @@ expect_diagnostic_line = 6
 expect_diagnostic_column = 21
 expect_output_contains = ["The dimension name 'n' is bound here, but only a parameter type can bind one."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "constas_type_visible"
 desc = "A value parameter of a type function is visible in its body where an extent stands: `Buf<f32, const 4>` is `f32[4]`, and the value is written as a constant type argument."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_visible.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["true", "true"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `constas type function changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_values"
 desc = "The values are part of the type a use computes and compare by the constant they state: `Buf<f32, const 2>` is `Buf<f32, const 1 + 1>`, and `Buf<f32, const 3>` is another type."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_values.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["true", "false", "true"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `constas type values changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_position"
 desc = "A value parameter stands in any position among the type parameters, and the use writes its value there: `Win<f32, const 2, int>` is `(f32[2], int)`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_position.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["true", "true"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `constas type position changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_default"
 desc = "A value parameter may write a default and a use that leaves it out takes it: `Buf<f32>` is `Buf<f32, const 2>`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_default.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["true", "true", "true"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `constas type default changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_value_missing"
@@ -544,7 +443,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_output_contains = ["is given no value and writes no default"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_value_not_constant"
@@ -555,7 +453,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_default_after"
@@ -566,7 +463,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamAfterDefault"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_value_as_type"
@@ -578,7 +474,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
 expect_output_contains = ["is a value, not a type: a type is required here"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_arg_not_const"
@@ -590,22 +485,17 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
 expect_output_contains = ["is a value, not a type: the position takes a compile-time value, so write 'const n'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "constas_type_value_name"
 desc = "A value argument may be the name an enclosing declaration binds: `Buf<int, const m>` is `int[m]`, and each instance takes the shape its own value states."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_value_name.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["3", "2"].join(String.fromCharCode(10))
 assert(input.normalized.stdout.trim() === want, `a value named by a parameter changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_no_body"
@@ -618,45 +508,35 @@ expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_output_contains = ["no loaded module answers this type"]
 expect_diagnostic_line = 7
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_with_any_position"
 desc = "A `constas` parameter stands in any position of the `with` list, not only the first: a plain `with` parameter sits between two `constas` ones, and the two values are the result's lengths. The defaults read `f32[3, 2]` and the call `grid<4, 1, 5>` reads `f32[5, 4]`, each assigned to a position that states it."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_with_any_position.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "7\n1\n[3, 2] [5, 4]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "constas_bool_value"
 desc = "A value parameter takes a bool, and an arm of `match type` chooses on it: `Store<f32, const true>` is `f32[8]`, `Store<f32, const false>` is `f32[2]`, and a type the guarded arm does not name falls to the last arm."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_bool_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "constas_bool_default"
 desc = "A value parameter that takes a bool may write a default: `Store<f32>` takes `wide = true`, so it is `Store<f32, const true>` and is not `Store<f32, const false>`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_bool_default.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -669,69 +549,52 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_output_contains = ["is not a compile-time constant of its parameter's type ('bool')"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 [[tests]]
 name = "constas_value_result_true"
 desc = "A declaration's result type may name one of its own `constas` parameters: the application waits for the call, and `make(1.0, true)` is the pair type the `when pair` arm selects."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_value_result_true.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "constas_value_result_false"
 desc = "The same declaration called with `false`: the value selects the arm that writes no guard, so the result type is the argument type itself."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_value_result_false.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "constas_value_result_default"
 desc = "A call that writes no value takes the declaration's default, and the default is the value the result type is computed with: `make(1.0)` is the pair type because `pair` defaults to `true`."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_value_result_default.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "constas_value_named"
 desc = "A value parameter is a parameter like any other where a call names its arguments: `pair: false` reaches the position `pair` stands at, and its value computes the result type."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_value_named.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "constas_struct_value"
 desc = "A struct built from the scalars is one member of the closed set of compile-time values: the call is an instance over the struct, and its field is read at compile time."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_struct_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "host\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_map_not_value"
@@ -743,19 +606,15 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 expect_output_contains = ["a map is not a compile-time value"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "arms_with_one_result_type"
 desc = "A `match type` whose cases all give one type is that type: a value parameter decides between them, and a function that returns through the match has that type at its call rather than a match left standing."
-kind = "behavior"
 case = "../../../cases/compile/constas/arms_with_one_result_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -768,17 +627,13 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
 expect_output_contains = ["is not applicable: no case selects int"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_arg_literal"
 desc = "A compile-time argument written with a literal is `const <literal>`: `f<const 3>` is the type the value 3 states."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_type_arg_literal.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
@@ -791,7 +646,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ValueWhereTypeRequired"
 expect_output_contains = ["a literal is a value, not a type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_variable_arg_refused"
@@ -802,7 +656,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_variable_with_arg_refused"
@@ -813,7 +666,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_variable_alias_refused"
@@ -824,7 +676,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_call_runtime_arg_refused"
@@ -835,7 +686,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FoldCallArgumentNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_with_call_runtime_arg_refused"
@@ -846,7 +696,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FoldCallArgumentNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_call_effect_refused"
@@ -857,7 +706,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_with_call_effect_refused"
@@ -868,18 +716,13 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FoldCallHasEffects"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_call_pure_args"
 desc = "A pure call whose arguments are compile-time constants is a compile-time value for an ordinary `constas` parameter and for a `with` angle argument: both `half(8)` and `half(6)` fold, and literals pass as written."
-kind = "behavior"
 case = "../../../cases/compile/constas/constas_call_pure_args.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n12\n3 10\n12\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_nested_body_name_refused"
@@ -890,7 +733,6 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_local_function_name_refused"
@@ -901,150 +743,97 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConstasValueNotConstant"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_lambda_value"
 desc = "A lambda written in a `constas` function's body reads the enclosing value: `x + n` is 1 + 3, not an unresolved name."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_lambda_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_lambda_argument"
 desc = "A lambda written in a `constas` function's body hands the enclosing value on as a `constas` argument: `take(n)` is `take<3>`."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_lambda_argument.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_function_value"
 desc = "A named function declared in a `constas` function's body reads the enclosing value: `x + n` is 1 + 3."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_function_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_function_argument"
 desc = "A named function declared in a `constas` function's body hands the enclosing value on as a `constas` argument: `take(n)` is `take<3>`."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_function_argument.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_static_for_value"
 desc = "A lambda written in a `static for` round reads the round's `i` as a value: each round's lambda is built for its own index, so the tuple is (0, 1, 2)."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_static_for_lambda_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "(0, 1, 2)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_static_for_access"
 desc = "A lambda written in a `static for` round uses the round's `i` as a tuple index: `t.[i]` is the round's element, so the tuple is (10, 20, 30)."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_static_for_lambda_access.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "(10, 20, 30)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_shadow_param"
 desc = "A function and a lambda written in a body that declare a parameter of the enclosing `constas` name read their own parameter (10 and 20), while the body itself reads the value 3: the inner declaration stands over the value."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_shadow_param.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "35\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_two_instances"
 desc = "A body built twice with different values: the function and the lambda written in it are built inside each body, so the calls read 3 and 4 respectively, not one value for both."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_two_instances.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "8\n28\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dim_body"
 desc = "A `constas` parameter is a compile-time name a type written in its own declaration's body may use as an extent: `int[n]` is the array of the length the instance's value gives (types.cn.md 5.2)."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_dim_body.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n13\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dim_lambda"
 desc = "A lambda written in a body names an enclosing `constas` parameter in a type by where the type is written (the same scope a value read follows, statements.cn.md 42): `int[n]` in the lambda's body is the array of the length the instance's value gives."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_dim_lambda.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n13\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dim_inner_function"
 desc = "A function declared in a body names an enclosing `constas` parameter in a type (`int[n]` in `g`) the same way a lambda does, and the enclosing body writes its own `int[n]` too."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_dim_function.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n16\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dim_inner_shadow"
 desc = "A declaration's own `constas` parameter shadows the enclosing `constas` name of the same name: `inner(constas n: int)` writes `int[n]` with its own value while the body around it writes `int[n]` with `outer`'s value."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_dim_shadow.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "8\n17\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dim_return"
 desc = "A `constas` parameter names an extent in the declaration's return type too, and the value `return` writes is judged at the instance's value: `int[n]` under `f(3)` is `int[3]` (types.cn.md 5.2)."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_dim_return.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_dim_body_mismatch"
@@ -1055,73 +844,48 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DeclaredTypeMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_generic_same_name"
 desc = "Three bodies declare a generic function of one name: an instance belongs to its declaration and to the build that asked for it, and reads that build's compile-time value, so the calls read 8, 28, 6, 8 and 10."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_generic_same_name.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "8\n28\n6\n8\n10\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_generic_separate_names"
 desc = "One generic function per body, each built inside every build of the body it is written in: the two builds of the body get their own instances with their own compile-time values, so the calls read 8, 28, 6, 8 and 10."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_generic_separate_names.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "8\n28\n6\n8\n10\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "constas_inner_generic_recursion"
 desc = "A generic function written in a body calls itself: the call names the instance its body was built for, and that instance reads the compile-time value of the build it is written in, so the calls read 4 and 14."
-kind = "behavior"
 case = "../../../cases/compile/constas/inner_constas_generic_recursion.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "4\n14\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "static_for_dimension"
 desc = "A `static for` over a tuple binds each round's integer position, and a type written in its body names it as an extent: `int[i]` is `int[0]`, `int[1]`, `int[2]` and `int[i + 1]` is `int[1]`, `int[2]`, `int[3]`, each accepting the array the round reads by its key."
-kind = "behavior"
 case = "../../../cases/compile/constas/static_for_dimension.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n1\n2\n1\n2\n3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "static_for_dimension_array"
 desc = "A `static for` over a constant sequence binds the round's integer position too: over `[10, 20]` the two rounds see `int[i]` as `int[0]` and `int[1]`, and `int[i + 1]` as `int[1]` and `int[2]`."
-kind = "behavior"
 case = "../../../cases/compile/constas/static_for_dimension_array.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true false\nfalse true\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "static_for_dimension_fields"
 desc = "A `fields` walk over a tuple binds the tuple's decimal index, a number in a dimension too: `n + 1` is `1` and `2` in the two rounds, so `int[n + 1]` matches `int[2]` only in the second."
-kind = "behavior"
 case = "../../../cases/compile/constas/static_for_dimension_fields.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "false\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "static_for_field_dimension"
@@ -1136,7 +900,6 @@ expect_diagnostic_line = 5
 expect_diagnostic_column = 20
 expect_output_contains = ["The name 'w' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "let_dimension_not_bound"
@@ -1151,4 +914,3 @@ expect_diagnostic_line = 6
 expect_diagnostic_column = 16
 expect_output_contains = ["The dimension name 'n' is not bound by any parameter of this signature."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

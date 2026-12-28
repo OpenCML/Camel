@@ -17,46 +17,32 @@ timeout_ms = 180000
 #green where the call passes the buffer by pointer.
 #`require_artifacts` fails the entry when the extension module is missing, naming the path; `skip_unless` keeps
 #only the host-headroom half, whose absence skips the entry.
+tool = "python"
+require_artifacts = ["<install>/python/_camel*"]
+args = ["${case}"]
+expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
 [[tests]]
 name = "python_binding.session"
 desc = "The whole contract in one run of the Python test: the module is found by path, the extension is imported by the package, and the addresses, the timing, the memory, the fault and the diagnostic are asserted inside the script. A build that produced no extension module for this interpreter fails the entry, naming the path; the probe below skips only the timing line's host premise."
-kind = "behavior"
-tool = "python"
 case = "../../../cases/bindings/python_binding.py"
-require_artifacts = ["<install>/python/_camel*"]
-args = ["${case}"]
 skip_unless = ["${python}", "test/tools/have-binding-headroom.py"]
-expect_exit = 0
 expect_stdout_contains = ["zero-copy in:  in 0x", "4 f32, no copy", "copy out:      in 0x", "caller's buffer untouched", "scalars:       energy = 30.0", "callback:      sum through a Python callable = 8", "callback tail: 40", "callback text: CAMEL!", "callback refusal: camel.CamelError name=ArgumentNotConvertible", "callback raises: camel.DiagnosticError name=RuntimeDiag::RuntimeError:", "int16:         in 0x", "4 i16, energy = 30, no copy", "strided:       [1, 2, 3] at stride 2 and byte offset 4: energy = 14, copied once", "size          pass-through (the binding)   memmove (a copy of the same bytes)", "therefore:    64 MiB by call", "camel work:   2 MiB through scale() takes", "memory:        8 results of a 4 MiB pass-through hold", "error value:   camel.FaultError name=RangeError at python_rules.cml:", "the factor must not be negative", "diagnostic:    camel.DiagnosticError name=SemanticDiag::UnresolvedReference code=0x0300000B", "python_broken.cml:8:12", "absent name:   camel.DiagnosticError name=NoSuchExport:", "python binding: PASS"]
-expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
 # Slow layer: over the 2 s the fast layer allows.
 tier = "slow"
 
 [[tests]]
 name = "python_binding.boundary"
 desc = "An array handed to Python is read-only (DLPack 1.0 READ_ONLY capsule, NumPy view not writeable, so a write cannot reach a module-level table); a refused DLPack import says why and leaves the capsule unconsumed; a strided capsule is copied and its producer memory released immediately; an accepted capsule is renamed `used_dltensor`; a host failure arrives as a Python exception."
-kind = "behavior"
-tool = "python"
 case = "../../../cases/bindings/python_boundary.py"
 #The same artifact as the entry above: nothing about what crosses the boundary can be measured without the
 #module.
-require_artifacts = ["<install>/python/_camel*"]
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["the exported capsule is DLPack 1.0 with READ_ONLY set", "a refused float8 capsule keeps its name; its deleter ran once", "an accepted capsule is renamed used_dltensor", "a strided capsule is copied and its producer memory released once", "the interpreter survives", "python boundary: PASS"]
-expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
 
 [[tests]]
 name = "python_generic.session"
 desc = "A host call of a generic `export func`: the binding fixes the type arguments from the types of the Python values (a bool, an int, a float, a str, an array's element type and shape), the module's template builds the instance on the spot under the compile-time instance key, and an array of another length that fixes the same type argument uses the instance already there. A call no candidate takes (a type parameter only the result mentions, a `when` that does not hold, an argument of no Camel type) raises camel.DiagnosticError with the name, code and message of the diagnostic the compiler prints for a Camel call of the same declaration, reported at the declaration, and the module runs on afterwards."
-kind = "behavior"
-tool = "python"
 case = "../../../cases/bindings/python_generic.py"
-require_artifacts = ["<install>/python/_camel*"]
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["values:        id<int>=7 id<float>=2.5 id<string>='ab' id<bool>=True add<int>=5 add<float>=3.75", "arrays:        count<f32>=4 count<i32>=2 count<f32> again=6 (one instance per type)", "refused:       camel.DiagnosticError name=SemanticDiag::GenericArgumentsMismatch code=0x03000053", "refused:       camel.DiagnosticError name=SemanticDiag::WhenConditionUnmet code=0x030001AC", "no type:       camel.DiagnosticError name=SemanticDiag::GenericArgumentsMismatch", "after:         only_int<int>=8 id<int>=9 (the refusals left the module as it was)", "python generic: PASS"]
-expect_output_not_contains = ["FAIL", "Traceback", "Segmentation fault", "dumped core", "[Error]"]
 #Slow layer: it starts the compiler twice, which does not fit the fast layer's two seconds on a loaded gate
 #host.
 tier = "slow"

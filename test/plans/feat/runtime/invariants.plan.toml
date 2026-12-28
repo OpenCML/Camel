@@ -4,18 +4,21 @@ tier = "fast"
 tags = ["feat", "runtime", "invariant", "guard"]
 desc = "The checks that are still there after a debug build is gone: each entry stops by name at a site where an assertion would be `((void)0)` under `NDEBUG`, and the process answers with the violation and the value that crossed the bound instead of reading the adjacent bytes. Each entry is its own process."
 
+[defaults]
+kind = "negative"
+case = "../../../cases/runtime/no_value_return/program.cml"
+timeout_ms = 20000
+
 # A node without a payload has no body: its `payload` is `kNoPayload`, and the body read stops instead of
 # reading the payload area one byte before it.
 [[tests]]
 name = "runtime.invariants.node_body_of_a_node_without_one_is_refused"
 desc = "Asking a node that carries no payload for its body stops the process and names the node, in a Release build."
-kind = "negative"
 case = "../../../cases/runtime/node_body_without_payload.cml"
 args = ["${case}", "test::node_body_without_payload"]
 expect_signal = "SIGABRT"
 expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node that carries none", "has no payload, so the record at that offset is not a body"]
 expect_output_not_contains = ["NODE_BODY_WITHOUT_PAYLOAD graph="]
-timeout_ms = 20000
 # A graph that declares a value and has no value return node: the front end rejects the body that would
 # write one (`SemanticDiag::BodyGivesNoValue`) and `std::fvm` refuses to compile one; the node VM's read
 # is an invariant (`readRuntimeGraphReturn`, src/stdlib/std/exec). A pass is the one writer that can
@@ -26,19 +29,14 @@ timeout_ms = 20000
 name = "runtime.invariants.no_value_return_commit"
 desc = "A pass clears the root's return node while its signature goes on declaring int, and commits: the commit accepts the graph and the run ends normally, so what a graph may be is not narrowed by the seal -- which is why the read has to be the check. Prints what the graph declared before the edit and what the commit made of it."
 kind = "behavior"
-case = "../../../cases/runtime/no_value_return/program.cml"
 args = ["${case}", "test::no_value_return"]
 expect_exit = 0
 expect_stdout_contains = ["NO_VALUE declares_value=1", "NO_VALUE accepted return="]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.invariants.no_value_return_is_not_zero"
 desc = "The same edit handed on to `std::nvm`: the graph declares `int` and has no value return node, so the read of its return stops the process and names the rule instead of answering 0. It is a Release build: the check is alive in the build that ships."
-kind = "negative"
-case = "../../../cases/runtime/no_value_return/program.cml"
 args = ["${case}", "test::no_value_return_run", "std::nvm"]
 expect_signal = "SIGABRT"
 expect_stdout_contains = ["NO_VALUE declares_value=1", "NO_VALUE accepted return="]
 expect_stderr_contains = ["Camel Invariant Violation", "declares a value and has no value return node", "the front end rejects a body that gives none"]
-timeout_ms = 20000

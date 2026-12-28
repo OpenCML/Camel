@@ -5,73 +5,54 @@ tier = "fast"
 tags = ["feat", "compile", "sync", "gir", "effects"]
 desc = "A `sync` block's chain carries the statements that have an effect or may fault and not the ones that are pure and cannot fault: one program shape with three callees, read as one canonical document for the freely arranged call and as two different documents for the effecting and the faulting one."
 
-[[tests]]
-name = "sync.pure_call_is_arranged_freely"
-desc = "A call of a pure, infallible, non-recursive function standing between the first and last statement of a `sync` block has no order to keep: the block written with the call before the print and the block written with the print before the call have one canonical graph, byte for byte (`std::jgir canonical=true`). The call's place does not reach the document, so the two writings are the same one."
+[defaults]
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/writing-freedom.mjs"
-args = ["${case}", "--group", "chainpure"]
 expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "sync.pure_call_is_arranged_freely"
+desc = "A call of a pure, infallible, non-recursive function standing between the first and last statement of a `sync` block has no order to keep: the block written with the call before the print and the block written with the print before the call have one canonical graph, byte for byte (`std::jgir canonical=true`). The call's place does not reach the document, so the two writings are the same one."
+args = ["${case}", "--group", "chainpure"]
 expect_stdout_contains = ["expect=identical", "[graph] second identical"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "sync.pure_call_has_no_edge_to_the_statement_beside_it"
 tier = "slow"
 desc = "In both writings of the `sync` block, the call of the pure function and the print beside it are joined by no edge of any kind -- the block's chain is what used to join them -- and the call is still in the graph with its value read by the block's result, so the reading is not reached by dropping the call."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/writing-freedom.mjs"
 args = ["${case}", "--group", "chainpure_edges"]
-expect_exit = 0
 expect_stdout_contains = ["expect=identical", "[graph] second identical", "[edges] first apart FUNC", "[edges] second apart FUNC", "edges=0 reads_of_the_call=1"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "sync.effect_call_stays_on_the_chain"
 desc = "The same two statements with a callee that prints: a call that reaches a resource is a statement of the block's chain, so the two writings order two different things and their canonical documents part."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/writing-freedom.mjs"
 args = ["${case}", "--group", "chainpure_effect"]
-expect_exit = 0
 expect_stdout_contains = ["expect=differs", "[graph] second differs"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "sync.faulting_call_stays_on_the_chain"
 tier = "slow"
 desc = "The second counterexample: the same two statements, with a callee that divides. It is pure and it may fault, and a fault is observable (design principles 3.4, 3.6), so it is not one of the computations the compiler may arrange freely: the two writings of the block must part. This is the case that separates \"pure\" from \"freely arranged\", which is the whole content of the clause."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/writing-freedom.mjs"
 args = ["${case}", "--group", "chainpure_fault"]
-expect_exit = 0
 expect_stdout_contains = ["expect=differs", "[graph] second differs"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
 [[tests]]
 name = "sync.inlined_block_keeps_its_boundary"
 desc = "A `sync` block inside a function that the caller's `sync` block calls: once the callee is inlined, whose chain the callee's statements belong to. The two writings of the caller place the call before and after its own print; what the two documents say about the inlined block is what the pair has to show."
-kind = "behavior"
 tool = "camel"
 case = "../../../../test/cases/compile/chain/inline_sync_first.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"canonical\": true", "\"format\": \"camel.gir\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"GATE\""]
-timeout_ms = 120000
 
 [[tests]]
 name = "sync.inlined_block_keeps_its_boundary_second_writing"
 desc = "The other writing of the same shape: the caller prints before the call of `helper`, so the inlined block sits at the end of the caller's `sync` block instead of the beginning."
-kind = "behavior"
 tool = "camel"
 case = "../../../../test/cases/compile/chain/inline_sync_second.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"canonical\": true", "\"format\": \"camel.gir\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"GATE\""]
-timeout_ms = 120000

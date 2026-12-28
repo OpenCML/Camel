@@ -3,62 +3,54 @@ order = 312
 tier = "fast"
 tags = ["feat", "compile", "semantic", "negative"]
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
 [[tests]]
 name = "not_supported.list_comprehension"
 desc = "A list comprehension is implemented (filter then map; consistency/comprehension.plan.toml). It was rejected at the literal here, and before that compiled as the empty array, silently."
 kind = "behavior"
 case = "../../../cases/compile/not_supported/list_comprehension.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_starts_with = "reached\n[4, 6]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "not_supported.pattern_identifier"
 desc = "An identifier pattern over a plain value is rejected at the case, instead of an internal error without a position: the patterns that bind are the fixed forms of `T?` / `T!` (design principles 3.7). (Over a `T?` / `T!` it binds the value: tagged.plan.toml.)"
-kind = "negative"
 case = "../../../cases/compile/not_supported/pattern_identifier.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::IdentifierPatternNeedsNullableOrErrorType"
 expect_diagnostic_code = "0x030001F5"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 9
 expect_output_contains = ["takes a value of type 'T?' or 'T!' apart", "has type 'int'"]
 expect_output_not_contains = ["never printed", "UnknownInternalError", "Warning"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
 name = "semantic.duplicate_struct_field"
 desc = "A field written twice in a struct literal is an error at the second one; the later value used to be dropped, silently."
-kind = "negative"
 case = "../../../cases/compile/semantic/duplicate_struct_field.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DuplicateDictKey"
 expect_diagnostic_code = "0x03000006"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 21
 expect_output_contains = ["Duplicate key in dict: 'x'."]
 expect_output_not_contains = ["never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "bounds.array_member_access"
 desc = "`.N` on an array is a compile-time error; it used to read the array as a tuple without a bounds check and print garbage on every back end."
-kind = "negative"
 case = "../../../cases/compile/bounds/array_member_access.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeNotIndexable"
 expect_diagnostic_code = "0x0300000E"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 13
 expect_output_contains = ["Type 'int[3]' does not support index access."]
 expect_output_not_contains = ["never printed", "42949672963"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

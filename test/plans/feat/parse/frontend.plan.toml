@@ -4,104 +4,85 @@ tier = "fast"
 tags = ["feat", "parse", "grammar", "format"]
 desc = "The hand-written front end as a whole: the grammar in the language reference is the one the parser implements, every case of the parse corpus is read as recorded, the formatter keeps the meaning of what it formats, and the parser returns a lossless tree for wrong programs."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+
 [[tests]]
 name = "grammar.reference_in_step"
 desc = "The productions written above the parser's functions, the grammar block of docs/reference/program.cn.md, the contextual keyword table of docs/reference/lexical.cn.md, the token table and the node kinds agree (scripts/check-grammar.mjs --check)."
-kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-grammar.mjs"
 args = ["${case}", "--check"]
-expect_exit = 0
 expect_stdout_contains = ["in step with the parser"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
 name = "frontend.ast_record_changed"
 desc = "The AST record read the cheap way: `scripts/check-ast-hashes.mjs --changed` narrows to the corpus `.cml` files this tree changed against the base, hashes those files only and compares their rows. A change touching no `.cml` passes and says so; a diff that only deletes corpus `.cml` files prints one `gone <path>` per file and passes only when `ast_hashes.txt` no longer names them."
-kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-ast-hashes.mjs"
 args = ["${case}", "--changed"]
-expect_exit = 0
 expect_stdout_matches = ["(ast hashes: [0-9]+ file\\(s\\) (read|checked), 0 stale|0 \\.cml file\\(s\\) changed against |gone [^\\s]+\\.cml)"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 
 [[tests]]
 name = "frontend.ast_record"
 tier = "slow"
 desc = "The whole AST record: `scripts/check-ast-hashes.mjs` hashes every `.cml` file of the repository with `camel-parsecheck hashes`, compares each file's line with `test/plans/feat/parse/golden/ast_hashes.txt`, prints `mismatch`, `missing` or `gone` for a difference and exits 1. It writes nothing; the fast-layer case is `frontend.ast_record_changed`."
-kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-ast-hashes.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["0 stale"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
 [[tests]]
 name = "frontend.ast_snapshot"
 desc = "Every case of the parse corpus, every probe of the grammar's decisions (test/tools/parsecheck/probes.py) and every other `.cml` file of the repository gives the AST, node for node with token ranges and origins, that was recorded for it. A file the record does not hold yet fails the reading: the tool counts those files and the reading asserts the count is zero."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
 args = ["${case}", "snapshot"]
-expect_exit = 0
 expect_stdout_contains = ["files read as recorded, 0 not in the snapshot yet"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 tier = "slow"
 
 [[tests]]
 name = "frontend.ast_snapshot_drop_guard"
 desc = "A re-record guard on a miniature tree: a record of three lines with two `.cml` files on disk, and the line of the second one dropped -- the tool refuses to write, prints that one path with its recorded hash, and leaves the record as it was. A row whose file is gone may leave a narrow re-record and is counted, a bulk re-record may not drop it, and `--drop` is the way through."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
 args = ["${case}", "--self-test"]
-expect_exit = 0
 expect_stdout_contains = ["ast snapshot guard self-test: OK"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 
 [[tests]]
 name = "frontend.format_keeps_ast"
 desc = "Formatting an accepted file gives a text that parses to the same AST (the order of imports aside). Every comment of the input is in that text as many times as it stood there, nothing the input did not write is written, none is moved to the end of the file, and formatting the result again changes nothing."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
 args = ["${case}", "format"]
-expect_exit = 0
 expect_stdout_contains = ["changed=0", "unstable=0", "dropped=0", "duplicated=0", "unplaced=0"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 tier = "slow"
 
 [[tests]]
 name = "frontend.format_match_comment_before_arrow"
 desc = "A `//` comment between a match case's last pattern and its `=>`: the formatter writes the arrow on the next line instead of after the comment, so the arm still parses to the same AST and every comment stays in place."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
 args = ["${case}", "format", "--only", "*match_comment_before_arrow*"]
-expect_exit = 0
 expect_stdout_contains = ["changed=0", "unstable=0", "dropped=0", "duplicated=0", "unplaced=0"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 30000
 
 [[tests]]
 name = "frontend.fuzz_lossless_tree"
 tier = "slow"
 desc = "3000 mutated programs (tokens deleted, duplicated, swapped, inserted, files cut and spliced, white space changed): the parser returns for each a tree whose leaves are exactly the tokens of the text, and the AST builder accepts every tree without errors."
-kind = "behavior"
 tool = "python"
 case = "../../../tools/parsecheck/check.py"
 args = ["${case}", "fuzz", "3000", "1"]
-expect_exit = 0
 expect_stdout_contains = ["failures=0"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
 [[tests]]

@@ -4,6 +4,12 @@ tier = "slow"
 tags = ["feat", "tools", "facts", "kernel"]
 desc = "`core.arrangeable`'s own answers on the one node kind whose answer cannot be read from the operator record alone (a conversion's pair of types), and over every case the tree has."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "test::facts_compare"]
+expect_exit = 0
+timeout_ms = 20000
+
 # The fact answers one question -- may a pass arrange this node anywhere -- and one program cannot say
 # how the tree answers it. The fact's own plan pins the census on the programs below
 # (`facts.arrangeable_*`), which is what a plan beside a case can afford; the tree is 4,000 programs, and the rows
@@ -37,11 +43,8 @@ desc = "`core.arrangeable`'s own answers on the one node kind whose answer canno
 name = "facts.arrangeable_conversion_pair"
 tier = "fast"
 desc = "`test::facts_compare` on a program whose two `:op/cast` nodes convert different pairs: `f32[...]` into `f32[2, 3]` checks the value's shape when it runs and may fault, `float[6]` into `f32[]` keeps every value it is given. The fact's row for the operator has one node answered freely arrangeable and one answered no, with no node unanswered: a conversion's fault term is a property of the pair of types it converts between, so a row read from the operator alone -- which says 'a cast may fault' about both -- cannot be what produced it. The two nodes are one row because they are one operator, and the row is split because they are two pairs."
-kind = "behavior"
 case = "../../../cases/tools/facts/conversions.cml"
-args = ["${case}", "test::facts_compare"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -59,7 +62,6 @@ assert(total('no_fact') === 0, `a node of this program got no answer: ${line}`)
 assert(total('free') + total('kept') === total('nodes'), 'the two answers do not cover the nodes')
 }
 """
-timeout_ms = 20000
 
 # What the sweep decides is coverage and completeness, not agreement: there is no second answer to
 # agree with. The tables it prints are the reading -- a kind, an operator or a family that moves is a
@@ -68,11 +70,9 @@ timeout_ms = 20000
 [[tests]]
 name = "facts.arrangeable_every_operator_answers"
 desc = "`scripts/check-arrangeable.mjs` runs `test::facts_compare std::nop` on every `.cml` the revision tracks -- the `fixtures/` directories of `test/cases` are left out by one directory rule and counted -- and sums the census it prints: the totals, one line per node kind, one per family the tree answered in, the (node kind, operator) rows, and one line per case it could not read with the reason (`refused`: the pass never ran, the case does not compile on its own; `declined`: the pass ran and the store answered nothing). It then reads three things -- the sweep read at least 70% of the cases it walked, no node of any graph went unanswered (`no_fact=0`, because an absent answer is not a placement decision but a fact-layer defect), and nothing was dropped in the reading (`silent=0`) -- and prints the tables either way."
-kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-arrangeable.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["ARRANGEABLE_SWEEP files=", "ARRANGEABLE_KIND node_kind=oper", "ARRANGEABLE_ROW node_kind=oper oper=std:op/cast", "every node the sweep read was answered by the fact"]
 # One `camel` per case, plus `std::nop` for each (the stopper that keeps a case from being executed:
 # the comparison pass hands the program on, and the next fallback would run it). What the sweep reads
@@ -93,11 +93,8 @@ timeout_ms = 2400000
 name = "facts.arrangeable_loop_space"
 tier = "fast"
 desc = "`test::facts_compare` on a program with one loop per graph: a `for` over an array, one over an interval, a `while`, a `for` over a stream, one over a tuple of two streams, and one over a stream beside an array. The `answers_loop` lines pin the fault and termination terms each loop answered: the array and the interval are freely arrangeable; the `while` keeps the end term only; the stream and the tuple of streams keep both the fault and the end terms; the stream beside an array keeps the fault term only. Before a loop's iteration space was read, every `for` was taken to end with a finite sequence, so the stream loops were answered freely arrangeable whenever their regions were and pulling an element's fault was not the loop's."
-kind = "behavior"
 case = "../../../cases/tools/facts/arrangeable_loop_space.cml"
-args = ["${case}", "test::facts_compare"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -145,4 +142,3 @@ assert(num(total, 'no_fact') === 0, `a node of this program got no answer: ${tot
 assert(num(total, 'free') + num(total, 'kept') === num(total, 'nodes'), 'the two answers do not cover the nodes')
 }
 """
-timeout_ms = 20000

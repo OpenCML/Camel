@@ -3,14 +3,17 @@ order = 340
 tier = "fast"
 tags = ["feat", "trans", "dump", "cml", "roundtrip"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 60000
+
 [[tests]]
 name = "print_and_recompile"
 desc = "std::cml prints a runtime program as Camel source that compiles to a canonical graph isomorphic to the original (test/tools/cml_roundtrip.py), runs with the same stdout and exit status and keeps the source's names; a construct outside the subset is refused with CmlUnsupportedConstruct and no partial output, and a constant over max_literal_bytes with CmlBigConstant naming the size and the limit."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/cml_contract.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["cml round trip: PASS"]
 failure_note = "On the Debug tier this is red with `Camel Debug Assertion Failed: Location: ../src/core/type/base.cpp(335), Function: bool camel::core::type::Type::assignableFrom(Type *) const, Expression: to->code_ != TypeCode::Ref && from->code_ != TypeCode::Ref, Suggestion: Ref type cannot be assigned`, raised while cml_contract.py re-canonicalizes the printed program. The check is deliberate and is documented as such at base.cpp:324-335 (`Stays a release-time check`), and the comment there names this very case among the seventeen that reach it: valid programs compare a name with a primitive target all over the compiler, so the assertion fires on inputs that are not defects. On Release this is red today at `test/cases/trans/cml/unused_loop.cml:18`: `std::cml` refuses with `error[SemanticDiag::CmlUnsupportedConstruct]: std::cml cannot print spin: a loop that collects values into arrays.` The refusal is the printer's loop path; the printed program cannot be produced while that wall stands."
 timeout_ms = 180000
@@ -19,11 +22,9 @@ tier = "slow"
 [[tests]]
 name = "print_then_run_agrees_with_the_origin"
 desc = "The round trip measured as behaviour: each of the seven cases that behave differently after a print is printed and the printed program run, its rc and stdout compared with the origin's (a diagnostic path is normalized to `<PATH>`), one line per case `case=<name> rc=<n> stdout=identical`."
-kind = "behavior"
 tool = "node"
 case = "../../../tools/roundtrip-compare.mjs"
 args = ["${case}"]
-expect_exit = 0
 # `order_edges_regions`'s `main` returns `56` while the expected `rc` is `0`: the value `main` returns
 # is its own and gives no exit code (design principles 10.6; `Context::captureProcessExitCode`).
 expect_stdout_contains = ["ROUNDTRIP cases=7 identical=7 differs=0", "case=linear/runtime/var_read_before_write rc=0 stdout=identical", "case=linear/runtime/order_edges_regions rc=0 stdout=identical", "case=compile/escapes/raw_roundtrip rc=0 stdout=identical"]
@@ -33,11 +34,9 @@ tier = "slow"
 [[tests]]
 name = "print_then_run_negative_swap_is_seen"
 desc = "The round trip tool tells two programs apart: two `println` statements of a printed body are swapped and the tool must report a difference, so the expected line names the planted swap and the difference it produced (`consistency/fail_never/statement_after_fail`)."
-kind = "behavior"
 tool = "node"
 case = "../../../tools/roundtrip-compare.mjs"
 args = ["${case}", "--negative", "consistency/fail_never/statement_after_fail"]
-expect_exit = 0
 expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: println at line"]
 timeout_ms = 120000
 [[tests]]
@@ -60,78 +59,58 @@ timeout_ms = 20000
 # attributed loop and is refused instead.
 name = "each_prints_as_an_each"
 desc = "An explicit `each for x in xs do twice(x)` is accepted by `std::cml` and printed back as an `each` head (`each for x in xs` with its `do twice(x)` body), with the program exiting 0."
-kind = "behavior"
 case = "../../../cases/trans/cml/each.cml"
 args = ["${case}", "std::cml"]
-expect_exit = 0
 expect_stdout_contains = ["each for x in xs", "do twice(x)"]
 timeout_ms = 20000
 
 [[tests]]
 name = "never_and_fallible_round_trip_is_the_same_text"
 desc = "The two types a signature can name that the printer writes: `never` and a fallible `int!` (written like `T?`, design principles 3.6). `std::cml` prints both names, feeding the text back in prints the same bytes, the printed program runs with the same stdout and exit status on `std::nvm`, and a cell tuple keeps its refusal because it has no source form."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/cml_never_and_fallible_roundtrip.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["spelling: func boom() => never {", "spelling: func parse(s: string) => int! {", "text: printed again", "run: rc=0 stdout=identical", "never and fallible: PASS"]
-timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_arm_read"
 desc = "A read of a `var` inside a branch arm, before that arm's own write (`arm_read.cml`, source `func main() sync`). The printer emits the program and prints `main` with the result type the source declares, of which it declares none."
-kind = "behavior"
 case = "../../../cases/trans/cml/arm_read.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["func picked(c: bool) => int sync", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_open_interval"
 desc = "An interval with an end left out is written back as `xs[0]..`, `..xs[0]`, `..`, not as a literal of three fields: the printer recognises the library's `Range` record by its type and reads which end is empty from the `void` constant an absent position wraps in `int?`. The closed interval keeps `1..4` byte for byte, and the four open forms contain neither `as int?` nor `{ start:`."
-kind = "behavior"
 case = "../../../cases/trans/cml/open_interval.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["return xs[0]..", "return ..xs[0]", "return ..", "return 1..4"]
 expect_output_not_contains = ["as int?", "{ start:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_arm_write"
 desc = "Both arms write the variable and the arm hands on the write's value (`arm_write.cml`). The printer emits the program and prints `main` with the result type the source declares, of which it declares none."
-kind = "behavior"
 case = "../../../cases/trans/cml/arm_write.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["func picked_sync(c: bool) => int sync", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_var_read_before_write"
 desc = "A read of a `var` before the write, in bodies outside a `sync` block, one of them a branch arm (`var_read_before_write.cml`). The printer emits the program and prints `main` with the result type the source declares, of which it declares none."
-kind = "behavior"
 case = "../../../cases/linear/runtime/var_read_before_write.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["func through_arm() => int", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_qualified_call"
 desc = "A call of a function whose graph name is not a source identifier (`qualified_call.cml`): `Tools::inc` is declared inside a namespace, so its graph carries the qualified name, and the printed file opens that namespace as a block, so the call keeps the name the program wrote. The other call is a prelude name a program writes bare, because the prelude's names are in scope without an import."
-kind = "behavior"
 case = "../../../cases/trans/cml/qualified_call.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 # The call keeps the name a program has: the namespace the program declared, and the prelude's local
 # part rather than its module's.
 expect_stdout_contains = ["Tools::inc(", "len("]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000

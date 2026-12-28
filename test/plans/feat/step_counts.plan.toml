@@ -35,32 +35,27 @@ tags = ["training", "budget", "counts"]
 # test/tools/gemmprobe and writes the committed JSON, is a developer command because it needs a
 # compiler on the build host.
 
-[[tests]]
-name = "step.count"
-desc = "One profiled round of the d=256 step issues the pinned number of operator calls (17 matmuls, 34 matmul gradients, 53 multiplies, 31 divides, 60 sum_to, ...) and the forward-only build issues no gradient operator: the graph's work is pinned by count, not by duration."
+[defaults]
 kind = "behavior"
 tool = "python"
 case = "../../cases/tools/perf/step_budget.py"
-# `${camel}` is the compiler of the build under test, named as an argument.
-args = ["${case}", "count", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_contains = ["step operator counts: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
+
+[[tests]]
+name = "step.count"
+desc = "One profiled round of the d=256 step issues the pinned number of operator calls (17 matmuls, 34 matmul gradients, 53 multiplies, 31 divides, 60 sum_to, ...) and the forward-only build issues no gradient operator: the graph's work is pinned by count, not by duration."
+# `${camel}` is the compiler of the build under test, named as an argument.
+args = ["${case}", "count", "--camel", "${camel}"]
+expect_stdout_contains = ["step operator counts: PASS"]
 # The two guards are not CPU-heavy: each runs two profiled runs of the step (count runs the
 # forward-only build's pair as well), measured 5.0 s and 3.6 s of wall under the runner, far inside
 # the timeout. They declare no cost bound. The timeout stays as their liveness bound.
-timeout_ms = 300000
 
 [[tests]]
 name = "step.elementwise"
 desc = "Every element-wise operator of the d=256 step allocates exactly one allocator block per call (its output): a gradient kernel that materializes an intermediate scores more, which is a count of blocks and not a duration."
-kind = "behavior"
-tool = "python"
-case = "../../cases/tools/perf/step_budget.py"
 args = ["${case}", "elementwise", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["step elementwise: PASS"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 300000

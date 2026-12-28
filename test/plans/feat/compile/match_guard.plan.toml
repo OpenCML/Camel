@@ -8,6 +8,9 @@ desc = "The guard of a `match` case (`case p when c => body`): the case is taken
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
 
 [[tests]]
 name = "match_guard.first_match_wins"
@@ -34,10 +37,7 @@ expect_stdout_exact = "speak\n30\nspeak\n40\n"
 [[tests]]
 name = "match_guard.not_exhaustive"
 desc = "A guarded case is not a default: a `match` whose only case is `case 1 when n > 0` has no `case _`, and the report is MatchWithoutDefault, listing the type of the value. Used to be a syntax error (`when` read as part of the pattern)."
-kind = "negative"
 case = "../../../cases/compile/match_guard/not_exhaustive.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::MatchWithoutDefault"
 expect_diagnostic_line = 12
 expect_output_contains = ["has no 'case _'"]
@@ -45,10 +45,7 @@ expect_output_contains = ["has no 'case _'"]
 [[tests]]
 name = "match_guard.enum_not_exhaustive"
 desc = "A guarded case covers no variant of an enum: a match that names both variants but guards one of them is still missing that variant, and EnumMatchNotExhaustive names it ('A'), rather than passing because the variant appears in the source."
-kind = "negative"
 case = "../../../cases/compile/match_guard/enum_not_exhaustive.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::EnumMatchNotExhaustive"
 expect_diagnostic_line = 16
 expect_output_contains = ["has no case for 'A'"]
@@ -56,10 +53,7 @@ expect_output_contains = ["has no case for 'A'"]
 [[tests]]
 name = "match_guard.tagged_missing_null"
 desc = "A guarded `case null` does not open the null side of a `T?`: the value a false guard refuses has no case to reach, so the match is reported as one that does not list `case null` (TaggedMatchCases), instead of being accepted because the words `case null` occur in it."
-kind = "negative"
 case = "../../../cases/compile/match_guard/tagged_missing_null.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TaggedMatchCases"
 expect_diagnostic_line = 10
 expect_output_contains = ["'case null' is missing"]
@@ -67,10 +61,8 @@ expect_output_contains = ["'case null' is missing"]
 [[tests]]
 name = "match_guard.faulting_guard"
 desc = "A guard is part of the case it is written on (design principles 3.4): the out-of-range index of `case 1 when xs[5] > 0 => 1` faults where the guard is written (line 12), and the match itself -- which has its default -- is reported as well formed. The report is the index one, not a match one."
-kind = "negative"
 case = "../../../cases/compile/match_guard/faulting_guard.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_line = 11
 expect_output_contains = ["Index 5 is out of range for an array of length 3"]
@@ -89,10 +81,7 @@ expect_stdout_exact = "three\nother\nfive-ish\nother\n"
 [[tests]]
 name = "match_guard.case_type_mismatch"
 desc = "A guarded case whose value cannot be compared with the value matched gets the report an unguarded one gets: `case 1` on a `string` is MatchCaseTypeMismatch, naming both types at the case, rather than a report about `==` having no overload. The guard must not change which diagnostic a case of the wrong type gets."
-kind = "negative"
 case = "../../../cases/compile/match_guard/case_type_mismatch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::MatchCaseTypeMismatch"
 expect_diagnostic_line = 10
 expect_output_contains = ["'string'", "'int'"]

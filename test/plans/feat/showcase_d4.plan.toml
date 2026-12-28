@@ -13,19 +13,21 @@ tags = ["feat", "showcase", "d4", "mcts", "search", "recursion"]
 # `guard.*` are the refusals: an unreachable position, a position that is already over, and a
 # search with no playouts.  Each exits 1 with its own message and never prints a chosen move.
 
+[defaults]
+kind = "behavior"
+case = "../../../showcase/d4-mcts/search.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "search.win"
 build = ["release"]
 desc = "`XX.OO....`: X to move with a line one place from completion. The search takes it (best=2), the child that wins is worth exactly 1.0 -- its position is over, so every playout through it is the game's result -- and no other move is worth 1.0."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=2000", "--arg", "position=XX.OO....", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "d4 config seed=42 playouts=2000 position=XX.OO.... to_move=1\nd4 search root_visits=2000 nodes=72 children=5 best=2\nd4 child place=2 visits=1886 score=1886.000000 mean=1.000000\nd4 child place=5 visits=50 score=26.500000 mean=0.530000\nd4 child place=6 visits=22 score=5.500000 mean=0.250000\nd4 child place=7 visits=21 score=4.500000 mean=0.214286\nd4 child place=8 visits=21 score=4.500000 mean=0.214286\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -58,15 +60,11 @@ timeout_ms = 60000
 name = "search.block"
 build = ["release"]
 desc = "`.X..O.X.O`: O completes 0-4-8 on its next move and X cannot win first, so place 0 is the only move that does not lose. The search finds it: best=0, and every other move is far below it. This is the case a search that always returned the same node fails."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=2000", "--arg", "position=.X..O.X.O", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "d4 config seed=42 playouts=2000 position=.X..O.X.O to_move=1\nd4 search root_visits=2000 nodes=89 children=5 best=0\nd4 child place=0 visits=1915 score=1853.000000 mean=0.967624\nd4 child place=2 visits=24 score=6.000000 mean=0.250000\nd4 child place=3 visits=24 score=6.000000 mean=0.250000\nd4 child place=5 visits=23 score=5.000000 mean=0.217391\nd4 child place=7 visits=14 score=0.000000 mean=0.000000\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -94,15 +92,11 @@ timeout_ms = 60000
 name = "search.fork"
 build = ["release"]
 desc = "`X..OX...O`: X forks at 1 or 2 and both win by force. The search separates them from the rest (above 0.9 against below 0.8) and prefers 2. Their means are below 1.0 on purpose: the value of a move is the average of the playouts the tree ran through it, and the tree explores moves below the fork too."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=2000", "--arg", "position=X..OX...O", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "d4 config seed=42 playouts=2000 position=X..OX...O to_move=1\nd4 search root_visits=2000 nodes=198 children=5 best=2\nd4 child place=1 visits=844 score=791.000000 mean=0.937204\nd4 child place=2 visits=933 score=881.500000 mean=0.944802\nd4 child place=5 visits=44 score=21.000000 mean=0.477273\nd4 child place=6 visits=55 score=30.000000 mean=0.545455\nd4 child place=7 visits=124 score=89.500000 mean=0.721774\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -130,15 +124,11 @@ timeout_ms = 60000
 name = "search.empty"
 build = ["release"]
 desc = "`.........`: the full search. 5000 playouts build 4937 nodes, the root counts all of them, and the centre (place 4) is the move the search values highest. This is the case that says the search is a search: the tree is built by the playouts, not by a heuristic."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "--arg", "seed=7", "--arg", "playouts=5000", "--arg", "position=.........", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "d4 config seed=7 playouts=5000 position=......... to_move=1\nd4 search root_visits=5000 nodes=4937 children=9 best=4\nd4 child place=0 visits=651 score=415.500000 mean=0.638249\nd4 child place=1 visits=391 score=231.000000 mean=0.590793\nd4 child place=2 visits=599 score=378.000000 mean=0.631052\nd4 child place=3 visits=417 score=249.500000 mean=0.598321\nd4 child place=4 visits=934 score=621.500000 mean=0.665418\nd4 child place=5 visits=341 score=196.500000 mean=0.576246\nd4 child place=6 visits=693 score=447.000000 mean=0.645022\nd4 child place=7 visits=414 score=247.000000 mean=0.596618\nd4 child place=8 visits=560 score=350.500000 mean=0.625893\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -169,12 +159,9 @@ timeout_ms = 120000
 name = "guard.no_playouts"
 build = ["release"]
 desc = "`--arg playouts=0` is the guard the example must not pass silently: the search examined nothing, so there is no move to report. The program prints `d4 no search` and exits 1 instead of naming the first place."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=0", "--arg", "position=XX.OO....", "std::nvm"]
 expect_exit = 1
 expect_stdout_exact = "d4 config seed=42 playouts=0 position=XX.OO.... to_move=1\nd4 no search position=XX.OO.... playouts=0 root_visits=0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -189,12 +176,9 @@ timeout_ms = 60000
 [[tests]]
 name = "guard.unreachable"
 desc = "`XXXX.....` has more X than O, which no game of tic-tac-toe reaches. The program refuses it and exits 1 rather than searching a position that cannot happen."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=100", "--arg", "position=XXXX.....", "std::nvm"]
 expect_exit = 1
 expect_stdout_exact = "d4 config seed=42 playouts=100 position=XXXX..... to_move=2\nd4 invalid position=XXXX.....: X has 4 marks and O has 0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -208,12 +192,9 @@ timeout_ms = 60000
 [[tests]]
 name = "guard.finished"
 desc = "`XXXOO....` is over: X has completed 0-1-2. There is no move to search for, and the program says which line won and exits 1."
-kind = "behavior"
-case = "../../../showcase/d4-mcts/search.cml"
 args = ["${case}", "--arg", "seed=42", "--arg", "playouts=100", "--arg", "position=XXXOO....", "std::nvm"]
 expect_exit = 1
 expect_stdout_exact = "d4 config seed=42 playouts=100 position=XXXOO.... to_move=2\nd4 over position=XXXOO....: X has won\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -231,12 +212,9 @@ timeout_ms = 60000
 [[tests]]
 name = "mcts.selfplay.curve"
 desc = "Sixteen self-play games (scripted: a player takes a free place drawn from the game's key), ten Adam steps on the batch of them, and the results and the loss sequence printed as two lines."
-kind = "behavior"
 case = "../../../showcase/d4-mcts/selfplay.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["mcts selfplay games=16 steps=10 squares=9 results=[", "mcts selfplay losses=["]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout

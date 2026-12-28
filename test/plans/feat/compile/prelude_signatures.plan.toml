@@ -4,25 +4,25 @@ tier = "fast"
 tags = ["feat", "compile", "prelude", "rest"]
 desc = "The built-in functions are declared in the prelude (stdlib/prelude.cml): a lambda written for one takes its parameter types from the declaration, and a pack stands for the arguments a declaration leaves open (`with <...args>`, `(...A) => R`)."
 
+[defaults]
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 8000
+
 [[tests]]
 name = "imported_name_reads_the_file_once"
 desc = "A program may import a name of the prelude, which is read with every program. The import finds the module that was read, so the file is not read and checked a second time: a second pass has none of the built-in module's claims in hand, and the file's operator declarations name rules of that module, so it would report that no loaded module implements them."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/imported_name.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
 expect_output_not_contains = ["[Error]", "NativeDeclarationNotLoaded"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "untyped_lambdas_of_builtins"
 desc = "filter, map, foreach and fold take lambdas that write no parameter types."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/untyped_lambdas.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -30,77 +30,55 @@ const want = ["[2, 4]", "[10, 20, 30, 40]", "1", "2", "3", "4", "10", "[bb, ccc]
 assert(input.normalized.stdout.trim() === want, `untyped built-in lambdas changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "function_type_pack"
 desc = "A parameter of type `(...A) => R` takes functions with any parameter list."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/function_type_pack.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.normalized.stdout.trim() === ["1", "1"].join(String.fromCharCode(10)), `function type pack changed: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "with_pack_with_body"
 desc = "A function with a body may write a pack among its `with` parameters, on the rule the ordinary parameters follow: `with <...ws> func ident(x: float): float` is called with no `with` argument and returns its argument."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/with_pack_with_body.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_output_contains = ["2.5"]
 expect_output_not_contains = ["[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "binding_takes_the_join"
 desc = "A type variable several arguments give takes the join of what they give: an empty literal constrains nothing (`[]->append<1>` is an int array, `len([])` and `[]->contains<1>` work), a named struct wins over the unnamed one with its fields, and `concat` of two arrays takes the element type the other enters."
-kind = "behavior"
 case = "../../../cases/compile/binding_join/join.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["[1] 2 8 0 false true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "unimported_function_is_in_scope"
 desc = "A function of the prelude is written without an import: `to_array` resolves with nothing imported (design principles 14.2, the last layer -- the prelude is the built-in module's declaration file). The body of a generic function is the one place this does not hold yet: its declaration-site name check (`resolveGenericTemplateNames` -> `valueNameExists`) does not ask the prelude layer."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/unimported_function.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["[0, 1, 2]"]
 expect_output_not_contains = ["[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "imported_function_beside_an_ambient_operator"
 desc = "An explicit import of a prelude name is still accepted, and beside it `to_range` -- an operator of the same file -- is reached with no import of it: nothing about the last layer forbids naming the module."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/imported_function.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["[0, 1, 2]", "3"]
 expect_output_not_contains = ["[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fill_with_pack_element_type"
 desc = "`fill` is declared `with <...slots: int>` and implemented by the rule of `std:op/fill`: the rule's closed signature keeps the pack's element type, so the rule and the declaration of it are one candidate (the call is not ambiguous) and the angle-bracket form states the component each field fills."
-kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/fill_with_pack.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3 4\n2 1\n"
 expect_output_not_contains = ["[Error]", "NoMatchingFunction", "ambig"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

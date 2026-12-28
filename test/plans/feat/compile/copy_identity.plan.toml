@@ -4,26 +4,22 @@ tier = "fast"
 tags = ["feat", "compile", "operators", "diagnostics"]
 desc = "The operator a `var` binding's copy calls is the language's, not a name in the program's scope: `var g = n` resolves `std:op/copy` from the built-in group, so a `let copy = 1` beside it neither changes what the copy calls nor makes it unnameable."
 
-[[tests]]
-name = "plain"
-desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group"
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/copy_identity/plain.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-expect_stdout_contains = ["42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "plain"
+desc = "A `var` binding's copy, with nothing named `copy` in scope: the program keeps its value and the copy is a call of 'std:op/copy' resolved from the built-in group"
+case = "../../../cases/compile/copy_identity/plain.cml"
+expect_stdout_contains = ["42"]
+
+[[tests]]
 name = "shadowed"
 desc = "The same copy with `let copy = 1` in scope first: the binding shadows the name for the program's own lookups and not for the call the compiler wrote, so the program still runs and still prints its own `copy` (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/copy_identity/shadowed.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["42", "1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000

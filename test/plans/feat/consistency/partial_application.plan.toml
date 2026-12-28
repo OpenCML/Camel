@@ -238,28 +238,14 @@ name = "partial_application.context_arguments"
 desc = "The context arguments are positions with an expected type, as ordinary arguments are (design principles 6.4, 7.1): `scale<2>` binds an int literal to `with <k: f32>`, `at<[7.0, 8.0]>` an array literal to `with <xs: f32[]>`, `offset<{ x: 1, y: 2 }>` a struct literal to a struct-typed parameter. The four back ends agree."
 kind = "behavior"
 case = "../../../cases/consistency/partial_application/context_arguments.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_stdout_exact = "6.0 8.0 1.5\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "partial_application.overload_choice"
 desc = "A context argument chooses its overload as an ordinary call does (design principles 6.4, 7.1): exact match first, and only when there is none does the literal enter a parameter type. `scale<2>` with `with <k: int>` and `with <k: f32>` is the int one, `at<[7.0, 8.0]>` with `with <xs: float[]>` and `with <xs: f32[]>` is the float[] one, and `half<3>` with only `with <k: f32>` still takes the literal as an f32. The four back ends agree."
 kind = "behavior"
 case = "../../../cases/consistency/partial_application/overload_choice.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_stdout_exact = "6\n16.0\n4.5\n"
-timeout_ms = 30000
 
 [[tests]]
 name = "partial_application.err_overload_choice_name"
@@ -296,4 +282,3 @@ expect_diagnostic_line = 13
 expect_diagnostic_column = 22
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_output_contains = ["'1e40'", "type 'f32'", "out of range (at most about 3.4e38 in magnitude)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

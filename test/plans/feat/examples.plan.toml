@@ -236,14 +236,12 @@ case = "../../../examples/python/rules/basket.py"
 args = ["${case}"]
 backends = false
 skip_unless = ["${python}", "-c", "import camel, numpy"]
-expect_exit = 0
 expect_stdout_contains = ["rules module: rules from <ROOT>/examples/python/rules/rules.cml", "     80.00     0.00%      9.90       89.90          89.90", "   2500.00    20.00%      0.00     2000.00        2000.00", "1,000,000 baskets, one NumPy array of f32 (4 MiB)", "agreement:    Camel against Python 0.00e+00, against NumPy 0.00e+00 (largest net total here is 239999)"]
 expect_output_not_contains = ["do not agree", "Traceback"]
 # The example prices a million baskets through the node VM, which is seconds of work where every
 # other entry here is a fraction of a second: 5.4 s measured on the shared Linux host, and skipped
 # wherever the package is not installed. The bound is its own because the CPU the run may use is a
 # quarter of it.
-timeout_ms = 60000
 
 # ---- the case study (ECOOP 2027 sec. 6) -------------------------------------------------------
 #

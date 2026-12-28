@@ -2,26 +2,25 @@ id = "gpu.transformer"
 tier = "slow"
 tags = ["gpu", "tiles", "training", "transformer"]
 
+[defaults]
+kind = "behavior"
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
+expect_exit = 0
+
 [[tests]]
 name = "one_sgd_update"
 desc = "Run the benchmark Transformer's SGD step on identical f32 inputs and 16 parameter leaves on CPU and CUDA. The GPU variant adds four scope annotations to the benchmark source. cuBLAS must execute the four-head attention batches and the two feed-forward weight gradients."
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/transformer_training_step.py"
 args = ["${case}", "--camel", "${camel}"]
 cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["cuBLAS executed attention batches and both FFN weight gradients", "both losses and all 16 parameter updates agree"]
 timeout_ms = 120000
 
 [[tests]]
 name = "shape_index_sqrt"
-kind = "behavior"
 case = "../../cases/modules/tiles/shape_index_sqrt.cml"
 args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::fvm"]
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 normalizers = ["normalize_newlines"]
 expect_stdout_contains = ["[[1.0, 2.0, 3.0, 4.0], [-1.0, -2.0, -3.0, -4.0]]\n[[1.0, 2.0, 3.0, 4.0], [-1.0, -2.0, -3.0, -4.0]]\n3.0\n-0.0\nnan"]
 
@@ -30,19 +29,15 @@ name = "shape_index_out_of_range"
 kind = "negative"
 case = "../../cases/modules/tiles/shape_index_sqrt.cml"
 args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::IndexOutOfRange", "shape_index_sqrt.cml:13:45"]
 
 [[tests]]
 name = "reshape_shape_metadata"
 desc = "A reshape can specialize from another tensor's extents. A reshape whose extents argument is a literal list is also specialized on the device: the host holds that plan list before the segment runs, so the whole graph is placed on the device and takes no host fallback."
-kind = "behavior"
 case = "../../cases/modules/tiles/reshape_shape_metadata.cml"
 args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
 cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["matching/tiles.region/", "arbitrary/tiles.region/", "[[2.0, 3.0], [4.0, 5.0]]"]
 verify_script = """
 ({ input, assert }) => {
@@ -63,12 +58,9 @@ verify_script = """
 [[tests]]
 name = "shape_metadata_list"
 desc = "A plan specializes a reshape from array extents and an integer argument supplied as a literal at all reachable calls. Two shapes and two arguments use the same helper. A shape expression that reads an ordinary array element still falls back."
-kind = "behavior"
 case = "../../cases/modules/tiles/shape_metadata_list.cml"
 args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::gir", "std::fvm"]
 cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["divide_axis/tiles.region/", "[[[2.0, 3.0], [4.0, 5.0]]]", "[[[2.0, 3.0], [4.0, 5.0], [6.0, 7.0]]]", "[[[2.0], [3.0], [4.0], [5.0]]]", "[[2.0, 3.0, 4.0, 5.0]]"]
 verify_script = """
 ({ input, assert }) => {
@@ -87,19 +79,15 @@ kind = "negative"
 case = "../../cases/modules/tiles/shape_metadata_list.cml"
 args = ["--devices", "0", "--arg", "mode=1", "${case}", "std::macro", "tiles::compile", "std::fvm"]
 cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::DivisionByZero", "shape_metadata_list.cml:8:46"]
 
 [[tests]]
 name = "nested_closure_placement"
 desc = "A device-only nested closure inherits placement through a captured function. A closure shared with a CPU call and a closure whose capture has two possible targets keep their original host behavior."
-kind = "behavior"
 case = "../../cases/modules/tiles/nested_closure_placement.cml"
 args = ["--devices", "0", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
 cuda_free_device = true
-skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')

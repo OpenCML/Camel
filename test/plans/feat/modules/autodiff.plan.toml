@@ -3,13 +3,15 @@ order = 362
 tier = "fast"
 tags = ["feat", "modules", "autodiff"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "scalar_grad.runtime.nvm"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -17,10 +19,8 @@ timeout_ms = 10000
 [[tests]]
 name = "scalar_grad.macro.nvm"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -29,10 +29,8 @@ timeout_ms = 10000
 name = "scalar_grad.simplified.nvm"
 tier = "slow"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (pullbacks inlined and folded by std::opt)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -41,11 +39,9 @@ timeout_ms = 10000
 name = "scalar_grad.macro"
 tier = "slow"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -53,10 +49,8 @@ timeout_ms = 10000
 [[tests]]
 name = "control_flow_grad.runtime.nvm"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -64,10 +58,8 @@ timeout_ms = 10000
 [[tests]]
 name = "control_flow_grad.macro.nvm"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -76,10 +68,8 @@ timeout_ms = 10000
 name = "control_flow_grad.simplified.nvm"
 tier = "slow"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (pullbacks inlined and folded by std::opt)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -88,11 +78,9 @@ timeout_ms = 10000
 name = "control_flow_grad.macro"
 tier = "slow"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -100,10 +88,8 @@ timeout_ms = 10000
 [[tests]]
 name = "branch_arm.hands_the_parameter.runtime.nvm"
 desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 12.1), not the zero the pullback answers when none of the arm's own nodes read it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -111,10 +97,8 @@ timeout_ms = 10000
 [[tests]]
 name = "branch_arm.hands_the_parameter.macro.nvm"
 desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 12.1), not the zero the pullback answers when none of the arm's own nodes read it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -122,10 +106,8 @@ timeout_ms = 10000
 [[tests]]
 name = "top_level_uses_the_rule.runtime.nvm"
 desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built at run time)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["top_level_rule top=3.0", "top_level_rule call=3.0", "top_level_rule with_grad value=4.0 grad=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -133,10 +115,8 @@ timeout_ms = 10000
 [[tests]]
 name = "top_level_uses_the_rule.macro.nvm"
 desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["top_level_rule top=3.0", "top_level_rule call=3.0", "top_level_rule with_grad value=4.0 grad=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -144,11 +124,9 @@ timeout_ms = 10000
 [[tests]]
 name = "tensor_grad_check.macro"
 desc = "Checks every tensor derivative rule against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -160,10 +138,8 @@ timeout_ms = 20000
 name = "tensor_grad_check.simplified.nvm"
 tier = "slow"
 desc = "Checks every tensor derivative rule against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -174,11 +150,9 @@ timeout_ms = 20000
 [[tests]]
 name = "nn_grad_check.macro"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -190,10 +164,8 @@ timeout_ms = 20000
 name = "nn_grad_check.simplified.nvm"
 tier = "slow"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -204,10 +176,8 @@ timeout_ms = 20000
 [[tests]]
 name = "custom_rule.macro.nvm"
 desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -215,10 +185,8 @@ timeout_ms = 10000
 [[tests]]
 name = "custom_rule.simplified.nvm"
 desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -227,11 +195,9 @@ timeout_ms = 10000
 name = "custom_rule.macro"
 tier = "slow"
 desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. / Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (grad built by std::macro, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -239,10 +205,8 @@ timeout_ms = 10000
 [[tests]]
 name = "collapse.simplified.rgir"
 desc = "A gradient through helper calls collapses into straight-line code: after std::opt, fold and dce, the derivative graph has no calls, closures or tuples left."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "std::rgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const out = input.normalized.stdout
@@ -255,10 +219,8 @@ timeout_ms = 10000
 [[tests]]
 name = "collapse.simplified.nvm"
 desc = "The collapsed gradient computes the same value as the pullback form."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["collapse dh=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -267,10 +229,8 @@ timeout_ms = 10000
 name = "collapse.stats"
 tier = "slow"
 desc = "std::stats before and after std::opt: the gradient's calls (direct and through pullback closures) are gone, and the value is unchanged."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::stats", "std::opt", "std::stats", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["collapse dh=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -283,10 +243,8 @@ timeout_ms = 10000
 [[tests]]
 name = "second_order.nvm"
 desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
@@ -294,10 +252,8 @@ timeout_ms = 6000
 [[tests]]
 name = "second_order.simplified"
 desc = "The second-order gradient graphs simplify to straight-line code: no direct or indirect call is left, and the values are unchanged."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
 args = ["${case}", "std::macro", "std::stats", "std::opt", "std::stats", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -309,10 +265,8 @@ timeout_ms = 60000
 [[tests]]
 name = "second_order_nest.nvm"
 desc = "Second order written as a nest of the transform rather than a call to a named function: `grad(grad(f))` and `grad` of a lambda whose body applies `grad`. f(x)=x^3, f''(x)=6x, so at x=2 both writings answer 12."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_nest.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "second_order_nest nested=12.0 lambda=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
@@ -320,10 +274,8 @@ timeout_ms = 6000
 [[tests]]
 name = "second_order_nest.simplified"
 desc = "The nested second-order gradient keeps the same two numbers through std::macro and std::opt: 6x at x=2 is 12 for both writings, so the expansion and the inlining neither lose the inner gradient nor answer a different derivative."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_nest.cml"
 args = ["${case}", "std::macro", "std::opt", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "second_order_nest nested=12.0 lambda=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 7500
@@ -354,10 +306,8 @@ timeout_ms = 6000
 [[tests]]
 name = "fused_grad_check"
 desc = "After tensor::fuse (and without std::macro), the program's own matmul, add and relu rules differentiate the marked groups: every operand's gradient matches finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/fused_grad_check.cml"
 args = ["${case}", "tensor::fuse", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["linear.x ok", "linear.w ok", "linear.b ok", "linear_relu.x ok", "linear_relu.w ok", "linear_relu.b ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -366,10 +316,8 @@ timeout_ms = 6000
 [[tests]]
 name = "fused_grad_check.fused"
 desc = "The functions checked by fused_grad_check are the marked groups: `tensor::fuse` leaves matmul, add and relu in them and writes `tensor.fusion` on every node of each group. The graphs that carry a mark are exactly the case's six checked functions, every mark sits on a private chain, and no matmul or relu of the program is left outside a group."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/fused_grad_check.cml"
 args = ["${case}", "tensor::fuse", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const graphs = JSON.parse(input.normalized.stdout).graphs
@@ -404,11 +352,9 @@ tier = "slow"
 name = "scalar_grad.runtime"
 tier = "slow"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time, compiled by FastVM when first called) / Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (grad built at run time, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -417,11 +363,9 @@ timeout_ms = 10000
 name = "control_flow_grad.runtime"
 tier = "slow"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time, compiled by FastVM when first called) / Differentiates through data-dependent branches, arms reading different values, and recursion. (grad built at run time, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -430,11 +374,9 @@ timeout_ms = 10000
 name = "tensor_grad_check.runtime"
 tier = "slow"
 desc = "Checks every tensor derivative rule against finite differences. (grad built at run time, compiled by FastVM when first called) / Checks every tensor derivative rule against finite differences. (grad built at run time, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -446,11 +388,9 @@ timeout_ms = 20000
 name = "nn_grad_check.runtime"
 tier = "slow"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built at run time, compiled by FastVM when first called) / Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built at run time, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -462,11 +402,9 @@ timeout_ms = 20000
 name = "second_order.runtime"
 tier = "slow"
 desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
@@ -475,11 +413,9 @@ timeout_ms = 6000
 name = "scalar_grad.simplify"
 tier = "slow"
 desc = "Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (simplified, then run by FastVM) / Differentiates straight-line scalar code with helper calls, with_grad and stop_gradient. (simplified, then run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -488,11 +424,9 @@ timeout_ms = 10000
 name = "control_flow_grad.simplify"
 tier = "slow"
 desc = "Differentiates through data-dependent branches, arms reading different values, and recursion. (simplified, then run by FastVM) / Differentiates through data-dependent branches, arms reading different values, and recursion. (simplified, then run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -501,11 +435,9 @@ timeout_ms = 10000
 name = "tensor_grad_check.simplify"
 tier = "slow"
 desc = "Checks every tensor derivative rule against finite differences. (simplified, then run by FastVM) / Checks every tensor derivative rule against finite differences. (simplified, then run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -517,11 +449,9 @@ timeout_ms = 20000
 name = "nn_grad_check.simplify"
 tier = "slow"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (simplified, then run by FastVM) / Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (simplified, then run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -533,11 +463,9 @@ timeout_ms = 20000
 name = "custom_rule.simplify"
 tier = "slow"
 desc = "Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (simplified, then run by FastVM) / Uses @vjp custom derivative rules at call sites instead of differentiating the decorated body. (simplified, then run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -546,11 +474,9 @@ timeout_ms = 10000
 name = "second_order.simplify"
 tier = "slow"
 desc = "grad of a function that calls grad: d2/dx2 x^3 at 2 is 12 (scalar), and grad(sum(grad(sum(x^3)))) is 6x (tensor); the inner gradient is built when the outer transformation meets it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6000
@@ -559,11 +485,9 @@ timeout_ms = 6000
 name = "collapse.simplify"
 tier = "slow"
 desc = "The collapsed gradient computes the same value as the pullback form. (simplified, then run by FastVM) / The collapsed gradient computes the same value as the pullback form. (simplified, then run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["collapse dh=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -572,10 +496,8 @@ timeout_ms = 10000
 name = "tensor_grad_check.macro.jit"
 tier = "slow"
 desc = "Checks every tensor derivative rule against finite differences. (grad built by std::macro, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -587,10 +509,8 @@ timeout_ms = 20000
 name = "nn_grad_check.macro.jit"
 tier = "slow"
 desc = "Checks the nn derivative rules (conv, pooling, embedding, cross-entropy) against finite differences. (grad built by std::macro, run by the JIT)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
 expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -601,11 +521,9 @@ timeout_ms = 20000
 [[tests]]
 name = "pb_statics_gc.runtime"
 desc = "Runtime-built pullback sub-graphs keep their static constants (perm arrays) alive across collections: differentiates nested with-param calls with permute/transpose/batched matmul under GC stress, and the loss and gradients stay those of the plain run."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
 timeout_ms = 20000
 tier = "slow"
@@ -614,11 +532,9 @@ tier = "slow"
 name = "control_flow_grad.inline"
 tier = "slow"
 desc = "grad that `std::macro` has not expanded differentiates at run time the graph the passes left, under `std::cxx::inline`: the expected line is `control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
@@ -627,10 +543,8 @@ timeout_ms = 6000
 name = "control_flow_grad.inline_macro.nvm"
 tier = "slow"
 desc = "grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::cxx::inline before std::macro (failed the same way)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::cxx::inline", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
@@ -639,10 +553,8 @@ timeout_ms = 6000
 name = "control_flow_grad.simplify_only.nvm"
 tier = "slow"
 desc = "grad that std::macro has not expanded differentiates at run time the graph the passes left; inlining leaves the functions it will transform as compiled. Under: std::opt without std::macro (failed the same way)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0\n"
 timeout_ms = 6000
@@ -650,10 +562,8 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_inline.reference"
 desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: no pass."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
@@ -661,10 +571,8 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_inline.macro.nvm"
 desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: std::macro."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
@@ -673,10 +581,8 @@ timeout_ms = 6000
 name = "grad_unexpanded_inline.inline.nvm"
 tier = "slow"
 desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: std::cxx::inline (failed at run time after printing: branch arms must be subgraph calls)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
@@ -685,10 +591,8 @@ timeout_ms = 6000
 name = "grad_unexpanded_inline.inline_small.nvm"
 tier = "slow"
 desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: std::cxx::small (the recursive call merged into its arm made grad crash with SIGSEGV)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::cxx::small", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
@@ -697,10 +601,8 @@ timeout_ms = 6000
 name = "grad_unexpanded_inline.macro_inline.nvm"
 tier = "slow"
 desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: std::macro then std::cxx::inline (grad of a parameter cannot be expanded by std::macro, so even this order failed)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::macro", "std::cxx::inline", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
@@ -709,11 +611,9 @@ timeout_ms = 6000
 name = "grad_unexpanded_inline.simplify.fvm"
 tier = "slow"
 desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: `std::opt` on `std::fvm` and on `std::jit`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
 timeout_ms = 6000
@@ -721,10 +621,8 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_specialized_callee.reference"
 desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: no pass."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
@@ -732,10 +630,8 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_specialized_callee.macro.nvm"
 desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::macro."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
@@ -744,10 +640,8 @@ timeout_ms = 6000
 name = "grad_specialized_callee.specialize.nvm"
 tier = "slow"
 desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::cxx::specialize (scaled was 0: the tangent positions were read off the unspecialized function type)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::cxx::specialize", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
@@ -756,11 +650,9 @@ timeout_ms = 6000
 name = "grad_specialized_callee.specialize_fold"
 tier = "slow"
 desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call, under `std::cxx::specialize` then `std::cxx::fold`. The expected output is `before grad` then `grad_specialized_callee scaled=30.0 unrolled=510.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::cxx::specialize", "std::cxx::fold", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
@@ -768,11 +660,9 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_specialize.reference"
 desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: no pass."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
 args = ["${case}"]
 envs = ["STEPS=3"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
@@ -780,11 +670,9 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_specialize.macro_simplify.nvm"
 desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::macro then std::opt."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
 args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 envs = ["STEPS=3"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
@@ -793,11 +681,9 @@ timeout_ms = 6000
 name = "grad_unexpanded_specialize.specialize_inline.nvm"
 tier = "slow"
 desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::cxx::specialize then std::cxx::inline (two sessions: already correct)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
 args = ["${case}", "std::cxx::specialize", "std::cxx::inline", "std::nvm"]
 envs = ["STEPS=3"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
@@ -806,12 +692,10 @@ timeout_ms = 6000
 name = "grad_unexpanded_specialize.opt"
 tier = "slow"
 desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru), under `std::opt`: prints `before grad` and `grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0` on `std::nvm`, `std::fvm` and `std::jit`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 envs = ["STEPS=3"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
 timeout_ms = 6000
@@ -820,10 +704,8 @@ timeout_ms = 6000
 name = "grad_specialized_callee.opt.nvm"
 tier = "slow"
 desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::opt (failed at run time: the arms of the specialized copy of unroll were inlined)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_specialized_callee scaled=30.0 unrolled=510.0\n"
 timeout_ms = 6000
@@ -831,10 +713,8 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_closure.default"
 desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
@@ -842,10 +722,8 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_closure.macro"
 desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
@@ -854,10 +732,8 @@ timeout_ms = 8000
 name = "grad_closure.macro.fvm"
 tier = "slow"
 desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
@@ -866,10 +742,8 @@ timeout_ms = 8000
 name = "grad_closure.simplify.macro"
 tier = "slow"
 desc = "Gradients through calls of closures built in the differentiated function: a let-bound lambda capturing a value computed from the parameter, nested lambdas, a lambda capturing a tensor that depends on the parameter, a lambda called twice and one without captures; the values are checked against finite differences."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_closure.cml"
 args = ["${case}", "std::opt", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[2.7822266, 1.7102305, -0.8943019]\n[2.8903537, 2.2424502, 2.4619071]\n[0.24714534, 0.20941703, 0.11465219]\n[0.855341, 0.47992235, -0.6467736]\n"
 timeout_ms = 8000
@@ -877,12 +751,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_sum"
 desc = "The gradient of a loop that adds a captured parameter once per round: the forward loop keeps the values each round's pullback reads in its collection slots (the tape) and the reverse pass is a loop of its own over them, so three rounds send one each back to the parameter. Every executor collects and drives the two loops the same way."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_sum.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_sum d=3.0 vg=(6.0, 3.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -890,12 +762,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_filter_grad"
 desc = "The derivative of a loop whose head filters its rounds: the filter test is read from the loop's filter region rather than through an input of the LOOP, so the forward graph the derivative builds keeps its nodes. A scalar state and an array state that collects the kept rounds both add the captured parameter only on the kept rounds (the elements 1.0 and 3.0), giving value 8.0 and gradient 4.0 at w = 2.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_filter_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_filter_grad sum d=4.0 vg=(8.0, 4.0)\nloop_filter_grad array d=4.0 vg=(8.0, 4.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -903,10 +773,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_sum.macro"
 desc = "The same summation loop differentiated ahead of time by std::macro: the macro evaluator's collecting loop is the tape and the reverse pass runs over it."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_sum.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_sum d=3.0 vg=(6.0, 3.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -914,10 +782,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_product"
 desc = "A product loop: the per-round contributions multiply, so the gradient is the product rule (3·w² = 12 at w = 2) and not the round count."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_product.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_product vg=(8.0, 12.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -925,10 +791,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_affine"
 desc = "A loop-carried accumulator with an affine update, acc ← acc·0.5 + w: the reverse pass chains each round's gradient through the state it produced, so the gradient is the geometric series 1 + 0.5 + 0.25 = 1.75, where summing per-round contributions without the state chain would give 3."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_affine.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_affine vg=(3.5, 1.75)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -936,10 +800,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_tuple_state"
 desc = "A two-value state, (round, accumulator): the int has no tangent, so the reverse loop carries the accumulator's gradient alone while the final state read with `->last` keeps both components (n = 4, acc = 6) and three rounds add 2·w each (gradient 6)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_tuple_state.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_tuple_state vg=(12.0, 6.0) rounds=406\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -947,12 +809,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_struct_state"
 desc = "A struct loop state is differentiable: the state is one struct and its tangent is the same struct. The shapes are a struct state used whole, a nested struct, one with an int field, a one-field struct and a struct part beside a counter; the gradients are the tuple-state reference's (24, 1, 2, 6), and a struct parameter tree gives `{p: {a: 4.0, b: 4.0}, c: 4.0}`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_struct_state.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_struct_state grads=24.0 24.0 24.0 24.0 1.0 24.0 2.0 6.0 { p: { a: 4.0, b: 4.0 }, c: 4.0 }\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -960,12 +820,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_state_seed"
 desc = "The seed of a loop's state is the sum of the two places its cotangent can hold -- the state's own place and the run's last -- so a place no reader filled carries zero. Seven shapes answer `changesA=6.0 identity=1.0 withInt=6.0 tupleState=6.0 inPlaceArray=2.0 comprehension=6.0 countAndLast=6.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_state_seed.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_state_seed changesA=6.0 identity=1.0 withInt=6.0 tupleState=6.0 inPlaceArray=2.0 comprehension=6.0 countAndLast=6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -973,12 +831,10 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_seed_state_and_last"
 desc = "A loop's state read both ways at once -- the state the loop hands out and the run's last round -- so its seed is the sum of two outputs of one value: the gradient is 12.0 for the single state and for the struct state's member a (6.0 if seeded from either alone). `stateAndLast=12.0 structStateAndLast=12.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_seed_state_and_last.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_seed_state_and_last stateAndLast=12.0 structStateAndLast=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -986,12 +842,10 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_seed_two_states"
 desc = "Two float states of a loop whose run holds a pair of values: the seed follows the builder's record of which state each part of the round's row is, not the types. `pairOnly=6.0 pairWithVar=12.0` (the second reads the run's last first part and the var a, 6x + 6x)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_seed_two_states.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_seed_two_states pairOnly=6.0 pairWithVar=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -999,12 +853,10 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_seed_zero_rounds"
 desc = "A loop that runs no round: the state's gradient is the state's own place in the loop value's tangent alone, and no last round is taken for a reader the loop does not have. `zeroState=1.0 zeroCount=1.0`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_seed_zero_rounds.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_seed_zero_rounds zeroState=1.0 zeroCount=1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -1012,7 +864,6 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_run_round_refused"
 desc = "A reader of a loop's run at a round other than the last (`rs[1]` of rs = [x, 2x, 6x], whose gradient is 2.0) is refused by name where the loop is written: the reverse pass seeds each state from the run's last round alone, and a gradient injected at each round is not implemented yet."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_run_round_refused.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1025,7 +876,6 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_run_whole_refused"
 desc = "A reader of the whole run (`sum(rs)`) is refused by name where the loop is written: a reader that takes the rounds whole sends its cotangent to a place the seed does not read, and a gradient injected at each round is not implemented yet. `len(rs)` and `rs->last` are not this reader."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_run_whole_refused.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1038,7 +888,6 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_run_first_refused"
 desc = "A reader of the first round (`head(rs)` where `head(s) = s[0]`, of rs = [x, 2x, 6x] whose true gradient is 1.0) is refused by name where the loop is written: its cotangent belongs at the first round, and a gradient injected at each round is not implemented yet."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_run_first_refused.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1051,10 +900,8 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_zero_rounds"
 desc = "A loop over an empty array runs no round: the tape is empty, the reverse pass does not run, and the gradient of the parameter the body would have used is zero, not the seed."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_zero_rounds.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_zero_rounds vg=(0.0, 0.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1062,12 +909,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_nested"
 desc = "A loop in the body of a loop: the inner loop is differentiated inside the outer body's tape, so one of the values the outer loop collects per round is the inner pullback closure (an array of functions, traced by the collector), and both loops contribute their rounds (2·3·w = 12, gradient 6)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_nested.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_nested vg=(12.0, 6.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1075,10 +920,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_capture_table"
 desc = "A loop whose body reads an element of a captured array that does not depend on the differentiated parameter: an array has no cotangent, so the gradient stops at the read (no rule for 'std:op/idx_arr' is needed) and the parameter the body multiplies by gets its 2·1.5."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_capture_table.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_capture_table vg=(6.0, 3.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1086,11 +929,9 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_iterable"
 desc = "A loop that iterates over an array built from the differentiated parameter differentiates: the reverse of a read by index is a scatter-add, so each round's element gradient goes back into the array's gradient at that round's index (design principles 12.1). f(w) = sum([w, 2w, 3w]) = 12 at w = 2, gradient 6. When `std::fvm` runs grad, the reverse loop the transformation builds is scheduled by the back end like any other loop and gives the same gradient."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_iterable v=12.0 d=6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1098,10 +939,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_iterable_records"
 desc = "A loop over an array of records of floats: ps = [{a: w, b: 1}, {a: 2w, b: 3}] sums to 7w, so at w = 2 the value is 14 and the gradient is 7. The structural zero and sum of tangents run one level down from the array."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable_records.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_iterable_records v=14.0 d=7.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1109,11 +948,9 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_iterable_tensors"
 desc = "A loop over an array of records that own tensors differentiates, and its gradient is bit for bit the gradient of the same model written as a tuple and walked by `static loop`: the element type has no structural tangent, so its zero and its sums go through the derivative registry to `tensor:zeros_like` and `tensor:add`. The loss gap and the gradient gap both print exactly 0. `std::fvm` gives the same bit-identical gradient."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable_tensors.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loss_gap=0.000000000", "grad_gap=0.000000000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1121,11 +958,9 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_grad_record_tensor_fd"
 desc = "A loop over an array of records that own tensors, its gradient checked against a finite difference of the loss: d=94.840000 fd=94.828963 gap=0.011036873, and the analytic value is the hand-computed one (sum(h0 @ d0 @ (I + 2 d1 s)) + sum(h1 @ 2 d1) at s = 0.25). `std::fvm` gives the same reading."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_record_tensor_fd.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = """loop_grad_record_tensor_fd d=94.840000 fd=94.833374 gap=0.006626129
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1134,10 +969,8 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_grad_iterable_length"
 desc = "The length of an iterated array is taken from the value the forward loop walked, not from the type: the same function called with n = 2 and n = 4 differentiates to 3 and 10."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable_length.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_iterable_length n2=3.0 n4=10.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1145,10 +978,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_literal_array.shape"
 desc = "A differentiated loop over an array literal: no port reaches the array, so its reverse loop carries no array gradient and neither `:tangent/zeros_arr` nor `:tangent/scatter_add_arr` appears in it; the parameter-built twin has both."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_literal_array.cml"
 args = ["${case}", "std::macro", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
@@ -1163,10 +994,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_literal_array"
 desc = "The same case runs: the gradient of w + w * (1 + 2 + 3) at 2 is 7."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_literal_array.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_literal_array d=7.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1174,10 +1003,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_parameter_array.shape"
 desc = "The twin over an array built from the parameter: the array takes part in the gradient, so the reverse loop carries it and both array-gradient operators are there: `:tangent/scatter_add_arr`, whose gradient base is a `float[3]` port, and `:tangent/zeros_arr`, whose zero array is the forward array read from a capture port."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_parameter_array.cml"
 args = ["${case}", "std::macro", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
@@ -1199,10 +1026,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_parameter_array"
 desc = "The same case runs: the gradient of w + w * (w + 2w + 3w) at 2 is 25."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_parameter_array.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_parameter_array d=25.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1223,12 +1048,10 @@ timeout_ms = 8000
 [[tests]]
 name = "stream_param_call_grad"
 desc = "A call passed a stream whose elements carry a gradient is differentiated through the callee's computing `each`: at w = 2 and a = 0 the loop's rounds leave states 4, 8 and 16, the callee's last value is 32 and the gradient with respect to w is 16."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/stream_param_call_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loss 32.0 grad 16.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1236,12 +1059,10 @@ timeout_ms = 8000
 [[tests]]
 name = "each_computed_grad"
 desc = "A computing `each` is differentiated in five shapes: an array's own element gradient (sum 12, gradient [2, 2, 2]), a captured weight summed over rounds (sum 15, gradient 6), a filter keeping two of three rounds (6, gradient 3), a tuple-returning EACH mapped through (gradient [6, 10, 14]) and an empty filtered EACH (0 and gradient 0)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/each_computed_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "doubled 12.0 grad [2.0, 2.0, 2.0]\nscaled 15.0 grad 6.0\nkept 6.0 grad 3.0\npairSum grad [6.0, 10.0, 14.0]\nempty 0.0 grad 0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1249,12 +1070,10 @@ timeout_ms = 8000
 [[tests]]
 name = "each_computed_jvp"
 desc = "A computing `each` is differentiated in forward mode: `jvp` of the sum of `each for x in xs do x * 2.0` at xs = [1, 2, 3] with dxs = [1, 1, 1] answers value 12.0 and tangent 6.0, on every back end."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/each_computed_jvp.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "jvp value= 12.0\njvp tangent= 6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1262,10 +1081,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_tensor_iterable.runtime.nvm"
 desc = "The adjoint of a loop over a tensor's first axis: `for row in w` (`w` is `f32[2, 3]`, rows are rank-1 slices) scatters each round's row gradient back with `tensor:row_add_at`, so `d` is the six ones in `w`'s shape and the finite difference along v = [1..6] agrees (`ok=true`)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_tensor_iterable.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_tensor_iterable f=21.0 d=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] fd=21.000000 dot=21.000000 gap=0.000000 ok=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1273,10 +1090,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_tensor_iterable.macro.fvm"
 desc = "The same adjoint and the same finite difference when std::macro builds the gradient ahead of time and the FastVM runs it: the row scatter is placed in the compiled gradient graph, not only in a graph built at run time, and both readings agree there too."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_tensor_iterable.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_tensor_iterable f=21.0 d=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] fd=21.000000 dot=21.000000 gap=0.000000 ok=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1285,10 +1100,8 @@ timeout_ms = 8000
 name = "loop_grad_tensor_iterable.macro.jit"
 tier = "slow"
 desc = "The same adjoint and the same finite difference on the third backend: the JIT-enabled bytecode VM runs the compiled gradient graph and gives the identical reading, so the row scatter is in the graph and not in one backend's interpreter."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_tensor_iterable.cml"
 args = ["${case}", "std::macro", "${run_jit}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_tensor_iterable f=21.0 d=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]] fd=21.000000 dot=21.000000 gap=0.000000 ok=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1309,10 +1122,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_capture_active"
 desc = "A loop whose body reads an element of a captured array that depends on the differentiated parameter: arrays have tangents (the array of their elements' tangents), so the read scatters each round's element gradient back into the capture. f(w) = ys[0] twice with ys = [w, 2.0] gives the gradient 2 (this used to be refused as an array without a cotangent)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_refuse_capture.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_refuse_capture d=2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1320,10 +1131,8 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_capture_active.macro"
 desc = "The same captured-array gradient when the loop is collected and run by std::macro."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_refuse_capture.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_refuse_capture d=2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1331,12 +1140,10 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_structures"
 desc = "Gradient check over 48 generated loss functions (fixed seed), each a random chain of a called function, a let-bound lambda with captures, a nested function with a capture and a branch whose arms are calls: reverse mode (under `std::macro` and on the default run) must agree with central finite differences of a NumPy float64 twin."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/autodiff/grad_structures.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy"]
-expect_exit = 0
 expect_stdout_contains = ["96 gradients checked, 0 wrong", "PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1346,10 +1153,8 @@ tier = "slow"
 [[tests]]
 name = "grad_effects_kept.default"
 desc = "grad of a function with effects runs the function: all its prints happen, once and in order, also the print after the last value the gradient reads (it was dropped: the gradient did not depend on it). Compared with the plain call and with with_grad. Under: the default run (grad runs with the program)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
@@ -1357,10 +1162,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_effects_kept.macro"
 desc = "grad of a function with effects runs the function: all its prints happen, once and in order, also the print after the last value the gradient reads (it was dropped: the gradient did not depend on it). Compared with the plain call and with with_grad. Under: std::macro (grad built at compile time)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
@@ -1369,10 +1172,8 @@ timeout_ms = 12000
 name = "grad_effects_kept.macro.simplify"
 tier = "slow"
 desc = "grad of a function with effects runs the function: all its prints happen, once and in order, also the print after the last value the gradient reads (it was dropped: the gradient did not depend on it). Compared with the plain call and with with_grad. Under: std::macro std::opt (the derivative inlined and folded)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
@@ -1381,10 +1182,8 @@ timeout_ms = 12000
 name = "grad_effects_kept.macro.fvm"
 tier = "slow"
 desc = "grad of a function with effects runs the function: all its prints happen, once and in order, also the print after the last value the gradient reads (it was dropped: the gradient did not depend on it). Compared with the plain call and with with_grad. Under: std::macro std::fvm."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_effects_kept.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss\nhelper\nhelper: done\nloss: helper returned\n0.5579508543014526\nloss\nhelper\nhelper: done\nloss: helper returned\n[1.7692266, 1.7808359, 1.7770708]\nloss\nhelper\nhelper: done\nloss: helper returned\n(0.5579508543014526, [1.7692266, 1.7808359, 1.7770708])\n"
 timeout_ms = 12000
@@ -1392,10 +1191,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_captured_var_written.default"
 desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
@@ -1403,10 +1200,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_captured_var_written.macro"
 desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
@@ -1415,10 +1210,8 @@ timeout_ms = 12000
 name = "grad_captured_var_written.macro.opt"
 tier = "slow"
 desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
@@ -1427,10 +1220,8 @@ timeout_ms = 12000
 name = "grad_captured_var_written.macro.fvm"
 tier = "slow"
 desc = "A differentiated function calls a function that writes module-level `var`s: the write is an effect, so it runs in the forward pass and the versions the call hands on are resource state, not gradient. The printed counters and the value 19.0 with gradient 6.0 are the plain call's."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_captured_var_written.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n2\n19.0\n6.0\n2\n6.0\n"
 timeout_ms = 12000
@@ -1438,13 +1229,11 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_module_var_sync"
 desc = "A sync function that writes a module-level `var` is differentiated: the write runs in the forward pass and the counter reads 1 after the call, while the value and the gradient are the plain ones (9.0 and 6.0 at w = 3, x = 1)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_module_var_sync.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "f body runs\n9.0\n6.0\n1\n"
 expect_output_not_contains = ["error", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1453,13 +1242,11 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_module_var_sync.opt"
 desc = "The same program with the optimizer ahead of the scheduler: the segmentation fault this pins came from exactly this ordering, on every scheduler, while the program without `std::opt` printed the right answer. The schedule is the back end's, so the four of them each carry the optimizer."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_module_var_sync.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "f body runs\n9.0\n6.0\n1\n"
 expect_output_not_contains = ["error", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1469,10 +1256,8 @@ timeout_ms = 8000
 name = "grad_module_var_sync.macro.opt"
 tier = "slow"
 desc = "The derivative built ahead of time by `std::macro` and then optimized: the forward pass, the counter and the gradient are the same as the runtime build's, so this covers the other order in which the optimizer and the derivative meet."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_module_var_sync.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
 expect_stdout_exact = "f body runs\n9.0\n6.0\n1\n"
 expect_output_not_contains = ["error", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1481,10 +1266,8 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_function_values.default"
 desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
@@ -1492,12 +1275,10 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values.reference"
 desc = "The gradients the four tests above pin are not the compiler agreeing with itself: `grad_function_values_reference.py` writes every loss again as a NumPy float64 function, differentiates it by central finite differences, runs the Camel program and compares, within 2e-3 relative to the largest reference gradient."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/autodiff/grad_function_values_reference.py"
 args = ["${case}", "values", "--check-camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import numpy"]
-expect_exit = 0
 expect_stdout_contains = ["10 gradients checked, 0 wrong"]
 expect_output_not_contains = ["MISMATCH", "camel failed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1506,10 +1287,8 @@ timeout_ms = 120000
 [[tests]]
 name = "grad_function_values.macro"
 desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
@@ -1518,10 +1297,8 @@ timeout_ms = 12000
 name = "grad_function_values.macro.simplify"
 tier = "slow"
 desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
@@ -1530,10 +1307,8 @@ timeout_ms = 12000
 name = "grad_function_values.macro.fvm"
 tier = "slow"
 desc = "Gradients through calls of function values named or built elsewhere than at the call: a closure called twice, a factory closure, a captured tensor, a passed closure or named function, and a lambda returning a lambda. A captured value depends on the differentiated parameter, so the gradient arrives through it too; the expected gradients agree with central differences of a NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[1.9345258, 1.9592321, 1.9512241]\n[3.5810165, 2.369704, -0.5429288]\n[0.24714534, 0.20941703, 0.11465219]\n[2.8903537, 2.2424502, 2.4619071]\n[1.1652992, 1.1783961, 1.1741533]\n[1.25, 0.625, -0.875]\n[0.6224288, 0.47459483, 0.115042746]\n[1.1652992, 1.1783961, 1.1741533]\n[0.46280712, 0.46815383, 0.46641457]\n[0.23816949, 0.23876452, 0.23857346]\n"
 timeout_ms = 12000
@@ -1541,10 +1316,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_effects.default"
 desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
@@ -1552,10 +1325,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_effects.macro"
 desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
@@ -1564,10 +1335,8 @@ timeout_ms = 12000
 name = "grad_function_values_effects.macro.simplify"
 tier = "slow"
 desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
@@ -1576,10 +1345,8 @@ timeout_ms = 12000
 name = "grad_function_values_effects.macro.fvm"
 tier = "slow"
 desc = "The function values of grad_function_values in code with effects: the passed function, the factory and the differentiated functions print, the gradients are those without the prints, and every print happens once, in source order."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_effects.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "loss1\napply\napply: first call done\nloss1: applied\n[1.1652992, 1.1783961, 1.1741533]\nloss2\nmake\nloss2: made\n[0.24714534, 0.20941703, 0.11465219]\nloss3\nloss3: built\n[1.9345258, 1.9592321, 1.9512241]\n"
 timeout_ms = 12000
@@ -1587,7 +1354,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_branch.default"
 desc = "Refused: the function called is chosen by a branch at run time, and the value is called twice (11:13 and 12:13): one diagnostic, at the first call in source order, with the branch as the related position."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_branch.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -1602,7 +1368,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_branch.macro"
 desc = "Refused: the function called is chosen by a branch at run time, and the value is called twice (11:13 and 12:13): one fault at the first call in source order, with each further refused call as related information."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_branch.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -1620,7 +1385,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_static_branch.default"
 desc = "Refused like any branch: the condition is a constant expression (1 > 0), but the graph grad sees still chooses the function by a branch. One call, one diagnostic at it; the position is the diagnostic's own field and is not written into the message; the branch is the related position. Under: the default run (grad runs with the program)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_static_branch.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -1635,7 +1399,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_static_branch.macro"
 desc = "Refused like any branch: the condition is a constant expression (1 > 0), but the graph grad sees still chooses the function by a branch. One call, so compile-time expansion reports one diagnostic, at it, with the branch as the related position and no position in the message. Under: std::macro (grad built at compile time)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_static_branch.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -1651,10 +1414,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_parameter.default"
 desc = "The differentiated function calls a function value that came in as its own parameter, and the value is a lambda at the call site, so the library's `grad` lifts the call: the three numbers are the gradient of `p -> sum(f(f(p)) * p)` with `f = tanh`, read against the closed form `f(f(p)) + f'(f(p)) * f'(p) * p`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_parameter.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const { bracketGradient } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
@@ -1665,10 +1426,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_parameter.macro"
 desc = "The same program under `std::macro`: `grad` is expanded at compile time and prints the three numbers the default entry reads, so the compile-time and run-time routes agree."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_parameter.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const { bracketGradient } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
@@ -1679,7 +1438,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_container.default"
 desc = "Refused: the function called is read from a tuple. One call, one diagnostic at it; the position is the diagnostic's own field and is not written into the message; the read that selects the function is the related position. Under: the default run (grad runs with the program)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_container.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -1694,7 +1452,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_container.macro"
 desc = "Refused: the function called is read from a tuple. One call, so compile-time expansion reports one diagnostic, at it, with the read that selects the function as the related position and no position in the message. Under: std::macro (grad built at compile time)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_container.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -1710,10 +1467,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_arms.default"
 desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
@@ -1721,10 +1476,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_values_arms.macro"
 desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
@@ -1733,10 +1486,8 @@ timeout_ms = 12000
 name = "grad_function_values_arms.macro.simplify"
 tier = "slow"
 desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
@@ -1745,10 +1496,8 @@ timeout_ms = 12000
 name = "grad_function_values_arms.macro.fvm"
 tier = "slow"
 desc = "Gradients through calls of a closure made in the arms of a branch, the closure built before the branch and capturing a parameter-dependent value; loss1 takes its first arm at the input, loss2 its second. The expected gradients agree with central finite differences of an independent NumPy float64 version."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_values_arms.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0.7692267, 0.780836, 0.77707076]\n[0.6864027, 0.7285644, 0.7143563]\n"
 timeout_ms = 12000
@@ -1756,7 +1505,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_recursion.default"
 desc = "Refused: a recursive function passes a function value on to itself: the value is followed into the function once and the call reached through the recursive call is refused, located at that call (7:52), with the related position naming the parameter it came in through (6:14)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_recursion.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -1771,7 +1519,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_recursion.macro"
 desc = "Refused: a recursive function passes a function value on to itself: the value is followed into the function once and the call reached through the recursive call is refused, located at that call (7:52), with the related position naming the parameter it came in through (6:14)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_recursion.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -1787,7 +1534,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_passed.default"
 desc = "Refused: a function value that depends on the differentiated parameter (chosen by a branch between two closures capturing x) is passed to a function without a differentiable parameter: one diagnostic at the call that passes the value (15:12), with the branch that chose the value as the related position."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_passed.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -1802,7 +1548,6 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_function_value_passed.macro"
 desc = "Refused: a function value that depends on the differentiated parameter (chosen by a branch between two closures capturing x) is passed to a function without a differentiable parameter: one diagnostic at the call that passes the value (15:12), with the branch that chose the value as the related position."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_passed.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
@@ -1818,10 +1563,8 @@ timeout_ms = 12000
 [[tests]]
 name = "grad_through_as.runtime.nvm"
 desc = "The gradient of a function that converts tensors with `as` (a constant to a shaped type, a computed value to its shape and to a type that leaves an extent open): a conversion of a tensor is the identity for the derivative, so grad and with_grad give 2 * x * w. (grad built at run time)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_as.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_not_contains = ["FAIL"]
 expect_stdout_contains = ["grad ok", "with_grad ok", "value 88.75"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1830,10 +1573,8 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_through_as.macro.nvm"
 desc = "The gradient of a function that converts tensors with `as` (a constant to a shaped type, a computed value to its shape and to a type that leaves an extent open): a conversion of a tensor is the identity for the derivative, so grad and with_grad give 2 * x * w. (grad expanded by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_as.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_not_contains = ["FAIL"]
 expect_stdout_contains = ["grad ok", "with_grad ok", "value 88.75"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1843,10 +1584,8 @@ timeout_ms = 20000
 name = "grad_through_as.simplified.nvm"
 tier = "slow"
 desc = "The gradient of a function that converts tensors with `as` (a constant to a shaped type, a computed value to its shape and to a type that leaves an extent open): a conversion of a tensor is the identity for the derivative, so grad and with_grad give 2 * x * w. (std::macro, then std::opt, which folds the conversion of the constant)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_as.cml"
 args = ["${case}", "std::macro", "std::opt", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_not_contains = ["FAIL"]
 expect_stdout_contains = ["grad ok", "with_grad ok", "value 88.75"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1856,12 +1595,10 @@ timeout_ms = 20000
 name = "benchmark_gradients_vs_torch"
 tier = "slow"
 desc = "The training gradient of nine benchmark models against PyTorch float32 autograd on the benchmark weights and input (`benchmarks/train.py --check`), under `std::macro std::nvm` and `std::macro std::opt std::nvm`: every weight within 1e-4 of the reference."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/train.py"
 args = ["${case}", "--check", "--models", "mlp,mlp_big,lenet,lenet_big,gru,gru_big,transformer,transformer4,transformer_big"]
 skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
-expect_exit = 0
 expect_stdout_contains = ["== transformer_big (camel_opt_nvm)", "gradient check: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 6400000
@@ -1874,12 +1611,10 @@ desc = "resnet with relu replaced by tanh on both sides (benchmarks/tools/grad_r
 # `std::macro` needs more than the CLI default of 2048 MB of data blocks, while ResNet-18 needs
 # under 4096 MB and resnetbn over 4096 MB. The default only guards a runaway allocation, so the
 # budget is stated here; the tolerance and the reference are the same as the others.
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
 args = ["${case}", "--model", "resnet", "--activation", "tanh", "--block-limit", "8192", "--require", "--no-fd", "--no-sensitivity"]
 skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
-expect_exit = 0
 expect_stdout_contains = ["verdict resnet seed=benchmark activation=tanh: PASS (", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 320000
@@ -1888,12 +1623,10 @@ timeout_ms = 320000
 name = "resnetbn_gradient_smooth_vs_torch64"
 tier = "slow"
 desc = "resnetbn (20 training-mode batch_norms) with relu replaced by tanh: Camel's gradient against PyTorch float64 autograd, each of the 62 weights with a gradient within 1e-4, the loss and the 40 running statistics within 2e-7."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
 args = ["${case}", "--model", "resnetbn", "--activation", "tanh", "--block-limit", "8192", "--require", "--no-fd", "--no-sensitivity"]
 skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
-expect_exit = 0
 expect_stdout_contains = ["verdict resnetbn seed=benchmark activation=tanh: PASS (", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 360000
@@ -1902,12 +1635,10 @@ timeout_ms = 360000
 name = "resnet_gradient_relu_kinks_vs_torch64"
 tier = "slow"
 desc = "resnet as benchmarked against PyTorch float64 autograd: the direct comparison is outside 1e-4 because the gradient is discontinuous where a relu input crosses zero. The test requires Camel's gradient within 1e-4 of the float64 gradient recomputed with a few named relu decisions reversed (units whose float64 input is within half the layer's float32/float64 drift of zero)."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
 args = ["${case}", "--model", "resnet", "--kinks", "--block-limit", "8192", "--require", "--no-fd", "--no-sensitivity"]
 skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
-expect_exit = 0
 expect_stdout_contains = ["verdict resnet seed=benchmark activation=relu: PASS", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 3840000
@@ -1917,12 +1648,10 @@ cores = 3
 name = "resnetbn_gradient_relu_kinks_vs_torch64"
 tier = "slow"
 desc = "resnetbn as benchmarked against PyTorch float64 autograd, by the criterion of `resnet_gradient_relu_kinks_vs_torch64`: with 3 named relu decisions reversed the float64 gradient is within 5.4e-06 of Camel's on the weights that have a gradient."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/tools/grad_referee.py"
 args = ["${case}", "--model", "resnetbn", "--kinks", "--block-limit", "8192", "--require", "--no-fd", "--no-sensitivity"]
 skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
-expect_exit = 0
 expect_stdout_contains = ["verdict resnetbn seed=benchmark activation=relu: PASS", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8800000
@@ -1931,10 +1660,8 @@ cores = 2
 [[tests]]
 name = "grad_first_with_parameter.macro.nvm"
 desc = "grad and with_grad differentiate the first `with` parameter (a float, a struct, a tensor); the remaining `with` parameters are constants, ordinary parameters are data, and a lambda reorders a second `with` parameter to the front. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_first_with_parameter.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gx=3.0 vg=(9.0, 3.0) gy=3.0 gl=3.0", "pg={ a: 4.0, b: 1.0 } pvg=(11.0, { a: 4.0, b: 1.0 })", "wg=[4.0, 5.0, 6.0] wvg=(32.0, [4.0, 5.0, 6.0])", "sk=6.0 sx=4.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1942,10 +1669,8 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_first_with_parameter.runtime.nvm"
 desc = "grad and with_grad differentiate the first `with` parameter (a float, a struct, a tensor); the remaining `with` parameters are constants, ordinary parameters are data, and a lambda reorders a second `with` parameter to the front. (grad built at run time)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_first_with_parameter.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gx=3.0 vg=(9.0, 3.0) gy=3.0 gl=3.0", "pg={ a: 4.0, b: 1.0 } pvg=(11.0, { a: 4.0, b: 1.0 })", "wg=[4.0, 5.0, 6.0] wvg=(32.0, [4.0, 5.0, 6.0])", "sk=6.0 sx=4.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1953,10 +1678,8 @@ timeout_ms = 8000
 [[tests]]
 name = "math_sqrt.macro.nvm"
 desc = "Scalar sqrt pullbacks for float and f32, a non-trainable integer input, and a tensor coefficient; the differentiated value is the first `with` parameter."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/math_sqrt.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["sqrt64=(2.0, 0.25)", "sqrt32=(2.0, 0.25)", "repeated=1.0", "integer=2.0", "weighted=(22.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1964,10 +1687,8 @@ timeout_ms = 8000
 [[tests]]
 name = "math_erf.macro.nvm"
 desc = "Scalar erf and erfc pullbacks for float and f32: 2 / sqrt(pi) * exp(-x * x) at 0.5, negated for erfc."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/math_erf.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["erf=0.878783", "erfc=-0.878783", "erf32=0.879"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -1999,12 +1720,10 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_int_zero"
 desc = "An `int` parameter is differentiable and its gradient is the zero of its own type: `let g: int = grad(twice)<3>(2.0)` gives the int `0`. A number is its own gradient type, at zero, while `string` and function parameters still have no gradient type."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_int_zero.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "grad_int_zero g=0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2060,12 +1779,10 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_struct_all_discrete"
 desc = "A model whose every field is discrete is differentiable: the tangent space of a struct is taken field by field, and an integer and a boolean each have one -- their own type, with the value zero -- so the gradient is the model's own type, all zeros. There is no \"at least one trainable field\" exception ."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_struct_all_discrete.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "12.0\n0\nfalse\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2073,12 +1790,10 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_tuple_discrete_member"
 desc = "A tuple model keeps its discrete member in the gradient: `with <m: (f32[...], int)>` gets `(f32[...], int)` back, with the `int` at zero, and `let g: (f32[...], int) = gradient` pins that the gradient is the model's own type."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_tuple_discrete_member.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "grad_tuple_discrete_member value=12.0 grad_sum=6.0 k=0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2086,12 +1801,10 @@ timeout_ms = 8000
 [[tests]]
 name = "struct_member_read_grad.macro"
 desc = "A member read's gradient goes back to that member's place: the struct field (`:op/access_key`) and the tuple element (`:op/access`) of a model each carry their own gradient, and the printed sum of each field is what says where the gradient landed. (grad built by std::macro)"
-kind = "behavior"
 case = "../../../cases/modules/autodiff/struct_member_read_grad.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "struct_member_read_grad value=7.0 dw=10.0 db=2.0\ntuple_member_read_grad value=28.0 dp=26.0 dq=2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2099,12 +1812,10 @@ timeout_ms = 8000
 [[tests]]
 name = "struct_member_read_grad.runtime"
 desc = "The same two member reads with the gradient graph built at run time rather than by std::macro: the rule reads the constant place (an int) or name (a string) of the read, and the gradient is written into that member's place either way."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/struct_member_read_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "struct_member_read_grad value=7.0 dw=10.0 db=2.0\ntuple_member_read_grad value=28.0 dp=26.0 dq=2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2124,12 +1835,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_in_place"
 desc = "A loop whose array state the compiler writes in place is still differentiable: the forward loop needs a tape (one array per round), which an in-place write cannot give, so the body falls back to the copying append. The gradient agrees with the same computation seeded from a parameter (the copying form), so differentiation is a fallback and never a rejection."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_in_place.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_in_place a=2.0 b=2.0 va=(4.0, 2.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2137,12 +1846,10 @@ timeout_ms = 8000
 [[tests]]
 name = "loop_grad_composite_read"
 desc = "A composite loop state whose gradient comes from a value computed outside the loop and read only inside its body: a two-value state adding `s = w * 2` each round (value 12, gradient 6) and an array state grown by `append<a>` with `a = w + 1` (gradient of `xs[1] + xs[2]` is 2). The loop's final state is read with `->last`/`->last_or` and a projection."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_composite_read.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_composite_read vg=(12.0, 6.0) d=2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2163,10 +1870,8 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_data_input_is_data"
 desc = "An ordinary argument is data even when its type has a tangent: a float `scale` converted to int and an integer array of labels cast to int64 and back to float are inputs with nothing differentiable upstream, so they are not refused; the gradient through the first `with` parameter is 3.0 and [0, 1, 0] (sum 1.0)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_data_input.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "6.0\n3.0\n2.0\n1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2174,10 +1879,8 @@ timeout_ms = 20000
 [[tests]]
 name = "vjp.cross_module.macro.nvm"
 desc = "A function declared with `#vjp(rule)` in one module is differentiated from another: the declaration tag's graph reference is read from the frozen graph, so the rule (10 * dy) is used instead of the derivative of the body (20 and 10, not 16 and 4). The library is imported by two modules, so the second import is served by the module cache."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/vjp_cross_module.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["vjp_cross_module da=20.0 db=10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2185,10 +1888,8 @@ timeout_ms = 8000
 [[tests]]
 name = "vjp.cross_module.simplified.fvm"
 desc = "The same cross-module rule after generic simplification, run by FastVM: the graph reference of the rule is kept through `std::opt` and the module cache."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/vjp_cross_module.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["vjp_cross_module da=20.0 db=10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2214,12 +1915,10 @@ timeout_ms = 8000
 [[tests]]
 name = "discrete_zero"
 desc = "one_hot's labels, argmax's result and a comparison mask take no gradient: no error, no stop_gradient, and exactly 0.0; the differentiable weights still receive their real gradient. The one_hot check reaches the new zero rule through a callee whose label port is differentiated, the shape that used to fail."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/discrete_zero.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "discrete_zero one_hot=(-2.0,0.0,2.0) argmax=(3.0,0.0) mask=(4.0,0.0) where=(11.0,4.0) gather=(1.0,6.0,0.0) zero=1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2227,10 +1926,8 @@ timeout_ms = 8000
 [[tests]]
 name = "discrete_zero.macro.nvm"
 desc = "The same zeros when std::macro builds the gradient ahead of time: one_hot's zero rule is applied while differentiating, and the labels' exact zero is in the compiled gradient graph."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/discrete_zero.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "discrete_zero one_hot=(-2.0,0.0,2.0) argmax=(3.0,0.0) mask=(4.0,0.0) where=(11.0,4.0) gather=(1.0,6.0,0.0) zero=1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2252,10 +1949,8 @@ timeout_ms = 8000
 [[tests]]
 name = "slice_grad.runtime.nvm"
 desc = "The adjoint of `t[a:b]` is the zero-padded scatter of the upstream gradient back into the parent at the same indices, checked against hand adjoints for a slice, a slice of a slice, a step-2 slice, a reshape/transpose round trip and shape queries that contribute zero."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "slice_grad slice_d=0.0 nested_d=0.0 stepped_d=0.0 roundtrip_d=0.0 query_d=0.0 with_grad_d=0.0 value=33.0 nonzero=70.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2263,10 +1958,8 @@ timeout_ms = 8000
 [[tests]]
 name = "slice_grad.macro.fvm"
 desc = "The same slice, nested, stepped and round-trip adjoints when std::macro builds the gradient ahead of time and the FastVM runs it: the rule is applied to the compiled graph, not only at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_grad.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "slice_grad slice_d=0.0 nested_d=0.0 stepped_d=0.0 roundtrip_d=0.0 query_d=0.0 with_grad_d=0.0 value=33.0 nonzero=70.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2274,10 +1967,8 @@ timeout_ms = 8000
 [[tests]]
 name = "slice_grad_negative_step"
 desc = "A slice that takes its elements backwards (`x[5:0:-2]`) differentiates: the three elements it took (`x[5]`, `x[3]`, `x[1]`) receive the values they were multiplied by and no other element does -- the gradient sum is 3.0 for a loss that multiplies them by ones."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_grad_negative_step.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "3.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2285,10 +1976,8 @@ timeout_ms = 8000
 [[tests]]
 name = "array_take_grad.macro.fvm"
 desc = "The same array row-take adjoints when std::macro builds the gradient ahead of time and the FastVM runs it: the row scatter is placed in the compiled gradient graph, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/array_take_grad.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "[7.0, 0.0, 3.0, 0.0, 0.0]\n[0.0, 3.0, 0.0, 0.0, 2.0]\narray_take_grad repeated_d=0.0 pair_d=0.0 nested_d=0.0 nonzero=136.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2296,10 +1985,8 @@ timeout_ms = 8000
 [[tests]]
 name = "array_take_grad.runtime.nvm"
 desc = "A row take of an array gathers whole rows, so its adjoint is the upstream gradient of those rows added back into the rows the indices named (`tangent/scatter_take_arr`), checked against hand adjoints for a repeated index ([7, 0, 3, 0, 0]), a plain pair ([0, 3, 0, 0, 2]) and a take of a take; `nonzero` is 136.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/array_take_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "[7.0, 0.0, 3.0, 0.0, 0.0]\n[0.0, 3.0, 0.0, 0.0, 2.0]\narray_take_grad repeated_d=0.0 pair_d=0.0 nested_d=0.0 nonzero=136.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2307,10 +1994,8 @@ timeout_ms = 8000
 [[tests]]
 name = "adjoint_reshape_array.runtime.nvm"
 desc = "A float array is continuous (design principles 12.1) and a reshape moves no element, so the adjoint of `reshape(a, shape)` is the upstream gradient in the element order of `a`: `g.w` is 5.0, `gw` is [2.0, 3.0, 5.0, 7.0] with distance 0.0, and `trap` is 60.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_reshape_array.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "adjoint_reshape_array grad=5.0 trap=60.0 gw=[2.0, 3.0, 5.0, 7.0] gw_d=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2318,10 +2003,8 @@ timeout_ms = 8000
 [[tests]]
 name = "adjoint_reshape_array.macro.fvm"
 desc = "The same reshape adjoint when std::macro builds the gradient ahead of time and the FastVM runs it: the reshape of the upstream gradient is placed in the compiled gradient graph, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_reshape_array.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "adjoint_reshape_array grad=5.0 trap=60.0 gw=[2.0, 3.0, 5.0, 7.0] gw_d=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2329,10 +2012,8 @@ timeout_ms = 8000
 [[tests]]
 name = "adjoint_concat_array.runtime.nvm"
 desc = "concat's array part is continuous (design principles 12.1), and the adjoint of an array part is the slice of the upstream gradient that covers it: `g.w` is 2.0, `gw` is [3.0, 4.0] with distance 0.0, and `trap` is 24.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_concat_array.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "adjoint_concat_array grad=2.0 trap=24.0 gw=[3.0, 4.0] gw_d=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2340,10 +2021,8 @@ timeout_ms = 8000
 [[tests]]
 name = "adjoint_concat_array.macro.fvm"
 desc = "The same concat adjoint when std::macro builds the gradient ahead of time and the FastVM runs it: the slice of the upstream gradient is placed in the compiled gradient graph, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_concat_array.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "adjoint_concat_array grad=2.0 trap=24.0 gw=[3.0, 4.0] gw_d=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2351,10 +2030,8 @@ timeout_ms = 8000
 [[tests]]
 name = "array_slice_grad.runtime.nvm"
 desc = "A slice of an array takes a range of positions, so its adjoint is the upstream gradient placed back in that range of the parent's zeros (`tangent/scatter_slice_arr`), checked against hand adjoints for a subscript slice, a slice of a slice, a backwards slice and a stepped slice; `nonzero` is 115.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/array_slice_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "[0.0, 2.0, 3.0, 0.0, 0.0]\n[0.0, 0.0, 5.0, 3.0, 2.0]\narray_slice_grad subscript_d=0.0 call_d=0.0 nested_d=0.0 roundtrip_d=0.0 reversed_d=0.0 stepped_d=0.0 nonzero=115.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2362,10 +2039,8 @@ timeout_ms = 8000
 [[tests]]
 name = "array_slice_grad.macro.fvm"
 desc = "The same array-slice adjoints when std::macro builds the gradient ahead of time and the FastVM runs it: the range scatter is placed in the compiled gradient graph, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/array_slice_grad.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "[0.0, 2.0, 3.0, 0.0, 0.0]\n[0.0, 0.0, 5.0, 3.0, 2.0]\narray_slice_grad subscript_d=0.0 call_d=0.0 nested_d=0.0 roundtrip_d=0.0 reversed_d=0.0 stepped_d=0.0 nonzero=115.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2373,10 +2048,8 @@ timeout_ms = 8000
 [[tests]]
 name = "adjoint_cast_array.runtime.nvm"
 desc = "`cast` accepts a numeric array as well as a tensor, and an array's tangent is the array of its elements' tangents (design principles 12.1), so the adjoint of `f32(xs)` is the tensor's gradient cast back: `g` is [1.0, 1.0, 1.0] and `gw` is [2.0, 3.0, 4.0]."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_cast_array.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "adjoint_cast_array g=[1.0, 1.0, 1.0] gw=[2.0, 3.0, 4.0]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2384,10 +2057,8 @@ timeout_ms = 8000
 [[tests]]
 name = "adjoint_cast_array.macro.fvm"
 desc = "The same cast adjoint when std::macro builds the gradient ahead of time and the FastVM runs it: the cast back into the array's element type is placed in the compiled gradient graph, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_cast_array.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "adjoint_cast_array g=[1.0, 1.0, 1.0] gw=[2.0, 3.0, 4.0]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2395,10 +2066,8 @@ timeout_ms = 8000
 [[tests]]
 name = "slice_open_end.runtime.nvm"
 desc = "The open-ended slice `x[3:]`: the adjoint recovers the end as `dim(x, 0)`, the length of the parent along the sliced dimension, checked against the hand adjoint of `sum(x[3:] * [2, 3])` ([0, 0, 0, 2, 3]): `dot` is 8.0, `sq` 13.0 and `sum` 5.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_open_end.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "slice_open_end dot=8.0 sq=13.0 sum=5.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2406,10 +2075,8 @@ timeout_ms = 8000
 [[tests]]
 name = "slice_open_end.macro.fvm"
 desc = "The same open-ended slice adjoint when std::macro builds the gradient ahead of time and the FastVM runs it: the end recovered as dim(x, 0) is in the compiled gradient graph, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/slice_open_end.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "slice_open_end dot=8.0 sq=13.0 sum=5.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2443,10 +2110,8 @@ timeout_ms = 8000
 [[tests]]
 name = "concat_array_part.skipped_and_active"
 desc = "`concat`'s array part, both halves in one program: a constant array part is skipped (for concat([2.0, 3.0], w, 0) weighted by [1, 0, 2, 3] the gradient of w is [2, 3], printed as sum=5.0 sq=13.0), and an array part that depends on the parameter takes the gradient of the slice of the output it covers ([1.0, 1.0], distance 0.0, value 33.0)."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/concat_array_part.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "concat_array_part sum=5.0 sq=13.0\nconcat_array_part array_grad=[1.0,1.0] grad_d=0.0 value=33.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2454,10 +2119,8 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_scalar_width.runtime.nvm"
 desc = "A gradient handed to the accumulator is of the parameter's own element type, on the scalar path too: `w * x` on an f32 parameter runs `tensor:multiply` and its scalar operand's gradient is reduced with `tensor:sum`, a float64 operator, so the rules convert the gradient to the value's width and the accumulator refuses any other element type. The multiply prints 6.0 and a `where` branch 1.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_scalar_width.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "grad_scalar_width multiply=(12.0,6.0) where=(4.5,1.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2465,10 +2128,8 @@ timeout_ms = 8000
 [[tests]]
 name = "grad_scalar_width.macro.fvm"
 desc = "The same f32 scalar widths when std::macro builds the gradient ahead of time and the FastVM runs it: the std:op/dtof conversion the rules add is in the compiled gradient graph too, and the numbers are the same bits."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_scalar_width.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "grad_scalar_width multiply=(12.0,6.0) where=(4.5,1.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2489,10 +2150,8 @@ timeout_ms = 8000
 [[tests]]
 name = "gather_discrete_index_zero.runtime.nvm"
 desc = "The zero the refusal must leave alone (design principles 12.1): a gather whose index array is discrete -- take never accumulates into its indices, so the zero of their own type is materialized for them while the rows they name get their real gradient. The weights' gradient sums to 6.0 and the labels' to exactly 0.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/gather_discrete_index_zero.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "gather_discrete_index_zero value=1.0 weights_grad=6.0 index_grad=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2500,10 +2159,8 @@ timeout_ms = 8000
 [[tests]]
 name = "gather_discrete_index_zero.macro.fvm"
 desc = "The same discrete zero when std::macro builds the gradient ahead of time and the FastVM runs it: the zero is decided by take's rule in the compiled gradient graph too, not only in a graph built at run time."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/gather_discrete_index_zero.cml"
 args = ["${case}", "std::macro", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_exact = "gather_discrete_index_zero value=1.0 weights_grad=6.0 index_grad=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2517,10 +2174,8 @@ timeout_ms = 8000
 [[tests]]
 name = "second_order_array_add.runtime.nvm"
 desc = "Second order through an array whose gradient accumulates from two paths: the two reads of xs[0] each scatter a range back, so the gradient graph adds two tangent arrays with `:tangent/add_arr`. f(xs)=xs0^3+xs1^2+xs0^2 at [2,3,0] gives d=[16,6,0] and dd=[14,0,0]."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_add.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "second_order_array_add d0=16.0 d1=6.0 d2=0.0 dd0=14.0 dd1=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2528,10 +2183,8 @@ timeout_ms = 8000
 [[tests]]
 name = "second_order_array_zeros.runtime.nvm"
 desc = "Second order through a gather of an array parameter, pinning the zero array's rule: the gather's gradient is a zero array of the parameter's length (`:tangent/zeros_arr`) with the element's gradient scattered into it. f(xs)=xs0^3 at [2,3,0] gives d=[12,0,0] and dd=[12,0,0]."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_zeros.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "second_order_array_zeros d0=12.0 d1=0.0 dd0=12.0 dd1=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2539,10 +2192,8 @@ timeout_ms = 8000
 [[tests]]
 name = "second_order_array_scatter.runtime.nvm"
 desc = "Second order through a gather at a runtime index: xs=[w,2w,3w], i=int(w), f(w)=xs[i]^3; at w=2 the element is 3w, so f=27w^3 with f'=324 and f''=324. The scatter's rule sends the upstream gradient back to the scattered element, and the discrete index contributes exactly zero."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_scatter.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "second_order_array_scatter value=216.0 d=324.0 d2=324.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2550,10 +2201,8 @@ timeout_ms = 8000
 [[tests]]
 name = "second_order_array_slice.runtime.nvm"
 desc = "Second order through a slice whose bound is computed from the parameter: xs=[w,2w,3w,4w], k=int(w)=2, f(w)=w^2+4w^2=5w^2, so f'=20 and f''=10. The discretely bound `len(xs[0:int(w)])` contributes exactly 0.0, printed beside the real numbers."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/second_order_array_slice.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "second_order_array_slice d=20.0 d2=10.0 bound=0.0 bound2=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2573,10 +2222,8 @@ timeout_ms = 8000
 [[tests]]
 name = "f64_broadcast_grad"
 desc = "An f64 gradient through a broadcast: `sum(x * p0)` with x an f64[2, 3] and p0 an f64[3] reduces with `tensor:sum_to`. Both gradients are in array form and their distances are 0.0 against the hand values (d/dx is the row broadcast of p0, d/dp0 is the column sum [5, 7, 9]); the wide pair sums 2^24 + 1, so 16777217.0 says the accumulator is f64."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/f64_broadcast_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["f64_broadcast_grad value=22.25 a_x=0.0 a_p0=0.0 wa=0.0", "gx [[0.5, 0.25, 2.0], [0.5, 0.25, 2.0]]", "gp [5.0, 7.0, 9.0]", "wp [16777217.0, 2.0, 16777217.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -2584,10 +2231,8 @@ timeout_ms = 10000
 [[tests]]
 name = "f64_matmul_grad_width"
 desc = "The width the matmul gradient accumulates in: loss = sum(x @ w) with x an f64[2, 3] and w an f64[3, 1] gives d/dw = x^T @ dy and d/dx = dy @ w^T. The wide pair prints d/dw = [[16777217.0], [1.0], [0.0]] with distance 0.0: 1 is below half an ulp of 2^24, so an f32 accumulation would answer 16777216.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/f64_matmul_grad_width.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["f64_matmul_grad_width value=21.0 a_w=0.0 a_x=0.0 wa=0.0", "gw [[5.0], [7.0], [9.0]]", "wg [[16777217.0], [1.0], [0.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -2595,22 +2240,18 @@ timeout_ms = 10000
 [[tests]]
 name = "loop_grad_closure_in_body"
 desc = "A closure built and called in a loop body whose value is the call: a struct-to-struct closure, one reading the state with no parameter, a scalar-to-scalar one and a scalar-to-struct one. Three rounds of multiplication by 1, 2, 3 give 6 and a gradient of 6 each."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_closure_in_body.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "loop_grad_closure_in_body vg=(6.0, 6.0) reads=6.0 scalarIn=6.0 scalarOut=6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "transform_rules"
 desc = "A transform's local rules are read back by structure and hold: `#jvp`, `#transpose` and `#vjp` name functions of the program, `graph.rule_of` answers the graph written for one transformation, and `graph.declaration_tags` answers all of them. The scalar family's rules agree with the central difference and the transpose of mul is the adjoint of its tangent."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/transform_rules.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["transform_rules read=true tags=3 one=true", "[jvp, transpose, vjp]", "transform_rules graph=true qualified=true", "transform_rules derivative add=true sub=true mul=true mul_w=true div=true div_w=true neg=true", "transform_rules adjoint=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -2622,12 +2263,10 @@ timeout_ms = 10000
 [[tests]]
 name = "whole_extrema_pullback"
 desc = "grad of max and min over every element: the cotangent reaches the element that is the extremum and nothing else, and a whole-tensor reduction is differentiable through its broadcast rather than an axis expansion -- 1 at w = 5 and 0 at w = 3 for max, 1 at w = 1 and 0 at w = 3 for min."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/whole_extrema_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n0.0\n1.0\n0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2637,12 +2276,10 @@ timeout_ms = 20000
 [[tests]]
 name = "whole_extrema_pullback_on_a_tie"
 desc = "grad of max and min over every element on a two-way tie: both answer 6.0 = 5 + 1, so every element equal to the extremum receives the cotangent in full and none is halved, and max_axis on the same tie answers the same 6.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/whole_extrema_tie_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "6.0\n6.0\n6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2650,12 +2287,10 @@ timeout_ms = 20000
 [[tests]]
 name = "whole_extrema_pullback_feeds_both_tied_elements"
 desc = "The same reading as an assertion on the number rather than on a golden line: the tie's gradient is 6.0, which is 5 + 1 -- not 5.0 (the first position only), not 1.0 (the second only) and not 0.0 (neither). A future change that starts halving the cotangent or picking one position fails here with the number it produced."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/whole_extrema_tie_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.split('\n').filter((line) => line.length > 0)
 assert(lines.length === 3 && lines.every((line) => Number(line) === 6.0), `expected three lines of 6.0 (5 + 1), not 5.0, 1.0 or 0.0: ${JSON.stringify(lines)}`)
@@ -2668,12 +2303,10 @@ timeout_ms = 20000
 [[tests]]
 name = "literal_pullback_reads_every_computed_element"
 desc = "The pullback of a summed array literal whose elements are computed: the fill's slots are flat positions in the value the literal is, so every active element reads the cotangent at its own position -- 1.0 for one element of slope 1, 3.0 for slopes 1 and 2, 6.0 for 1, 2 and 3, 10.0 when all four are, and 6.0 one rank deeper."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/literal_pullback.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n3.0\n6.0\n6.0\n10.0\n6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2682,12 +2315,10 @@ timeout_ms = 20000
 [[tests]]
 name = "flat_element_pullback_reaches_every_element"
 desc = "The gradient of `flat(xs: float[...], i)` goes back to the position the read took: `flat([[w, 2.0], [3.0, 4.0]], 0)` pulls back 1.0, `flat([[1.0, 2.0], [3.0, w]], 3)` pulls back 1.0 although the position is the fourth element, and a position the value does not depend on pulls back 0.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/flat_element_pullback.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1.0\n1.0\n0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2700,12 +2331,10 @@ timeout_ms = 20000
 [[tests]]
 name = "has_aux.engine"
 desc = "The engine's `has_aux`, built at run time: `grad(f, has_aux: true)` answers `(gradient, aux)` = `(6.0, 13.0)` and `with_grad(f, has_aux: true)` answers `((value, aux), gradient)` = `((9.0, 13.0), 6.0)` for `f(w) = (w*w, w+10.0)` at 3. `frozen(w) = (1.0, w*w)` gives gradient 0.0 and aux 9.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_engine.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "has_aux_engine\ngrad=6.0 aux=13.0\nvalue=9.0 aux=13.0 grad=6.0\nvalue_is_not_the_gradient=true\naux_is_not_the_gradient=true\nheld grad=0.0 aux=9.0\nheld value=1.0 aux=9.0 grad=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2714,12 +2343,10 @@ timeout_ms = 20000
 [[tests]]
 name = "has_aux.engine.macro"
 desc = "The same program with the transform built by `std::macro` instead of at run time: the compiler's rewriting reads `has_aux` from the call's argument list as the kernel does, and answers the same three numbers (9.0, 13.0, 6.0) and the same `frozen` zero."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_engine.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "has_aux_engine\ngrad=6.0 aux=13.0\nvalue=9.0 aux=13.0 grad=6.0\nvalue_is_not_the_gradient=true\naux_is_not_the_gradient=true\nheld grad=0.0 aux=9.0\nheld value=1.0 aux=9.0 grad=0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2729,12 +2356,10 @@ timeout_ms = 20000
 [[tests]]
 name = "has_aux.engine.plain"
 desc = "The engine's transform with no `has_aux`: `grad(f)` is 6.0 and `with_grad(f)` is `(9.0, 6.0)` for `f(w) = w*w` at 3. The same program reads the same arithmetic through the library (`vjp(f)(3.0)` is `(9.0, pullback)`, `pullback(1.0)` is `(6.0)`) and compares the two legs as floats: `same_value=true same_grad=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_engine_plain.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "has_aux_off_engine\ngrad=6.0 value=9.0 with_grad_grad=6.0\nlibrary value=9.0 grad=6.0\nsame_value=true same_grad=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2744,12 +2369,10 @@ timeout_ms = 20000
 [[tests]]
 name = "has_aux.library"
 desc = "The library's leg with an auxiliary value, on the same `(w*w, w+10.0)` at 3: `vjp(value_of)(3.0)` is `(9.0, pullback)` with `pullback(1.0) == (6.0)`, and `aux_of(3.0)` is 13.0, reached by composition because `vjp` differentiates a `float` result and has no `has_aux` parameter. Each is compared with the engine's `with_grad`: `same_value=true same_aux=true same_grad=true`."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_library.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "has_aux_library\nengine value=9.0 aux=13.0 grad=6.0\nlibrary value=9.0 aux=13.0 grad=6.0\nsame_value=true same_aux=true same_grad=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2759,12 +2382,10 @@ timeout_ms = 20000
 name = "has_aux.library.plain"
 tier = "slow"
 desc = "The library's own two names with no auxiliary value: `vjp(f)(2.0)` is `(8.0, pullback)` with `pullback(1.0) == (12.0)`, and `grad(f_at)<2.0>` is 12.0, for `f(x) = x*x*x`. The point is 2 and not 3 so that the value 8.0 and the gradient 12.0 are different numbers."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_library_plain.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "has_aux_off_library\nvalue=8.0\n(12.0)\ngrad=12.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2774,12 +2395,10 @@ timeout_ms = 20000
 [[tests]]
 name = "has_aux.library.composition"
 desc = "The library's `has_aux` against the engine's `with_grad(f, has_aux: true)`, called the same way (`has_aux(loss)<3.0>()`): it answers `((9.0, 13.0), 6.0)` and the program compares the three as floats (`same_value=true same_aux=true same_grad=true`). The body is `with_grad`'s read at the pair seed `(1.0, 0.0)`; a pair's cotangent is the pair of its members' cotangents."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/has_aux_library_composition.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "has_aux_library_composition\nengine value=9.0 aux=13.0 grad=6.0\nlibrary value=9.0 aux=13.0 grad=6.0\nsame_value=true same_aux=true same_grad=true\nheld value=1.0 aux=9.0 grad=0.0\nheld_same value=true aux=true grad=true\nscaled engine=((11.0, 10.0), 3.0) library=((11.0, 10.0), 3.0)\nscaled same=true\ntensor engine=((78.0, 15.0), [8.0, 20.0, 36.0]) library=((78.0, 15.0), [8.0, 20.0, 36.0])\ntensor same=true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -2805,7 +2424,6 @@ desc = "A pair-returning function handed to `vjp`: seeding `(1.0, 0.0)` asks onl
 kind = "positive"
 case = "../../../cases/modules/autodiff/has_aux_vjp_pair.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = """has_aux_vjp_pair
 value=9.0 aux=13.0
 seed_value grad=6.0
@@ -2836,10 +2454,8 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_residual_grad.runtime.nvm"
 desc = "The gradient of a loop that collects one value per round matches central differences: 4 coordinates, h = 1e-4, f64 throughout, a loss exactly quadratic in w, and the program fails unless the largest relative difference stays under 1e-9."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_residual_grad.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["rounds budget=0.5 2 budget=100 6 totals 0.8125 0.953125", "residuals budget=0.5 [0.25, 0.5625] budget=100 [0.25, 0.5625, 0.015625, 0.0625, 0.0625, 0.0]", "grad [-0.125, 2.875, 6.375, 3.375]", "stepped [0.5125, -1.2875, 1.3624999999999998, -0.08750000000000002]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2852,10 +2468,8 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_residual_grad.macro.nvm"
 desc = "The same gradient with std::macro: with_grad expands at compile time, so the derived graphs are the ones a model is exported from, and the finite-difference reading is the same."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_residual_grad.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["rounds budget=0.5 2 budget=100 6 totals 0.8125 0.953125", "grad [-0.125, 2.875, 6.375, 3.375]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2868,10 +2482,8 @@ timeout_ms = 20000
 name = "loop_residual_grad.tape"
 tier = "slow"
 desc = "The derived graph of the collecting loop already holds the reverse loop of 9.9 -- a tape loop read backwards -- and the forward loop that collects the residuals: `with_grad` expanded at compile time and printed as JSON shows both graphs. This pins what the export has to lower (it refuses today at 'std:struct/append_arr'), so the gap cannot close silently."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_residual_grad.cml"
 args = ["${case}", "std::macro", "std::jgir"]
-expect_exit = 0
 expect_stdout_contains = ["tape.reverse", "forward.fwd"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -2883,12 +2495,10 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_through_stream_fold"
 desc = "`grad` of a function that folds a while-form loop's delivered stream directly with `fold`: the fold is the library loop calling its function value each round, spliced into the derivative graph. At w = 2.0 and x = 3.0 the fold of states [1, 2, 3] is 6, so `w * x + float(total)` gives gradient 3.0 for w and `w * float(total) + x` gives 6.0, on all four back ends."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_stream_fold.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[grad] 3.0 6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -2896,10 +2506,8 @@ timeout_ms = 30000
 [[tests]]
 name = "loop_stream_readers.runtime.nvm"
 desc = "The same loop's state run read by `->last`, `fold` and the terminal read (`ending`), for zero, one and three rounds: last 1 -> 2, last 3 -> 4; fold 0 -> 0, fold 1 -> 2, fold 3 -> 9; ending 0 -> initial 1, ending 1 -> 2, ending 3 -> 4; the gradient of w is 1 for last and ending, 0/1/3 for fold."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_stream_readers.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const lines = input.normalized.stdout.split('\n')
@@ -2914,10 +2522,8 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_stream_readers.macro.nvm"
 desc = "The same reader, fold and ending answers and gradients when `with_grad` is expanded at compile time: the derived graphs are the ones an exported model is built from, so the same loop readers must keep the same terminal and per-round answers there."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_stream_readers.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 const lines = input.normalized.stdout.split('\n')
@@ -2945,10 +2551,8 @@ timeout_ms = 20000
 [[tests]]
 name = "grad_discrete_zero"
 desc = "`grad` of a function whose result is discrete answers the zero of the weight's gradient: `side` compares its `with` weight against its parameter and answers a `bool`, so the reverse pass takes the zero differential and the weight's `float` gradient is 0.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_discrete_zero.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_stdout_exact = "0.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
@@ -2958,9 +2562,7 @@ name = "jvp_discrete_zero.bool_result_keeps_its_zero"
 args = ["${case}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
-kind = "behavior"
 case = "../../../cases/modules/autodiff/jvp_discrete/bool.cml"
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\n"
 
 [[tests]]
@@ -2968,9 +2570,7 @@ name = "jvp_discrete_zero.int_result_keeps_its_zero"
 args = ["${case}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
-kind = "behavior"
 case = "../../../cases/modules/autodiff/jvp_discrete/int.cml"
-expect_exit = 0
 expect_stdout_exact = "2\n0\n"
 
 # The reverse half is pinned in `feat/compile/transforms.plan.toml#vjp.cotangent_of_a_discrete_result`
@@ -3026,10 +2626,8 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_through_stream.terminal_reader_and_collect"
 desc = "`grad` through a while-form loop's delivered stream read by `->last`, and through the same stream collected with `->collect` into an array a for loop reads: the two routes the refusal names both give the array form's gradient, 3.0 at w = 2.0 and x = 3.0."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_stream_routes.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["[grad] 3.0 3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -3040,12 +2638,10 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_capture_through_calls"
 desc = "Gradients through the captures of a closure passed as an argument: fold over an array, fold over a loop's delivered stream, a while loop, an each body, map and a user higher-order function each call a closure capturing the differentiated parameter; one lambda captures two derived values and one lambda nests in another. Every gradient is read against central finite differences on all four backends."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_capture_through_calls.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "fold plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nstream_fold plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nwhile plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\neach plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nmap plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nhof plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\ntwo plain  45.0  grad  45.0  fd  45.00000000007276  ok  true\nnested plain  30.0  grad  30.0  fd  30.000000000001137  ok  true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -3053,12 +2649,10 @@ timeout_ms = 8000
 [[tests]]
 name = "identity_each_grad"
 desc = "The identity `each` -- a body that hands out the element itself -- copies its space, so its transpose returns the value's cotangent to the space: the array [w, 2w, 4w] built from the differentiated w sums to 14.0 with gradient 7.0, and the stream [2w, 4w, 8w] a loop delivers (read through a callee parameter) sums to 28.0 with gradient 14.0, on every back end."
-kind = "behavior"
 case = "../../../cases/modules/autodiff/identity_each_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "idArray 14.0 grad 7.0\nidStream 28.0 grad 14.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000

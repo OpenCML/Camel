@@ -785,7 +785,6 @@ tier = "slow"
 [[tests]]
 name = "order.graph"
 desc = "A law over a product that carries a wait keeps the wait: every product's value is read after the effect it is ordered after, so no computation crosses the effect's ordering."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_order.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::algebra", "std::jgir", "std::nop"]
 verify_script = '''
@@ -835,20 +834,16 @@ verify_script = '''
 [[tests]]
 name = "order.execution"
 desc = "The rewritten products still run after the effects they were ordered after: the print order is the source's on every back end."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_order.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "first\n2.0\n2.0\nscaled 0.4 0.4\nlast\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "tensor.graph.default"
 desc = "The elementwise tensor laws under the default policy: `x * 3 + x * 5` becomes `x * 8`, `t + t` becomes `t * 2`, float product chains are not regrouped without `finite_math`, and a product both uses read keeps its two operators."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","std::cxx::fold","std::cxx::algebra","std::jgir", "std::nop"]
 verify_script = '''
@@ -864,7 +859,6 @@ verify_script = '''
 [[tests]]
 name = "tensor.graph.safe"
 desc = "With safe_fp=true the tensor rewrite is strict as the scalar one is: nothing is regrouped, not even by a node that carries @numeric(reassociate); the exact laws (x * 1, x - 0, x / 1, -(-x)) still fire, while the sum that would need the finite_math grant and the shared product's t + t stay as written."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","std::cxx::fold","std::cxx::algebra safe_fp=true","std::jgir", "std::nop"]
 verify_script = '''
@@ -881,21 +875,17 @@ verify_script = '''
 name = "tensor.execution"
 tier = "slow"
 desc = "The rewritten tensor program prints what the original prints, on every back end."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","std::cxx::fold","std::cxx::algebra","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["[8.0, 16.0, 24.0]", "[6.0, 12.0, 18.0]", "[0.3, 0.6, 0.90000004]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "tensor.rules_simplify_matches_algebra"
 tier = "slow"
 desc = "`rules::simplify` after `std::cxx::fold` reproduces on algebra_tensor.cml the operator multiset `std::cxx::algebra` leaves: 0 adds and 1 product for merged/merged_explicit, 0 adds and 2 products for shared_product, 2 products for chain, 0 adds and 1 product for rounded_coefficients."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","std::cxx::fold","rules::simplify","std::jgir", "std::nop"]
 verify_script = '''
@@ -912,21 +902,17 @@ verify_script = '''
 name = "tensor.rules_simplify_execution"
 tier = "slow"
 desc = "The tensor program simplified by the rule library prints what the algebra pass's program prints, on every back end."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","rules::simplify","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["[8.0, 16.0, 24.0]", "[6.0, 12.0, 18.0]", "[0.3, 0.6, 0.90000004]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "tensor.rules_simplify_strict"
 tier = "slow"
 desc = "`rules::simplify_strict` under `NumericPolicy::strict()` (what `safe_fp=true` gives): merged/merged_explicit keep 1 add and 2 products, chain and rounded_coefficients keep their products, and shared_product still becomes `t * 2`."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_tensor.cml"
 args = ["${case}","rules::simplify", "strict=true","std::jgir", "std::nop"]
 verify_script = '''
@@ -942,7 +928,6 @@ verify_script = '''
 [[tests]]
 name = "library.laws.graph"
 desc = "std::cxx::algebra is rules::simplify: x * 0, x - x, x / 1 and -(-x) leave no operator, the coefficient combine still gives x * 8, and the tensor division/negation laws fire."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_library.cml"
 args = ["${case}","std::cxx::algebra","std::jgir", "std::nop"]
 verify_script = '''
@@ -967,12 +952,9 @@ verify_script = '''
 [[tests]]
 name = "library.laws.execution"
 desc = "The values of the library laws are the source's on every back end."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra_library.cml"
 args = ["${case}","std::cxx::algebra","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "0 0 7 7 16\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

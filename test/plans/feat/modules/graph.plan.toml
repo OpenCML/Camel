@@ -8,13 +8,15 @@ tags = ["feat", "modules", "graph"]
 # The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
 # pointer is held across a safepoint while the collector moves objects.
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "types_and_node_kind"
 desc = "The graph a function names is the graph it belongs to, read twice by two routes and compared; `nodes` answers the same node twice, and `id` gives the positions in `nodes`. The creation number is a counter -- a graph is created with the number the counter holds, and a change that builds more graphs earlier moves every number after it -- so the case reads the order of two graphs created one after the other and never a number: `creation_id` of `later` is greater than `creation_id` of `main` (agents/refactor.md: a test does not measure a count that changes for reasons unrelated to the reading). The node kind prints as its own name."
-kind = "behavior"
 case = "../../../cases/modules/graph_types.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\ntrue\nfalse\n0\n1\ntrue\nNodeKind::Oper\n"
 timeout_ms = 10000
 
@@ -25,10 +27,8 @@ timeout_ms = 10000
 [[tests]]
 name = "node_kinds_match_the_graph"
 desc = "Every graph of a program with a branch, closures and a fold lists the kinds the graph has, in the order `nodes` answers; the graph inventory and the kinds match the std::jgir dump of the same program. A literal written in a `with` position is built at the call, after the ordinary arguments (design principles 7.9), so it takes the last data node of its graph. `nodes` answers the canonical order (design principles 10.4), and the walk numbers a graph from what it returns: the creation order -- `Port, Port, Oper, Join, Pick, Oper, Oper`, which puts the `join` the branch ends at before the two operations that follow it -- is not what an entry asserts. Three of the fifteen lists carry the same kinds in a different order: `pick` is `Port, Port, Oper, Oper, Oper, Pick` (a branch owns its arms, so no join node follows it), `kinds` is `Port, Oper, Data, Oper` (the operator before the data it takes), and `main` is `Data, Data, Func, Oper, Oper, Data, Data, Oper, Oper, Oper, Oper, Gate` (the two data nodes `main` builds first: it declares no return value, so it builds no `0` to return). The fold is one loop: `prelude::fold` is `Port, Port, Data, Port, Port, Port, Call, Oper, Port, Loop, Data, Oper, Func`, and the `prelude::last_or<int>` graph it calls holds the empty-sequence branch as `Port, Oper, Port, Oper, Pick`. The four anonymous graphs are named after the id they were created with, and a name is not what this case is about, so the comparison renumbers them by first appearance (see the entry). `main` reads its own graph in a `view` block, so the body of that block is a graph of its own, called from `main`: `main` is now `Data, Oper, Data, Call, Gate`, and the fifth anonymous graph holds the reads and the prints in `main`'s body; a call of a helper that reads the draft is an access to it and keeps its written place, so that graph lists its nodes in the order those places give. The inventory below is the one the draft's own type gives: a resource clause is part of a function type (design principles 7.2), so the draft `main` opens is one type of its own and the body its `view` block builds is a graph of its own -- six of them are listed, and one more anonymous graph (`Port, Oper`) sits between that body and `prelude::map<string, Graph>`. The value the program prints and the kinds of every other graph are what they were, so this is one graph in the inventory and not a different program. The last map is named by its type arguments and its callback's resource clause: `kinds` hands `kind` to it, `kind` uses its parameter, and the reading places that use on the element `map` applies the callback to (`item`), so `kinds`'s inferred set names `item` beside the graph resources; a use of the handed callback's own parameter is supplied by the callee at a call this site cannot see, so its class stays unnamed (`any handle`). That instance carries that set's clause."
-kind = "behavior"
 case = "../../../cases/modules/graph_kinds.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 # The four anonymous graphs are named after the id they were created with, and that number is a
 # counter: a change that builds more graphs before this program moves it without touching anything
 # this case is about (`agents/refactor.md`: a test does not measure a count that changes for reasons
@@ -82,10 +82,8 @@ timeout_ms = 10000
 [[tests]]
 name = "anyof_callbacks_keep_their_instances"
 desc = "Two callbacks of the same `Graph -> NodeKind[]` type whose inferred sets differ by the console write, and both name the element resource `item` beside the graph resources, the handed callback's own parameter use left unnamed (`any handle`), make two `map` instances with distinct names; two callbacks whose clauses fix their resources make two distinct instances too. A `map` instance is named by its type arguments and its callback's resource clause, so an inferred set must reach the type rather than collapse into the bare type-argument name. The resource-generic wrappers over them show the other route: `every_kind` and `each_int` fix the callback resources on instantiation and make two instances each, with no bare open instance in the program."
-kind = "behavior"
 case = "../../../cases/modules/anyof_callbacks/callbacks.cml"
 args = ["${case}", "std::stats", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -121,20 +119,16 @@ timeout_ms = 10000
 [[tests]]
 name = "reads_of_one_graph"
 desc = "The nodes, inputs, users, purity and printed form of a small graph. Every node has a position, a parameter's port included: the port stands for the parameter, so it carries the position the parameter is written at."
-kind = "behavior"
 case = "../../../cases/modules/graph_read.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[%0 Port : int, %1 Data : int, %2 Oper std:op/mul_l : int, %3 Data : int, %4 Oper std:op/add_l : int]\n[0, 0, 2, 0, 2]\n[1, 1, 1, 1, 0]\n[false, false, true, false, true]\n[none, none, std:op/mul_l, none, std:op/add_l]\n[int, int, int, int, int]\n[[], [], [], [], []]\n[null, 2, null, 1, null]\n[true, true, true, true, true]\n[none, compute]\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "tags_are_attribute_values"
 desc = "`graph::tags(n)` gives a `string[]`: one text per attribute of the node, the tag's own text (`name` or `name=value`), in name order. The comprehension in the program lowers to a loop carrying `repetition.ordered="comprehension"`; the array holds that text as one element and the empty array when the node has no attribute, so the reading is a value and not the pre-joined string it used to be."
-kind = "behavior"
 case = "../../../cases/modules/graph_tags_value.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ['[[repetition.ordered="comprehension"]]']
 timeout_ms = 20000
 
@@ -144,10 +138,8 @@ timeout_ms = 20000
 [[tests]]
 name = "camel_pass_runs_on_the_program"
 desc = "A Camel pass reads the program being processed and returns it; the pipeline goes on."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "identity::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2\n[__root__, main]\n42\n"
 timeout_ms = 10000
 
@@ -231,10 +223,8 @@ timeout_ms = 10000
 name = "camel_pass_reads_module_level_values"
 tier = "slow"
 desc = "A pass reads module-level values of its module: a literal, an expression of them, the result of a call and a value a helper reads."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "values::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2 4 7 13\n6\n42\n"
 timeout_ms = 10000
 
@@ -242,10 +232,8 @@ timeout_ms = 10000
 name = "camel_pass_module_level_values_run_each_time"
 tier = "slow"
 desc = "The same pass twice: each run computes the module-level values of its program before the pass body."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "values::show", "values::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2 4 7 13\n6\n2 4 7 13\n6\n42\n"
 timeout_ms = 10000
 
@@ -253,10 +241,8 @@ timeout_ms = 10000
 name = "camel_pass_reads_values_computed_from_a_c_module"
 tier = "slow"
 desc = "A pass reads a value imported from a module written in C++ (pi) and values computed from it and from an imported function at the module's top level."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "imported_values::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3.141592653589793\n1.5707963267948966 4.0\n42\n"
 timeout_ms = 10000
 
@@ -264,10 +250,8 @@ timeout_ms = 10000
 name = "camel_pass_module_importing_a_camel_module"
 tier = "slow"
 desc = "A pass module may import a library written in Camel: the imported function is declared and built by the pass program's builder and runs ."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "camel_import_values::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 2, 3, 3, 4]\n42\n"
 timeout_ms = 10000
 
@@ -275,10 +259,8 @@ timeout_ms = 10000
 name = "camel_pass_reads_a_value_imported_from_a_camel_library"
 tier = "slow"
 desc = "A pass reads a value imported from a library written in Camel, and a top-level value built from it and from a call into that library (the definition-library property)."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "valuereader::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "5 14\n42\n"
 timeout_ms = 10000
 
@@ -286,10 +268,8 @@ timeout_ms = 10000
 name = "camel_pass_reads_the_handover_reproduction"
 tier = "slow"
 desc = "The reproduction program: a module-level literal (`two = 2`) and a module-level value computed by a call (`twelve = two + ten()`), read by the pass."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "gl::apply", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2 12\n42\n"
 timeout_ms = 10000
 
@@ -298,11 +278,9 @@ timeout_ms = 10000
 [[tests]]
 name = "graph.pass_module_found_from_a_bare_entry_filename"
 desc = "The entry file written as a bare file name -- `camel edits.cml probes::count_adds std::nvm`, run in the case's own directory -- finds the module beside it, and reads exactly what `./edits.cml` and an absolute path read. A pass is resolved against the entry program's own directory, and that directory is read from the entry path: `edits.cml` names no directory at all, so its parent is the empty path, and an empty path used to be the whole answer -- the entry program's own directory was dropped from the search roots and `probes::count_adds` was `UnrecognizedGraphPass`, while `./edits.cml` gave `.` and worked. The case is a harness because the test runner starts every process in the repository root and the defect is about the shape of the path word: the compiler has to be started from the case's directory with the bare name in its argument list."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/modules/graph_pass/bare_entry_filename.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["edits.cml: exit 0", "./edits.cml: exit 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -310,10 +288,8 @@ timeout_ms = 120000
 [[tests]]
 name = "txn_replace_and_commit"
 desc = "x + 0 is replaced by x in a transaction; the committed program no longer has the add and runs as before."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits.cml"
 args = ["${case}", "probes::count_adds", "probes::fold_zero_adds", "probes::count_adds", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n0\n126\ntext\n"
 timeout_ms = 10000
 
@@ -336,10 +312,8 @@ timeout_ms = 10000
 name = "txn_two_commits_are_two_values"
 tier = "slow"
 desc = "Two transactions edit one graph of the same Program; each commit makes a Program of its own (design principles 10.1), so the second succeeds too."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits.cml"
 args = ["${case}", "probes::conflict", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "ok\n126\ntext\n"
 timeout_ms = 10000
 
@@ -357,10 +331,8 @@ timeout_ms = 10000
 [[tests]]
 name = "neutral_elements_by_std_opt_algebra"
 desc = "The reference: std::cxx::algebra restricted to the neutral elements."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"name\": \"main\"", "\"name\": \"chain\"", "\"name\": \"small\"", "\"name\": \"anchor\"", "\"name\": \"keep\"", "\"label\": \"std:io/println\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 20000
@@ -371,7 +343,6 @@ desc = "neutral::integers, written in Camel with the graph module, gives the sam
 kind = "differential"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
 args = ["${case}", "neutral::integers", "std::jgir", "std::nop"]
-expect_exit = 0
 compare_to = "neutral_elements_by_std_opt_algebra"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
@@ -381,10 +352,8 @@ timeout_ms = 20000
 name = "neutral_elements_program_still_runs"
 tier = "slow"
 desc = "The program after the Camel pass computes what it did."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
 args = ["${case}", "neutral::integers", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n11\n7\n10\n"
 timeout_ms = 20000
 
@@ -402,10 +371,8 @@ timeout_ms = 20000
 [[tests]]
 name = "neutral_identities_by_std_opt_algebra"
 desc = "The reference: std::cxx::algebra neutral_only=true removes all five identities of both integer types."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_identities.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = '''
 ({input,assert})=>{
@@ -424,10 +391,8 @@ timeout_ms = 20000
 [[tests]]
 name = "neutral_identities_by_the_rule_library"
 desc = "rules::simplify removes the same five identities and leaves the same graph: the library has these laws."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_identities.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = '''
 ({input,assert})=>{
@@ -447,12 +412,10 @@ timeout_ms = 20000
 name = "neutral_identities_execution"
 tier = "slow"
 desc = "The five identities keep the value, including at the type's upper bound, on every back end."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_identities.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "7\n7\n9223372036854775806\n2147483646\n"
 timeout_ms = 20000
 
@@ -462,10 +425,8 @@ timeout_ms = 20000
 [[tests]]
 name = "neutral_mode_keeps_the_other_laws"
 desc = "neutral_only=true leaves x*0, x-x, x/1 and -(-x): the mode's set is only the five neutral elements."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_kept.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = '''
 ({input,assert})=>{
@@ -484,10 +445,8 @@ timeout_ms = 20000
 [[tests]]
 name = "the_library_simplifies_the_other_laws"
 desc = "rules::simplify removes those same four forms: the difference is the mode, not a law the library lacks."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_kept.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = '''
 ({input,assert})=>{
@@ -514,10 +473,8 @@ timeout_ms = 20000
 name = "neutral_mode_keeps_the_named_node"
 tier = "slow"
 desc = "neutral_only=true leaves x+0 when that add is the graph's return node."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = '''
 ({input,assert})=>{
@@ -534,10 +491,8 @@ timeout_ms = 20000
 name = "the_rule_engine_retargets_the_named_node"
 tier = "slow"
 desc = "rules::simplify rewrites the same add and moves the graph's return to the port: the rule engine's job is the handover, not the refusal the C++ pass's isReplaceable applies (this is the engine's job, not a rule condition)."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
 args = ["${case}", "rules::simplify", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script = '''
 ({input,assert})=>{
@@ -556,10 +511,8 @@ timeout_ms = 20000
 [[tests]]
 name = "unused_values_by_std_opt_dce"
 desc = "The reference: std::cxx::dce restricted to values, after folding and inlining."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/unused_target.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::inline", "std::cxx::fold", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"name\": \"main\"", "\"label\": \"std:io/println\"", "\"label\": \"4\"", "\"label\": \"7\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 20000
@@ -570,7 +523,6 @@ desc = "unused::values, written in Camel with the graph module, gives the same g
 kind = "differential"
 case = "../../../cases/modules/graph_pass/unused_target.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::inline", "std::cxx::fold", "unused::values", "std::jgir", "std::nop"]
-expect_exit = 0
 compare_to = "unused_values_by_std_opt_dce"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
@@ -580,10 +532,8 @@ timeout_ms = 20000
 name = "unused_values_program_still_runs"
 tier = "slow"
 desc = "The program after the Camel pass computes what it did."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/unused_target.cml"
 args = ["${case}", "std::cxx::fold", "std::cxx::inline", "std::cxx::fold", "unused::values", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n4\n"
 timeout_ms = 20000
 
@@ -593,12 +543,10 @@ timeout_ms = 20000
 [[tests]]
 name = "function_rewritten_in_place"
 desc = "x + 0 is removed from a function value's graph; the new function has no such add and computes the same."
-kind = "behavior"
 case = "../../../cases/modules/graph_function.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "target\n1\n0\n15\n15\n"
 timeout_ms = 20000
 
@@ -607,10 +555,8 @@ timeout_ms = 20000
 [[tests]]
 name = "facts_of_graphs_and_nodes"
 desc = "A graph that only computes has no external effect, one that prints has; the shape of a tensor value, which every numeric array states now (its element type and its extents, `?` for an extent nobody fixed); no permissions are granted. The shape list reads `[f32 [?], int [2], f32 [2, 3]]` because `nodes` answers the canonical order (design principles 10.4), which numbers the graph from what it returns -- the `f32` value first -- and the two facts are the same facts in the walk's own order; the int array's length 2 is what its literal states."
-kind = "behavior"
 case = "../../../cases/modules/graph_facts.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "false\nfalse\ntrue\ntrue\n[f32 [?], int [2], f32 [2, 3]]\n[0, 0, 0, 0, 0]\n"
 timeout_ms = 10000
 
@@ -619,10 +565,8 @@ timeout_ms = 10000
 [[tests]]
 name = "neutral_elements_with_var_by_std_opt_algebra"
 desc = "The reference on a program with var slots."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_var_target.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"name\": \"main\"", "\"label\": \"std:io/println\"", "\"label\": \"3\"", "\"label\": \"5\"", "\"label\": \"7\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 timeout_ms = 20000
@@ -633,7 +577,6 @@ desc = "neutral::integers skips the written slots as the C++ pass does, so the g
 kind = "differential"
 case = "../../../cases/modules/graph_pass/neutral_var_target.cml"
 args = ["${case}", "neutral::integers", "std::jgir", "std::nop"]
-expect_exit = 0
 compare_to = "neutral_elements_with_var_by_std_opt_algebra"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
@@ -643,10 +586,8 @@ timeout_ms = 20000
 name = "neutral_elements_with_var_still_runs"
 tier = "slow"
 desc = "The program after the Camel pass prints what it did."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_var_target.cml"
 args = ["${case}", "neutral::integers", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "5\n7\n3\n"
 timeout_ms = 20000
 
@@ -657,10 +598,8 @@ timeout_ms = 20000
 name = "pass_module_imports_a_camel_library"
 tier = "slow"
 desc = "imports::count uses array::flat_map on a local array; the Camel library is built with the pass module."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "imports::count", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 2, 3, 3, 4]\n42\n"
 timeout_ms = 10000
 
@@ -671,10 +610,8 @@ timeout_ms = 10000
 name = "pass_module_calls_a_monomorphic_camel_function"
 tier = "slow"
 desc = "monomorphic::show calls libvals::nine and libvals::addOne directly; both return their values."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "monomorphic::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "9\n42\n42\n"
 timeout_ms = 10000
 
@@ -685,10 +622,8 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_module_imported_by_the_program"
 desc = "sharedvals::run is the pass, and shared_target.cml imports the same module; both compute with their own graphs."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/shared_target.cml"
 args = ["${case}", "sharedvals::run", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "42\n10\n2\n4\n"
 timeout_ms = 10000
 
@@ -699,10 +634,8 @@ timeout_ms = 10000
 [[tests]]
 name = "two_camel_passes_share_a_module"
 desc = "firstuser::run and seconduser::run import sharedvals under different names; the program imports it too."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/shared_target.cml"
 args = ["${case}", "firstuser::run", "seconduser::run", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "10\n6\n20\n8\n2\n4\n"
 timeout_ms = 10000
 
@@ -713,10 +646,8 @@ timeout_ms = 10000
 name = "pass_module_imports_a_camel_library_transitively"
 tier = "slow"
 desc = "chain::show calls chainlib::six, which calls innerlib::triple; both modules are built with the pass."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "chain::show", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n42\n"
 timeout_ms = 10000
 
@@ -967,10 +898,8 @@ timeout_ms = 10000
 name = "camel_pass_parameters"
 tier = "slow"
 desc = "params::report reads string, int, f64, f32 and bool parameters, at a call site and in a closure."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "params::report label='ok' n=21 scale=2.5 small=1.5 flag=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "ok\n21\n42\n[21, 42, 63]\n2.5\n1.5\ntrue\n42\n"
 timeout_ms = 10000
 
@@ -1023,10 +952,8 @@ timeout_ms = 10000
 [[tests]]
 name = "constant_folding_makes_a_value"
 desc = "fold_constants::fold folds int additions through add_constant and replace; the result runs as before."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/fold_target.cml"
 args = ["${case}", "fold_constants::fold", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n"
 timeout_ms = 20000
 
@@ -1034,10 +961,8 @@ timeout_ms = 20000
 name = "constant_folding_survives_a_safepoint"
 tier = "slow"
 desc = "The same pass with a collection forced at every safepoint while the new string constant is live."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/fold_target.cml"
 args = ["--gc-stress", "safepoint=1", "${case}", "fold_constants::fold", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "7\n"
 timeout_ms = 30000
 
@@ -1048,10 +973,8 @@ timeout_ms = 30000
 [[tests]]
 name = "constants_of_every_type"
 desc = "typed_constants::make creates an int, an f64, a bool and a string constant and counts each after the commit."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/typed_target.cml"
 args = ["${case}", "typed_constants::make", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n1\n1\n1\n"
 timeout_ms = 20000
 
@@ -1059,10 +982,8 @@ timeout_ms = 20000
 name = "constants_of_every_type_survive_a_safepoint"
 tier = "slow"
 desc = "The same pass with a collection forced at every safepoint while the four new values are live."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/typed_target.cml"
 args = ["--gc-stress", "safepoint=1", "${case}", "typed_constants::make", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n1\n1\n1\n"
 timeout_ms = 30000
 
@@ -1073,10 +994,8 @@ timeout_ms = 30000
 name = "regions_of_a_program_without_regions"
 tier = "slow"
 desc = "Every node of a graph with the body only is in region 0, whose kind is Root."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
 args = ["${case}", "regionprobe::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2\n2\n0\n2\n4\n4\n0\n4\n42\n"
 timeout_ms = 10000
 
@@ -1087,10 +1006,8 @@ timeout_ms = 10000
 # their stamps are whatever the counter had reached), not because a count is wrong.
 name = "regions_after_inlining"
 desc = "After std::cxx::inline, body nodes are Root, inlined nodes are in Inline regions with a parent, and an Arm region is kept."
-kind = "behavior"
 case = "../../../cases/modules/graph_pass/region_target.cml"
 args = ["${case}", "std::cxx::inline", "regionprobe::report", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2\n2\n0\n2\n6\n5\n0\n6\n9\n4\n4\n9\n3\n"
 timeout_ms = 20000
 
@@ -1098,12 +1015,10 @@ timeout_ms = 20000
 [[tests]]
 name = "handles_compare_by_reference"
 desc = "A handle of the `graph` module compares with `==` and `!=`: `==` is the declaration in stdlib/graph.cml, two handles are equal when they name the same thing of the same Program, and `!=` is `!(==)` on it -- the module keeps no entry in `__neq__` for either, and nothing in the graph is named `graph:ne`."
-kind = "behavior"
 case = "../../../cases/modules/graph_handles_compare.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = """true false
 false true
 true false
@@ -1112,21 +1027,17 @@ true false
 [[tests]]
 name = "handles_compare_in_the_graph"
 desc = "The same program printed as a graph: a handle's `!=` is `graph:eq` and `:op/not` on its answer, and nothing in the graph is named `graph:ne` -- the group `__neq__` has no entry for a declared handle `==`."
-kind = "behavior"
 case = "../../../cases/modules/graph_handles_compare.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["label=\"graph:eq\"", "label=\"std:op/not\""]
 expect_output_not_contains = ["graph:ne"]
 
 [[tests]]
 name = "draft_id_is_refused_and_the_published_id_is_a_position"
 desc = "A node of a draft has no canonical number, and `id` refuses rather than answer the place the node holds in the draft -- that place is the order the nodes were made in, and the commit replaces it, so an answer there is a number of the right shape and the wrong value (design principles 10.4). The refused reading is a runtime fault, `RuntimeDiag::InvalidArgument` of `graph.id`, and its message is the answer: it says the node belongs to a draft, that a draft has no canonical number, and that `creation_id` is the reading for the draft's own order. The same body with the commit in it reads `id` of every node of the published graph, and the numbers are the positions in `nodes` -- the definition of the reading, checked as `0..n-1` and not sampled."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/graph_draft_id.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["Invalid argument of 'graph.id'", "a draft has no canonical number", "creation_id", "reading `id` of a draft's node is refused, and the refusal says why: PASS", "reading `id` after the commit is the position in `nodes`: PASS"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
@@ -1134,8 +1045,6 @@ timeout_ms = 120000
 [[tests]]
 name = "view_node_count_builds"
 desc = "Counting a view's nodes with its predicate must build: `probe` is never called, yet every function the program declares is built, and a body that takes `nodes(d)->count<func (n: Node) => bool { true }>()` must produce a runtime graph the edge-invariant check accepts. The array count takes its predicate as a with-argument; without it the call does not fit the prelude's range count."
-kind = "behavior"
 case = "../../../cases/modules/graph_view_node_count.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["view_count_ok"]
