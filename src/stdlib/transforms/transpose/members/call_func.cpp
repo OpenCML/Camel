@@ -15,6 +15,7 @@
 #include "transpose/walk_member.h"
 #include "../transpose_operator.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <optional>
