@@ -358,6 +358,10 @@ struct StateRead {
     /// gives the state's own reference to its result instead of giving the result a reference of
     /// its own, which the run time reads (`loopStatesReturningOwnValue`).
     bool handedBack = false;
+    /// The state's value is not an array: there is no storage of the state for the rule to decide
+    /// about and no chain to walk. The reading prints a word of its own for it (`no-array`), so a
+    /// reader does not take the state for a value the round copies.
+    bool noArray = false;
     /// The updates the round writes this state through, from its next value back to the state's
     /// port: the nodes the plan writes a storage decision at (`planLoopStateReuse`).
     std::vector<gc_node_ref_t> chain;
@@ -456,9 +460,12 @@ StateRead readLoopState(
     const camel::core::type::Type *type = loop.stateType(j);
     if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
         // No array, no storage to reuse and no bytes to write over: nothing on the state's chain is
-        // an update and the plan asks for nothing. Both answers are "not in place", and they agree.
+        // an update and the plan asks for nothing. Both answers are "not in place", and they agree;
+        // the reading names the reason (`no-array`) instead of printing `copying`, which would say
+        // the round copies a state it makes.
         read.plan    = StateAnswer::Copy;
         read.form    = StateAnswer::Copy;
+        read.noArray = true;
         return read;
     }
     const gc_node_ref_t port = loop.bodyStateParam(j);
@@ -1013,7 +1020,24 @@ void dumpLoopStateReuse(
                 } else {
                     ++disagree;
                 }
-                os << " plan=" << answerWord(read.plan) << " form=" << answerWord(read.form)
+                // Two of the "not in place" states get a word of their own, because `copying` would
+                // say the round copies an array where nothing is copied: `unchanged` when the
+                // round hands the state back as its own value (the chain has no update, and the
+                // round keeps the state's own reference -- `loopStatesReturningOwnValue`), and
+                // `no-array` when the state's value is not an array (there is no storage of the
+                // state to write, the round makes its own value). Both are the reading's words, as
+                // `declared` is the `--copies` reading's: the rule's answer stays "not in place"
+                // and the decision the plan writes is the same one. A state whose chain has an
+                // update, or passes a hop where nothing is written in place, stays `copying`:
+                // there the round's value is not the array it was handed.
+                const bool unchanged = read.handedBack && read.chain.empty();
+                const char *planWord = read.noArray ? "no-array"
+                                       : unchanged  ? "unchanged"
+                                                    : answerWord(read.plan);
+                const char *formWord = read.noArray ? "no-array"
+                                       : unchanged  ? "unchanged"
+                                                    : answerWord(read.form);
+                os << " plan=" << planWord << " form=" << formWord
                    << " initial=" << (read.initialCopied ? "copied" : "reused")
                    << " agree=" << (agrees ? "yes" : "no");
                 if (withWhy && read.plan == StateAnswer::Copy && read.copyWhy != nullptr) {

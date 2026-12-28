@@ -1,0 +1,37 @@
+// A loop state holds an array the round does not write: the state is handed back unchanged, and
+// the array is the same one in every round -- the round rebuilds only what changes. Three writings
+// of the same fact: the state is a struct rebuilt each round (`rebuild`), the array is one value of
+// a state beside a counter (`kept`), and the loop hands its round out as a stream whose elements
+// carry the array (`delivered`). Each runs a thousand rounds over seven elements; the array is
+// written nowhere, so the final state's array is the one the loop started with: a thousand rounds,
+// length seven, first element 0, last 6. `inspect --loop-state` reads the array state as
+// `unchanged` (the chain has no update, nothing is copied), `inspect --copies` has no row for it,
+// and the four back ends print the same answer.
+
+type State = { i: int, xs: int[] }
+
+func rebuild(xs: int[]) => int {
+    let init: State = { i: 0, xs: xs }
+    let t = (loop s = init while s.i < 1000 do { i: s.i + 1, xs: s.xs })->last
+    return t.i * 100 + len(t.xs) * 10 + t.xs[6]
+}
+
+func kept(xs: int[]) => int {
+    let t = (loop i = 0, ys = xs while i < 1000 do (i + 1, ys))->last
+    return t.0 * 100 + len(t.1) * 10 + t.1[6]
+}
+
+func rounds(xs: int[]) => State.. {
+    let init: State = { i: 0, xs: xs }
+    return loop s = init while s.i < 1000 do { i: s.i + 1, xs: s.xs }
+}
+
+func delivered(xs: int[]) => int {
+    let last = (each for s in rounds(xs) do s.xs)->last
+    return len(last) * 10 + last[6]
+}
+
+func main() {
+    let xs = [k for k in 0 .. 7]
+    println(rebuild(xs), kept(xs), delivered(xs))
+}

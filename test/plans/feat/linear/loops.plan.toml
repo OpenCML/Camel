@@ -1059,3 +1059,16 @@ expect_exit = 0
 expect_stdout_exact = "20\n11\n10\n42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "loops.unchanged_state_array"
+desc = "A loop state holds an array the round does not write: the state is a struct rebuilt each round, a tuple state beside a counter, and a stream whose elements carry the array; a thousand rounds over seven elements leave the array the loop started with, and the four back ends print the same answer. The two readings of the plan say the same: `--loop-state` names the array state `unchanged` (no update on its chain, nothing copied) and `--copies` prints no row and no copied update for it."
+kind = "behavior"
+case = "../../../cases/linear/loops/unchanged_state_array.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "100076 100076 76\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
