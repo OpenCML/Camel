@@ -1,8 +1,12 @@
-// The transpose of the read of one element, `xs[i]`, is an array of zeros of the extents the type of
-// `xs` states with the cotangent at `i` (`idx_arr_t`). `float[3]` states them and answers
-// `[0.0, 1.0, 0.0]`; `float[]` states none, so the law has no extents to be handed and no instance of
-// it exists. The refusal names the declaration to write (`parameter-shape`, the parameter and its type)
-// and not the law's type parameters.
+// The transpose of the read of one element, `xs[i]`, scatters the cotangent into zeros of the forward
+// array's length (`pick_at`'s law, `scatter_into(zeros_base(ct, len(xs)), i, ct)` -- the same read the
+// forward half writes for its tangent, `jvp_idx_arr` handing `len(xs)`, a value of the primal). The
+// length is a value the transposition reads, so the member takes the array's value as a port beside
+// the cotangent, and the walk asks for the parameter's value when the body does not have it.
+// `float[3]` states the extents and the member needs no value port; `float[]` states none (design
+// principles 5.4), so the member needs one, and a bare `transpose` promises the cotangent alone: the
+// refusal names the declaration to write (`parameter-shape`, the parameter and its type) and the
+// ports the member took, and not the law's type parameters.
 import rulesets.transpose
 import { transpose } from transforms
 

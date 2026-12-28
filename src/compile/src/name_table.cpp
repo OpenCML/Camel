@@ -303,6 +303,12 @@ ModuleNames *NameTable::find(const Module *module) const {
     return it == modules_.end() ? nullptr : it->second.get();
 }
 
+void NameTable::release(const Module &module) {
+    if (const auto it = modules_.find(&module); it != modules_.end()) {
+        modules_.erase(it);
+    }
+}
+
 const Module *NameTable::preludeOf(const Module &importer) const {
     const auto context = importer.context();
     return context ? context->preludeModule().get() : nullptr;
@@ -600,6 +606,32 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
                 if (!names->values.contains(valueName)) {
                     names->values[valueName].push_back(record);
                 }
+            }
+        }
+    }
+    // The operator declarations of the unit a record states as facts: their rows are no nodes of
+    // the tree, so the name phase reads them as the body-less operator declarations they stand
+    // for. The table marks the name as the module's operator group (its export form is read from
+    // that, and an exported one is exported with the group the declaration makes); the rule's
+    // candidates and signature are the record's facts, which the candidate source reads itself.
+    // The declaration states the signature the row writes, the one a declaration read from source
+    // states, so a value use of the name (`typeOfOperatorValue`) reads the same type and a pass
+    // declaration is not taken for an operator's.
+    if (program_ != nullptr) {
+        const auto facts = program_->catalogueNativeOperators_.find(&module);
+        if (facts != program_->catalogueNativeOperators_.end()) {
+            for (const ProgramState::CatalogueOperatorFact &fact : facts->second) {
+                auto declaration           = std::make_unique<Declaration>();
+                declaration->name          = fact.name;
+                declaration->module        = &module;
+                declaration->kind          = NameKind::Operator;
+                declaration->operatorGroup = true;
+                declaration->pass          = fact.pass;
+                declaration->signature =
+                    ProgramState::decodeCatalogueOperatorSignature(fact.signatureCell);
+                Declaration *record = declaration.get();
+                names->operators[fact.name].push_back(record);
+                names->declarations.push_back(std::move(declaration));
             }
         }
     }

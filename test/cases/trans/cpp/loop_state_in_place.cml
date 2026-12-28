@@ -2,11 +2,13 @@
 // to the standalone Array, where `append` copies a block another holder shares and moves one it
 // does not, so the private copy the rewrite puts before the loop has nothing to do and the
 // values are those of the interpreter. The multi-state forms translate the same way.
+// A `while` loop's value is a stream, which std::cpp does not spell (repetition 5); these forms
+// use the `for` shape, which collects its rounds and still appends in place (repetition 36).
 func grow(n: int) => int[] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
     // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space can be empty, so the empty sequence answers the initial state -- the old value.
-    let states = loop xs: int[] = [0] while len(xs) < n do xs->append<7>
+    let states = loop xs: int[] = [0] for r in 1 .. n do xs->append<7>
     return states->last_or<[0]>
 }
 
@@ -18,19 +20,27 @@ func gather(xs: int[]) => int[] {
 }
 
 func growCounted(n: int) => (int[], int) {
-    return loop xs: int[] = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
+    let init: (int[], int) = ([0], 0)
+    let states = loop xs: int[] = [0], rounds = 0 for r in 1 .. n do (xs->append<7>, rounds + 1)
+    return states->last_or<init>
 }
 
 func countAndGrow(n: int) => (int, int[]) {
-    return loop rounds = 0, xs: int[] = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
+    let init: (int, int[]) = (0, [0])
+    let states = loop rounds = 0, xs: int[] = [0] for r in 1 .. n do (rounds + 1, xs->append<7>)
+    return states->last_or<init>
 }
 
 func growBoth(n: int) => (int[], int[]) {
-    return loop xs: int[] = [0], ys: int[] = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
+    let init: (int[], int[]) = ([0], [10])
+    let states = loop xs: int[] = [0], ys: int[] = [10] for r in 1 .. n do (xs->append<7>, ys->append<8>)
+    return states->last_or<init>
 }
 
 func growConst(n: int) => (int[], int) {
-    return loop xs: int[] = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
+    let init: (int[], int) = ([0], 9)
+    let states = loop xs: int[] = [0], fixed = 9 for r in 1 .. n do (xs->append<7>, 0)
+    return states->last_or<init>
 }
 
 func main() sync {

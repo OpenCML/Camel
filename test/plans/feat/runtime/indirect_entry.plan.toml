@@ -1,0 +1,28 @@
+id = "runtime.indirect_entry"
+order = 394
+tier = "fast"
+tags = ["feat", "runtime", "fvm", "function_value", "witness"]
+desc = "A function-value call site whose callee's version entry is retired and whose bytecode range is reused by another graph re-enters the callee through its new entry: the entry graph calls `main` twice, with `main`'s closure program entry retired and its range taken by `filler` in between, and `main` prints on both calls."
+
+# `test::indirect_entry` runs the entry graph through a fast VM whose compiled image it controls:
+# after the first call the call site has recorded `main`'s entry pc for the closure program of the
+# function value; the pass retires that entry, gives its range back, compiles `filler` into the
+# range, and calls the entry graph again. The reading is that the range was reused from the retired
+# entry's pc and that the second call compiled `main` again; the case's output shows it ran. Every
+# back end runs the pass before its own scheduling, so the same case and witness run on all four.
+[[tests]]
+name = "runtime.indirect_entry.reused_range"
+desc = "The entry graph's call of `main` through a function value runs `main` once, its entry is retired and the range is taken by `filler`, and the second call runs `main` again instead of jumping to the old pc; the pass reads the range reuse and the second compile, and `main` prints on each entry."
+kind = "behavior"
+case = "../../../cases/runtime/indirect_entry/reused_range.cml"
+args = ["${case}", "test::indirect_entry", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = """MAIN
+MAIN
+[INDIRECT] filler_reused_old_pc=1 rebuilt=1
+MAIN
+"""
+expect_stdout_not_contains = ["[INDIRECT] MISSING"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

@@ -402,6 +402,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         const void *key                 = nullptr; // the Function's graph the record was made for
         const camel::runtime::Program *program = nullptr; // and the closure whose table it reads
         camel::runtime::GCGraph *target = nullptr;
+        // The version entry the entry pc came from. Retiring that entry, or publishing another
+        // range in it, gives its code back; a record whose entry no longer holds this pc names
+        // bytecode that may belong to another compile.
+        const camel::runtime::FastVmCodeEntry *entry = nullptr;
         size_t entryPc                  = 0;
         struct Port {
             camel::runtime::gc_data_idx_t dst;

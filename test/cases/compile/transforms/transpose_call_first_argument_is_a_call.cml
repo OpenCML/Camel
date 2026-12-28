@@ -29,15 +29,18 @@
 //     Runtime graph 'transpose_of_f' has CALL node 2 without callee input.
 //
 // That was a compiler defect, not the program's fault, and it is fixed: the walk no longer asks a call's
-// operands whether they name a callee, so this program reads the refusal it owes -- the same one the
-// closure gets when the first argument is a bare name --
+// operands whether they name a callee. Under the closure-call rule (`skeleton.cn.md` 6.1) the call
+// reaches the closure's code `__g_568____closure` with the capture `x` as its leading parameter, the
+// member of the expanded code is built, and what refuses is its rule reading a value the caller does
+// not carry -- the operand `y * z` is computed from arguments `g(x)` and `1.0`:
 //
-//     TRANSPOSE function=f skip=call-no-transpose node=5 callee=none value=3:10 with=2:4 reason=function-closure
+//     TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry
+//     TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure
 //
-// and stops at exit 1 with the forward line `18.0` printed. The paper answer is still 12 (this program's
-// derivative exists); it is owed to a transform that can take the captured `x` as a parameter of its own,
-// which is the piece `transpose_no_tangent_closure.cml` measures. What this case holds is the reading: no
-// operand is a callee, and a compiler internal error is not an answer.
+// and it stops at exit 1 with the forward line `18.0` printed. The paper answer is still 12 (this
+// program's derivative exists); the refusal names the closure's code as the callee and the computed
+// value as what is missing, and no operand is taken for a callee. What this case holds is the reading:
+// a compiler internal error is not an answer.
 import rulesets.transpose
 import { transpose } from transforms
 

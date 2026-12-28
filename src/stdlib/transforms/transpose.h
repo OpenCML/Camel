@@ -242,16 +242,6 @@ enum class TransposeRefusalCause {
     /// result, or the round's body walk stopped without a cause of its own (a value a round read
     /// from outside has no zero the transposed tree could write for its empty case).
     EachShape,
-    /// A call the transposition meets hands a **closure with captured values** to a function -- a
-    /// body-built `BIND` over values it captured, one of them a value a cotangent is answered for
-    /// (a value with a tangent space). Skeleton 6.1 says a call of a closure is a call of its code
-    /// with the captures as extra arguments, so their cotangents are answers of the transposed
-    /// callee; that step is not built yet (skeleton 6.1 says what it is). The transposed callee's
-    /// type has no slot
-    /// for those cotangents, and a cotangent that reached the closure's capture ports would be
-    /// dropped in silence -- `grad(vmap(f))` read `0.0 0.0 0.0` for every such function. The step
-    /// refuses by name at the call site instead of answering a wrong number.
-    ClosureCaptures,
 };
 
 /// The word the reading log spells `cause` as, or `nullptr` for `None`. The log's spelling and the

@@ -198,6 +198,10 @@ class NameTable {
     ModuleNames &
     adopt(const camel::core::module::Module &module, std::unique_ptr<ModuleNames> names);
     ModuleNames *find(const camel::core::module::Module *module) const;
+    /// Drops the table the name phase built for `module`: a read that tried the module's
+    /// declarations from the facts of its record and the checker did not accept them leaves the
+    /// module to the rows or source path, which builds its names again.
+    void release(const camel::core::module::Module &module);
     /// What `module` exports under `name`. A module without a table (a C++ module) answers from
     /// its own entities.
     ExportAnswer

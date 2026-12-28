@@ -103,6 +103,31 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // appends below), and those are not operands.
     const auto normOperands   = function->normInputsOf(ref);
     const size_t operandCount = normOperands.size();
+    // A read of one element out of a rank-one array whose type states no length: the shared reading
+    // (`transposeLengthlessElementRead`, `transpose/walk.h`) transposes it as `pick_at`'s law at
+    // the forward array's length, forwarding the array where the walk has its value and asking for
+    // the parameter's where it does not (design principles 5.4, 9.9). What the `transpose`
+    // operator's own call site does with a port its promise does not write is that site's reading
+    // (`entry.cpp`: `ParameterShape`, the declaration to state). A declaration that leaves the
+    // **rank** open (`T[..]`) or states a rank above one still stops at the declaration's name
+    // below.
+    switch (transposeLengthlessElementRead(
+        walkCtx,
+        ref,
+        cotangent[ref],
+        forward,
+        [&](gc_node_ref_t target, gc_node_ref_t node) { addCotangent(target, node); },
+        askForParameterValue,
+        portParameter,
+        true)) {
+    case LengthlessReadAnswer::NotThisRead:
+        break;
+    case LengthlessReadAnswer::Answered:
+        return true;
+    case LengthlessReadAnswer::Asked:
+    case LengthlessReadAnswer::Refused:
+        return false;
+    }
     // A law that takes the extents of an operand's type as its last port (`idx_arr_t`:
     // the read of one element, `xs[i]`, scatters into zeros of the extents the type of
     // `xs` states) has no instance for an array whose type states none, and the

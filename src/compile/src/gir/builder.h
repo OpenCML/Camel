@@ -560,17 +560,26 @@ class Builder {
     /// changed.
     bool declareUnitBeforeParse(
         const camel::core::module::module_ptr_t &module,
-        std::unique_ptr<camel::compile::gct::Tree> &tree);
+        std::unique_ptr<camel::compile::gct::Tree> &tree,
+        const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
+        const std::function<void()> &clearCheck);
     /// Declares a unit whose declarations the record states as facts before any source is read:
     /// the record's rows carry a function's closed signature, a type's structure, a value's
-    /// constant, and an operator declaration's signature, so the declaration tree is made from
-    /// the rows and no declaration text is parsed. Only a unit whose every row states its facts
-    /// is declared this way; true when the module is declared this way (`tree` is its declaration
-    /// tree), false leaves the module to the source path, with nothing of the module changed.
+    /// constant, an operator declaration's signature, and a tag or resource its places,
+    /// parameters, modifiers and members, so the declaration tree is made from the rows and no
+    /// declaration text is parsed. Only a unit whose every row states its facts is declared this
+    /// way; the declarations are checked through `typeCheck` before the module is declared, so a
+    /// checker error leaves the module to the rows or source path as a record that does not
+    /// answer; true when the module is declared this way (`tree` is its declaration tree), false
+    /// leaves the module to the source path, with nothing of the module changed. `clearCheck`
+    /// drops the check's objects `typeCheck` made on the front end before the trial tree is
+    /// released.
     bool declareUnitFromCatalogueFacts(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitCacheReading &reading,
-        std::unique_ptr<camel::compile::gct::Tree> &tree);
+        std::unique_ptr<camel::compile::gct::Tree> &tree,
+        const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
+        const std::function<void()> &clearCheck);
     /// The imports a record names, compiled to their declarations and checked against the closure
     /// the record states, their bindings noted on the module in the order they were written.
     /// `readCatalogueDeclarations` and `declareUnitFromCatalogueFacts` both take the record's
@@ -591,12 +600,32 @@ class Builder {
     bool noteCatalogueImports(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitRecord &record);
-    /// Declares the declarations a unit's record states as facts that are no row of its
-    /// declaration catalogue: the tags and resources the record carries. Called by the
-    /// declaration of every unit whose catalogue the record states, after the root graph exists
-    /// and before the module's names are read; a unit declared from its record's rows keeps the
-    /// rows' own tags and resources instead.
+    /// Reads the tag and resource rows a record states as facts and holds the declarations they
+    /// state for `declareCatalogueAuxRows`. A row that states its facts completely is taken; a
+    /// row that states none stays a plain row its source span is parsed from. `typeAt` resolves
+    /// the entry of the unit's type table a tag row's Value parameter names; it is the caller's,
+    /// because the unit's own types are the caller's to resolve. Nothing is declared on the
+    /// module here: false, with `why` naming the row, when a stated row does not read back, so
+    /// the read that asked is left to its source before the module is touched.
+    bool installCatalogueAuxRows(
+        const camel::core::module::module_ptr_t &module, const std::vector<std::string> &rows,
+        const std::function<bool(std::size_t, camel::core::type::Type *&)> &typeAt,
+        std::string &why);
+    /// Declares the tags and resources a unit's record states as facts: the declarations its
+    /// catalogue rows carry outside their text. Called by the declaration of every unit whose
+    /// record states them, after the root graph exists and before the module's names are read, and
+    /// by the rows read-back path before the slices are lowered, because a tag a declaration names
+    /// and a resource an atomic clause touches are looked up there. A unit's rows are installed
+    /// once; a second call for the same module declares nothing.
     void declareCatalogueAuxRows(const camel::core::module::module_ptr_t &module);
+    /// Adopts the catalogue declaration facts the context's program read from this module's
+    /// record into the program this builder builds: the operator declarations a record states as
+    /// facts, the tag and resource rows it states and the declaration rows it carries are the
+    /// module's declaration data, and a program of its own that declares the module again reads
+    /// them here, so the second declaration is the one the first made. Called by `declareModule`
+    /// for the module it declares; the facts' signature cells are shared, so each row's signature
+    /// decodes once in the process.
+    void adoptCatalogueDeclarations(const camel::core::module::Module &module);
     /// Reads the record of a unit whose source is not parsed and rebuilds its declarations from
     /// the catalogue the record carries: every row slice is parsed as the source text the row
     /// names, lowered into one construction tree in the order the rows stand in the source, and
@@ -607,7 +636,7 @@ class Builder {
     bool readCatalogueDeclarations(
         const camel::core::module::module_ptr_t &module,
         std::unique_ptr<camel::compile::gct::Tree> &tree,
-        const std::function<void(camel::compile::gct::Tree &)> &typeCheck);
+        const std::function<bool(camel::compile::gct::Tree &)> &typeCheck);
     /// Files the rule index of a unit's module: the rules the declarations state, the head each
     /// compiled to and the types it compiled to. `buildFrom` calls this after the body is built
     /// and `fileRulesOfCachedUnit` when the body came from the cache, so a cold build and a hit
@@ -1452,6 +1481,18 @@ class Builder {
     std::optional<camel::core::module::entity> ownNativeEntity(const Reference &ref);
     // The operator URI a body-less declaration names, from its `from '...'` clause when it has one.
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
+    // The signature a rule of a body-less declaration publishes: a native operator's C++ record
+    // states the classes and the qualified names of the resources it touches, and the declaration
+    // publishes the signature with the record's resources (declareNativeOperator); a pass's
+    // signature carries the clause as written. The row states the written signature, which the
+    // declaration check and the checker's candidate hold; a rule a reader builds from the row
+    // publishes this one, as the source path publishes it. `resources` is the resources the
+    // operator's record states, or null when it states none or the declaration is a pass; the
+    // caller reads them before the rule's signature can be asked, because the operator table asks
+    // it while it checks the rule's resolver and holds its own lock there.
+    camel::core::type::FunctionType *publishedNativeSignature(
+        camel::core::type::FunctionType *described,
+        const camel::core::sem::ResourceSpec *resources);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the current module.
     void claimRootNodes(size_t firstNode);
     // Notes the nodes of the root graph added since `firstNode` as nodes of the module each one is
@@ -6292,7 +6333,6 @@ class Builder {
         struct CatalogueOperatorFact {
             std::string name;
             std::string uri;
-            std::string signature;
             std::size_t arity = 0;
             std::size_t with  = 0;
             std::string row;
@@ -6310,7 +6350,33 @@ class Builder {
             // parsed into a declaration node, so the candidate names the declaration made here.
             // Made the first time a candidate asks for it; a row no site asks about makes none.
             std::shared_ptr<camel::compile::name::Declaration> declaration;
+            // Whether the row declares a pass: a pass's rule publishes the signature the row
+            // states as written, a native operator's the signature with its record's resources
+            // (publishedNativeSignature).
+            bool pass = false;
         };
+        // One operator or pass row a record states as facts, made the same way by the rows path
+        // and the facts path: the name, the URI of the built-in operator the row names, the
+        // encoded signature entry in the cell its rule and a checker candidate for the row decode
+        // once, the operand counts, the row as written and its place among the parsed rules of
+        // its name. `Row` is the cache reader's catalogue row.
+        template <typename Row>
+        static CatalogueOperatorFact operatorFactOf(
+            const Row &row, const std::string &entry, const std::string &declarationRow,
+            std::size_t parsedBefore, std::size_t sourceStart) {
+            CatalogueOperatorFact fact;
+            fact.name                   = row.namesList.front();
+            fact.uri                    = row.uri;
+            fact.arity                  = row.arity;
+            fact.with                   = row.with;
+            fact.row                    = declarationRow;
+            fact.parsedBefore           = parsedBefore;
+            fact.sourceStart            = sourceStart;
+            fact.signatureCell          = std::make_shared<CatalogueOperatorSignature>();
+            fact.signatureCell->encoded = entry;
+            fact.pass                   = row.kind == "pass";
+            return fact;
+        }
         std::unordered_map<const camel::core::module::Module *, std::vector<CatalogueOperatorFact>>
             catalogueNativeOperators_;
         // The rules made from such facts for the module's own operator group: they were checked
@@ -6322,14 +6388,43 @@ class Builder {
         // indices name is carried into the unit's own table before anything new is added to it.
         std::unordered_map<const camel::core::module::Module *, std::vector<std::string>>
             catalogueTypeTables_;
-        // The declarations rows a unit declared from its record's facts keeps: the rows state the
-        // declarations themselves, so the interface the declaration froze is already written from
-        // them and the unit's rows are not read from its tree again.
+        // The declarations rows a unit declared from its record's catalogue keeps, whether they
+        // state its facts or its declaration text: the rows state the declarations themselves, so
+        // the interface the declaration froze is already written from them and the unit's rows are
+        // not read from its tree again.
         std::unordered_map<const camel::core::module::Module *, std::vector<std::string>>
             catalogueFactRows_;
         // The modules whose declaration catalogue was read from a record that states the
         // declarations as facts: their rows are the record's and none of them is parsed.
         std::unordered_set<const camel::core::module::Module *> catalogueFactModules_;
+        // A tag or resource row a record states as facts: the declaration it stands for, in the
+        // form its row gives. The rows are read before the module's names are read and their
+        // declarations made there (`declareCatalogueAuxRows`), the place the source path makes
+        // them; the tags and resources of a record are their rows alone.
+        struct CatalogueAuxRow {
+            std::string kind; // "tag" or "resource"
+            std::string name;
+            bool exported     = false;
+            std::uint8_t on   = 0; // tag: the camel::core::tag::Positions bits
+            std::uint8_t mods = 0; // resource: one bit per AST::kResourceModifierWords entry
+            struct Param {
+                std::string name;
+                std::uint8_t kind             = 0;       // camel::core::tag::ParamTypeKind
+                camel::core::type::Type *type = nullptr; // a Value parameter's type
+            };
+            std::vector<Param> params;
+            std::vector<std::string> typeParams;
+            std::vector<std::string> fparams;
+            std::vector<std::string> aliases;
+            std::vector<std::string> members;
+            std::string when; // the tag's condition text; empty for none
+        };
+        std::unordered_map<const camel::core::module::Module *, std::vector<CatalogueAuxRow>>
+            catalogueAuxRows_;
+        // The modules whose tag and resource rows were declared from their record: the rows are
+        // made once, and the declaration's own call to `declareCatalogueAuxRows` then finds the
+        // module already holding them.
+        std::unordered_set<const camel::core::module::Module *> catalogueAuxDeclared_;
         // The rows a unit's declaration catalogue is written from: a unit declared from its
         // record's facts writes the rows the record states, not rows read from its tree again.
         const std::vector<std::string> *

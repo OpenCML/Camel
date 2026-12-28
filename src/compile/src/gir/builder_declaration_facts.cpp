@@ -317,16 +317,16 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         context_ == nullptr) {
         return facts;
     }
-    // A unit declared from its record's facts keeps the rows the record states: they are the
-    // declarations themselves, and its tree carries no declaration text their spans could be
-    // read from. The settled interface is still read from the tree: a unit declared this way
-    // carries no value whose initializer a body settles.
-    if (!settled) {
-        if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
-            stored != nullptr) {
-            facts.rows = *stored;
-            return facts;
-        }
+    // A unit declared from its record's catalogue keeps the rows the record states as its
+    // declaration surface: they are the declarations themselves, and a unit declared from its
+    // record's facts has no declaration text its tree could be read from. The interface the
+    // declarations settle to is not these rows: a row names the type it states by its entry in
+    // the unit's type table, and the entries the settled signatures have are the ones the rows
+    // the tree gives name, the same rows a unit declared from its source writes.
+    if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
+        stored != nullptr && !settled) {
+        facts.rows = *stored;
+        return facts;
     }
     const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
     const camel::source::source_context_ptr_t sourceContext = context_->sourceContext();
@@ -643,10 +643,13 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         }
 
         // The facts a native declaration's row states: the URI its `from` clause names, the index
-        // of the signature it states (its closed form, the one a rule is held to) in the unit's
-        // type table, and the counts of the call form a call of it states. The signature is not
-        // written as text: the row names its entry in the table a body's types are written in, so
-        // a reader that has the table and its stable description needs no type text of the row.
+        // of the signature it writes (its closed form, the one the declaration check and the
+        // checker's candidate hold) in the unit's type table, and the counts of the call form a
+        // call of it states. The signature is not written as text: the row names its entry in the
+        // table a body's types are written in, so a reader that has the table and its stable
+        // description needs no type text of the row. A rule a reader builds from the row publishes
+        // the signature with the resources the operator's record states
+        // (declareCatalogueNativeOperators), as the source path publishes it.
         // A row whose declaration the statement cannot be made for stays a plain one and is
         // parsed: a signature the stable grammar cannot state, a signature carrying a type
         // variable (the type a generic declaration binds is the declaration's, not a name the
@@ -685,6 +688,10 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 usable = !uri.empty() && uri.find('*') == std::string::npos &&
                          uri.find(' ') == std::string::npos;
             }
+            // The row states the signature the declaration writes, the one the declaration check
+            // and the checker's candidate hold. A rule a reader builds from the row publishes the
+            // operator's record's resources over it (declareCatalogueNativeOperators), the
+            // signature declareNativeOperator publishes from the source declaration.
             if (usable && preludeUnit && kind == "operator") {
                 try {
                     const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);
@@ -998,6 +1005,27 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         stored != program_->catalogueNativeOperators_.end()) {
         for (const auto &fact : stored->second) {
             facts.rows.push_back(fact.row);
+        }
+    }
+    // The record's rows the tree did not give: the tags and resources it states as facts and the
+    // declarations that are facts of the record alone. The rows the tree gave name the types the
+    // unit settled to; a row only the record states is kept as the record wrote it.
+    if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
+        stored != nullptr) {
+        std::set<std::string> keys;
+        for (const std::string &row : facts.rows) {
+            const std::string key = keyOfRow(row);
+            if (!key.empty()) {
+                keys.insert(key);
+            }
+        }
+        for (const std::string &row : *stored) {
+            const std::string key = keyOfRow(row);
+            if (key.empty() || keys.contains(key)) {
+                continue;
+            }
+            keys.insert(key);
+            facts.rows.push_back(row);
         }
     }
     return facts;

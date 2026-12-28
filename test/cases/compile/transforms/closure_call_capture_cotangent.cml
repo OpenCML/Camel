@@ -1,0 +1,19 @@
+/**
+ * The capture's cotangent comes back: `f() = h(x)` with `let h = func (t: f32) { t * k }` and the
+ * differentiated `with` value is `k` itself, so `grad(f)` at `k = 2.0, x = 3.0` answers `x = 3.0`.
+ * The call of the closure is the call of its code with the captures as leading arguments (skeleton
+ * 6.1): the capture is a linear place of the call, so the transposed call answers its cotangent and
+ * the answer reaches `k`.
+ */
+import { grad } from vjp
+
+with <k: f32, x: f32>
+func f() => f32 {
+    let h = func (t: f32) { t * k }
+    return h(x)
+}
+
+func main() sync {
+    let dk = grad(f)<2.0, 3.0>()
+    'cotangent dk={}' -> format<dk> -> println
+}

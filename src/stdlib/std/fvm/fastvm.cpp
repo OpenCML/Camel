@@ -573,7 +573,19 @@ FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
     IndirectSite &site = indirectSites_[pc];
     auto *targetGraph  = function->graph();
     const camel::runtime::Program *program = closure;
-    if (LIKELY(site.key == targetGraph && site.program == program)) {
+    // A record is usable only while the entry it was made from still publishes this pc for this
+    // program's table. A version entry is retired and its range given back when another program
+    // compiles the same graph; the range may then hold another graph's code. Checking the entry
+    // before the record is used keeps the record a memo of the checks and not a claim that the
+    // range stays this entry's.
+    const auto siteIsCurrent = [&]() {
+        const auto *entry = site.entry;
+        return entry != nullptr && program != nullptr && entry->program == program &&
+               entry->tables == program->envTables() &&
+               entry->ready.load(std::memory_order_acquire) && entry->entryPc != 0 &&
+               static_cast<size_t>(entry->entryPc - 1) == site.entryPc;
+    };
+    if (LIKELY(site.key == targetGraph && site.program == program && siteIsCurrent())) {
         return site;
     }
     GUARD(targetGraph != nullptr, "FastVM indirect call target graph is null.");
@@ -589,6 +601,16 @@ FastVMSchedPass::IndirectSite &FastVMSchedPass::indirectSiteFor(
     made.program        = program;
     made.target         = runtimeTarget;
     made.entryPc        = graphEntryPc(runtimeTarget, program);
+    // The entry that graphEntryPc selected for the target and this program's table. A hosted
+    // image publishes the same range into the version entry, so the record has one validity
+    // answer for both paths; a path that cannot name the entry leaves it null and never reuses
+    // the record.
+    auto &targetState = camel::runtime::fastVmStateOf(*runtimeTarget);
+    if (auto *entry = targetState.findEntry(program, program->envTables());
+        entry != nullptr && entry->ready.load(std::memory_order_acquire) &&
+        entry->entryPc == made.entryPc + 1) {
+        made.entry = entry;
+    }
     const auto addPorts = [&](auto ports, data_arr_t from, size_t firstFrom) {
         for (size_t i = 0; i < ports.size(); ++i) {
             const auto *port = targetGraph->node(ports[i]);
@@ -810,6 +832,9 @@ void FastVMSchedPass::precompile(
         compileStrategyNamed(config_.passName),
         pcOriginsImage_);
     codeSpace_  = std::make_shared<CodeSpace>();
+    // Every indirect record names a pc of the image just replaced and an entry that publication
+    // has replaced or retired; none of them is an answer about the new image.
+    indirectSites_.clear();
     bytecodes_  = std::move(linked.codes);
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
     offsetMap_ = std::move(linked.offsetMap);

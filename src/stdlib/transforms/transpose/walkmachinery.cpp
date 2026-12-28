@@ -25,6 +25,7 @@
 
 #include "camel/runtime/node_operator_view.h"
 #include "law_readings.h"
+#include "lift.h"
 #include "rule_expand.h"
 #include "transpose/cotangent.h"
 #include "transpose/rules.h"
@@ -177,6 +178,140 @@ void refuseOperandCotangent(
     }
     ctx.os << " position=" << position << " ranks=" << ctx.state.refusal.ranks
            << " operands=" << inputs.size() << " reason=" << why << '\n';
+}
+
+LengthlessReadAnswer transposeLengthlessElementRead(
+    WalkContext &ctx, gc_node_ref_t ref, gc_node_ref_t cotangent,
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &forward,
+    const std::function<void(gc_node_ref_t, gc_node_ref_t)> &deliver,
+    const std::function<bool(gc_node_ref_t)> &askForParameterValue,
+    const std::vector<size_t> &portParameter, bool ranksNameNode) {
+    const auto *const body = ctx.function != nullptr
+                                 ? ctx.function->nodeBodyAs<camel::runtime::GCOperBody>(ref)
+                                 : nullptr;
+    // The two-operand `:op/idx_arr` is the read of one element; at three operands the same URI is
+    // `index_into_axis`, which is not this read.
+    if (body == nullptr || body->uri() != camel::core::uri::IndexArr) {
+        return LengthlessReadAnswer::NotThisRead;
+    }
+    const auto inputs = ctx.function->normInputsOf(ref);
+    if (inputs.size() != 2) {
+        return LengthlessReadAnswer::NotThisRead;
+    }
+    const camel::runtime::GCNode *const sourceNode = ctx.function->node(inputs[0]);
+    const camel::runtime::GCNode *const indexNode  = ctx.function->node(inputs[1]);
+    const Type *const sourceType = sourceNode != nullptr ? sourceNode->dataType() : nullptr;
+    const Type *const indexType  = indexNode != nullptr ? indexNode->dataType() : nullptr;
+    const auto *const sourceArray =
+        sourceType != nullptr && sourceType->code() == camel::core::type::TypeCode::Array
+            ? static_cast<const ArrayType *>(sourceType)
+            : nullptr;
+    // The array is rank one and states no length, and the index is an integer: the one shape the
+    // law below answers and the one shape whose type does not state the length the law needs.
+    if (sourceArray == nullptr || sourceArray->rank() != 1 || sourceArray->anyRank() ||
+        camel::core::type::statedExtentsOf(sourceType).has_value() || indexType == nullptr ||
+        !camel::core::type::isIntegerScalar(indexType->code())) {
+        return LengthlessReadAnswer::NotThisRead;
+    }
+    const gc_node_ref_t forwardSource = forward(inputs[0]);
+    if (forwardSource == rt::kInvalidNodeRef) {
+        // The value the read needs is the forward array's, and the ask is the probe's: the build
+        // that is handed the port forwards it and never reaches this.
+        return askForParameterValue(inputs[0]) ? LengthlessReadAnswer::Asked
+                                               : LengthlessReadAnswer::NotThisRead;
+    }
+    Type *const readType = cotangentTypeOfValue(ctx, ref);
+    if (readType == nullptr || ctx.draft == nullptr) {
+        return LengthlessReadAnswer::NotThisRead;
+    }
+    // The length is the forward array's: `len(xs)`, one number.
+    const std::vector<gc_node_ref_t> copied{forwardSource};
+    const gc_node_ref_t length =
+        ctx.draft->addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
+    ctx.draft->setNormInputs(length, std::span<const gc_node_ref_t>(copied.data(), copied.size()));
+    const std::vector<gc_node_ref_t> positional{inputs[0], inputs[1], length};
+    const std::vector<Type *> offered{const_cast<Type *>(sourceType), Type::Int64(), Type::Int64()};
+    const std::vector<bool> answered{true, false, false};
+    bool lawFits            = false;
+    const RuleChoice chosen = chooseTransposedRule(
+        *ctx.state.context,
+        ctx.state.program,
+        ctx.state.family,
+        "tensor:pick_at",
+        positional,
+        3,
+        [&](gc_node_ref_t node) -> const Type * {
+            const camel::runtime::GCNode *const at = ctx.function->node(node);
+            return at != nullptr ? at->dataType() : nullptr;
+        },
+        readType,
+        &answered,
+        &offered,
+        &lawFits);
+    if (!lawFits || chosen.rule.name.empty()) {
+        return LengthlessReadAnswer::NotThisRead;
+    }
+    // The law's `T` is the cotangent of the element the read answers with: the read's result type
+    // is the element, so its cotangent is the whole of `readType`. The shared read law is logged
+    // as applied by the expansion (`LAW_APPLIED`), as it is for `last(xs)`.
+    const std::vector<Type *> lawTypes{
+        readType,
+        const_cast<Type *>(sourceType),
+        Type::Int64(),
+        Type::Int64()};
+    const auto valueOf = [&](size_t slot) -> gc_node_ref_t {
+        return slot < positional.size() ? positional[slot] : rt::kInvalidNodeRef;
+    };
+    std::string why;
+    bool noInstance            = false;
+    bool refusedAtTheLaw       = false;
+    size_t unbound             = std::numeric_limits<size_t>::max();
+    const gc_node_ref_t answer = expandRuleByName(
+        *ctx.state.context,
+        ctx.state.group,
+        ctx.state.group.transaction(ctx.member),
+        chosen.rule.name,
+        valueOf,
+        {cotangent},
+        0,
+        lawTypes,
+        why,
+        &noInstance,
+        &unbound,
+        &ctx.state.helperVariants);
+    if (answer == rt::kInvalidNodeRef) {
+        std::optional<size_t> unboundSlot;
+        if (unbound != std::numeric_limits<size_t>::max()) {
+            unboundSlot = unbound;
+        }
+        const std::vector<gc_node_ref_t> lawInputs{inputs[0]};
+        refuseOperandCotangent(
+            ctx,
+            ref,
+            body->uri(),
+            lawInputs,
+            0,
+            chosen.rule.name,
+            why,
+            noInstance,
+            unboundSlot,
+            refusedAtTheLaw,
+            false,
+            ranksNameNode,
+            askForParameterValue,
+            portParameter);
+        return LengthlessReadAnswer::Refused;
+    }
+    deliver(inputs[0], answer);
+    // The position is not a place the answer holds a cotangent for: it is recorded the way every
+    // operand whose type has no cotangent space is, since the read has one place its answer lands
+    // on, the array.
+    for (size_t at = 1; at < inputs.size(); ++at) {
+        if (!isConstantNode(ctx, inputs[at]) && !holdsACotangent(ctx, inputs[at])) {
+            noteZeroContribution(ctx, inputs[at], ref);
+        }
+    }
+    return LengthlessReadAnswer::Answered;
 }
 
 // The cotangent space of a type and of a value, and the two zeros. All four are asked by name from
@@ -497,6 +632,59 @@ bool participatesInTheAnswer(const WalkContext &ctx, size_t at) {
         return at < ctx.participates->size() && (*ctx.participates)[at];
     }
     return ctx.places != nullptr && ctx.places->answers(at);
+}
+
+ParticipatingPlaces participatingPlacesOf(
+    const WalkContext &ctx, const rt::GCGraph *function, std::span<const gc_node_ref_t> inputs,
+    size_t argumentAt, const camel::core::type::FunctionType *calleeType, size_t calleeParams,
+    const std::vector<size_t> &portParameter, size_t paramCount) {
+    ParticipatingPlaces out;
+    const bool liftedCallee = isLiftedCalleeType(calleeType);
+    const std::optional<LiftedCallLayout> callLayout =
+        liftedCallee ? liftedCallLayoutOf(calleeType, calleeParams) : std::nullopt;
+    if (liftedCallee && !callLayout.has_value()) {
+        out.layoutMissing = true;
+        return out;
+    }
+    out.hasTangents = callLayout.has_value() && callLayout->hasTangents();
+    if (out.hasTangents) {
+        out.places.assign(calleeParams, false);
+        for (size_t i = callLayout->valueCount; i < calleeParams; ++i) {
+            out.places[i] = true;
+        }
+    } else if (
+        (ctx.participates != nullptr && !ctx.participates->empty()) ||
+        (function != nullptr && function->funcType() != nullptr &&
+         function->funcType()->isInstanceOfTypeFunction("JvpTangent"))) {
+        // A member whose own linear places are known -- the call site's set, or the places the
+        // signature itself reads as tangents (a helper variant's `JvpTangent<F, T>` label) -- hands
+        // that reading to the calls it makes: a plain call whose argument is the value of one of
+        // those places is the callee being asked to be linear in that argument. Naming those places
+        // here is what the callee's own transpose reads to answer a cotangent for each linear
+        // parameter and still receive the values it reads, without a per-call record on the node.
+        const std::span<const gc_node_ref_t> ports =
+            function != nullptr ? function->normPorts() : std::span<const gc_node_ref_t>();
+        out.places.assign(calleeParams, false);
+        bool anyLinear = false;
+        for (size_t i = 0; i < calleeParams && argumentAt + i < inputs.size(); ++i) {
+            const gc_node_ref_t argument = inputs[argumentAt + i];
+            for (size_t q = 0; q < ports.size(); ++q) {
+                if (ports[q] != argument) {
+                    continue;
+                }
+                const size_t at = q < portParameter.size() ? portParameter[q] : paramCount;
+                if (at < paramCount && participatesInTheAnswer(ctx, at)) {
+                    out.places[i] = true;
+                    anyLinear     = true;
+                }
+                break;
+            }
+        }
+        if (!anyLinear) {
+            out.places.clear();
+        }
+    }
+    return out;
 }
 
 bool isConstantNode(const WalkContext &ctx, gc_node_ref_t ref) {

@@ -12,15 +12,20 @@
 // The transpose is asked at cotangent 1 and 3, so the answers are 2 then 6: proportional, and 6 is a
 // number no forward line prints.
 //
-// Measured after the name entry landed: the call is still refused, and the refusal moved
-// one layer on -- `TRANSPOSE function=g2 skip=call node=4 callee=none value=3:0 with=2:4
-// reason=function-closure`. The reason is the answer to "which value is this": a closure being
-// assembled, a static function and the values it captured filled into one value at run time, so it
-// names no graph at the point where a call needs one. The no-capture companion
-// (`transpose_function_value_no_capture.cml`) names its graph and answers 2.0 and 4.0, so what is left
-// here is exactly the capture: a transposed callee would have to take the captured values as parameters
-// of its own, which this transform does not do (it refuses `with` parameters outright, as `jvp` does).
-// The paper answer this case owes is 2 (and 6 at cotangent 3).
+// Measured after the closure-call rule landed: the call of the closure is a call of its code with the
+// capture `x` as the leading parameter (`skeleton.cn.md` 6.1), so the walk builds the expanded
+// member of `(x, y) => y * x`, starts the member of `g2`, and stops at the parameter whose value the
+// expanded member reads:
+//
+//     TRANSPOSE function=__g_567____closure graph=673 type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t
+//     TRANSPOSE function=g2 graph=600 type=(float, float) => (float,) nodes=4 arms=0 rhs=-
+//     TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float
+//
+// The capture's source is `g2`'s own parameter `x`; the transposed `g2`'s signature, written from the
+// type alone, has no port for that value: the operator's type does not promise the port. The no-capture
+// companion (`transpose_function_value_no_capture.cml`) names its graph and answers 2.0 and 4.0. The
+// paper answer this case owes is 2 (and 6 at cotangent 3); the program still refuses, and this case
+// pins the refusal and the value it names.
 import rulesets.transpose
 import { transpose } from transforms
 
