@@ -27,3 +27,8 @@ done = "上述族各例类型定后检查器再判 Selected/NoMatch 或记明写
 id = "C-1216-1076"
 do = "441 range(r)/name 的候选条件谓词（is_same/is_function 等）由检查器按已定类型求值：走查时类型已定必须答得出、未定才答未定；先只读查清为何那些站点收到 0 候选（刷新时表没带上，还是名字没解析到），写明代码行再动手；不在 builder 补第二处判断。"
 done = "谓词站点在类型已定处答得出、候选入列，range(Node<Range>) 与 name 的调用落 Selected；根因写进交回（代码行）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1077"
+do = "1052 底注释缩一行使 test/cases/compile/when/generic_overload_none_apply.cml 的 println 从 32 行挪到 31 行；test/plans/feat/compile/when.plan.toml:400 的 expect_diagnostic_line 仍写 32 → 改 31（只动行号、不动诊断文本与消息）。"
+done = "when.plan.toml:400 expect_diagnostic_line 32→31；compile.when when.generic_overload_none_apply 不再红；规则 29 单列（依据：用例第 31 行是 println；915bb 头注释 7→6 行）；树净/枝尖/merge-tree。"
