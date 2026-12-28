@@ -1,0 +1,72 @@
+id = "modules.module_cache_interface_rows"
+tier = "fast"
+tags = ["feat","modules","module-cache"]
+desc = "The declaration rows a cold build of the whole standard library writes state each operator's and pass's URI, signature entry and call form the way its declarations do."
+
+build = ["release"]
+
+[[tests]]
+name = "all_stdlib.rows"
+desc = "every unit a cold build of all the standard library caches writes operator and pass rows that agree with its declarations item by item"
+kind = "behavior"
+case = "../../../cases/modules/stdlib/interface_rows_all.cml"
+args = ["--cache-root-only", "--cache-dir", "${test_tmp}/cache", "${case}", "std::nop"]
+envs = ["CAMEL_TEST_INTERFACE_ROWS=1"]
+expect_exit = 0
+expect_stderr_contains = ["interface-rows: unit="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
+verify_script = '''
+const lines = input.normalized.stderr.split('\n').filter((text) => text.startsWith('interface-rows: '))
+const gapLines = input.normalized.stderr.split('\n').filter((text) => text.startsWith('interface-rows-gap: '))
+const units = new Map()
+let operator = 0
+let pass = 0
+let compared = 0
+let unstated = 0
+for (const line of lines) {
+    const found = /^interface-rows: unit=(\S+) rows=(\d+) operator=(\d+) pass=(\d+) compared=(\d+) unstated=(\d+)$/.exec(line)
+    if (!found) {
+        fail('an interface-rows line does not have the shape this test reads: ' + line)
+    }
+    const name = found[1].replace(/^.*\./, '')
+    assert(!units.has(name), 'the build checked unit ' + name + ' twice')
+    const one = {
+        rows: Number(found[2]),
+        operator: Number(found[3]),
+        pass: Number(found[4]),
+        compared: Number(found[5]),
+        unstated: Number(found[6])
+    }
+    units.set(name, one)
+    operator += one.operator
+    pass += one.pass
+    compared += one.compared
+    unstated += one.unstated
+}
+// The units a cold build of the whole standard library caches: every one writes a record here,
+// and every operator and pass row of theirs is either compared with its declarations or named
+// as one whose facts a row cannot state.
+const stdlib = ['array','autodiff','bytes','ckpt','columns','debug','env','graph','hash','int8','io','jit','json','laws','math','nn','onnx','para','process','pyplot','python','rewrite','rules','schedule','sim','state','std','tensor','tensor_definitions','test_support','this','tiles','time','transforms','tree','types','vjp']
+for (const name of stdlib) {
+    assert(units.has(name), 'the cold build wrote no checked record for the stdlib unit ' + name)
+}
+// The units a cold build does not cache are the units with nested function graphs, static
+// areas, the ambient prelude and the string module: their facts are not checked here. The
+// ruleset probes belong to the tests and are not imported.
+const uncached = ['analysis','fs','optim','statistics','perf','re','jvp','vmap','transpose','opt','hot','random','prelude','str']
+for (const name of uncached) {
+    assert(!units.has(name), 'unit ' + name + ' has no record in this build and must not report a checked row')
+}
+assert(units.size === stdlib.length, 'the build checked ' + units.size + ' unit(s); the standard library has ' + stdlib.length + ' cached units here')
+assert(operator >= 454, 'the build checked ' + operator + ' operator row(s), fewer than the operator rows the standard library writes (454)')
+assert(pass >= 63, 'the build checked ' + pass + ' pass row(s), fewer than the pass rows the standard library writes (63)')
+for (const [name, unit] of units) {
+    assert(unit.compared + unit.unstated === unit.operator + unit.pass, name + ' accounts for ' + unit.compared + ' compared and ' + unit.unstated + ' unstated row(s) of ' + (unit.operator + unit.pass) + ' operator and pass row(s)')
+}
+assert(compared + unstated === operator + pass, 'the units account for ' + (compared + unstated) + ' row(s), not the ' + (operator + pass) + ' operator and pass rows they state')
+assert(gapLines.length === unstated, 'the build printed ' + gapLines.length + ' gap line(s) for ' + unstated + ' unstated row(s)')
+for (const line of gapLines) {
+    assert(/^interface-rows-gap: unit=\S+ (declaration|row) \[/.test(line), 'a gap line does not have the shape this test reads: ' + line)
+}
+'''

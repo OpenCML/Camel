@@ -24,12 +24,14 @@
 #include "camel/compile/template.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/members.h"
+#include "camel/core/type/stable.h"
 #include "camel/runtime/resources.h"
 #include "const_eval_scope.h"
 #include "const_eval_sequence.h"
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -725,6 +727,12 @@ class Builder {
     /// after the bodies are built (`inferredInterfaceFacts`).
     camel::compile::cache::UnitDeclarations
     declarationInterfaceFacts(const ModuleUnit &unit, bool settled);
+    /// Compares the facts the unit's operator and pass rows state with the declarations the unit's
+    /// name table and construction tree hold, item by item: the URI, the signature's entry in the
+    /// unit's type table, the call form's counts, and a pass's condition. Called from the writer
+    /// under `CAMEL_TEST_INTERFACE_ROWS`; a difference is thrown with the unit, the row and the
+    /// two readings, and a clean unit prints its counts to the standard error.
+    void checkInterfaceRowFacts(const ModuleUnit &unit);
     /// The facts a function body settles to, keyed by the declaration row they belong to: the
     /// resources of its signature, whether a caller may arrange it freely, an inferred result
     /// type when the declaration wrote none, and the top-level names its graph captures.
@@ -6282,6 +6290,11 @@ class Builder {
         // when the record was written, so the group takes them without asking their signatures
         // (OperatorGroup::addCachedRule).
         std::unordered_set<const camel::core::type::FuncTypeResolver *> cachedOperatorRules_;
+        // The type table a unit's catalogue rows were read against, by module: a unit declared
+        // from its record's rows keeps those rows as they were written, so the table their `sig`
+        // indices name is carried into the unit's own table before anything new is added to it.
+        std::unordered_map<const camel::core::module::Module *, std::vector<std::string>>
+            catalogueTypeTables_;
         // ---- What is true of the program, kept once and reached by every unit builder ----
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
@@ -6380,6 +6393,11 @@ class Builder {
             /// The declared interface's own bytes, as the writer records them so the read before
             /// the source is parsed can declare the module from its facts.
             std::string declaredInterfaceBytes;
+            /// The unit's type table: the types its declaration rows state, in the order the rows
+            /// name them, then the types its bodies name. The declared interface, the settled
+            /// interface and the body write their indices into this one table, so a row's `sig`
+            /// and an inferred type name entries of the body's table.
+            std::shared_ptr<camel::core::type::StableTypeTableWriter> interfaceTypes;
             std::vector<std::string> declaredExitMangles;
             /// The body-derived arrangement facts importers key on: for every declared function
             /// graph, whether its body can be arranged freely. It is ready once all of the unit's

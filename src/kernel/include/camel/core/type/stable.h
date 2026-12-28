@@ -104,6 +104,11 @@ class StableTypeTableWriter {
 
     bool indexOf(TypeId id, std::uint32_t &index, std::string &detail);
     const std::vector<std::string> &entries() const { return entries_; }
+    /// Takes a table another writer wrote as this table's own: a unit whose rows were read against
+    /// that table keeps the rows as they were written, so their indices stay what they were. The
+    /// writer must be empty; a type a later id names that an adopted entry already describes is
+    /// given that entry's index.
+    void adopt(std::vector<std::string> entries);
     void clear();
 
   private:

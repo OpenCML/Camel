@@ -23,6 +23,8 @@
  */
 
 #include "builder.h"
+
+#include "builder_support.h"
 #include "camel/compile/gir/encode.h"
 #include "camel/compile/gir/reachable.h"
 
@@ -49,14 +51,17 @@
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
 #include "camel/core/type/text.h"
+#include "camel/core/type/typevar.h"
 #include "camel/graph/graph_view.h"
 #include "camel/parse/ast/builder.h"
 #include "camel/parse/syntax/lexer.h"
 #include "camel/parse/syntax/parser.h"
 #include "camel/parse/syntax/report.h"
+#include "camel/utils/env.h"
 #include "camel/utils/phase_timer.h"
 #include "core/module/entity_internal.h"
 #include "src/compile/src/gct/builder.h"
+#include <cstdio>
 namespace camel::compile::gct {
 /// The namespace an import of the module at `path` binds when it writes no `as`: the GCT
 /// builder derives it from the path and the read before the source is parsed replays that rule.
@@ -1123,6 +1128,16 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     // fingerprint with the record's; the cached body's interface is the one after the bodies, so it
     // is not the same bytes. Its signature is the effect data's check that a hit reproduces what
     // the bodies wrote.
+    // The unit's one type table starts before any declaration fact names an entry of it: the rows'
+    // signatures, the inferred facts and the body all write their types into it.
+    if (!info.interfaceTypes) {
+        info.interfaceTypes = std::make_shared<camel::core::type::StableTypeTableWriter>();
+    }
+    if (const auto carried = program_->catalogueTypeTables_.find(unit.module.get());
+        carried != program_->catalogueTypeTables_.end()) {
+        info.interfaceTypes->adopt(carried->second);
+        program_->catalogueTypeTables_.erase(carried);
+    }
     camel::compile::cache::UnitInterface declaredIface;
     std::string declaredDetail;
     if (camel::compile::cache::unitInterfaceFromExports(
@@ -1405,14 +1420,25 @@ struct CatalogueRow {
     std::string ns;
     std::string usingList;
     bool load = false;
-    // The facts a row of a claimed prelude operator carries: the URI its `from` clause names, the
-    // encoded signature with its resources, and the operand counts of its call form. A row without
-    // them is parsed as always.
+    // The type facts a native declaration's row states: the URI its `from` clause names, the
+    // index of its signature in the unit's type table (1 based; entry 0 is "no type"), and the
+    // operand counts of its call form. `hasFacts` is true when the row states all four, the form
+    // a claimed prelude operator is declared from; a row that states some of them is parsed as
+    // always and the check compares what it states. `when` is the hex of the condition text and
+    // `whenRoot` whether that condition applies to the root function.
     bool hasFacts = false;
+    bool hasUri   = false;
     std::string uri;
-    std::string signature;
+    bool hasSig          = false;
+    std::size_t sigIndex = 0;
+    bool hasArity        = false;
     std::size_t arity = 0;
-    std::size_t with  = 0;
+    bool hasWith         = false;
+    std::size_t with     = 0;
+    bool hasWhen         = false;
+    std::string whenHex;
+    bool hasWhenRoot = false;
+    bool whenRoot    = false;
 
     /// The export form the row states for `name`, or "none" when it states none.
     std::string formOf(const std::string &name) const {
@@ -1564,32 +1590,60 @@ bool parseCatalogueRow(const std::string &line, CatalogueRow &row) {
         return false;
     }
     row.load = fields["load"] == "1";
-    // The facts of a claimed prelude operator row, when the writer recorded them: all four fields
-    // are present together or none is.
-    const bool anyFact = fields.contains("uri") || fields.contains("sig") ||
-                         fields.contains("arity") || fields.contains("with");
-    if (anyFact) {
-        if (!fields.contains("uri") || !fields.contains("sig") || !fields.contains("arity") ||
-            !fields.contains("with")) {
+    // The type facts of a native declaration's row, as the writer records them: each field is
+    // optional, and the four operator facts together mark a row a claimed prelude operator can be
+    // declared from without parsing it.
+    if (const auto at = fields.find("uri"); at != fields.end()) {
+        if (at->second.empty()) {
             return false;
         }
-        const std::string &signature = fields["sig"];
-        if (signature.empty() || signature.size() % 2 != 0 ||
-            !std::all_of(signature.begin(), signature.end(), [](char c) {
-                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+        row.uri    = at->second;
+        row.hasUri = true;
+    }
+    const auto readCount = [&](const char *key, bool &present, std::size_t &value) {
+        const auto at = fields.find(key);
+        if (at == fields.end()) {
+            return true;
+        }
+        if (at->second.empty() || !std::all_of(at->second.begin(), at->second.end(), [](char c) {
+                return c >= '0' && c <= '9';
             })) {
             return false;
         }
         try {
-            row.arity = std::stoull(fields["arity"]);
-            row.with  = std::stoull(fields["with"]);
+            value = std::stoull(at->second);
         } catch (const std::exception &) {
             return false;
         }
-        row.uri       = fields["uri"];
-        row.signature = signature;
-        row.hasFacts  = true;
+        present = true;
+        return true;
+    };
+    if (!readCount("sig", row.hasSig, row.sigIndex) ||
+        !readCount("arity", row.hasArity, row.arity) || !readCount("with", row.hasWith, row.with)) {
+        return false;
     }
+    if (row.hasSig && row.sigIndex == 0) {
+        return false;
+    }
+    if (const auto at = fields.find("when"); at != fields.end()) {
+        const std::string &text = at->second;
+        if (text.empty() || text.size() % 2 != 0 ||
+            !std::all_of(text.begin(), text.end(), [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            })) {
+            return false;
+        }
+        row.whenHex = text;
+        row.hasWhen = true;
+    }
+    if (const auto at = fields.find("whenroot"); at != fields.end()) {
+        if (!row.hasWhen || (at->second != "0" && at->second != "1")) {
+            return false;
+        }
+        row.hasWhenRoot = true;
+        row.whenRoot    = at->second == "1";
+    }
+    row.hasFacts = row.hasUri && row.hasSig && row.hasArity && row.hasWith;
     return true;
 }
 
@@ -1780,14 +1834,24 @@ bool Builder::readCatalogueDeclarations(
         }
     }
     // The rows that state their operator's facts (a claimed prelude operator): the record says
-    // which URI the declaration names and what signature and call form its rule is held to, so
-    // these rows are not declaration slices -- nothing of them is parsed, lowered or exported.
-    // A record read takes them only for the ambient prelude and only as a single-name skip
-    // operator; the rule the URI names is looked up when the facts are declared, the same place
-    // and the same way a declaration read from the source is given its rule.
+    // which URI the declaration names, which entry of the record's type table its signature is,
+    // and what call form its rule is held to, so these rows are not declaration slices -- nothing
+    // of them is parsed, lowered or exported. A record read takes them only for the ambient
+    // prelude and only as a single-name skip operator; the rule the URI names is looked up when
+    // the facts are declared, the same place and the same way a declaration read from the source
+    // is given its rule. Every other row that states facts is parsed as a declaration slice.
     const bool preludeUnit = context_->preludeModule().get() == module.get();
     std::vector<ProgramState::CatalogueOperatorFact> operatorFacts;
     std::vector<bool> isFactRow(rows.size(), false);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const CatalogueRow &row = rows[i];
+        if (preludeUnit && row.kind == "operator" && row.namesList.size() == 1 &&
+            row.formOf(row.namesList.front()) == "skip" && row.hasFacts &&
+            row.uri.find('*') == std::string::npos && row.sigIndex > 0 &&
+            row.sigIndex <= reading.body.typeTable.size()) {
+            isFactRow[i] = true;
+        }
+    }
     // The operator rows the record writes as parsed, by the name of their group, in the source
     // order the rows' spans give. A fact's rule stands in the module's group of its name where
     // the source wrote its declaration: after the parsed rules of the name the source wrote
@@ -1804,7 +1868,7 @@ bool Builder::readCatalogueDeclarations(
     };
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const CatalogueRow &row = rows[i];
-        if (!row.hasFacts && (row.kind == "operator" || row.kind == "generic")) {
+        if (!isFactRow[i] && (row.kind == "operator" || row.kind == "generic")) {
             for (const std::string &name : row.namesList) {
                 parsedOperators[groupNameOf(name)].push_back({row.start, row.end, i});
             }
@@ -1824,26 +1888,21 @@ bool Builder::readCatalogueDeclarations(
         return before;
     };
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        const CatalogueRow &row = rows[i];
-        if (!row.hasFacts) {
+        if (!isFactRow[i]) {
             continue;
         }
-        if (!preludeUnit || row.kind != "operator" || row.namesList.size() != 1 ||
-            row.formOf(row.namesList.front()) != "skip" || row.uri.empty() ||
-            row.uri.find('*') != std::string::npos) {
-            return false;
-        }
-        const std::string group = groupNameOf(row.namesList.front());
+        const CatalogueRow &row  = rows[i];
+        const std::string group  = groupNameOf(row.namesList.front());
+        const std::string &entry = reading.body.typeTable[row.sigIndex - 1];
         operatorFacts.push_back(
             {row.namesList.front(),
              row.uri,
-             row.signature,
+             hexOfBytes(entry),
              row.arity,
              row.with,
              declared.declarations.rows[i],
              countBefore(parsedOperators[group], row, i),
              row.start});
-        isFactRow[i] = true;
     }
     // The declared graphs the rows name are the function declarations, in source order; the
     // entries are the exported ones, on the numbers those declarations give their graphs, and
@@ -2283,10 +2342,382 @@ bool Builder::readCatalogueDeclarations(
             if (!operatorFacts.empty()) {
                 program_->catalogueNativeOperators_[module.get()] = std::move(operatorFacts);
             }
+            // The rows the record wrote name their signatures by the table the record carried; the
+            // unit's own table takes that table first so the rows keep the indices they state.
+            if (!reading.body.typeTable.empty()) {
+                program_->catalogueTypeTables_[module.get()] = reading.body.typeTable;
+            }
         }
     }
     tree = std::move(built);
     return true;
+}
+
+void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr ||
+        unit.tree == nullptr) {
+        return;
+    }
+    const auto found = program_->cacheUnits_.find(&unit);
+    if (found == program_->cacheUnits_.end() || !found->second.interfaceTypes) {
+        return;
+    }
+    const auto &info                               = found->second;
+    const std::vector<std::string> &typeTable      = info.interfaceTypes->entries();
+    const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
+    if (names == nullptr) {
+        return;
+    }
+    camel::compile::cache::UnitInterface declared;
+    std::string why;
+    if (!camel::compile::cache::decodeUnitInterface(info.declaredInterfaceBytes, declared, why)) {
+        throw std::runtime_error(
+            "interface rows of unit '" + unit.module->name() + "' cannot be decoded: " + why);
+    }
+    const auto joinWith = [](const std::vector<std::string> &items, const char *separator) {
+        std::string out;
+        for (const std::string &item : items) {
+            if (!out.empty()) {
+                out += separator;
+            }
+            out += item;
+        }
+        return out;
+    };
+    const auto keyOf = [&](const std::string &namesJoined,
+                           const std::string &kind,
+                           const std::vector<std::string> &forms) {
+        return namesJoined + "|" + kind + "|" + joinWith(forms, ",");
+    };
+    // What the unit's declarations say each row of the operator and pass kinds states: the URI of
+    // the rule the declaration names, the entry of its closed signature in the unit's type table
+    // (with the stable description that entry must be), the counts of its call form, and the
+    // condition it applies under. The declarations are grouped by their node the way the facts
+    // writer groups them.
+    struct ExpectedRow {
+        const camel::compile::name::Declaration *first = nullptr;
+        camel::compile::gct::node_ptr_t node;
+        std::string kind;
+        bool usable = false;
+        std::string gap;
+        std::string uri;
+        std::string signatureEntry;
+        std::uint32_t sigIndex = 0;
+        std::size_t arity      = 0;
+        std::size_t with       = 0;
+        bool hasWhen           = false;
+        std::string whenHex;
+        bool whenRoot = true;
+        bool consumed = false;
+    };
+    std::unordered_map<std::string, std::vector<ExpectedRow>> expectedByKey;
+    std::vector<const camel::compile::name::Declaration *> order;
+    std::unordered_map<
+        const camel::compile::gct::Node *,
+        std::vector<const camel::compile::name::Declaration *>>
+        groupOf;
+    for (const auto &held : names->declarations) {
+        const camel::compile::name::Declaration *declaration = held.get();
+        if (declaration == nullptr || declaration->node == nullptr) {
+            continue;
+        }
+        const camel::compile::gct::Node *key = declaration->node;
+        if (!groupOf.contains(key)) {
+            order.push_back(declaration);
+        }
+        groupOf[key].push_back(declaration);
+    }
+    std::unordered_map<std::string, camel::compile::name::ExportForm> exportFormOf;
+    for (const camel::compile::name::ExportEntry &entry : names->exports) {
+        exportFormOf[entry.name] = entry.form;
+    }
+    const bool preludeUnit = context_->preludeModule() != nullptr &&
+                             context_->preludeModule().get() == unit.module.get();
+    for (const camel::compile::name::Declaration *first : order) {
+        const camel::compile::gct::node_ptr_t node = first->node;
+        const auto &group                          = groupOf[node];
+        std::vector<std::string> rowNames;
+        std::vector<std::string> forms;
+        for (const camel::compile::name::Declaration *declaration : group) {
+            rowNames.push_back(declaration->name);
+            const auto form = exportFormOf.find(declaration->name);
+            forms.push_back(
+                declaration->name + ":" +
+                std::string(exportFormWord(
+                    form == exportFormOf.end() ? camel::compile::name::ExportForm::None
+                                               : form->second)));
+        }
+        if (rowNames.size() != 1 || node == nullptr ||
+            node->type() != camel::compile::gct::NodeKind::DECL || !node->nativeDeclaration()) {
+            continue;
+        }
+        std::string kind = first->pass ? "pass" : "";
+        if (kind.empty() && first->kind == camel::compile::NameKind::Operator) {
+            kind = "operator";
+        }
+        if (kind.empty()) {
+            continue;
+        }
+        std::sort(forms.begin(), forms.end());
+        ExpectedRow expected;
+        expected.first = first;
+        expected.node  = node;
+        expected.kind  = kind;
+        camel::core::type::FunctionType *funcType =
+            node->size() > 0 && node->at(0) != nullptr
+                ? camel::core::type::asFunctionType(node->at(0)->dataType())
+                : nullptr;
+        camel::core::type::FunctionType *described =
+            funcType != nullptr && funcType->hasExitType()
+                ? camel::core::type::asFunctionType(funcType->closed())
+                : nullptr;
+        if (described == nullptr) {
+            expected.gap = "it states no closed signature";
+        } else if (camel::core::type::containsTypeVar(described)) {
+            expected.gap = "its signature carries a type variable";
+        } else if (unit.tree->whenOf(node) != nullptr) {
+            expected.gap = "it applies under a condition, which a reader cannot apply yet";
+        } else {
+            expected.usable  = true;
+            const auto named = nativeOperatorUri(node);
+            expected.uri = named.has_value() ? *named : unit.module->name() + ":" + node->name();
+            if (expected.uri.empty() || expected.uri.find('*') != std::string::npos ||
+                expected.uri.find(' ') != std::string::npos) {
+                expected.usable = false;
+                expected.gap    = "its URI cannot be stated in a row field";
+            }
+            if (expected.usable && preludeUnit && kind == "operator") {
+                try {
+                    const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);
+                    if (tagFacts.permissions != 0 ||
+                        camel::core::tag::declaresMacro(tagFacts.declaration)) {
+                        expected.usable = false;
+                        expected.gap    = "its tag grants permissions or declares a macro";
+                    }
+                } catch (const std::exception &) {
+                    expected.usable = false;
+                    expected.gap    = "its tag cannot be read";
+                }
+            }
+            if (expected.usable) {
+                std::string detail;
+                if (!camel::core::type::encodeStableType(
+                        described,
+                        expected.signatureEntry,
+                        detail)) {
+                    expected.usable = false;
+                    expected.gap = "the stable type grammar cannot state its signature: " + detail;
+                }
+            }
+            if (expected.usable) {
+                // A rule the facts declare is asked its signature with no declaration table to
+                // resolve a named type in, so the signature has to read back that way: a row
+                // whose declaration does not is a plain row.
+                camel::core::type::Type *decoded = nullptr;
+                std::string decodeDetail;
+                if (!camel::core::type::decodeStableType(
+                        expected.signatureEntry,
+                        decoded,
+                        decodeDetail,
+                        nullptr) ||
+                    decoded == nullptr || decoded->toString() != described->toString()) {
+                    expected.usable = false;
+                    expected.gap =
+                        "the stable type grammar does not read its signature back: " + decodeDetail;
+                }
+            }
+            if (expected.usable) {
+                std::string detail;
+                if (!info.interfaceTypes->indexOf(described->typeId(), expected.sigIndex, detail) ||
+                    expected.sigIndex == 0) {
+                    expected.usable = false;
+                    expected.gap = "its signature has no entry in the unit's type table: " + detail;
+                }
+            }
+            if (expected.usable) {
+                expected.arity = described->normTypesCount();
+                expected.with  = described->withTypesCount();
+            }
+        }
+        expectedByKey[keyOf(rowNames.front(), kind, forms)].push_back(std::move(expected));
+    }
+    // The rows the record carries, compared by the names, kind and forms each states.
+    std::vector<std::string> problems;
+    std::vector<std::string> gaps;
+    std::size_t operatorRows = 0;
+    std::size_t passRows     = 0;
+    std::size_t compared     = 0;
+    const auto reportProblem = [&](const std::string &names,
+                                   const std::string &kind,
+                                   const std::string &item,
+                                   const std::string &got,
+                                   const std::string &want) {
+        problems.push_back(
+            "row [" + names + " kind=" + kind + "] " + item + ": the row states '" + got +
+            "', the declaration states '" + want + "'");
+    };
+    for (const std::string &line : declared.declarations.rows) {
+        CatalogueRow row;
+        if (!parseCatalogueRow(line, row)) {
+            throw std::runtime_error(
+                "interface rows of unit '" + unit.module->name() +
+                "': a row cannot be read: " + line);
+        }
+        if (row.kind != "operator" && row.kind != "pass") {
+            continue;
+        }
+        (row.kind == "operator" ? operatorRows : passRows) += 1;
+        auto &bucket = expectedByKey[keyOf(row.names, row.kind, row.forms)];
+        if (bucket.empty()) {
+            // An operator or pass row a declaration of the facts writer does not state: the
+            // declaration is no native one (an alias the name table holds as an operator, say),
+            // so the row carries no facts and a reader parses it from its source span.
+            gaps.push_back(
+                "row [" + row.names + " kind=" + row.kind +
+                "]: no native declaration states facts for it, so a reader parses its source span");
+            continue;
+        }
+        // A row and a declaration of the same names, kind and forms stand for each other when
+        // their signatures agree; declarations that share a signature are taken in order. A row
+        // nothing agrees with is compared against the first declaration left.
+        ExpectedRow *match = nullptr;
+        for (ExpectedRow &expected : bucket) {
+            if (expected.consumed) {
+                continue;
+            }
+            if (match == nullptr) {
+                match = &expected;
+            }
+            if (!expected.usable) {
+                if (!row.hasSig) {
+                    match = &expected;
+                    break;
+                }
+                continue;
+            }
+            if (!row.hasSig || row.sigIndex != expected.sigIndex) {
+                continue;
+            }
+            if (!row.hasWhen) {
+                match = &expected;
+                break;
+            }
+        }
+        if (match == nullptr) {
+            problems.push_back(
+                "row [" + row.names + " kind=" + row.kind + "] states facts no declaration states");
+            continue;
+        }
+        match->consumed           = true;
+        const std::string rowKind = row.kind;
+        if (!match->usable) {
+            gaps.push_back("declaration [" + row.names + " kind=" + rowKind + "]: " + match->gap);
+            continue;
+        }
+        ++compared;
+        if (!row.hasUri || row.uri != match->uri) {
+            reportProblem(row.names, rowKind, "uri", row.hasUri ? row.uri : "(none)", match->uri);
+        }
+        const bool sigIndexOk = row.hasSig && row.sigIndex == match->sigIndex;
+        const std::string rowEntry =
+            row.hasSig && row.sigIndex > 0 && row.sigIndex <= typeTable.size()
+                ? hexOfBytes(typeTable[row.sigIndex - 1])
+                : std::string("(no entry)");
+        const std::string wantEntry = hexOfBytes(match->signatureEntry);
+        if (!sigIndexOk || rowEntry != wantEntry) {
+            reportProblem(
+                row.names,
+                rowKind,
+                "signature",
+                (row.hasSig ? "index " + std::to_string(row.sigIndex) + " " : "(none) ") + rowEntry,
+                "index " + std::to_string(match->sigIndex) + " " + wantEntry);
+        }
+        if (rowKind == "operator") {
+            if (!row.hasArity || row.arity != match->arity) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "arity",
+                    row.hasArity ? std::to_string(row.arity) : "(none)",
+                    std::to_string(match->arity));
+            }
+            if (!row.hasWith || row.with != match->with) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "with",
+                    row.hasWith ? std::to_string(row.with) : "(none)",
+                    std::to_string(match->with));
+            }
+        }
+        if (match->hasWhen) {
+            if (!row.hasWhen || row.whenHex != match->whenHex) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "when",
+                    row.hasWhen ? row.whenHex : "(none)",
+                    match->whenHex);
+            }
+            if (!row.hasWhenRoot || row.whenRoot != match->whenRoot) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "whenroot",
+                    row.hasWhenRoot ? (row.whenRoot ? "1" : "0") : "(none)",
+                    match->whenRoot ? "1" : "0");
+            }
+        } else if (row.hasWhen || row.hasWhenRoot) {
+            reportProblem(
+                row.names,
+                rowKind,
+                "when",
+                row.hasWhen ? row.whenHex : "(none)",
+                "(none)");
+        }
+    }
+    // Declarations no row answered: every operator or pass declaration the rows do not state is
+    // one the catalogue lost.
+    for (auto &[key, bucket] : expectedByKey) {
+        for (ExpectedRow &expected : bucket) {
+            if (!expected.consumed) {
+                problems.push_back(
+                    "declaration [" + expected.first->name + " kind=" + expected.kind +
+                    "] has no row that states it");
+            }
+        }
+    }
+    if (!problems.empty()) {
+        std::string message =
+            "interface rows of unit '" + unit.module->name() + "' disagree with its declarations:";
+        for (const std::string &problem : problems) {
+            std::fprintf(
+                stderr,
+                "interface-rows-problem: unit=%s %s\n",
+                unit.module->name().c_str(),
+                problem.c_str());
+            message += " " + problem + ";";
+        }
+        throw std::runtime_error(message);
+    }
+    // A declaration whose facts a row cannot state is a row parsed from its source instead: it is
+    // counted, and its reason is printed, so a row that lost its facts is not read as a plain one.
+    for (const std::string &gap : gaps) {
+        std::fprintf(
+            stderr,
+            "interface-rows-gap: unit=%s %s\n",
+            unit.module->name().c_str(),
+            gap.c_str());
+    }
+    std::fprintf(
+        stderr,
+        "interface-rows: unit=%s rows=%zu operator=%zu pass=%zu compared=%zu unstated=%zu\n",
+        unit.module->name().c_str(),
+        declared.declarations.rows.size(),
+        operatorRows,
+        passRows,
+        compared,
+        gaps.size());
 }
 
 bool Builder::declareUnitBeforeParse(
@@ -4536,6 +4967,13 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             declarationOnly.unit           = context_->moduleIdentity(*unit->module);
             declarationOnly.interfaceBytes = noDeclarationsBytes.bytes;
             declarationOnly.segmentCount   = 0;
+            if (getEnvIfSet("CAMEL_TEST_INTERFACE_ROWS").has_value()) {
+                checkInterfaceRowFacts(*unit);
+            }
+            // The declaration rows name their signatures by the unit's type table even when the
+            // record carries no body graph: the table is what a reader resolves those indices in.
+            declarationOnly.typeTable =
+                info.interfaceTypes ? info.interfaceTypes->entries() : std::vector<std::string>{};
             const camel::compile::cache::UnitBodyEncoding encoded =
                 camel::compile::cache::encodeUnitBody(declarationOnly);
             if (!encoded.encoded) {
@@ -4641,7 +5079,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 unit->module->name());
             continue;
         }
-        camel::core::type::StableTypeTableWriter typeWriter;
+        if (!info.interfaceTypes) {
+            info.interfaceTypes = std::make_shared<camel::core::type::StableTypeTableWriter>();
+        }
+        camel::core::type::StableTypeTableWriter &typeWriter = *info.interfaceTypes;
         std::vector<std::string> operatorUris;
         std::unordered_map<camel::core::OperId, std::uint32_t> operatorIndices;
         const auto &operators = camel::core::OperatorTable::instance();
@@ -4796,6 +5237,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             continue;
         }
         body.operatorTable       = std::move(operatorUris);
+        if (getEnvIfSet("CAMEL_TEST_INTERFACE_ROWS").has_value()) {
+            checkInterfaceRowFacts(*unit);
+        }
         body.typeTable           = typeWriter.entries();
         const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
         if (!sourceContext) {
