@@ -1456,3 +1456,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **971 已派 lane-prl-each（defects）**：旧枝 `01623002e0`（1 笔，基 369648fd2c 老；7 文件 +195/−5：pullback.cpp、4 个 filtered_each_refused_*.cml、autodiff.plan.toml、ast_hashes.txt）；对现尖 autodiff.plan.toml 冲突；无主无读数。做法：先读旧提交对卡面（过滤 computing each 过活动 stream/数组 p15/p18/p19 运行期 IndexOutOfRange、703 称已点名拒；根因 pullback.cpp:2363 eachIsTheElement 进 identityEaches_、:2387 跳过 rewriteEach、:3503 过滤点名拒），可 rebase 旧枝到现尖解冲突或按需要的 hunk 重做；读数 4 新例四后端 + p15/p18/p19、-Changed NEW 0、规则 29/30、guards/AST/traces、树净/merge-tree；交回排下一批。
 - **959 提醒**（grep 8 笔 > 7）：读数之前把中间态合成 1–2 笔（探针不进树）；读数已在旧尖做过则原样交回并写读数尖。尖 4f79821ef8。
 - **主检出**：在 develop、干净，已 `git merge --ff-only origin/develop` 快进到 991506e577（只做 ff）。
+## 2026-12-28T12:10+08:00 D-1228-69 转发：1001 进 F 不等 1008；1008 按"函数值当实参"同一条规则；1006 检查器同意
+- **1001（loop-delivery）**：四后端用例 + `-Changed` 齐即进批 F，不等 1008；用例照 D-1228-67（fold/map/用户 HOF 各一、两捕获、lambda 套 lambda、对有限差分四后端；库版 jvp(用户 HOF) 对例放两边都跑的计划）。
+- **1008（loop-delivery 在 1001 交回后接）**：jvp 提升后闭包传进未提升的 with 位，**按"函数值当实参"同一条规则修、不按 map/fold 名补**；判据照 1008 卡。
+- **1006**：改 conformance 检查器决策者同意（"核内容与次数所必需"）；新尖 `d7d41a6af8`（注释一行）已由 seat-1 起快车道。
+- **1004**：实例按程序各一份——决策者同意。
