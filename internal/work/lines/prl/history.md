@@ -369,3 +369,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 - 决策者：**准三例改成入口拒绝，拒因照实写**（f 里要读参数的值、transpose 只承诺给余切，入口拒比到调用处才拒更准）；**但先核**：三例原来各防一种误读（裸名、把实参当被调者、把函数值实参当被调者），若都停在同一句入口拒绝就再也看不出这三种误读——**请改用例让参数不被当作值读、走得到调用处，各自防的那件事仍会被看到；做不到的那例就删掉，不留三条钉同一句的**；前向 12.0/18.0 照验。
 - **"call-of-value 载体放宽到可 forward 的非 Port"直接撤、不修补**（1029 刚裁过：body 里现算的函数值不在 transpose 里重算，D-1229-81）。
 - 已转 lane-prl-each：交回按 29/30 单列（含删例）、拒因原文逐条、-Changed 对 388 表、guards/AST/traces、树净/枝尖/底/merge-tree。
+
+## 2026-12-29T07:37+08:00 1103 对 D-1229-86 只读核：四例 11:OPER=EnumField（常量 i/k + 残差闭包端口 3:PORT，无参数值）→ 按 86 改、四条回绿
+- 只读核（未动码）：四例 `11:OPER` 都是 `EnumField`（`split.cpp` 后向臂 `read = addOperNode(..., EnumField)` 的字段读取）；输入 = 常量 i（臂号）+ 常量 k（字段号）+ 残差枚举闭包端口 `3:PORT`。`half.seed(field, read)` 后在 `pairTangentReadOf` 后向分支作 `lin`，被 call node 18 以 with 调用。链：`11:OPER ← {常量 i, 常量 k, 3:PORT}`；**3 是 split 后向半的闭包端口（残差），不是 `normPorts()` 的参数端口**——旧 BFS 找不到 built-from，退到 not-a-data-node。**四例都只由捕获/常量/运算得来，无参数值** → 按 D-1229-86 改并回绿。
+- 改法（车道）：`call_func.cpp` 不看结点种类，直接走共享 `forward(carrier)`（与系数同一条）；失败时只读查链：载体是参数自身值 → `parameter-value-not-promised`（替原 `call-value-computed-by-the-body`，那名字对 Port 是错的）；载体由参数值算出 → 保留 `callee-built-from-a-parameter`（既有 `transpose.callee_is_a_returned_function.is_a_linearity_refusal` 不动）；无参数 → `call-value-computed-by-the-body`。不调 `askForParametersBehind`、不登记值请求；上方注释改写。
+- 跑法：换底到届时尖（现 `0668e887ab5`）→ 按 D-1229-87 用 docs 工具 `-Path D:\Projects\Camel-wt\prl-each` 跑 `-Changed -Tier fast -Check all` 对 388；回四样（自己的树/提交原文、检查结果行是否照常进汇总、编译位占到放多久与放位时测试是否已起、-Path 报错原文若有）。已转决策者。
