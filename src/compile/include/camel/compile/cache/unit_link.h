@@ -40,6 +40,7 @@ struct StableTypeContext;
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -128,10 +129,14 @@ struct UnitLinkResult {
 /// the instance graph's placed number, or on the nested graph's `nestedGraphNumbers` entry; a
 /// callee of another unit lands on the target's number from the unit's row. A callee of a unit
 /// neither table nor `otherUnits` holds is refused before a graph is bound. A function value in a
-/// static area of a graph of this unit names a graph of the same unit by value, and the block
-/// format carries it by that reference; an object constant the block carries is rebuilt by the
-/// reader from the static area's bytes. A function value whose target is another unit's graph or a
-/// graph bound by name is not carried by the block format and the unit compiles from source.
+/// static area of a graph of this unit is written by its environment-table key when the value
+/// names its graph by name (a top-level function or a generic instance of the program's tables),
+/// and by value otherwise (a lambda, a transform's graph, a runtime-built graph); an object
+/// constant the block carries is rebuilt by the reader from the static area's bytes. A by-name
+/// value may name another unit's graph: its key is resolved through `envNameNumber`, and the target
+/// program has to hold the graph the key names by the time the value is made (after this link, or
+/// the link's caller fills the deferred value once the program holds its graphs). A by-value value
+/// of another unit's graph is not carried by the block format and the unit compiles from source.
 ///
 /// `nestedGraphNumbers` holds one program number per nested graph of the body, in the body's
 /// unit-local order; the caller allocates them the way it allocates an instance graph's number.
@@ -142,14 +147,19 @@ struct UnitLinkResult {
 /// `loadUnitBodyIntoProgram` takes it; the loaded graphs bind their node and region origins to
 /// these ids. The caller that also wants the graph entities' own origins registers them from the
 /// flat graph list after the link.
+///
+/// `envNameNumber` resolves a by-name function constant's environment-table key to its program
+/// graph number, as `loadUnitBodyIntoProgram` takes it: the manifest rows the tables are built
+/// from (`environmentFunctionNumbers`).
 UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::GraphId unitRoot,
     camel::runtime::Program &program, LoadedUnits &loaded,
-    std::span<const UnitNumbering> otherUnits                     = {},
-    const camel::core::type::StableTypeContext *typeContext       = nullptr,
-    std::span<const std::uint32_t> originIds                      = {},
-    std::span<const UnitBodyInstancePlacement> instancePlacements = {},
-    std::span<const std::uint32_t> nestedGraphNumbers             = {},
-    const camel::runtime::EnvTable *functionTable                 = nullptr);
+    std::span<const UnitNumbering> otherUnits                                   = {},
+    const camel::core::type::StableTypeContext *typeContext                     = nullptr,
+    std::span<const std::uint32_t> originIds                                    = {},
+    std::span<const UnitBodyInstancePlacement> instancePlacements               = {},
+    std::span<const std::uint32_t> nestedGraphNumbers                           = {},
+    const camel::runtime::EnvTable *functionTable                               = nullptr,
+    std::function<std::optional<std::uint32_t>(std::string_view)> envNameNumber = {});
 
 } // namespace camel::compile::cache

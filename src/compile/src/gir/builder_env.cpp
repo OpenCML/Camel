@@ -21,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -67,13 +68,13 @@ std::string instanceName(const Builder::UnitManifest::InstanceRow &row) {
 
 } // namespace
 
-std::unordered_map<std::string, DraftGraphBuilder *>
-Builder::environmentGraphsByKey(bool tableEntriesOnly) {
-    std::unordered_map<std::string, DraftGraphBuilder *> graphs;
+std::vector<std::pair<std::string, DraftGraphBuilder *>>
+Builder::environmentRows(bool tableEntriesOnly) {
+    std::vector<std::pair<std::string, DraftGraphBuilder *>> rows;
     if (program_ == nullptr) {
-        return graphs;
+        return rows;
     }
-    // A key this map names but the manifest has no row for -- an instance whose owner is not a
+    // A key this walk names but the manifest has no row for -- an instance whose owner is not a
     // unit of this program -- is a call no table can resolve, so it stays by value and the graph
     // keeps the graph id it was built with.
     ProgramManifest manifest;
@@ -103,8 +104,14 @@ Builder::environmentGraphsByKey(bool tableEntriesOnly) {
             if (!camel::runtime::isValid(declaration->graph->graphId())) {
                 continue;
             }
-            const FunctionType *type    = declaration->graph->funcType();
-            const std::string signature = type != nullptr ? type->toString() : std::string();
+            const FunctionType *type = declaration->graph->funcType();
+            // The key names the function by its declared signature: the one the declaration
+            // writes, before the body settles resources, so a name is the same whether the body
+            // was built here or is left to a cache hit (model.cn.md 27).
+            const std::string signature =
+                !declaration->declaredSignature.empty()
+                    ? declaration->declaredSignature
+                    : (type != nullptr ? type->toString() : std::string());
             const std::string overloadGroup =
                 unit->module->qualifiedName(Reference(name)) + '\0' + signature;
             camel::runtime::EnvEntryKey key;
@@ -113,7 +120,7 @@ Builder::environmentGraphsByKey(bool tableEntriesOnly) {
             key.signature     = signature;
             key.overload      = std::to_string(overloadCounts[overloadGroup]++);
             key.kind          = camel::runtime::EnvEntryKind::Plain;
-            graphs.try_emplace(camel::runtime::envEntryKey(key), declaration->graph.get());
+            rows.emplace_back(camel::runtime::envEntryKey(key), declaration->graph.get());
         }
     }
     for (const auto &record : program_->genericInstances_) {
@@ -141,7 +148,46 @@ Builder::environmentGraphsByKey(bool tableEntriesOnly) {
         if (tableEntriesOnly && !manifest.mergedInstances.contains(encoded)) {
             continue;
         }
-        graphs.try_emplace(encoded, record.graph.get());
+        rows.emplace_back(encoded, record.graph.get());
+    }
+    return rows;
+}
+
+std::shared_ptr<const std::unordered_map<std::string, std::uint32_t>>
+Builder::environmentFunctionNumbers() {
+    auto numbers = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
+    if (program_ == nullptr) {
+        return numbers;
+    }
+    // The rows the tables are built from (buildEnvTables): a plain function row of a module
+    // table, or a merged instance row. The row's graph number is the program number the table
+    // entry names; a row that names no graph of the program resolves to nothing.
+    const ProgramManifest manifest = programManifest();
+    for (const auto &[moduleKey, table] : manifest.moduleTables) {
+        for (const UnitManifest::TableRow &row : table.functions) {
+            if (!row.module.empty() && row.module != moduleKey) {
+                continue;
+            }
+            camel::runtime::EnvEntryKey key;
+            key.module        = moduleKey;
+            key.qualifiedName = row.qualifiedName;
+            key.signature = row.declaredSignature.empty() ? row.signature : row.declaredSignature;
+            key.overload  = row.overload;
+            key.kind      = camel::runtime::EnvEntryKind::Plain;
+            numbers->try_emplace(camel::runtime::envEntryKey(key), row.programId);
+        }
+    }
+    for (const auto &[encoded, instance] : manifest.mergedInstances) {
+        numbers->try_emplace(encoded, instance.programId);
+    }
+    return numbers;
+}
+
+std::unordered_map<std::string, DraftGraphBuilder *>
+Builder::environmentGraphsByKey(bool tableEntriesOnly) {
+    std::unordered_map<std::string, DraftGraphBuilder *> graphs;
+    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly)) {
+        graphs.try_emplace(encoded, graph);
     }
     return graphs;
 }
@@ -190,7 +236,9 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
                 noteDead(row.programId, functionName(moduleKey, row.qualifiedName));
                 continue;
             }
-            if (row.qualifiedName.empty() || row.signature.empty() || row.overload.empty()) {
+            const std::string &declaredSignature =
+                row.declaredSignature.empty() ? row.signature : row.declaredSignature;
+            if (row.qualifiedName.empty() || declaredSignature.empty() || row.overload.empty()) {
                 fail(
                     "a function row of module '" + moduleKey +
                     "' has no qualified name, signature or overload identity");
@@ -198,7 +246,7 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             camel::runtime::EnvEntryKey key;
             key.module        = moduleKey;
             key.qualifiedName = row.qualifiedName;
-            key.signature     = row.signature;
+            key.signature     = declaredSignature;
             key.overload      = row.overload;
             key.kind          = camel::runtime::EnvEntryKind::Plain;
             builder.addEntry(std::move(key), graph);

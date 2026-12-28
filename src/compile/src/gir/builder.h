@@ -334,6 +334,15 @@ class Builder {
     /// manifest row names it, as the tables will.
     std::unordered_map<std::string, DraftGraphBuilder *>
     environmentGraphsByKey(bool tableEntriesOnly);
+    /// The table rows the two lookups above read, in the order the program's units and instance
+    /// records list them: the encoded key and the graph it names.
+    std::vector<std::pair<std::string, DraftGraphBuilder *>> environmentRows(bool tableEntriesOnly);
+    /// Every encoded environment-table key the manifest rows name and the program graph number
+    /// it names, read once from the rows the tables are built from: a top-level function row or a
+    /// merged instance row whose graph the program places. A cached body's by-name function
+    /// constants resolve through this map so the load keeps no builder alive.
+    std::shared_ptr<const std::unordered_map<std::string, std::uint32_t>>
+    environmentFunctionNumbers();
     /// The declared graphs of the units this build compiles from source, in graph order, for the
     /// encoder to take as roots beside the entry graph. A unit's output is all its declared
     /// function graphs and the environment tables name every top-level function it declares,
@@ -347,6 +356,25 @@ class Builder {
     /// freeze the runtime graph makes for a node's type (`typeIdOf`), made for the slot lists at
     /// the one moment both the runtime program and the cache writer take the graph.
     std::vector<compile_graph_ptr_t> unitGraphsToEncode();
+
+    /// Builds in this program every top-level function the bodies this program's cache hits hold
+    /// name by environment-table key, and returns the compile graphs those keys name. A name in
+    /// a cached body stands for a function the writer of that body built from source and whose
+    /// graph has a body; a warm program that loads the body without building the named function
+    /// would hold an empty declaration graph where the name points (an ambient prelude function
+    /// the hit left to be built on demand). The name is read off the table rows, whose key
+    /// signature is the declared signature and so does not move as the body is built. A name
+    /// whose key names an instance graph, or a graph this program does not declare, is left to
+    /// the loader and the tables. Every graph returned must be among the roots of the encode
+    /// that follows.
+    std::vector<compile_graph_ptr_t> buildNamedFunctionTargets();
+
+    /// The same, for the bodies a program of its own loads: the graphs the names in `bodies`
+    /// refer to, built where a name stands for a function only declared, in the order the bodies
+    /// are met (deduplicated). `loadHitUnitBodiesForProgram` hands back the answer for the units
+    /// it loads, and the encode of that program takes each graph as a root.
+    std::vector<compile_graph_ptr_t>
+    namedFunctionTargetsOf(const std::vector<const camel::compile::cache::UnitBody *> &bodies);
 
     /// Closes the signature each frame and static slot of a source-built graph records, when its
     /// parts are settled: the result its body decided and the resource set the effect analysis
@@ -363,13 +391,22 @@ class Builder {
     /// the set `encodeToRuntimeProgram` takes. False, with `why`, when a reached unit's body
     /// cannot be loaded; `failedUnit`, when given, receives the name of the unit whose body was
     /// refused; a caller that then drops the program drops the graphs this call bound.
+    /// `encodedNumbers`, when given, is the map a by-name function constant of a loaded body
+    /// resolves through when its graph is not bound at an entry-program number here: the caller
+    /// fills it with the number each compile graph its encode builds took (the encoder takes it
+    /// as `encodedNumbers`), and a name that does not name a loaded body's graph waits for the
+    /// fill after that encode. `namedTargets`, when given, receives the graphs the loaded
+    /// bodies' by-name references name (see `namedFunctionTargetsOf`), built here if the name
+    /// stands for a function only declared: the encode after this call takes them as roots.
     bool loadHitUnitBodiesForProgram(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
         std::string &why, std::string *failedUnit = nullptr,
         const camel::runtime::EnvTable *functionTable = nullptr,
         std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
-            nullptr);
+            nullptr,
+        std::shared_ptr<std::unordered_map<std::uint32_t, std::uint32_t>> encodedNumbers = nullptr,
+        std::vector<compile_graph_ptr_t> *namedTargets                                   = nullptr);
 
     /// Encodes `roots` into `program`, a program of its own: one the context reserved for a rule
     /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
@@ -862,6 +899,11 @@ class Builder {
         bool isVar = false;
         // The graph of a function (made when the module was declared).
         compile_graph_ptr_t graph;
+        // A function's declared signature, as the declaration writes it, taken before its body is
+        // built: the environment table names a function by module, qualified name and this
+        // signature, so the name holds whether or not the body has been built (and its signature
+        // settled) in this program. Empty for a value.
+        std::string declaredSignature;
     };
 
     /// The top-level value a cached function's capture name names: a value of the capturing
@@ -903,7 +945,12 @@ class Builder {
             /// The module identity of the row's table.
             std::string module;
             std::string qualifiedName;
+            /// The signature the build settled on: what the row reports (`ManifestFunction`).
             std::string signature;
+            /// The signature the declaration writes, before the body settles resources: the
+            /// environment table's key names the function by this one, so a name does not move
+            /// as bodies are built or left to a cache hit.
+            std::string declaredSignature;
             /// The declaration's ordinal among this module's function rows with the same
             /// qualified name and declared signature, in source order; a unique row is `"0"` and
             /// same-signature overloads told apart only by `when` are `"0"`, `"1"`, ...
@@ -3940,7 +3987,10 @@ class Builder {
         const compile_graph_ptr_t &graph, bool callableAsResult, bool allowParameterization);
     // The two nodes a function value of `graph` is: the static function constant (`owner` holds
     // it), and the BIND node closed over the captures `graph` has now, in the order of its capture
-    // ports.
+    // ports. The constant carries the graph alone; whether the encoded value is written by name
+    // (the environment tables name the graph: a top-level function or generic instance) or by
+    // value (a lambda, a nested graph, a transform's graph) is the encoder's to say, from the
+    // program's final environment rows (graph_encode.cpp, `functionValueName`).
     node_handle_t
     staticFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph);
     node_handle_t

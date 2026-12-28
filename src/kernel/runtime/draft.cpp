@@ -22,7 +22,12 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/collection.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/slot_contract.h"
+#include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/tuple.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/utils/log.h"
@@ -3374,6 +3379,92 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
     return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
 }
 
+namespace {
+
+using camel::core::rtdata::fromSlot;
+using camel::core::rtdata::Object;
+using camel::core::type::ArrayType;
+using camel::core::type::StructType;
+using camel::core::type::TupleType;
+using camel::core::type::Type;
+using camel::core::type::TypeCode;
+
+/// Visits the function values of one static slot and adds the environment-table keys of those
+/// written by name (Function::nameSym()). The same walk as the draft session's named-ref
+/// collector, so a draft encoded on its own keeps the by-name static entries of its values.
+void collectSlotFunctionNames(
+    slot_t slot, Type *type, std::vector<camel::core::SymId> &names,
+    std::unordered_set<const Object *> &visited) {
+    if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
+        return;
+    }
+    Object *object = fromSlot<Object *>(slot);
+    if (object == nullptr || !visited.insert(object).second) {
+        return;
+    }
+    switch (type->code()) {
+    case TypeCode::Function: {
+        auto *func = fromSlot<::Function *>(slot);
+        if (func == nullptr) {
+            return;
+        }
+        if (const camel::core::SymId name = func->nameSym();
+            name != camel::core::kEmptySym &&
+            std::find(names.begin(), names.end(), name) == names.end()) {
+            names.push_back(name);
+        }
+        if (::Tuple *closure = func->tuple()) {
+            auto *closureType = const_cast<TupleType *>(func->closureType());
+            for (size_t i = 0; i < closureType->size(); ++i) {
+                collectSlotFunctionNames(
+                    closure->get<slot_t>(i),
+                    closureType->typeAt(i),
+                    names,
+                    visited);
+            }
+        }
+        break;
+    }
+    case TypeCode::Tuple: {
+        auto *tuple     = fromSlot<::Tuple *>(slot);
+        auto *tupleType = static_cast<TupleType *>(type);
+        for (size_t i = 0; i < tupleType->size(); ++i) {
+            collectSlotFunctionNames(tuple->get<slot_t>(i), tupleType->typeAt(i), names, visited);
+        }
+        break;
+    }
+    case TypeCode::Array: {
+        auto *array     = fromSlot<::Array *>(slot);
+        auto *arrayType = static_cast<ArrayType *>(type);
+        for (size_t i = 0; i < array->size(); ++i) {
+            collectSlotFunctionNames(array->get<slot_t>(i), arrayType->elemType(), names, visited);
+        }
+        break;
+    }
+    case TypeCode::Struct: {
+        auto *st         = fromSlot<::Struct *>(slot);
+        auto *structType = static_cast<StructType *>(type);
+        for (size_t i = 0; i < structType->size(); ++i) {
+            collectSlotFunctionNames(st->get<slot_t>(i), structType->typeAt(i), names, visited);
+        }
+        break;
+    }
+    default: {
+        if (const auto *coll = camel::core::type::asCollectionType(type)) {
+            camel::core::rtdata::table::forEachSlot(
+                fromSlot<camel::core::rtdata::Table *>(slot),
+                coll,
+                [&](slot_t inner, Type *innerType) {
+                    collectSlotFunctionNames(inner, innerType, names, visited);
+                });
+        }
+        break;
+    }
+    }
+}
+
+} // namespace
+
 std::vector<GCGraphRef> GraphDraft::referenceTable() const {
     std::vector<GCGraphRef> namedRefs;
     namedRefs.reserve(payloadRefNames_.size());
@@ -3381,6 +3472,32 @@ std::vector<GCGraphRef> GraphDraft::referenceTable() const {
         if (name != camel::core::kEmptySym) {
             namedRefs.push_back(
                 GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
+        }
+    }
+    // A function value written by name names its graph through a by-name static reference entry:
+    // the entry the value's environment-table key gives, which the target program resolves.
+    std::vector<camel::core::SymId> staticNames;
+    {
+        std::unordered_set<const Object *> visited;
+        const auto slotTypes = staticSlotTypes();
+        for (size_t i = 1; i < staticSlots_.size(); ++i) {
+            Type *slotType = i < slotTypes.size() ? slotTypes[i] : nullptr;
+            if (!shouldTraverseStaticSlotType(slotType)) {
+                continue;
+            }
+            collectSlotFunctionNames(staticSlots_[i], slotType, staticNames, visited);
+        }
+    }
+    for (const camel::core::SymId name : staticNames) {
+        const auto found =
+            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
+                return entry.name == name;
+            });
+        if (found == namedRefs.end()) {
+            namedRefs.push_back(
+                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefStatic});
+        } else {
+            found->roles |= kGraphRefStatic;
         }
     }
     return mergeGraphRefs(

@@ -846,6 +846,105 @@ std::vector<compile_graph_ptr_t> Builder::unitGraphsToEncode() {
     return graphs;
 }
 
+std::vector<compile_graph_ptr_t> Builder::buildNamedFunctionTargets() {
+    std::vector<const camel::compile::cache::UnitBody *> bodies;
+    if (program_ != nullptr) {
+        for (const ModuleUnit *unit : program_->unitOrder_) {
+            if (unit == nullptr) {
+                continue;
+            }
+            const auto found = program_->cacheUnits_.find(unit);
+            if (found == program_->cacheUnits_.end() || !found->second.hit ||
+                found->second.body.graphs.empty()) {
+                continue;
+            }
+            bodies.push_back(&found->second.body);
+        }
+    }
+    return namedFunctionTargetsOf(bodies);
+}
+
+std::vector<compile_graph_ptr_t> Builder::namedFunctionTargetsOf(
+    const std::vector<const camel::compile::cache::UnitBody *> &bodies) {
+    std::vector<compile_graph_ptr_t> named;
+    if (program_ == nullptr) {
+        return named;
+    }
+    // The names the bodies hold: a by-name callee and a by-name function value both name their
+    // graph by environment-table key. The key's signature is the declared one, so the key is the
+    // same before and after the named function's body is built here.
+    std::set<std::string> names;
+    for (const camel::compile::cache::UnitBody *body : bodies) {
+        if (body == nullptr) {
+            continue;
+        }
+        std::vector<camel::compile::cache::UnitBodyFlatGraph> flat;
+        std::string detail;
+        if (!camel::compile::cache::flatGraphsOf(*body, flat, detail)) {
+            continue; // the load refuses the body with its own reason
+        }
+        for (const camel::compile::cache::UnitBodyFlatGraph &row : flat) {
+            if (row.graph == nullptr) {
+                continue;
+            }
+            for (const camel::compile::cache::UnitBodyCallee &callee : row.graph->callees) {
+                if (!callee.name.empty()) {
+                    names.insert(callee.name);
+                }
+            }
+        }
+    }
+    if (names.empty()) {
+        return named;
+    }
+    // The graph each name names in this program's own table rows (the same map the encode reads
+    // its direct-call names from). A key that names an instance graph the row table here does not
+    // hold is left to the body load, which places the loaded bodies' instances itself.
+    const std::unordered_map<std::string, DraftGraphBuilder *> graphs =
+        environmentGraphsByKey(false);
+    std::unordered_set<const DraftGraphBuilder *> seen;
+    for (const std::string &name : names) {
+        const auto found = graphs.find(name);
+        if (found == graphs.end() || found->second == nullptr) {
+            continue;
+        }
+        DraftGraphBuilder *const graph = found->second;
+        if (!seen.insert(graph).second) {
+            continue;
+        }
+        compile_graph_ptr_t target;
+        const auto function = program_->topLevelFunctions_.find(graph);
+        if (function != program_->topLevelFunctions_.end() && function->second != nullptr) {
+            // A name of a cached body stands for a function its writer built from source: build
+            // the body here too, so the graph the name points at is not the empty declaration
+            // graph a program that only read the tables would hold. A declaration graph a hit
+            // left as a placeholder is already Built and takes its body from the body load.
+            if (function->second->state == BuildState::Declared) {
+                ensureFunctionBuilt(function->second->graph);
+            }
+            target = function->second->graph;
+        } else {
+            for (const ProgramState::GenericInstanceRecord &record : program_->genericInstances_) {
+                if (record.graph.get() == graph) {
+                    target = record.graph;
+                    break;
+                }
+            }
+        }
+        // A declaration graph a hit left as a placeholder is not a graph this encode builds: the
+        // unit's body is loaded for it, at the number the declaration holds (the entry program
+        // binds it there; a program of its own loads the unit's whole body when the body that
+        // names the graph is loaded), and the name resolves to the loaded graph through the
+        // manifest rows or the body's instance placements, not through this encode's numbers.
+        // Encoding the placeholder would bind an empty graph and, in a program of its own,
+        // refuse the encode for a body that is already loaded.
+        if (target != nullptr && !target->isCachedPlaceholder()) {
+            named.push_back(std::move(target));
+        }
+    }
+    return named;
+}
+
 std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &unit) const {
     std::vector<const DraftGraphBuilder *> graphs;
     if (program_ == nullptr) {
@@ -5953,7 +6052,9 @@ bool Builder::loadHitUnitBodiesForProgram(
     camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
     std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
     std::string &why, std::string *failedUnit, const camel::runtime::EnvTable *functionTable,
-    std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues) {
+    std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues,
+    std::shared_ptr<std::unordered_map<std::uint32_t, std::uint32_t>> encodedNumbers,
+    std::vector<compile_graph_ptr_t> *namedTargets) {
     const auto failUnit = [&](std::string unitName, std::string whyText) -> bool {
         why = std::move(whyText);
         if (failedUnit != nullptr) {
@@ -6031,57 +6132,38 @@ bool Builder::loadHitUnitBodiesForProgram(
         }
         placeholders[unit].push_back(graph.get());
     }
+    const std::unordered_map<std::string, DraftGraphBuilder *> namedGraphs =
+        environmentGraphsByKey(false);
     for (std::size_t i = 0; i < bodiesInOrder.size(); ++i) {
         std::vector<BodyFlatGraph> bodyGraphs;
         flattenUnitBodyGraphs(*bodiesInOrder[i], bodyGraphs);
         for (const BodyFlatGraph &row : bodyGraphs) {
             for (const auto &callee : row.graph->callees) {
                 if (!callee.name.empty()) {
-                    // A by-name callee names no unit: the key carries the module whose table owns
-                    // the entry, and that module's unit holds the graph the call finds. That unit's
-                    // body is loaded with the rest, so the name resolves to a graph this program
-                    // holds at the same number. A callee no table, no unit or no cached body
-                    // answers is a body that cannot be loaded whole: the unit is a miss with a
-                    // reason, never a body quietly loaded without it.
-                    const std::string callerName =
-                        i < units.size() && units[i] != nullptr && units[i]->module != nullptr
-                            ? units[i]->module->name()
-                            : std::string();
-                    const camel::runtime::Program *entry = context_->entryProgramIfLoaded();
-                    if (entry == nullptr || entry->envTables() == nullptr) {
-                        return failUnit(
-                            callerName,
-                            std::format(
-                                "a cached body of unit '{}' calls '{}' by name, and the program's "
-                                "environment tables are not loaded to name the unit that holds it",
-                                callerName,
-                                callee.name));
+                    // A by-name callee names no unit: the key is the environment-table key its
+                    // graph's table holds, and the compile-time rows name the unit whose graph the
+                    // key finds. That unit's body is loaded with the rest when the cache holds one,
+                    // so the name resolves to a graph this program holds at the same number. A
+                    // unit the cache holds no body for (a source-built unit, the ambient prelude
+                    // whose declarations are built here rather than read from a body) adds nothing
+                    // to load: the encode builds the graph the name points at, and the name
+                    // resolves to it through the encode's numbers, or the fill after the encode
+                    // refuses it naming the key.
+                    const auto graph = namedGraphs.find(callee.name);
+                    if (graph == namedGraphs.end() || graph->second == nullptr) {
+                        continue;
                     }
-                    const std::string_view ownerModule =
-                        camel::runtime::envEntryKeyModule(callee.name);
-                    const camel::runtime::EnvTable *owner =
-                        ownerModule.empty() ? nullptr : entry->envTables()->table(ownerModule);
-                    if (owner == nullptr) {
-                        return failUnit(
-                            callerName,
-                            std::format(
-                                "a cached body of unit '{}' calls '{}' by name, and no environment "
-                                "table of this program holds that name",
-                                callerName,
-                                callee.name));
-                    }
-                    const ModuleUnit *calleeUnit = unitFor(owner->moduleKey());
+                    const DraftGraphBuilder *const target = graph->second;
+                    const ModuleUnit *calleeUnit = target->isCachedPlaceholder()
+                                                       ? unitFor(target->cachedPlaceholderUnit())
+                                                       : nullptr;
                     if (calleeUnit == nullptr) {
-                        return failUnit(
-                            callerName,
-                            std::format(
-                                "a cached body of unit '{}' calls '{}' by name, and the table that "
-                                "holds it names the unit '{}', which is not in the program",
-                                callerName,
-                                callee.name,
-                                owner->moduleKey()));
+                        continue;
                     }
-                    if (!addUnit(calleeUnit)) {
+                    const auto cached   = program_->cacheUnits_.find(calleeUnit);
+                    const bool loadable = cached != program_->cacheUnits_.end() &&
+                                          cached->second.hit && !cached->second.body.graphs.empty();
+                    if (loadable && !addUnit(calleeUnit)) {
                         return false;
                     }
                     continue;
@@ -6102,6 +6184,9 @@ bool Builder::loadHitUnitBodiesForProgram(
                 }
             }
         }
+    }
+    if (namedTargets != nullptr) {
+        *namedTargets = namedFunctionTargetsOf(bodiesInOrder);
     }
     if (units.empty()) {
         return true;
@@ -6172,6 +6257,77 @@ bool Builder::loadHitUnitBodiesForProgram(
             nestedNumbers[u].push_back(graphNumber(ids.allocate()));
         }
     }
+    // A by-name function constant of a loaded body names its graph by its environment-table key.
+    // A key that names an instance graph of one of these bodies resolves to the number this
+    // program places that instance at (the pinned tables name the entry program's number, not
+    // this program's); every other key resolves through the manifest rows, which name the
+    // declared graphs at the numbers they are loaded at here.
+    auto instanceNameNumbers = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
+    for (std::size_t u = 0; u < count; ++u) {
+        std::size_t instanceIndex = 0;
+        for (const camel::compile::cache::UnitBodyGraph &graph : bodies[units[u]]->graphs) {
+            if (graph.segment != 1) {
+                continue;
+            }
+            const std::uint32_t number = placements[u][instanceIndex++].programGraphNumber;
+            InstanceKeyFields fields;
+            if (!parseInstanceKey(graph.instanceKey, fields)) {
+                continue;
+            }
+            camel::runtime::EnvEntryKey key;
+            key.module              = fields.moduleIdentity;
+            key.qualifiedName       = fields.templateQualifiedName;
+            key.signature           = fields.templateSignature;
+            key.overload            = fields.templateOverload;
+            key.typeArguments       = fields.typeArgs;
+            key.constArguments      = fields.constArgs;
+            key.expandedArguments   = fields.expandedArgs;
+            key.declarationIdentity = fields.declarationIdentity;
+            key.enclosingInstance   = fields.enclosingInstance;
+            key.kind                = camel::runtime::EnvEntryKind::Instance;
+            instanceNameNumbers->try_emplace(camel::runtime::envEntryKey(key), number);
+        }
+    }
+    const auto envNumbers = environmentFunctionNumbers();
+    // A by-name function constant of a loaded body names a compile graph through its environment
+    // key. A graph this load bound into the program is at its entry-program number (`envNumbers`);
+    // a graph the encode builds instead -- a source-built unit's function or the ambient prelude's
+    // -- takes a fresh number, and the key reaches it through the compile graph the key names and
+    // the number the encode gave it (`encodedNumbers`, filled by the caller's encode). This map
+    // is the compile graph of every environment key of the entry program; instances are answered
+    // from the placements above first.
+    std::shared_ptr<std::unordered_map<std::string, std::uint32_t>> nameCompileGraphs;
+    if (encodedNumbers != nullptr) {
+        nameCompileGraphs = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
+        for (const auto &[graphId, key] : environmentKeysByGraph()) {
+            nameCompileGraphs->try_emplace(
+                key,
+                static_cast<std::uint32_t>(camel::runtime::toValue(graphId)));
+        }
+    }
+    const auto resolveNameNumber =
+        [instanceNameNumbers, envNumbers, nameCompileGraphs, encodedNumbers](
+            std::string_view key) -> std::optional<std::uint32_t> {
+        const std::string text(key);
+        if (const auto found = instanceNameNumbers->find(text);
+            found != instanceNameNumbers->end()) {
+            return found->second;
+        }
+        if (nameCompileGraphs != nullptr && encodedNumbers != nullptr) {
+            const auto name = nameCompileGraphs->find(text);
+            if (name != nameCompileGraphs->end()) {
+                const auto encoded = encodedNumbers->find(name->second);
+                if (encoded != encodedNumbers->end()) {
+                    return encoded->second;
+                }
+            }
+        }
+        const auto found = envNumbers->find(text);
+        if (found == envNumbers->end()) {
+            return std::nullopt;
+        }
+        return found->second;
+    };
     // A body's source origins are materialized into this process the way the unit's own hit
     // materializes them: the block names an origin by its index in the materialized table.
     const auto sourceContext = context_ ? context_->sourceContext() : nullptr;
@@ -6262,7 +6418,8 @@ bool Builder::loadHitUnitBodiesForProgram(
                 true,
                 placements[u],
                 std::span<const std::uint32_t>(nestedNumbers[u].data(), nestedNumbers[u].size()),
-                functionTable);
+                functionTable,
+                resolveNameNumber);
         if (!loaded.loaded) {
             return failUnit(
                 unitKey,
@@ -6321,6 +6478,17 @@ bool Builder::encodeOwnProgramRoots(
     // pass library's root both come through here; nothing encodes a placeholder as if it were a
     // body.
     std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> preloaded;
+    // Where each compile graph of this program's encode lands: a program of its own gives a graph
+    // it builds a fresh number, and a by-name function constant of a loaded body -- whose entry
+    // program number is not this program's number for a graph the encode builds -- resolves to
+    // this number when the fill after the encode picks the constant up.
+    auto encodedNumbers = std::make_shared<std::unordered_map<std::uint32_t, std::uint32_t>>();
+    // The graphs the loaded bodies' names refer to: a body this program loads names its callees
+    // and function values by environment-table key, and the key names a function its writer built
+    // from source, so the load builds each named function that was only declared here. Each named
+    // graph joins the roots of the encode, so the program holds it and a by-name value resolves to
+    // a graph this program holds; the caller's roots stay first, so `encoded` answers them first.
+    std::vector<compile_graph_ptr_t> namedTargets;
     if (!loadHitUnitBodiesForProgram(
             program,
             roots,
@@ -6328,28 +6496,121 @@ bool Builder::encodeOwnProgramRoots(
             why,
             failedUnit,
             nullptr,
-            loaderDeferred)) {
+            loaderDeferred,
+            encodedNumbers,
+            &namedTargets)) {
         return false;
     }
+    std::vector<compile_graph_ptr_t> encodeRoots = roots;
+    // A by-name key names a function the entry program built from source and its tables name at
+    // the entry-program number. A program of its own pins those tables, so a named graph stands
+    // at that number here too, not at a fresh one: a function value written by name names the
+    // graph the key resolves to (`validateRuntimeGraphCalls`), and the pinned table names the
+    // entry program's graph at the same number. The manifest row's program id is that number.
+    std::unordered_map<std::uint32_t, std::uint32_t> namedEntryNumbers;
+    if (!namedTargets.empty()) {
+        const auto keys       = environmentKeysByGraph();
+        const auto envNumbers = environmentFunctionNumbers();
+        for (const compile_graph_ptr_t &target : namedTargets) {
+            if (target == nullptr || !camel::runtime::isValid(target->graphId())) {
+                continue;
+            }
+            const auto key = keys.find(target->graphId());
+            if (key == keys.end()) {
+                continue;
+            }
+            const auto number = envNumbers->find(key->second);
+            if (number == envNumbers->end()) {
+                continue;
+            }
+            namedEntryNumbers.emplace(
+                static_cast<std::uint32_t>(camel::runtime::toValue(target->graphId())),
+                number->second);
+        }
+        // A named graph the caller's own roots already reach is encoded with them, at its
+        // entry-program number, and needs no root of its own; so does a named graph an earlier
+        // named graph reaches.
+        std::unordered_set<const DraftGraphBuilder *> reached;
+        const auto addReached = [&](const compile_graph_ptr_t &from) {
+            if (from == nullptr) {
+                return;
+            }
+            forEachReachableGraph(from, [&](const compile_graph_ptr_t &graph) {
+                if (graph != nullptr) {
+                    reached.insert(graph.get());
+                }
+            });
+        };
+        for (const compile_graph_ptr_t &root : roots) {
+            addReached(root);
+        }
+        for (const compile_graph_ptr_t &target : namedTargets) {
+            if (target == nullptr || reached.contains(target.get())) {
+                continue;
+            }
+            if (std::find(encodeRoots.begin(), encodeRoots.end(), target) == encodeRoots.end()) {
+                encodeRoots.push_back(target);
+            }
+            addReached(target);
+        }
+    }
+    const std::unordered_map<std::uint32_t, std::uint32_t> *const fixedNumbers =
+        namedEntryNumbers.empty() ? nullptr : &namedEntryNumbers;
     camel::runtime::GraphIdAllocator &ids = context_->graphIds();
+    // The named targets are encoded after the caller's roots, so the last graph encoded is one of
+    // them: the program's root stays the caller's last root, as it was before they joined the
+    // encode (a rule instance's program is entered through its sides and condition, not through a
+    // function its bodies named).
+    const auto restoreRoot = [&]() {
+        if (encodeRoots.size() == roots.size()) {
+            return;
+        }
+        for (auto it = roots.rbegin(); it != roots.rend(); ++it) {
+            if (*it == nullptr) {
+                continue;
+            }
+            const auto mapped = encodedNumbers->find(
+                static_cast<std::uint32_t>(camel::runtime::toValue((*it)->graphId())));
+            if (mapped != encodedNumbers->end()) {
+                if (camel::runtime::GCGraph *root =
+                        program.graph(static_cast<camel::runtime::GraphId>(mapped->second))) {
+                    program.setRoot(root);
+                }
+            }
+            return;
+        }
+    };
     if (deferred != nullptr) {
         *deferred = encodeToRuntimeProgramDeferringFunctionValues(
-            roots,
+            encodeRoots,
             program,
             &ids,
             nullptr,
             &preloaded,
             false,
-            &encoded);
+            &encoded,
+            encodedNumbers.get(),
+            fixedNumbers);
+        restoreRoot();
         return true;
     }
-    for (const compile_graph_ptr_t &root : roots) {
+    for (const compile_graph_ptr_t &root : encodeRoots) {
         if (root == nullptr) {
             continue;
         }
-        encodeToRuntimeProgram(root, program, &ids, nullptr, {}, &preloaded);
+        encodeToRuntimeProgram(
+            root,
+            program,
+            &ids,
+            nullptr,
+            {},
+            &preloaded,
+            false,
+            encodedNumbers.get(),
+            fixedNumbers);
         encoded.push_back(program.root());
     }
+    restoreRoot();
     return true;
 }
 
@@ -6401,7 +6662,10 @@ void Builder::loadCachedUnitBodies(
         throw CacheBodyLoadFailure(unitName, why);
     };
     program_->runtimeProgram_ = &program;
-    bool linkedAny            = false;
+    // A cached body's by-name function constants resolve through the manifest rows the tables
+    // name; the map is read once here so a value that waits for the tables keeps no builder.
+    const auto envNumbers = environmentFunctionNumbers();
+    bool linkedAny        = false;
     try {
         for (ModuleUnit *unit : program_->unitOrder_) {
             if (unit == nullptr || unit->module == nullptr) {
@@ -6610,7 +6874,14 @@ void Builder::loadCachedUnitBodies(
                 std::span<const std::uint32_t>(originIds.data(), originIds.size()),
                 placements,
                 std::span<const std::uint32_t>(nestedNumbers.data(), nestedNumbers.size()),
-                nullptr);
+                nullptr,
+                [envNumbers](std::string_view key) -> std::optional<std::uint32_t> {
+                    const auto found = envNumbers->find(std::string(key));
+                    if (found == envNumbers->end()) {
+                        return std::nullopt;
+                    }
+                    return found->second;
+                });
             if (!linked.linked) {
                 failLoad(unit->module->name(), linked.detail);
             }
@@ -7671,18 +7942,21 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         const std::size_t segmentZero = declared.size();
         body.segmentCount             = segmentZero == 0 ? 0u : (instances.empty() ? 1u : 2u);
         bool encodedAll               = true;
-        // A function value in a graph's static area is written as the index of the reference entry
-        // that holds the graph it names (graph_block.h, "The static area"): the value has to name a
-        // graph this graph references by value, because a hit binds that graph before it builds the
-        // value. A value that captures values, a value of another program (a transform's graph) and
-        // a native function value have no graph a body carries and are refused with the reason. The
-        // graph the value names has to be one of the unit's graphs the body carries (a declared
-        // graph, an instance graph, or a graph written inside one of them): a function value of
-        // another unit's graph, or of a graph outside the unit's body, is not carried.
+        // A function value in a graph's static area is written as its environment-table key when
+        // the value names its graph by name (graph_block.h, "The static area"): the graph's
+        // reference table carries a by-name static entry with that key, and the load resolves the
+        // key through the target program, so the value may name a graph of another unit. A value
+        // written by value names its graph through the reference entry that holds the graph: the
+        // graph has to be one of the unit's graphs the body carries (a declared graph, an instance
+        // graph, or a graph written inside one of them), because a hit binds that graph before it
+        // builds the value. A value that captures values, a value of another program (a
+        // transform's graph) and a native function value have no graph a body carries and are
+        // refused with the reason.
         context.functionConstant = [&](camel::core::rtdata::Object *object,
                                        const camel::core::type::Type *type,
                                        const camel::runtime::GCGraph *&target,
                                        const camel::core::type::TupleType *&closure,
+                                       camel::core::SymId &name,
                                        std::string &detail) -> bool {
             const std::string typeText = type != nullptr ? type->toString() : std::string("?");
             if (object == nullptr || object->kind() != camel::core::rtdata::ValueKind::Function) {
@@ -7698,6 +7972,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             }
             target  = func->graph();
             closure = func->closureType();
+            name    = func->nameSym();
             if (closure != nullptr && closure->size() != 0) {
                 detail = "a function value of type '" + typeText + "' captures " +
                          std::to_string(closure->size()) +
@@ -7708,7 +7983,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 detail = "a function value of type '" + typeText + "' names no graph";
                 return false;
             }
-            if (!flatOf.contains(graphNumber(target->id()))) {
+            if (name == camel::core::kEmptySym && !flatOf.contains(graphNumber(target->id()))) {
                 detail = "a function value of type '" + typeText + "' names " +
                          graphLabelOf(target) +
                          ", which is not one of the unit's graphs: a cached unit body carries "

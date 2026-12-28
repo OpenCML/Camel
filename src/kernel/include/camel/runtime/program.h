@@ -320,7 +320,21 @@ class Program final : public camel::core::rtdata::Object {
     }
     std::vector<GCGraph *> subGraphs(const GCGraph &graph) const { return graph.refsWithRole(0); }
     std::vector<GCGraph *> staticGraphRefs(const GCGraph &graph) const {
-        return graph.staticGraphRefs();
+        std::vector<GCGraph *> refs = graph.staticGraphRefs();
+        // A function value written by name holds its graph through a by-name static reference
+        // entry: the graph is the one the key resolves to in this program's tables, the same
+        // answer a by-name direct call gets.
+        const auto names = graph.refNames();
+        for (size_t i = 0; i < names.size(); ++i) {
+            if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefStatic) == 0) {
+                continue;
+            }
+            GCGraph *target = calleeOfName(tableForGraph(graph), names[i]);
+            if (target != nullptr && std::find(refs.begin(), refs.end(), target) == refs.end()) {
+                refs.push_back(target);
+            }
+        }
+        return refs;
     }
     /// Calls `visitor` for every graph `graph` reaches: its reference-table entries (a nested entry
     /// to the body of an `#impl` function skipped, design principles 8.8), then each live node's
@@ -822,6 +836,18 @@ std::vector<GraphEdge> graphEdges(
     const auto refs = graph.refs();
     for (size_t i = 0; i < refs.size(); ++i) {
         const std::uint8_t roles = graph.refRoles(i);
+        if (graph.isNamedRef(i)) {
+            // A by-name static reference holds an environment-table key, not a graph: the key
+            // resolves to its graph through the caller's table (the table of the program the
+            // graph belongs to), exactly as a by-name call resolves its callee. A key that
+            // resolves to nothing adds no edge; it is never a graph of another program.
+            if ((roles & kGraphRefStatic) != 0 && program != nullptr) {
+                GCGraph *target =
+                    program->calleeOfName(program->tableForGraph(graph), graph.refName(i));
+                add(target, kEdgeStatic, roles);
+            }
+            continue;
+        }
         add(refs[i],
             (roles & kGraphRefStatic) != 0 ? kEdgeStatic
             : (roles & kGraphRefRule) != 0 ? kEdgeRule

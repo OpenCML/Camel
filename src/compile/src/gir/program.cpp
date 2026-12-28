@@ -876,6 +876,10 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
                     continue; // its declaration was refused
                 }
                 declaration->names = {child->name()};
+                // The signature the declaration writes, before any body settles it: the name the
+                // environment table gives this function (model.cn.md 27: a name comes from the
+                // declaration and is fixed), taken here while the declared type still reads it.
+                declaration->declaredSignature = declared->toString();
                 if (!unit.entry) {
                     // Shown with its module wherever it is shown (dumps, diagnostics, the
                     // debugger), unless it is the entry module's (design principles 14.2).
@@ -3418,9 +3422,14 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         row.module          = moduleKey;
         row.qualifiedName   = unit.module->qualifiedName(Reference(name));
         row.signature       = type != nullptr ? type->toString() : std::string();
+        // The declared signature the environment table's key uses: as written, before the body
+        // settles resources, so the key is the same in a program that built the body and in one
+        // that left it to a cache hit.
+        row.declaredSignature =
+            declaration->declaredSignature.empty() ? row.signature : declaration->declaredSignature;
         // The ordinal among this module's function rows of the same name and declared signature:
         // same-signature overloads told apart only by `when` are 0, 1, ... in source order.
-        const std::string overloadGroup = row.qualifiedName + '\0' + row.signature;
+        const std::string overloadGroup = row.qualifiedName + '\0' + row.declaredSignature;
         row.overload                    = std::to_string(overloadCounts[overloadGroup]++);
         row.closedSignature = type != nullptr ? type->closed()->toString() : std::string();
         row.localId         = static_cast<std::uint32_t>(local->second);
@@ -3430,7 +3439,6 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         row.exported        = exportedName(name);
         manifest.functionRows.push_back(row);
     }
-
     if (loaded != nullptr) {
         for (std::size_t i = 0; i < loaded->graphs.size(); ++i) {
             const std::uint32_t programId = graphNumber(loaded->graphs[i]);

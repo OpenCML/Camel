@@ -76,6 +76,7 @@ using camel::runtime::GCCallBody;
 using camel::runtime::GCGraph;
 using camel::runtime::GCGraphBuildAccess;
 using camel::runtime::GCGraphPayloadShape;
+using camel::runtime::GCGraphRef;
 using camel::runtime::GCNodeKind;
 using camel::runtime::GCOperBody;
 using camel::runtime::GCPickBody;
@@ -128,6 +129,29 @@ bool canEncodeRuntimeStaticSlotType(Type *type) {
     return true;
 }
 
+/// The environment-table key a function value over `graph` is written by, or kEmptySym for a graph
+/// the tables do not name. This is the one place a function value's name is decided: the reference
+/// table's entry and the runtime value's name both come from here.
+///
+/// The key names the target function by module, qualified name and declared signature (the
+/// signature the declaration writes), the same key a by-name direct call takes; a graph the tables
+/// name -- a top-level function or generic instance -- is written by name, and every other graph (a
+/// lambda, a nested graph, a transform's graph) by value. The name is read at the encode off the
+/// program's environment rows (`Builder::environmentKeysByGraph`), so a value made while its
+/// target is still unbuilt names the key the built target has too.
+camel::core::SymId functionValueName(
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
+    const graph_ptr_t &graph) {
+    if (directCalleeKeys == nullptr || graph == nullptr) {
+        return camel::core::kEmptySym;
+    }
+    const auto found = directCalleeKeys->find(graph->graphId());
+    if (found == directCalleeKeys->end() || found->second.empty()) {
+        return camel::core::kEmptySym;
+    }
+    return camel::core::internSymbol(found->second);
+}
+
 /// A graph a compile graph's static area names has to be a graph of the program it is encoded in,
 /// except for a value a value-level transform answered while the graph was built: that graph is in
 /// the transform's own program (StaticProgramFunction, compile/gir/static_function.h), already
@@ -135,8 +159,10 @@ bool canEncodeRuntimeStaticSlotType(Type *type) {
 /// which is why the Structure tier asks the value's program before it asks the table
 /// (src/kernel/runtime/graph.cpp).
 void collectCompileStaticGraphRefsRecursive(
-    std::vector<graph_ptr_t> &refs, slot_t slot, Type *type,
-    std::unordered_set<const Object *> &visited) {
+    std::vector<graph_ptr_t> &refs, std::vector<GCGraphRef> &namedRefs,
+    std::vector<graph_ptr_t> &namedTargets,
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys, slot_t slot,
+    Type *type, std::unordered_set<const Object *> &visited) {
     if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
         return;
     }
@@ -157,14 +183,37 @@ void collectCompileStaticGraphRefsRecursive(
             break;
         }
         auto *func = fromSlot<StaticFunction *>(slot);
-        if (func && func->graph() && std::ranges::find(refs, func->graph()) == refs.end()) {
-            refs.push_back(func->graph());
+        if (func && func->graph()) {
+            const camel::core::SymId name = functionValueName(directCalleeKeys, func->graph());
+            if (name != camel::core::kEmptySym) {
+                // A function constant by name: the entry names the environment-table key, and the
+                // graph is the one the name resolves to. The graph is still a compile graph of
+                // this program and is encoded with the rest; only the reference is by name.
+                const bool known = std::ranges::any_of(namedRefs, [&](const GCGraphRef &entry) {
+                    return entry.name == name;
+                });
+                if (!known) {
+                    namedRefs.push_back(
+                        GCGraphRef{
+                            .id    = camel::runtime::kInvalidGraphId,
+                            .name  = name,
+                            .roles = camel::runtime::kGraphRefStatic});
+                }
+                if (std::ranges::find(namedTargets, func->graph()) == namedTargets.end()) {
+                    namedTargets.push_back(func->graph());
+                }
+            } else if (std::ranges::find(refs, func->graph()) == refs.end()) {
+                refs.push_back(func->graph());
+            }
         }
         if (func && func->tuple()) {
             auto *tupleType = const_cast<TupleType *>(func->tupleType());
             for (size_t i = 0; i < tupleType->size(); ++i) {
                 collectCompileStaticGraphRefsRecursive(
                     refs,
+                    namedRefs,
+                    namedTargets,
+                    directCalleeKeys,
                     func->tuple()->get<slot_t>(i),
                     tupleType->typeAt(i),
                     visited);
@@ -177,6 +226,9 @@ void collectCompileStaticGraphRefsRecursive(
         for (size_t i = 0; i < tupleType->size(); ++i) {
             collectCompileStaticGraphRefsRecursive(
                 refs,
+                namedRefs,
+                namedTargets,
+                directCalleeKeys,
                 tuple->get<slot_t>(i),
                 tupleType->typeAt(i),
                 visited);
@@ -188,6 +240,9 @@ void collectCompileStaticGraphRefsRecursive(
         for (size_t i = 0; i < array->size(); ++i) {
             collectCompileStaticGraphRefsRecursive(
                 refs,
+                namedRefs,
+                namedTargets,
+                directCalleeKeys,
                 array->get<slot_t>(i),
                 arrayType->elemType(),
                 visited);
@@ -199,6 +254,9 @@ void collectCompileStaticGraphRefsRecursive(
         for (size_t i = 0; i < structType->size(); ++i) {
             collectCompileStaticGraphRefsRecursive(
                 refs,
+                namedRefs,
+                namedTargets,
+                directCalleeKeys,
                 st->get<slot_t>(i),
                 structType->typeAt(i),
                 visited);
@@ -211,7 +269,14 @@ void collectCompileStaticGraphRefsRecursive(
                 fromSlot<camel::core::rtdata::Table *>(slot),
                 coll,
                 [&](slot_t inner, Type *innerType) {
-                    collectCompileStaticGraphRefsRecursive(refs, inner, innerType, visited);
+                    collectCompileStaticGraphRefsRecursive(
+                        refs,
+                        namedRefs,
+                        namedTargets,
+                        directCalleeKeys,
+                        inner,
+                        innerType,
+                        visited);
                 });
         }
         break;
@@ -249,8 +314,10 @@ liveStaticSlotTable(const graph_ptr_t &source, std::span<const draft_node_ref_t>
 /// so reading every slot here would make the root name graphs a commit drops
 /// (`src/kernel/runtime/draft_session.cpp#collectDraftStaticGraphRefs`). Sizing and emission
 /// must agree on this list.
-std::vector<graph_ptr_t>
-staticGraphRefsOf(const graph_ptr_t &source, const std::vector<bool> &live) {
+std::vector<graph_ptr_t> staticGraphRefsOf(
+    const graph_ptr_t &source, const std::vector<bool> &live,
+    std::vector<GCGraphRef> &namedRefs, std::vector<graph_ptr_t> &namedTargets,
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys) {
     std::vector<graph_ptr_t> refs;
     std::unordered_set<const Object *> visited;
     const auto staticTypes = source->view().staticSlotTypes();
@@ -259,7 +326,14 @@ staticGraphRefsOf(const graph_ptr_t &source, const std::vector<bool> &live) {
         if (!live[i]) {
             continue;
         }
-        collectCompileStaticGraphRefsRecursive(refs, staticSlots[i], staticTypes[i], visited);
+        collectCompileStaticGraphRefsRecursive(
+            refs,
+            namedRefs,
+            namedTargets,
+            directCalleeKeys,
+            staticSlots[i],
+            staticTypes[i],
+            visited);
     }
     return refs;
 }
@@ -306,11 +380,14 @@ class EncodeSession {
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
         const std::vector<graph_ptr_t> *extraRoots,
         const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-        bool placeholderBodiesLoadLater, bool deferFunctionStatics = false)
+        bool placeholderBodiesLoadLater, bool deferFunctionStatics = false,
+        std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers     = nullptr,
+        const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers = nullptr)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
           directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots), preloaded_(preloaded),
           placeholderBodiesLoadLater_(placeholderBodiesLoadLater),
-          deferFunctionStatics_(deferFunctionStatics) {}
+          deferFunctionStatics_(deferFunctionStatics), encodedNumbers_(encodedNumbers),
+          fixedNumbers_(fixedNumbers) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -393,6 +470,21 @@ class EncodeSession {
         }
         try {
             preallocateRuntimeGraphs();
+            if (encodedNumbers_ != nullptr) {
+                // Where each compile graph of this encode landed in the program: a program of its
+                // own gives its graphs fresh numbers, and a caller that encodes the roots after
+                // loading bodies resolves a by-name function constant through this map when the
+                // entry program's number is not the graph's number here.
+                for (const PreparedGraph &prepared : prepared_) {
+                    if (prepared.source != nullptr &&
+                        runtime::isValid(prepared.source->graphId()) &&
+                        runtime::isValid(prepared.runtimeId)) {
+                        (*encodedNumbers_)[static_cast<std::uint32_t>(
+                            runtime::toValue(prepared.source->graphId()))] =
+                            static_cast<std::uint32_t>(runtime::toValue(prepared.runtimeId));
+                    }
+                }
+            }
             for (auto &prepared : prepared_) {
                 patchPreparedFuncPayloads(prepared);
             }
@@ -613,7 +705,32 @@ class EncodeSession {
         // draft of its own: the macro flag, the `#impl` kernel, the declaration's facts, the
         // captures and the signature the frozen graph keeps are the draft's own, and the graph is
         // built from them where it is built (finalizeRuntimeGraph).
-        prepared.runtimeId = freshIds_ ? freshIds_->allocate() : graph->graphId();
+        //
+        // A graph `fixedNumbers` names stands at the entry-program number a by-name key resolves
+        // to: the program pins the entry program's tables, whose entries name the entry graphs by
+        // that number, and a function value written by name names the graph the key resolves to.
+        // A graph an earlier encode of this program already built there is that bound graph, taken
+        // as a preloaded one; it is never built a second time at another number.
+        if (freshIds_ != nullptr && fixedNumbers_ != nullptr &&
+            runtime::isValid(graph->graphId())) {
+            const auto fixed =
+                fixedNumbers_->find(static_cast<std::uint32_t>(runtime::toValue(graph->graphId())));
+            if (fixed != fixedNumbers_->end() &&
+                runtime::isValid(static_cast<camel::runtime::GraphId>(fixed->second))) {
+                const auto number = static_cast<camel::runtime::GraphId>(fixed->second);
+                if (camel::runtime::GCGraph *held = program_.graph(number); held != nullptr) {
+                    prepared.runtime     = held;
+                    prepared.runtimeId   = number;
+                    prepared.constructed = true;
+                    prepared.preloaded   = true;
+                    return prepared;
+                }
+                prepared.runtimeId = number;
+            }
+        }
+        if (!runtime::isValid(prepared.runtimeId)) {
+            prepared.runtimeId = freshIds_ ? freshIds_->allocate() : graph->graphId();
+        }
         // Every compiled graph has a frame layout, one without slots included.
         if (!graph->view().hasFrameLayout()) {
             graph->edit().setRuntimeSlotTypes({});
@@ -696,9 +813,17 @@ class EncodeSession {
             if (prepared.preloaded) {
                 continue;
             }
-            const auto &subs                          = prepared.source->subGraphs();
-            const std::vector<graph_ptr_t> staticRefs =
-                staticGraphRefsOf(prepared.source, prepared.liveStaticSlots);
+            const auto &subs = prepared.source->subGraphs();
+            // A function constant by name names an environment-table key instead of a graph id:
+            // its graph is still encoded with this program, but the entry carries the key.
+            std::vector<GCGraphRef> namedRefs;
+            std::vector<graph_ptr_t> namedTargets;
+            const std::vector<graph_ptr_t> staticRefs = staticGraphRefsOf(
+                prepared.source,
+                prepared.liveStaticSlots,
+                namedRefs,
+                namedTargets,
+                directCalleeKeys_);
             const std::vector<graph_ptr_t> ruleRefs   = prepared.source->ruleGraphs();
             // The reference table is the graphs this graph calls: the references the build
             // recorded beside its nodes, and then the callee every live FUNC or BIND node holds.
@@ -744,12 +869,20 @@ class EncodeSession {
             for (const auto &ref : ruleRefs) {
                 ruleGraphPtrs.push_back(resolvePreparedGraph(ref)->runtimeId);
             }
+            // A function constant written by name holds its graph through the environment table,
+            // exactly as a direct call written by name does: the entry carries the key and the
+            // graph needs no by-value entry for that value. The dependency the builder recorded
+            // for the value node is dropped from the reference table below unless a BIND of this
+            // graph still holds the graph by value.
+            std::unordered_set<camel::runtime::GraphId> namedValueTargets;
+            for (const auto &ref : namedTargets) {
+                namedValueTargets.insert(resolvePreparedGraph(ref)->runtimeId);
+            }
             // A graph compiled from the IR is not lifted from another: the lift is a runtime
             // operator's own build (draft.cpp passes the list), and the compile-time one lifts
             // into a program of its own (the `jvp_instantiate.cpp` that was under
             // `modules/transforms/`, since deleted), so nothing to reserve here.
             std::unordered_set<camel::runtime::GraphId> bindTargets;
-            std::vector<camel::runtime::GCGraphRef> namedRefs;
             const auto &view = prepared.source->view();
             for (camel::runtime::gc_node_ref_t node = 0; node < view.nodeSlotCount(); ++node) {
                 if (!view.alive(node)) {
@@ -798,9 +931,12 @@ class EncodeSession {
             std::vector<camel::runtime::GraphId> runtimeDeps;
             runtimeDeps.reserve(depPtrs.size());
             for (const camel::runtime::GraphId dep : depPtrs) {
-                // A direct call no longer needs its by-value callee entry; a target a BIND still
-                // holds by value keeps that entry in addition to the by-name one.
-                if (!prepared.directNameByTarget.contains(dep) || bindTargets.contains(dep)) {
+                // A direct call no longer needs its by-value callee entry, and a function value
+                // written by name no longer needs the dependency entry of its target; a target a
+                // BIND still holds by value keeps that entry in addition to the by-name one.
+                if ((!prepared.directNameByTarget.contains(dep) &&
+                     !namedValueTargets.contains(dep)) ||
+                    bindTargets.contains(dep)) {
                     runtimeDeps.push_back(dep);
                 }
             }
@@ -986,12 +1122,17 @@ class EncodeSession {
                     target != nullptr ? target->name() : std::string{"<none>"},
                     program_.root() != nullptr ? program_.root()->name() : std::string{"<none>"},
                     sourceGraph ? sourceGraph->name() : std::string{"<none>"}));
-            // A pool constant of this program's static slots (see above).
+            // A pool constant of this program's static slots (see above). A value the tables name
+            // is made as a constant by name: the name is the environment-table key of its graph,
+            // read off the program's final rows (`functionValueName`), and it is what the block
+            // writes for the slot. A graph the tables do not name (a lambda, a nested graph, a
+            // transform's graph) gets no name and is written by value.
             auto *runtimeFunc = ::Function::createConstant(
                 target,
                 funcObj->tupleType(),
                 programStaticValues(),
-                targetTable);
+                targetTable,
+                functionValueName(directCalleeKeys_, funcObj->graph()));
             objectCache.emplace(object, runtimeFunc);
             if (::Tuple *closure = funcObj->tuple()) {
                 ::Tuple *runtimeClosure             = runtimeFunc->tuple();
@@ -1306,6 +1447,17 @@ class EncodeSession {
     /// The static values are made after the program's tables are attached, not while the graphs
     /// are built: the caller holds the deferred set and materializes it then.
     bool deferFunctionStatics_ = false;
+    /// When given, the number each compile graph of this encode took in the program, keyed by the
+    /// compile graph's own id: a program of its own encodes its graphs at fresh numbers, and a
+    /// by-name function constant of a loaded body resolves through this map when the graph is one
+    /// this encode built rather than a body the caller preloaded at its entry-program number.
+    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers_ = nullptr;
+    /// When given, the number a compile graph stands at in the program instead of a fresh one,
+    /// keyed by the compile graph's own id: a program of its own pins the entry program's tables,
+    /// and a graph a by-name key names -- a named function target the encode builds from source --
+    /// has to stand at the entry-program number the key resolves to, or the function value and the
+    /// table would name two graphs under one key (`validateRuntimeGraphCalls`).
+    const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers_ = nullptr;
     std::vector<DeferredStaticSlot> deferred_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
@@ -1329,7 +1481,8 @@ DeferredFunctionValues::~DeferredFunctionValues() = default;
 std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
-    const std::vector<graph_ptr_t> &extraRoots) {
+    const std::vector<graph_ptr_t> &extraRoots,
+    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers) {
     auto deferred   = std::make_unique<DeferredFunctionValues>();
     deferred->impl_ = std::make_unique<DeferredFunctionValues::Impl>();
     auto session    = std::make_unique<EncodeSession>(
@@ -1340,7 +1493,8 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
         &extraRoots,
         nullptr,
         true,
-        true);
+        true,
+        encodedNumbers);
     session->run();
     deferred->impl_->sessions.push_back(std::move(session));
     return deferred;
@@ -1351,7 +1505,9 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
     camel::runtime::GraphIdAllocator *freshIds,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-    bool placeholderBodiesLoadLater, std::vector<camel::runtime::GCGraph *> *encodedRoots) {
+    bool placeholderBodiesLoadLater, std::vector<camel::runtime::GCGraph *> *encodedRoots,
+    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers,
+    const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers) {
     auto deferred   = std::make_unique<DeferredFunctionValues>();
     deferred->impl_ = std::make_unique<DeferredFunctionValues::Impl>();
     for (const graph_ptr_t &root : roots) {
@@ -1366,7 +1522,9 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
             nullptr,
             preloaded,
             placeholderBodiesLoadLater,
-            true);
+            true,
+            encodedNumbers,
+            fixedNumbers);
         session->run();
         if (encodedRoots != nullptr) {
             encodedRoots->push_back(program.root());
@@ -1395,7 +1553,9 @@ void encodeToRuntimeProgram(
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
     const std::vector<graph_ptr_t> &extraRoots,
     const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
-    bool placeholderBodiesLoadLater) {
+    bool placeholderBodiesLoadLater,
+    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers,
+    const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers) {
     EncodeSession(
         rootGraph,
         program,
@@ -1403,7 +1563,10 @@ void encodeToRuntimeProgram(
         directCalleeKeys,
         &extraRoots,
         preloaded,
-        placeholderBodiesLoadLater)
+        placeholderBodiesLoadLater,
+        false,
+        encodedNumbers,
+        fixedNumbers)
         .run();
     CAMEL_LOG_INFO_S(
         "GIREncode",

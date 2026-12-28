@@ -290,6 +290,13 @@ void Builder::parameterizeCallee(DraftGraphBuilder *callee) {
 
 node_handle_t
 Builder::staticFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph) {
+    // The one place a function value is made: the caller that makes one over a top-level function
+    // or generic instance (`createFuncDataNode`) and the one that turns a body-built BIND into the
+    // constant it would have been (`linkCaptureSites`) both come here. Whether the value is written
+    // by name or by value is the encoder's to say: a value's key carries the target function's
+    // signature, which is closed only once its body is built, so the name is read off the
+    // program's final environment rows when the graph is encoded (`graph_encode.cpp`,
+    // `functionValueName`) -- the same rows a by-name direct call takes its key from.
     auto *staticFunc     = createStaticFunction(owner, graph);
     const auto slotIndex = owner->addStaticSlot(
         camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),

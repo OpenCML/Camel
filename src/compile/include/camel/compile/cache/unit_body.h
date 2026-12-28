@@ -112,7 +112,13 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// (`declarationIdentityText`: the module's identity and the value's name,
 /// `@entry/one/lib.cml::bias`) instead of the name a program shows (`lib::bias`), so two modules of
 /// one name are two values and a reader resolves the name with one lookup by module identity; a
-/// version 14 body names them by the shown module name and is refused.
+/// version 14 body names them by the shown module name and is refused. Version 15 also lets a
+/// function value in a graph's static area be written by name: the value is a function constant
+/// written by its environment-table key (`Function::nameSym()`), the graph's reference table
+/// carries that key as a by-name static reference entry, and the block format (3.4) names the entry
+/// rather than a by-value one. A unit's function value may therefore name a graph of another unit,
+/// which the target program resolves through the key; version 14 bodies write every function
+/// constant by value and its block format has no by-name constant.
 inline constexpr std::uint32_t kBodyVersion = 15;
 
 /// How deep one graph may write graphs inside graphs: a unit whose nesting goes deeper is refused

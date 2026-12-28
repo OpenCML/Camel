@@ -10,12 +10,16 @@
 #include "camel/runtime/program.h"
 #include "runtime/graph_build.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <format>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -47,7 +51,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     std::span<const std::uint32_t> originIds, bool requireUnitRootInProgram,
     std::span<const UnitBodyInstancePlacement> instancePlacements,
     std::span<const std::uint32_t> nestedGraphNumbers,
-    const camel::runtime::EnvTable *functionTable) {
+    const camel::runtime::EnvTable *functionTable,
+    std::function<std::optional<std::uint32_t>(std::string_view)> envNameNumber) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
@@ -500,6 +505,40 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     // the body is refused with the reason the last pass reported. A nested graph is tried in the
     // same passes as the top-level graphs, so an owner may name a graph written inside it and a
     // nested graph may name its owner.
+    // A by-name function constant names its graph through an environment-table key, and the
+    // target program has to hold the graph the key names. The key resolves through the manifest
+    // rows the program's tables are built from. A graph of this unit is bound by this load: the key
+    // waits for the fill after the load, when the program holds every graph of the body and its
+    // tables. A key whose graph another unit of the same load binds later, or a key whose row does
+    // not name a held graph yet, waits the same way; the fill resolves it again and refuses it
+    // naming the key if the program still holds no graph for it.
+    auto unitBound   = std::make_shared<bool>(false);
+    auto numbersCopy = std::make_shared<std::vector<GraphId>>(numbers);
+    std::function<camel::runtime::GraphNameTarget(camel::core::SymId)> resolveName;
+    if (envNameNumber) {
+        resolveName = [&program, numbersCopy, unitBound, envNameNumber](
+                          camel::core::SymId name) -> camel::runtime::GraphNameTarget {
+            camel::runtime::GraphNameTarget target;
+            const auto number = envNameNumber(camel::core::symbolText(name));
+            target.known      = true;
+            if (!number.has_value() || *number == 0) {
+                target.pending = true;
+                return target;
+            }
+            const GraphId targetId = static_cast<GraphId>(*number);
+            if (!*unitBound && std::find(numbersCopy->begin(), numbersCopy->end(), targetId) !=
+                                   numbersCopy->end()) {
+                target.pending = true;
+                return target;
+            }
+            if (program.graph(targetId) == nullptr) {
+                target.pending = true;
+                return target;
+            }
+            target.graph = targetId;
+            return target;
+        };
+    }
     std::size_t pending = 0;
     for (std::size_t i = 0; i < totalCount; ++i) {
         pending += loadedAlready[i] || skipped[i] ? 0u : 1u;
@@ -539,6 +578,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
             context.regionOrigins       = flat[i]->regionOrigins;
             context.deferFunctionTarget = []() {};
             context.functionTable       = functionTable;
+            context.resolveFunctionName = resolveName;
             GraphBlockLoad loaded       = camel::runtime::loadGraphBlock(flat[i]->block, context);
             if (loaded.loaded) {
                 result.graphs[i] = loaded.graph;
@@ -571,6 +611,9 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
             pending += loadedAlready[i] || skipped[i] ? 0u : 1u;
         }
     }
+    // Every graph of the body is bound: a by-name function constant of a later graph of this unit
+    // resolves now, when the fill after the load asks the resolver again.
+    *unitBound = true;
 
     // A by-value entry of a graph's reference table holds the target graph, and a target the
     // unit binds later is not there when the block is built: the resolver answers null for it.

@@ -371,11 +371,14 @@ slot_t cloneStaticSlot(
         }
         const EnvTable *cloneTable = targetTable != nullptr ? targetTable : sourceTable;
         GCGraph *cloneGraph        = inProgram != nullptr ? inProgram : func->graph();
-        auto *cloned               = ::Function::createConstant(
+        // A value written by name keeps its environment-table key: the clone's graph is the version
+        // the program holds at the key's number, and the copy still names that graph by the key.
+        auto *cloned = ::Function::createConstant(
             cloneGraph,
             func->closureType(),
             mm::autoSpace(),
-            cloneTable);
+            cloneTable,
+            func->nameSym());
         objectCache.emplace(object, cloned);
 
         if (::Tuple *closure = func->tuple()) {
@@ -539,7 +542,15 @@ std::vector<GraphId> collectStaticGraphRefs(
             context,
             staticSlots[i],
             tupleType->typeAt(i),
-            [&](GraphId graph, const Function *) { pushUniqueGraph(refs, graph); },
+            [&](GraphId graph, const Function *value) {
+                // A function value written by name names its graph through a by-name static
+                // reference entry, not a by-value one: the key is what the reference table holds
+                // for it, so the target graph is not a by-value static reference of this graph.
+                if (value != nullptr && value->nameSym() != camel::core::kEmptySym) {
+                    return;
+                }
+                pushUniqueGraph(refs, graph);
+            },
             visited);
     }
     return refs;
@@ -578,7 +589,49 @@ void visitDraftGraphs(
     }
 }
 
-std::vector<GCGraphRef> collectDraftNamedRefs(const GraphDraft &draft) {
+/// The environment-table keys the live static slots of the draft hold function values under: a
+/// function value written by name (Function::nameSym()) names its graph through a by-name static
+/// reference entry, whose key the target program resolves. The keys come in slot order, so the
+/// by-name entries keep the order the graph's own static values have.
+void collectNamedStaticFunctions(
+    const camel::core::context::context_ptr_t &context, const GraphDraft &draft,
+    const std::unordered_set<size_t> &valueHeldSlots, std::vector<camel::core::SymId> &names) {
+    const auto staticSlotTypes = draft.staticSlotTypes();
+    if (staticSlotTypes.empty()) {
+        return;
+    }
+    const std::vector<bool> live = liveStaticSlots(draft);
+    ObjectSet visited;
+    for (size_t i = 1; i < draft.staticSlots().size(); ++i) {
+        if (!live[i] || valueHeldSlots.contains(i)) {
+            continue;
+        }
+        camel::core::type::Type *slotType =
+            i < staticSlotTypes.size() ? staticSlotTypes[i] : nullptr;
+        if (!shouldTraverseStaticSlotType(slotType)) {
+            continue;
+        }
+        visitGraphsInStaticSlot(
+            context,
+            draft.staticSlots()[i],
+            slotType,
+            [&](GraphId, const Function *value) {
+                if (value == nullptr) {
+                    return;
+                }
+                const camel::core::SymId name = value->nameSym();
+                if (name != camel::core::kEmptySym &&
+                    std::find(names.begin(), names.end(), name) == names.end()) {
+                    names.push_back(name);
+                }
+            },
+            visited);
+    }
+}
+
+std::vector<GCGraphRef> collectDraftNamedRefs(
+    const camel::core::context::context_ptr_t &context, const GraphDraft &draft,
+    const std::unordered_set<size_t> &valueHeldSlots = {}) {
     std::vector<GCGraphRef> namedRefs;
     for (const camel::core::SymId name : draft.payloadNames()) {
         if (name == camel::core::kEmptySym) {
@@ -591,6 +644,20 @@ std::vector<GCGraphRef> collectDraftNamedRefs(const GraphDraft &draft) {
         if (found == namedRefs.end()) {
             namedRefs.push_back(
                 GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
+        }
+    }
+    std::vector<camel::core::SymId> staticNames;
+    collectNamedStaticFunctions(context, draft, valueHeldSlots, staticNames);
+    for (const camel::core::SymId name : staticNames) {
+        const auto found =
+            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
+                return entry.name == name;
+            });
+        if (found == namedRefs.end()) {
+            namedRefs.push_back(
+                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefStatic});
+        } else {
+            found->roles |= kGraphRefStatic;
         }
     }
     return namedRefs;
@@ -826,7 +893,9 @@ GCGraph *encodeDraftGraph(
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencies, staticGraphRefs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
-    const std::vector<GCGraphRef> namedRefs   = collectDraftNamedRefs(draft);
+    const std::unordered_set<size_t> valueHeldSlots =
+        keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
+    const std::vector<GCGraphRef> namedRefs = collectDraftNamedRefs(context, draft, valueHeldSlots);
     const std::vector<GCGraphRef> runtimeRefs = mergeGraphRefs(
         dependencies,
         subGraphs,
@@ -854,8 +923,6 @@ GCGraph *encodeDraftGraph(
         }
         // A value-held function stays on its old program only when the pass that commits defines
         // its scope over calls; every other commit clones the value with the graphs it names.
-        const std::unordered_set<size_t> valueHeldSlots =
-            keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
         ObjectCache objectCache;
         for (size_t i = 1; i < tupleType->size(); ++i) {
             if (!shouldTraverseStaticSlotType(tupleType->typeAt(i)) || valueHeldSlots.contains(i)) {
@@ -996,7 +1063,10 @@ size_t draftGraphBytesWithPending(
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
-    const std::vector<GCGraphRef> namedRefs = collectDraftNamedRefs(draft);
+    const std::vector<GCGraphRef> namedRefs = collectDraftNamedRefs(
+        context,
+        draft,
+        keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{});
     const std::vector<GCGraphRef> refs      = mergeGraphRefs(
         dependencyGraphs,
         subGraphs,
