@@ -1726,3 +1726,22 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T17:09+08:00 关卡 C-1216-1046（2a65ac861f）：the unit cache stores the source's content digest; landed 2a65ac861f5c
 
 ## 2026-12-28T17:09+08:00 关卡 C-1216-1019（2a65ac861f）：the fast VM's own image is read through invoke, retire and reuse; landed 2a65ac861f5c
+
+## 2026-12-28T17:07+08:00 关卡 C-1216-1018（43423793fd）：constant_behind_a_projection 旁 with 函数值载荷一例绿；returned_loss_pullback 转绿；S 批 12046da99df6 落（merge 43423793fd0b）。
+
+## 2026-12-28T17:07+08:00 关卡 C-1216-1033（02b02b675a）：rnn_residual.prl 50 趟 0 复现；等 worker 释放后读/收集计 worker 持有块、未改期望；S 批 12046da99df6 落（merge 02b02b675a9a）。
+
+## 2026-12-28T17:07+08:00 关卡 C-1216-1046（2a65ac861f）：sourceDigest 写侧写源摘要、读侧不变；-Changed 18 计划 NEW 0；批 T 2a65ac861f5c 落。
+
+## 2026-12-28T17:07+08:00 关卡 C-1216-1019（2a65ac861f）：指令位置按代码映像分组随代码释放；pc_origin_images 绿；-Changed 459 计划 NEW 0；批 T 2a65ac861f5c 落；缺陷 1051 已开。
+
+## 2026-12-28T10:12+08:00 批 T 落 `2a65ac861f5c`（1042 含 1000 + 1046 + 1019，50 files 2759+/149−）；关 1042/1046/1019（并补关 S 批 1018/1033/1005）；D-154 首份实数
+- **批 T 落 `2a65ac861f5c`**（seat-1，17:06:09，EXIT=0）：`Merge the batch built at f6ecd27f976d: lane/C-1216-1042-graph-encode-func-callee, lane/C-1216-1046-source-digest, lane/C-1216-1019-instruction-position-release`；父=[`5451243e264b`,`f6ecd27f976d`]；merged 3（→5e477402fe2b / 97aee1ecac7d / 2cf8597ca51f）；`is-ancestor` 三枝尖 f42e20db5f95/56a83b339df2/976851404f0b True；基 81fd554217d6；vs 父1 **50 files 2759+/149−**；`moved-entries 9091→9104（13 added）`；被拒一次（尖 81fd→5451243e 的 14 笔不碰构建输入，重合并后推成、无重编）；`builds 1, 2011.5 s; total 2323.1 s`（旧脚本、1087 目标）。**关 1042、1046、1019**；另按提醒补关 S 批的 **1018**（merge 43423793fd0b）、**1033**（merge 02b02b675a9a）、**1005**（merge 34b508d9c08a）。
+- **D-1228-154 首份实数（新脚本，run 20261228_165550-4024347，1047 -Changed，slot 3）**：`slot tree: 423 of 11884 file(s) differ`；`[0/2] Re-checking globbed directories…`→`[194/195] Linking…camel-codegen` → **195 目标**（整树 1087）；槽原属别树所以多一次 configure；`out/latest/build-info.json: a553d558c8 (clean), 2213 source files`；**BUILD_SECONDS=441.7, BUILD_EXIT=0**（对照批 T 2011.5 s）；无 undefined symbol/error。待另两趟样本回报决策者。
+- **1042 终交回（lane-nvm-residual）**：枝 `lane/C-1216-1042-graph-encode-func-callee@f42e20db5f`（两笔含 1000；只 graph_encode.cpp +26/−1、净 +25）；hessian 四后端 4/4 rc=0；b1 281=269/8 known4、b2 515=512/3、b3 431=428/3、rules fast 151/151；14 红逐名对 375 全在表、NEW 0；guards/AST/doc-links 0、process-traces 仅报告；规则 29 无改动、规则 30 一处（graph_encode.cpp:703–725）；merge-tree 对 5451243e26 rc=0。**lane 换枝 1028**（`lane/C-1216-1028-fnvalue-s5-tables`，自届时尖；绑定已更）。
+- **1010 交回收下**（`lane/C-1216-1010-tag-ids@74a564f998`，1 笔 15 文件 +451/−22，src/compile 净 +1；读数底 16b0fda558 零重叠接受；-Changed 5344/5314/11/19、11 红全在 376、NEW 0；新计划 4 条 + AST 条目绿；checks 0；merge-tree 对 5451243e26 rc=0）。**排 T 后第二趟**（1052+1038 之后）。**lane-fmt 换枝 1043**（`lane/C-1216-1043-attr-key-identity` 自 74a564f998；绑定已更）。
+- **1030 中间（lane-rule-engine-b，旧尖 8b8bd3cdc3 对 375）**：-Changed 6818/6766/30/22、NEW 8 = 自家 2（autodiff.refuses_nested_grad nvm/fvm，`GraphDraftGroup::adopt` 严 GUARD 在跨程序图上误报→有记录且 group 持有该模块映射、不持有回 rootTable，已改）+ 底 6（kernels_expanded/mean_empty_expanded ×4 = 1053；binary_roundtrip、returned_closure_captures = 1049）。已换底 5451243e26 → 25c63d98c7（5 提交，merge-tree rc=0），新脚本增量构建中。
+- **974 换底裁定**：旧底 205923 离尖 49 笔/38 文件且与自身文件重合 builder.h（源码）→ 令换底 5451243e26 重读 20 计划 + -Changed（对 376）+ -Check all；两红（model-generators/gate-static）若还在读尾巴单列并判归属。
+- **1047 中途（lane-frontend-typing）**：换底抓到 1005 在 type_checker.cpp `recordNullTest` 残留 `facts->candidateCount = 1;`（字段已删）→ 同笔删除，全树 0 处；枝尖 `a553d558c8`（10 文件 +115/−83，src/compile 净 +32）在 7a7c1171c4 重跑 -Changed；净 +32 已接受（规则 30 看健康）。旧 -Changed 在 2e04c34ce0 已取消无读数。
+- **1014 刀3 落枝（lane-loop-delivery）**：枝尖 `eb3c1316cc`，新底 5451243e26（a3fb5c21da=①+②，eb3c1316cc=刀3，2 文件 +43）；探针 520/520、bu 79→48、命名 33 例 bu 30→15；刀4/刀5 未做（18:00 前不够），交回单列 ④ 剩余量；-Changed 等槽中。
+- **1052**：枝仍 `3b9383863b`（=fsh-dev 尖），lane-exec-unify 未交回；1052+1038 为 T 后第一趟编译批。
