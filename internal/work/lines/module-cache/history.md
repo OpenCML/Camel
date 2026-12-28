@@ -432,3 +432,6 @@
 
 ## 2026-12-29T02:06+08:00 1079① 开工（lane-nvm-residual）；时间拆分等 1093
 - lane-nvm-residual 起 1079 新枝：先删 declarationChoiceText/dumpDeclarationChoices/CAMEL_TEST_DECLARATION_CHOICES 三段；`choices.readback`（declaration-choices.test.mjs）去 dump 后能只靠冷/热输出行核对就保留，否则删条目+测试、由 facts.declared/all_stdlib.rows/reader.container_readback 接手；两种都规则 29 单列；-Changed fast 交回。**次序**：1093（D-1229-36，前卡）先于或紧接 1079①；module-cache 时间拆分等 1093 落点（D-1229-36）。
+
+## 2026-12-29T02:18+08:00 1068 换底到 830337c780 → 937a82ff68；R11 点名等槽；1028 路径 ∩ 89 计划只 held_function_values
+- lane-fact-layer：rebase 到 830337c780 → 尖 **937a82ff68**（1 笔、树净、4 文件 +335/−46）。R11 点名 `runtime.held_function_values/shared_table_two_programs.*`（四后端）+ `-Check ast-hashes,plan-fields,check-doc-links` 已构建、等 test slot 8 min（宿主 load 79–82）。1028 test 路径 ∩ R10 89 计划 = 只 held_function_values.plan（+case +ast_hashes.txt；期望 same-table=1→own-table=1）→ 点读这一条即覆盖。D-1229-22 探针排 R11 后。
