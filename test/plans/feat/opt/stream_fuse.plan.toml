@@ -14,7 +14,7 @@ expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\n0\n"
 
 [[tests]]
 name = "stream_fuse.effects.opt_nvm"
-desc = "The same program through `std::opt` and the node VM: the fused round keeps the producer's effect before the consumer's and prints the same bytes as the unoptimized run."
+desc = "The same program through `std::opt` and the node VM: the fused round keeps the producer's effect before the consumer's and prints the same bytes as the unoptimized run. It is a differential entry: `stream_fuse.effects.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_effects.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -49,7 +49,7 @@ expect_stdout_exact = "p0\na1\np1\na2\np0\nb1\np1\nb2\n0\n"
 
 [[tests]]
 name = "stream_fuse.fanout.opt_nvm"
-desc = "The fan-out program through `std::opt` and the node VM: both consumers are fused into their own copies and the output is the unoptimized output byte for byte."
+desc = "The fan-out program through `std::opt` and the node VM: both consumers are fused into their own copies and the output is the unoptimized output byte for byte. It is a differential entry: `stream_fuse.fanout.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_fanout.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -84,7 +84,7 @@ expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\ntotal=6\n0\n"
 
 [[tests]]
 name = "stream_fuse.valued.opt_nvm"
-desc = "The stateful producer and its stateful valued consumer through `std::opt` and the node VM: the fused loop carries both states, an EACH projection keeps the consumer's value, and the output is the unoptimized output byte for byte."
+desc = "The stateful producer and its stateful valued consumer through `std::opt` and the node VM: the fused loop carries both states, an EACH projection keeps the consumer's value, and the output is the unoptimized output byte for byte. It is a differential entry: `stream_fuse.valued.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_valued.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -140,7 +140,7 @@ expect_stdout_exact = "empty=0\ntotal=13\n0\n"
 
 [[tests]]
 name = "stream_fuse.valued_empty.opt_nvm"
-desc = "The zero-round and valued shapes through `std::opt` and the node VM: a fused loop with no round hands an empty stream to the projection, and the output stays the unoptimized output."
+desc = "The zero-round and valued shapes through `std::opt` and the node VM: a fused loop with no round hands an empty stream to the projection, and the output stays the unoptimized output. It is a differential entry: `stream_fuse.valued_empty.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_valued_empty.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -196,7 +196,7 @@ expect_stdout_exact = "total=6\n0\n"
 
 [[tests]]
 name = "stream_fuse.not_applied.opt_nvm"
-desc = "The EACH-producer program through `std::opt` and the node VM: an EACH is not a loop producer, so the EACH and the loop stay separate and the output is the unoptimized output."
+desc = "The EACH-producer program through `std::opt` and the node VM: an EACH is not a loop producer, so the EACH and the loop stay separate and the output is the unoptimized output. It is a differential entry: `stream_fuse.not_applied.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -257,7 +257,7 @@ expect_stdout_exact = "[4, 8, 12]\n0\n"
 
 [[tests]]
 name = "stream_fuse.not_applied_prelude.opt_nvm"
-desc = "The prelude stream chain through `std::opt` and the node VM: the output is the unoptimized output byte for byte. The prelude's stream `map` and `filter` are EACH nodes and `collect` is a collecting LOOP; no EACH fuses, so the chain's stream values stay and the result is unchanged."
+desc = "The prelude stream chain through `std::opt` and the node VM: the output is the unoptimized output byte for byte. The prelude's stream `map` and `filter` are EACH nodes and `collect` is a collecting LOOP; no EACH fuses, so the chain's stream values stay and the result is unchanged. It is a differential entry: `stream_fuse.not_applied_prelude.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -303,7 +303,7 @@ expect_stdout_exact = "v1\nv2\nv3\nv4\n0\n"
 
 [[tests]]
 name = "stream_fuse.chain.opt_nvm"
-desc = "The stream-delivering loop and its effect-only consumer through `std::opt` and the node VM: the pair fuses into one loop and prints the unoptimized output byte for byte."
+desc = "The stream-delivering loop and its effect-only consumer through `std::opt` and the node VM: the pair fuses into one loop and prints the unoptimized output byte for byte. It is a differential entry: `stream_fuse.chain.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -352,7 +352,7 @@ expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
 
 [[tests]]
 name = "stream_fuse.take_effects.opt_nvm"
-desc = "The same loop pair and `take<3>` through `std::opt` and the node VM: the pair fuses into one loop with an EACH projection, the body still prints three times and the output is the unoptimized output byte for byte."
+desc = "The same loop pair and `take<3>` through `std::opt` and the node VM: the pair fuses into one loop with an EACH projection, the body still prints three times and the output is the unoptimized output byte for byte. It is a differential entry: `stream_fuse.take_effects.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -430,7 +430,7 @@ expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\n0\n"
 
 [[tests]]
 name = "stream_fuse.through_call.opt_nvm"
-desc = "The same function-through-call program through `std::opt` and the node VM: inlining removes the call and the fusion stage joins the producer and its consumer into one loop, and the effects and exit match the unoptimized run."
+desc = "The same function-through-call program through `std::opt` and the node VM: inlining removes the call and the fusion stage joins the producer and its consumer into one loop, and the effects and exit match the unoptimized run. It is a differential entry: `stream_fuse.through_call.nvm` is its reference, compared on `exit_code` and `stdout_normalized`; the exact bytes are pinned there."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
 args = ["${case}", "${run_opt_nvm}"]

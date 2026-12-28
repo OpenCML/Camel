@@ -75,7 +75,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "run.exec.under.prl"
-desc = "`jit:exec` runs on the parallel host too: `std::prl` compiles no call sites of its own (jit is off in this entry), and the operator still reaches the code generator and runs the callee's machine code, printing 49."
+desc = "`jit:exec` runs on the parallel host too: `std::prl` compiles no call sites of its own (jit is off in this entry), and the operator still reaches the code generator and runs the callee's machine code, printing 49. The entry's own program is `scalar_jit.cml`."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::prl"]
@@ -186,7 +186,7 @@ expect_stdout_contains = ["21", "35"]
 
 [[tests]]
 name = "run.exec.under.fvm"
-desc = "The tag promises the function's machine code, not a faster interpreter: under `std::fvm` a `#jit` call is `jit:exec`, the code generator's dump of `hot` is in the log, the value matches, and `hot_sync` is the same body declared `sync`."
+desc = "The tag promises the function's machine code, not a faster interpreter: under `std::fvm` a `#jit` call is `jit:exec`, the code generator's dump of `hot` is in the log, the value matches, and `hot_sync` is the same body declared `sync`. The entry's own program is `hot_call.cml`."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_call.cml"
 args = ["-vv", "${case}", "jit::compile", "std::fvm"]

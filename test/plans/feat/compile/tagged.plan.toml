@@ -139,39 +139,12 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "combined.nvm"
-desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`."
+name = "combined"
+desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: on `std::nvm` and on `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/combined.cml"
-args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "anonymous",
-  "1",
-  "KeyError",
-  "-1",
-  "5",
-  "null",
-  "error IOError: disk",
-  "2",
-  "9",
-  "4",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
-name = "combined.fvm"
-desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::fvm`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/combined.cml"
-args = ["${case}", "std::fvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
