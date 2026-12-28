@@ -23,3 +23,8 @@ id = "C-1216-1114"
 do = "1080 余步（after 1086）：rewrite.cml:276/292/306 三例（fixpoint<simplify, 8>、optional<simplify>、first<simplify, simplify>，GenericArgumentsMismatch）等 1086 落点后转绿；gate-static 13/13（现 12/13，唯红 #7 即这 3 条）。"
 done = "gate-static 13/13；3 条 @example 在现语义下编过；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1086"]
+
+[[card]]
+id = "C-1216-1117"
+do = "agree_with_fvm 基上红（1082 交回披露）：test/tools/cppexec/expect.txt:415 的 field_name_missing.cml 在基上被类型层 NativeDeclarationForeignOperator 拒（不是程序），agree 1 红非 1082；按现语义处理该 expect 行（改负例或移出）并重录。"
+done = "该 expect 行按现语义改好或移出并记原因；agree_with_fvm 该红转绿或记明；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
