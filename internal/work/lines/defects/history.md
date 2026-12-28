@@ -1968,3 +1968,13 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **r8 → r9**：r8（尖 6ed7c97672）被 runner 拒（stale tool：scripts/lines.mjs 与 origin/integration 差 1 tool 文件）→ 按 r5 先例换底到 origin/integration `ca593338d0`（比 f836 多 61 笔：promotion 381、批 4/5），9 笔无冲突重放，**新尖 `7e3f416f29`、底 `ca593338d0`**；树净、guards 0、traces 9 笔 0、merge-tree rc=0（树 bd3a84c21b）、与 1059 四文件仍无交集；**r9 `-ChangedBase ca593338d0` 在跑**（选择集=42 文件）。**不用 -AllowStaleTool、不用 f836 底重跑；交回 = r9 verbatim + 两问 + 逐笔名 + merge-tree；批 6 收 r9。**
 - **同类隐患**：`src/stdlib/tiles/src/shape_metadata.cpp:34` `everyDirectCall` 用 `graph->staticGraphRefs()`（by-value 视图）判「是否被当函数值持有」，by-name 静态引用会漏；改它需给 ResourceOwner 一个 program-aware 的 static 视图 → **开卡 C-1216-1101**（defects；先只读确认漏判例再修）；已报决策者，lane 不动。
 - **空出开发槽派 C-1216-1000（each 转置）给 lane-prl-each**（1083 已落；树 prl-each、枝 `lane/C-1216-1000-each-transpose` 从 origin/integration 起；self-bind；我 oversight_bind 记了 row，待其醒后真绑）；1031 随后。
+
+## 2026-12-29T03:17+08:00 关卡 C-1216-1031（a19b96df3c）：1031 的 9 条慢红并进新卡 C-1216-1103（D-1229-47），同车道继续。
+
+## 2026-12-29T03:18+08:00 D-1229-47：转置区域与顶层合成一份走法（1102 步 1 / 1103 步 2；1031 并入；先重核 1000 余项）
+- 决策者：**按各线的次序排，不停下在做的活；有车道空出来时再接。**依据 `skeleton.cn.md` 第 5 节「区域与顶层同一份规则」（随 fsh-dev 推入）。现状：`transpose/walk.cpp` 臂内有第二份走法——`runSeeded` 从约 1571 行起自带调用、闭包、FILL、算子各支；`forwardInArm`（约 1460 行）是 forward 的弱版本，只认端口、常量、取成员、算子，不认调用、FILL、转换、嵌套分支，也不缓存；`grad(vmap(f))` 停在 `arm-stop kind=closure captured`（闭包要读的值是臂里一个调用/构造算出来的，forward 会取、forwardInArm 不会）。
+- **第一步（独立一笔，卡 C-1216-1102）**：`forwardInArm` 并入 `forward`；`forward` 带上「所在区域」这一个参数，缓存按区域分；臂内的值在臂内重算、外层值在外层取；删 `forwardInArm`。先看 grad_vmap_f 四后端是否得 2、4、6；停点换了地方就报停在哪个节点、是什么值。
+- **第二步（卡 C-1216-1103）**：臂内各支改调 `members/` 下顶层用的同一份处理（nodeClosureCall、FILL、算子、调用），区域只提供种子与停点；`runSeeded` 里自写的各支删掉。**先交两边差异清单**（哪支只有一边有、哪支两边规则不同；规则不同以 skeleton 为准、拿不准的列给决策者）。
+- **判据**：grad_vmap_f 与 compositions.hessian 四后端转绿、摘掉 known_fail；transpose 目录净行数为负；转置相关用例期望不变；每一步单独可合；不加新的拒绝种类、不为 vmap 或 map 写特例。
+- **次序**：先**重核 1000 余项**（多半已由 1017 做完，做完就关）；**1031 的 9 条慢红并进新卡**（1031 已关，并进 1103），同一条车道接着做。
+- 处置：已开 **1102/1103**（defects）、关 **1031**；已派 **lane-prl-each**（1000 只读核查继续→交回结论我关 1000→1102→1103；同车道）；1000 的绑定改 1102 由它自绑。
