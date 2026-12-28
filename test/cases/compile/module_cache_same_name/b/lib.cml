@@ -7,6 +7,9 @@ export type P = { text: string, flag: bool }
 
 export type E = enum { X(string), Y }
 
+/** The top-level value its `one` unit reads as `lib::bias`. */
+export let bias = 9
+
 export func make_p() => P {
     return { text: "hi", flag: true }
 }

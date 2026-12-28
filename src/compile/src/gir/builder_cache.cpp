@@ -4314,22 +4314,72 @@ bool Builder::cachedCaptureValue(
     }
     const ModuleUnit *owner = &capturing;
     if (!moduleName.empty()) {
-        owner               = nullptr;
-        std::size_t matches = 0;
-        for (const ModuleUnit *unit : program_->unitOrder_) {
-            if (unit != nullptr && unit->module != nullptr && unit->module->name() == moduleName) {
-                owner = unit;
-                ++matches;
+        owner = nullptr;
+        // A capture name carries the name the value's module declares, and two modules of one
+        // program can declare one name. The module the name means is the one the capturing unit
+        // reaches under it: a module the unit imports under that name decides it, then one its
+        // imports lead to; a name neither reaches is looked for among the program's units. Two
+        // modules offering the name are a conflict the capture name cannot settle.
+        const auto unitOf = [&](const camel::core::module::Module *module) -> const ModuleUnit * {
+            if (module == nullptr) {
+                return nullptr;
+            }
+            const auto found = program_->units_.find(module);
+            return found == program_->units_.end() ? nullptr : found->second.get();
+        };
+        std::vector<const ModuleUnit *> named;
+        const auto note = [&](const camel::core::module::Module *module) {
+            if (module == nullptr || module->name() != moduleName) {
+                return;
+            }
+            const ModuleUnit *unit = unitOf(module);
+            if (unit != nullptr && std::find(named.begin(), named.end(), unit) == named.end()) {
+                named.push_back(unit);
+            }
+        };
+        if (capturing.module != nullptr) {
+            for (const auto &site : capturing.module->importSites()) {
+                note(site.mod.get());
             }
         }
-        if (matches == 0) {
+        if (named.empty() && capturing.module != nullptr) {
+            std::vector<const camel::core::module::Module *> pending;
+            std::unordered_set<const camel::core::module::Module *> visited;
+            const auto enqueue = [&](const camel::core::module::Module *module) {
+                if (module != nullptr && module != capturing.module.get() &&
+                    visited.insert(module).second) {
+                    pending.push_back(module);
+                }
+            };
+            for (const auto &site : capturing.module->importSites()) {
+                enqueue(site.mod.get());
+            }
+            while (!pending.empty()) {
+                const camel::core::module::Module *module = pending.back();
+                pending.pop_back();
+                note(module);
+                for (const auto &site : module->importSites()) {
+                    enqueue(site.mod.get());
+                }
+            }
+        }
+        if (named.empty()) {
+            for (const ModuleUnit *unit : program_->unitOrder_) {
+                if (unit != nullptr && unit->module != nullptr &&
+                    unit->module->name() == moduleName) {
+                    named.push_back(unit);
+                }
+            }
+        }
+        if (named.empty()) {
             detail = "no module of this program is named '" + moduleName + "'";
             return false;
         }
-        if (matches > 1) {
+        if (named.size() > 1) {
             detail = "more than one unit of this program is named '" + moduleName + "'";
             return false;
         }
+        owner = named.front();
     }
     if (owner == nullptr || owner->module == nullptr) {
         detail = "the capturing unit has no module";
