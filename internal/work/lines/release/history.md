@@ -759,3 +759,7 @@
 - **1086 设计问已报决策者**（lane-rule-engine-b：simplify 的 strict 是默认 with；只补记录+删 with 个数比较，实例图仍带 strict 端口；问是否「默认 with 也补全进值」；默认按此，等他答）。
 - lane-rule-engine-b：1058 等 1059 落点（落点即换底复测交回）；1086 只读准备。
 - seat-1：974 计 8 笔已对齐（先前 13 是把换底中间态算进）；等「974 放行」与批 5 名单，pin c08948aebc；seat 干净在 1176b9fa94，无批在跑。
+
+## 2026-12-29T02:06+08:00 D-1229-35/36：1028 点名 run 已自行跑完结清；1093 新卡（enclosingTable 索引）；记录批频改攒推
+- **D-1229-35（已回执）**：①01:43 那趟 lane/C-1216-1028 = lane-nvm-residual 的 run 41440-20261229014406，**已自行跑完**（不是被收掉）；02:12 `-Cancel -CancelCheckout fn-values` 复核「no run holds the lock; the record it left was stale and is cleared: run=41440…」，宿主 checkout 空、本地进程退；更早 29284-20261229013919 本地 pid 已杀、宿主 run 01:45 收掉；不再重发。跑完读数只作参考（4657 总，8 红逐名在 379 表、新旧 0；tip eb866255e7、binary sha256 7975d9e123fd；196 plans）。②**记录批频**：history/work-lines 不再逐事件推，攒着随批落点或≤每小时一笔；只有晋级要读的卡表（新卡/新红行）即时推（本次 1093 卡即为一例）。
+- **D-1229-36（已回执）**：1028 落地方向对，但 `Program::enclosingTable`（program.cpp）每次线性扫全部表条目、外层每级再扫，80–90 处调用不少在逐节点循环（节点数×标准库条目数）→ 开 **C-1216-1093（function-value；由 lane-nvm-residual 做，进批 5）**：表集自带「图→所属表」索引（建表集时一次建、随表集失效、由条目推出、只在表集一处、不放回 Program）；循环内同图问提外；先量 p_opt/p_empty/math 各一、1028 前后两构建 --time-phases ×5 中位，改后再量。module-cache 时间拆分等 1093 落点后量。
