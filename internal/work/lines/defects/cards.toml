@@ -59,3 +59,8 @@ done = "标量×常量数组、常量数组×标量，k=n 与 k≠n 各一，四
 id = "C-1216-1019"
 do = "指令位置表随代码一起释放：807 把 DebugMap pcOrigins_ 从整表替换改成按行累加（同图编进几个程序旧代码仍报对位置）；口子=旧代码释放、地址区间被新代码复用后，新代码无来源指令读到旧行报错位置；反复编译只增不减。行按代码映像分组、映像释放整组删、查询先定映像再查行（src/kernel/core/source/manager.cpp）。"
 done = "同一图编两次、释放第一份、复用区间后查无来源指令答「没有」；长跑反复编译行数不增长；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1026"
+do = "求导的读者问题：LoopReaders 两成员默认 true，rewriteLoop 找不到记录时用默认值（没问过也放行），Release 里 ASSERT 不拦、梯度无诊断丢；改 lastRoundOrCount 默认 false、readsLastRound 默认 false，查不到直接拒绝（src/stdlib/autodiff/pullback.cpp）；行为在现有用例上不变，不加用例。"
+done = "两默认改 false、查不到走拒绝；现有用例行为不变（无新用例）；-Changed 对 373 NEW 0；规则 29 无；guards/AST/traces；树净/枝尖/merge-tree。"
