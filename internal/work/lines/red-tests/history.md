@@ -1093,3 +1093,7 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - 912、922 关（3c868ff1afe）。
 - 1067 交回（f9e04cd5137）→ 批 4 候选；1068（deep_enum_chain 85×）派 lane-fact-layer（自绑；只读先量测，修在产出处）；1066（流类型拼写缺口）派 lane-stream-s3-fuse（枝 8026ca6aa7 底 af07；净 398 行按净行继续；主机 release 构建+三例验证中）；679（Tiles LOOP 体与臂）派 lane-reds-448（先只读报现状/设计依据；新枝从届时尖起）。
 - 974 读数：`[NEW] 1` = compile.when 基红（1077 已修；底 915bb 早于它），非它引入；交回即入批 4。
+
+## 2026-12-29T00:03+08:00 679 判缺口准动手；1067 进批 4；1070 交回
+- **679**（lane-reds-448 只读）：判「是缺口」成立——`graph_regions.cpp:445-461` 对每个 LOOP 把 regionNodes 全标 insideLoop、`:462-466` 一律排除（`:567/618/630` 同口径），不看该 LOOP 能否整段降；整段降路径 `region_extract.cpp:265-298` 正靠它；臂成段机制（`regions.cpp:110-113`、`region_outline.cpp:1260-1321`）可复用；目标形状见 README:66、compile:17,68、regions.h:50-56。**准动手**：(a) insideLoop 只排整段降 LOOP (b) 活性使体结果/条件可达且排 LOOP 前、不进值边界 (c) 驻留/改写认主机 LOOP 是体结果读者（每轮上下传） (d) 同口径三点；补用例（C-638 nofallback/loop.cml 那条）；枝从 3c868ff1afe 起；>400 行停问。
+- 1067 交回（f9e04cd5137）→ 批 4；1070 交回（a4538354c190）→ 批 4。

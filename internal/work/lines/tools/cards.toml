@@ -7,8 +7,3 @@ done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影�
 id = "C-1216-1060"
 do = "gate-static static 8/13 五子检查底带红（std includes 2 行、document snippets 为 2a65 新账；document links 11 断链、citations、stdlib declarations 旧账），详见 tools/history 12-28 条；修 2a65 两处、旧账逐条归因。"
 done = "gate-static static 13/13；新账修掉、旧账逐条归因；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1075"
-do = "宿主清理小脚本（tools）：默认只列不删；删只认写死的名单文件（绝对路径、核过）；名单为空、含通配或相对路径即拒绝；逐条删并留删除清单。自测含空名单/通配拒绝。"
-done = "脚本与用法说明入 internal/tools；自测通过（默认只列、空名单拒绝、通配拒绝、相对路径拒绝、逐条删留清单）；快车道交回（不编译）。"
