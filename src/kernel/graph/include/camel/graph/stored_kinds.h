@@ -58,11 +58,11 @@ enum class GCNodeKind : uint8_t {
     // the results of its two regions and the round port; its order predecessors carry
     // ordering. Its condition
     // and body are regions of this graph (GCRegionKind::LoopCond and LoopBody) whose ports are
-    // the state (see camel/runtime/loop.h). Its value is the
-    // last state: the value when k = 1, the k-tuple when k > 1. A producer may also give it s
-    // collection slots (payload collectionCount): the body then returns (state…, v…) each round
-    // and the value is (state…, array…), the arrays holding the v of every round (see
-    // camel/runtime/loop.h). Consumers read it through camel/runtime/loop.h (LoopView).
+    // the state (see camel/runtime/loop.h). Without collection slots its value is the
+    // last state: the value when k = 1, the k-tuple when k > 1. The front end, or a producer,
+    // may give it s collection slots (payload collectionCount): the body then returns (state…,
+    // v…) each round and the value is (state…, array…), the arrays holding the v of every round
+    // (see camel/runtime/loop.h). Consumers read it through camel/runtime/loop.h (LoopView).
     Loop = 15,
     // A repetition whose rounds have no order against each other: the node and its body region.
     // Norm inputs are the
