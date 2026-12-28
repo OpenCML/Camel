@@ -23,12 +23,6 @@ done = "默认模式整层没有新增红灯；旧回收器代码为 0"
 after = ["C-1216-518"]
 
 [[card]]
-id = "C-1216-518"
-do = "旧回收器退场到默认 Count，一条枝三笔依次：①删 MarkSweep ②值空间换分级分配（values-memory.cn.md：大小分级/每线程缓存/跨线程延迟队列；772 根因与判据见 history）③默认改计数。"
-done = "三笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 0；默认即 Count；③前先达：N=1000/2000/4000 线性、budget_bound 两例时限内同默认、单线程小节分配不慢于今；ref.* 6 条期望改；default NEW0；规则29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
-
-[[card]]
 id = "C-1216-547"
 do = "`src/stdlib/tiles/src/tree_transfer.cpp:104` wrapDevice（Foreign，leak 225）：构造 wrapper、release owner、返 toSlot；泄漏在调用者/返回协议，定返回契约再改"
 done = "返回协议写明并落地；该点 leak 归零或转绿；changed new=0；guards/AST/traces〔并入 C-544 作废（未覆盖）；旧枝已存档 archive/lane/C-1216-547-*（sha 见 history）〕"
@@ -107,3 +101,19 @@ done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表�
 id = "C-1216-1085"
 do = "849 收尾：uncovered 291→0（16 族）；按形状分两车道（packed/branch-result/join-inputs/join-terminal 一条；loop-*/each-* 一条），先各回半页：这一族缺哪条通用规则、几族能否由同一条收掉；十六族写成十六个特例不收。"
 done = "sweep uncovered 0、failed 0 保持；各族由通用规则收、不写特例；-Changed 对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-518"
+do = "旧回收器退场到默认 Count，两笔依次：①删 MarkSweep ③默认改计数（②值空间换分级分配已拆出：C-1216-1105/1106，D-1229-48，772 根因与判据见 history）。"
+done = "两笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 0；默认即 Count；③前先达：N=1000/2000/4000 线性、budget_bound 两例时限内同默认；ref.* 6 条期望改；default NEW0；规则29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
+
+[[card]]
+id = "C-1216-1105"
+do = "D-1229-48 先交半页（values-memory.cn.md §5 值空间分级分配器）：大小分级表与每级一页放多少、页从哪来/何时还系统、对齐 64 字节的数组数据怎么走、线程退出时缓存归谁、ASan 怎么标毒、每次分配与释放最多碰几次内存；只接计数模式（标记清除照旧、不为它写适配）。"
+done = "半页六问齐全交决策者；看过再写代码；518 第②笔已拆出（剩①③）。"
+
+[[card]]
+id = "C-1216-1106"
+do = "D-1229-48 写代码：按半页实现值空间分级分配器（大小分级、每线程一份缓存、异线程释放经延迟队列回所属线程、大对象另走），只接计数模式；518 第②笔随此删掉（剩①③）。"
+done = "计数模式活对象 10/20/40/100 万每次分配耗时持平；单线程小对象分配不慢于现在；多线程一边造一边别线程放不涨内存；退出无泄漏；用例只加钉住这几条的最少几个；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

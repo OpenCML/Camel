@@ -2001,3 +2001,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 旁证曲线（plain std::fvm，墙钟 s）：100k 0.386 / 150k 1.334 / 200k 0.838 / **250k 22.681** / 300k 148.649 / 400k 190.417（exit 0、未超时；load 66–82，小 n 有噪声）。**悬崖在 200k–250k 之间（≈22 万轮；250k 已跳 27×）**——与「第一次 major GC 前 bump 线性、之后走地址序空闲链」一致。
 - 如实说明：① 200k 的 25%/50% 样本 gdb 启动偏移标定偏小、采在 ld.so 启动，只有 75%（delay 0.64s）是真样本（VM 循环）；400k 三个（95.22/189.93/190.28s）都是真样本。② 本趟 std::profile 的 gc: 行没进 stdout，未抓 major 计数（函数归属不依赖；若决策者要可再补 200k/300k 两点 profile ~2min）。
 - 落点核：**5b17507d845b**（第二父 f1798b2958ae）；树净；无跑着的 job；探针文件不在树里（host 副本 camel-work/.tmp/C-1216-1068/cliff_probe.out、本地 D:\Temp\c922\cliff_probe.host.out）。**1068 已关（落点=提交）。**
+
+## 2026-12-29T03:28+08:00 空槽派卡：1076 给 lane-kernel-tidy；1105/1106（分级分配器）给 lane-fact-layer；1086/1097–1100 仍归 lane-rule-engine-b 队列；1102/1103 lane-prl-each
+- 面板：开发槽在跑 12/14、空 2。lane-kernel-tidy（1078 已交）→ **C-1216-1076**（frontend-dedup；先只读查清 441 range(r)/name 谓词 0 候选根因与代码行再动手）；lane-fact-layer（1068 已交）→ **C-1216-1105/1106**（refcount-default 分级分配器，先半页）。**1090** 等 1096/1050 同段（type_checker）后再派；**1101**（tiles 静态引用视图，974 同域）与 **1104**（fvm onJoin SIGABRT）排队；**1084** 等 1078/974 落。
