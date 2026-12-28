@@ -3481,36 +3481,71 @@ Resolution resolveStage(
                     resolution.ambiguity.end());
             }
         } else {
-            for (size_t index : logical) {
-                const Candidate &candidate = resolution.candidates[index];
-                if (candidate.isGeneric() && candidate.signature != nullptr) {
-                    // A generic call's report lists each applicable declaration as a candidate
-                    // carries it: its name, its written signature and the condition it wrote. The
-                    // graph builder's generic path reads this list to name the overloads that
-                    // took the call (the same text its own candidate listing used).
-                    std::string name;
-                    if (candidate.node != nullptr) {
-                        name = candidate.node->name();
-                    } else if (candidate.declaration != nullptr) {
-                        name = candidate.declaration->name;
-                    }
-                    std::string label = name + ": " + candidate.signature->toString();
-                    if (candidate.when != nullptr) {
+            // A name whose applicable declarations are the functions of the program alone (no
+            // generic declaration among the name's candidates, and every applicable candidate a
+            // plain function with a written signature): the report lists each as the graph
+            // builder's plain call path always did -- its written signature, and the condition it
+            // wrote when every one of them wrote one, the conditioned list sorted. The graph
+            // builder prints this list. Every other set keeps the labels the generic and value
+            // paths read.
+            const bool plainCall =
+                std::none_of(
+                    resolution.candidates.begin(),
+                    resolution.candidates.end(),
+                    [](const Candidate &candidate) { return candidate.isGeneric(); }) &&
+                std::all_of(logical.begin(), logical.end(), [&](size_t index) {
+                    const Candidate &candidate = resolution.candidates[index];
+                    return candidate.form == Candidate::Form::CamelFunction &&
+                           candidate.signature != nullptr;
+                });
+            if (plainCall) {
+                const bool allConditioned =
+                    std::all_of(logical.begin(), logical.end(), [&](size_t index) {
+                        return resolution.candidates[index].when != nullptr;
+                    });
+                for (size_t index : logical) {
+                    const Candidate &candidate = resolution.candidates[index];
+                    std::string label          = candidate.signature->toString();
+                    if (allConditioned) {
                         label += " — when " + candidate.when->text;
                     }
                     resolution.ambiguity.push_back(std::move(label));
-                    continue;
                 }
-                std::string label = candidate.ruleUri;
-                if (label.empty() && candidate.declaration != nullptr) {
-                    label = candidate.declaration->name;
-                } else if (label.empty() && candidate.node != nullptr) {
-                    label = candidate.node->name();
+                if (allConditioned) {
+                    std::ranges::sort(resolution.ambiguity);
                 }
-                if (!candidate.moduleName.empty() && !label.empty()) {
-                    label = candidate.moduleName + "::" + label;
+            } else {
+                for (size_t index : logical) {
+                    const Candidate &candidate = resolution.candidates[index];
+                    if (candidate.isGeneric() && candidate.signature != nullptr) {
+                        // A generic call's report lists each applicable declaration as a candidate
+                        // carries it: its name, its written signature and the condition it wrote.
+                        // The graph builder's generic path reads this list to name the overloads
+                        // that took the call (the same text its own candidate listing used).
+                        std::string name;
+                        if (candidate.node != nullptr) {
+                            name = candidate.node->name();
+                        } else if (candidate.declaration != nullptr) {
+                            name = candidate.declaration->name;
+                        }
+                        std::string label = name + ": " + candidate.signature->toString();
+                        if (candidate.when != nullptr) {
+                            label += " — when " + candidate.when->text;
+                        }
+                        resolution.ambiguity.push_back(std::move(label));
+                        continue;
+                    }
+                    std::string label = candidate.ruleUri;
+                    if (label.empty() && candidate.declaration != nullptr) {
+                        label = candidate.declaration->name;
+                    } else if (label.empty() && candidate.node != nullptr) {
+                        label = candidate.node->name();
+                    }
+                    if (!candidate.moduleName.empty() && !label.empty()) {
+                        label = candidate.moduleName + "::" + label;
+                    }
+                    resolution.ambiguity.push_back(std::move(label));
                 }
-                resolution.ambiguity.push_back(std::move(label));
             }
         }
     } else if (logical.size() == 1) {
