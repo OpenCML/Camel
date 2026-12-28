@@ -1,0 +1,33 @@
+/**
+ * The enum of a function-value family is named in the program's graph order, and a wrapper variant
+ * is placed by the order the program first widens a value into it.
+ *
+ * `apply` takes `(x: int) => void`. `void_g` is a value of that family; `ten_g` and `bool_g` are
+ * values of two other families widened where they are handed to `apply`. The parameter's family
+ * gains one wrapper variant for each widened family, and each wrapper's field names that family's
+ * enum, so the two widened families have to be declared before the parameter's. `bool_g` is handed
+ * over before `ten_g`, and its graph stands first, so its enum and wrapper come first in the
+ * program's order.
+ */
+
+func apply(f: (x: int) => void, v: int) {
+    f(v)
+}
+
+func void_g(x: int) => void {
+    'void_g {}'->format<x>->println
+}
+
+func ten_g(x: int) => int {
+    return x * 10
+}
+
+func bool_g(x: int) => bool {
+    return x > 0
+}
+
+func main() sync {
+    apply(void_g, 1)
+    apply(bool_g, 3)
+    apply(ten_g, 2)
+}

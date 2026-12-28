@@ -232,13 +232,6 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
                " answers a `" + refusal.answerType + "` for an operand of type `" +
                refusal.answeredOperandType +
                "`, and a cotangent of a value has that value's own type";
-    case TransposeRefusalCause::EachKeyed:
-        // One of the `each` shapes: a cotangent is delivered to the round whose position it holds,
-        // and a keyed `each` groups rounds by a key. The sentence names the construct first, then
-        // the fact about positions, because that fact is what the reader has to change.
-        return "an `each` whose rounds are keyed has no transpose: a round's cotangent is "
-               "delivered at the round's position, and a key's group does not keep its rounds' "
-               "positions, so the round a cotangent belongs to cannot be named";
     case TransposeRefusalCause::EachFiltered:
         return "an `each` whose rounds are filtered (`if`, `keep`) has no transpose: a round the "
                "condition drops leaves no position in the value, so a cotangent cannot be paired "
