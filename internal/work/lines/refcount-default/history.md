@@ -822,3 +822,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ```
 
+
+## 2026-12-29T02:36+08:00 949 旧枝判词（不合、不删）
+- `lane/C-1216-949-uncovered-zero` @ 281b9e0dab（12-28 14:37，ahead 3；"plan slots: write the rows of loops inside a loop"）：卡已不在卡表（后续 849-b 等取代），旧枝物证不合不删、不挡新车道。
