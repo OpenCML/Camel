@@ -8,3 +8,4 @@
 # to hide a trace, and it would say nothing about a commit that never existed.
 #
 2a036bf14ee6348e23097dce4f5d5744c906afce  published on the development branch before this rule; its message names a role, and rewriting a published message would mean a forced push, which is not done
+03bc09bd62ff85f89bf2f4499b9b8979293c070a  published on the integration branch before its message was read; rewriting a published message would mean a forced push, which is not done
