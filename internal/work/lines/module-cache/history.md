@@ -470,3 +470,6 @@
 
 ## 2026-12-29T04:03+08:00 批 8 落 0ab82b0df0：1079① 落地（choices.readback 条目删除；moved-entries 8985→8984）
 - 批 8（1079①+1095）落 **0ab82b0df0010b29b0b46f69a9f1941d2ae91109**（04:02:57 EXIT=0；base bda3c3e7d4；**1079① 合入 91958b86e506**、1095 = 尖；builds 1、106.6 s；total 390.3 s；7 文件 +11/−524）。**moved-entries 8985→8984：removed 1 = `modules.module_cache_interface_rows/choices.readback`**（1079①）。1079 卡 ②③ 余项仍开（不关）。
+
+## 2026-12-29T04:15+08:00 1112 只读进展（lane-nvm-residual）：命中单位 gct/parse/declare/check 各 1、6/10 命中单位退回源码路、perf 被挡改栈采样
+- ① 五程序 off/hot 9 对重测完成（含进程 user+sys CPU；host 负载 78–82，报告带负载与中位）；② **gdb 数调用**：hot p_opt 10 个命中单位 **parse=1、gct=1、declare=1、check=1、gir=0**（与关相同：check 12 次=12 单位）；**命中单位里 6 个（math/array/graph/rewrite/rules/state 带泛型模板）在 builder_cache.cpp:2288-2299 无声退回源码路**，只 4 个（prelude/types/tensor/std）走行路重造树（buildSlices）；③ perf 被 `perf_event_paranoid=4` 挡、无 sudo/valgrind → 已用 LD_PRELOAD SIGPROF 栈采样（40 次热跑×~460 样本）得自平/包含占比与调用者；④ 下限与 std::opt 变换时间随后一表交回（约 20 分钟后交四问）。**bind 1112 之前失败因卡未进 origin——现已在 83de5a710d7，请重绑 dev/C-1216-1112。**
