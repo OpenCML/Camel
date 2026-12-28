@@ -4,11 +4,6 @@ do = "1014 刀4–刀5：native 缺参取声明默认、无默认候选→NoMatc
 done = "两处 native 缺参 Undecided 与按 URI 默认猜测删净；debug::print 各形：缺参取声明默认、无默认候选 NoMatch、Selected 路 builder 仍补 place；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1076"
-do = "441 range(r)/name 的候选条件谓词（is_same/is_function 等）由检查器按已定类型求值：走查时类型已定必须答得出、未定才答未定；先只读查清为何那些站点收到 0 候选（刷新时表没带上，还是名字没解析到），写明代码行再动手；不在 builder 补第二处判断。"
-done = "谓词站点在类型已定处答得出、候选入列，range(Node<Range>) 与 name 的调用落 Selected；根因写进交回（代码行）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1090"
 do = "rule 值实例化在操作数位置落 never：requestInstanceAtUse 对 T=Match<rules>[] 实例把参数型算成 never（exact_doubling(c)/finite_value(c) 等 4 条，1063 2b）；需「操作数型未定」替代 never，牵 instantiateFunctionType/oracle/去重键/never 语义；先只读列牵连面。"
 done = "操作数位置不再落 never（写型未定或按规格），4 条各例类型定后判 Selected/NoMatch；牵连面与依据写进交回；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
