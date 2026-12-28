@@ -1,0 +1,13 @@
+/**
+ * Two directories hold a module named `lib`, each declaring a type `P`, the operator `+` of `P`
+ * and a pass named `edit`; each `one` unit imports the `lib` beside it and answers with the
+ * declarations of that module. The first module's operator adds 10 and its pass answers 100, the
+ * second's add 20 and answer 200, so the program prints `12100` and `22200`.
+ */
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    println(one_a::go())
+    println(one_b::go())
+}

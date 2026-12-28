@@ -1185,11 +1185,12 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
 }
 
 /// Whether the module implements the operator this body-less declaration names (`from`, or the
-/// declaration's own `module:name`) for it. A name declared more than once is an operator beside
-/// something else of the same name (`export_model`: the operator takes the function and an example,
-/// the pass takes the function), and then the operator is the declaration that writes `from`.
+/// module's own key when it writes none) for it. A name declared more than once is an operator
+/// beside something else of the same name (`export_model`: the operator takes the function and an
+/// example, the pass takes the function), and then the operator is the declaration that writes
+/// `from`.
 bool Builder::declarationHasOperator(const GCT::node_ptr_t &gct) {
-    std::string uri   = currentUnit()->module->name() + ":" + gct->name();
+    std::string uri = camel::compile::name::moduleQualifiedKey(*currentUnit()->module, gct->name());
     const auto tagged = nativeOperatorUri(gct);
     if (tagged.has_value()) {
         uri = *tagged;

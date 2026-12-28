@@ -17,6 +17,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/type/text.h"
 #include "camel/execute/executor.h"
 #include "camel/utils/phase_timer.h"
 
@@ -33,7 +34,47 @@ namespace {
 
 std::vector<const Declaration *> emptyDeclarations;
 
+/// The `from` clause of a body-less declaration: whether it writes one (`wrote`), and the URI
+/// that clause names when its argument is a string the name phase can read (`readable`).
+struct WrittenFrom {
+    bool wrote    = false;
+    bool readable = false;
+    std::string uri;
+};
+
+WrittenFrom writtenFromOf(const gct::Tree &tree, const gct::node_ptr_t &declaration) {
+    WrittenFrom from;
+    if (const auto *uses = tree.tagUsesOf(declaration); uses != nullptr) {
+        for (const gct::TagUse &use : *uses) {
+            const Reference ref(use.name);
+            if (!(ref.plain() && ref.ident() == "from")) {
+                continue;
+            }
+            from.wrote = true;
+            if (!use.args.empty() && use.args.front() != nullptr &&
+                use.args.front()->type() == gct::NodeKind::DATA) {
+                const camel::core::data::data_ptr_t data = use.args.front()->data();
+                if (data != nullptr && data->type() != nullptr &&
+                    data->type()->code() == TypeCode::String) {
+                    from.uri =
+                        static_cast<const camel::core::data::StringData *>(data.get())->data();
+                    from.readable = true;
+                }
+            }
+        }
+    }
+    return from;
+}
+
 } // namespace
+
+std::string moduleQualifiedKey(const Module &module, const std::string &name) {
+    std::string identity = camel::core::type::moduleIdentityText(&module);
+    if (identity.empty()) {
+        identity = module.name();
+    }
+    return identity + ":" + name;
+}
 
 void collectTopLevelBoundNames(const gct::node_ptr_t &node, std::vector<std::string> &names) {
     if (node == nullptr) {
@@ -193,7 +234,12 @@ void ModuleNames::readExports() {
             // A pass: the name becomes a value of the module only through the pass's call.
             entry.form                = ExportForm::Pass;
             entry.passDeclaration     = passesHere->second.back()->node;
-            const std::string passUri = module->name() + ":" + name;
+            // The pass's call is the operator its declaration names: the URI its `from` clause
+            // writes, or the module's own key when it writes none (the executor's loaded rules
+            // answer for that URI, as the declaration's operator asks them).
+            const WrittenFrom written = writtenFromOf(*tree, entry.passDeclaration);
+            const std::string passUri =
+                written.readable ? written.uri : moduleQualifiedKey(*module, name);
             const bool callable =
                 context && context->execMgr().findWithoutImport(passUri).has_value();
             const bool nameIsThePass = !hasFunctions && !hasGenerics;
@@ -415,8 +461,8 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
     // Whether a body-less declaration makes the module's own operator group of the name: the
     // declaration registers an operator rule, which is what `declareNativeOperator` decides
     // before it keeps one, and the group is the module's own. The name phase reads that from the
-    // operator the declaration names -- the URI its `from` clause writes, or its own
-    // `module:name` -- and the operator table, the executor's loaded rules
+    // operator the declaration names -- the URI its `from` clause writes, or the module's own key
+    // (`name_table.cpp#moduleQualifiedKey`) -- and the operator table, the executor's loaded rules
     // and the module's protocols, the checks the declaration applies; the declaration's shape
     // alone does not say it. The clause's own resolution (`tagFactsOf`) stays in the declaration;
     // a URI given by a constant clause argument is read by the declaration and counted as the
@@ -448,30 +494,13 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
             // their groups join the built-in module's, which answers every one of them.
             return true;
         }
-        bool tagged     = false;
-        bool uriKnown   = false;
+        const WrittenFrom written = writtenFromOf(tree, declaration);
+        bool uriKnown             = written.readable;
         std::string uri;
-        if (const auto *uses = tree.tagUsesOf(declaration); uses != nullptr) {
-            for (const gct::TagUse &use : *uses) {
-                const Reference ref(use.name);
-                if (!(ref.plain() && ref.ident() == "from")) {
-                    continue;
-                }
-                tagged = true;
-                if (!use.args.empty() && use.args.front() != nullptr &&
-                    use.args.front()->type() == gct::NodeKind::DATA) {
-                    const camel::core::data::data_ptr_t data = use.args.front()->data();
-                    if (data != nullptr && data->type() != nullptr &&
-                        data->type()->code() == TypeCode::String) {
-                        uri =
-                            static_cast<const camel::core::data::StringData *>(data.get())->data();
-                        uriKnown = true;
-                    }
-                }
-            }
-        }
-        if (!tagged) {
-            uri      = module.name() + ":" + declaration->name();
+        if (written.readable) {
+            uri = written.uri;
+        } else if (!written.wrote) {
+            uri      = moduleQualifiedKey(module, declaration->name());
             uriKnown = true;
         }
         if (!uriKnown) {
@@ -479,12 +508,16 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
             // module's operators, as it was when the export list was read at the declaration.
             return true;
         }
-        // The checks `declareNativeOperator` applies before it keeps a rule.
-        const std::string protocol = uri.substr(0, uri.find(':'));
-        if (!protocol.empty() && protocol != module.name()) {
-            const auto protocols = module.operatorProtocols();
-            if (std::find(protocols.begin(), protocols.end(), protocol) == protocols.end()) {
-                return false;
+        // The checks `declareNativeOperator` applies before it keeps a rule. A written `from`
+        // names the protocol; a declaration with none is filed under the module's own key, which
+        // names this module and no other.
+        if (written.wrote) {
+            const std::string protocol = uri.substr(0, uri.find(':'));
+            if (!protocol.empty() && protocol != module.name()) {
+                const auto protocols = module.operatorProtocols();
+                if (std::find(protocols.begin(), protocols.end(), protocol) == protocols.end()) {
+                    return false;
+                }
             }
         }
         if (context == nullptr || !context->execMgr().findWithoutImport(uri).has_value()) {
