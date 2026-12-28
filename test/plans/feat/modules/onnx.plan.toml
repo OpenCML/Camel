@@ -14,16 +14,11 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_minimal.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_minimal.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_minimal')
 assert(count('Mul') === 1 && model.ops.length === 2, `a single product and its output are the whole model, got ${model.ops}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 10000
 
@@ -38,16 +33,11 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_minimal_gc_stress.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_minimal_gc_stress.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_minimal_gc_stress')
 assert(count('Mul') === 1 && model.ops.length === 2, `a single product and its output are the whole model, got ${model.ops}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 30000
 
@@ -62,17 +52,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_not_equal.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_not_equal.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_not_equal')
 assert(count('Equal') === 1, `the elementwise === is one Equal, got ${model.ops}`)
 assert(count('Not') === 1, `the negation is one Not, got ${model.ops}`)
 assert(count('NotEqual') === 0, `the language has no not-equal operator to export, got ${model.ops}`)
-}
 """
 timeout_ms = 10000
 
@@ -87,19 +72,14 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_fold.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_fold.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_fold')
 assert(count('MatMul') === 3 && count('Relu') === 3 && count('Mul') === 3, `expected 3 unrolled steps, got ${model.ops}`)
 assert(count('Reshape') === 1 && count('Identity') === 1, `unexpected tail ops ${model.ops}`)
 assert(model.ops.length === 14, `shape arithmetic must fold away, got ${model.ops}`)
 assert(model.initializers.includes('w') && model.initializers.includes('b'), `weights not named by field: ${model.initializers}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 10000
 
@@ -114,18 +94,13 @@ expect_exit = 0
 expect_stdout_contains = ["10.0", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_array_fold.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_array_fold')
 assert(count('Loop') === 1, `the fold is the loop it is, got ${model.ops}`)
 assert(count('Shape') === 1 && count('Gather') === 1, `the trip count is the array's length, read at run time, got ${model.ops}`)
 assert(model.ops.length === 4, `one loop, its trip count and its output, got ${model.ops}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 10000
 
@@ -155,20 +130,15 @@ expect_exit = 0
 expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_each_map')
 assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
 assert(count('Mul') === 0 && count('Gather') === 0, `the rounds are not unrolled, got ${model.ops}`)
 assert(count('Unsqueeze') === 0 && count('Concat') === 0, `no per-round join is written, got ${model.ops}`)
 assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
 const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
 assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
-}
 """
 timeout_ms = 10000
 
@@ -183,18 +153,13 @@ expect_exit = 0
 expect_stdout_contains = ["[2.0, 4.0, 6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_each_map_dynamic.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_each_map_dynamic')
 assert(count('Loop') === 1, `one loop for the rounds, got ${model.ops}`)
 assert(count('Shape') === 1 && count('Gather') === 1, `the trip count is read from the array's shape, got ${model.ops}`)
 assert(count('Mul') === 0, `the round's multiply is inside the loop body, got ${model.ops}`)
 assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
-}
 """
 timeout_ms = 10000
 
@@ -224,20 +189,15 @@ expect_exit = 0
 expect_stdout_contains = ["[]", "[2.0, 4.0, 6.0, 8.0]", "[6.0, 8.0]", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_each_if.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_each_if')
 assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
 assert(count('Mul') === 0 && count('Gather') === 0 && count('Concat') === 0, `the rounds are not unrolled, got ${model.ops}`)
 assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
 assert(model.inputs.length === 2, `the bound is an input beside the array, got ${JSON.stringify(model.inputs)}`)
 const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
 assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
-}
 """
 timeout_ms = 30000
 
@@ -267,20 +227,15 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_each_range.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_each_range.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_each_range')
 assert(count('Loop') === 1, `the rounds are one loop, got ${model.ops}`)
 assert(count('Sub') === 1, `the model counts its own rounds, got ${model.ops}`)
 assert(count('Mul') === 0 && count('Gather') === 0 && count('Concat') === 0, `the rounds are not unrolled, got ${model.ops}`)
 assert(count('Map') === 0 && count('ReduceSum') === 0, `no array kernel is left, got ${model.ops}`)
 const marks = Object.values(model.metadata).filter((v) => String(v).includes('repetition.ordered=comprehension'))
 assert(marks.length === 1, `the loop carries the mark the comprehension wrote, got ${JSON.stringify(model.metadata)}`)
-}
 """
 timeout_ms = 30000
 
@@ -337,17 +292,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_member_by_name.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_member_by_name.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_member_by_name')
 assert(count('Mul') === 1 && model.ops.length === 2, `a member read is no node: one product and its output, got ${model.ops}`)
 assert(model.initializers.length === 1, `the field the call names is a constant of the model and nothing else is: ${model.initializers}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 10000
 
@@ -363,15 +313,9 @@ expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
 expect_diagnostic_line = 15
 expect_diagnostic_column = 13
+expect_diagnostic_file = "export_unsupported.cml"
+expect_output_contains = ["operator 'nn:softmax_cross_entropy' has no ONNX lowering at opset 17", "ExportUnsupported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(text.includes("operator 'nn:softmax_cross_entropy' has no ONNX lowering at opset 17"), 'missing unsupported-operator detail')
-assert(/[^ ]*export_unsupported[.]cml:15:13:/.test(text), 'missing source position of the unsupported call')
-assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call')
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -385,15 +329,10 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
 expect_diagnostic_line = 11
+expect_diagnostic_column = 21
+expect_diagnostic_file = "export_impure.cml"
+expect_output_contains = ["impure operator 'rand:next_key' cannot be exported", "Translation pass 'onnx::export_model' refused the graph"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(text.includes("impure operator 'rand:next_key' cannot be exported"), 'missing impure-operator detail')
-assert(/[^ ]*export_impure[.]cml:11:21:/.test(text), 'missing source position of the impure call')
-assert(text.includes("Translation pass 'onnx::export_model' refused the graph"), 'the refusal must be the pass reporting it: ' + text)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -420,14 +359,10 @@ expect_exit = 0
 expect_stdout_contains = ["camel gate=2.0 0.0 6.0 1.0", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_branch.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_branch')
 assert(model.ops.join() === 'Gather,Greater,If,Identity', `unexpected top-level ops ${model.ops}`)
-}
 """
 timeout_ms = 10000
 
@@ -441,18 +376,13 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_branch_pass.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_branch_pass.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_branch_pass')
 assert(count('If') === 1, `the branch must be one If at the top level, got ${model.ops}`)
 assert(count('Gather') === 1 && count('Greater') === 1, `the condition is read out of the input: ${model.ops}`)
 assert(count('Relu') === 0, `the arms' tensor math belongs to the subgraphs, not the top level: ${model.ops}`)
 assert(model.inputs.length === 1 && model.outputs.length === 1, `the function's parameter and result are the model's: ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 20000
 
@@ -466,19 +396,15 @@ envs = ["ONNX_OUT=${test_tmp}/export_dynamic.onnx"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert, match }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_dynamic.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_dynamic')
 assert(JSON.stringify(model.inputDims[0]) === '["batch",2]', `input dims ${JSON.stringify(model.inputDims)}`)
 for (const op of ['Shape', 'Gather', 'Concat', 'ConstantOfShape', 'Reshape']) {
     assert(model.ops.includes(op), `missing ${op} in ${model.ops}`)
 }
 const found = match(/exported supported=([0-9]+)/, input.normalized.stdout)
 assert(Number(found[1]) > 100, `capability list too small: ${found[1]}`)
-}
 """
 timeout_ms = 10000
 
@@ -489,20 +415,13 @@ kind = "behavior"
 case = "../../../cases/modules/onnx/export_import_order.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_import_order.onnx"]
+expect_exit = 0
+expect_stdout_exact = "exported\n"
+expect_output_not_contains = ["std:op/keep"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_exit = "script"
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const out = input.normalized.stdout
-const err = input.normalized.stderr + input.normalized.stdout
-assert(out.includes('exported'), `an accepted export must say it exported: ${out}`)
-assert(input.exit_code === 0, `the export must succeed: exit ${input.exit_code}, ${err}`)
-assert(!err.includes('std:op/keep'), `no keeper operator may reach the exporter: ${err}`)
 const model = `${input.test_tmp}/export_import_order.onnx`
-assert(fs.existsSync(model), 'an accepted export must write the model')
-assert(fs.statSync(model).size > 0, 'the model must not be empty')
-}
+assert(fs.existsSync(model) && fs.statSync(model).size > 0, 'an accepted export must write a non-empty model')
 """
 timeout_ms = 10000
 
@@ -517,22 +436,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // forward: 2 MatMul; backward: dW2, dH, dW1 (the input needs no gradient). On doubles each
 // transposed product is a Gemm instead of a MatMul beside a Transpose (rule of 2026-10-26).
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm for the three transposed products, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(model.initializers.filter((_, i) => model.initializerTypes[i] === 1).length <= 8, `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -547,15 +461,11 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_conv.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_conv')
 assert(model.inputs.join() === 'conv1_w,conv1_b,conv2_w,conv2_b,fc_w,fc_b,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_conv1_w,output_1_conv1_b,output_1_conv2_w,output_1_conv2_b,output_1_fc_w,output_1_fc_b', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // forward: 2 Conv; backward: dW of each conv as Conv with batch/channel swapped
 assert(count('Conv') === 4, `expected 4 Conv, got ${model.ops}`)
 // dX of the second conv is a ConvTranspose (the first conv's input needs no gradient)
@@ -563,7 +473,6 @@ assert(count('ConvTranspose') === 1, `expected 1 ConvTranspose, got ${model.ops}
 // pool backward: one MaxPool recompute for indices, one MaxUnpool scatter
 assert(count('MaxUnpool') === 1, `expected 1 MaxUnpool, got ${model.ops}`)
 assert(count('Sub') >= 6, `expected an SGD update per parameter, got ${model.ops}`)
-}
 """
 timeout_ms = 6000
 
@@ -578,20 +487,15 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_frozen.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_frozen')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // frozen w1: the dW1 product of export_train_step (3 Gemm) is gone
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 2, `expected 2 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
-}
 """
 timeout_ms = 6000
 
@@ -606,16 +510,12 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_adam.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_adam')
 assert(model.inputs.join() === 'w1,b1,w2,b2,adam_m_w1,adam_m_b1,adam_m_w2,adam_m_b2,adam_v_w1,adam_v_b1,adam_v_w2,adam_v_b2,adam_t,input2', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2,output_2_m_w1,output_2_m_b1,output_2_m_w2,output_2_m_b2,output_2_v_w1,output_2_v_b1,output_2_v_w2,output_2_v_b2,output_2_t', `unexpected outputs ${model.outputs}`)
 assert(model.inputDims[model.inputs.indexOf('adam_t')].join() === '', `adam_t must be a rank-0 step counter, got ${JSON.stringify(model.inputDims)}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // forward/backward as in export_train_step (5 MatMul); one bias correction per beta, one Sqrt and
 // three Div per parameter, one Sub per parameter plus the two corrections
 assert(count('MatMul') === 5, `expected 5 MatMul, got ${model.ops}`)
@@ -626,7 +526,6 @@ assert(count('Sub') === 6, `expected one update Sub per parameter plus two corre
 const standard = new Set(['MatMul', 'Add', 'Relu', 'Mul', 'ReduceMean', 'Expand', 'Transpose', 'Greater', 'Cast', 'ReduceSum', 'Reshape', 'Pow', 'Sub', 'Div', 'Sqrt', 'Identity'])
 assert(model.ops.every((o) => standard.has(o)), `non-standard op in ${model.ops}`)
 assert(model.initializers.filter((_, i) => model.initializerTypes[i] === 1).length <= 16, `weights and state must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -642,15 +541,11 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_bn.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_bn')
 assert(model.inputs.join() === 'conv1_w,conv1_b,bn1_g,bn1_b,conv2_w,conv2_b,bn2_g,bn2_b,fc_w,fc_b,bn1_rm,bn1_rv,bn2_rm,bn2_rv,input2', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_conv1_w,output_1_conv1_b,output_1_bn1_g,output_1_bn1_b,output_1_conv2_w,output_1_conv2_b,output_1_bn2_g,output_1_bn2_b,output_1_fc_w,output_1_fc_b,output_2_bn1_rm,output_2_bn1_rv,output_2_bn2_rm,output_2_bn2_rv', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // the two forwards are structurally identical (loss's and the statistics'), so the exporter
 // shares them: 2 forward Convs + 2 kernel-gradient Convs, 1 input-gradient ConvTranspose
 assert(count('Conv') === 4, `expected 4 Conv, got ${model.ops}`)
@@ -663,7 +558,6 @@ const standard = new Set(['Add', 'Cast', 'Conv', 'ConvTranspose', 'Div', 'Expand
 assert(model.ops.every((o) => standard.has(o)), `non-standard op in ${model.ops}`)
 const params = ['conv1_w','conv1_b','bn1_g','bn1_b','conv2_w','conv2_b','bn2_g','bn2_b','fc_w','fc_b','bn1_rm','bn1_rv','bn2_rm','bn2_rv']
 assert(!model.initializers.some((i) => params.includes(i)), `weights and statistics must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -678,15 +572,11 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_branch.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_branch')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `weights must be graph inputs: ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `loss and updated weights must be outputs: ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') === 2, `expected an If per branched value (loss, pullback result), got ${model.ops}`)
 assert(count('MatMul') === 5, `expected 5 MatMul, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
@@ -697,7 +587,6 @@ assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops
 // `w` and `b` as initializers), so the names are the property the count only approximated.
 const weights = ['w1', 'b1', 'w2', 'b2']
 assert(!model.initializers.some((n) => weights.includes(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -712,18 +601,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_branch_scalar.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_branch_scalar')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `weights must be graph inputs: ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `loss and updated weights must be outputs: ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') === 2, `expected an If per branched value (loss, pullback result), got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
-}
 """
 # a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
 timeout_ms = 6500
@@ -739,22 +623,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_branch_tensor.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_branch_tensor')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `weights must be graph inputs: ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `loss and updated weights must be outputs: ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') === 2, `expected an If per branched value (loss, pullback result), got ${model.ops}`)
 // the forward's 2 MatMul plus the backward's 3 transposed products as Gemm (rule of 2026-10-26)
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(!model.initializers.some((n) => /^(w1|b1|w2|b2)$/.test(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -769,18 +648,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_branch_disjoint.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_branch_disjoint')
 assert(model.inputs.join() === 'w1,b1,w2,b2,w3,b3,wo,bo,we,be,input1', `weights must be graph inputs: ${model.inputs}`)
 assert(model.outputs.length === 11, `loss and 10 updated weights must be outputs: ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') === 2, `expected an If per branched value (loss, pullback result), got ${model.ops}`)
 assert(!model.initializers.some((n) => /^(w1|b1|w2|b2|w3|b3|wo|bo|we|be)$/.test(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -796,28 +670,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const fs = await import('fs')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const file = path.join(input.test_tmp, 'export_gated_gru_step.onnx')
-const model = readOnnxModel(file)
+const { exported, opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_gated_gru_step')
 const weights = 'w_ir,w_iz,w_in,w_hr,w_hz,w_hn,b_ir,b_iz,b_in,b_hr,b_hz,b_hn,fc_w,fc_b'
 assert(model.inputs.join() === weights + ',input1', `weights and the input must be graph inputs: ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,' + weights.split(',').map((w) => 'output_1_' + w).join(), `loss and updated weights must be outputs: ${model.outputs}`)
 assert(!model.initializers.some((n) => weights.split(',').includes(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') >= 3, `expected an If per gate decision at the top level, got ${model.ops}`)
 assert(count('Loop') === 0, `the recursion over three steps must be unrolled, got ${model.ops}`)
-// nested decision tree: every NodeProto op_type (field 4 -> key 0x22, length 2) equal to "If"
-const buf = fs.readFileSync(file)
-const mark = Buffer.from([0x22, 0x02, 0x49, 0x66])
-let ifs = 0, at = 0
-while ((at = buf.indexOf(mark, at)) !== -1) { ifs += 1; at += 1 }
+const ifs = opCountInFile(input, 'export_gated_gru_step', 'If')
 assert(ifs >= 6, `expected an If per gate decision and per pullback selection (3 + 3), got ${ifs}`)
-}
 """
 timeout_ms = 20000
 
@@ -847,17 +710,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_dynamic.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_dynamic')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `unexpected outputs ${model.outputs}`)
 assert(JSON.stringify(model.inputDims[model.inputs.indexOf('input1')]) === '["batch",2]', `data input must keep a symbolic batch, got ${JSON.stringify(model.inputDims)}`)
 assert(model.inputDims[0].join() === '2,3', `weights must stay static, got ${JSON.stringify(model.inputDims)}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('MatMul') === 5, `expected 5 MatMul, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 for (const op of ['Shape', 'Gather', 'Div', 'Expand']) {
@@ -866,7 +725,6 @@ for (const op of ['Shape', 'Gather', 'Div', 'Expand']) {
 const standard = new Set(['MatMul', 'Add', 'Relu', 'Mul', 'ReduceSum', 'Shape', 'Gather', 'Cast', 'Div', 'Expand', 'Transpose', 'Greater', 'Reshape', 'Sub', 'Identity'])
 assert(model.ops.every((o) => standard.has(o)), `non-standard op in ${model.ops}`)
 assert(!model.initializers.some((n) => /^(w1|b1|w2|b2|input1)$/.test(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -881,16 +739,11 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_dynamic_mean.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_dynamic_mean')
 assert(count('Size') === 1, `the element count of the dynamic batch is one Size node: ${model.ops}`)
 assert(model.outputs.length === 5, `loss and four updated parameters: ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -906,14 +759,9 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const fs = await import('fs')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const file = path.join(input.test_tmp, 'export_gated_gru_forward.onnx')
-const model = readOnnxModel(file)
+const { exported, opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_gated_gru_forward')
 assert(model.ops.join() === 'Slice,Reshape,Abs,Cast,ReduceMean,Greater,If,Slice,Reshape,Abs,Cast,ReduceMean,Greater,If,MatMul,Add,Mul,Cast,ReduceMean,Cast,Identity', `unexpected top-level ops ${model.ops}`)
 assert(model.inputs.join() === 'w_ir,w_iz,w_in,w_hr,w_hz,w_hn,b_ir,b_iz,b_in,b_hr,b_hz,b_hn,fc_w,fc_b,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output', `unexpected outputs ${model.outputs}`)
@@ -922,12 +770,8 @@ assert(model.outputs.join() === 'output', `unexpected outputs ${model.outputs}`)
 // the next gate's condition depends only on the model input, which is what it does now that the
 // specialization the optimizer made is not pinned in the program (the cache is not an
 // owner): the first branch is decided before the second, so the second If sits after it.
-const buf = fs.readFileSync(file)
-const mark = Buffer.from([0x22, 0x02, 0x49, 0x66])
-let ifs = 0, at = 0
-while ((at = buf.indexOf(mark, at)) !== -1) { ifs += 1; at += 1 }
+const ifs = opCountInFile(input, 'export_gated_gru_forward', 'If')
 assert(ifs === 4, `expected 4 If nodes (one per gate decision), got ${ifs}`)
-}
 """
 timeout_ms = 6000
 
@@ -942,21 +786,11 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_dynamic_recursion.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_dynamic_recursion.onnx'))
-// Loops may sit inside an If (the first call is peeled): count every NodeProto op_type
-// (field 4 -> key 0x22, length 4) equal to "Loop" in the file.
-const fs = await import('fs')
-const buf = fs.readFileSync(path.join(input.test_tmp, 'export_dynamic_recursion.onnx'))
-const mark = Buffer.from([0x22, 0x04, 0x4c, 0x6f, 0x6f, 0x70])
-let loops = 0, at = 0
-while ((at = buf.indexOf(mark, at)) !== -1) { loops += 1; at += 1 }
+const { exported, opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_dynamic_recursion')
+const loops = opCountInFile(input, 'export_dynamic_recursion', 'Loop')
 assert(loops === 1, `1 Loop node(s) expected, got ${loops}; top-level ops ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -973,13 +807,9 @@ expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 12
+expect_diagnostic_file = "export_capability.cml"
 expect_output_contains = ["(CPUExecutionProvider) has no kernel for Relu on int64 tensors at opset 17", "it has one at opset 18"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-assert(/[^ ]*export_capability[.]cml:14:12:/.test(input.normalized.output), 'missing source position of the relu call')
-}
-"""
 # a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
 timeout_ms = 6500
 
@@ -1088,18 +918,13 @@ expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_fol
 expect_output_not_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_fold.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'pass_export_fold')
 assert(count('MatMul') === 3 && count('Relu') === 3 && count('Mul') === 3, `expected 3 unrolled steps, got ${model.ops}`)
 assert(model.ops.length === 14, `shape arithmetic must fold away, got ${model.ops}`)
 assert(model.initializers.includes('w') && model.initializers.includes('b'), `weights not named by field: ${model.initializers}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 6000
 
@@ -1118,11 +943,7 @@ expect_output_contains = ["macro operator 'autodiff:with_grad' is not expanded; 
 expect_output_not_contains = ["exported", "onnx::export_model: wrote", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'pass_export_refused_a.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/pass_export_refused_a.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 10000
 
@@ -1141,11 +962,7 @@ expect_output_contains = ["macro operator 'autodiff:with_grad' is not expanded; 
 expect_output_not_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'pass_export_refused_b.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/pass_export_refused_b.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 10000
 
@@ -1198,18 +1015,12 @@ args = ["--diag-format", "json", "${case}", "std::macro", "std::opt", 'onnx::exp
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-const diags = JSON.parse(input.normalized.stderr)
-const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::TranslationRefused')
-assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
-const d = refused[0]
-assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
-assert(d.message.includes("impure operator 'std:io/println' cannot be exported"), `unexpected message: ${d.message}`)
+const url = await import('url')
+const { translationRefused } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const d = translationRefused(input, assert)
+assert(d.message.includes("impure operator 'std:io/println' cannot be exported"), 'unexpected message: ' + d.message)
 assert(d.range.start.line === 11 && d.range.start.character === 4 && d.range.end.character > d.range.start.character, `unexpected range ${JSON.stringify(d.range)}`)
-assert(!fs.existsSync(path.join(input.test_tmp, 'pass_export_ctrl_effect.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/pass_export_ctrl_effect.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 10000
 
@@ -1229,18 +1040,12 @@ args = ["--diag-format", "json", "${case}", "std::macro", "std::opt", 'onnx::exp
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-const diags = JSON.parse(input.normalized.stderr)
-const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::TranslationRefused')
-assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
-const d = refused[0]
-assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
-assert(d.message.includes("impure operator 'std:io/println' cannot be exported"), `unexpected message: ${d.message}`)
+const url = await import('url')
+const { translationRefused } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const d = translationRefused(input, assert)
+assert(d.message.includes("impure operator 'std:io/println' cannot be exported"), 'unexpected message: ' + d.message)
 assert(d.range.start.line === 11 && d.range.start.character === 4, `unexpected range ${JSON.stringify(d.range)}`)
-assert(!fs.existsSync(path.join(input.test_tmp, 'pass_export_ctrl_effect_callee.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/pass_export_ctrl_effect_callee.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 10000
 
@@ -1255,22 +1060,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step.fuse.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step.fuse')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // the model of the unfused program: 2 forward MatMul, the backward's 3 transposed products
 // as Gemm (rule of 2026-10-26); nothing fused survives
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(model.initializers.filter((_, i) => model.initializerTypes[i] === 1).length <= 8, `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -1285,22 +1085,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step.fuse_simplify.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step.fuse_simplify')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // the model of the unfused program: 2 forward MatMul, the backward's 3 transposed products
 // as Gemm (rule of 2026-10-26); nothing fused survives
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(model.initializers.filter((_, i) => model.initializerTypes[i] === 1).length <= 8, `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -1315,22 +1110,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step.fuse_fvm.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step.fuse_fvm')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `unexpected inputs ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `unexpected outputs ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 // the model of the unfused program: 2 forward MatMul, the backward's 3 transposed products
 // as Gemm (rule of 2026-10-26); nothing fused survives
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(model.initializers.filter((_, i) => model.initializerTypes[i] === 1).length <= 8, `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -1416,16 +1206,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_var_local.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_var_local.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'pass_export_var_local')
 const ops = model.ops.filter((o) => o !== 'Identity').join(' ')
 assert(ops === 'Mul Add Relu', `a local variable is the chain of its values, got ${model.ops}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -1469,13 +1255,9 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_fused_linear.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_fused_linear')
 assert(count('MatMul') === 1 && count('Add') === 1 && count('Relu') === 1, `unexpected operators ${model.ops}`)
 assert(!model.ops.some((op) => /MatMulAdd|MatMulBlas|Fused/i.test(op)), `a fused operator name leaked: ${model.ops}`)
 // What the nodes carried lands in the model's metadata (ONNX has no node attribute for it):
@@ -1484,7 +1266,6 @@ const meta = Object.values(model.metadata).join('\n')
 assert(Object.keys(model.metadata).length >= 2, `no metadata for the marked nodes: ${JSON.stringify(model.metadata)}`)
 assert(meta.includes('tensor.kernel=library'), `the kernel choice is not recorded: ${meta}`)
 assert(meta.includes('tensor.fusion=linear_relu'), `the marked group is not recorded: ${meta}`)
-}
 """
 timeout_ms = 8000
 
@@ -1499,18 +1280,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_fused_linear_nofuse.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_fused_linear_nofuse')
 assert(count('MatMul') === 1 && count('Add') === 1 && count('Relu') === 1, `unexpected operators ${model.ops}`)
 // No pass recorded a choice, so there is nothing to carry: an empty metadata is the honest
 // model, not a table of defaults.
 assert(Object.keys(model.metadata).length === 0, `unexpected metadata ${JSON.stringify(model.metadata)}`)
-}
 """
 timeout_ms = 8000
 
@@ -1528,11 +1304,7 @@ expect_output_contains = ["tensor.kernel=canonical", "'tensor:matmul'", "cannot 
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'export_canonical_kernel.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/export_canonical_kernel.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -1550,11 +1322,7 @@ expect_output_contains = ["attribute 'strict'", "cannot be exported", "design pr
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'export_strict.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/export_strict.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -1567,7 +1335,6 @@ args = ["inspect", "--attrs", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
 const rows = lines.filter((l) => l.startsWith('ATTRIBUTE '))
 assert(rows.length >= 20, `the table must classify the attributes the modules register, got ${rows.length} rows`)
@@ -1579,7 +1346,6 @@ assert(canonical && canonical.includes('onnx=refused') && canonical.includes('ti
 const strict = row('ATTRIBUTE strict ')
 assert(strict && strict.includes('onnx=refused') && strict.includes('tiles=carried'), `strict: ${strict}`)
 assert(!lines.some((l) => l.startsWith('UNCLASSIFIED')), 'a normal program must have a complete classification')
-}
 """
 timeout_ms = 8000
 
@@ -1593,15 +1359,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_float_array.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_float_array.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'pass_export_float_array')
 assert(count('Unsqueeze') === 3 && count('Concat') === 1 && count('Reshape') === 1 && count('ReduceSum') === 2, `unexpected operators ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -1616,22 +1377,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_branch_tensor.macro_simplify.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_branch_tensor.macro_simplify')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `weights must be graph inputs: ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `loss and updated weights must be outputs: ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') === 2, `expected an If per branched value (loss, pullback result), got ${model.ops}`)
 // the forward's 2 MatMul plus the backward's 3 transposed products as Gemm (rule of 2026-10-26)
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(!model.initializers.some((n) => /^(w1|b1|w2|b2)$/.test(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 timeout_ms = 6000
 
@@ -1646,22 +1402,17 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_branch_tensor.macro_opt_fold.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_train_step_branch_tensor.macro_opt_fold')
 assert(model.inputs.join() === 'w1,b1,w2,b2,input1', `weights must be graph inputs: ${model.inputs}`)
 assert(model.outputs.join() === 'output_0,output_1_w1,output_1_b1,output_1_w2,output_1_b2', `loss and updated weights must be outputs: ${model.outputs}`)
-const count = (op) => model.ops.filter((o) => o === op).length
 assert(count('If') === 2, `expected an If per branched value (loss, pullback result), got ${model.ops}`)
 // the forward's 2 MatMul plus the backward's 3 transposed products as Gemm (rule of 2026-10-26)
 assert(count('MatMul') === 2, `expected 2 MatMul, got ${model.ops}`)
 assert(count('Gemm') === 3, `expected 3 Gemm, got ${model.ops}`)
 assert(count('Sub') >= 4, `expected an SGD update per parameter, got ${model.ops}`)
 assert(!model.initializers.some((n) => /^(w1|b1|w2|b2)$/.test(n)), `weights must be inputs, not initializers: ${model.initializers}`)
-}
 """
 # a single run on the build host is about 2 s of CPU, so the bound keeps the 4x margin
 timeout_ms = 8000
@@ -1677,17 +1428,12 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_grad_mean.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_grad_mean')
 assert(count('ReduceMean') >= 2, `the forward means are in the model: ${model.ops}`)
 assert(count('Shape') === 0 && count('Size') === 0 && count('Gather') === 0, `static extents must be constants: ${model.ops}`)
 assert(model.outputs.length === 2, `value and gradient are the outputs: ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -1701,17 +1447,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_grad_mean.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_grad_mean.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'pass_export_grad_mean')
 assert(count('ReduceMean') >= 2, `the forward means are in the model: ${model.ops}`)
 assert(count('Shape') === 0 && count('Size') === 0 && count('Gather') === 0, `static extents must be constants: ${model.ops}`)
 assert(model.outputs.length === 2, `value and gradient are the outputs: ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -1726,17 +1467,12 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_grad_matmul_vector.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_grad_matmul_vector')
 assert(count('MatMul') >= 6, `three products and their gradients: ${model.ops}`)
 assert(count('Squeeze') >= 2 && count('Unsqueeze') >= 4, `vector operands are widened and narrowed: ${model.ops}`)
 assert(model.outputs.length === 3, `value and two gradients: ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -1750,17 +1486,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_grad_matmul_vector.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_grad_matmul_vector.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'pass_export_grad_matmul_vector')
 assert(count('MatMul') >= 6, `three products and their gradients: ${model.ops}`)
 assert(count('Squeeze') >= 2 && count('Unsqueeze') >= 4, `vector operands are widened and narrowed: ${model.ops}`)
 assert(model.outputs.length === 3, `value and two gradients: ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -1775,22 +1506,12 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_loop.onnx'))
-// Loops may sit inside an If (the first call is peeled): count every NodeProto op_type
-// (field 4 -> key 0x22, length 4) equal to "Loop" in the file.
-const fs = await import('fs')
-const buf = fs.readFileSync(path.join(input.test_tmp, 'export_loop.onnx'))
-const mark = Buffer.from([0x22, 0x04, 0x4c, 0x6f, 0x6f, 0x70])
-let loops = 0, at = 0
-while ((at = buf.indexOf(mark, at)) !== -1) { loops += 1; at += 1 }
+const { exported, opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_loop')
+const loops = opCountInFile(input, 'export_loop', 'Loop')
 assert(loops === 2, `2 Loop node(s) expected, got ${loops}; top-level ops ${model.ops}`)
 assert(model.outputs.length === 2, `two results: ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -1804,23 +1525,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_loop_pass.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const fs = await import('fs')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const file = path.join(input.test_tmp, 'export_loop_pass.onnx')
-const model = readOnnxModel(file)
-// Loops may sit inside an If (the first call is peeled): count every NodeProto op_type
-// (field 4 -> key 0x22, length 4) equal to "Loop" in the file, as the model/save row does.
-const buf = fs.readFileSync(file)
-const mark = Buffer.from([0x22, 0x04, 0x4c, 0x6f, 0x6f, 0x70])
-let loops = 0, at = 0
-while ((at = buf.indexOf(mark, at)) !== -1) { loops += 1; at += 1 }
+const { exported, opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_loop_pass')
+const loops = opCountInFile(input, 'export_loop_pass', 'Loop')
 assert(loops === 2, `both recursions must be Loops, got ${loops}; top-level ops ${model.ops}`)
 assert(model.inputs.length === 2 && model.outputs.length === 2, `the request's example decides the model's io: ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 20000
 
@@ -1838,15 +1548,9 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
 expect_diagnostic_line = 11
+expect_diagnostic_file = "export_nontail_recursion.cml"
+expect_output_contains = ["several branches decide whether a function calls itself outside tail position", "Translation pass 'onnx::export_model' refused the graph"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(text.includes('several branches decide whether a function calls itself outside tail position'), 'missing detail: ' + text)
-assert(/[^ ]*export_nontail_recursion[.]cml:11:[0-9]+:/.test(text), 'missing source position: ' + text)
-assert(text.includes("Translation pass 'onnx::export_model' refused the graph"), 'the refusal must be the pass reporting it: ' + text)
-}
-"""
 timeout_ms = 8000
 
 [[tests]]
@@ -1862,16 +1566,9 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
 expect_diagnostic_line = 10
+expect_diagnostic_file = "export_tree_recursion.cml"
+expect_output_contains = ["calls the function again in 2 places outside tail position", "only with one recursive call (a linear recursion)", "Translation pass 'onnx::export_model' refused the graph"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(text.includes('calls the function again in 2 places outside tail position'), 'missing detail: ' + text)
-assert(text.includes('only with one recursive call (a linear recursion)'), 'missing the shape it can export: ' + text)
-assert(/[^ ]*export_tree_recursion[.]cml:10:[0-9]+:/.test(text), 'missing source position of the call: ' + text)
-assert(text.includes("Translation pass 'onnx::export_model' refused the graph"), 'the refusal must be the pass reporting it: ' + text)
-}
-"""
 timeout_ms = 120000
 
 [[tests]]
@@ -1885,16 +1582,10 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-// Slices may sit inside a Loop or an If: count op_type "Slice" (key 0x22, length 5) in the file.
-const buf = fs.readFileSync(path.join(input.test_tmp, 'export_slice_loop.onnx'))
-const mark = Buffer.from([0x22, 0x05, 0x53, 0x6c, 0x69, 0x63, 0x65])
-let slices = 0, at = 0
-while ((at = buf.indexOf(mark, at)) !== -1) { slices += 1; at += 1 }
+const url = await import('url')
+const { opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const slices = opCountInFile(input, 'export_slice_loop', 'Slice')
 assert(slices >= 1, `at least one Slice expected, got ${slices}`)
-}
 """
 timeout_ms = 8000
 
@@ -1946,17 +1637,12 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-// The graph holds one Slice (op_type key 0x22, length 5) and at least one guard Gather.
-const buf = fs.readFileSync(path.join(input.test_tmp, 'export_core_slice.onnx'))
-const count = (mark) => { let n = 0, at = 0; while ((at = buf.indexOf(mark, at)) !== -1) { n += 1; at += 1 } return n }
-const slices = count(Buffer.from([0x22, 0x05, 0x53, 0x6c, 0x69, 0x63, 0x65]))
-const gathers = count(Buffer.from([0x22, 0x06, 0x47, 0x61, 0x74, 0x68, 0x65, 0x72]))
+const url = await import('url')
+const { opCountInFile } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const slices = opCountInFile(input, 'export_core_slice', 'Slice')
+const gathers = opCountInFile(input, 'export_core_slice', 'Gather')
 assert(slices === 1, `one Slice expected, got ${slices}`)
 assert(gathers >= 1, `at least one guard Gather expected, got ${gathers}`)
-}
 """
 timeout_ms = 8000
 
@@ -1990,18 +1676,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported", "[-2.5]", "[0.0, 0.25, -1.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_core_slice_grad.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_core_slice_grad')
 // One scatter per gradient the step returns (`d loss / d x` and `d loss / d w`), and no padded
 // range: the positions a step names are not a range ONNX Pad can write.
 assert(count('ScatterND') === 2, `expected the two gradients as scatters, got ${model.ops}`)
 assert(count('Pad') === 0, `the adjoint writes positions, not a padded range: ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2031,20 +1712,15 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_slice_grad_stride.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_slice_grad_stride')
 // Six scatters and no padded range: the program slices six times (both operands of each of the
 // three products, the two rank-1 pairs and the rank-2 one), and the backward pass writes each
 // slice's gradient back at the positions that slice took.
 assert(count('ScatterND') === 6, `expected six scatters, got ${model.ops}`)
 assert(count('Pad') === 0, `the adjoint writes positions, not a padded range: ${model.ops}`)
 assert(model.ops.includes('Range'), `the positions are the ones the step names: ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2059,12 +1735,9 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_init_arr.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxNodes } = await import(url.pathToFileURL(helper).href)
-const { nodes, int64s } = readOnnxNodes(path.join(input.test_tmp, 'export_tangent_init_arr.onnx'))
+const { exportedNodes } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { nodes, int64s } = exportedNodes(input, 'export_tangent_init_arr')
 const slices = nodes.filter((n) => n.op === 'Slice')
 assert(slices.length === 1, `the array's half of the cotangent is one Slice, got ${nodes.map((n) => n.op)}`)
 const [, starts, ends, axes, steps] = slices[0].inputs
@@ -2074,7 +1747,6 @@ assert(int64s[starts]?.join() === '0', `starts must be [0], got ${int64s[starts]
 assert(int64s[ends]?.join() === '2', `ends must be n - 1 = 2, got ${int64s[ends] ?? ends}`)
 assert(int64s[axes]?.join() === '0', `axes must be [0], got ${int64s[axes] ?? axes}`)
 assert(int64s[steps]?.join() === '1', `steps must be [1], got ${int64s[steps] ?? steps}`)
-}
 """
 timeout_ms = 8000
 
@@ -2089,12 +1761,9 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_init_arr_dynamic.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxNodes } = await import(url.pathToFileURL(helper).href)
-const { nodes, int64s } = readOnnxNodes(path.join(input.test_tmp, 'export_tangent_init_arr_dynamic.onnx'))
+const { exportedNodes } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { nodes, int64s } = exportedNodes(input, 'export_tangent_init_arr_dynamic')
 const ops = nodes.map((n) => n.op)
 assert(ops.join() === 'Shape,Gather,Sub,Slice,Identity', `the extent must be worked out in the graph: ${ops}`)
 const of = (op) => {
@@ -2114,7 +1783,6 @@ assert(slice.inputs[2] === sub.outputs[0], `the slice's end is the computed exte
 assert(int64s[slice.inputs[1]]?.join() === '0', `starts must be [0], got ${int64s[slice.inputs[1]] ?? slice.inputs[1]}`)
 assert(int64s[slice.inputs[3]]?.join() === '0', `axes must be [0], got ${int64s[slice.inputs[3]] ?? slice.inputs[3]}`)
 assert(int64s[slice.inputs[4]]?.join() === '1', `steps must be [1], got ${int64s[slice.inputs[4]] ?? slice.inputs[4]}`)
-}
 """
 timeout_ms = 8000
 
@@ -2129,12 +1797,9 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_last_arr.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxNodes } = await import(url.pathToFileURL(helper).href)
-const { nodes, int64s } = readOnnxNodes(path.join(input.test_tmp, 'export_tangent_last_arr.onnx'))
+const { exportedNodes } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { nodes, int64s } = exportedNodes(input, 'export_tangent_last_arr')
 const slices = nodes.filter((n) => n.op === 'Slice')
 const squeezes = nodes.filter((n) => n.op === 'Squeeze')
 assert(slices.length === 1, `the appended value's half of the cotangent is one Slice, got ${nodes.map((n) => n.op)}`)
@@ -2147,7 +1812,6 @@ assert(int64s[steps]?.join() === '1', `steps must be [1], got ${int64s[steps] ??
 // One crop: the squeeze reads the slice's result, so the axis the slice kept is the axis removed.
 assert(squeezes[0].inputs[0] === slices[0].outputs[0], `the squeeze reads the slice, got ${squeezes[0].inputs[0]}`)
 assert(int64s[squeezes[0].inputs[1]]?.join() === '0', `the squeezed axis is 0, got ${int64s[squeezes[0].inputs[1]] ?? squeezes[0].inputs[1]}`)
-}
 """
 timeout_ms = 8000
 
@@ -2379,17 +2043,13 @@ expect_exit = 0
 expect_stdout_contains = ["7", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_loop_values_array.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_loop_values_array')
 assert(model.inputs.length === 1, `expected one model input, got ${model.inputs}`)
 assert(model.outputs.length === 2, `expected two outputs, got ${model.outputs}`)
 assert(model.ops.includes('If'), `the input-dependent decision must stay in the model, got ${model.ops}`)
 assert(model.ops.includes('Gather'), `the read of an element of the returned array must lower to a Gather, got ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2404,17 +2064,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_loop_tuple_argument.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_loop_tuple_argument')
 const loops = model.ops.filter((o) => o === 'Loop').length
 assert(loops === 1, `expected one Loop, got ${model.ops}`)
 assert(model.outputs.length === 2, `expected two outputs, got ${model.outputs}`)
 assert(model.inputs.length === 1, `expected one model input, got ${model.inputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -2429,17 +2085,13 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_loop_carried_array.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_loop_carried_array')
 assert(model.inputs.length === 1, `expected one model input, got ${model.inputs}`)
 assert(model.outputs.length === 1, `expected one output, got ${model.outputs}`)
 assert(model.ops.includes('If'), `the input-dependent decision must stay in the model, got ${model.ops}`)
 assert(model.ops.includes('Mul'), `the then-branch must stay in the model, got ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2457,18 +2109,10 @@ expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
 expect_diagnostic_line = 15
 expect_diagnostic_column = 69
+expect_output_contains = ["a recursive call changes argument 2 of a recursion whose depth depends on the model input", "the leaf 'xs', an int array", "this exporter does not yet carry an array whose length changes between rounds as an ONNX sequence", "ExportUnsupported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-const text = input.normalized.output
-assert(text.includes("a recursive call changes argument 2 of a recursion whose depth depends on the model input"), 'missing the argument: ' + text)
-assert(text.includes("the leaf 'xs', an int array"), 'the diagnostic must name the array field: ' + text)
-assert(text.includes('this exporter does not yet carry an array whose length changes between rounds as an ONNX sequence'), 'the diagnostic must say what the exporter does not yet do: ' + text)
-assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call')
-assert(!fs.existsSync(path.join(input.test_tmp, 'export_loop_carried_array_field.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/export_loop_carried_array_field.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -2483,19 +2127,15 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_train_step_vjp.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_train_step_vjp')
 assert(model.outputs.length === 3, `loss and two updated parameters: ${model.outputs}`)
 assert(model.inputs.join() === 'w,b,input1', `unexpected inputs ${model.inputs}`)
 // `hard_sign` does not call itself, so its value is computed in place; a Loop here would mean the
 // recursion question was answered for the graph that merely appears (the closure that counts its
 // roots) rather than for a call chain that returns.
 assert(!model.ops.includes('Loop'), `a function that does not call itself is not a loop: ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2509,15 +2149,11 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_train_step_vjp.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_train_step_vjp.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'pass_export_train_step_vjp')
 assert(model.outputs.length === 3, `loss and two updated parameters: ${model.outputs}`)
 assert(model.inputs.join() === 'w,b,x', `unexpected inputs ${model.inputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -2534,16 +2170,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/pass_export_var_compound.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'pass_export_var_compound.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'pass_export_var_compound')
 // The same chain as export_var_compound: `float(sum(x))` is f32 -> f64 after the ReduceSum.
 const ops = model.ops.filter((o) => o !== 'Identity').join(' ')
 assert(ops === 'Cast ReduceSum Cast Add Mul Sub Cast Mul Add', `the chain of the float variable and nothing for the integer one, got ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2557,17 +2189,13 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_forward.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_forward.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_forward')
 assert(model.inputs.join() === 'x,w' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
 assert(JSON.stringify(model.inputDims) === JSON.stringify([['x_dim0', 3], [3, 4]]), `input shapes from the declared types, got ${JSON.stringify(model.inputDims)}`)
 assert(model.ops.join(' ') === 'MatMul Tanh Identity', `unexpected ops ${model.ops}`)
 assert(model.initializers.length === 0, `no initializers expected, got ${model.initializers}`)
-}
 """
 timeout_ms = 8000
 
@@ -2581,14 +2209,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_forward_alone.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_forward_alone.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_forward_alone')
 assert(model.inputs.join() === 'x,w' && model.ops.join(' ') === 'MatMul Tanh Identity', `unexpected model ${model.inputs} ${model.ops}`)
-}
 """
 timeout_ms = 8000
 
@@ -2602,14 +2226,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_forward_bound.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_forward_bound.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_forward_bound')
 assert(model.inputs.join() === 'x' && model.initializers.join() === 'w', `x input and w initializer expected, got ${model.inputs} / ${model.initializers}`)
-}
 """
 timeout_ms = 8000
 
@@ -2623,14 +2243,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_tuple.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_tuple.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_tuple')
 assert(model.inputs.join() === 'x,w' && model.outputs.join() === 'output_0,output_1', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -2644,15 +2260,11 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_constant.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_constant.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_constant')
 assert(model.inputs.length === 0 && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
 assert(model.ops.join(' ') === 'Identity' && model.initializers.length === 1, `one constant expected, got ${model.ops} / ${model.initializers}`)
-}
 """
 timeout_ms = 8000
 
@@ -2666,14 +2278,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_weights.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_weights.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_weights')
 assert(model.inputs.join() === 'p_fc_w,p_fc_b,x' && model.initializers.length === 0, `weights and data as inputs expected, got ${model.inputs} / ${model.initializers}`)
-}
 """
 timeout_ms = 8000
 
@@ -2687,14 +2295,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_weights_init.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_weights_init.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_weights_init')
 assert(model.inputs.join() === 'x' && model.initializers.slice().sort().join() === 'b,w', `x input and w, b initializers expected, got ${model.inputs} / ${model.initializers}`)
-}
 """
 timeout_ms = 8000
 
@@ -2708,14 +2312,10 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/entry_train_step.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'entry_train_step.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'entry_train_step')
 assert(model.inputs.join() === 'p_w,p_b,x,y' && model.outputs.join() === 'output_0,output_1_w,output_1_b', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 8000
 
@@ -2748,11 +2348,7 @@ expect_output_contains = ["parameter 'x' of 'main' is declared 'f32[...]', which
 expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'entry_unknown_shape.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/entry_unknown_shape.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -2782,11 +2378,7 @@ expect_output_contains = ["impure operator 'std:io/println' cannot be exported",
 expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'entry_effect.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/entry_effect.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -2839,11 +2431,7 @@ expect_output_contains = ["impure operator 'onnx:save' cannot be exported", "the
 expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "growth budget was exhausted"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'refusal_growth_budget.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/refusal_growth_budget.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -2856,19 +2444,13 @@ args = ["--diag-format", "json", "${case}", "std::macro", "std::opt growth_budge
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-const diags = JSON.parse(input.normalized.stderr)
-const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::TranslationRefused')
-assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
-const d = refused[0]
-assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
-assert(d.message.includes('impure operator \'onnx:save\' cannot be exported'), `unexpected message: ${d.message}`)
-assert(d.message.includes('the program is translated as a whole'), `the whole-program sentence is missing: ${d.message}`)
+const url = await import('url')
+const { translationRefused } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const d = translationRefused(input, assert)
+assert(d.message.includes("impure operator 'onnx:save' cannot be exported"), 'unexpected message: ' + d.message)
+assert(d.message.includes("the program is translated as a whole"), 'unexpected message: ' + d.message)
 assert(d.range.start.line === 17 && d.range.start.character === 49, `unexpected range ${JSON.stringify(d.range)}`)
-assert(!fs.existsSync(path.join(input.test_tmp, 'refusal_growth_budget.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/refusal_growth_budget.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -2887,11 +2469,7 @@ expect_output_contains = ["impure operator 'onnx:save' cannot be exported", "the
 expect_output_not_contains = ["onnx::export_model: wrote"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const path = await import('path')
-assert(!fs.existsSync(path.join(input.test_tmp, 'refusal_growth_budget.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/refusal_growth_budget.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 8000
 
@@ -3236,16 +2814,12 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_take.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_take.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_take')
 assert(model.ops.includes('Gather'), `expected a Gather, got ${model.ops}`)
 assert(model.initializers.includes('ints'), `expected i64 index initializer, got ${model.initializers}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
-}
 """
 timeout_ms = 10000
 
@@ -3260,16 +2834,12 @@ expect_exit = 0
 expect_stdout_contains = ["camel pick=2.5", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_input_element_read.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_input_element_read')
 assert(model.ops.join() === 'Gather,Cast,Gather,Identity', `unexpected top-level ops ${model.ops}`)
 assert(model.inputs.length === 2, `the model takes the tensor and the position, not ${model.inputs}`)
 assert(model.outputs.length === 1, `unexpected outputs ${model.outputs}`)
-}
 """
 timeout_ms = 10000
 
@@ -3281,15 +2851,8 @@ case = "../../../cases/modules/onnx/export_struct_element_read_refused.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_struct_element_read_refused.onnx"]
 expect_exit = 1
+expect_output_contains = ["ExportUnsupported", "reading an element of 'P[]' cannot be a tensor node", "this array has no element type the model states"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-async ({ input, assert }) => {
-const text = input.normalized.output
-assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call: ' + text)
-assert(text.includes("reading an element of 'P[]' cannot be a tensor node"), 'the refusal must name the read and the array type: ' + text)
-assert(text.includes('this array has no element type the model states'), 'the refusal must say what the read is missing: ' + text)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -3303,17 +2866,12 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_grad_matmul_batched.onnx'))
-const count = (op) => model.ops.filter((o) => o === op).length
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_grad_matmul_batched')
 assert(count('Einsum') === 4, `the four transposed products are Einsum nodes, got ${model.ops}`)
 assert(count('Transpose') === 0, `a Transpose is left beside a MatMul for the target to fuse, got ${model.ops}`)
 assert(count('MatMul') === 2, `the two forward products keep their MatMul, got ${model.ops}`)
-}
 """
 timeout_ms = 10000
 
@@ -3345,18 +2903,14 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const first = readOnnxModel(path.join(input.test_tmp, 'export_index_axis_a.onnx'))
-const take = readOnnxModel(path.join(input.test_tmp, 'export_index_axis_b.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model: first } = exported(input, 'export_index_axis_a')
+const { model: take } = exported(input, 'export_index_axis_b')
 assert(first.ops.filter((op) => op === 'Gather').length === 1, `expected one Gather for the position, got ${first.ops}`)
 assert(take.ops.filter((op) => op === 'Gather').length === 1, `expected one Gather for the take, got ${take.ops}`)
 assert(first.inputs.join() === 'input' && first.outputs.join() === 'output', `unexpected graph io ${first.inputs} -> ${first.outputs}`)
 assert(take.inputs.join() === 'input' && take.outputs.join() === 'output', `unexpected graph io ${take.inputs} -> ${take.outputs}`)
-}
 """
 timeout_ms = 10000
 [[tests]]
@@ -3370,15 +2924,11 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_with_after_norm.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
 const url = await import('url')
-const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
-const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
-const model = readOnnxModel(path.join(input.test_tmp, 'export_with_after_norm.onnx'))
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model } = exported(input, 'export_with_after_norm')
 assert(model.ops.filter((op) => op === 'Reshape').length === 1, `expected one Reshape, got ${model.ops}`)
 assert(model.ops.filter((op) => op === 'ReduceSum').length === 1, `expected one ReduceSum, got ${model.ops}`)
-}
 """
 timeout_ms = 10000
 
@@ -3457,17 +3007,11 @@ kind = "behavior"
 case = "../../../cases/modules/onnx/export_refusal_is_visible.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_refusal_is_visible.onnx"]
+expect_exit = 0
+expect_stdout_exact = "refused ExportUnsupported\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_exit = "script"
 verify_script = """
-async ({ input, assert }) => {
-const fs = await import('fs')
-const out = input.normalized.stdout
-const err = input.normalized.stderr + input.normalized.stdout
-assert(!out.includes('exported'), `a refused export must not say it exported: ${out}`)
-assert(input.exit_code !== 0 || err.includes('ExportUnsupported'), `the refusal must be visible: exit ${input.exit_code}, ${err}`)
 assert(!fs.existsSync(`${input.test_tmp}/export_refusal_is_visible.onnx`), 'a refused export must leave no model on disk')
-}
 """
 timeout_ms = 10000
 
@@ -3483,18 +3027,10 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
 expect_output_contains = ["ExportUnsupported: the same array is both a carried state and a collected value of the loop, and neither is the other's only writer; the export cannot tell which one it is"]
+expect_output_not_contains = ["has no ONNX lowering at opset", "PassInternalError", "no tensor element of type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-const text = input.normalized.output
-assert(text.includes('the same array is both a carried state and a collected value of the loop, and neither is the other\'s only writer; the export cannot tell which one it is'), 'the refusal must name the duplicate that stops there and say why: ' + text)
-assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call')
-assert(!text.includes('has no ONNX lowering at opset'), 'the generic message would send the reader after a lowering that cannot exist: ' + text)
-assert(!text.includes('PassInternalError') && !text.includes('no tensor element of type'), 'the shape is a diagnostic, not an internal error: ' + text)
-assert(!fs.existsSync(path.join(input.test_tmp, 'export_collect_reverse.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/export_collect_reverse.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 30000
 
@@ -3510,15 +3046,7 @@ expect_output_contains = ["lang_gradient ", "is a run-time transform of the lang
 expect_output_not_contains = ["has no ONNX lowering at opset", "exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-const text = input.normalized.output
-assert(text.includes('is a run-time transform of the language'), 'the refusal must say the node is a run-time transform: ' + text)
-assert(text.includes('transforms:transpose'), 'the refusal must name the operator that stops there: ' + text)
-assert(!text.includes('has no ONNX lowering at opset'), 'the generic message would send the reader after a lowering that cannot exist: ' + text)
-assert(!fs.existsSync(path.join(input.test_tmp, 'export_transform_refused.onnx')), 'a refused export must not write a model')
-}
+assert(!fs.existsSync(`${input.test_tmp}/export_transform_refused.onnx`), 'a refused export must not write a model')
 """
 timeout_ms = 30000
 
@@ -3563,12 +3091,8 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/dynamic_axes.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-const bytes = fs.readFileSync(path.join(input.test_tmp, 'dynamic_axes.onnx'))
+const bytes = fs.readFileSync(`${input.test_tmp}/dynamic_axes.onnx`)
 assert(bytes.includes('x_dim0'), 'the first axis is not the symbolic dimension x_dim0')
-}
 """
 timeout_ms = 10000
 
@@ -3583,12 +3107,8 @@ expect_exit = 0
 expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/dynamic_axes_absent.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-const bytes = fs.readFileSync(path.join(input.test_tmp, 'dynamic_axes_absent.onnx'))
+const bytes = fs.readFileSync(`${input.test_tmp}/dynamic_axes_absent.onnx`)
 assert(!bytes.includes('x_dim0'), 'the axis became symbolic without dynamic_axes')
-}
 """
 timeout_ms = 10000
 
@@ -3603,15 +3123,11 @@ expect_exit = 0
 expect_stdout_contains = ["exported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
-const path = await import('path')
-const fs = await import('fs')
-const file = path.join(input.test_tmp, 'model_save_in_program.onnx')
+const file = `${input.test_tmp}/model_save_in_program.onnx`
 assert(fs.existsSync(file), 'save wrote no file')
 const bytes = fs.readFileSync(file)
 assert(bytes.length > 0, 'the file is empty')
 assert(bytes[0] === 0x08, 'the bytes do not start with the ONNX ir_version field')
-}
 """
 timeout_ms = 10000
 
@@ -3636,7 +3152,6 @@ skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_H
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-async ({ input, assert }) => {
 const lines = input.normalized.output.split('\n').map((s) => s.trim()).filter((s) => s.length > 0)
 const nums = lines.filter((s) => /^-?[0-9]/.test(s)).map(Number)
 assert(nums.length === 5, `the program prints five readings (three values, two differences), it printed ${nums.length}`)
@@ -3648,7 +3163,6 @@ const relative = Math.abs(runMinusDirect) / scale
 assert(relative <= 1e-5, `the run and the direct call differ by ${relative} relative, which is over 1e-5`)
 assert(againMinusRun === 0, `two runs of the same model differ by ${againMinusRun}`)
 assert(input.normalized.output.includes('readings printed'), 'the program did not reach the end')
-}
 """
 timeout_ms = 30000
 
@@ -3672,18 +3186,8 @@ case = "../../../cases/modules/onnx/model_run_scalar.cml"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
 expect_exit = 0
+expect_stdout_exact = "direct 0.3125\nruntime 0.3125\nsame\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-async ({ input, assert }) => {
-const out = input.normalized.output
-assert(out.includes('same'), `the run and the direct call did not agree: ${out}`)
-const direct = out.match(/direct\s+(\S+)/)
-const runtime = out.match(/runtime\s+(\S+)/)
-assert(direct !== null && runtime !== null, `the program did not print both readings: ${out}`)
-assert(direct[1] === '0.3125', `the direct call answers 0.3125, it printed ${direct[1]}`)
-assert(runtime[1] === direct[1], `the run answers ${runtime[1]} where the direct call answers ${direct[1]}`)
-}
-"""
 timeout_ms = 30000
 
 [[tests]]
