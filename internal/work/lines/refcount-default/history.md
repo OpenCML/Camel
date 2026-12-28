@@ -785,3 +785,40 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 半页（sweep 00:15 尖 88b5418a42，uncovered 291）：这一半 13 族 181 图——loop-nested 66、loop-deliver-spacecap 28、each-position-spacecap 24、loop-deliver-consumed 19、loop-components 13、loop-deliver-state-slots 12、each-position-run 7、loop-plain-run 3、loop-plain-state-init 3、loop-plain-states 2、each-keyed 2、loop-collect-nonfor 1、loop-deliver-filter 1。缺同一条「循环边界上值在哪里满」：按 §2 三动作＋§5 进入/轮头/体末/离开，三个持有者（空间/元素、状态、回合结果/循环的值）；现表只写一节点一槽直通形状，别处整图拒写（slotRowsRefusalOf/各 *Refusal → slotRows.clear()）。
 - **准**：12 族 115 图同一条（状态族 3、loop-components 13（按分量原地写）、loop-deliver-state-slots 12、consumed 19（回合在消费者帧）、空间族 spacecap 52、each-keyed 2、结果族 run 10、collect-nonfor 1、deliver-filter 1）；**loop-nested 66 另一条作用域规则**（最后使用在体里→离开最外层循环之后交还；内循环进出写父回合作用域，scope 链），不塞进持有者形状、不写特例。**从届尖起 `lane/C-1216-1085-loop-each`**，只改 slot_rows.cpp 的 loop/each 行写手+slotRowsRefusalOf loop 臂（必要时行作用域与 slot_check.cpp 调度），不碰 1a5d 四族段；同函数须动先报我；交回列函数；sweep 半边 uncovered→0 failed 0；-ChangedBase、NEW 0、规则 29/30、guards/AST/traces、树净；同卡两枝不同批。**974 已换底 6f7f73f4b0 枝尖 c3b551cec3、-Changed 重读中，先交回**。
 
+
+## 2026-12-29T01:25+08:00 772 探针数据归档 518：`refcount-default/772-for-518.md`
+- lane-graph-fuse 交来 `772-for-518.md`（5.5KB，27 行；原在 `D:\Temp\dsh-774\`，lane 报的 dsh-974 路径有误）：探针/脚本位置（host `/tmp/p772/`、`~/camel-work/.tmp/772/`、本机 `D:\Temp\dsh-774\` sampler9–12/run12–15）、安装 `/home/zjwei/retained/merge-seat-1-3550450849.2/latest`（尖 88b5418a42）、budget_bound 读数、各 N 墙钟、分配/释放计数与块直方图、mark-sweep 只走 freeBulk 清单、泄漏 8×48+2×56 B/调、RSS。**已由协调者拷入 `internal/work/lines/refcount-default/772-for-518.md`**（车道不能写 internal/work）；518 第②笔与判据引用它。
+
+## 2026-12-29T01:27+08:00 772→518 探针数据全文（原 772-for-518.md，internal 文件数到 300 上限，改存 history）
+
+```text
+# 772 → 518 数据与探针（lane-graph-fuse）
+
+772 已关、并入 518（D-1229-24）。以下为 772 根因定位的数据、探针与脚本路径，供 518 三笔中第②笔（值空间换分级分配）与判据使用；均未改库码（772 枝 `lane/C-1216-772-loop-state-ending` 无提交，best-fit 只作过本地 diff 探针，见 `bestfit.patch`，未构建、未提交）。
+
+## 探针与脚本位置
+- 宿主探针目录：`/tmp/p772/`（并已拷一份到 `~/camel-work/.tmp/772/`）：`varA.cml`、`varC1.cml`、`varC2.cml`、`varC4.cml`、`varD.cml`、`varC2_20/50/60/1000.cml`、`loopscale.cml`、`c768-callN-*.cml`、GIR 导出、gdb 脚本 `sampler3..12.py`、输出 `samp5..15.txt`。
+- 本机（工作站，只做计时探针）：`D:\Temp\dsh-774\`：`sampler9.py`–`sampler12.py`（gdb 采样：alloc/insert 命中计数、块大小直方图、调用栈）、`run12.sh`–`run15.sh`、`samp14.txt`、`samp15.txt`、`sigs.mjs`、`dumpgir.mjs`、`bestfit.patch`、`budget_baseline.log`。
+- 安装：`/home/zjwei/retained/merge-seat-1-3550450849.2/latest`（尖 88b5418a42；`CAMEL_HOME` 指它，`$CAMEL_HOME/bin/camel`）。
+- gdb：release `libcamel.so` 无 DWARF；`break FreeListAllocator::alloc` / `insertAndCoalesce` 需 `set breakpoint pending on`；alloc 的 `$rsi` 是 payload size（块总长 = alignUp(size,8)、下限 16，无 header 项）；free 的 `$rdx` 是块总长；`--gc-check free` = `freeListDiagnosticsEnabled()`（每分配/释放记 map，调试路）。
+
+## 复现与读数（均为 88b5418a42 安装）
+- budget_bound（默认标记清除）：`-Plan test/plans/feat/opt/budget_bound.plan.toml -Tier fast -Backends all` → `.1024 4.67 s`、`.2048 6.55 s`、`.4096 6.78 s` PASS，`[SUMMARY] total: 3, pass: 3, fail: 0`（run 20261229_002436_28512_e11s）。
+- 计数模式（`--gc kind=count`）：budget_bound .2048/.4096 在 120 s、600 s 长限仍 exit 124（旧构建）；默认约 6 s。
+- varC2（h = 2 轮 `while` 交付流，`(r->last).1`；main 外层 loop 调 h N 次）：count 0.34 s@N=1000 → 14.19 s@N=4000（×41）。
+- varC4（同程序 `for round in 0 .. 2` 交数组）：0.18→0.25 s；varC1（结果不用的 while 环）0.24→0.22 s；varD（写式环）0.17→0.17 s；loopscale（单调用、20000 轮、int 状态）0.09→0.10 s；loopscale（1 调用、i<20000、loop-state）count 1.65 s vs default 0.25 s（12-26 旧探针）。
+- 原始 callN 数组探针：N=1000/2000/4000 = 0.89/4.09/22.52 s，RSS 40832/43136/45444 KB；int 状态版 0.35/1.06/6.23 s，RSS 40496/41004 KB；N=8660 默认 0.79 s（输出 `17320 [25980,1,2]`），count 110 s 超时；callB-1000 count 0.08 vs default 0.09。
+
+## 根因（已写入 refcount-default history）
+- 累积处 = 值空间（`autoSpace()` 的 `GeneratingAllocatorWithGC::elderGenSpace_`，32 MB 段 `GrowableFreeListAllocator`）的**地址序空闲单链**。每调用 ending 的 33 次分配 / 23 次释放（`writeRegionRecipe` stream_recipe.cpp:274,279 捕获元组 56 与流配方；`startLoopState` 克隆状态 224；`fill`→`Tuple::clone` 48；`deliveredRoundValue` 48；`materializeAggregateAt` 48；`append_arr` 80 长块）在 Count 下经 `Object::release()`（release.cpp:50-75）→ `autoSpace().free`（gen.cpp:93-114）→ `FreeListAllocator::free`→`insertAndCoalesce`（free_list.h:1188-1226,1287-1329）落链；分配 `alloc` 从头 first-fit（free_list.h:99-158）。
+- 链长：1→87(#1000)→418(#5000)→1252(#15000)→3333(#40000)→6911(#80000) 块，~92% 是 16/40 B 残块（每调用只请求 48×19、56×4、224×4、120×2、128×2、80×2，从无 ≤40 请求，切块残块永不回收）；插入 `blocks_before` 84/414/1251/3331/6909；分配 `walked_to_fit` 58/290/879/2350（@1000/5000/15000/40000）；直方图 @#40000 `[(16,2218),(40,1108),(24,4),(32,2),(32646040,1)]`；自由字节 33.5→31.8 MB。
+- 48 分配调用点（N=20，共 386 次）：`Tuple::clone` 220、`startLoopState` 81、`materializeAggregateAt` 41、`deliveredRoundValue` 40；运行时非 48：`writeRegionRecipe` 的 `Tuple::create`(56)、`startLoopState` 的 `Array::clone`(224)、`Block::create`←`Array::growCompact`←`__append_owned_arr__`(80)；`buildNodeChunks`(128)、`EnvTableSetBuilder::build`(120) 是加载期。
+- 不是 rows：`applyRefActionsImpl` 只走 `plan.refActionsAt(position)`（exec_plan.cpp:4336-4733），行静态；帧表（借位/循环持有/未还副本）每次调用常数。**与 850 无关**。
+- 另一条（与空闲链无关、不挡判据）：每调用有 8×48 B + 2×56 B 的值分配后一直没释放（N=1000：48 分配/释放 19006/11002，56 为 4004/2002；自由字节 33.5→31.8 MB @80k 插入），与原探针 RSS 每调用涨 ~1.5 KB 同向。
+
+## 518 的两条输入
+- 设计目标：`internal/work/release-0-3-0/value-repr.cn.md` §1.6（值分配器按大小分级、每线程一份缓存、别的线程释放经延迟队列归还；推荐 mimalloc）与 V7 第 2 条；`docs/internals/values-memory.cn.md:57` 同形；现在代码是地址序 first-fit `FreeListAllocator`，无 size-class 分配器、无卡覆盖 → 由 518 第②笔承担。
+- 分级替换会牵 mark-sweep：只有 Count 下逐对象 `free` 落链；标记清除下值空间只有 `freeBulk` 与走堆（gen.cpp:938-1012、1072、1117），`iterateAllocated/iterateObjects` 在 gc_debug.cpp:228,247、profiler.cpp:51,106,418、gen.cpp:1011 → 必须与第①笔删 MarkSweep 同枝先后，不能单换分配器。
+
+```
+
