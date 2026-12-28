@@ -1662,7 +1662,8 @@ if ($GcMode -and $Plan.Count -eq 0 -and -not $Changed) {
 # does; `compiler = $true` marks the entry that starts the tree's own `camel` binary and therefore
 # has to be pointed at this run's install (see the header).
 # `buildTree` marks a row that needs the tree the build ran in: it compiles by the paths of
-# compile_commands.json, or reads object files. Such a row keeps the build slot to the end of the run.
+# compile_commands.json, or reads object files. Such a row runs right after the build, while the run
+# still holds the build slot, and the slot goes back before the plan starts.
 # Every other row reads sources, or starts the install this run kept, and both are in the run's checkout.
 $checkers = [ordered]@{
     'diagnostics-catalog' = @{ script = 'scripts/diagnostics-catalog.mjs'; args = @('--check'); compiler = $false }
@@ -2118,7 +2119,7 @@ foreach ($checkName in $checkNames) {
     }
 }
 $checkList = $checkNames -join ' '
-# The ones that read the tree the build ran in: a run with any of them keeps its build slot to the end.
+# The ones that read the tree the build ran in: they run between the build and the slot's release.
 $slotCheckList = @($checkNames | Where-Object { $checkers[$_].buildTree }) -join ' '
 
 # `-UpdateAstHashes` may not take a row out of the AST record while the file that row records is
@@ -5189,6 +5190,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     # The console shows one line per checker and the run summarises them at the end; `checkfail` carries
     # the first deciding failure out of the stage, which the caller turns into the run's exit code.
     $checkBlocks = ''
+    $slotCheckBlocks = ''
     # The commit the run's change is measured from, resolved here where the base branch exists; a row
     # that reads the change names it with `{base}`.
     $checkBaseSha = ''
@@ -5240,8 +5242,9 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
             $checkerSpec['guard'] = $guardName
             $checkerSpec['findings'] = 's/^guard-count(-changed)?: {0} ([0-9]+)[[:space:]]*$/\2/p' -f ([regex]::Escape($guardName))
         }
-        $checkBlocks += Get-CamelCheckerBlock -Name $checkName -Spec $checkerSpec `
+        $checkBlock = Get-CamelCheckerBlock -Name $checkName -Spec $checkerSpec `
             -VerifyTag $verifyTag -Jobs $Jobs -RemoteScratch $remoteScratch -ChangedBase $checkBaseSha
+        if ($checkerSpec.buildTree) { $slotCheckBlocks += $checkBlock } else { $checkBlocks += $checkBlock }
     }
 
     # --- the gpu observation -------------------------------------------------
@@ -7772,6 +7775,16 @@ may_reuse=''
 if [ '$NoBuild' != 'True' ] && [ "$readingKind" != promote ] && [ -z '$Sanitize' ] && [ '$Generate' != 'True' ] && [ -z '$slotCheckList' ]; then
     may_reuse=1
 fi
+# The checks that read the build tree, as one function: a run that builds calls it while it holds the
+# build slot, and a run that built nothing calls it in the checks stage. ``slot_checkfail`` is their
+# first deciding failure.
+slot_checkfail=0
+slot_checks_read=''
+run_slot_checks() {
+    checkfail=0
+$slotCheckBlocks
+    slot_checkfail=`$checkfail
+}
 build_here=''
 if [ '$NoBuild' != 'True' ]; then
     build_here=1
@@ -8328,12 +8341,17 @@ build_started_s=`$(date +%s)
     fi
     # The plan reads the kept install: this run goes back to its checkout, which holds the same sources
     # the slot's tree was copied from, names the kept copy as its out/<tag> as a -NoBuild run does, and
-    # gives the build slot to the next build. A checker marked ``buildTree`` and the generated-file
-    # step read the build tree itself (compile paths, products that are not kept), so a run with either stays in
-    # the slot, and so does one whose copy could not be kept or locked.
+    # gives the build slot to the next build. A checker marked ``buildTree`` reads the build tree itself
+    # (compile paths, objects), so it runs here, before the slot goes back: a plan takes minutes and needs
+    # nothing of this tree. The generated-file step reads it after the checks, so a run with that step stays
+    # in the slot, and so does one whose copy could not be kept or locked.
+    if [ -n '$slotCheckList' ]; then
+        echo '[camel-remote] the checks that read the build tree run now: $slotCheckList (their output stands with the other checks)'
+        run_slot_checks > '$remoteScratch/slot-checks.out' 2>&1
+        slot_checks_read=1
+    fi
     slot_stays=''
     if [ -z "`$kept_now" ]; then slot_stays='no copy of this build was kept'
-    elif [ -n '$slotCheckList' ]; then slot_stays='these checks read the build tree: $slotCheckList'
     elif [ '$Generate' = 'True' ]; then slot_stays='the generated-file step reads the build tree'
     elif ! plan_from_kept "`$checkout_root" "`$kept_install" '$verifyTag'; then slot_stays="the checkout could not read `$kept_install (an install of these sources or one being read in out/$verifyTag, no kept build products, or no lock)"
     fi
@@ -8464,6 +8482,10 @@ if [ -n '$checkList' ]; then
     # starts the binary is pointed at. A reading of a checker that names neither can be read against
     # the wrong tree, and a lane comparing two runs cannot tell whether it compared the same binary.
     echo "[camel-remote] checks: reading tree `$(git rev-parse --short HEAD) with out/$verifyTag/bin/camel sha256 `$(sha256sum out/$verifyTag/bin/camel 2>/dev/null | cut -c1-12)"
+    if [ -n '$slotCheckList' ]; then
+        if [ -n "`$slot_checks_read" ]; then cat '$remoteScratch/slot-checks.out'; else run_slot_checks; fi
+    fi
+    checkfail=`$slot_checkfail
 $checkBlocks
     if [ `$checkfail -ne 0 ]; then
         # ``checkfail`` says a deciding check came back red; the caller reads the run's ``checks``
