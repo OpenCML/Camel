@@ -487,3 +487,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **决策者 D-1228-147（test-tidy，taken）**：15:25。“有一条车道现在没有绑卡（af1d），请直接绑 1048（先收 onnx 一份），不用等 1010 交回；若它其实在忙合入，就由下一条交回的车道接，排在其他新卡之前。test-tidy 停满近一小时，工具已因此拒绝我放新活。下一件要放的是 language 线的 `static loop` 与 `loop` 同结果（负责人已同意），test-tidy 动起来后到你那里。”
 - **查**：af1d=`exec-unify` 并非空着——已绑 **C-1216-1046**（P131 缓存摘要），**15:10:46 起 build run 在跑**（buildQueue holder `jvp-split-forward-rules`）；14 条车道都在卡上。插件读数：test-tidy seat 0 → 闸门拒了决策者 D-1228-144/145/146（language 派工）：“常驻线停着，先让它动起来：test-tidy 该有 1 条车道，只有 0 条”。
 - **处置（默认，已做）**：把正**候 1013 落点**（其树 clean、等落点后做笔二/1045）的 **lane-fact-layer（a2d94199）借给 C-1216-1048**：绑 a2d94199 → C-1216-1048（枝 `lane/C-1216-1048-onnx-scripts`，从现尖起，工作树 call-record；先交 onnx 一份给决策者看净行数与两三处改法）；**1045 暂停**（卡留、after=1013；排下一空槽，1010 落点后 lane-fmt 或别的车道接）；**1048 排在其他新卡（1049 等）之前**。已 ack taken + oversight_tell。test-tidy 现 1 车道（fact-layer）。
+
+## 2026-12-28T07:36+08:00 1048 已由 lane-fact-layer 起（枝 lane/C-1216-1048-onnx-scripts @4c076d2e0b，先 onnx 一份）
+- lane-fact-layer 已换卡：枝 `lane/C-1216-1048-onnx-scripts`，底=现尖 `4c076d2e0b`（Q 批未落），树净，已绑 C-1216-1048；读 D-1228-140 与 onnx 计划，先只做 onnx 一份再报净行数/改法给决策者。原 1045 暂停（卡留、after=1013；排下一空槽）。
