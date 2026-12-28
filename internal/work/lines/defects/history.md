@@ -2263,3 +2263,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T08:02+08:00 D-1229-91：1101 钉 fallback 同意；同笔删 shape_metadata.cpp 的 integerMap（只剩 return false）与调用处、只走"否"支的代码
 - 决策者：**1101 钉 fallback 同意**，不必为了报错另找形状（结果正确、只是少放一段到显卡，就该是回退；先用原探针证伪再找到真形状，做得对）。**同一文件 `shape_metadata.cpp` 的 `integerMap` 只剩 `return false`**（三个参数都不用、还带一段讲它从前做什么的注释）→ **连同调用处一起删掉，只会走到"否"那一支的代码也一并去掉**，仍是这一笔范围。391 取消收到。
 - 已转 lane-p6-audit 照此改（同笔）；交回点明删了哪几处；最终读数仍等 1118 落点（批 18 在编）后换底对 389 表 NEW 0。
+
+## 2026-12-29T08:14+08:00 1118 第一笔落 `3bc94babfb`；同尖复核读数（tip 19cf6513c3）绑定；第二笔另起枝
+- 同尖 `-NoBuild` 复核（lane-graph-fuse，run `20261229_073549_71140_dyqj`）：`[provenance] tip 19cf6513c33d9cfa84dab4dde0c99f4558803188 | binary built 07:28:20 | sha256 a95af1df072b | tier fast | jobs 8`；`[SUMMARY] total: 167, pass: 165, fail: 2`（两红仅 `autodiff.two_loops.nvm/.fvm`，388 在列）；`grad_after_inline.nvm/fvm/jit` 全 PASS；envtable 8/8；`[NEW] 0 new red(s) against promotion 388`；checks ast-hashes exit 0、doc-links exit 0、process-traces exit 1（report-only）；树净。
+- 批 18 落 `3bc94babfb20`（07:52:34，EXIT=0；父 `64e8613d06a9`+`c832a233ee91`，第二父链 pin `19cf6513c3`，is-ancestor rc=0；树 `9e1a67edec77`）；**C-1216-1118 暂留开**：第二笔 `lane/C-1216-1118-grad-after-inline-b`（自 `19cf6513c3`）在途（draft_session 2018 carriedPhase、reachable.cpp 按名遍历/sameUsedBindings、builder_env 三处 + docs；逐处说明 call-only 对否 + 真漏点小触发器），归卡待车道确认/我定。
