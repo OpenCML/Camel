@@ -1254,14 +1254,30 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
             result.detail = "the cache directory cannot be created";
             return result;
         }
+        // The source's content digest is taken here, on the thread that writes the container: a
+        // compile does not read the source for a digest it would only store, and the read that
+        // meets a moved time or size is the one that must not open the source when the bytes
+        // stood still. A caller that has the digest hands it over in `keys.sourceDigest`.
+        std::string sourceDigest = keys.sourceDigest;
+        if (sourceDigest.empty()) {
+            // The digest describes the source the unit was built from, which is the source at
+            // the stamp the keys carry. A source that moved while the unit was built would
+            // otherwise be stored under the old stamp with the new bytes' digest, and the next
+            // read would take this unit for the new source.
+            std::int64_t size          = -1;
+            std::int64_t modifiedTicks = -1;
+            if (statSource(asPath(keys.source), size, modifiedTicks) && size == keys.sourceSize &&
+                modifiedTicks == keys.sourceModifiedTicks) {
+                sourceDigest = digestOfSource(asPath(keys.source));
+            }
+        }
         std::ostringstream header;
         header << kMagic << ' ' << kFormatVersion << '\n';
         header << "graph " << keys.graphFormatVersion << '\n';
         header << "options " << keys.optionsHash << '\n';
         header << "size " << keys.sourceSize << '\n';
         header << "mtime " << keys.sourceModifiedTicks << '\n';
-        header << "digest " << (keys.sourceDigest.empty() ? std::string("-") : keys.sourceDigest)
-               << '\n';
+        header << "digest " << (sourceDigest.empty() ? std::string("-") : sourceDigest) << '\n';
         header << "imports "
                << (keys.importsFingerprint.empty() ? std::string("-") : keys.importsFingerprint)
                << '\n';
