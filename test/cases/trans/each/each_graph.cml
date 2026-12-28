@@ -1,0 +1,35 @@
+/**
+ * The transposed graph of an `each` still has its `each`: the rounds stay an EACH and are not
+ * unrolled into one node per element. Read by structure: `transpose(twice)` (one array space, no
+ * value read from outside) has one EACH and no LOOP; `transpose(grid)` (two layers of counted
+ * rounds, each reading the shared `w`) has one EACH per reversed layer plus one EACH inside each
+ * layer's pairwise merge tree for the shared value's cotangent, and one LOOP per merge tree: four
+ * EACH and two LOOP nodes.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+import { kind, nodes } from graph
+import { Node, NodeKind } from graph
+
+func twice(xs: f32[]) => f32[] {
+    return each for x in xs do x * 2.0
+}
+
+func grid(w: f32) => f32[][] {
+    return each for i in range(0, 2, 1) do (each for j in range(0, 3, 1) do w + f32(i + j))
+}
+
+func main() sync {
+    let a = transpose(twice)
+    let b = transpose(grid)
+    view g = a {
+        let es = nodes(g)->filter<func (n: Node) => bool { kind(n) == NodeKind::Each }>
+        let ls = nodes(g)->filter<func (n: Node) => bool { kind(n) == NodeKind::Loop }>
+        'transpose(twice) eachs={} loops={}'->format<len(es), len(ls)>->println
+    }
+    view h = b {
+        let es = nodes(h)->filter<func (n: Node) => bool { kind(n) == NodeKind::Each }>
+        let ls = nodes(h)->filter<func (n: Node) => bool { kind(n) == NodeKind::Loop }>
+        'transpose(grid) eachs={} loops={}'->format<len(es), len(ls)>->println
+    }
+}

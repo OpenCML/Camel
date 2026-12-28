@@ -133,6 +133,20 @@ const char *transposeRefusalWord(TransposeRefusalCause cause) {
         return "law-answer-shape";
     case TransposeRefusalCause::CalleeBuiltFromAParameter:
         return "callee-built-from-a-parameter";
+    case TransposeRefusalCause::EachKeyed:
+        return "each-keyed";
+    case TransposeRefusalCause::EachFiltered:
+        return "each-filtered";
+    case TransposeRefusalCause::EachArrived:
+        return "each-arrived";
+    case TransposeRefusalCause::EachSpace:
+        return "each-space";
+    case TransposeRefusalCause::EachResults:
+        return "each-results";
+    case TransposeRefusalCause::EachShape:
+        return "each-shape";
+    case TransposeRefusalCause::ClosureCaptures:
+        return "closure-captures";
     }
     return nullptr;
 }
@@ -259,6 +273,42 @@ bool buildTransposeMember(
         // `found` is what this half needs and is recorded on the state; nothing prints it. A
         // probe line here would make every reading carry a line no cause asked for.
         state.calleeNeeds[{function, participates}] = found;
+    } else if (needs == nullptr) {
+        // A callee's member a probe's walk asks for: the probe is a discovery, so nothing this
+        // build would write is kept -- the scratch group, the reserved member and the walk are
+        // thrown away with the probe that asked for them. What the caller's call site reads off
+        // the callee is its *signature* (from `participates` and the values the callee's body
+        // reads), and a walked build would refuse at those values before the call site ever
+        // reached the arguments its own body forwards: a callee whose member reads values of its
+        // own parameters would stop the caller's probe before the caller asked anything. So the
+        // callee is probed and nothing is built: the same loop the build above runs, on a scratch
+        // state of its own, answers the set the caller's call site then writes with. Its own
+        // callees take this branch too, so a chain of calls discovers each member's needs without
+        // building any of their graphs.
+        std::vector<size_t> found;
+        for (size_t round = 0; round < 8; ++round) {
+            const size_t known = found.size();
+            camel::runtime::GraphDraftGroup scratch(state.context, state.program);
+            TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
+            probe.origin                                = state.origin;
+            probe.calleeNeeds[{function, participates}] = found;
+            std::ostringstream probeLog;
+            const GraphId probeMember =
+                scratch.reserve("transpose_probe", "transpose_probe", false);
+            std::vector<size_t> asked;
+            (void)
+                buildTransposeMember(probe, function, probeMember, probeLog, participates, &asked);
+            for (const size_t at : asked) {
+                if (std::find(found.begin(), found.end(), at) == found.end()) {
+                    found.push_back(at);
+                }
+            }
+            if (found.size() == known) {
+                break;
+            }
+        }
+        state.calleeNeeds[{function, participates}] = found;
+        return true;
     }
     // The graph being built takes the ports the walk fills, so it asks for the shape its ports can
     // honour: the plain one. A closed half answers `(ct) => (cotangents)` at the call site (the
@@ -884,6 +934,16 @@ bool buildTransposeMember(
             if (forwardOf[ref] != rt::kInvalidNodeRef) {
                 return forwardOf[ref];
             }
+            // What a round was handed is a function of the round's number: the member reversing the
+            // region writes that function (`roundValue`) and this is where the value of a round's
+            // port is asked for. The answer is cached like any other forwarded value.
+            if (walkCtx.roundValue) {
+                const gc_node_ref_t made = walkCtx.roundValue(ref);
+                if (made != rt::kInvalidNodeRef) {
+                    forwardOf[ref] = made;
+                    return made;
+                }
+            }
             const auto where = forwardRegionOf.find(executingRegionOf(*function, ref));
             if (where == forwardRegionOf.end()) {
                 return forwardCore(ref);
@@ -1130,6 +1190,41 @@ bool buildTransposeMember(
                 forwardOf[ref] = made;
                 return made;
             }
+            if (node->kind == rt::GCNodeKind::Call) {
+                // A call through a **value** -- the rule's closure a forward transform applied
+                // (`vmap_mul(dx, w)` under `vmap`) -- is recomputed forward as the same call: the
+                // callee value and the arguments computed forward, the callee still the value the
+                // old graph held. A call a law needs the value of (the transposed EACH's closure
+                // reads the batch it captured) is a number, not a region: reading it off the
+                // forward copy is the same step the FUNC branch below takes for a call by name.
+                std::vector<gc_node_ref_t> with;
+                for (gc_node_ref_t input : function->withInputsOf(ref)) {
+                    const gc_node_ref_t copied = forward(input);
+                    if (copied == rt::kInvalidNodeRef) {
+                        return rt::kInvalidNodeRef;
+                    }
+                    with.push_back(copied);
+                }
+                if (with.empty()) {
+                    complete = false;
+                    return rt::kInvalidNodeRef;
+                }
+                std::vector<gc_node_ref_t> arguments;
+                for (gc_node_ref_t input : function->normInputsOf(ref)) {
+                    const gc_node_ref_t copied = forward(input);
+                    if (copied == rt::kInvalidNodeRef) {
+                        return rt::kInvalidNodeRef;
+                    }
+                    arguments.push_back(copied);
+                }
+                const gc_node_ref_t made = draft.addCallNode(node->dataType(), rt::GCCallBody{});
+                if (!arguments.empty()) {
+                    draft.setNormInputs(made, std::span<const gc_node_ref_t>(arguments));
+                }
+                draft.setWithInputs(made, std::span<const gc_node_ref_t>(with));
+                forwardOf[ref] = made;
+                return made;
+            }
             if (node->kind == rt::GCNodeKind::Func) {
                 // A call the cotangent path also needs as a *value* -- a tangent feeds the next
                 // tangent, so the second rule needs the first rule's number -- is computed forward
@@ -1323,23 +1418,35 @@ bool buildTransposeMember(
                     if (node->kind == rt::GCNodeKind::Port) {
                         if (std::find(stops.begin(), stops.end(), target) != stops.end()) {
                             reach = true;
-                        } else if ([&]() {
-                                       // A port of the arm's own region, or of a region the arm
-                                       // stands in (the round of the loop it is an arm of), is a
-                                       // value of the round.
-                                       for (uint32_t at = oldRegion; at != 0;
-                                            at          = function->region(at)->parent) {
-                                           const auto own = function->regionPorts(at);
-                                           if (std::find(own.begin(), own.end(), target) !=
-                                               own.end()) {
-                                               return true;
-                                           }
-                                       }
-                                       return false;
-                                   }()) {
-                            reach = false;
                         } else {
-                            reach = wantsCotangent(target);
+                            // A port of the round's own body -- the LoopBody or EachBody this arm
+                            // walks, or, for a branch arm, the body of the round the branch stands
+                            // in -- is a value of the round: the iterated element, its index, a
+                            // residual's carrier. A port of a region *above* that body is a value
+                            // the round read from outside the round: it is reached, and its
+                            // cotangent escapes to the member that answers it over its rounds (an
+                            // inner `each` reading the element of the outer one, a loop reading a
+                            // state of the loop it stands in). Looking past the round's own body is
+                            // what made a nested `each` drop the outer element's cotangent.
+                            bool roundPort = false;
+                            for (uint32_t at = oldRegion; at != 0;
+                                 at          = function->region(at)->parent) {
+                                const rt::GCRegion *const region = function->region(at);
+                                if (region == nullptr) {
+                                    break;
+                                }
+                                const auto ownPorts = function->regionPorts(at);
+                                if (std::find(ownPorts.begin(), ownPorts.end(), target) !=
+                                    ownPorts.end()) {
+                                    roundPort = true;
+                                    break;
+                                }
+                                if (region->kind == rt::GCRegionKind::LoopBody ||
+                                    region->kind == rt::GCRegionKind::EachBody) {
+                                    break;
+                                }
+                            }
+                            reach = roundPort ? false : wantsCotangent(target);
                         }
                     } else if (node->kind != rt::GCNodeKind::Data) {
                         for (const gc_node_ref_t input : function->normInputsOf(target)) {
@@ -1907,6 +2014,28 @@ bool buildTransposeMember(
                     std::vector<gc_node_ref_t> callArgs = arguments;
                     callArgs.push_back(local[ref]);
                     draft.setNormInputs(made, std::span<const gc_node_ref_t>(callArgs));
+                    // The source call's `with` arguments travel with the transposed call exactly as
+                    // they travel from the main walk: the transposed member declares the same
+                    // `with` parameters (`transposeSignature`), so a call inside an arm that
+                    // dropped them would hand the member a shorter list than its signature states
+                    // (`each for x in xs do mulk<3.0>(x)`). Their values are the forward values the
+                    // arm reads, through the same `forwardInArm` every other value of the arm goes
+                    // through; one that cannot be forwarded stops the arm by name.
+                    std::vector<gc_node_ref_t> armWiths;
+                    for (const gc_node_ref_t with : function->withInputsOf(ref)) {
+                        const gc_node_ref_t copied = forwardInArm(with);
+                        if (copied == rt::kInvalidNodeRef) {
+                            os << "TRANSPOSE function=" << function->name()
+                               << " arm-stop region=" << oldRegion << " node=" << ref
+                               << " callee=" << calleeToTranspose->name() << " with-value\n";
+                            armsOk = false;
+                            return {};
+                        }
+                        armWiths.push_back(copied);
+                    }
+                    if (!armWiths.empty()) {
+                        draft.setWithInputs(made, std::span<const gc_node_ref_t>(armWiths));
+                    }
                     for (size_t i = 0; i < answerCount; ++i) {
                         // The primal's cotangent of value i is the cotangent of the tangent that
                         // carries it; for a plain call (no lift) it is the cotangent of the
@@ -2245,6 +2374,85 @@ bool buildTransposeMember(
                     escapes           = std::move(savedEscapes);
                     if (!loopOk || !armsOk) {
                         return {};
+                    }
+                    continue;
+                }
+                if (node->kind == rt::GCNodeKind::Each) {
+                    // An each inside an arm is transposed by the each member, one layer at a time:
+                    // the member builds the reverse each in this arm and hands what it answers back
+                    // through this arm's delivery, so it takes the stops and the escape channel of
+                    // the arm. Its body runs the seeded walk again, so an inner each in that body
+                    // reaches this case for the next layer. The member's own escapes are its
+                    // body's; what it hands the enclosing arm leaves through the enclosing arm's
+                    // channel, which is why the arm's escape pointer is moved aside for it.
+                    const bool savedAllowEscapes                           = allowEscapes;
+                    std::unordered_map<gc_node_ref_t, Escape> savedEscapes = std::move(escapes);
+                    escapes.clear();
+                    auto *const savedArmEscapes = arm.escapes;
+                    arm.escapes                 = &savedEscapes;
+                    allowEscapes                = true;
+                    gc_node_ref_t eachResult    = rt::kInvalidNodeRef;
+                    MemberWalk eachMembers{
+                        .walkCtx                 = walkCtx,
+                        .state                   = state,
+                        .group                   = group,
+                        .function                = function,
+                        .os                      = os,
+                        .participates            = participates,
+                        .reachesAParticipant     = reachesAParticipant,
+                        .draft                   = draft,
+                        .cotangent               = local,
+                        .hasCotangent            = hasLocal,
+                        .constantOf              = constantOf,
+                        .forwardOf               = forwardOf,
+                        .memberCotangents        = memberCotangents,
+                        .extentsValue            = extentsValue,
+                        .portParameter           = portParameter,
+                        .walkOrder               = walkOrder,
+                        .closurePorts            = closurePorts,
+                        .level                   = level,
+                        .pendingHome             = pendingHome,
+                        .escapes                 = escapes,
+                        .carriesClosure          = carriesClosure,
+                        .bundlesResiduals        = bundlesResiduals,
+                        .nodeCount               = nodeCount,
+                        .paramCount              = paramCount,
+                        .result                  = eachResult,
+                        .complete                = complete,
+                        .allowEscapes            = allowEscapes,
+                        .armsOk                  = armsOk,
+                        .stoppedAtARegion        = stoppedAtARegion,
+                        .lastValueCall           = lastValueCall,
+                        .forward                 = forward,
+                        .runSeeded               = runSeeded,
+                        .parameterOwnValue       = parameterOwnValue,
+                        .askForParameterValue    = askForParameterValue,
+                        .shapeWitnessOfParameter = shapeWitnessOfParameter,
+                        .knownValue              = knownValue,
+                        .transposeBranchInRegion = transposeBranchInRegion,
+                        .answerCotangent =
+                            [&](gc_node_ref_t target, gc_node_ref_t cotangent) {
+                                deliver(target, cotangent, ref);
+                            },
+                    };
+                    const bool eachOk = eachMembers.nodeEach(ref, node);
+                    arm.escapes       = savedArmEscapes;
+                    allowEscapes      = savedAllowEscapes;
+                    escapes           = std::move(savedEscapes);
+                    if (!eachOk || !armsOk) {
+                        return {};
+                    }
+                    continue;
+                }
+                if (node->kind == rt::GCNodeKind::Gate) {
+                    // A gate hands its first input on and waits on the rest: the cotangent goes to
+                    // the value behind it and never to a statement it waits on, the same reading
+                    // `nodeGate` makes in the main walk. An `each` body's result stands behind a
+                    // gate the builder closed the region with, so the round's seed reaches the
+                    // round's result through this node.
+                    const gc_node_ref_t behind = valueBehindGates(*function, ref);
+                    if (behind != rt::kInvalidNodeRef) {
+                        deliver(behind, local[ref], ref);
                     }
                     continue;
                 }
@@ -2816,6 +3024,11 @@ bool buildTransposeMember(
                 break;
             case NodeCase::Loop:
                 if (!members.nodeLoop(ref, node)) {
+                    return false;
+                }
+                break;
+            case NodeCase::Each:
+                if (!members.nodeEach(ref, node)) {
                     return false;
                 }
                 break;

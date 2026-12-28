@@ -75,10 +75,12 @@ struct UnitCacheKeys {
     /// point: a copy made elsewhere does not agree by accident.
     std::int64_t sourceSize          = -1;
     std::int64_t sourceModifiedTicks = -1;
-    /// The content digest, computed only when the size or the time moved, so that a hit does not
-    /// read and hash the whole source on every load. It is `camel::utils::sha256Hex` of the
-    /// source's bytes, which is the spelling the writer stores; a caller that already has it may
-    /// hand it over, and `readUnitCache` computes it from the source when it was left empty.
+    /// The content digest: `camel::utils::sha256Hex` of the source's bytes, which is the spelling
+    /// the writer stores. `writeUnitCache` takes it from the source while it writes, on the thread
+    /// that writes the container, so that the read which meets a moved size or time compares it
+    /// instead of compiling, and a hit on an unchanged stamp reads no source at all. A caller
+    /// that already has it may hand it over; `readUnitCache` computes it from the source when it
+    /// was left empty.
     std::string sourceDigest;
     /// The interface fingerprints of the units this one imports: what a unit's importers must see
     /// unchanged for the stored graph to mean the same thing.

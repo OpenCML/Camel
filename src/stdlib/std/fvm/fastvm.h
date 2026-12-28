@@ -260,20 +260,23 @@ struct CodeLease {
     CodeLease &operator=(const CodeLease &) = delete;
     ~CodeLease() {
         space->release(start, length);
-        if (onRelease) {
-            onRelease();
+        for (auto &hook : onRelease) {
+            hook();
         }
     }
 
     std::shared_ptr<CodeSpace> space;
     size_t start;
     size_t length;
-    /// Runs when the version is freed, after its range is given back: what the pass cached about
-    /// the version's JIT entry names the version (whose address the allocator may hand to another
-    /// one) and is cleared here. The JIT entry is compiled after the lease is made, so the hook is
-    /// attached then; it holds a weak view of the pass's cache, so a version that outlives the pass
-    /// leaves nothing to do.
-    std::function<void()> onRelease;
+    /// Every consumer of the range adds its hook when it learns of the lease; all of them run when
+    /// the version is freed, after the range is given back. What the pass cached about the
+    /// version's JIT entry names the version (whose address the allocator may hand to another one)
+    /// and is cleared here; the JIT entry is compiled after the lease is made, so that hook is
+    /// attached then. The debug map drops the rows published for the range here too: a pc the
+    /// range held is answered from the image that owns it while the version holds it, and no row
+    /// of the range outlives the range. A hook holds a weak view of what it releases, so a version
+    /// that outlives the pass leaves nothing to do.
+    std::vector<std::function<void()>> onRelease;
 };
 
 class FastVMSchedPass;
@@ -462,6 +465,16 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bytecode_vec_t &bytecodes_;
     // Which ranges of the pass's own bytecodes are free (a host's image is never written).
     std::shared_ptr<CodeSpace> codeSpace_ = std::make_shared<CodeSpace>();
+    // The debug map's image for the rows of this pass's own bytecode. The pass opens one when it
+    // begins compiling into its own vector and releases the one it had before that vector is
+    // replaced by a new run's compile, and releases the last when the pass goes; a host's image
+    // publishes its own rows (hosted.cpp), so a pass over a host image opens none here. Lease
+    // hooks drop the image's ranges as versions are freed; an image's id is never handed out
+    // again, so a hook that runs after the image was released finds nothing to release.
+    camel::source::code_image_id_t pcOriginsImage_ = camel::source::kInvalidCodeImageId;
+    std::weak_ptr<camel::source::SourceContext> pcOriginsSource_;
+    void openPcOriginsImage();
+    void releasePcOriginsImage();
     void leaseCode(camel::runtime::GCGraph *graph, size_t start, size_t length);
     /// Drops the JIT entry and flags of one code entry before its bytecode is replaced by a newer
     /// generation's. Other entries of the same graph version keep their code and JIT entries.

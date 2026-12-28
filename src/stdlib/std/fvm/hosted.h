@@ -44,11 +44,16 @@ class FastVMHostImage {
     FastVMHostImage() = default;
     FastVMHostImage(const FastVMHostImage &)            = delete;
     FastVMHostImage &operator=(const FastVMHostImage &) = delete;
+    /// Releases the image's instruction origins in the context's debug map with the image: rows
+    /// published for a graph's range live as long as the image that holds the range.
+    ~FastVMHostImage();
 
     /// Compiles `graphs` with the strategy of std::fvm and links them. The list must be closed
     /// under direct calls: every graph a listed graph calls with FUNC or TAIL is listed. Called
     /// once, by one thread, before any interpreter over the image runs. Also registers the
-    /// source origin of every pc in the context's debug map (fault positions). With
+    /// source origin of every pc in the context's debug map (fault positions), under a code image
+    /// the image opens for itself: the rows are released when the image is destroyed, and graphs
+    /// appended at run time by appendGraph() publish into the same image. With
     /// `allowRuntimeGraphs`, the image reserves space and lets an interpreter append a graph it
     /// meets for the first time at run time through appendGraph().
     void build(
@@ -106,6 +111,12 @@ class FastVMHostImage {
     compileEntryAtPc(const camel::runtime::GCGraph *graph, size_t pc) const;
 
   private:
+    // The debug map image the ranges of this code image publish their rows under. The id is
+    // opened by build() and released with the image, before the rows could outlive the ranges
+    // they name; a host image never reclaims a graph's bytecode range, so no range release is
+    // needed and the whole set goes with the image.
+    camel::source::code_image_id_t pcOriginsImage_ = camel::source::kInvalidCodeImageId;
+    std::weak_ptr<camel::source::SourceContext> pcOriginsSource_;
     const camel::runtime::Program *program_ = nullptr;
     bool appendAllowed_                     = false;
     // Whether the graphs in this image carry OPER's kArrivesLater flag. Only the single-threaded

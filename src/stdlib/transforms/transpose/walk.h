@@ -260,6 +260,13 @@ struct WalkContext {
     /// own forward, handed to the places that need a shape the table does not hold yet (the zero
     /// of a member of a call's answer nobody read). Empty until the walk has made it.
     std::function<gc_node_ref_t(gc_node_ref_t)> forwardValue;
+    /// The value of a round's own port while a member reverses a region's rounds: what a round was
+    /// handed is a function of the round's number (the element of an EACH's space, the round's
+    /// number itself), and only the member that owns the region knows how to write that function.
+    /// `forward` asks this before it copies a node, and the answer is written into the table it
+    /// caches into; empty when no member is walking its own rounds. The member clears it with the
+    /// value that stood before, so one EACH inside another's round sees both.
+    std::function<gc_node_ref_t(gc_node_ref_t)> roundValue;
     /// Whether some cotangent in this member could not be summed at all: a space with no addition,
     /// or a member of an aggregate that has one but no way to write it. It is a fact about the
     /// member and not a refusal -- the walk reads it at the end and refuses by name

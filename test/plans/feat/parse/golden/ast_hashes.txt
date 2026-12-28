@@ -6199,6 +6199,7 @@ b907169ced5fb756 ok test/cases/runtime/pass_call/non_executing_pass_in_program.c
 e91e6a1ee54021c8 ok test/cases/runtime/pass_call/nvm_in_program.cml
 650253bc429df5c3 ok test/cases/runtime/pass_call/run_after_opt.cml
 a462663a59f0aef4 ok test/cases/runtime/pass_call/run_in_program.cml
+1fe32886ee984ce1 ok test/cases/runtime/pc_origin_images/released_ranges_answer_none.cml
 ddf2d2678e1ce813 ok test/cases/runtime/ticks/planned_instants.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 3fa5444fcf0eec87 ok test/cases/runtime/write_fault_read/write_fault_read.cml
@@ -6401,6 +6402,18 @@ eb0a06577deabc76 ok test/cases/trans/cpp/exec/slices.cml
 10c09a2300f9c827 ok test/cases/trans/cpp/exec/tagged.cml
 f22d1b95242947dc ok test/cases/trans/cpp/exec/tail_calls.cml
 2dbb8431d7252b3b ok test/cases/trans/cpp/exec/variables.cml
+287aa9029b1bf479 ok test/cases/trans/each/each_by_name_with.cml
+1edcea0e50c9e1c3 ok test/cases/trans/each/each_capture.cml
+3ac8f6b4364c8a57 ok test/cases/trans/each/each_graph.cml
+773520cced1ccac3 ok test/cases/trans/each/each_inner_product.cml
+5c14c12767a662fd ok test/cases/trans/each/each_linear.cml
+3c12866a362ec1b8 ok test/cases/trans/each/each_nested.cml
+fb2ffa4393137592 ok test/cases/trans/each/grad_vmap_f_refuses_the_capture.cml
+46190065dc517ea4 ok test/cases/trans/each/refuse_each_arrived_transpose.cml
+e94549ff46bc800a ok test/cases/trans/each/refuse_each_filtered_transpose.cml
+4086e598a0c34c38 ok test/cases/trans/each/refuse_each_results_transpose.cml
+ce2d749a330c12bb ok test/cases/trans/each/refuse_each_shape_transpose.cml
+bd2f274768219443 ok test/cases/trans/each/refuse_each_space_transpose.cml
 191f020db998cba4 ok test/cases/trans/effect_trace/macro_effect.cml
 c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 b8822ae2906cf0d5 ok test/cases/trans/hand_on/nop_params.cml
