@@ -436,8 +436,13 @@ const char *slotRowsRefusalOf(
             if (loop.join != ExecLoop::Join::Loop) {
                 if (loop.delivers) {
                     // A repetition whose own value is a stream hands each round's result to its
-                    // consumer as the round ends: those rows are not written yet.
-                    return "each-delivers";
+                    // consumer as the round ends: the rows are the delivering repetition's, written
+                    // below, and an each writes them the same way as a loop. A keyed each keeps its
+                    // own refusal.
+                    if (loop.keyed) {
+                        return "each-keyed";
+                    }
+                    continue;
                 }
                 switch (loop.join) {
                 case ExecLoop::Join::Position: {
@@ -1384,12 +1389,17 @@ void planSlotRows(
                     return;
                 }
                 const size_t lead = loop.iterates ? 1u : 0u;
-                if (norm.size() < lead + loop.stateCount ||
-                    norm.size() - lead - loop.stateCount > 1) {
+                // An EACH over a range names the interval's two bounds as its normal inputs after
+                // the space: the space is the pair of them, and the frame writes no row for an
+                // integer it does not count.
+                const size_t bounds =
+                    loop.join != ExecLoop::Join::Loop && loop.intervalIterates ? 2u : 0u;
+                if (norm.size() < lead + bounds + loop.stateCount ||
+                    norm.size() - lead - bounds - loop.stateCount > 1) {
                     refuseDeliver("loop-deliver-inputs");
                     return;
                 }
-                const size_t bound = norm.size() - lead - loop.stateCount;
+                const size_t bound = norm.size() - lead - bounds - loop.stateCount;
                 if ((bound != 0) != loop.hasSpaceCap) {
                     refuseDeliver("loop-deliver-inputs");
                     return;
