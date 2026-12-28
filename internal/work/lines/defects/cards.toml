@@ -20,11 +20,6 @@ do = "闭包捕获的转置（skeleton 6.1/2.5）：对闭包的调用=调用它
 done = "grad_vmap_f 四后端绿（对 fd）、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1018"
-do = "std::macro 不认载荷是函数值的可失败常量：projectionInputOf（std::macro eval.cpp:163）对 std::op/tag_error_value 在载荷=带 with 的函数类型时返回空（普通值认）。先打印分清 isTagged 还是载荷与结果类型不等；多半两处类型写法不同：按类型等价比较；签名没实例化就补；不为 with 类型加分支、不按算子名特判。"
-done = "constant_behind_a_projection 旁加一例（载荷是 with 函数值）：宏展开后图里无 tag_error_value 与 with_grad；returned_loss_pullback 转绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1029"
 do = "scalar 立方体/梯度真修：运行期 split(V) 的捕获方向项进切线函数，或 transpose 补 call 规则（call_func.cpp not-a-data-node）；对齐 1000-each-transpose 落点后做；摘新拒句。"
 done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（一处）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -39,11 +34,6 @@ done = "复现→归因（谁记 module、闭包程序为何 none）→修法一
 id = "C-1216-1031"
 do = "9 条 slow 红已点名归 1000（375 尖全绿）：在 1000 枝上修这 9 条（5 条 fast 例 + compositions.hessian ×4 slow）到对 374 表 NEW 0。"
 done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1033"
-do = "375 新红 benchmarks.rq3.rnn_residual.prl（forward_only live_blocks=-1 bytes=-524288，期望 0）；D-1228-102 直跑 50 趟（n=1 ×40、n=10 ×10）0 红未复现；修=等 worker 释放后读/收集计 worker 持有块、不改期望，候 906；再红即查 982/1011/1026。"
-done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1034"
