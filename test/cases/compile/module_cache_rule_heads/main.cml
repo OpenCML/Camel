@@ -1,0 +1,15 @@
+/**
+ * Two directories hold a module named `lib`, each declaring a rule of its own (`probe_rule_a`
+ * and `probe_rule_b`); each `one` unit imports the `lib` beside it and reports what that
+ * module's function makes. The rule heads of one `lib` must stay that module's: a pool keyed
+ * by the module name would hand each unit both heads and write both rules into each unit's
+ * cache record, under that unit's own module key.
+ */
+
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    println(one_a::report_a())
+    println(one_b::report_b())
+}

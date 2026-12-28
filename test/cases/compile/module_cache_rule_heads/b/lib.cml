@@ -1,0 +1,11 @@
+/**
+ * The other module named `lib`: it declares `probe_rule_b`, whose head names `fb_own`, not
+ * `fa_own`. The two rules share no name and no head; a head pool keyed by the module's name
+ * hands either unit the other's rule as well.
+ */
+
+export func fb_own(a: int) => int {
+    return a * 2
+}
+
+rule probe_rule_b(a: int) { fb_own(a) => fb_own(a) }
