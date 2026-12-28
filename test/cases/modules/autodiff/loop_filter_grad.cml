@@ -1,0 +1,34 @@
+/**
+ * Verifies the derivative of a loop whose head filters its rounds: the round adds a captured
+ * parameter only when the filter keeps its element. The filter's test is read from the loop's
+ * filter region, not through an input of the LOOP, so the forward graph the derivative builds
+ * has to keep the nodes that feed it. Two forms are read, a scalar state and an array state that
+ * collects the kept rounds; the kept elements are 1.0 and 3.0, so both have value 8.0 and
+ * gradient 4.0 at w = 2.0.
+ */
+
+import { grad, with_grad } from autodiff
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+with <w: float>
+func keptSum() => float {
+    return (loop acc = 0.0 for x in [1.0, -2.0, 3.0, -4.0] if x > 0.0 do acc + x * w)->last
+}
+
+with <w: float>
+func keptArray() => float {
+    let seq = loop acc: float[] = [] for x in [1.0, -2.0, 3.0, -4.0] if x > 0.0 do [...acc, x * w]
+    return sumArray(seq->last)
+}
+
+func main() sync {
+    let d = grad(keptSum)<2.0>()
+    let vg = with_grad(keptSum)<2.0>()
+    let a = grad(keptArray)<2.0>()
+    let ag = with_grad(keptArray)<2.0>()
+    'loop_filter_grad sum d={} vg={}'->format<d, vg>->println
+    'loop_filter_grad array d={} vg={}'->format<a, ag>->println
+}

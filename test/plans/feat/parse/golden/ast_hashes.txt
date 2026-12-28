@@ -4358,6 +4358,7 @@ cda2bc0f4c471ae4 ok test/cases/modules/autodiff/library_vjp_rule_reads_scope.cml
 0615e033ac090096 ok test/cases/modules/autodiff/library_vjp_rule_top_level_with.cml
 66320db23f443636 ok test/cases/modules/autodiff/library_vjp_rule_wrong_gradient_type.cml
 3346511b7928ae04 ok test/cases/modules/autodiff/literal_pullback.cml
+82cda2adfe469ac8 ok test/cases/modules/autodiff/loop_filter_grad.cml
 09a64627e02f80e5 ok test/cases/modules/autodiff/loop_grad_affine.cml
 5d474296f4fe61e3 ok test/cases/modules/autodiff/loop_grad_capture_table.cml
 7ef0666800383f72 ok test/cases/modules/autodiff/loop_grad_closure_in_body.cml
