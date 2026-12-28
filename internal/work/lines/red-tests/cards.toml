@@ -22,3 +22,13 @@ done = "G16 二分到引入提交；修法或期望依据；点名前后读数�
 id = "C-1216-922"
 do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
 done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
+
+[[card]]
+id = "C-1216-1036"
+do = "gpu.tiles.returned_loss_pullback 红：verify 读 JSON 报 SyntaxError（position 373040）、exit 1；362 后出现（362 last_read 红表仅 softmax_operators）；归因到 362 后哪批；修或改期望（规则 29）；GPU 红只报告不挡发布。"
+done = "归因写明批/提交；修或改期望并转绿或写明余项；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1037"
+do = "gpu.transformer.reshape_shape_metadata 红（362 后出现）；先看是不是期望过时，再归因到 362 后哪批；修或改期望（规则 29）；GPU 红只报告不挡发布。"
+done = "归因写明批/提交；修或改期望并转绿或写明余项；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
