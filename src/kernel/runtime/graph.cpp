@@ -3347,7 +3347,7 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
             // the entry, and a key that resolves to nothing (or to another graph) is a stale
             // reference, not a name that can be guessed.
             if (program.envTables() != nullptr) {
-                GCGraph *resolved = program.calleeOfName(program.tableForGraph(*graph), name);
+                GCGraph *resolved = program.calleeOfName(program.enclosingTable(graph), name);
                 if (resolved == nullptr || resolved->id() != targetId) {
                     const auto *expected = program.graph(targetId);
                     throw std::runtime_error(

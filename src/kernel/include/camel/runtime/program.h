@@ -329,7 +329,8 @@ class Program final : public camel::core::rtdata::Object {
             if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefStatic) == 0) {
                 continue;
             }
-            GCGraph *target = calleeOfName(tableForGraph(graph), names[i]);
+            GCGraph *target =
+                calleeOfName(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), names[i]);
             if (target != nullptr && std::find(refs.begin(), refs.end(), target) == refs.end()) {
                 refs.push_back(target);
             }
@@ -842,8 +843,9 @@ std::vector<GraphEdge> graphEdges(
             // graph belongs to), exactly as a by-name call resolves its callee. A key that
             // resolves to nothing adds no edge; it is never a graph of another program.
             if ((roles & kGraphRefStatic) != 0 && program != nullptr) {
-                GCGraph *target =
-                    program->calleeOfName(program->tableForGraph(graph), graph.refName(i));
+                GCGraph *target = program->calleeOfName(
+                    program->enclosingTable(dynamic_cast<const GCGraph *>(&graph)),
+                    graph.refName(i));
                 add(target, kEdgeStatic, roles);
             }
             continue;

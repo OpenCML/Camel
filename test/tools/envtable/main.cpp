@@ -1408,9 +1408,9 @@ bool encodeGraphBytes(
 /// drags along -- the value is written by name, so the holder's reference table names the graph
 /// by its key and the holder reaches it as a value-holding reference; the graphs that call
 /// `target` by name and an unrelated graph are the same objects with the same block bytes. The
-/// entry program's root keeps its version: its entry function value names the entry function,
-/// which the commit does not replace, and the commit rebinds the value into the new program's
-/// table in place.
+/// entry program's root is a new version too: it declares `target` as one of its nested graphs,
+/// so the commit encodes a new root that names the new target, and the root holds the entry
+/// function value whose table the commit rebinds into the new program.
 /// The graphs the old program keeps are the graphs the new one keeps (`Program::keptGraphs`): a
 /// compiled program also holds table entries that nothing reaches, and a commit hands on what the
 /// program keeps, not those entries.
@@ -1531,10 +1531,10 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
         "the rewritten target is a new graph version");
     check(
         newHolder != nullptr && newHolder != holderGraph,
-        "the graph that holds target as a function value gets a new version");
+        "the graph that holds target by value gets a new version");
     check(
-        newRoot != nullptr && newRoot == program.root(),
-        "the entry root keeps its version: its entry function value names the entry function and follows the new program's table");
+        newRoot != nullptr && newRoot != program.root() && newRoot->id() == program.root()->id(),
+        "the entry root graph gets a new version for its entry function value");
     check(newNamed == namedGraph, "the by-name caller is taken over unchanged, same graph object");
     check(newMain == mainGraph, "the entry function is taken over unchanged, same graph object");
     check(newOther == otherGraph, "the unrelated graph is taken over unchanged");
@@ -1561,9 +1561,10 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
         return std::find(replaced.begin(), replaced.end(), graph->id()) != replaced.end();
     };
     check(
-        replaced.size() == 2 && replacedHas(targetGraph) && replacedHas(holderGraph),
-        "only the rewritten graph and the graph that holds it as a function value get new versions");
-    if (replaced.size() != 2) {
+        replaced.size() == 3 && replacedHas(targetGraph) && replacedHas(holderGraph) &&
+            replacedHas(program.root()),
+        "only the rewritten graph, its by-value holder and the entry root get new versions");
+    if (replaced.size() != 3) {
         std::cout << "     graphs with a new version: " << replaced.size() << '\n';
     }
     if (newTarget == nullptr || newHolder == nullptr) {
@@ -1586,7 +1587,7 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
         "the new holder's function value names the new target graph");
     check(
         newValue != nullptr && newValue->nameSym() != camel::core::kEmptySym &&
-            next->calleeOfName(next->tableForGraph(*newHolder), newValue->nameSym()) == newTarget,
+            next->calleeOfName(next->enclosingTable(*newHolder), newValue->nameSym()) == newTarget,
         "the new holder's function value is written by name and the new program resolves its key to the new target graph");
     std::string namedAfter;
     std::string otherAfter;
