@@ -22,3 +22,8 @@ done = "与 1013/1016/974/1014 同文件的部分放最后、冲突留到其落�
 id = "C-1216-1047"
 do = "删除（二）七步（详单见本线 history D-1228-113），一条车道顺着做、每步单独交回单独合：先让检查器写全记录，再删建图器那份判断，同一步删完，不留两套并存；①候选来源+空 nativeUri 记录 ②诊断搬检查器 ③实参绑定记录 ④用户函数重载 ⑤泛型绑定 ⑥when/match ⑦自造调用带记录。"
 done = "每步 -Changed 无新红、测试期望不改、净行数为负；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1049"
+do = "1003 ① 落地后两例新红（b7f0ed7a90 起红、375 树绿、不带 cache-dir 也红）：modules.tensor binary_roundtrip（from_bytes 无 void 张量元素）、modules.tiles returned_closure_captures（NoMatchingFunction tensor:add）；在 1003 三笔归因、一处修；挡发布。"
+done = "两例转绿、对 375 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
