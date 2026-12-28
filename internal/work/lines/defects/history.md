@@ -1540,3 +1540,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T10:33+08:00 关卡 C-1216-971（e6bfc09351）：批 H 落点 e6bfc0935105；filtered/arrived each 在梯度空间点名拒绝（四后端 16/16）；-Changed 1176=741/8/426 NEW 0
 
 ## 2026-12-28T10:33+08:00 关卡 C-1216-1008（e6bfc09351）：批 H 落点 e6bfc0935105；jvp 闭包 with 位提升值；新计划 4/4 四后端；-Changed 1177=767/7/402 NEW 0
+## 2026-12-28T19:20+08:00 D-1228-82 开卡 C-1216-1018（defects）：std::macro 不认载荷是函数值的可失败常量；排 rule-engine-b 1009 之后，车道空出即接
+- **D-1228-82（已 ack taken）**：证据在 C-1216-649 交回（gpu.tiles/returned_loss_pullback，run 080043_17052_tn6v）：`projectionInputOf`（std::macro `eval.cpp:163`）对 `std::op/tag_error_value` 载荷是带 with 的函数类型时返回空（普通值认）；同投影函数值不认、左臂留到运行时求 with_grad。先加打印分清 isTagged 不成立还是载荷类型与结果类型不等；多半两处类型写法不同（带资源声明/pure）：按类型等价比较、不按指针/字面；签名没实例化就在产生签名处填上；不为 with 函数类型加分支、不按算子名特判。**判据**：`constant_behind_a_projection` 旁加一例（载荷=带 with 函数值，宏展开后图里无 tag_error_value 与 with_grad）、`returned_loss_pullback` 转绿、`-Changed NEW 0`；规则 29/30、guards/AST/traces、树净/枝尖/merge-tree。**已开卡 C-1216-1018（defects）**，排 defects 线（lane-rule-engine-b 的 1009 之后）；按各线次序排、不停在做的活，车道空出即接（已告 rule-engine-b 排队）。
