@@ -459,6 +459,15 @@ Check 'the local side reads the line it printed: the reading, its evidence, its 
         $gpuEvidence.Count -eq 13 -and @($gpuSkipped).Count -eq 4 -and $gpuComparabilityText -eq $busyJson) `
     "reading=$gotReading`n        evidence=$($gpuEvidence.Count) skipped=$(@($gpuSkipped).Count) refused=$gotRefusal comparability=$gpuComparabilityText"
 
+# --- a name that holds brackets of its own ------------------------------------------------
+# The runner reports a file a run left in the checkout under the name `[TREE]`, and that name stands in
+# the red list beside the cases: the list ends at the line's fixed text, not at the first bracket.
+$gpuReading = $null
+. $processRemoteLine 'check=gpu-plans total=211 pass=152 fail=2 skip=57 refused=0 red=[case_a,case_b,[TREE]] red_more=0 seconds=424 state=read mode=report' 6>$null
+Check 'a red list with a bracketed name is read whole' `
+    ($null -ne $gpuReading -and $gpuReading.state -eq 'read' -and (@($gpuReading.red) -join ',') -eq 'case_a,case_b,[TREE]') `
+    "reading=$(if ($null -eq $gpuReading) { 'none' } else { @($gpuReading.red) -join ',' })"
+
 # --- a sweep that was not read is not a reading --------------------------------------------
 # `state=noslot` / `state=nosummary` print `unknown` for every count and for the red list. The line is
 # parsed to "no value" (never 0, never a case named unknown), and its row says "not run" -- no throw,
