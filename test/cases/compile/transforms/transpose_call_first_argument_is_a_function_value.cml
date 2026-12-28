@@ -11,14 +11,16 @@
 // `TRANSPOSE function=mk skip=signature` and `TRANSPOSE function=f skip=call-no-transpose node=5
 // callee=mk`: the right verdict (exit 1) said with the wrong name and for the wrong reason.
 //
-// Fixed 2026-11-04 by deleting that question. The reading is now the one the closure asks for:
+// Fixed by deleting that question. The reading is now the closure's: under the closure-call rule
+// (`skeleton.cn.md` 6.1) the call reaches the closure's code `__g_569____closure` with the capture `x`
+// as its leading parameter, the expanded member is built, and its rule for `a(b) * x` refuses at the
+// value of `a(b)` -- a call through the parameter `a`:
 //
-//     TRANSPOSE function=f skip=call-no-transpose node=5 callee=none value=3:10 with=2:4 reason=function-closure
+//     TRANSPOSE function=__g_569____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry
+//     TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_569____closure
 //
-// exit 1, after the forward line `18.0`. That is the reading the phrase `a function value written in
-// the call's first argument position` most literally asks about, and the answer is that the value in
-// the argument position is an **operand**: it is what the call is applied to, and the callee is the
-// closure in the `with` input, which names no graph here.
+// exit 1, after the forward line `18.0`. The value in the argument position is an **operand** and
+// never the callee; the callee is the closure's code, which the closure-call rule names.
 //
 // Making the first argument a *bare function name* instead of a call is what
 // `transpose_call_of_a_body_closure_with_a_bare_name.cml` writes: there the node named no graph even

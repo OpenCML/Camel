@@ -1,16 +1,18 @@
 // A refusal is a diagnostic, not the program's output.
 //
-// `transpose(g2)` has no transpose here: `h` is a closure being assembled, so at the point where a
-// transposed call would need a graph there is none, and the walk says exactly that -- which node,
-// which callee, why. That sentence is the answer a reader needs, and it used to be printed into the
-// same stream as the program's numbers: a caller that captured the program's output captured the
-// transform's debugging with it, and a caller that collected the diagnostics got nothing (the
-// author's review, high-3 second half).
+// `transpose(g2)` has no transpose here: the closure-call rule reads `h(2.0)` as the closure's code
+// with the capture `x` as its leading parameter, builds the expanded member, starts the member of
+// `g2`, and refuses at the parameter whose value that member reads and the operator's type does not
+// promise -- `TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0
+// param-type=float`. That sentence is the answer a reader needs, and it is spoken on the
+// diagnostic side (`modules/transforms/readings.h`): in the program's output a caller that
+// captured the program's numbers would capture the transform's debug output with them, and a
+// caller that collected the diagnostics would get nothing.
 //
-// The transform speaks on the diagnostic side now (`modules/transforms/readings.h`), and this case
-// is the one that can tell the difference: `expect_stdout_exact` pins the program's stdout to the
-// single line `g2(1.0)` prints, so a transform that borrowed stdout again would redden it, and the
-// reason is pinned where a diagnostic belongs. The refused call never reaches the second `println`.
+// This case is the one that can tell the difference: `expect_stdout_exact` pins the program's
+// stdout to the single line `g2(1.0)` prints, so a transform that borrowed stdout would redden
+// it, and the refusal is pinned where a diagnostic belongs. The refused call never reaches the
+// second `println`.
 //
 // The paper answer this shape owes is 2, and 6 at cotangent 3.
 import rulesets.transpose

@@ -24,6 +24,7 @@ add_camel_module(
     split_recursion.cpp
     tail_loop.cpp
     transpose/walk.cpp
+    transpose/closure_expand.cpp
     transpose/cotangent.cpp
     transpose/entry.cpp
     transpose/reverse_rule.cpp

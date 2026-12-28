@@ -150,17 +150,3 @@ expect_output_contains = ["skip=each-shape", "transforms: transpose has no trans
 expect_output_not_contains = ["pair dw="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
-
-[[tests]]
-name = "each.closure_capture_refused"
-desc = "`grad(vmap(f))` for f(x) = x*x at [1, 2, 3]: the vmap lift's `vmap_add`/`vmap_mul` call `map` with a closure that captures the two arrays. Skeleton 6.1 says a call of a closure is a call of its code with the captures as extra arguments, and that step is not built yet, so the transpose refuses that call by name (`closure-captures`) instead of answering 0.0 for the missing cotangents. Pinned until the closure-call rule lands; `compositions.grad_vmap_f` then takes over with 2, 4, 6."
-kind = "negative"
-case = "../../../cases/trans/each/grad_vmap_f_refuses_the_capture.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-backends_agree = ["exit_code"]
-expect_exit = 1
-expect_output_contains = ["skip=closure-captures", "transforms: transpose has no transpose for this function: a call here hands a closure with captured values", "the transposed callee does not take those captures as extra arguments yet"]
-expect_output_not_contains = ["grad 2.0 4.0 6.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000

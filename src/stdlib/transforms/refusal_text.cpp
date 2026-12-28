@@ -260,12 +260,6 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
         return "the `each`'s rounds are not one body region taking the round's element and handing "
                "out the round's result, or a value a round read from outside has no zero the "
                "transposed tree can write for its empty case";
-    case TransposeRefusalCause::ClosureCaptures:
-        return "a call here hands a closure with captured values (a function the body built over "
-               "values it captured, at least one of them a value a cotangent is answered for) to "
-               "another function, and the transposed callee does not take those captures as extra "
-               "arguments yet: their cotangents would be dropped, so the call is refused instead "
-               "of answering a number that is missing a term";
     case TransposeRefusalCause::CalleeBuiltFromAParameter:
         // **The language's rule, and the parameter it is about.** `transpose`
         // answers the map a linear function is; a call whose callee the body *built* out of a

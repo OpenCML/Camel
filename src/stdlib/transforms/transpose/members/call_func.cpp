@@ -12,9 +12,11 @@
  * duplication this file makes visible beside its siblings is the next step's subject.
  */
 
-#include "transpose/walk_member.h"
+#include "../closure_expand.h"
 #include "../transpose_operator.h"
+#include "transpose/walk_member.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -39,28 +41,216 @@ using camel::runtime::GraphId;
 
 namespace {
 
-/// A body-built closure (`BIND` of a code graph over the values it captured) one of whose captures
-/// is a value a cotangent is answered for: `tangentSpaceOf` answers a space for it, or it is a
-/// partial-tangent aggregate (`hasPartialTangent`) -- the two readings a place in the transposed
-/// signature is answered by. A call that hands such a closure to a function meets the closure-call
-/// rule of skeleton 6.1.
-bool closureWithCapturedCotangents(const camel::runtime::GCGraph *graph, gc_node_ref_t ref) {
-    const camel::runtime::GCNode *const node = graph->node(ref);
-    if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Bind) {
-        return false;
+/// The participating flags of a closure's captured values, for a member built for a set of
+/// participating places. A capture whose type has a tangent space is a linear place like any other;
+/// a capture without one (a flag, an index, a string, a function value) is read as a value
+/// (`skeleton.cn.md` 2.5: the linear part of the captures is transposed as usual, the rest are
+/// values). Under a full transposition (`places` empty) the signature's own law answers the
+/// discrete captures with their typed zeros, exactly as it does for a parameter (signature.cpp).
+std::vector<bool>
+expandedPlacesOf(const std::vector<Type *> &captures, const std::vector<bool> &places) {
+    if (places.empty()) {
+        return {};
     }
-    for (const gc_node_ref_t capture : graph->withInputsOf(ref)) {
-        const camel::runtime::GCNode *const captured = graph->node(capture);
-        Type *const type = captured != nullptr ? captured->dataType() : nullptr;
-        if (type != nullptr && (camel::core::tangentSpaceOf(type).hasSpace() ||
-                                camel::core::hasPartialTangent(type))) {
-            return true;
-        }
+    std::vector<bool> flags;
+    flags.reserve(captures.size() + places.size());
+    for (Type *const type : captures) {
+        flags.push_back(type != nullptr && camel::core::tangentSpaceOf(type).hasSpace());
     }
-    return false;
+    flags.insert(flags.end(), places.begin(), places.end());
+    return flags;
+}
+
+std::string_view graphNameOf(const rt::GCGraph *graph) {
+    return graph != nullptr ? std::string_view(graph->name()) : std::string_view("<none>");
 }
 
 } // namespace
+
+bool MemberWalk::nodeClosureCall(
+    const ClosureCallSite &call, gc_node_ref_t ref, std::string_view calleeName) {
+    // Skeleton 6.1: a call of a closure is a call of its **code with the captures as leading
+    // ordinary parameters**. The call site (`call`) names, for every parameter of that expanded
+    // graph, the source value it stands for -- the captures first (the values the closure
+    // captured), then the code's own arguments -- and the declared `with` arguments it hands on.
+    // This step transposes it exactly as any other callee: the member of the expanded graph, built
+    // once per participating set, then the call with the value arguments, the cotangent, and the
+    // answers back on the source values the signature is about.
+    rt::GCGraph *const code      = call.code;
+    FunctionType *const codeType = code != nullptr ? code->funcType() : nullptr;
+    const size_t params          = codeType != nullptr ? codeType->normTypesCount() : 0;
+    if (code == nullptr || params == 0 || call.sources.size() != params) {
+        refuse(TransposeRefusalCause::CallNoTranspose);
+        os << " node=" << ref << " callee=" << calleeName << " params=" << params
+           << " sources=" << call.sources.size() << '\n';
+        return false;
+    }
+    GraphId transposed = rt::kInvalidGraphId;
+    {
+        const auto known = state.callees.find({code, call.participates});
+        if (known == state.callees.end()) {
+            transposed = group.reserve(
+                "transpose_of_" + std::string(code->name()),
+                "transpose_of_" + std::string(code->name()),
+                code->nameComesFromSource());
+            state.callees.emplace(TransposeState::MemberKey{code, call.participates}, transposed);
+            // The expanded graph lives in a program of its own (`closure_expand.cpp`): the walk
+            // reads the code's names there while it builds the member, and the member itself is a
+            // member of this group, so the program is put back before anything else is reserved.
+            const rt::Program *const reading = state.program;
+            state.program                    = call.program;
+            const bool built =
+                buildTransposeMember(state, code, transposed, os, call.participates, nullptr, true);
+            state.program = reading;
+            if (!built) {
+                // The callee's own refusal is the answer: keep its cause, and name the call that
+                // reached it. A refusal the callee recorded is not rewritten into a call refusal,
+                // which would send a reader to the wrong function.
+                if (state.refusal.cause == TransposeRefusalCause::Rule) {
+                    const TransposeRefusal nested = state.refusal;
+                    refuse(TransposeRefusalCause::Rule);
+                    state.refusal = nested;
+                    os << " node=" << ref << " callee=" << calleeName << " uri=" << nested.uri
+                       << " why=the-callee-has-no-rule\n";
+                    return false;
+                }
+                const TransposeRefusal nested = state.refusal;
+                refuse(TransposeRefusalCause::CallNoTranspose);
+                state.refusal = nested;
+                os << " node=" << ref << " callee=" << calleeName << '\n';
+                return false;
+            }
+        } else {
+            transposed = known->second;
+        }
+    }
+    std::vector<size_t> answersOf;
+    FunctionType *const transposedType = transposeSignature(
+        codeType,
+        call.participates,
+        &answersOf,
+        &state.calleeNeeds[{code, call.participates}],
+        code->lineage() != rt::kInvalidGraphId);
+    if (transposedType == nullptr || transposedType->normTypesCount() == 0) {
+        refuse(TransposeRefusalCause::CallNoTranspose);
+        os << " node=" << ref << " callee=" << calleeName << " signature\n";
+        return false;
+    }
+    const size_t memberValues = transposedType->normTypesCount() - 1;
+    const auto answered       = [&](size_t i) {
+        return std::find(answersOf.begin(), answersOf.end(), i) != answersOf.end();
+    };
+    std::vector<gc_node_ref_t> arguments;
+    // The arguments the member takes as values: one per parameter its signature answers nothing
+    // for (`answersOf` is the signature's own list, not a second reading of the type).
+    for (size_t i = 0; i < params; ++i) {
+        if (answered(i)) {
+            continue;
+        }
+        const gc_node_ref_t source   = call.sources[i];
+        const gc_node_ref_t argument = forward(source);
+        if (argument == rt::kInvalidNodeRef) {
+            // In a probe the value is the caller's parameter: the member asks for it as a value
+            // port (`askForParameterValue`) and the next round fills it, so an ask that learned a
+            // new port abandons this attempt without a refusal; a value that is nobody's parameter
+            // stays unforwarded and refuses the call by name.
+            if (askForParameterValue(source)) {
+                return false;
+            }
+            noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, source, i);
+            os << " param=" << i << " node=" << ref << " arg=" << source << " callee=" << calleeName
+               << " callee-params=" << params << " sources=" << call.sources.size() << '\n';
+            return false;
+        }
+        arguments.push_back(argument);
+    }
+    // The values the expanded member needs and its own parameters cannot give it: the capture
+    // ports of the signature, in the set's order, forwarded from the same source values.
+    for (const size_t idx : state.calleeNeeds[{code, call.participates}]) {
+        if (idx >= params) {
+            refuse(TransposeRefusalCause::CallNoTranspose);
+            os << " node=" << ref << " callee=" << calleeName << " need=" << idx << '\n';
+            return false;
+        }
+        const gc_node_ref_t source   = call.sources[idx];
+        const gc_node_ref_t captured = forward(source);
+        if (captured == rt::kInvalidNodeRef) {
+            if (askForParameterValue(source)) {
+                return false;
+            }
+            noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, source, idx);
+            os << " param=" << idx << " node=" << ref << " arg=" << source
+               << " callee=" << calleeName << '\n';
+            return false;
+        }
+        arguments.push_back(captured);
+    }
+    if (arguments.size() != memberValues) {
+        refuse(TransposeRefusalCause::CallNoTranspose);
+        os << " node=" << ref << " callee=" << calleeName << " values=" << arguments.size()
+           << " member=" << memberValues << '\n';
+        return false;
+    }
+    if (call.withSources.size() != transposedType->withTypesCount()) {
+        refuse(TransposeRefusalCause::CallNoTranspose);
+        os << " node=" << ref << " callee=" << calleeName << " withs=" << call.withSources.size()
+           << " member-withs=" << transposedType->withTypesCount() << '\n';
+        return false;
+    }
+    Type *const answerType    = transposedType->exitType();
+    gc_node_ref_t calleeValue = rt::kInvalidNodeRef;
+    if (call.calleeValue) {
+        auto *const closureType = camel::core::type::TupleType::create(std::vector<Type *>{});
+        calleeValue =
+            group.materializeFunctionValue(walkCtx.member, transposed, transposedType, closureType);
+    }
+    std::vector<gc_node_ref_t> withArguments;
+    if (calleeValue != rt::kInvalidNodeRef) {
+        withArguments.push_back(calleeValue);
+    }
+    for (size_t i = 0; i < call.withSources.size(); ++i) {
+        const gc_node_ref_t forwarded = forward(call.withSources[i]);
+        if (forwarded == rt::kInvalidNodeRef) {
+            if (askForParameterValue(call.withSources[i])) {
+                return false;
+            }
+            noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, call.withSources[i], params);
+            os << " node=" << ref << " callee=" << calleeName << " with=" << i
+               << " with-value=" << call.withSources[i] << '\n';
+            return false;
+        }
+        withArguments.push_back(forwarded);
+    }
+    std::vector<gc_node_ref_t> callArgs;
+    callArgs.reserve(arguments.size() + 2);
+    callArgs.insert(callArgs.end(), arguments.begin(), arguments.end());
+    callArgs.push_back(cotangent[ref]);
+    const gc_node_ref_t made = call.calleeValue ? draft.addCallNode(answerType, rt::GCCallBody{})
+                                                : draft.addFuncNode(transposed, answerType);
+    draft.setNormInputs(made, callArgs);
+    if (!withArguments.empty()) {
+        draft.setWithInputs(made, withArguments);
+    }
+    // The answers go back on the source values the expanded signature answers for -- the captured
+    // values first, the arguments after -- the same routing every call site makes.
+    const auto *answerTuple = answerType == nullptr
+                                  ? nullptr
+                                  : dynamic_cast<const camel::core::type::TupleType *>(answerType);
+    for (size_t k = 0; k < answersOf.size(); ++k) {
+        if (answersOf[k] >= params) {
+            continue;
+        }
+        if (answerTuple == nullptr) {
+            addCotangent(call.sources[answersOf[k]], made);
+            continue;
+        }
+        const gc_node_ref_t part =
+            draft.addMemberReadNode(answerTuple->typeAt(k), static_cast<uint32_t>(k));
+        draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
+        addCotangent(call.sources[answersOf[k]], part);
+    }
+    return true;
+}
 
 bool MemberWalk::nodeCallFunc(
     gc_node_ref_t ref, NodeCase nodeCase, const camel::runtime::GCNode *node) {
@@ -151,38 +341,6 @@ bool MemberWalk::nodeCallFunc(
         os << " node=" << ref << " kind=" << static_cast<int>(node->kind) << '\n';
         return false;
     }
-    // Skeleton 6.1: a call of a closure is a call of its code with the captures as extra arguments,
-    // so the captures' cotangents are answers of the transposed callee. That step is not built yet,
-    // and the transposed callee's type has no slot for them: a cotangent that landed on a capture
-    // port would be dropped without a word. Until the captures are passed as arguments, a call
-    // that hands a closure with captured values to a function refuses by name here. The callee
-    // value itself is not an argument: a call whose callee is a closure keeps the refusal it
-    // already has (`call-no-transpose ... reason=function-closure`).
-    {
-        const auto callWiths = function->withInputsOf(ref);
-        const gc_node_ref_t carrier =
-            !rt::isValid(calleeId)
-                ? (callWiths.empty() ? (inputs.empty() ? rt::kInvalidNodeRef : inputs.front())
-                                     : callWiths.front())
-                : rt::kInvalidNodeRef;
-        for (size_t k = 0; k < callWiths.size(); ++k) {
-            if (callWiths[k] == carrier || !closureWithCapturedCotangents(function, callWiths[k])) {
-                continue;
-            }
-            refuse(TransposeRefusalCause::ClosureCaptures);
-            os << " node=" << ref << " arg=with:" << k << " closure=" << callWiths[k] << '\n';
-            return false;
-        }
-        for (size_t k = 0; k < inputs.size(); ++k) {
-            if (inputs[k] == carrier || !closureWithCapturedCotangents(function, inputs[k])) {
-                continue;
-            }
-            refuse(TransposeRefusalCause::ClosureCaptures);
-            os << " node=" << ref << " arg=" << k << " closure=" << inputs[k] << '\n';
-            return false;
-        }
-    }
-
     auto *callee = state.program->graph(calleeId);
     if (callee == nullptr) {
         // The callee is the value the first input carries, and a value that is itself
@@ -199,6 +357,82 @@ bool MemberWalk::nodeCallFunc(
         const gc_node_ref_t carrier = capturedValues.empty()
                                           ? (inputs.empty() ? rt::kInvalidNodeRef : inputs.front())
                                           : capturedValues.front();
+        // The callee is a **closure value the body holds**: a `Bind` of a code over the values it
+        // captured. The call is the expanded call `closure_expand.h` states: the member of the
+        // expanded code, handed the captures the `Bind` carries and this call's arguments, in place
+        // of the `transpose(v)` reading below -- which has no place for a capture's cotangent.
+        // Refused by name when the code cannot be expanded; never read as one of the other values.
+        {
+            const camel::runtime::GCNode *const carrierNode =
+                carrier < nodeCount ? function->node(carrier) : nullptr;
+            if (carrierNode != nullptr && carrierNode->kind == rt::GCNodeKind::Bind &&
+                !capturedValues.empty()) {
+                const auto boundInputs = function->withInputsOf(carrier);
+                const std::vector<gc_node_ref_t> bound(boundInputs.begin(), boundInputs.end());
+                const rt::GCGraph *const code = state.program != nullptr
+                                                    ? state.program->calleeOf(
+                                                          state.program->tableForGraph(*function),
+                                                          *function,
+                                                          carrier)
+                                                    : nullptr;
+                std::string why;
+                const ClosureExpansion *const expansion =
+                    code != nullptr ? expandedClosureCode(state, code, bound.size(), why) : nullptr;
+                if (expansion == nullptr) {
+                    refuse(TransposeRefusalCause::CallNoTranspose);
+                    os << " node=" << ref << " callee=closure value=" << carrier << " why="
+                       << (code != nullptr ? why : std::string("the-closure-has-no-code")) << '\n';
+                    return false;
+                }
+                const FunctionType *const codeType = expansion->graph->funcType();
+                const size_t captures              = expansion->captures.size();
+                const size_t codeParams            = codeType->normTypesCount();
+                const size_t declaredWiths         = codeType->withTypesCount();
+                const auto callWiths               = function->withInputsOf(ref);
+                if (bound.size() != captures || bound.size() + inputs.size() != codeParams ||
+                    callWiths.size() != 1 + declaredWiths) {
+                    refuse(TransposeRefusalCause::CallNoTranspose);
+                    os << " node=" << ref << " callee=closure value=" << carrier
+                       << " captures=" << bound.size() << "/" << captures
+                       << " args=" << inputs.size() << "/" << codeParams
+                       << " withs=" << (callWiths.empty() ? 0 : callWiths.size() - 1) << "/"
+                       << declaredWiths << '\n';
+                    return false;
+                }
+                // The expanded code's parameters are the captures first, then the code's own; the
+                // call's own arguments are only the tail, so the participation of the leading
+                // places is read over the whole argument list (captures then arguments).
+                std::vector<gc_node_ref_t> allArgs(bound.begin(), bound.end());
+                allArgs.insert(allArgs.end(), inputs.begin(), inputs.end());
+                const ParticipatingPlaces places = participatingPlacesOf(
+                    walkCtx,
+                    function,
+                    allArgs,
+                    0,
+                    codeType,
+                    codeParams,
+                    portParameter,
+                    paramCount);
+                if (places.layoutMissing) {
+                    refuse(TransposeRefusalCause::CallNoTranspose);
+                    os << " node=" << ref << " callee=closure params=" << codeParams
+                       << " kind=call-layout\n";
+                    return false;
+                }
+                ClosureCallSite call;
+                call.code        = expansion->graph;
+                call.program     = expansion->program;
+                call.captures    = captures;
+                call.calleeValue = true;
+                call.sources.insert(call.sources.end(), bound.begin(), bound.end());
+                call.sources.insert(call.sources.end(), inputs.begin(), inputs.end());
+                call.withSources.assign(callWiths.begin() + 1, callWiths.end());
+                // `places.places` is already the expanded code's reading -- the captures are its
+                // leading parameters, and the set was read over them and the arguments together.
+                call.participates = places.places;
+                return nodeClosureCall(call, ref, graphNameOf(expansion->graph));
+            }
+        }
         // The value has to be one this graph can *carry* into the member: a **Port**,
         // which is a value the graph receives (a `with` parameter, or a closure port --
         // how a cut hands its linear half to the half that calls it). Its transpose is
@@ -404,52 +638,25 @@ bool MemberWalk::nodeCallFunc(
     // half's body is nothing but such calls, and a tangent has no value to forward.
     std::vector<bool> participates;
     const FunctionType *const calleeType = callee->funcType();
-    const bool liftedCallee              = isLiftedCalleeType(calleeType);
-    const std::optional<LiftedCallLayout> callLayout =
-        liftedCallee ? liftedCallLayoutOf(calleeType, calleeParams) : std::nullopt;
-    if (liftedCallee && !callLayout.has_value()) {
-        refuse(TransposeRefusalCause::CallNoTranspose);
-        os << " node=" << ref << " callee=" << callee->name() << " params=" << calleeParams
-           << " kind=call-layout\n";
-        return false;
-    }
-    const bool hasTangents = callLayout.has_value() && callLayout->hasTangents();
-    if (hasTangents) {
-        participates.assign(calleeParams, false);
-        for (size_t i = callLayout->valueCount; i < calleeParams; ++i) {
-            participates[i] = true;
+    bool hasTangents                     = false;
+    {
+        const ParticipatingPlaces places = participatingPlacesOf(
+            walkCtx,
+            function,
+            inputs,
+            argumentAt,
+            calleeType,
+            calleeParams,
+            portParameter,
+            paramCount);
+        if (places.layoutMissing) {
+            refuse(TransposeRefusalCause::CallNoTranspose);
+            os << " node=" << ref << " callee=" << callee->name() << " params=" << calleeParams
+               << " kind=call-layout\n";
+            return false;
         }
-    } else if (
-        !participates.empty() || (function->funcType() != nullptr &&
-                                  function->funcType()->isInstanceOfTypeFunction("JvpTangent"))) {
-        // A member whose own linear places are known -- the call site's set (`participates`,
-        // which the transposition of a function the caller marked linear carries), or the places
-        // the signature itself reads as tangents (a helper variant's `JvpTangent<F, T>` label) --
-        // hands that reading to the calls it makes: a plain call whose argument is the value of
-        // one of those places is the callee being asked to be linear in that argument. Naming
-        // those places here is what the callee's own transpose reads to answer a cotangent for
-        // each linear parameter and still receive the values it reads, without a per-call record
-        // on the node.
-        const std::span<const gc_node_ref_t> ports = function->normPorts();
-        std::vector<bool> linear(calleeParams, false);
-        bool anyLinear = false;
-        for (size_t i = 0; i < calleeParams && argumentAt + i < inputs.size(); ++i) {
-            const gc_node_ref_t argument = inputs[argumentAt + i];
-            for (size_t q = 0; q < ports.size(); ++q) {
-                if (ports[q] != argument) {
-                    continue;
-                }
-                const size_t at = q < portParameter.size() ? portParameter[q] : paramCount;
-                if (at < paramCount && participatesOf(at)) {
-                    linear[i] = true;
-                    anyLinear = true;
-                }
-                break;
-            }
-        }
-        if (anyLinear) {
-            participates = std::move(linear);
-        }
+        participates = places.places;
+        hasTangents  = places.hasTangents;
     }
     // A callee that answers the pair (value, tangent). **The same rule the arm path
     // applies** -- cut the callee by its content, transpose the second half, turn this
@@ -478,6 +685,34 @@ bool MemberWalk::nodeCallFunc(
             os << " node=" << ref << " callee=" << callee->name()
                << " pair=1 why=no-cotangent-on-the-tangent-component\n";
             return false;
+        }
+        // A closure with captured values handed to the pair's callee (`pair f(closure)`): the pair
+        // rule cuts the callee by its content and has no answer for a capture's cotangent, and
+        // forwarding the closure as a value drops it. Refused by name instead.
+        {
+            bool handsAClosure = false;
+            for (const gc_node_ref_t with : function->withInputsOf(ref)) {
+                const camel::runtime::GCNode *const at = function->node(with);
+                if (at != nullptr && at->kind == rt::GCNodeKind::Bind &&
+                    !function->withInputsOf(with).empty()) {
+                    handsAClosure = true;
+                    break;
+                }
+            }
+            for (size_t q = 0; q < calleeParams && !handsAClosure && argumentAt + q < inputs.size();
+                 ++q) {
+                const camel::runtime::GCNode *const at = function->node(inputs[argumentAt + q]);
+                if (at != nullptr && at->kind == rt::GCNodeKind::Bind &&
+                    !function->withInputsOf(inputs[argumentAt + q]).empty()) {
+                    handsAClosure = true;
+                }
+            }
+            if (handsAClosure) {
+                refuse(TransposeRefusalCause::CallNoTranspose);
+                os << " node=" << ref << " callee=" << callee->name()
+                   << " pair=1 why=the-pair-callee-takes-a-closure\n";
+                return false;
+            }
         }
         PairCall pairCall;
         pairCall.callee    = callee;
@@ -522,6 +757,159 @@ bool MemberWalk::nodeCallFunc(
            << " why=no-cotangent-for-the-answer\n";
         return false;
     }
+    // A **closure handed to a by-name callee**: the call hands the callee a function value a body
+    // made -- a `Bind` of a code over its captures -- as a `with` or an ordinary argument
+    // (`map(f')`). The call is the expanded call `closure_expand.h` states: the member of the
+    // callee with the slot replaced by the closure and the captures leading its parameters, and
+    // this call hands it the captures the `Bind` carries. The other shape, one step below, is a
+    // callee that takes its captures as trailing `with` arguments itself (parameterized by a direct
+    // call).
+    {
+        const auto callWiths       = function->withInputsOf(ref);
+        const size_t firstWith     = isCall && argumentAt == 0 ? 1 : 0;
+        const size_t declaredWiths = calleeType->withTypesCount();
+        const bool parameterizedWithCaptures =
+            callee->closureNodes().empty() && callee->withPorts().size() > declaredWiths;
+        bool bindAtWith       = false;
+        size_t bindSlot       = 0;
+        gc_node_ref_t bindRef = rt::kInvalidNodeRef;
+        for (size_t i = 0; i < declaredWiths && firstWith + i < callWiths.size(); ++i) {
+            const camel::runtime::GCNode *const at = function->node(callWiths[firstWith + i]);
+            if (at != nullptr && at->kind == rt::GCNodeKind::Bind) {
+                bindAtWith = true;
+                bindSlot   = i;
+                bindRef    = callWiths[firstWith + i];
+                break;
+            }
+        }
+        if (bindRef == rt::kInvalidNodeRef) {
+            for (size_t q = 0; q < calleeParams && argumentAt + q < inputs.size(); ++q) {
+                const camel::runtime::GCNode *const at = function->node(inputs[argumentAt + q]);
+                if (at != nullptr && at->kind == rt::GCNodeKind::Bind) {
+                    bindSlot = q;
+                    bindRef  = inputs[argumentAt + q];
+                    break;
+                }
+            }
+        }
+        const auto refuseWhy = [&](const char *what) {
+            refuse(TransposeRefusalCause::CallNoTranspose);
+            os << " node=" << ref << " callee=" << callee->name() << " why=" << what << '\n';
+            return false;
+        };
+        if (bindRef != rt::kInvalidNodeRef) {
+            if (parameterizedWithCaptures) {
+                return refuseWhy("the-callee-hands-captures-two-ways");
+            }
+            if (!callee->closureNodes().empty()) {
+                return refuseWhy("the-callee-is-a-closure-code");
+            }
+            if (!bindAtWith && bindSlot < participates.size() && participates[bindSlot]) {
+                return refuseWhy("the-bound-value-is-a-tangent-place");
+            }
+            const auto boundInputs = function->withInputsOf(bindRef);
+            const std::vector<gc_node_ref_t> bound(boundInputs.begin(), boundInputs.end());
+            const rt::GCGraph *const code = state.program != nullptr
+                                                ? state.program->calleeOf(
+                                                      state.program->tableForGraph(*function),
+                                                      *function,
+                                                      bindRef)
+                                                : nullptr;
+            std::string why;
+            const ClosureExpansion *const expansion = code != nullptr ? expandedCalleeOverBind(
+                                                                            state,
+                                                                            callee,
+                                                                            bindAtWith,
+                                                                            bindSlot,
+                                                                            code,
+                                                                            bound.size(),
+                                                                            why)
+                                                                      : nullptr;
+            if (expansion == nullptr) {
+                refuse(TransposeRefusalCause::CallNoTranspose);
+                os << " node=" << ref << " callee=" << callee->name()
+                   << (bindAtWith ? " with=" : " arg=") << bindSlot
+                   << " why=" << (code != nullptr ? why : std::string("the-closure-has-no-code"))
+                   << '\n';
+                return false;
+            }
+            if (firstWith + declaredWiths > callWiths.size()) {
+                refuse(TransposeRefusalCause::CallNoTranspose);
+                os << " node=" << ref << " callee=" << callee->name()
+                   << " withs=" << (callWiths.empty() ? 0 : callWiths.size() - 1) << "/"
+                   << declaredWiths << " why=the-call-does-not-name-its-with-arguments\n";
+                return false;
+            }
+            ClosureCallSite call;
+            call.code    = expansion->graph;
+            call.program = expansion->program;
+            // The callee's member leads with the captures -- they are parameters of its expanded
+            // signature (`skeleton.cn.md` 6.1), so the call hands the `Bind`'s captures first.
+            call.captures    = expansion->captures.size();
+            call.calleeValue = isCall && argumentAt == 0;
+            call.sources.insert(call.sources.end(), bound.begin(), bound.end());
+            for (size_t p = 0; p < calleeParams; ++p) {
+                if (!bindAtWith && p == bindSlot) {
+                    continue;
+                }
+                call.sources.push_back(inputs[argumentAt + p]);
+            }
+            for (size_t i = 0; i < declaredWiths; ++i) {
+                if (bindAtWith && i == bindSlot) {
+                    continue;
+                }
+                call.withSources.push_back(callWiths[firstWith + i]);
+            }
+            std::vector<bool> places;
+            if (!participates.empty()) {
+                for (size_t p = 0; p < calleeParams; ++p) {
+                    if (!bindAtWith && p == bindSlot) {
+                        continue;
+                    }
+                    places.push_back(participates[p]);
+                }
+            }
+            call.participates = expandedPlacesOf(expansion->captures, places);
+            return nodeClosureCall(call, ref, callee->name());
+        }
+        if (parameterizedWithCaptures) {
+            // A code called directly with its captures as trailing `with` arguments: the same
+            // reading of a closure call, with the call site naming the captures itself.
+            const size_t captures = callee->withPorts().size() - declaredWiths;
+            if (firstWith + declaredWiths + captures > callWiths.size()) {
+                refuse(TransposeRefusalCause::CallNoTranspose);
+                os << " node=" << ref << " callee=" << callee->name()
+                   << " withs=" << (callWiths.empty() ? 0 : callWiths.size() - 1)
+                   << " declared=" << declaredWiths << " captures=" << captures
+                   << " why=the-call-does-not-name-its-captures\n";
+                return false;
+            }
+            std::string why;
+            const ClosureExpansion *const expansion =
+                expandedClosureCode(state, callee, captures, why);
+            if (expansion == nullptr) {
+                refuse(TransposeRefusalCause::CallNoTranspose);
+                os << " node=" << ref << " callee=" << callee->name() << " why=" << why << '\n';
+                return false;
+            }
+            ClosureCallSite call;
+            call.code        = expansion->graph;
+            call.program     = expansion->program;
+            call.captures    = expansion->captures.size();
+            call.calleeValue = isCall && argumentAt == 0;
+            for (size_t j = 0; j < captures; ++j) {
+                call.sources.push_back(callWiths[firstWith + declaredWiths + j]);
+            }
+            for (size_t p = 0; p < calleeParams; ++p) {
+                call.sources.push_back(inputs[argumentAt + p]);
+            }
+            for (size_t i = 0; i < declaredWiths; ++i) {
+                call.withSources.push_back(callWiths[firstWith + i]);
+            }
+            call.participates = expandedPlacesOf(expansion->captures, participates);
+            return nodeClosureCall(call, ref, callee->name());
+        }
+    }
     // The member, built as the shape the participating set names -- the same build the
     // arm path asks for, one graph per callee. It is built **before** the signature is
     // asked for, because the build is what discovers the values the member needs
@@ -536,7 +924,7 @@ bool MemberWalk::nodeCallFunc(
                 "transpose_of_" + std::string(callee->name()),
                 callee->nameComesFromSource());
             state.callees.emplace(TransposeState::MemberKey{callee, participates}, transposed);
-            if (!buildTransposeMember(state, callee, transposed, os, participates)) {
+            if (!buildTransposeMember(state, callee, transposed, os, participates, nullptr, true)) {
                 // A callee that stopped because its family holds no rule for one of its operators
                 // is refused at that operator, not at this call: the caller's reader has to be
                 // told which operator has no transpose, and this call's only fault is that it
@@ -546,23 +934,12 @@ bool MemberWalk::nodeCallFunc(
                 // reaches rather than in the callee's own, so the cause is read from the whole
                 // refusal and not from its graph: the record that reaches the caller names the
                 // operator, whichever body has it.
-                //
-                // A callee that stopped on a call handing a closure with captured values
-                // (`closure-captures`) is propagated the same way: the sentence a reader needs is
-                // the callee's own -- that call is the one the cotangents would be dropped at --
-                // and a caller's sentence about a callee with no transpose would bury it one call
-                // deeper per call.
-                if (state.refusal.cause == TransposeRefusalCause::Rule ||
-                    state.refusal.cause == TransposeRefusalCause::ClosureCaptures) {
+                if (state.refusal.cause == TransposeRefusalCause::Rule) {
                     const TransposeRefusal nested = state.refusal;
                     refuse(nested.cause);
                     state.refusal = nested;
-                    os << " node=" << ref << " callee=" << callee->name();
-                    if (nested.cause == TransposeRefusalCause::Rule) {
-                        os << " uri=" << nested.uri << " why=the-callee-has-no-rule\n";
-                    } else {
-                        os << " why=the-callee-hands-a-closure\n";
-                    }
+                    os << " node=" << ref << " callee=" << callee->name() << " uri=" << nested.uri
+                       << " why=the-callee-has-no-rule\n";
                     return false;
                 }
                 refuse(TransposeRefusalCause::CallNoTranspose);
@@ -616,15 +993,16 @@ bool MemberWalk::nodeCallFunc(
         // `transpose/walk.h`.
         noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, ref, param);
     };
-    // A member built for a call site's participating set (the participant flags the call site
-    // asked with) is called by that call site, which holds the source call's argument for every
-    // parameter; a value the member's callee needs for a place the member answers can therefore
-    // still be a capture port, and the call site fills it from the argument it has. A member built
-    // from its type alone has no such caller: the operator's own transposition promises no value
-    // ports for answered places, so the value is refused where it stands (`mt`'s shape in
-    // `transpose_many_parameters.cml`: the pullback of the whole rule with respect to the tangents
-    // themselves).
-    const bool explicitPlaces = walkCtx.participates != nullptr && !walkCtx.participates->empty();
+    // A member built for a call site -- whether the call site asked with a participating set or
+    // with none (a type-based member of a call inside a body) -- is called by that call site, which
+    // holds the source call's argument for every parameter; a value the member's callee needs for a
+    // place the member answers can therefore still be a capture port, and the call site fills it
+    // from the argument it has. Only the operator's own transposition has no such caller: it
+    // promises no value ports for answered places by its type, so the value is refused where it
+    // stands (`mt`'s shape in `transpose_many_parameters.cml`: the pullback of the whole rule with
+    // respect to the tangents themselves).
+    const bool explicitPlaces = walkCtx.builtForACallSite ||
+                                (walkCtx.participates != nullptr && !walkCtx.participates->empty());
     std::vector<gc_node_ref_t> arguments;
     // Which of the callee's parameters this call hands a value for: exactly the parameters
     // the member's signature took no answer for. That set is `answersOf` -- the list

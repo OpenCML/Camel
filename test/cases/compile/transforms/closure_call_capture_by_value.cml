@@ -1,0 +1,19 @@
+/**
+ * A closure the body holds and calls, with a captured value the derivative reads: `f() = h(x)` with
+ * `let h = func (t: f32) { t * k }`, `h` capturing `k` from the caller's frame, so the gradient of
+ * the first `with` value `x` is `k = 2.0`. A call of a closure is a call of its code with the
+ * captures as leading arguments (skeleton 6.1): the transposed member is the code's with `k` first,
+ * the linear part of the captures is transposed as usual, and the rest is a value the member reads.
+ */
+import { grad } from vjp
+
+with <x: f32, k: f32>
+func f() => f32 {
+    let h = func (t: f32) { t * k }
+    return h(x)
+}
+
+func main() sync {
+    let dx = grad(f)<3.0, 2.0>()
+    'by_value dx={}' -> format<dx> -> println
+}

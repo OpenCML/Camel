@@ -9,20 +9,22 @@
 //
 // A bare function name in an argument position is a DATA node holding a static function
 // (`transpose_function_value_no_capture.cml`), and `GCGraph::calleeIdOf` does not answer for a DATA
-// node -- so the walk has nothing to misread: the callee is the closure the body assembled, that value
-// names no graph at the call site, and the refusal is the one the transform has for exactly that value:
+// node -- so the walk has nothing to misread: the callee is the closure the body assembled. Under the
+// closure-call rule (`skeleton.cn.md` 6.1) the call reaches the closure's code `__g_568____closure`
+// with the capture `x` as its leading parameter, the member of the expanded code is built, and what
+// refuses is its rule reading a value the caller does not carry -- `a(b)` is a call through the
+// parameter `a`:
 //
-//     TRANSPOSE function=f skip=call-no-transpose node=5 callee=none value=3:0 with=2:4 reason=function-closure
+//     TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry
+//     TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure
 //
-// That is the reading the sibling case now gets too -- it did not when this case was written, and the
-// pair is what made the defect visible: the same shape, refused correctly when the argument is a name
-// and misread when it is a call, because a call is the one argument that *does* name a graph, and the
-// walk read that graph as this call's callee. The fix was to stop asking the operands, so
-// both programs read the same line, and the difference between them is now only the node the argument
-// stands for -- a DATA holding a function, or a FUNC holding a call.
+// The sibling case reads the same pair -- the difference between the two programs is only the node the
+// argument stands for, a DATA holding a function or a FUNC holding a call, and neither is taken for
+// the callee. Before the closure-call rule both were refused one layer earlier as
+// `reason=function-closure`, the transform's old word for "a closure names no graph here".
 //
 // The node numbers are not pinned in the plan: they are positional, and the shape is what this case is
-// about. Measured on `nvm`: exit 1, the line above, and the diagnostic
+// about. Measured on `nvm`: exit 1, the two lines above, and the diagnostic
 // `transpose has no transpose for this function`.
 import rulesets.transpose
 import { transpose } from transforms
