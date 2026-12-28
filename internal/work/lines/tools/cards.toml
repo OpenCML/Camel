@@ -7,3 +7,8 @@ done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影�
 id = "C-1216-1060"
 do = "gate-static static 8/13 五子检查底带红（std includes 2 行、document snippets 为 2a65 新账；document links 11 断链、citations、stdlib declarations 旧账），详见 tools/history 12-28 条；修 2a65 两处、旧账逐条归因。"
 done = "gate-static static 13/13；新账修掉、旧账逐条归因；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1069"
+do = "工作站磁盘剩 40 GB：清理——① 只读列最大十目录与大小、今天涨最快 ② 四条全满足才删（我们建的/无活进程会话/树净且无未推未归档唯一副本/可再生或卡关枝合）：已关卡工作树、合并位与晋级旧树安装、D:\\Temp 超一天日志与拆树、旧拷回读数 ③ 主检出/别的项目/唯一副本/在跑的 378 与 B 批只列不动；不 gc/prune；报删前删后余量、删的类、还问什么；不停合并晋级。"
+done = "释放量（删前/删后）；四条件逐类留证；只列不动清单；无 gc/prune；合并/晋级未受影响；清理记录进 tools history。"
