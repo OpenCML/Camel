@@ -1707,12 +1707,13 @@ struct TypeChecker::Impl {
             if (literal != OracleAnswer::Unknown) {
                 return literal;
             }
-            if (operatorSite && candidate != nullptr &&
+            if (operatorSite && candidate != nullptr && !candidate->native &&
                 candidate->form != Candidate::Form::OperatorRule) {
-                // The operator's condition is answered here for a built-in or module operator rule
-                // only: that answer names the kernel a build-time evaluation runs. An operator the
-                // program declares carries its own condition, and that condition's reading, like
-                // its choice, stays the graph builder's operator selection.
+                // The operator's condition is answered here for a built-in or module rule only --
+                // the group rule, or the module's native declaration (`println`, `is_empty`,
+                // `max_kernel`): that answer names the kernel a build-time evaluation runs. An
+                // operator the program declares carries its own condition, and that condition's
+                // reading, like its choice, stays the graph builder's operator selection.
                 return OracleAnswer::Unknown;
             }
             const camel::core::module::Module *scope =
