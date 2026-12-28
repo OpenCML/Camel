@@ -1636,10 +1636,10 @@ e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
 11dde9908a372d66 ok test/cases/compile/module_cache_readback/lib.cml
 4bfd658a44d16a99 ok test/cases/compile/module_cache_readback/main.cml
 0f5fb9d3a75f4ec1 ok test/cases/compile/module_cache_same_name/main.cml
-1b3cb469d668b3f7 ok test/cases/compile/module_cache_same_name/a/lib.cml
-d1f14e642f30d2b6 ok test/cases/compile/module_cache_same_name/a/one.cml
-5b64759c033d425a ok test/cases/compile/module_cache_same_name/b/lib.cml
-d1f14e642f30d2b6 ok test/cases/compile/module_cache_same_name/b/one.cml
+9960b17733fa39b3 ok test/cases/compile/module_cache_same_name/a/lib.cml
+fb4adf5e47617b27 ok test/cases/compile/module_cache_same_name/a/one.cml
+022928b5c62b221e ok test/cases/compile/module_cache_same_name/b/lib.cml
+fb4adf5e47617b27 ok test/cases/compile/module_cache_same_name/b/one.cml
 57425f3a4acefac4 ok test/cases/compile/module_imports/conf_b.cml
 042ee245437b4f37 ok test/cases/compile/module_imports/conf_c.cml
 ec54e48653a7d2e1 ok test/cases/compile/module_imports/conf_s.cml
@@ -4274,6 +4274,10 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 7a702677918846cc ok test/cases/modules/autodiff/has_aux_refused_shapes.cml
 38122ecb7d3b3d79 ok test/cases/modules/autodiff/has_aux_vjp_named.cml
 07bd2c1aaff29fdd ok test/cases/modules/autodiff/has_aux_vjp_pair.cml
+2e072023def2eddc ok test/cases/modules/autodiff/identity_each_grad.cml
+66a42f54746afec3 ok test/cases/modules/autodiff/identity_each_refused_keyed.cml
+b490f574ac26b559 ok test/cases/modules/autodiff/identity_each_refused_several.cml
+0780af28a9e88208 ok test/cases/modules/autodiff/identity_each_refused_spread.cml
 219f06584f44362c ok test/cases/modules/autodiff/impl_body_beyond_declaration.cml
 62d2c2b5c5e4f2d9 ok test/cases/modules/autodiff/impl_body_within_declaration.cml
 6d657e338474a297 ok test/cases/modules/autodiff/jax_batching.cml

@@ -802,8 +802,10 @@ class Builder {
     };
 
     /// The top-level value a cached function's capture name names: a value of the capturing
-    /// module when the name has no module part, or a value of the one module named before `::`.
-    /// False with `detail` when this program has no one such value.
+    /// module when the name has no module part, or a value of the module named before `::`, found
+    /// among the modules the capturing unit imports or the imports lead to before the program's
+    /// units are asked. False with `detail` when this program has no one such value, including a
+    /// name more than one module it reaches declares.
     bool cachedCaptureValue(
         const ModuleUnit &capturing, const std::string &name, TopLevelDeclaration *&declaration,
         std::string &detail) const;

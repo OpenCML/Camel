@@ -1382,6 +1382,32 @@ class ForwardRewrite {
     /// transpose moves an array's cotangent to the space's own, which a space whose rounds a
     /// filter drops or arrival order renumbers does not keep.
     void refuseFilteredOrArrivedEach(gc_node_ref_t each);
+    /// Whether a gradient reaches a value an EACH iterates: some normal input's type carries a
+    /// tangent and the input reads a differentiated value. `rewriteEach` asks it of a computing
+    /// body and `run` of an identity body, and the shapes neither rule covers are the same.
+    bool eachSpaceOverGradient(gc_node_ref_t each);
+    /// Whether an EACH iterates exactly one array or stream in array form: the one space its
+    /// positional rules (the identity transpose and the tape of a computing body) place rounds on.
+    bool walksOneArrayOrStream(gc_node_ref_t each);
+    /// An EACH's body region and the two shapes that read it: `EachKey` regions make it keyed, and
+    /// a body region whose exit is not `Value` hands out a run. `rewriteEach` and the identity
+    /// classification ask the same question of the same node, so the refusal of a computing body
+    /// and the refusal of an identity body name the same shape.
+    struct EachShape {
+        uint32_t bodyRegion = camel::graph::kNoRegion;
+        bool keyed          = false;
+        bool spreads        = false;
+    };
+    EachShape eachShapeOf(gc_node_ref_t each);
+    /// The refusals of the shapes no positional rule covers, one sentence and one place each.
+    /// `rewriteEach` refuses a computing body with them; `run` refuses an identity body of the
+    /// same shape, which `eachIsTheElement` admits because the body hands out a port of the
+    /// region's own: a keyed EACH's value is a Map with no tangent (and its keys are not the
+    /// space), a round that hands out a run flattens the space, and a space of several sequences
+    /// is not one array or stream whose element the copy would be.
+    void refuseKeyedEach(gc_node_ref_t each);
+    void refuseSpreadEach(gc_node_ref_t each);
+    void refuseSeveralSequencesEach(gc_node_ref_t each);
     /// Whether a value depends, through the graph's data and control edges, on a port that
     /// carries a tangent. A loop over an array that does not can never need the array's
     /// gradient: nothing differentiated flows into it, so its reverse pass does not carry one
@@ -2324,12 +2350,25 @@ void ForwardRewrite::run() {
     }
     for (gc_node_ref_t each : eaches) {
         if (eachIsTheElement(draft().view(), each)) {
-            // A Keep- or Arrived-joined EACH whose body hands out the element is not the identity
-            // whenever its iterated space is one active array or stream: a dropped round leaves no
-            // position in the result for the space's element, and arrival order numbers a position
-            // by completion rather than by the element's place. `rewriteEach` refuses a computing
-            // body over that space by name; the identity path is not where `rewriteEach` runs, so
-            // the same refusal is made here and the EACH is not entered as an identity.
+            // A body that hands out the element itself is the identity only when its space is one
+            // array or stream and its rounds are that space's positions in order. A Keep- or
+            // Arrived-joined EACH drops or renumbers positions; a keyed EACH's value is a Map (no
+            // tangent, and its keys are not the space); a round that hands out a run flattens the
+            // space; and a space of several sequences is not the array or stream the copy would
+            // be. `rewriteEach` refuses a computing body of each shape over a gradient-carrying
+            // space by name; the identity path is not where `rewriteEach` runs, so the same
+            // refusals are made here and the EACH is not entered as an identity.
+            const bool spaceOverGradient = eachSpaceOverGradient(each);
+            const EachShape shape        = eachShapeOf(each);
+            if (shape.keyed && spaceOverGradient) {
+                refuseKeyedEach(each);
+            }
+            if (shape.spreads && spaceOverGradient) {
+                refuseSpreadEach(each);
+            }
+            if (!walksOneArrayOrStream(each) && spaceOverGradient) {
+                refuseSeveralSequencesEach(each);
+            }
             if (filteredOrArrivedOverGradientSpace(each)) {
                 refuseFilteredOrArrivedEach(each);
             }
@@ -3411,20 +3450,67 @@ void buildEachReverseClosure(
     setResult(transaction, addAggregate(transaction, siteTangents, results));
 }
 
-bool ForwardRewrite::filteredOrArrivedOverGradientSpace(gc_node_ref_t each) {
+bool ForwardRewrite::eachSpaceOverGradient(gc_node_ref_t each) {
+    for (gc_node_ref_t input : copyOf(draft().normInputsOf(each))) {
+        if (carriesGradient(typeOf(transaction_, input)) && dependsOnTangentPort(input)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ForwardRewrite::walksOneArrayOrStream(gc_node_ref_t each) {
     const auto payload = draft().eachBodyOf(each);
-    if (payload.join == rt::EachJoin::Collect || payload.spaceForm != 0) {
+    if (payload.spaceForm != 0) {
         return false;
     }
     const std::vector<gc_node_ref_t> normInputs = copyOf(draft().normInputsOf(each));
     if (normInputs.size() != 1) {
         return false;
     }
-    const gc_node_ref_t space = normInputs.front();
-    Type *const spaceType     = typeOf(transaction_, space);
+    Type *const spaceType = typeOf(transaction_, normInputs.front());
     return spaceType != nullptr &&
-           (spaceType->code() == TypeCode::Array || spaceType->code() == TypeCode::Stream) &&
-           carriesGradient(spaceType) && dependsOnTangentPort(space);
+           (spaceType->code() == TypeCode::Array || spaceType->code() == TypeCode::Stream);
+}
+
+ForwardRewrite::EachShape ForwardRewrite::eachShapeOf(gc_node_ref_t each) {
+    EachShape shape;
+    for (const uint32_t region : draft().view().regionsOwnedBy(each)) {
+        const auto record = draft().view().region(region);
+        if (record.kind == camel::graph::RegionKind::EachBody) {
+            shape.bodyRegion = region;
+            shape.spreads    = record.exit != camel::graph::RegionExit::Value;
+        }
+        if (record.kind == camel::graph::RegionKind::EachKey) {
+            shape.keyed = true;
+        }
+    }
+    return shape;
+}
+
+void ForwardRewrite::refuseKeyedEach(gc_node_ref_t each) {
+    failAt(draft().nodeOrigin(each), "a keyed 'each' has no derivative rule");
+}
+
+void ForwardRewrite::refuseSpreadEach(gc_node_ref_t each) {
+    failAt(
+        draft().nodeOrigin(each),
+        "an 'each' whose round hands out a run has no derivative rule");
+}
+
+void ForwardRewrite::refuseSeveralSequencesEach(gc_node_ref_t each) {
+    failAt(
+        draft().nodeOrigin(each),
+        "an 'each' whose iterated space is not one array or stream and whose elements can "
+        "carry a gradient has no derivative rule");
+}
+
+bool ForwardRewrite::filteredOrArrivedOverGradientSpace(gc_node_ref_t each) {
+    const auto payload = draft().eachBodyOf(each);
+    if (payload.join == rt::EachJoin::Collect) {
+        return false;
+    }
+    return walksOneArrayOrStream(each) && eachSpaceOverGradient(each);
 }
 
 void ForwardRewrite::refuseFilteredOrArrivedEach(gc_node_ref_t each) {
@@ -3441,7 +3527,6 @@ void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
     }
     auto &draft                                 = transaction_.edit();
     Type *const oldType                         = typeOf(transaction_, each);
-    const auto payload                          = draft.eachBodyOf(each);
     const std::vector<gc_node_ref_t> normInputs = copyOf(draft.normInputsOf(each));
     std::optional<gc_node_ref_t> iterable;
     Type *iterableType = nullptr;
@@ -3453,47 +3538,24 @@ void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
     // round per element, each round's element cotangent going back to the element's position. A
     // space of several sequences, a keyed EACH, a round that hands out a run, and a filter or
     // arrival-order join over an active sequence have no such positional rule: each is refused by
-    // name here rather than losing the gradient it cannot place.
-    std::vector<gc_node_ref_t> activeSpace;
-    for (gc_node_ref_t input : normInputs) {
-        if (carriesGradient(typeOf(transaction_, input)) && dependsOnTangentPort(input)) {
-            activeSpace.push_back(input);
-        }
-    }
-    const bool spaceIsOneSequence =
-        normInputs.size() == 1 && iterableType != nullptr &&
-        (iterableType->code() == TypeCode::Array || iterableType->code() == TypeCode::Stream) &&
-        payload.spaceForm == 0;
-    const bool carryArray = spaceIsOneSequence && !activeSpace.empty();
-    uint32_t bodyRegion   = camel::graph::kNoRegion;
-    bool keyed            = false;
-    bool spreads          = false;
-    for (const uint32_t region : draft.view().regionsOwnedBy(each)) {
-        const auto record = draft.view().region(region);
-        if (record.kind == camel::graph::RegionKind::EachBody) {
-            bodyRegion = region;
-            spreads    = record.exit != camel::graph::RegionExit::Value;
-        }
-        if (record.kind == camel::graph::RegionKind::EachKey) {
-            keyed = true;
-        }
-    }
+    // name here -- and at the identity classification of the same shape in `run` -- rather than
+    // losing the gradient it cannot place.
+    const bool spaceOverGradient  = eachSpaceOverGradient(each);
+    const bool spaceIsOneSequence = walksOneArrayOrStream(each);
+    const bool carryArray         = spaceIsOneSequence && spaceOverGradient;
+    const EachShape shape         = eachShapeOf(each);
+    const uint32_t bodyRegion     = shape.bodyRegion;
     GUARD(
         bodyRegion != camel::graph::kNoRegion,
         "autodiff: an EACH has no body region to rewrite.");
-    if (keyed) {
-        failAt(draft.nodeOrigin(each), "a keyed 'each' has no derivative rule");
+    if (shape.keyed) {
+        refuseKeyedEach(each);
     }
-    if (spreads) {
-        failAt(
-            draft.nodeOrigin(each),
-            "an 'each' whose round hands out a run has no derivative rule");
+    if (shape.spreads) {
+        refuseSpreadEach(each);
     }
-    if (!carryArray && !activeSpace.empty()) {
-        failAt(
-            draft.nodeOrigin(each),
-            "an 'each' whose iterated space is not one array or stream and whose elements can "
-            "carry a gradient has no derivative rule");
+    if (!carryArray && spaceOverGradient) {
+        refuseSeveralSequencesEach(each);
     }
     if (filteredOrArrivedOverGradientSpace(each)) {
         refuseFilteredOrArrivedEach(each);

@@ -10,12 +10,18 @@
  * row, so its body never loads on a hit. Both keys are the module's identity
  * (`Context::moduleIdentity`), so both declarations and both bodies reach the run.
  *
+ * Each `one` unit also reads its own `lib`'s top-level value (`lib::bias`), which a cached
+ * function graph keeps as a capture named `module::value`. A capture's module part is resolved
+ * through the modules the capturing unit imports or its imports lead to, so two modules named
+ * `lib` do not make the capture ambiguous: a warm run that refused the body over the name would
+ * print the right lines from source and still be a miss.
+ *
  * The fixture sits under `test/cases/compile/module_cache_same_name/` and is copied to a scratch
  * directory: a cold run on a fresh cache, a warm run on the same cache and a run with the cache
  * off print the same lines, the cold run names both `lib` units as misses and writes their
- * containers, and the warm run takes both `lib` units and both `one` units from the cache (a
- * cache entry refused and recompiled from source also prints the right lines, and that is not the
- * cache working).
+ * containers, and the warm run takes the prelude unit, both `lib` units and both `one` units from
+ * the cache (a cache entry refused and recompiled from source also prints the right lines, and
+ * that is not the cache working).
  *
  * Run with `node test/tools/module-cache-same-name.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -52,9 +58,11 @@ const want = [
     '{ n: 7 }',
     '7',
     'E::A(3)',
+    '3',
     '{ text: hi, flag: true }',
     'true',
     'E::X(yo)',
+    '9',
 ].join('\n')
 
 const checks = []
@@ -140,6 +148,7 @@ const warm = run(['--cache-root-only', '--cache-dir', cacheDir, '--time-phases',
 const warmLib = libCacheRows(warm.stderr)
 const warmOneA = rowsOf(warm.stderr, 'a.one')
 const warmOneB = rowsOf(warm.stderr, 'b.one')
+const warmPrelude = rowsOf(warm.stderr, 'prelude')
 
 check(
     'warm: the program prints the same report from the cache',
@@ -159,6 +168,12 @@ check(
             !rows.some((row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch')
     ),
     `a.one ${JSON.stringify(warmOneA)}, b.one ${JSON.stringify(warmOneB)}`
+)
+check(
+    'warm: the prelude unit is taken from the cache and does not miss',
+    warmPrelude.some((row) => row.name === 'cache.hit') &&
+        !warmPrelude.some((row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch'),
+    `prelude ${JSON.stringify(warmPrelude)}`
 )
 check(
     'warm: no cache entry of the program was refused and recompiled from source',
