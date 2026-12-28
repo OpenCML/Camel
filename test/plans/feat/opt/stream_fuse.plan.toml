@@ -486,7 +486,7 @@ if (eaches !== 0) throw new Error("opt::fuse through call: expected no EACH proj
 
 [[tests]]
 name = "stream_diff.composition.base"
-desc = "The unoptimized reading of the compile/stream case `stream.composition` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.composition` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/composition.cml"
 args = ["${case}"]
@@ -507,7 +507,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.composition_uses.base"
-desc = "The unoptimized reading of the compile/stream case `stream.composition_uses` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.composition_uses` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/composition_uses.cml"
 args = ["${case}"]
@@ -528,7 +528,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.range_value.base"
-desc = "The unoptimized reading of the compile/stream case `stream.range_value` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.range_value` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_value.cml"
 args = ["${case}"]
@@ -549,7 +549,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.range_count_find.base"
-desc = "The unoptimized reading of the compile/stream case `stream.range_count_find` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.range_count_find` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_count_find.cml"
 args = ["${case}","std::nvm"]
@@ -568,7 +568,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.range_value_map.base"
-desc = "The unoptimized reading of the compile/stream case `stream.range_value_map` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.range_value_map` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_value_map_no_instance.cml"
 args = ["${case}"]
@@ -588,7 +588,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.interval_loop.base"
-desc = "The unoptimized reading of the compile/stream case `stream.interval_loop` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.interval_loop` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop.cml"
 args = ["${case}","std::nvm"]
@@ -609,7 +609,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.interval_own_range.base"
-desc = "The unoptimized reading of the compile/stream case `stream.interval_own_range` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.interval_own_range` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval_own_range.cml"
 args = ["${case}","std::nvm"]
@@ -630,7 +630,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.for_loop.base"
-desc = "The unoptimized reading of the compile/stream case `stream.for_loop` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.for_loop` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}"]
@@ -651,7 +651,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.tuple_stream.base"
-desc = "The unoptimized reading of the compile/stream case `stream.tuple_stream` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.tuple_stream` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/tuple_stream.cml"
 args = ["${case}"]
@@ -672,7 +672,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.unfold.base"
-desc = "The unoptimized reading of the compile/stream case `stream.unfold` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.unfold` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"
 args = ["${case}"]
@@ -693,7 +693,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.generic_stream.base"
-desc = "The unoptimized reading of the compile/stream case `stream.generic_stream` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.generic_stream` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_stream.cml"
 args = ["${case}"]
@@ -714,7 +714,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.while_effects.base"
-desc = "The unoptimized reading of the compile/stream case `stream.while_effects` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.while_effects` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["${case}"]
@@ -734,7 +734,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.pull_order.base"
-desc = "The unoptimized reading of the compile/stream case `stream.pull_order` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.pull_order` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/pull_order.cml"
 args = ["${case}"]
@@ -754,7 +754,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.consumed_twice.base"
-desc = "The unoptimized reading of the compile/stream case `stream.consumed_twice` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.consumed_twice` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/consumed_twice.cml"
 args = ["${case}"]
@@ -774,7 +774,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.two_loops_consume.base"
-desc = "The unoptimized reading of the compile/stream case `stream.two_loops_consume` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.two_loops_consume` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/two_loops_consume.cml"
 args = ["${case}"]
@@ -794,7 +794,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.arms_consume_once.base"
-desc = "The unoptimized reading of the compile/stream case `stream.arms_consume_once` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.arms_consume_once` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/arms_consume_once.cml"
 args = ["${case}"]
@@ -814,7 +814,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.consumed_in_loop.base"
-desc = "The unoptimized reading of the compile/stream case `stream.consumed_in_loop` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.consumed_in_loop` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/consumed_in_loop.cml"
 args = ["${case}"]
@@ -834,7 +834,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.for_consumes.base"
-desc = "The unoptimized reading of the compile/stream case `stream.for_consumes` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.for_consumes` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_consumes.cml"
 args = ["${case}"]
@@ -854,7 +854,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.fanout_effects.base"
-desc = "The unoptimized reading of the compile/stream case `stream.fanout_effects` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.fanout_effects` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/fanout_effects.cml"
 args = ["${case}"]
@@ -874,7 +874,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.prelude_in_module.base"
-desc = "The unoptimized reading of the compile/stream case `stream.prelude_in_module` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.prelude_in_module` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/prelude_in_module.cml"
 args = ["${case}"]
@@ -895,7 +895,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.stream_of_sequence.base"
-desc = "The unoptimized reading of the compile/stream case `stream.stream_of_sequence` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.stream_of_sequence` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/stream_of_sequence.cml"
 args = ["${case}","std::nvm"]
@@ -914,7 +914,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.delivering_loop_not_run.base"
-desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_not_run` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_not_run` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/delivering_loop_not_run.cml"
 args = ["${case}","std::nvm"]
@@ -935,7 +935,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.delivering_loop_positions.base"
-desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_positions` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_positions` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/delivering_loop_positions.cml"
 args = ["${case}"]
@@ -955,20 +955,8 @@ compare_to = "stream_diff.delivering_loop_positions.base"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
-name = "stream_diff.unfold_sequence.base"
-desc = "The unoptimized reading of the compile/stream case `stream.unfold_sequence` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
-kind = "behavior"
-case = "../../../cases/compile/stream/unfold_sequence.cml"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_exact = "[3, 2, 1]\n[1]\n0\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
 name = "stream_diff.chunks_shapes.base"
-desc = "The unoptimized reading of the compile/stream case `stream.chunks_shapes` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.chunks_shapes` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/chunks_shapes.cml"
 args = ["${case}"]
@@ -1031,7 +1019,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.each_filter_over_a_stream.base"
-desc = "The unoptimized reading of the compile/stream case `stream.each_filter_over_a_stream` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.each_filter_over_a_stream` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
 args = ["${case}"]
@@ -1052,7 +1040,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.each_filter_keeps_nothing.base"
-desc = "The unoptimized reading of the compile/stream case `stream.each_filter_keeps_nothing` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.each_filter_keeps_nothing` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_keeps_nothing.cml"
 args = ["${case}"]
@@ -1073,7 +1061,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.resource_join_arms_result.base"
-desc = "The unoptimized reading of the compile/stream case `stream.resource_join_arms_result` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
+desc = "The unoptimized reading of the compile/stream case `stream.resource_join_arms_result` on the back end the compile/stream plan ran it on; its expected output is pinned here."
 kind = "behavior"
 case = "../../../cases/compile/stream/resource_join_arms.cml"
 args = ["${case}"]

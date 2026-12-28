@@ -179,8 +179,8 @@ args = ["${case}", "--default-roots", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["no stale snippet in"]
 normalizers = ["normalize_newlines"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+# A hang guard: the runner's timeout margin allows a quarter of this as CPU time (120 s), so it
+# fires on a hang, not on a slow run.
 timeout_ms = 480000
 # Slow layer: over the 2 s the fast layer allows -- 19.73 s of
 # child wall clock.
@@ -209,7 +209,7 @@ expect_stdout_contains = ["[PENDING] 0 snippet(s) wait for a ruled construct: th
 normalizers = ["normalize_newlines"]
 # One compiler and one page: 0.1 s on the build host, so 60000 ms is the bound the plan's other
 # one-page cases carry. The case is in the fast layer for the same reason -- the whole-scope compile
-# that made it slow is now `docs.snippets_compile`, whose own budget is above.
+# that made it slow is now `docs.snippets_compile`, whose own timeout is above.
 timeout_ms = 60000
 tier = "slow"
 

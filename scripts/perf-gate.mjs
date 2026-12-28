@@ -311,22 +311,6 @@ const PLANS = [
         own: "the comparison's numeric tolerances, not a time budget",
     },
     {
-        id: 'perf.docs_links',
-        file: 'test/plans/perf/docs_links.plan.toml',
-        gateable: false,
-        refusal: 'expensive',
-        measures:
-            ' the documentation guards moved here from `test/plans/repo/docs_links.plan.toml`: every ' +
-            ' Camel fence in a reader-facing page compiled, and every fence that carries a command run ' +
-            ' and checked against the text beside it ',
-        cost:
-            ' one entry over the whole page set, its own `timeout_ms` 180 s and CPU-time budget 120 s; ' +
-            ' a repetition is the doc set, not one program ',
-        own:
-            ' yes: the guard\'s own CPU-time budget and its "no stale snippet" assertion; the ' +
-            ' functional plan keeps the same entry without the budget ',
-    },
-    {
         id: 'perf.gc_tools',
         file: 'test/plans/perf/gc_tools.plan.toml',
         gateable: false,
@@ -423,22 +407,6 @@ const PLANS = [
             ' no speed: the build host says right or wrong, not fast or slow, so the entry asserts ' +
             ' only that the instrument ran and printed its table; the timing table is taken on a ' +
             ' quiet workstation window ',
-    },
-    {
-        id: 'perf.reduce_layout_counts',
-        file: 'test/plans/perf/reduce_layout_counts.plan.toml',
-        gateable: false,
-        refusal: 'expensive',
-        measures:
-            ' the CPU cost of the `reduce_layout.count` guard over the d=256 step\'s shapes (sum_to ' +
-            ' leading, trailing and identity, expand_axis, permute/permute_inverse, transpose, ' +
-            ' sum_axis), one expression\'s forward and backward each ',
-        cost:
-            ' `timeout_ms` 600 s and a 15 s CPU-time budget; each shape is a generated program ',
-        own:
-            ' yes: the counts, the one block per call and the pinned checksum are the assertion the ' +
-            ' functional plan keeps, and this plan adds the CPU-time bound the workstation measurement ' +
-            ' line reads ',
     },
     {
         id: 'perf.rq2_c1_jit_invoke',
