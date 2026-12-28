@@ -342,3 +342,10 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-29T02:58+08:00 1089 追加核句：不 import tensor 时各宽度/各运算符现状 + f32 数组 + 预置声明启动耗时（先报不改）
 - 决策者追问：**f32 数组不 import tensor 时 `a + b` 能用吗？** 参考把数字数组的 + 列为内建运算、数组是核心类型，照规格不该要导入。连同 int/i32 一起报：**不导入时各宽度、各运算符的现状**，以及**把这批声明放进 prelude 后空程序启动多几毫秒**。**先报不改，看数再定**。已派 lane-fmt（它手上有 1089 探针）先跑这组只读+计时，再回 1096。
+
+## 2026-12-29T03:46+08:00 1089 跟进（只报不改）：矩阵 500 例 Undecided 0；启动只取到 base；sig/full/native 编不过
+- lane-fmt，run `20261229_031648_49496_eo6x`（-Plan probe-1089/probe-1089.plan.toml，release，PASS 46.4 s），树 250e880031（dirty 1 file = 仅未跟踪 probe-1089；1096 改动未进树），load 43.54。
+- **(a) 不 import tensor 的 f32 数组 `a + b`**：**NoMatch**，原文「No matching function found for argument types: <> (f32[], f32[]); operator '+' is not defined for these operand types.」（float[] 同）。
+- **(b) 矩阵**（10 元素型 int/i8/i16/i32/u8/u16/u32/u64/f32/float(=f64)；form aa/as(2)/un；比较 < <= > >= == !=；`!==`/`!=` 不可单独重载/声明，故未列 `===`/`!==`）：**Undecided 0 条**。不 import：10 型逐字相同——ok 2 = `==:aa`、`!=:aa`（prelude 结构相等）；其余 23 条全 NoMatch（`+ - * / % ^` 的 aa/as、`-:un`、`< <= > >=` 的 aa/as、`==:as`、`!=:as`）。import tensor：int/i32/f32/float → ok 23、NoMatch 2（==:as、!=:as）；i8/i16/u8/u16/u32/u64 → ok 6（6 比较 aa）、NoMatch 12（算术 as ×6 + 比较 as ×6）、**error 7**（算术 aa ×6 + 一元负 un：`error[SemanticDiag::ArgumentsRejected]: Invalid call to '__add__' with argument types <> (i8[], i8[]): the facts of a tensor state no element type, so there is no tensor element to name.`，`__sub__/__mul__/__div__/__mod__/__pow__/__neg__` 同句）。合计 none 230 NoMatch/20 ok；tensor 128 ok/80 NoMatch/42 error。
+- **(c) 启动 Δ**：只取到 base：`startup variant=base declarations_added=0 name=imports_nothing cpu_median_ms=69.1667 samples=5 runs_per_sample=12`（test/tools/startup-cost.mjs，CPU user+sys，load 43；**不作结论**，需同轮相对）；sig/full/native 三变体**编不过**（startup-cost 只带回 `camel imports_nothing.cml std::nvm exited 1`，无诊断原文——探针缺陷）。已定位两处：① `!==`/`!=` 不可重载（operator_names.cpp#whyNotOverloadable）→ 组去 `!==`（3 条）剩 34 条；② 无体非 native 声明要 `from`（NativeNeedsFrom）→「只放签名」写成 `export native ... from 'std:op/...'`。下一轮带回诊断原文、整组/只拼签名各一行同机 Δ。
+- 已转决策者（report-only）。
