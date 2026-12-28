@@ -107,8 +107,9 @@ inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 /// declaration's row states its facts -- a non-generic function's signature entry, a type's
 /// structure or native identity or alias type entry, a value's type entry and its scalar constant
 /// -- so the unit's declarations can be read without its source; a record written before it is
-/// read from the unit's source.
-inline constexpr std::uint32_t kDeclarationsVersion = 7;
+/// read from the unit's source. Version 8: the read side reads a tag's and resource's declaration
+/// from the row's facts, and a record's operator and pass rows state their rule in any module.
+inline constexpr std::uint32_t kDeclarationsVersion = 8;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {

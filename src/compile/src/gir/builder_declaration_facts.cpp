@@ -317,16 +317,108 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         context_ == nullptr) {
         return facts;
     }
-    // A unit declared from its record's facts keeps the rows the record states: they are the
-    // declarations themselves, and its tree carries no declaration text their spans could be
-    // read from. The settled interface is still read from the tree: a unit declared this way
-    // carries no value whose initializer a body settles.
-    if (!settled) {
-        if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
-            stored != nullptr) {
-            facts.rows = *stored;
+    // A unit declared from its record's catalogue keeps the rows the record states: they are the
+    // declarations themselves, and a unit declared from its record's facts has no declaration text
+    // its tree could be read from. The settled interface names the same rows; only a top-level
+    // value's row carries facts its body settles (the type its initializer gives it and the
+    // inferred fact a caller reads), and those are read from the value the unit built.
+    if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
+        stored != nullptr) {
+        facts.rows = *stored;
+        if (!settled) {
             return facts;
         }
+        const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
+        if (names == nullptr || unit.nodeScope == nullptr) {
+            return facts;
+        }
+        std::set<std::string> reached;
+        templateInterfaceFacts(unit, &reached);
+        for (std::string &row : facts.rows) {
+            std::string rowNames;
+            std::string kind;
+            std::string textHash;
+            bool load = false;
+            for (std::size_t begin = 0; begin < row.size();) {
+                std::size_t end = row.find(' ', begin);
+                if (end == std::string::npos) {
+                    end = row.size();
+                }
+                const std::string_view field(row.data() + begin, end - begin);
+                if (field.starts_with("names=")) {
+                    rowNames.assign(field.substr(6));
+                } else if (field.starts_with("kind=")) {
+                    kind.assign(field.substr(5));
+                } else if (field.starts_with("text=")) {
+                    textHash.assign(field.substr(5));
+                } else if (field.starts_with("load=")) {
+                    load = field.substr(5) == "1";
+                }
+                begin = end + 1;
+            }
+            if (kind != "value" || rowNames.empty() || textHash.empty()) {
+                continue;
+            }
+            std::vector<std::string> namesList;
+            for (std::size_t begin = 0; begin <= rowNames.size();) {
+                std::size_t end = rowNames.find(',', begin);
+                if (end == std::string::npos) {
+                    end = rowNames.size();
+                }
+                namesList.push_back(rowNames.substr(begin, end - begin));
+                begin = end + 1;
+            }
+            bool built    = true;
+            bool constant = false;
+            std::vector<std::string> types;
+            for (const std::string &name : namesList) {
+                const auto at = unit.values.find(name);
+                if (at == unit.values.end() || at->second == nullptr) {
+                    built = false;
+                    break;
+                }
+                const std::optional<node_handle_t> bound = unit.nodeScope->get(name, false);
+                if (!bound.has_value() || at->second->state != BuildState::Built) {
+                    built = false;
+                    break;
+                }
+                camel::core::type::Type *type = camel::core::type::valueTypeOf(nodeTypeOf(*bound));
+                std::string encoded;
+                std::string typeDetail;
+                if (type == nullptr ||
+                    !camel::core::type::encodeStableType(type, encoded, typeDetail)) {
+                    built = false;
+                    break;
+                }
+                if (constantOfNode(*bound) != nullptr) {
+                    constant = true;
+                }
+                types.push_back(name + ":" + hexOfBytes(encoded));
+            }
+            if (!built) {
+                continue;
+            }
+            bool callerVisible = load;
+            for (const std::string &name : namesList) {
+                callerVisible = callerVisible || names->isExported(name) ||
+                                reached.contains(name) || reached.contains(leafOf(name));
+            }
+            const std::string typeText = joinLines(types, ";");
+            const std::string hash =
+                (constant && callerVisible) ? textHash : camel::utils::sha256Hex(typeText);
+            const std::string field = " hash=";
+            const std::size_t at    = row.find(field);
+            if (at != std::string::npos) {
+                const std::size_t begin = at + field.size();
+                const std::size_t end   = row.find(' ', begin);
+                row.replace(begin, (end == std::string::npos ? row.size() : end) - begin, hash);
+            }
+            if (callerVisible) {
+                facts.inferred.push_back(
+                    "value " + rowKey(rowNames, kind, textHash) + " types=" + typeText);
+            }
+        }
+        return facts;
     }
     const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
     const camel::source::source_context_ptr_t sourceContext = context_->sourceContext();
@@ -643,10 +735,13 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         }
 
         // The facts a native declaration's row states: the URI its `from` clause names, the index
-        // of the signature it states (its closed form, the one a rule is held to) in the unit's
-        // type table, and the counts of the call form a call of it states. The signature is not
-        // written as text: the row names its entry in the table a body's types are written in, so
-        // a reader that has the table and its stable description needs no type text of the row.
+        // of the signature it writes (its closed form, the one the declaration check and the
+        // checker's candidate hold) in the unit's type table, and the counts of the call form a
+        // call of it states. The signature is not written as text: the row names its entry in the
+        // table a body's types are written in, so a reader that has the table and its stable
+        // description needs no type text of the row. A rule a reader builds from the row publishes
+        // the signature with the resources the operator's record states
+        // (declareCatalogueNativeOperators), as the source path publishes it.
         // A row whose declaration the statement cannot be made for stays a plain one and is
         // parsed: a signature the stable grammar cannot state, a signature carrying a type
         // variable (the type a generic declaration binds is the declaration's, not a name the
@@ -685,6 +780,10 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 usable = !uri.empty() && uri.find('*') == std::string::npos &&
                          uri.find(' ') == std::string::npos;
             }
+            // The row states the signature the declaration writes, the one the declaration check
+            // and the checker's candidate hold. A rule a reader builds from the row publishes the
+            // operator's record's resources over it (declareCatalogueNativeOperators), the
+            // signature declareNativeOperator publishes from the source declaration.
             if (usable && preludeUnit && kind == "operator") {
                 try {
                     const TagFacts tagFacts = tagFactsOf(node, camel::core::tag::Func);

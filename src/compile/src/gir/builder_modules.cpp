@@ -473,6 +473,15 @@ std::optional<std::string> Builder::nativeOperatorUri(const GCT::node_ptr_t &gct
     return std::nullopt;
 }
 
+camel::core::type::FunctionType *Builder::publishedNativeSignature(
+    camel::core::type::FunctionType *described, const camel::core::sem::ResourceSpec *resources) {
+    if (described == nullptr || resources == nullptr || resources->none()) {
+        return described;
+    }
+    return described->withResources(
+        camel::core::sem::signatureOf(*resources, described->withTypesCount()));
+}
+
 namespace {
 /// The identity of a resource, as `module:name`: the module that declares it together with its
 /// name (design principles 14.2). A clause names a resource of its own module bare (`r`), one of
@@ -863,14 +872,16 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             uri,
             resourcesOfSignature(written, module_->name(), funcType->withTypesCount()));
         funcType = funcType->withResources(written);
-    } else if (declaredSpec != nullptr) {
-        // The operator's own resources, when it has any to state. A pure operator's record is the
-        // empty list (its effect is that list, docs/design/evaluation/resources.cn.md 2), which
-        // states nothing about the type: the declaration would then publish a signature saying
-        // "pure" where it wrote no clause at all, and every place that prints the type would say
-        // so. Only a spec with something in it is attached.
-        funcType = funcType->withResources(
-            camel::core::sem::signatureOf(*declaredSpec, funcType->withTypesCount()));
+    } else {
+        // The operator's own resources, when its record states any: publishedNativeSignature is
+        // the one place a declaration's signature is published with them, so a rule built from a
+        // record's row publishes the same signature as the declaration read from its source. A
+        // pure operator's record is the empty list (its effect is that list,
+        // docs/design/evaluation/resources.cn.md 2), which states nothing about the type: the
+        // declaration would then publish a signature saying "pure" where it wrote no clause at
+        // all, and every place that prints the type would say so. Only a spec with something in
+        // it is attached.
+        funcType = publishedNativeSignature(funcType, declaredSpec);
     }
     // A declaration may give its parameters defaults, exactly as a function with a body does
     // (design principles 6.4): the declaration is where they are written, and the
@@ -2037,15 +2048,33 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
         // The signature the row holds, and the one question that reads it: the rule that asks
         // first decodes it, every later rule and reader sees the same signature, and the decode
         // is counted. The cell is the fact's own, made when the row was read, so the checker's
-        // candidate for the row and the rule made from it ask the one cell.
-        std::shared_ptr<ProgramState::CatalogueOperatorSignature> cell = fact.signatureCell;
-        if (cell == nullptr) {
-            cell          = std::make_shared<ProgramState::CatalogueOperatorSignature>();
-            cell->encoded = bytesOfHexText(fact.signature);
+        // candidate for the row and the rule made from it ask the one cell. The row states the
+        // signature the declaration writes; the rule publishes it with the resources its
+        // operator's record states, the signature the source path's declaration publishes
+        // (declareNativeOperator), so a reader's rule touches what the operator's call touches.
+        //
+        // The record's resources are read here, when the declaration stands, and not in the
+        // source: the rule is asked its signature while the operator table checks the rule's
+        // resolver (OperatorTable::checkResolver), which holds the table's lock, so the question
+        // cannot look the operator up again. A pass publishes its clause as written and reads
+        // nothing.
+        std::shared_ptr<const camel::core::sem::ResourceSpec> publishedResources;
+        if (!fact.pass) {
+            if (const auto id = table.lookup(fact.uri); id.has_value()) {
+                if (const auto *record = table.facts(*id);
+                    record != nullptr && record->resources && !record->resources->none()) {
+                    publishedResources =
+                        std::make_shared<camel::core::sem::ResourceSpec>(*record->resources);
+                }
+            }
         }
-        const camel::core::type::DeclaredSignatureSource source = [cell]() {
-            return ProgramState::decodeCatalogueOperatorSignature(cell);
-        };
+        const std::shared_ptr<ProgramState::CatalogueOperatorSignature> cell = fact.signatureCell;
+        const camel::core::type::DeclaredSignatureSource source =
+            [this, cell, publishedResources]() {
+                return publishedNativeSignature(
+                    ProgramState::decodeCatalogueOperatorSignature(cell),
+                    publishedResources.get());
+            };
         table.declareCallForm(
             fact.uri,
             {.name              = fact.name,
