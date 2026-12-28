@@ -1,0 +1,8 @@
+// A hand-written generic rule maker call whose second argument is a number: `__rule_generic`
+// declares that fixed position as a bool, so the call is refused where it is written.
+
+import { __rule_generic } from rewrite
+
+func main() sync {
+    let rule = __rule_generic('bad_generic', 0, 0, 0)
+}

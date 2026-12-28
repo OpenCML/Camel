@@ -1,0 +1,11 @@
+// A hand-written rule maker call whose left side argument (the fifth parameter) is a number:
+// `__rule` declares that position as an arbitrary function value, so the condition on that
+// parameter does not hold and the call is refused where it is written.
+
+import { __rule } from rewrite
+
+func add(x: int, y: int) => int { x + y }
+
+func main() sync {
+    let rule = __rule('bad_lhs', false, 0, 0, 7, add)
+}

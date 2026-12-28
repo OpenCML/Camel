@@ -12,9 +12,10 @@
  * value (rewrite design 8.7). A rule that stops a rewrite without changing the function is a
  * fault, and `strict` restricts the float rules to the ones that hold bit for bit.
  *
- * The module also exports the reserved groups the language's own `rule`, `rule` with `when`, and
- * `fact` declarations compile to (`rewrite:rule`, `rewrite:rule_when`, `rewrite:fact`). They have
- * no callable Camel name, so they are not declared here.
+ * The module also exports the groups the language's own `rule`, `rule` with `when`, generic `rule`,
+ * and `fact` declarations compile to (`rewrite:rule`, `rewrite:rule_when`,
+ * `rewrite:rule_generic`, `rewrite:fact`). The three rule makers are declared here with the other
+ * operators; `fact` has no callable Camel name and is declared by the C++ side.
  */
 
 // The declarations of the callable operators of the C++ module `lib/rewrite` (design
@@ -44,6 +45,44 @@ export type Rule
 
 /// A derivation record under supplied rules and selected guards, not a semantic equality proof.
 export type Proof
+
+// ---- the rule makers ----
+
+// The compiler writes a `rule` declaration as a call of one of these makers. `__rule` and
+// `__rule_when` take the two sides (and the condition) as function values, which the checker and
+// the builder both see. A rule with type or `with` parameters has no function values to give: its
+// sides are generic functions, so the builder settles `__rule_generic` before it resolves the call
+// and replaces the sides with the key of the module that declares the rule, followed by the
+// `with` values (src/compile/src/gir/builder_generics.cpp#settleGenericRuleMaker). The declaration
+// fixes the leading arguments and the result and leaves that tail to `...`: the language has no
+// type that names a function value or a module key at the same position, and the settled call has
+// one argument fewer than the written one.
+
+/// Makes the ordinary rule whose two sides are the function values `lhs` and `rhs`: the rule has
+/// no type or `with` parameters. `needs` and `consts` are the rule's permission mask and constant
+/// count.
+export native func __rule::<F, G>(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: G) => Rule when is_function::<F>() && is_function::<G>() from 'rewrite:rule'
+
+/// The same maker for an action rule: `action` marks a right side that is a block run over the
+/// draft (graph-editing). The flag is written only by an action rule, so it has its own
+/// declaration rather than a default: an omitted default would be filled in as one more argument
+/// and the front end would no longer hand the maker the argument list it wrote.
+export native func __rule::<F, G>(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: G, action: bool) => Rule when is_function::<F>() && is_function::<G>() from 'rewrite:rule'
+
+/// Makes an ordinary rule with a guard: `guard` is the function of the rule's `with` parameters
+/// that says whether the rule applies. `lhs`, `rhs` and `guard` are the three function values.
+export native func __rule_when::<F, G, H>(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: G, guard: H) => Rule when is_function::<F>() && is_function::<G>() && is_function::<H>() from 'rewrite:rule_when'
+
+/// The guarded maker for an action rule; `action` is the flag of `__rule`.
+export native func __rule_when::<F, G, H>(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: G, guard: H, action: bool) => Rule when is_function::<F>() && is_function::<G>() && is_function::<H>() from 'rewrite:rule_when'
+
+/// Makes a rule whose head declares type or `with` parameters. The written call gives the two
+/// sides as function values (the sides are generic functions, so they have no value); the builder
+/// settles it into the same call with the module key in their place and the `with` values after.
+/// The four leading arguments and the result are stated; the tail holds the sides (before
+/// settlement: the two sides, the condition when written, then the `with` values) or the module
+/// key and the `with` values (after it).
+export native func __rule_generic(name: string, two_way: bool, needs: int, consts: int, ...args) => Rule from 'rewrite:rule_generic'
 
 // ---- the results ----
 
