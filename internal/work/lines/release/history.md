@@ -796,3 +796,11 @@
 
 ## 2026-12-29T02:54+08:00 lines.mjs 有 move 了（D-1229-41）；以后移卡走工具
 - 决策者加了 `node scripts/lines.mjs move <卡> <线> [--do "…"] [--done "…"]`，已推 fsh-dev、快车道合入；以后移卡/移卡时改口径一律用它，不手工截块。
+
+## 2026-12-29T02:53+08:00 尖 ccafcffc2d；规则 16 批量换底（1059 落点）；1063 无代码；1068 交回；381 在 gpu-plans 等锁
+- 尖：`ccafcffc2d`（= Merge fsh-dev into integration：`lines.mjs move` + internal/README；2a1f3e05f7 之后）。**1059（f836）改了 4 个 src/compile（过载候选解析）** → 按规则 16，底在 1059 前、读数在那之前量的车道全部令**换底到 ccaf 重读**：1068（830→ccaf 4 条+checks）、1083（6fef→ccaf 重跑 -Changed，新尖 a0931877e9 在跑）、1093（9a40→ccaf 重跑 -Changed）、1078（6fef→ccaf 重读 5 条）、1091（4ccf→ccaf 重读；旧底 -Changed 经我同意停掉、换底重建再跑）；1080 已令 rebase acbca（含 1059）；1082 令 rebase ccaf；974 底 f836 已含 1059；1058 底 acbca 已含；1094/1095 在 ccaf 前后。
+- **1063 交回**：无代码（A）；`fillExplicitTypes` 代换 no-op，66 条 T=Match<rules>[] 应然 Undecided → 转 1047 第 4 步；lane-fmt 接 883 新枝（-2，从 ccaf）。
+- **1068 交回**：937a82ff68（底 830）；4/4、checks 3 pass、merge-tree 对 ccaf clean；已令 ccaf 重读。
+- **1089 核句**：小例无 import；带 import int/i32 通、i8/i16/u* 仍 NoMatch；1089 卡面已用 `lines.mjs move` 更新（不手工截块）。
+- **晋级 381**（job 20261228-182854-acbca088，pin acbca08800）：02:53 读 `phase=measure`，worker 在 gpu-plans 阶段等锁 600 s（同 383 的 gpu lock 排队；照原节奏读、不取消）。
+- lane-prl-each 报 1083 时间读数照前；lint/guards 照旧。**主检出**已 ff 到 develop eb866255e7。
