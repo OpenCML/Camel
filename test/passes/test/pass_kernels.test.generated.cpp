@@ -124,6 +124,7 @@ std::size_t installAll() {
     camelRegisterPass_operatorRecordsKernel();
     camelRegisterPass_operatorSemanticsKernel();
     camelRegisterPass_orderOnlyEffectKernel();
+    camelRegisterPass_pcOriginImagesKernel();
     camelRegisterPass_planChainsCounterexampleKernel();
     camelRegisterPass_planChainsKernel();
     camelRegisterPass_planForkWritesKernel();
