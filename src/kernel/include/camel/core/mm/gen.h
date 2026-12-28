@@ -5,6 +5,7 @@
 
 #include "alloc/bump_ptr.h"
 #include "alloc/free_list.h"
+#include "alloc/graded.h"
 #include "alloc/growable.h"
 #include "alloc/large_obj.h"
 #include "camel/core/mm/debug_hook.h"
@@ -202,6 +203,18 @@ class GenerationalAllocatorWithGC : public IAllocator {
     /// another collector or without the check.
     void checkCountsAtExit();
 
+    /// What the count collector's value space has done: pages held (what the heap limit counts),
+    /// segments mapped, the process-wide locks it took, the blocks it handed out. The elder and
+    /// large-object spaces hold the values in mark-sweep mode, and the count space holds nothing
+    /// there; the other way round under `--gc kind=count`.
+    GradedReadings countSpaceReadings() const;
+    /// Gives the calling thread's count-space cache back: deferred blocks into their pages and
+    /// empty pages to the pool. A thread's exit does the same before parking the cache.
+    void settleCountedValues();
+    /// Run exit: settles every count-space cache and gives the empty pages and the pooled
+    /// segments back to the OS.
+    void releaseCountedSpaceAtExit();
+
     /// Process-level state is registered by the owner that holds it and unregistered by that same
     /// owner. There is one allocator per process and more than one `Context` may exist at once (a
     /// language server analysing several entries, a tool that builds a second context beside its
@@ -300,6 +313,12 @@ class GenerationalAllocatorWithGC : public IAllocator {
 
     void *allocLargeUnlocked(size_t payloadSize, size_t align);
 
+    // The count collector's allocation under the allocator lock: the same stats, stress request
+    // and heap-limit check as the mark-sweep path, then the count space's graded allocation (or
+    // the large-object space above the threshold). Used when a diagnostic needs the lock-held
+    // walk of the values to be exclusive with allocation.
+    void *allocCountLocked(size_t payloadSize, size_t align);
+
     // Small-object allocation in the elder space, which grows by segments. It never
     // collects: collection happens at safepoints only (see the definition).
     void *allocElderUnlocked(size_t payloadSize, size_t align);
@@ -363,6 +382,22 @@ class GenerationalAllocatorWithGC : public IAllocator {
     // Managed in its own area; mark-sweep on major GC.
     // ============================================================================
     LargeObjectAllocator largeObjSpace_;
+
+    // ============================================================================
+    // Count value space — graded pages, count mode only
+    // ============================================================================
+    // The values below the large threshold under `--gc kind=count`: a size-classed allocator over
+    // 64 KiB pages, one cache per thread, pages moving back to the pool only when they are empty
+    // and the cache already keeps one empty page of the class. Constructed in every mode and empty
+    // until a Count-mode value is made, so the mode read is the only difference.
+    // ============================================================================
+    GradedAllocator countValues_;
+    bool countMode_   = false; // collectorMode() == Count, fixed at construction
+    bool countLocked_ = false; // a diagnostic turns the count path into the lock-held one
+    /// Values with a finalizer registered (noteFinalizable minus forgetFinalizable and the
+    /// finalization at exit): a release asks the count before it takes the lock, so a run with no
+    /// finalizable value never takes the allocator's lock on the make-and-drop path.
+    std::atomic<uint64_t> finalizableCount_{0};
 
     // ============================================================================
     // GC tuning parameters

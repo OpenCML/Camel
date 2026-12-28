@@ -338,6 +338,19 @@ BlockSpace &blockSpace() {
     return *allocator;
 }
 
+GradedReadings countValueSpaceReadings() {
+    return autoSpaceExists() ? autoSpace().countSpaceReadings() : GradedReadings{};
+}
+
+GradedReadings blockSpaceReadings() { return blockSpace().readings(); }
+
+void releaseSpacesAtExit() {
+    if (autoSpaceExists()) {
+        autoSpace().releaseCountedSpaceAtExit();
+    }
+    blockSpace().releaseIdleAtExit();
+}
+
 // Permanent space: allocate only, never free (types and layouts).
 GrowableBumpAllocator &permSpace() {
     static auto *allocator = new GrowableBumpAllocator(spaceConfig(

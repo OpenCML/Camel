@@ -1,0 +1,35 @@
+id = "mm.value_space"
+order = 379
+tier = "fast"
+tags = ["feat", "mm", "value-space"]
+
+# The count collector's value space and the data block space: size classes over 64 KiB pages cut
+# from 4 MiB segments. The cases pin the shape the allocator promises: a thread keeps one empty
+# page of a class and returns the rest, a segment goes back to the OS only when it is wholly empty
+# and the pool is over its cap, a new thread takes a parked cache before it makes one, a tight
+# make-and-drop loop takes no process-wide lock, allocation cost does not grow with the live count,
+# a value released by another thread does not grow the space, and a block is the allocation itself,
+# 64-byte aligned. The binary links the kernel archives alone and selects Count mode before the
+# first value is made.
+
+[defaults]
+kind = "behavior"
+tool = "camel-value-space-test"
+case = "../../../tools/mm-graded/test_graded.cpp"
+expect_exit = 0
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "value_space.gtest"
+desc = "The graded count space: size classes, 64 KiB pages from 4 MiB segments, one retained empty page per class per thread with the rest returned to the pool, pooled segments unmapped at exit, a parked cache taken by the next new thread, a constant (zero) number of process-wide locks for a million make-and-drop rounds, allocation cost flat from 100 thousand to a million live values, small-allocation cost against the free list it replaced, cross-thread releases drained by the owner without growth, and a block that is its own allocation, 64-byte aligned."
+args = ["--gtest_color=no"]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 10 tests.", "VALUE_SPACE make_and_drop rounds=1000000 lock_entries=0", "VALUE_SPACE live_flat ratio=", "VALUE_SPACE small_alloc per_op_ns", "VALUE_SPACE cross_thread dropped=400000"]
+
+[[tests]]
+name = "value_space.count_check"
+desc = "The same space with the count reading on: every case releases what it made, and the check at the end of the run finds no value whose count disagrees with what the roots reach. The make-and-drop case is left out: the reading takes the allocator lock on every value, which is the one thing that case pins the absence of."
+args = ["--gtest_color=no", "--gc", "kind=count", "--gc-check", "counts", "--gtest_filter=-ValueSpace.make_and_drop_takes_no_process_wide_lock"]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 9 tests."]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]

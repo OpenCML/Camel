@@ -51,6 +51,22 @@ constexpr const char *kHeapLimitSetting           = "--gc heap_limit_mb=";
 
 double megabytes(uint64_t bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); }
 
+GradedAllocator::Config countValueConfig(size_t largeThreshold) {
+    GradedAllocator::Config config;
+    config.name        = "auto.count";
+    config.holds       = "run-time values";
+    config.debugRegion = "auto.count";
+    config.alignment   = alignof(slot_t);
+    // Mark-sweep never hands out a count-space block: one class builds the space and no page or
+    // segment is mapped until a block is asked for. Count mode's classes reach the large-object
+    // threshold (a payload above the last class goes to the large-object space, as it does when
+    // the threshold is raised past what a page's block area can hold).
+    const size_t largest = std::min(largeThreshold, BlockSpace::kLargestClass);
+    config.classSizes =
+        GradedAllocator::valueClassSizes(collectorMode() == CollectorMode::Count ? largest : 8);
+    return config;
+}
+
 } // namespace
 
 GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
@@ -66,12 +82,18 @@ GenerationalAllocatorWithGC::GenerationalAllocatorWithGC(const Config &config)
               .limitEnv       = "",
               .payloadIsValue = true,
           }),
-      largeObjSpace_("auto.large"), largeObjThreshold_(config.largeObjThreshold),
+      largeObjSpace_("auto.large"), countValues_(countValueConfig(config.largeObjThreshold)),
+      largeObjThreshold_(config.largeObjThreshold),
       largeObjMinBudget_(config.largeObjCollectionBudget),
       largeObjGrowthPercent_(config.largeObjGrowthPercent),
       largeObjBudget_(config.largeObjCollectionBudget), elderMinBudget_(config.elderGenSize),
       elderBudget_(config.elderGenSize), elderBlockBudget_(config.largeObjCollectionBudget),
       heapLimitBytes_(config.heapLimitBytes) {
+    countMode_ = collectorMode() == CollectorMode::Count;
+    // A heap limit is read per page, so the fast path never updates the reading the limit
+    // checks: with the limit on, allocation takes the allocator lock and the page count is
+    // exact at every allocation.
+    countLocked_ = countMode_ && heapLimitBytes_ != 0;
 
     // Reserve the first elder segment now (untouched pages cost nothing), so the space shows
     // up in snapshots from the start as it did when it was a single block. The slot is a
@@ -85,16 +107,80 @@ void *GenerationalAllocatorWithGC::alloc(size_t payloadSize, size_t align) {
 #ifndef NDEBUG
     AllocationDebugScope debugScope;
 #endif
+    if (LIKELY(countMode_ && !countLocked_)) {
+        // The count collector's value: a page of the thread's own cache (or the large-object
+        // space above the threshold). No mutex: the page's free list and used count are this
+        // thread's, and a page a thread keeps empty is taken again without the pool's lock.
+        const camel::profile::AllocationScope allocation(payloadSize, false);
+        if (UNLIKELY(payloadSize > largeObjThreshold_ || payloadSize > BlockSpace::kLargestClass)) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return allocCountLocked(payloadSize, align);
+        }
+        return countValues_.alloc(payloadSize, align);
+    }
     const camel::profile::AllocationScope allocation(payloadSize, false);
     std::lock_guard<std::mutex> lock(mutex_);
+    if (countMode_) {
+        return allocCountLocked(payloadSize, align);
+    }
     return allocUnlocked(payloadSize, align);
+}
+
+void *GenerationalAllocatorWithGC::allocCountLocked(size_t payloadSize, size_t align) {
+    GUARD(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
+    ++stats_.allocations;
+    if (debugConfig_.stressEveryNAllocations != 0 &&
+        stats_.allocations % debugConfig_.stressEveryNAllocations == 0) {
+        requestStressCollectionUnlocked("allocation interval");
+    }
+    if (UNLIKELY(payloadSize > largeObjThreshold_ || payloadSize > BlockSpace::kLargestClass)) {
+        return allocLargeUnlocked(payloadSize, align);
+    }
+    checkHeapLimitUnlocked(payloadSize);
+    // The count space counts its own requests (countSpaceReadings().requestedBytes); stats()
+    // reads that reading in Count mode instead of adding here, so the two paths (this one and
+    // the lock-free one) report the same bytes.
+    return countValues_.alloc(payloadSize, align);
 }
 
 void GenerationalAllocatorWithGC::free(void *payload, size_t payloadSize) {
     // A value whose count reached zero outside a collection is released in `CollectorMode::Count`
     // (rtdata/release.cpp). The small and large spaces both take an individual block back; the
     // collector's own freeBulk path still frees a whole unreachable set at a time.
+    if (LIKELY(countMode_ && !countLocked_)) {
+        // Count mode, no diagnostic: the page is found by the address, and only the page's owner
+        // touches the page; another thread's release is queued for the owner. The large-object
+        // space is the one path that takes the lock.
+        if (UNLIKELY(payloadSize > largeObjThreshold_ || payloadSize > BlockSpace::kLargestClass)) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (largeObjSpace_.contains(payload)) {
+                largeObjSpace_.free(payload, payloadSize);
+                largeBytesSinceSweep_ -= std::min(largeBytesSinceSweep_, payloadSize);
+                return;
+            }
+            ASSERT(
+                false,
+                "GenerationalAllocatorWithGC was asked to free a pointer it does not own");
+            std::abort();
+        }
+        countValues_.free(payload, payloadSize);
+        return;
+    }
     std::lock_guard<std::mutex> lock(mutex_);
+    if (countMode_) {
+        if (payloadSize > largeObjThreshold_ || payloadSize > BlockSpace::kLargestClass) {
+            if (largeObjSpace_.contains(payload)) {
+                largeObjSpace_.free(payload, payloadSize);
+                largeBytesSinceSweep_ -= std::min(largeBytesSinceSweep_, payloadSize);
+                return;
+            }
+        } else if (countValues_.contains(payload)) {
+            countValues_.free(payload, payloadSize);
+            return;
+        }
+        ASSERT(false, "GenerationalAllocatorWithGC was asked to free a pointer it does not own");
+        std::abort();
+    }
     if (elderGenSpace_.contains(payload)) {
         elderGenSpace_.free(payload, payloadSize);
         return;
@@ -117,6 +203,12 @@ void GenerationalAllocatorWithGC::noteBlockHeld(rtdata::Object *owner, Block *bl
     if (owner == nullptr || block == nullptr) {
         return;
     }
+    if (countMode_) {
+        // Count mode paces nothing by the block bytes: a value dies at its count, and a block by
+        // its holders' count, so there is no collection to ask for. The caller's array takes the
+        // block without a lock.
+        return;
+    }
     std::lock_guard<std::mutex> lock(mutex_);
     // The block of a large object is measured by the large-object budget instead.
     if (!elderGenSpace_.contains(owner)) {
@@ -130,15 +222,25 @@ void GenerationalAllocatorWithGC::noteFinalizable(void *payload) {
         return;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    finalizables_.insert(static_cast<rtdata::Object *>(payload));
+    if (finalizables_.insert(static_cast<rtdata::Object *>(payload)).second) {
+        finalizableCount_.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 void GenerationalAllocatorWithGC::forgetFinalizable(void *payload) {
     if (payload == nullptr) {
         return;
     }
+    // A run that registered no finalizable value never takes the allocator's lock on release: the
+    // count is the single atomic the release path reads (rtdata/release.cpp calls this for every
+    // value whose count reached zero).
+    if (finalizableCount_.load(std::memory_order_acquire) == 0) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(mutex_);
-    finalizables_.erase(static_cast<rtdata::Object *>(payload));
+    if (finalizables_.erase(static_cast<rtdata::Object *>(payload)) != 0) {
+        finalizableCount_.fetch_sub(1, std::memory_order_relaxed);
+    }
 }
 
 void GenerationalAllocatorWithGC::finalizeValuesAtExit() {
@@ -147,6 +249,7 @@ void GenerationalAllocatorWithGC::finalizeValuesAtExit() {
         std::lock_guard<std::mutex> lock(mutex_);
         live.assign(finalizables_.begin(), finalizables_.end());
         finalizables_.clear();
+        finalizableCount_.store(0, std::memory_order_relaxed);
     }
     for (rtdata::Object *object : live) {
         if (object == nullptr || object->kind() == rtdata::ValueKind::Foreign) {
@@ -423,6 +526,12 @@ void *GenerationalAllocatorWithGC::allocUnlocked(size_t payloadSize, size_t alig
 }
 
 size_t GenerationalAllocatorWithGC::oldBytesHeldUnlocked() const {
+    if (countMode_) {
+        // Count mode: the pages the caches hold (each page counted whole, 64 KiB -- a page's
+        // blocks are not summed per thread), the large values, and the live data blocks.
+        return countValues_.heldBytes() + largeLiveBytes_ + largeBytesSinceSweep_ +
+               camel::core::mm::blockBytesLive();
+    }
     return elderGenSpace_.usage().usedBytes + largeLiveBytes_ + largeBytesSinceSweep_ +
            camel::core::mm::blockBytesLive();
 }
@@ -443,6 +552,11 @@ bool GenerationalAllocatorWithGC::valueVolumeAsksForCollection() const {
 }
 
 void GenerationalAllocatorWithGC::checkBlockBytes(size_t bytes) {
+    // Without a limit there is nothing to count: a block taken by a Count-mode array (or any
+    // block-space allocation) costs no lock here.
+    if (LIKELY(heapLimitBytes_ == 0)) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(mutex_);
     checkHeapLimitUnlocked(bytes);
 }
@@ -870,7 +984,7 @@ void GenerationalAllocatorWithGC::recordObjectTypeUnlocked(
         return;
     }
 
-    if (elderGenSpace_.contains(object)) {
+    if (countMode_ ? countValues_.contains(object) : elderGenSpace_.contains(object)) {
         objectTypes_[object] = objectType;
     }
 }
@@ -891,7 +1005,9 @@ void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<rtdata::Obje
         // seen by the same sweep.
         object->dropReferences(nullptr);
         object->finalizeOnce();
-        finalizables_.erase(object);
+        if (finalizables_.erase(object) != 0) {
+            finalizableCount_.fetch_sub(1, std::memory_order_relaxed);
+        }
     }
 }
 
@@ -937,6 +1053,9 @@ void GenerationalAllocatorWithGC::markPhase(bool includeValues) {
 void GenerationalAllocatorWithGC::clearMarks() {
     elderGenSpace_.iterateObjects([](rtdata::Object *object) { object->unmark(); });
     largeObjSpace_.iterateObjects([](rtdata::Object *object) { object->unmark(); });
+    if (countMode_) {
+        countValues_.iterateObjects([](rtdata::Object *object) { object->unmark(); });
+    }
 
     // The marks a root path cannot reach: markObject recorded every object it marked, and an object
     // marked through a root set in an earlier cycle may be in no root set now (the contexts clear
@@ -993,9 +1112,11 @@ void GenerationalAllocatorWithGC::clearMarks() {
             if (!root) {
                 continue;
             }
-            // The two walks above clear every mark in the elder and large spaces; this clears the
-            // marks of the roots that live anywhere else (young space, graph space).
-            if (elderGenSpace_.contains(root) || largeObjSpace_.contains(root)) {
+            // The walks above clear every mark in the spaces the mode's values live in (elder and
+            // large in mark-sweep, count and large in count mode); this clears the marks of the
+            // roots that live anywhere else (young space, graph space).
+            if (elderGenSpace_.contains(root) || largeObjSpace_.contains(root) ||
+                (countMode_ && countValues_.contains(root))) {
                 continue;
             }
             root->unmark();
@@ -1005,12 +1126,26 @@ void GenerationalAllocatorWithGC::clearMarks() {
 
 void GenerationalAllocatorWithGC::forEachLiveValueUnlocked(
     const std::function<void(rtdata::Object *)> &visit) const {
-    // Count mode has no young generation: a counted value lives in the elder space or the
+    // Count mode has no young generation: a counted value lives in the count space or the
     // large-object space (allocator selection, gen.cpp). The count-mismatch check and the graph
-    // space's external-holder rule both walk exactly these two.
+    // space's external-holder rule walk exactly the spaces the mode's values live in; the other
+    // value spaces hold nothing in that mode.
+    if (countMode_) {
+        countValues_.iterateObjects(visit);
+        largeObjSpace_.iterateObjects(visit);
+        return;
+    }
     elderGenSpace_.iterateObjects(visit);
     largeObjSpace_.iterateObjects(visit);
 }
+
+GradedReadings GenerationalAllocatorWithGC::countSpaceReadings() const {
+    return countValues_.readings();
+}
+
+void GenerationalAllocatorWithGC::settleCountedValues() { countValues_.settleCurrentThread(); }
+
+void GenerationalAllocatorWithGC::releaseCountedSpaceAtExit() { countValues_.releaseIdleAtExit(); }
 
 void GenerationalAllocatorWithGC::markValueClosure(
     rtdata::Object *root, const camel::core::type::Type *type) {

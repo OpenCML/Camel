@@ -18,7 +18,8 @@ struct PreAllocEvent {
 struct AllocEvent {
     void *ptr;
     size_t size;       // Total size including header.
-    const char *space; // Space name: auto.birth, auto.haven, auto.elder, auto.large, meta, perm
+    const char *space; // Space name: auto.birth, auto.haven, auto.elder, auto.count, auto.large,
+                       // meta, perm, block
 };
 
 #ifndef NDEBUG

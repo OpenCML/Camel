@@ -58,6 +58,17 @@ GrowableBumpAllocator &permSpace();
 constexpr size_t kDefaultBlockSpaceLimitBytes = 2048 * MB;
 BlockSpace &blockSpace();
 
+/// What the count collector's value space has done (pages held -- what the heap limit counts --
+/// segments mapped, locks taken, blocks handed out). Meaningful only under `--gc kind=count`; the
+/// space holds nothing under mark-sweep, where the elder free list and the large-object space do.
+GradedReadings countValueSpaceReadings();
+/// What the data block space has done: the graded part's readings.
+GradedReadings blockSpaceReadings();
+/// Run exit: drains the caches and gives the empty pages and the pooled segments back to the OS,
+/// drops the large-object caches, and reports what a space still holds. Called once by the CLI's
+/// exit path after the values are finalized and the foreign resources disposed of.
+void releaseSpacesAtExit();
+
 /// Selects the limit of the block space for this process (`--spaces block_mb`). It has to be called
 /// before the block space is first used; it returns false, and changes nothing, when that has
 /// already happened (the space is laid out once).

@@ -1,0 +1,664 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The count collector's value space and the data block space: graded classes over 64 KiB pages
+// cut from 4 MiB segments (mm/alloc/graded.h). The cases pin what the shape promises: a thread
+// keeps one empty page of a class and returns the rest, a segment goes back to the OS only when
+// it is wholly empty and the pool is over its cap, a new thread takes an old cache off the table
+// before it makes one, a tight make-and-drop loop takes no process-wide lock, the cost of a
+// value does not grow with the number of values kept alive, a block released by another thread
+// does not grow the space, and a block is the allocation itself, 64-byte aligned.
+
+#include "camel/core/mm.h"
+#include "camel/core/mm/alloc/graded.h"
+#include "camel/core/mm/block.h"
+#include "camel/core/rt/make.h"
+#include "camel/core/rtdata/base.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
+#include <limits>
+#include <mutex>
+#include <new>
+#include <source_location>
+#include <thread>
+#include <vector>
+
+namespace {
+
+namespace mm     = camel::core::mm;
+namespace rtdata = camel::core::rtdata;
+
+using Clock = std::chrono::steady_clock;
+
+double nanosPer(Clock::duration elapsed, size_t count) {
+    return std::chrono::duration<double, std::nano>(elapsed).count() /
+           static_cast<double>(count);
+}
+
+/// A counted value the kernel has no factory for: one holder, no finalizer, no child. Its kind is
+/// one the kernel states no size for before the first one is made, so `sizeForFree` reads the size
+/// this test made it with.
+class Probe final : public rtdata::Object {
+  public:
+    static Probe *make() {
+        return camel::rt::makeSizedAt<Probe>(
+            std::source_location::current(),
+            sizeof(Probe),
+            alignof(Probe),
+            [](void *memory) -> Probe * { return new (memory) Probe(); },
+            mm::autoSpace());
+    }
+
+    /// The one holder's count. Count mode releases the value at zero.
+    void drop() noexcept { releaseCount(); }
+
+    void finalize() noexcept override {}
+    bool equals(const rtdata::Object *other, const camel::core::type::Type *, bool = false)
+        const override {
+        return other == this;
+    }
+    rtdata::Object *clone(mm::IAllocator &, const camel::core::type::Type *, bool = false)
+        const override {
+        return nullptr;
+    }
+    void print(std::ostream &os, const camel::core::type::Type *) const override { os << "Probe"; }
+    void updateRefs(const rtdata::Object::RefRelocator &, const camel::core::type::Type *) override {}
+
+  private:
+    Probe() : rtdata::Object(rtdata::ValueKind::Json, static_cast<uint32_t>(sizeof(Probe))) {}
+};
+
+mm::GradedAllocator::Config spaceConfig(std::initializer_list<size_t> classSizes) {
+    mm::GradedAllocator::Config config;
+    config.name        = "test.graded";
+    config.holds       = "graded blocks";
+    config.debugRegion = nullptr;
+    config.classSizes  = classSizes;
+    config.alignment   = alignof(slot_t);
+    return config;
+}
+
+uintptr_t pageBaseOf(const void *payload) {
+    return reinterpret_cast<uintptr_t>(payload) &
+           ~static_cast<uintptr_t>(mm::GradedAllocator::kPageBytes - 1);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------------------------
+// The classes and the page.
+// ---------------------------------------------------------------------------------------------
+
+TEST(ValueSpace, value_classes_reach_the_large_threshold_and_fill_a_page) {
+    const std::vector<size_t> sizes = mm::GradedAllocator::valueClassSizes(4096);
+    ASSERT_EQ(sizes.size(), 56u);
+    EXPECT_EQ(sizes.front(), 8u);
+    EXPECT_EQ(sizes.back(), 4096u);
+    for (size_t i = 0; i < sizes.size(); ++i) {
+        EXPECT_EQ(sizes[i] % 8, 0u);
+        if (i > 0) {
+            EXPECT_LT(sizes[i - 1], sizes[i]);
+        }
+    }
+    // 8..128 by 8, then eight steps of a sixteenth of each lower power of two.
+    EXPECT_EQ(sizes[15], 128u);
+    EXPECT_EQ(sizes[16], 144u);
+    EXPECT_EQ(sizes[23], 256u);
+    EXPECT_EQ(sizes[24], 288u);
+
+    mm::GradedAllocator space(spaceConfig({8, 64, 4096}));
+    EXPECT_EQ(space.classCount(), 3u);
+    EXPECT_EQ(space.classAt(0).classBytes, 8u);
+    EXPECT_EQ(space.classAt(0).capacity, (mm::GradedAllocator::kPageBytes - 128) / 8);
+    EXPECT_EQ(space.classAt(1).capacity, (mm::GradedAllocator::kPageBytes - 128) / 64);
+    EXPECT_EQ(space.classAt(2).capacity, (mm::GradedAllocator::kPageBytes - 128) / 4096);
+    EXPECT_EQ(space.classIndexFor(1), 0u);
+    EXPECT_EQ(space.classIndexFor(8), 0u);
+    EXPECT_EQ(space.classIndexFor(9), 1u);
+    EXPECT_EQ(space.classIndexFor(64), 1u);
+    EXPECT_EQ(space.classIndexFor(65), 2u);
+    EXPECT_EQ(space.classIndexFor(4096), 2u);
+    EXPECT_EQ(space.classIndexFor(4097), 3u); // no class: the caller sends it to the large space
+}
+
+TEST(ValueSpace, a_thread_keeps_one_empty_page_and_returns_the_rest) {
+    mm::GradedAllocator space(spaceConfig({64}));
+    const size_t capacity = space.classAt(0).capacity;
+    ASSERT_GT(capacity, 2u);
+
+    void *first = space.alloc(64, alignof(slot_t));
+    ASSERT_NE(first, nullptr);
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.segments, 1u);
+        EXPECT_EQ(r.mappedBytes, mm::GradedAllocator::kSegmentBytes);
+        EXPECT_EQ(r.pagesHeld, 1u);
+        EXPECT_EQ(r.heldBytes, mm::GradedAllocator::kPageBytes);
+        EXPECT_EQ(r.handedOutBytes, 64u);
+        EXPECT_EQ(r.allocations, 1u);
+    }
+    const uintptr_t pageBase = pageBaseOf(first);
+    EXPECT_GE(
+        reinterpret_cast<uintptr_t>(first) - pageBase,
+        static_cast<uintptr_t>(mm::GradedAllocator::kPageHeaderBytes));
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(first) % 8, 0u);
+
+    space.free(first, 64);
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.pagesHeld, 1u);
+        EXPECT_EQ(r.retainedEmpty, 1u); // the empty page stays with the thread's cache
+        EXPECT_EQ(r.pagesReturned, 0u);
+        EXPECT_EQ(r.handedOutBytes, 0u);
+        EXPECT_EQ(r.frees, 1u);
+    }
+
+    // The kept empty page is taken again before the pool is asked: no page is acquired.
+    void *again = space.alloc(64, alignof(slot_t));
+    EXPECT_EQ(again, first);
+    EXPECT_EQ(space.readings().pagesAcquired, 1u);
+
+    std::vector<void *> blocks;
+    blocks.reserve(capacity);
+    blocks.push_back(again);
+    for (size_t i = 1; i < capacity; ++i) {
+        void *block = space.alloc(64, alignof(slot_t));
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(pageBaseOf(block), pageBase);
+        blocks.push_back(block);
+    }
+    EXPECT_EQ(space.readings().pagesHeld, 1u);
+
+    void *extra = space.alloc(64, alignof(slot_t)); // the page is full: a second page
+    ASSERT_NE(extra, nullptr);
+    EXPECT_NE(pageBaseOf(extra), pageBase);
+    EXPECT_EQ(space.readings().pagesHeld, 2u);
+    EXPECT_EQ(space.readings().pagesAcquired, 2u);
+
+    // Freeing the second page's block empties it; the class's one empty page is free, so it stays.
+    space.free(extra, 64);
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.pagesHeld, 2u);
+        EXPECT_EQ(r.retainedEmpty, 1u);
+        EXPECT_EQ(r.pagesReturned, 0u);
+    }
+    // Freeing the first page's blocks empties it second: the slot is taken, the page goes to the
+    // pool.
+    for (void *block : blocks) {
+        space.free(block, 64);
+    }
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.pagesHeld, 1u);
+        EXPECT_EQ(r.retainedEmpty, 1u);
+        EXPECT_EQ(r.pagesReturned, 1u);
+    }
+
+    space.settleCurrentThread();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.pagesHeld, 0u);
+        EXPECT_EQ(r.retainedEmpty, 0u);
+        EXPECT_EQ(r.pagesReturned, 2u);
+        // A wholly empty segment is kept mapped while the pool is under its cap.
+        EXPECT_EQ(r.pooledSegments, 1u);
+        EXPECT_EQ(r.segments, 1u);
+        EXPECT_EQ(r.mappedBytes, mm::GradedAllocator::kSegmentBytes);
+    }
+
+    space.releaseIdleAtExit();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.segments, 0u);
+        EXPECT_EQ(r.mappedBytes, 0u);
+        EXPECT_EQ(r.pooledSegments, 0u);
+        EXPECT_EQ(r.pagesHeld, 0u);
+    }
+}
+
+TEST(ValueSpace, a_new_thread_takes_a_parked_cache_from_the_table_first) {
+    mm::GradedAllocator space(spaceConfig({64}));
+    std::vector<void *> blocks;
+    std::thread first([&] {
+        for (int i = 0; i < 4; ++i) {
+            blocks.push_back(space.alloc(64, alignof(slot_t)));
+        }
+    });
+    first.join();
+    {
+        // The thread left with its page still holding blocks: the cache is parked for the next
+        // thread, not destroyed and not settled into the pool.
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.caches, 1u);
+        EXPECT_EQ(r.parkedCaches, 1u);
+        EXPECT_EQ(r.pagesHeld, 1u);
+        EXPECT_EQ(r.pagesReturned, 0u);
+    }
+
+    void *fifth = nullptr;
+    std::thread second([&] { fifth = space.alloc(64, alignof(slot_t)); });
+    second.join();
+    {
+        // The second thread took the parked cache: one cache, one page, no second acquisition.
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.caches, 1u);
+        EXPECT_EQ(r.parkedCaches, 1u);
+        EXPECT_EQ(r.pagesAcquired, 1u);
+        EXPECT_EQ(r.pagesHeld, 1u);
+    }
+    ASSERT_NE(fifth, nullptr);
+    blocks.push_back(fifth);
+
+    // This thread had no cache yet: its first release takes the parked cache off the table. The
+    // page is then the cache's own, so the blocks go straight back into it and nothing is queued.
+    for (void *block : blocks) {
+        space.free(block, 64);
+    }
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.caches, 1u);
+        EXPECT_EQ(r.parkedCaches, 0u);
+        EXPECT_EQ(r.handedOutBytes, 0u);
+        EXPECT_EQ(r.deferredQueued, 0u);
+        EXPECT_EQ(r.pagesHeld, 1u);
+        EXPECT_EQ(r.retainedEmpty, 1u); // the page emptied into the class's empty-page slot
+        EXPECT_EQ(r.pagesReturned, 0u);
+    }
+
+    space.releaseIdleAtExit();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.heldBytes, 0u);
+        EXPECT_EQ(r.pagesHeld, 0u);
+        EXPECT_EQ(r.retainedEmpty, 0u);
+        EXPECT_EQ(r.mappedBytes, 0u);
+        EXPECT_EQ(r.segments, 0u);
+        EXPECT_EQ(r.caches, 0u);
+        EXPECT_EQ(r.parkedCaches, 0u);
+        EXPECT_EQ(r.pagesReturned, 1u);
+    }
+}
+
+TEST(ValueSpace, blocks_released_by_another_thread_wait_in_the_owners_queue) {
+    mm::GradedAllocator space(spaceConfig({64}));
+    // This thread's cache holds a page of its own (one block of it stays live): without a cache
+    // the first release would take the parked cache over instead of queueing the blocks.
+    void *anchor = space.alloc(64, alignof(slot_t));
+    ASSERT_NE(anchor, nullptr);
+    std::vector<void *> blocks;
+    std::thread owner([&] {
+        for (int i = 0; i < 8; ++i) {
+            blocks.push_back(space.alloc(64, alignof(slot_t)));
+        }
+    });
+    owner.join();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.caches, 2u);
+        EXPECT_EQ(r.parkedCaches, 1u);
+        EXPECT_EQ(r.pagesHeld, 2u);
+        EXPECT_EQ(r.pagesAcquired, 2u);
+    }
+
+    // The owner's thread is gone; its cache is parked. This thread's release must not touch the
+    // page: the blocks go on the owner's queue.
+    for (void *block : blocks) {
+        space.free(block, 64);
+    }
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.handedOutBytes, 64u); // only the anchor is still handed out
+        EXPECT_EQ(r.deferredQueued, 8u);
+        EXPECT_EQ(r.deferredDrained, 0u);
+        EXPECT_EQ(r.pagesHeld, 2u);
+        EXPECT_EQ(r.pagesReturned, 0u);
+    }
+
+    // Run exit settles the parked cache: the queue is drained into the owner's page, the page
+    // goes back to the pool and the cache is destroyed. This thread's page stays, with its anchor.
+    space.releaseIdleAtExit();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.deferredDrained, 8u);
+        EXPECT_EQ(r.deferredQueued, 8u);
+        EXPECT_EQ(r.parkedCaches, 0u);
+        EXPECT_EQ(r.caches, 1u);
+        EXPECT_EQ(r.pagesHeld, 1u);
+        EXPECT_EQ(r.pagesReturned, 1u);
+        EXPECT_EQ(r.segments, 1u);
+        EXPECT_EQ(r.mappedBytes, mm::GradedAllocator::kSegmentBytes);
+    }
+
+    space.free(anchor, 64);
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.handedOutBytes, 0u);
+        EXPECT_EQ(r.retainedEmpty, 1u);
+    }
+    space.settleCurrentThread();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.pagesHeld, 0u);
+        EXPECT_EQ(r.retainedEmpty, 0u);
+        EXPECT_EQ(r.pagesReturned, 2u);
+        EXPECT_EQ(r.pooledSegments, 1u);
+    }
+    space.releaseIdleAtExit();
+    {
+        const mm::GradedReadings r = space.readings();
+        EXPECT_EQ(r.segments, 0u);
+        EXPECT_EQ(r.mappedBytes, 0u);
+        EXPECT_EQ(r.pooledSegments, 0u);
+        EXPECT_EQ(r.caches, 0u);
+        EXPECT_EQ(r.parkedCaches, 0u);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The data block space.
+// ---------------------------------------------------------------------------------------------
+
+TEST(ValueSpace, a_block_is_the_allocation_and_is_sixty_four_byte_aligned) {
+    const uint64_t liveBefore = mm::blockLiveCount();
+    const size_t sizes[]      = {1, 63, 64, 100, 256, 4096, 4097, 8192};
+    std::vector<mm::Block *> blocks;
+    for (const size_t bytes : sizes) {
+        mm::Block *block = mm::Block::create(bytes);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(reinterpret_cast<uintptr_t>(block->data()) % 64, 0u) << "bytes=" << bytes;
+        EXPECT_EQ(block->bytes(), bytes);
+        EXPECT_EQ(block->capacity(), bytes);
+        // No room is spent in front of the data to align it: the stated size is the block.
+        EXPECT_EQ(block->blockBytes(), bytes);
+        blocks.push_back(block);
+    }
+    EXPECT_EQ(mm::blockLiveCount(), liveBefore + std::size(sizes));
+    EXPECT_EQ(mm::blockSpaceReadings().handedOutBytes > 0, true);
+    for (mm::Block *block : blocks) {
+        block->release();
+    }
+    EXPECT_EQ(mm::blockLiveCount(), liveBefore);
+    EXPECT_EQ(mm::blockSpaceReadings().handedOutBytes, 0u);
+
+    // Run exit settles the block space's graded pages and drops the large-object cache: nothing
+    // of the block space stays mapped.
+    mm::blockSpace().releaseIdleAtExit();
+    const mm::GradedReadings r = mm::blockSpaceReadings();
+    EXPECT_EQ(r.heldBytes, 0u);
+    EXPECT_EQ(r.pagesHeld, 0u);
+    EXPECT_EQ(r.mappedBytes, 0u);
+    EXPECT_EQ(r.segments, 0u);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The count value space through the collector's allocator.
+// ---------------------------------------------------------------------------------------------
+
+TEST(ValueSpace, make_and_drop_takes_no_process_wide_lock) {
+    ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
+    // Warm the thread's cache: the first make maps a segment and takes the pool, and the cache
+    // table is asked once. Everything after that is this thread's own page, kept empty in the
+    // class's one empty-page slot.
+    for (int i = 0; i < 1000; ++i) {
+        Probe::make()->drop();
+    }
+    ASSERT_GE(mm::countValueSpaceReadings().retainedEmpty, 1u);
+
+    const mm::GradedReadings before = mm::countValueSpaceReadings();
+    constexpr size_t kRounds         = 1'000'000;
+    const Clock::time_point started  = Clock::now();
+    for (size_t i = 0; i < kRounds; ++i) {
+        Probe::make()->drop();
+    }
+    const Clock::time_point ended = Clock::now();
+    const mm::GradedReadings after = mm::countValueSpaceReadings();
+
+    const uint64_t lockEntries = after.lockEntries - before.lockEntries;
+    std::printf(
+        "VALUE_SPACE make_and_drop rounds=%zu lock_entries=%llu per_op_ns=%.1f\n",
+        kRounds,
+        static_cast<unsigned long long>(lockEntries),
+        nanosPer(ended - started, kRounds));
+    // One lock per round would be a million; the constant the space promises is zero here: the
+    // page the thread keeps empty serves both the make and the drop.
+    EXPECT_EQ(lockEntries, 0u);
+    EXPECT_EQ(after.allocations - before.allocations, kRounds);
+    EXPECT_EQ(after.frees - before.frees, kRounds);
+    EXPECT_EQ(after.handedOutBytes, before.handedOutBytes);
+    EXPECT_EQ(after.pagesHeld, before.pagesHeld);
+}
+
+TEST(ValueSpace, live_value_allocation_cost_does_not_grow_with_the_live_count) {
+    ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
+    const size_t levels[]  = {100'000, 200'000, 400'000, 1'000'000};
+    const size_t window    = 20'000;
+    const int repetitions  = 3;
+    std::vector<Probe *> live;
+    live.reserve(1'000'000);
+    double fastest[4] = {};
+    for (size_t level = 0; level < std::size(levels); ++level) {
+        while (live.size() < levels[level]) {
+            live.push_back(Probe::make());
+        }
+        double best = 1e30;
+        for (int rep = 0; rep < repetitions; ++rep) {
+            std::vector<Probe *> batch;
+            batch.reserve(window);
+            const Clock::time_point started = Clock::now();
+            for (size_t i = 0; i < window; ++i) {
+                batch.push_back(Probe::make());
+            }
+            const Clock::time_point ended = Clock::now();
+            best = std::min(best, nanosPer(ended - started, window));
+            for (Probe *value : batch) {
+                value->drop();
+            }
+        }
+        fastest[level] = best;
+        std::printf(
+            "VALUE_SPACE live=%zu per_alloc_ns=%.1f\n", levels[level], fastest[level]);
+    }
+    for (Probe *value : live) {
+        value->drop();
+    }
+    live.clear();
+
+    double low = fastest[0];
+    double high = fastest[0];
+    for (const double value : fastest) {
+        low  = std::min(low, value);
+        high = std::max(high, value);
+    }
+    std::printf("VALUE_SPACE live_flat ratio=%.2f\n", high / low);
+    // The cost of one make is a page pop; a million live values (the pages they fill) must not
+    // make it grow. The bound is loose so a noisy host does not fail a run whose numbers are flat.
+    EXPECT_LT(high / low, 3.0);
+    mm::autoSpace().settleCountedValues();
+    const mm::GradedReadings r = mm::countValueSpaceReadings();
+    EXPECT_EQ(r.handedOutBytes, 0u); // every live value was released
+}
+
+TEST(ValueSpace, small_allocation_is_not_slower_than_the_locked_free_list_it_replaced) {
+    mm::GradedAllocator graded(spaceConfig({64}));
+    mm::GrowableFreeListAllocator oldSpace(mm::GrowableSpaceConfig{
+        .name            = "test.old",
+        .holds           = "graded blocks",
+        .segmentBytes    = 32 * 1024 * 1024,
+        .maxSegmentBytes = 256 * 1024 * 1024,
+        .limitBytes      = static_cast<size_t>(1) << 46,
+        .limitEnv        = "",
+        .payloadIsValue  = false,
+    });
+    // The space the values came from was only ever called under the heap's one mutex, once for
+    // every make and once for every drop; the graded space's own lock is not on that path. Both
+    // sides are timed as the make-and-drop pair they were.
+    std::mutex oldMutex;
+    constexpr size_t kRounds = 300'000;
+    constexpr int kPasses    = 5;
+    auto benchGraded = [&] {
+        for (size_t i = 0; i < 4096; ++i) {
+            graded.free(graded.alloc(64, alignof(slot_t)), 64);
+        }
+        const Clock::time_point started = Clock::now();
+        for (size_t i = 0; i < kRounds; ++i) {
+            graded.free(graded.alloc(64, alignof(slot_t)), 64);
+        }
+        return nanosPer(Clock::now() - started, kRounds);
+    };
+    auto benchOld = [&] {
+        for (size_t i = 0; i < 4096; ++i) {
+            void *block = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                block = oldSpace.alloc(64, alignof(slot_t));
+            }
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                oldSpace.free(block, 64);
+            }
+        }
+        const Clock::time_point started = Clock::now();
+        for (size_t i = 0; i < kRounds; ++i) {
+            void *block = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                block = oldSpace.alloc(64, alignof(slot_t));
+            }
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                oldSpace.free(block, 64);
+            }
+        }
+        return nanosPer(Clock::now() - started, kRounds);
+    };
+    // Interleaved passes, the best of each: the host is shared, and one busy pass says nothing
+    // about the code. What is compared is the floor each side reaches, not an average a busy
+    // host can drag.
+    double newNs = std::numeric_limits<double>::infinity();
+    double oldNs = std::numeric_limits<double>::infinity();
+    for (int pass = 0; pass < kPasses; ++pass) {
+        newNs = std::min(newNs, benchGraded());
+        oldNs = std::min(oldNs, benchOld());
+    }
+    std::printf(
+        "VALUE_SPACE small_alloc per_op_ns new=%.1f old=%.1f ratio=%.2f\n",
+        newNs,
+        oldNs,
+        newNs / oldNs);
+    EXPECT_LT(newNs, oldNs);
+}
+
+TEST(ValueSpace, a_value_released_by_another_thread_does_not_grow_the_space) {
+    ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
+    mm::autoSpace().settleCountedValues();
+    // What the space keeps mapped before the run (the segments the earlier cases left in the
+    // pool): the run may take one more segment, not a segment per batch.
+    const mm::GradedReadings baseline = mm::countValueSpaceReadings();
+
+    constexpr size_t kBatchSize = 4'000;
+    constexpr size_t kBatches   = 100;
+    std::vector<Probe *> handoff;
+    std::mutex mutex;
+    std::condition_variable full;
+    std::condition_variable empty;
+    size_t dropped        = 0;
+    size_t maxHeldPages   = 0;
+    size_t maxMappedBytes = 0;
+
+    std::thread producer([&] {
+        for (size_t batch = 0; batch < kBatches; ++batch) {
+            std::vector<Probe *> made;
+            made.reserve(kBatchSize);
+            for (size_t i = 0; i < kBatchSize; ++i) {
+                made.push_back(Probe::make());
+            }
+            std::unique_lock<std::mutex> lock(mutex);
+            empty.wait(lock, [&] { return handoff.empty(); });
+            handoff.swap(made);
+            lock.unlock();
+            full.notify_one();
+        }
+    });
+    for (size_t batch = 0; batch < kBatches; ++batch) {
+        std::vector<Probe *> received;
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            full.wait(lock, [&] { return !handoff.empty(); });
+            received.swap(handoff);
+            lock.unlock();
+            empty.notify_one();
+        }
+        for (Probe *value : received) {
+            value->drop(); // the page's owner is the producer's cache
+        }
+        dropped += received.size();
+        const mm::GradedReadings r = mm::countValueSpaceReadings();
+        maxHeldPages               = std::max(maxHeldPages, r.pagesHeld);
+        maxMappedBytes             = std::max(maxMappedBytes, r.mappedBytes);
+    }
+    producer.join();
+    ASSERT_EQ(dropped, kBatchSize * kBatches);
+
+    // The last batch's blocks were released after the producer's thread had settled its own
+    // cache, so they wait in the parked cache's queue; the space's exit pass is what settles a
+    // parked cache, drains that queue and gives the pages back.
+    mm::releaseSpacesAtExit();
+    const mm::GradedReadings r = mm::countValueSpaceReadings();
+    std::printf(
+        "VALUE_SPACE cross_thread dropped=%zu deferred_queued=%llu deferred_drained=%llu "
+        "max_held_pages=%zu max_mapped_bytes=%zu\n",
+        dropped,
+        static_cast<unsigned long long>(r.deferredQueued),
+        static_cast<unsigned long long>(r.deferredDrained),
+        maxHeldPages,
+        maxMappedBytes);
+    EXPECT_GT(r.deferredQueued, 0u);
+    EXPECT_EQ(r.deferredDrained, r.deferredQueued);
+    EXPECT_EQ(r.handedOutBytes, 0u);
+    EXPECT_EQ(r.pagesHeld, 0u); // the exit pass drained the queue and gave the page back
+    // A page's owner recycles the blocks the other thread handed to it; the space keeps the
+    // pages it is using and its one empty page per class, not one per value.
+    EXPECT_LE(maxHeldPages, 16u);
+    // The segments the space already had mapped (the pool of the cases before) stay; the run may
+    // take at most one more, never one per batch.
+    EXPECT_LE(maxMappedBytes, baseline.mappedBytes + mm::GradedAllocator::kSegmentBytes);
+}
+
+TEST(ValueSpace, exit_gives_the_count_space_back) {
+    ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
+    for (int i = 0; i < 5000; ++i) {
+        Probe::make()->drop();
+    }
+    const mm::GradedReadings before = mm::countValueSpaceReadings();
+    ASSERT_GT(before.mappedBytes, 0u);
+    ASSERT_GT(before.pagesHeld, 0u);
+
+    mm::releaseSpacesAtExit();
+    const mm::GradedReadings after = mm::countValueSpaceReadings();
+    EXPECT_EQ(after.heldBytes, 0u);
+    EXPECT_EQ(after.pagesHeld, 0u);
+    EXPECT_EQ(after.retainedEmpty, 0u);
+    EXPECT_EQ(after.mappedBytes, 0u);
+    EXPECT_EQ(after.segments, 0u);
+    EXPECT_EQ(after.pooledSegments, 0u);
+    EXPECT_EQ(after.caches, 0u);
+
+    // A value made after the exit pass still works: a new cache and a new segment.
+    Probe *reborn = Probe::make();
+    ASSERT_NE(reborn, nullptr);
+    EXPECT_GE(mm::countValueSpaceReadings().pagesHeld, 1u);
+    reborn->drop();
+    mm::autoSpace().settleCountedValues();
+    mm::releaseSpacesAtExit();
+    EXPECT_EQ(mm::countValueSpaceReadings().mappedBytes, 0u);
+}
