@@ -541,3 +541,8 @@
 4) **第三处对齐** `reading.body.graphs.size()!=functionRows`（:4067）数全部体图、含泛型实例的 segment 1 实例图会多出。**答复**：只数 segment 0（已声明函数图）==functionRows，实例图不算（正合「泛型不计入图的个数」）；`record.functionGraphs`/effects 不变。
 - 其余照旧：命中不调 typeCheck；prelude 删 :3836、删 hasBody 拒口、carried=hasBody?functionRows:0；混合算子组整组延后且事实成员仍从事实建；exportDeclarations 非幂等按名过滤的晚导出（Pass 行补 passDeclaration/passExportable）；切片读/哈希/ns 前缀代码（:2544-2733）抽共用 helper、源只读一次；pending 先收 type/generic/value/operator/pass/function 六类，load、namesList!=1、aux 事实不全暂拒并计数。甲-2 先做 types-only 引擎验证（PendingUnit 存储+ensurePending+demand 建/声明/晚导出）。
 - seat-2：已挂 watcher job pwsh-0cb9fe52dfe64415（每 15 s 看 385 → 试 `promote.mjs publish --job 20261228-202322-4ad7e85a`；rc=3 重试、rc=0 成、rc=2 停报）；05:04:43 385 phase measure elapsed 15m40s，尖已见 b1f622aa37，develop 仍 572c49a50a35。
+
+## 2026-12-29T05:24+08:00 D-1229-63：1115 甲-2 的 1/3/4 同意（3 在名字表里做、调用处一行不改）；(b) 同车道紧接、换「限定名+重载签名」键；先答 rules.cml 4 个有体函数写侧为何没写事实
+- 决策者：1、3、4 同意默认（冻结取记录；挂钩就在名字表里做、**调用处一行不改**；对齐只数 segment 0）。
+- **第 2 条**：甲先交可走 (a)；**(b) 同一车道紧接着做，不另立卡**；**换做法**：不要「按源序重排」那几个并行数组（那是在维持错的约定「按声明次序下标对位」）；按原则 2.3 按名引用就是按名——**图按「限定名＋重载签名」认领：entries、effects、图三样都用同一个键对上；localId 只在记录内部有效，装载时换成本进程的图**；先建后建都不影响结果，次序问题自然消失；核对从「个数相等」变成「每个键都对上」。
+- **先答一句（决策者问）**：rules.cml 这 4 个函数有体，**写侧为什么没给它们写事实？若只是漏写，就在写侧补上**——它们便不再是待解析，比按需解析更对。已转 lane-nvm-residual：先报此答案，再动甲-2（types-only 引擎验证照走）。
