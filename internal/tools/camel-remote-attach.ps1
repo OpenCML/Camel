@@ -46,3 +46,33 @@ function Get-CamelStreamStep {
     if ($LostSeconds -ge $script:CamelAttachLimitSeconds) { return 'give-up' }
     return 'attach'
 }
+
+# How long a step before the run has started waits for a host that does not answer.
+$script:CamelReachLimitSeconds = 1800
+
+# Asked after a step that talks to the host has failed: waits until the host answers, and says whether
+# the step is worth another try. A host that answers at once is an answer too: a network that was gone
+# for less than one timeout is back by the time this asks.
+function Wait-CamelHost {
+    param([string]$SshExe, [string]$SshHost, [string]$Step)
+    # ssh says why it could not connect on its error stream, and that is not an error of this script.
+    $ErrorActionPreference = 'Continue'
+    $since = Get-Date
+    $said = $false
+    while ($true) {
+        & $SshExe $script:CamelAliveOptions $SshHost 'true' 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            if ($said) { Write-Host ("[camel-remote] {0} answers again after {1} s; going on with {2}" -f $SshHost, [int]((Get-Date) - $since).TotalSeconds, $Step) }
+            return $true
+        }
+        if (((Get-Date) - $since).TotalSeconds -ge $script:CamelReachLimitSeconds) {
+            Write-Host ("[camel-remote] {0} has not answered for {1} s" -f $SshHost, [int]((Get-Date) - $since).TotalSeconds)
+            return $false
+        }
+        if (-not $said) {
+            Write-Host ("[camel-remote] {0} does not answer at {1}; waiting for it, up to {2} minutes" -f $SshHost, $Step, [int]($script:CamelReachLimitSeconds / 60))
+            $said = $true
+        }
+        Start-Sleep -Seconds $script:CamelAttachPauseSeconds
+    }
+}

@@ -111,6 +111,9 @@ $pushExit = 0
 # The loop records the push's moments, so it runs with the functions the tool loads for that.
 . '__PHASES_FILE__'
 $pushPhases = New-StagingPushPhases -Path ($record + '.phases') -Run 'run-1'
+# The host answers: what the wait does when it does not is read by camel-remote-attach.test.ps1.
+$sshExe = 'ssh'
+function global:Wait-CamelHost { return $true }
 
 function global:Start-Sleep {
     param([int]$Seconds)
