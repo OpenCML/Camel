@@ -496,3 +496,9 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **1061**：seat-2 19:52 起快车道合并（`lane/C-1216-1061-remote-startup-wait@944bffdafc`），等落点；落点后补「合后第一趟真运行」最小运行读数。
 - **1048 落点** `90441281a9`（seat-2 快车道 exit 0，staging 镜像随之到 90441281a9；1039 exit 8 镜像债清）。
 - **check-tail「基上 67/1 红」更正**：是跑法差异不是基红——`pwsh -NoProfile -File` 下 PS7 `ConvertFrom-Json` 把整数读回成 Int64、`-is [int]` 不成立（67/1）；**Windows PowerShell 5.1**（`powershell -NoProfile -ExecutionPolicy Bypass -File`，即 `scripts/lib/self-tests.mjs` 在 win32 走的一支）exit 0、67/0。`merge-batch` 自测门走后者、绿；不拦、不改测试。两处复现记录 `D:\Temp\merge-seat-2\checktail-base*.log`。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1061（8ec4148d2b）：快车道落 8ec4148d2b11；自测 20 个全 exit 0（含 check-tail 67/0、壳差异更正）；合后第一趟真运行：合并树 host run -RunCamel test/cases/modules/graph_pass/typed_target.cml exit 0、正常收尾（builds 0、不带计划）；无回归。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1061（8ec4148d2b11）：快车道落；1061 关；合后第一趟真运行读数补上
+- **1061** 快车道落 `8ec4148d2b11`（seat-2 19:57:14 exit 0；起跑尖 `90441281a938`；parents `3e7d5d7afb60` + `d27c6b6ea715`；首合 `d27c6b6ea715` 第二父=枝尖 `944bffdafc`；批 diff 4 文件 +72/−1：camel-remote.ps1 +13/−1、attach.ps1 新 30、attach.test.ps1 新 27、push-retry.test.ps1 +3；`no compile`、guards 全 0/0、moved 9104→9104、total 273.9 s）；跑中尖被推前 `90441281a938`→`3e7d5d7afb60`（docs 2 笔、无 build 输入）→ 自动 re-merge 重推。
+- 自测 20 个全 exit 0（含 attach 6 s、push-retry 5 s、check-tail 74 s 67/0——印证「基上 67/1」是 pwsh7 `ConvertFrom-Json` 整数读回 Int64 的壳差异，winps 5.1 下 67/0 绿）；**`host run on the merged tree: exit 0, the program ended with 0`**（`-RunCamel test/cases/modules/graph_pass/typed_target.cml`）= 合后第一趟真运行读数（builds 0、不带计划）；staging 镜像随推到 `8ec4148d2b11`；**1061 关**。
