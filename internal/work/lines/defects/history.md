@@ -1784,3 +1784,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T11:24+08:00 D-1228-156 补完：974 `BUILD_SECONDS=1723.7`（exit 0，887 目标）；三趟数齐
 - **974 的 17:10 构建**（lane-graph-fuse 本地日志 `D:\Temp\dsh-974\build-newbase.log`，run `20261228_171001_57664_o8b5`）：**BUILD_SECONDS=1723.7，BUILD_EXIT=0**；887 目标（`[886/887]` 结束）、`slot tree: 1730 of 13497`；runner build 相 1891.2 s（含配置/生成）、整趟 total 1922 s、17:42:06 收尾。17:43:19 的 run 42424 是 `-NoBuild` 计划+检查趟（读 171001 的安装 sha256 6d527c8e459c）：20 个 module-cache 计划 32/32 绿；检查 model-generators exit 1（1034 底漂移）、gate-static exit 1（尾巴待取、判是否底红）、process-traces exit 1（report-only 旧账）、clang-syntax exit 0；余下检查在跑。枝尖 rebase 96ae→`b13e041af3`（对 6669ba590f，重放零冲突）。
 - **三趟"17:12 前后 19 分钟+"齐**：974 build 1723.7 s（等槽/传输另计）、1043 build 1714.1 s、camel-sha-2a65ac861f5c（prl-each）build 109.0 s（等槽 955 s）；三趟都新脚本；另两趟 19 分钟主要是等槽+受载（load 80–140）。
+
+## 2026-12-28T11:28+08:00 1055 生效对照（M 列）：debug-assertions 24546→11515
+- merge-seat-2 只读汇总（`.remote-runs` 现 20 个 .out 里有 slot tree 的 8 趟）：调试信息树 1013 新脚本 `41 of 11515`、旧脚本（17:12 run 171258-640815）`13058 of 24546` → **M 掉 13031 ≈ test/results 文件数**；tree-debug-info 11511、slot-scan-close 12905、晋级 tree 11512、call-record 12295（旧 12274 基本没变，那树 results 本来就小）、prl-584b 11749、fn-values-r2 11902、wait-fallback 42039（17:15 起跑早于 1055 落地 17:25:40，预期）。1013 编中（configured for another tree → configuring again）。
