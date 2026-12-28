@@ -5,6 +5,7 @@
 
 #include "bytecode.h"
 #include "camel/core/context/context.h"
+#include "camel/core/source/ids.h"
 #include "camel/runtime/graph.h"
 #include "optimize.h"
 #include <functional>
@@ -94,9 +95,14 @@ bytecode_vec_t compile(
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *localPcNodes = nullptr,
     std::vector<LoopPc> *localLoopPcs                                       = nullptr);
 
+/// `image`: the code image whose instruction origins the compile publishes into the context's
+/// debug map (DebugMap::setPcOrigins), one range per graph with the rows of the graph's bytecode
+/// in it. kInvalidCodeImageId publishes nothing, which is what a dump pass wants: it compiles
+/// bytecode it never runs and holds no image of its own.
 LinkedBytecodeResult compileAndLink(
     ctx::context_ptr_t ctx, const camel::runtime::Program &program, camel::runtime::GCGraph *entry,
-    const CompileStrategy &opt);
+    const CompileStrategy &opt,
+    camel::source::code_image_id_t image = camel::source::kInvalidCodeImageId);
 
 /// The entry pc of a graph that already has bytecode, if it does.
 using KnownEntryPc = std::function<std::optional<size_t>(camel::runtime::GCGraph *)>;
@@ -106,12 +112,14 @@ using KnownEntryPc = std::function<std::optional<size_t>(camel::runtime::GCGraph
  * as bytecode placed at `baseOffset` onward, and links it: direct calls and tail calls reach both
  * the new graphs and the known ones. The result's offsets are absolute; its offsetMap holds the
  * new graphs only. This is how graphs created while the program runs (a gradient built at run
- * time) join the bytecode compiled at startup.
+ * time) join the bytecode compiled at startup. `image` is as above: with kInvalidCodeImageId the
+ * compile publishes no rows (a probe compile that only measures, or a compile into an image that
+ * publishes none).
  */
 LinkedBytecodeResult compileAndLinkFrom(
     ctx::context_ptr_t ctx, const camel::runtime::Program &program, camel::runtime::GCGraph *entry,
     const CompileStrategy &opt, const KnownEntryPc &known, size_t baseOffset,
-    bool registerOrigins = true);
+    camel::source::code_image_id_t image = camel::source::kInvalidCodeImageId);
 
 /**
  * The same for exactly the graphs listed (in that order), whatever else they reach: for a host
@@ -121,6 +129,7 @@ LinkedBytecodeResult compileAndLinkFrom(
 LinkedBytecodeResult compileAndLinkGraphs(
     ctx::context_ptr_t ctx, const camel::runtime::Program &program,
     std::span<camel::runtime::GCGraph *const> graphs, const CompileStrategy &opt,
-    const KnownEntryPc &known, size_t baseOffset, bool registerOrigins = true);
+    const KnownEntryPc &known, size_t baseOffset,
+    camel::source::code_image_id_t image = camel::source::kInvalidCodeImageId);
 
 std::string opCodeToString(const Bytecode &bc, const ctx::context_ptr_t &context);

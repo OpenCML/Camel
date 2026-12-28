@@ -1,0 +1,9 @@
+// The case of `test::pc_origin_images`: its own code is not what the readings are about, only that
+// it is a program the pass can compile and run through the fast VM. A few arithmetic nodes in one
+// graph keep instruction origins in it, and the program prints nothing.
+
+func main() sync {
+    let a = 3
+    let doubled = a * 2
+    let total = doubled + 1
+}

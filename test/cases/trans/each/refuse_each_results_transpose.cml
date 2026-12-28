@@ -1,0 +1,18 @@
+/**
+ * An `each` whose value is not the array of one round result per element (here a spread body hands
+ * out two results per round) has no transpose: the transposition answers one cotangent per round at
+ * the round's position. The transpose refuses by name at the comprehension, with the cause
+ * `each-results` and the reason.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func spread(xs: f32[]) => f32[] {
+    return each for x in xs do ...[x, x * 10.0]
+}
+
+func main() sync {
+    let t = transpose(spread)
+    let d = t([1.0, 2.0])
+    'spread dx={} {}'->format<d.0[0], d.0[1]>->println
+}

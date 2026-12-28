@@ -232,6 +232,40 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
                " answers a `" + refusal.answerType + "` for an operand of type `" +
                refusal.answeredOperandType +
                "`, and a cotangent of a value has that value's own type";
+    case TransposeRefusalCause::EachKeyed:
+        // One of the `each` shapes: a cotangent is delivered to the round whose position it holds,
+        // and a keyed `each` groups rounds by a key. The sentence names the construct first, then
+        // the fact about positions, because that fact is what the reader has to change.
+        return "an `each` whose rounds are keyed has no transpose: a round's cotangent is "
+               "delivered at the round's position, and a key's group does not keep its rounds' "
+               "positions, so the round a cotangent belongs to cannot be named";
+    case TransposeRefusalCause::EachFiltered:
+        return "an `each` whose rounds are filtered (`if`, `keep`) has no transpose: a round the "
+               "condition drops leaves no position in the value, so a cotangent cannot be paired "
+               "with the round that produced it";
+    case TransposeRefusalCause::EachArrived:
+        return "an `each arrived` has no transpose: its results arrive in the order the rounds "
+               "finish, not in the rounds' positions, so a cotangent by position cannot name the "
+               "round it belongs to";
+    case TransposeRefusalCause::EachSpace:
+        return "an `each` over a space that is neither one array nor one counted interval (a "
+               "stream, or a tuple that pulls from one) has no transpose: the transposition hands "
+               "each round's cotangent to the element at the round's position, and only a space "
+               "whose rounds are numbered by the round's own number can take it";
+    case TransposeRefusalCause::EachResults:
+        return "an `each` whose value is not the array of one round result per element has no "
+               "transpose: its rounds hand out a run or several results (a spread body), and the "
+               "transposition answers one cotangent per round, at the round's position";
+    case TransposeRefusalCause::EachShape:
+        return "the `each`'s rounds are not one body region taking the round's element and handing "
+               "out the round's result, or a value a round read from outside has no zero the "
+               "transposed tree can write for its empty case";
+    case TransposeRefusalCause::ClosureCaptures:
+        return "a call here hands a closure with captured values (a function the body built over "
+               "values it captured, at least one of them a value a cotangent is answered for) to "
+               "another function, and the transposed callee does not take those captures as extra "
+               "arguments yet: their cotangents would be dropped, so the call is refused instead "
+               "of answering a number that is missing a term";
     case TransposeRefusalCause::CalleeBuiltFromAParameter:
         // **The language's rule, and the parameter it is about.** `transpose`
         // answers the map a linear function is; a call whose callee the body *built* out of a

@@ -75,6 +75,11 @@
  * library is written again, while the unit in between keeps its entry because the library's
  * interface stands still and the answer follows the new source.
  *
+ * A touch of the library's source -- its time moved and its bytes not -- is the check of what the
+ * source key's digest is for: the containers name the sha256 of their source's bytes, and after a
+ * touch the library and the unit in between both hit and rewrite neither container. Rewriting the
+ * body under the same size is the miss the digest reports as the content's move, not the time's.
+ *
  * Two checks hold what a record does with tags. A module that declares an exported tag and a
  * function beside it round-trips: the cold run misses the module, the warm run takes its body back
  * as a hit, the record carries the tag declaration, and both print the same answer. A module whose
@@ -95,6 +100,7 @@
  */
 
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -1002,6 +1008,77 @@ for (const row of ROWS) {
             again.stdout === row.after &&
             row.units.every((unit) => fateOf(again.stderr, unit) === 'cache.hit'),
         `exit ${again.status}, stdout ${JSON.stringify(again.stdout)}, rows ${describe(cacheRows(again.stderr))}`
+    )
+}
+
+// The source key's third field, the content digest: the writer takes it while it writes, so that a
+// source whose bytes stood still keeps its unit when only its time moved. The rows above move the
+// bytes themselves; this block moves nothing but the time, then moves the bytes under the same
+// size, so the two halves of section 4's first rule are told apart: a touch is a hit, a changed
+// byte is a miss the digest reports as the content's move.
+{
+    const dir = path.join(work, 'touch')
+    writeFiles(dir, { lib: LIB, mid: MID, main: MAIN })
+    const libSource = path.join(dir, 'lib.cml')
+    const midSource = path.join(dir, 'mid.cml')
+    const sha256Of = (file) =>
+        crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+    const cold = runIn(dir, ['--time-phases'])
+    check(
+        '源文件摘要：冷运行写下的容器带源文件内容的散列',
+        cold.status === 0 &&
+            cold.stdout === '12\n' &&
+            containerOf(cacheText(dir, 'lib')).fields.digest === sha256Of(libSource) &&
+            containerOf(cacheText(dir, 'mid')).fields.digest === sha256Of(midSource),
+        `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, lib fields ${JSON.stringify(containerOf(cacheText(dir, 'lib')).fields)}`
+    )
+
+    const warm = runIn(dir, ['--time-phases'])
+    check(
+        '源文件摘要：热运行读回两单位',
+        warm.status === 0 &&
+            warm.stdout === '12\n' &&
+            fateOf(warm.stderr, 'lib') === 'cache.hit' &&
+            fateOf(warm.stderr, 'mid') === 'cache.hit',
+        `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
+    )
+
+    const beforeLib = cacheText(dir, 'lib')
+    const beforeMid = cacheText(dir, 'mid')
+    const statBefore = fs.statSync(libSource)
+    const touched = new Date(Math.max(Date.now(), statBefore.mtimeMs) + 2000)
+    fs.utimesSync(libSource, touched, touched)
+    const touchedRun = runIn(dir, ['--time-phases'])
+    check(
+        '源文件摘要：只改时间戳（内容不变）：库与中间单位都命中，答案不变',
+        touchedRun.status === 0 &&
+            touchedRun.stdout === '12\n' &&
+            fateOf(touchedRun.stderr, 'lib') === 'cache.hit' &&
+            fateOf(touchedRun.stderr, 'mid') === 'cache.hit',
+        `exit ${touchedRun.status}, stdout ${JSON.stringify(touchedRun.stdout)}, rows ${describe(cacheRows(touchedRun.stderr))}`
+    )
+    check(
+        '源文件摘要：只改时间戳（内容不变）：两容器都不重写',
+        cacheText(dir, 'lib') === beforeLib && cacheText(dir, 'mid') === beforeMid,
+        `lib ${cacheText(dir, 'lib') === beforeLib}, mid ${cacheText(dir, 'mid') === beforeMid}`
+    )
+
+    const statTouched = fs.statSync(libSource)
+    writeFiles(dir, { lib: LIB_BODY_CHANGED })
+    const moved = new Date(Math.max(Date.now(), statTouched.mtimeMs) + 2000)
+    fs.utimesSync(libSource, moved, moved)
+    const changedRun = runIn(dir, ['--time-phases'])
+    check(
+        '源文件摘要：内容改了（大小不变）：库按内容不命中并重编，中间单位仍命中',
+        changedRun.status === 0 &&
+            changedRun.stdout === '13\n' &&
+            rowsOf(changedRun.stderr, 'lib').some(
+                (row) =>
+                    row.name === 'cache.keymismatch' &&
+                    row.detail.includes('the source content moved')
+            ) &&
+            fateOf(changedRun.stderr, 'mid') === 'cache.hit',
+        `exit ${changedRun.status}, stdout ${JSON.stringify(changedRun.stdout)}, rows ${describe(cacheRows(changedRun.stderr))}`
     )
 }
 

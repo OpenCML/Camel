@@ -278,6 +278,7 @@ struct MemberWalk {
     bool nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node);
+    bool nodeEach(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeCallFunc(gc_node_ref_t ref, NodeCase nodeCase, const camel::runtime::GCNode *node);
 };
 

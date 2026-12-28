@@ -1,0 +1,49 @@
+/**
+ * The value the rounds read from outside. A value the rounds read -- a parameter, a `let` in the
+ * body, a `with` parameter -- is a place of the function, and its cotangent is the sum of the
+ * cotangents of every round that read it, by the same merge tree `pairwise_fold` uses (so the
+ * answer does not depend on the order the rounds arrive in). `addw` reads its parameter `w`:
+ * dw = 1 + 2 + 3 = 6 and dx = ct. `addk` reads `k = x0 * 3.0`: dx0 = 3 * 6 = 18. `addwith` reads a
+ * `with` value; it is called under a plain wrapper (`through_with`) because the operator's type
+ * `Transpose<F>` has no `with` list to hand a `with` argument at the operator's own call site.
+ * An empty sequence is 0 rounds: the cotangent of every value is zero and the answer array has no
+ * elements.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func addw(w: f32, xs: f32[]) => f32[] {
+    return each for x in xs do x + w
+}
+
+func addk(x0: f32, xs: f32[]) => f32[] {
+    let k = x0 * 3.0
+    return each for x in xs do x + k
+}
+
+with <w: f32>
+func addwith(xs: f32[]) => f32[] {
+    return each for x in xs do x + w
+}
+
+func through_with(xs: f32[]) => f32[] {
+    return addwith<2.0>(xs)
+}
+
+func main() sync {
+    let b = transpose(addw)
+    let d = b([1.0, 2.0, 3.0])
+    'addw dw={} dx={} {} {}'->format<d.0, d.1[0], d.1[1], d.1[2]>->println
+    let de = b([] as f32[])
+    'addw empty dw={} len={}'->format<de.0, len(de.1)>->println
+
+    let c = transpose(addk)
+    let e = c([1.0, 2.0, 3.0])
+    'addk dx0={} dx={} {} {}'->format<e.0, e.1[0], e.1[1], e.1[2]>->println
+    let ee = c([] as f32[])
+    'addk empty dx0={} len={}'->format<ee.0, len(ee.1)>->println
+
+    let f = transpose(through_with)
+    let g = f([1.0, 2.0, 3.0])
+    'addwith dx0={}'->format<g.0[0]>->println
+}

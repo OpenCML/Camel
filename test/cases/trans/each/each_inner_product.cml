@@ -1,0 +1,35 @@
+/**
+ * The adjoint identity `<J v, u> = <v, J' u>` on a linear function whose body is two `each`
+ * comprehensions, one per parameter: `linear(a, b) = (each for x in a do x * 2.0, each for y in b
+ * do y * 3.0)`. At a = [1, 0.25, 0.5], b = [0.5, 1.5, 2.0] the forward value is
+ * J v = ([2.0, 0.5, 1.0], [1.5, 4.5, 6.0]); the transpose at u = ([1.5, 0.5, 2.0],
+ * [1.0, 2.0, 0.5]) answers da = [3.0, 1.0, 4.0] and db = [3.0, 6.0, 1.5], each the elementwise
+ * product of u with the body's constant coefficient. The left side, sum over both arrays of
+ * `J v * u`, is 5.25 + 13.5 = 18.75, and so is the right side, sum of `v * J' u`: the identity is
+ * read on the answers themselves, the products taken elementwise in a paired space.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func linear(a: f32[], b: f32[]) => (f32[], f32[]) {
+    let sa = each for x in a do x * 2.0
+    let sb = each for y in b do y * 3.0
+    return (sa, sb)
+}
+
+func main() sync {
+    let va: f32[] = [1.0, 0.25, 0.5]
+    let vb: f32[] = [0.5, 1.5, 2.0]
+    let ua: f32[] = [1.5, 0.5, 2.0]
+    let ub: f32[] = [1.0, 2.0, 0.5]
+    let back = transpose(linear)
+    let r = back((ua, ub))
+    let l = linear(va, vb)
+    let p = each for (x, y) in (l.0, ua) do x * y
+    let q = each for (x, y) in (l.1, ub) do x * y
+    let m = each for (x, y) in (va, r.0) do x * y
+    let n = each for (x, y) in (vb, r.1) do x * y
+    let left = p[0] + p[1] + p[2] + q[0] + q[1] + q[2]
+    let right = m[0] + m[1] + m[2] + n[0] + n[1] + n[2]
+    'identity left={} right={}'->format<left, right>->println
+}

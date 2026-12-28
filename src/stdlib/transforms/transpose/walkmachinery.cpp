@@ -651,18 +651,22 @@ bool wantsCotangentAt(WalkContext &ctx, gc_node_ref_t target) {
     if (ctx.book.closurePortOf->find(target) != ctx.book.closurePortOf->end()) {
         return false;
     }
+    // A `with` port is a value the call supplies and the answer says nothing about: the
+    // transposition answers one cotangent per ordinary parameter (`Transpose<F>`), and a weight is
+    // not one. True of a plain transposition as much as of a partial one: a rule's answer for a
+    // `with` operand has no slot to land in, and computing it would read the value of an operand
+    // the answer does not carry (a body's `x * k` would ask for `x`'s value only to drop `k`'s
+    // cotangent). Same reading as the constant and closure-member rules above, asked before the
+    // answer's set: no answer holds it, so no cotangent is collected at it.
+    if (ctx.book.withPortOf->find(target) != ctx.book.withPortOf->end()) {
+        return false;
+    }
     if (!ctx.partial) {
         return true;
     }
     const camel::runtime::GCNode *node = ctx.function->node(target);
     if (node == nullptr || node->kind != rt::GCNodeKind::Port) {
         return true;
-    }
-    // A `with` port is a value the call supplies and the answer says nothing about: the
-    // transposition answers one cotangent per ordinary parameter (`Transpose<F>`), and a weight is
-    // not one.
-    if (ctx.book.withPortOf->find(target) != ctx.book.withPortOf->end()) {
-        return false;
     }
     const auto ports = ctx.function->normPorts();
     for (size_t i = 0; i < ports.size(); ++i) {

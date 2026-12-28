@@ -4,6 +4,7 @@
 #include "vmap.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
+#include "jvp.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -338,10 +339,85 @@ std::string askedFoundMissing(const WalkStop &graph) {
 
 namespace {
 
+/// The batched form of a value projection: the batched port type (`liftedPortType`) of each
+/// ordinary and each `with` parameter, and the answer batched the way a lifted signature batches
+/// it (`liftedTypeOf`). The projection a `JvpTangent` label names is a plain function, so its
+/// batch is a plain function of the batched ports: a function-valued port takes its lifted self,
+/// the same as in `vmapMemberSignature`.
+FunctionType *liftedProjectionSignature(FunctionType *function) {
+    camel::core::type::param_vec_t params;
+    for (size_t i = 0; i < function->normTypesCount(); ++i) {
+        Type *const parameter = liftedPortType(function->normTypeAt(i));
+        if (parameter == nullptr) {
+            return nullptr;
+        }
+        params.emplace_back(parameter, false);
+    }
+    camel::core::type::param_vec_t withs;
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        if (function->withIsVarAt(i)) {
+            return nullptr;
+        }
+        Type *const with = liftedPortType(function->withTypeAt(i));
+        if (with == nullptr) {
+            return nullptr;
+        }
+        withs.emplace_back(with, false);
+    }
+    Type *const result = liftedTypeOf(function->exitType());
+    if (result == nullptr) {
+        return nullptr;
+    }
+    return FunctionType::create(withs, params, result);
+}
+
+/// `JvpTangent<F, T>` batched: `JvpTangent<vmap F, vmap T>`. The label is part of the type's
+/// identity (`lift.h`, the `JvpTangent` type function) and it is how a call reader takes the value
+/// count from (`jvpValueCountOf`): the batch of a helper variant is a helper variant of the
+/// batched computation, in the same positions, so the label survives the batch. A label that says
+/// captures move has no projection expansion here, and the plain batched signature is written for
+/// it instead.
+FunctionType *vmapJvpTangentSignature(FunctionType *function) {
+    if (!function->isInstanceOfTypeFunction("JvpTangent") ||
+        !function->nominalValueArguments().empty()) {
+        return nullptr;
+    }
+    const std::vector<Type *> &arguments = function->nominalTypeArguments();
+    if (arguments.size() != 2 || arguments[0] == nullptr || arguments[1] == nullptr ||
+        arguments[0]->code() != camel::core::type::TypeCode::Function ||
+        arguments[1]->code() != camel::core::type::TypeCode::Tuple) {
+        return nullptr;
+    }
+    auto *const projection     = static_cast<FunctionType *>(arguments[0]);
+    const auto *const tangents = static_cast<const camel::core::type::TupleType *>(arguments[1]);
+    if (projection->isOpen() || tangents->isCell() || tangents->isTagged()) {
+        return nullptr;
+    }
+    FunctionType *const liftedProjection = liftedProjectionSignature(projection);
+    if (liftedProjection == nullptr) {
+        return nullptr;
+    }
+    std::vector<Type *> liftedTangents;
+    for (size_t i = 0; i < tangents->size(); ++i) {
+        Type *const tangent = rowsOfType(tangents->typeAt(i));
+        if (tangent == nullptr) {
+            return nullptr;
+        }
+        liftedTangents.push_back(tangent);
+    }
+    Type *const liftedTangentTuple =
+        camel::core::type::TupleType::create(std::move(liftedTangents));
+    return liftedTangentTuple != nullptr ? jvpTangentSignature(liftedProjection, liftedTangentTuple)
+                                         : nullptr;
+}
+
 FunctionType *vmapMemberSignature(FunctionType *function) {
     if (function == nullptr ||
         (function->withTypesCount() == 0 && function->normTypesCount() == 0)) {
         return nullptr;
+    }
+    if (FunctionType *const lifted = vmapJvpTangentSignature(function)) {
+        return lifted;
     }
     camel::core::type::param_vec_t params;
     for (size_t i = 0; i < function->normTypesCount(); ++i) {

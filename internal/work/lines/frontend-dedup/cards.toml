@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1005"
-do = "924 余 A6 1（429 op(n)!=null）：x==null 不是 == 组规则——记录写成对标签的测试、取反写在记录里、builder 照记录造，不留 nullComparison 自判；随批 6 删兜底一并定。"
-done = "429 归零；记录与建图一致；兜底默认路关闭、失效重问删净；①②③ 点名机制另卡；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1014"
 do = "兜底收尾（1005 后另批）：① == 多规则组 ② maker 组 ③ NoMatch 候选 0 ④ 走查未定型 Undecided 整族（441/502/351/270-272/debug::print 等）：类型定后检查器再判改写记录→Selected/NoMatch，实例化才知道的记明写『按实例再选』；⑤ selectedUnresolved → 各归记录再删路。"
 done = "五条路各归检查器记录/点名机制并删旧路；429 及 b1003e 各计数不变；-Changed 对 373 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

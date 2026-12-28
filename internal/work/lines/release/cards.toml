@@ -2,3 +2,8 @@
 id = "C-1216-1052"
 do = "重录 ast_hashes（约 1440 .cml 仅注释）、重生成 diagnostics/stdlib-reference/camel-for-ai/coverage-table、clang-format 超宽注释、check-doc-snippets（编不过入 PENDING+抬 PENDING_MAX；文档写错单列）；只跑诊断/docs/parse/repo 计划+smoke。"
 done = "生成物与 ast_hashes 与尖一致、只读检查绿、四处计划+smoke 过；PENDING 增量与 PENDING_MAX、文档写错清单已报；规则 29/30、guards/AST/traces、树净/枝尖/底/笔数/merge-tree、src/compile 净增减一行；单独成批合（在编批之后）。"
+
+[[card]]
+id = "C-1216-1056"
+do = "1052 删了 docs/technical/10_source_mapping_and_debug_locations.md；integration 0cf11b2c44 在该页改的 2 行（DebugMap 行按代码映像分组/释放/查询；FastVM 按映像发布 pc 行）在 0.3.0 新文档里没有落点——补进新页并指明页:行。"
+done = "0.3.0 文档里有这两条（DebugMap 行按代码映像分组、映像/区间释放删行、查询先定映像；FastVM setPcOrigins 按映像发布、不执行的转储不登记），与 0cf11b2c44 原文对得上；无断链；交回写新页:行与原文对照。"

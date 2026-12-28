@@ -10,7 +10,9 @@ tags = ["feat", "tools", "module-cache", "cache"]
 # graph format's version, and keys a unit's imports once the units it imports have their interfaces.
 # The container the check itself writes keeps the old keys: the bare `keysForUnit` call leaves the
 # imports uncomputed, so the gate names the key that stops it, and the record-only container read
-# back is `RecordOnly` because it carries no body.
+# back is `RecordOnly` because it carries no body. The container's digest is the sha256 of its
+# source's bytes, taken by the writer; a source that moved while its unit was being built is
+# written with no digest, so the read under its moved keys refuses the entry on the moved size.
 # `camel-unitcache --self-check` puts one source in a temporary directory, writes the record a
 # compile of it would write, reads the container back, and answers whether the two are the same: the
 # record byte for byte, the warnings in the order they went in, the switch that turns both sides off

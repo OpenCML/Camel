@@ -2419,6 +2419,58 @@ int checkBody() {
     check(!refused.written, "a body that is not this format is not written");
     std::cout << "     write said: " << refused.detail << '\n';
 
+    // A source that moved while its unit was being built: the writer keeps no digest it cannot
+    // vouch for, and the read under the moved source's keys refuses the entry on the moved size
+    // instead of taking the old unit for the new source.
+    {
+        const std::filesystem::path movedSource = root / "moved_check.cml";
+        {
+            std::ofstream output(movedSource, std::ios::binary | std::ios::trunc);
+            output << "export func moved_value() => int { 1 }\n";
+        }
+        const std::string movedPath = camel::utils::pathToUtf8(movedSource);
+        UnitCacheKeys movedKeys      = camel::compile::cache::keysForUnit(movedPath);
+        movedKeys.importsFingerprint = "imports:no-unit-imported-yet";
+        {
+            std::ofstream output(movedSource, std::ios::binary | std::ios::trunc);
+            output << "export func moved_value() => int { 1 + 0 }\n";
+        }
+        UnitRecord movedRecord       = recordOfTheUnit();
+        movedRecord.hasBody          = false;
+        movedRecord.topLevelSegments = 0;
+        movedRecord.functionGraphs   = 0;
+        movedRecord.genericInstances.clear();
+        const camel::compile::cache::UnitCacheWrite movedWrite =
+            camel::compile::cache::writeUnitCache(movedKeys, movedRecord);
+        check(movedWrite.written, "a container is written for the unit built from the old source");
+        if (!movedWrite.written) {
+            std::cout << "     write said: " << movedWrite.detail << '\n';
+        }
+        std::string movedText;
+        {
+            std::ifstream input(
+                camel::utils::pathFromUtf8(camel::compile::cache::unitCachePath(movedPath)),
+                std::ios::binary);
+            movedText.assign(std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>());
+        }
+        const std::size_t movedEnd = movedText.find("\n\n");
+        const std::string movedHeader =
+            movedEnd == std::string::npos ? movedText : movedText.substr(0, movedEnd);
+        check(
+            movedHeader.find("digest -") != std::string::npos,
+            "a source that moved while the unit was built is stored with no digest");
+        const camel::compile::cache::UnitCacheReading movedRead =
+            camel::compile::cache::readUnitCache(camel::compile::cache::keysForUnit(movedPath));
+        std::cout << "moved source read: "
+                  << camel::compile::cache::outcomeName(movedRead.outcome) << " ("
+                  << movedRead.detail << ")\n";
+        check(
+            movedRead.outcome == UnitCacheOutcome::KeyMismatch &&
+                movedRead.detail == "the source size moved",
+            "the read under the moved source refuses the entry on the moved size");
+    }
+
     checkLoadedGraphs(root);
     checkFunctionConstants(root);
     checkExportSurface(root);

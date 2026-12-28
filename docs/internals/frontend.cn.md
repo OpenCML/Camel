@@ -138,7 +138,7 @@
 
 ## 9. 位置映射与诊断
 
-**位置的一套入口。** 位置只停在前端就只能覆盖解析与一部分语义诊断，所以位置系统是独立的 `src/kernel/include/camel/core/source/manager.h` 的 `SourceContext`，编译与运行共用：`SourceManager` 登记源文件（位置内部一律是字节偏移）；`SpanArena` 表达"源码里的哪一段"；`OriginTable` 的 `OriginRecord { primarySpan, parent, stage, … , inputs }` 表达"这个实体从哪段源码、哪个上游实体派生"；语义旁表按 `SemanticRole` 记名字、运算符、被调者这类语义锚点，不放进 AST 或 GCT 的主结构；`DebugMap` 存 `图 → origin`、`节点 → origin`、`（图，pc）→ origin` 与入口 `main` 写在哪里；fastvm 执行时把当前 pc 的 origin 写成当前运行时 origin（`setCurrentRuntimeOrigin`），诊断没有显式位置时回落到它。AST 构建器给每个节点建 span 与 origin，GCT 节点与图节点从上游节点派生，字节码的 `pc → origin` 由 fastvm 编译时整表发布（`DebugMap::setPcOrigins`）。
+**位置的一套入口。** 位置只停在前端就只能覆盖解析与一部分语义诊断，所以位置系统是独立的 `src/kernel/include/camel/core/source/manager.h` 的 `SourceContext`，编译与运行共用：`SourceManager` 登记源文件（位置内部一律是字节偏移）；`SpanArena` 表达"源码里的哪一段"；`OriginTable` 的 `OriginRecord { primarySpan, parent, stage, … , inputs }` 表达"这个实体从哪段源码、哪个上游实体派生"；语义旁表按 `SemanticRole` 记名字、运算符、被调者这类语义锚点，不放进 AST 或 GCT 的主结构；`DebugMap` 存 `图 → origin`、`节点 → origin`、代码映像下的 `（图，范围）→ pc → origin` 与入口 `main` 写在哪里；fastvm 执行时把当前 pc 的 origin 写成当前运行时 origin（`setCurrentRuntimeOrigin`），诊断没有显式位置时回落到它。AST 构建器给每个节点建 span 与 origin，GCT 节点与图节点从上游节点派生，字节码的 `pc → origin` 由 fastvm 编译时按代码映像发布（`DebugMap::setPcOrigins`）：映像释放整组删，版本归还的区间删该范围的行，查询先定映像再查行（该映像在这一 pc 没有行就答没有，不落到旧映像的行）。
 
 **主责任区间继承。** 源码到图有损（一个表达式拆成多个节点，语法糖改写成更底层的调用与控制流），实现不重建精确的逆映射：AST 节点有精确主区间，GCT 与 GIR 节点除非显式给了新 span，一律继承上游的；一个 AST 节点展开出的多个节点共享同一个区间，`resolveOrigin` 只返回主区间。
 
