@@ -29,7 +29,7 @@ expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 11 tests.", "VALUE_SPA
 
 [[tests]]
 name = "value_space.count_check"
-desc = "The same space with the count reading on: every case releases what it made, and the check at the end of the run finds no value whose count disagrees with what the roots reach. The make-and-drop case is left out: the reading takes the allocator lock on every value, which is the one thing that case pins the absence of."
-args = ["--gtest_color=no", "--gc", "kind=count", "--gc-check", "counts", "--gtest_filter=-ValueSpace.make_and_drop_takes_no_process_wide_lock"]
-expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 10 tests."]
+desc = "The same space with the count reading on: every case releases what it made, and the check at the end of the run finds no value whose count disagrees with what the roots reach. The two cost cases are left out: the make-and-drop case pins a constant process-wide lock count, and the live-count case pins allocation cost flat in the live count; the reading takes the allocator lock and keeps each live value in a map of its own, so per-allocation cost is not the allocator's there and its ratio is not what the plain path shows."
+args = ["--gtest_color=no", "--gc", "kind=count", "--gc-check", "counts", "--gtest_filter=-ValueSpace.make_and_drop_takes_no_process_wide_lock:ValueSpace.live_value_allocation_cost_does_not_grow_with_the_live_count"]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 9 tests."]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
