@@ -395,6 +395,49 @@ bool forkRecordAnsweredByItsArm(
     }
     return false;
 }
+/// A JOIN keeps a recipe in its own slot and hands out its segments' values in order; the
+/// segments run in a frame of their own, whose slots are the recipe's captures (the graph's
+/// parameters and the values the segments read from outside the join) and the values the segments
+/// make. The captures are full on the main frame's path too, and a value a segment makes lives in a
+/// slot the main frame's path leaves empty, so the walk below carries the segments' rows in
+/// position order: nothing else runs in the segments' frame. The shapes the rows do not write yet
+/// are refused by name, so the reading says which ones the graphs wait for.
+const char *joinRefusal(const GCGraph &graph, const ExecPlan &plan) {
+    const size_t count = plan.topo.size();
+    if (!plan.joinTerminals.empty()) {
+        return "join-terminal";
+    }
+    for (const ExecJoin &join : plan.joins) {
+        if (join.position >= count || join.begin > join.position || join.slot == 0) {
+            return "join-slots";
+        }
+        for (const ExecJoin &other : plan.joins) {
+            if (&other != &join && join.begin < other.position && other.begin < join.position) {
+                return "join-nested";
+            }
+            if (&other != &join && other.begin <= join.begin && join.position <= other.position) {
+                return "join-nested";
+            }
+        }
+        // A repetition whose round holds the join: the round's rows would read the join's captures
+        // from a frame the round's own recipe keeps, and those rows are not written yet.
+        for (const ExecLoop &loop : plan.loops) {
+            if (loop.begin <= join.begin && join.position <= loop.position) {
+                return "join-loop";
+            }
+        }
+        for (const ExecJoinSegment &segment : join.segments) {
+            if (segment.begin == UINT32_MAX) {
+                continue; // a result made before the join: the segment owns no node
+            }
+            if (segment.begin > segment.end || segment.end > join.position ||
+                segment.resultSlot == 0) {
+                return "join-slots";
+            }
+        }
+    }
+    return nullptr;
+}
 /// The name of the construct that keeps a graph out of the new table, or nullptr when the walk
 /// below answers for all of it. The names are the construct's own word, so the all-cases reading
 /// can group the graphs by what stopped them: `loop`, `join`, `packed`, `no-slot`,
@@ -405,7 +448,9 @@ const char *slotRowsRefusalOf(
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
     if (!plan.joins.empty()) {
-        return "join";
+        if (const char *why = joinRefusal(graph, plan); why != nullptr) {
+            return why;
+        }
     }
     if (!plan.loops.empty()) {
         // A repetition standing inside another repetition's body: the outer's rounds would read a
@@ -608,7 +653,9 @@ const char *slotRowsRefusalOf(
             // itself asks for no row of its own.
             break;
         case camel::graph::NodeKind::Join:
-            return "structured";
+            // The join's own node: its recipe and its segments' rows are written from the join
+            // table, and the node itself asks for no row of its own.
+            break;
         }
         const bool made     = !uses.carried[at].empty() && uses.carried[at].front() == at;
         const bool incoming = !uses.incomingCarried[at].empty() &&
@@ -954,6 +1001,115 @@ void planSlotRows(
         }
         default:
             break;
+        }
+    }
+
+    // A JOIN's rows: the recipe is made in the join's slot where the join stands, the graph's
+    // parameters and every value the segments read from outside the join are read there (the
+    // recipe keeps its own copies; the frame gives its reference back at the value's last use), and
+    // the segments' rows run in position order as any other rows do. A segment's result the segment
+    // itself makes is read out where the segment ends and the frame gives its reference back there;
+    // a result that is a parameter or a value the segments read from outside gives nothing of its
+    // own. The frame the segments run in holds the captures and the values they make, so the
+    // captures are full on the main path as well and the made values sit in slots the main path
+    // leaves empty: the walk carries both with one state.
+    {
+        const auto slotValueOf = [&](gc_data_idx_t slot) -> gc_node_ref_t {
+            if (slot <= 0) {
+                return kInvalidNodeRef;
+            }
+            for (size_t position = 0; position < count; ++position) {
+                const gc_node_ref_t at = plan.topo[position];
+                if (at >= nodeCount || at >= plan.dataIndexByRef.size() ||
+                    plan.dataIndexByRef[at] != slot || !valueIsCounted(graph.view(), at)) {
+                    continue;
+                }
+                const gc_node_ref_t value = valueBehindGates(graph, at);
+                if (value >= nodeCount || value >= plan.dataIndexByRef.size() ||
+                    plan.dataIndexByRef[value] != slot || !valueIsCounted(graph.view(), value)) {
+                    continue;
+                }
+                if ((!carried[value].empty() && carried[value].front() == value) ||
+                    arrivesFull[value] != 0 || graph.view().isBranchValue(value)) {
+                    return value;
+                }
+            }
+            return kInvalidNodeRef;
+        };
+        const auto joinCapture = [&](const ExecJoin &join, gc_node_ref_t value) {
+            if (value >= nodeCount || !valueIsCounted(graph.view(), value)) {
+                return;
+            }
+            const gc_data_idx_t slot =
+                value < plan.dataIndexByRef.size() ? plan.dataIndexByRef[value] : 0;
+            if (slot <= 0) {
+                return;
+            }
+            for (const Use &use : usesOf[value]) {
+                if (use.position == join.position && use.scope == 0 && !use.install) {
+                    return;
+                }
+            }
+            usesOf[value].push_back(Use{.position = join.position, .install = false});
+        };
+        for (const ExecJoin &join : plan.joins) {
+            for (const gc_node_ref_t port : graph.normPorts()) {
+                joinCapture(join, port);
+            }
+            for (const gc_node_ref_t port : graph.withPorts()) {
+                joinCapture(join, port);
+            }
+            for (const gc_data_idx_t slot : join.inputSlots) {
+                if (slot <= 0) {
+                    continue; // a constant of the static area: the recipe keeps it, no frame cell
+                }
+                const gc_node_ref_t value = slotValueOf(slot);
+                if (value == kInvalidNodeRef) {
+                    plan.slotRowRefusal = "join-inputs";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
+                joinCapture(join, value);
+            }
+            for (const ExecJoinSegment &segment : join.segments) {
+                if (segment.begin == UINT32_MAX) {
+                    continue; // a result made before the join is one of its captures
+                }
+                const gc_node_ref_t result = slotValueOf(segment.resultSlot);
+                if (result == kInvalidNodeRef || arrivesFull[result] != 0) {
+                    continue;
+                }
+                uint32_t madeAt =
+                    result < plan.topoIndexByRef.size() ? plan.topoIndexByRef[result] : UINT32_MAX;
+                for (const ExecBranch &branch : plan.branches) {
+                    if (branch.value == result) {
+                        madeAt = branch.merge; // a branch's value is full where the arms meet
+                    }
+                }
+                if (madeAt == UINT32_MAX || madeAt < segment.begin || madeAt >= segment.end) {
+                    if (madeAt >= join.begin && madeAt < join.position) {
+                        // A segment's result the segment before it made: the segment that made the
+                        // value gives it back at its own end, and the later segment reads an empty
+                        // slot. The rows do not answer for that shape yet.
+                        plan.slotRowRefusal = "join-refs";
+                        plan.slotRows.clear();
+                        plan.slotRowOffsets.assign(count + 2, 0);
+                        return;
+                    }
+                    continue;
+                }
+                bool already = false;
+                for (const Use &use : usesOf[result]) {
+                    if (use.position == segment.end && use.scope == 0 && !use.install) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (!already) {
+                    usesOf[result].push_back(Use{.position = segment.end, .install = false});
+                }
+            }
         }
     }
 
@@ -1373,7 +1529,13 @@ void planSlotRows(
                     refuseDeliver("loop-deliver-guard");
                     return;
                 }
-                if (loop.handsOutARun) {
+                if (loop.handsOutARun && loop.stateCount != 0) {
+                    // A repetition that hands out a run: the body's result is the whole run the
+                    // consumer's rounds are, and a state that travels with it lives in a state
+                    // tuple the rows do not write yet. Without a state the run changes no row:
+                    // the recipe, the captures, the space and the values the body reads from
+                    // outside are those of any delivering repetition, and the run itself is
+                    // the consumer's value, made and given back in its own frame.
                     refuseDeliver("loop-deliver-run");
                     return;
                 }
@@ -1998,10 +2160,23 @@ void planSlotRows(
                     capture(port);
                 }
                 // The body's and the condition's nodes: this frame runs neither, so none of them
-                // is the walk's to place.
+                // is the walk's to place. The body's result is the one the repetition hands out:
+                // it is made in the round and read out where the repetition stands, and the walk
+                // places it like any other value the round makes (the install note above is its
+                // use). A port of the body is not the round's to make: the element, and a state
+                // the state rows own, are the repetition's own rows, so a result that names one
+                // of them stays with them.
+                bool bodyPortResult = false;
+                for (const gc_node_ref_t port : graph.view().regionParameters(loop.bodyRegion)) {
+                    if (port == loop.bodyResultNode) {
+                        bodyPortResult = true;
+                        break;
+                    }
+                }
                 for (uint32_t at = loop.begin; at < loop.position; ++at) {
                     const gc_node_ref_t nodeAt = plan.topo[at];
-                    if (nodeAt < nodeCount && loopPortMark[nodeAt] == 0) {
+                    if (nodeAt < nodeCount && loopPortMark[nodeAt] == 0 &&
+                        !(nodeAt == loop.bodyResultNode && !bodyPortResult)) {
                         loopPortMark[nodeAt] = 1;
                         loopOwnedValues.push_back(nodeAt);
                     }
