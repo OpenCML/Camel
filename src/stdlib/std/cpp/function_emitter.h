@@ -187,20 +187,33 @@ class FunctionEmitter {
     /// what the rounds give, or the first round's result that is a value.
     void lowerEach(
         Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out);
-    /// What walking an array or an interval opens: the array the rounds read and the index of the
-    /// next one.
+    /// What walking a space opens: the array the rounds read (an interval is written out as the
+    /// array of its integers) or the stream value they open, the index of the next round, and --
+    /// when the space is a stream -- the activity that pulls it.
     struct Iteration {
         std::string array;
         std::string index;
+        std::string activity; // empty unless the space is a stream
     };
+    /// A stream space opens an activity of its stream; a lazy activity is opened on the first
+    /// pull, which is the loop state a stream recipe carries. A space written as a tuple is
+    /// refused here, named as one.
     Iteration openIteration(
         Frame &frame, gc_node_ref_t owner, gc_node_ref_t iterable, bool interval,
-        const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out);
+        const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out,
+        bool lazy = false);
     /// The start of a round: it ends the repetition when the array is spent, else binds the
     /// element.
     void bindRoundElement(
         Frame &frame, gc_node_ref_t iterable, const std::string &array, const std::string &index,
         gc_node_ref_t element, Block &round);
+    /// The start of a round of a stream space: the next element of the activity, or `stop` when
+    /// the stream is spent (a consumer leaves its loop, a recipe answers an empty element); the
+    /// index moves on. A lazy activity is opened at this pull.
+    void bindStreamElement(
+        Frame &frame, const std::string &stream, const std::string &activity,
+        const std::string &index, bool lazy, gc_node_ref_t element, const std::string &stop,
+        Block &round);
 
     void lowerCall(
         Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail,

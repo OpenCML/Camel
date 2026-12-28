@@ -218,6 +218,8 @@ test/cases/linear/loops/captures.cml
 # arm entry, so the `for (;;)` lands inside the `if` and the value is the one the interpreters give.
 test/cases/linear/loops/arm_loops.cml
 test/cases/linear/loops/arm_loops_edges.cml
+# Streams (design principles 5): a repetition that delivers a stream, and loops that consume it.
+test/cases/compile/stream/arms_consume_once.cml
 # A loop state appended in place (single and multiple states): the private copy of
 # the first value translates to the array value itself, which `append` copies when it is shared.
 test/cases/trans/cpp/loop_state_in_place.cml

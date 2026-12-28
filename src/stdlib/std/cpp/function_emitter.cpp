@@ -11,6 +11,7 @@
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -1052,8 +1053,11 @@ bool FunctionEmitter::lowerNode(
         refuseUncarried("a function bound to its 'with' arguments");
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
-    case camel::graph::NodeKind::Join:
         refuseUncarried("a read through a reference");
+    case camel::graph::NodeKind::Join:
+        refuseUncarried(
+            "a join of sequences (a JOIN: several sequences joined into one, as `...` "
+            "over them makes)");
     }
     // Every arm above returns or refuses, and the refusal throws; this line is here so the
     // compiler sees the function cannot fall out of the switch (the lambda's `throw` is not
@@ -1622,15 +1626,57 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     bind(frame, ref, std::move(*expr), rule->inlinable, out, operatorHint(uri));
 }
 
-// What walking an array or an interval opens: the array the rounds read (an interval is written out
-// as the array of its integers) and the index of the next round.
+// What walking a space opens: the array the rounds read (an interval is written out as the array
+// of its integers) or the stream value they open, and the index of the next round.
 FunctionEmitter::Iteration FunctionEmitter::openIteration(
     Frame &frame, gc_node_ref_t owner, gc_node_ref_t iterable, bool interval,
-    const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out) {
+    const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out, bool lazy) {
     auto *g = frame.graph;
     Iteration iteration;
     iteration.array = locals_.unique(std::format("v{}_items", nextValue_++));
     iteration.index = locals_.unique(std::format("v{}_round", nextValue_++));
+    const Type *space = g->node(iterable)->dataType();
+    // A stream space (`T..`): the rounds pull an activity of the stream instead of reading an
+    // array. The stream value is copied where the repetition stands -- the recipe, not a run of
+    // it -- and one activity is opened on it: at the definition for a consumer, on the first pull
+    // for a recipe that carries the space as its own loop state (`lazy`). A pull answers the next
+    // element or nothing: the round that gets nothing stops there, and the repetition ends.
+    if (asStreamType(space) != nullptr) {
+        const std::string streamCpp = cppType(g, iterable, space);
+        out.push_back(
+            Stmt::line(
+                std::format(
+                    "const {} {} = {};",
+                    streamCpp,
+                    iteration.array,
+                    withoutParentheses(valueOf(frame, iterable).text))));
+        iteration.activity = locals_.unique(std::format("v{}_activity", nextValue_++));
+        out.push_back(
+            Stmt::line(
+                std::format(
+                    "{}::Activity {}{};",
+                    streamCpp,
+                    iteration.activity,
+                    lazy ? std::string() : std::format(" = {}.open()", iteration.array))));
+        out.push_back(Stmt::line(std::format("std::size_t {} = 0;", iteration.index)));
+        return iteration;
+    }
+    // A space handed over as a tuple or a struct (`take` and `first` walk a tuple holding a
+    // stream; an `each` over several sequences at once walks a tuple of them) is walked by
+    // members, not by a sequence. A counted tuple is interval form (`builder_control.cpp`).
+    if (!interval && space != nullptr &&
+        (space->code() == camel::core::type::TypeCode::Tuple ||
+         space->code() == camel::core::type::TypeCode::Struct)) {
+        refuse(
+            g,
+            owner,
+            std::format(
+                "{} walks a space written as a tuple holding a stream (the space of `take` or "
+                "`first` over a stream, a `zip` over streams, or a repetition over several "
+                "sequences at once with a stream among them), and std::cpp does not translate "
+                "a tuple space yet",
+                describeFunction(g)));
+    }
     // A `for` walks the first dimension (design principles 6.2): on a value of several the item
     // is a row, one dimension less (`rt::atRow`), and on a value of one it is the element. An
     // item is not that on an open rank -- a value that is an element at rank 1 and a row above
@@ -1726,10 +1772,43 @@ void FunctionEmitter::bindRoundElement(
     frame.values[element] = CppValue{name, false};
 }
 
+// The start of a round of a stream space: the next element of the activity, or `stop` when the
+// stream is spent, and the index moves on. A lazy activity is opened at this pull: it is the loop
+// state a recipe keeps, opened when the consumer first asks and not before.
+void FunctionEmitter::bindStreamElement(
+    Frame &frame, const std::string &stream, const std::string &activity, const std::string &index,
+    bool lazy, gc_node_ref_t element, const std::string &stop, Block &round) {
+    auto *g = frame.graph;
+    if (lazy) {
+        round.push_back(
+            Stmt::line(
+                std::format("if ({}.isNull()) {{ {} = {}.open(); }}", activity, activity, stream)));
+    }
+    const std::string option = locals_.unique(std::format("v{}_option", nextValue_++));
+    round.push_back(Stmt::line(std::format("auto {} = {}.next();", option, activity)));
+    round.push_back(Stmt::line(std::format("if ({}.isNull()) {{ {} }}", option, stop)));
+    const std::string name = locals_.unique(std::format("v{}_item", nextValue_++));
+    round.push_back(
+        Stmt::line(
+            std::format(
+                "const {} {} = {}.value();",
+                cppType(g, element, g->node(element)->dataType()),
+                name,
+                option)));
+    round.push_back(Stmt::line(std::format("++{};", index)));
+    frame.values[element] = CppValue{name, false};
+}
+
 // An EACH, run in order: its rounds are the rounds of a loop that carries no state, and the value
 // is the array of their results (`Position`, `Keep`, which leaves out the rounds whose condition
 // did not hold, and `Arrived`, for which a sequential run's order is a legal arrival order). The
 // order is one of the orders the node allows, so what the program computes is the same.
+//
+// A stream-valued EACH is a producer (docs/design/targets/cpp.cn.md 5: a repetition that delivers
+// a stream is a resumable producer): the recipe is a lambda whose one pull runs one round and
+// answers its element, so each activity opened on the stream runs the rounds from their start. An
+// EACH whose space is a stream is a consumer: its rounds pull the activity instead of indexing an
+// array; the condition, the body and the value are written as for an array.
 void FunctionEmitter::lowerEach(
     Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out) {
     auto *g = frame.graph;
@@ -1748,17 +1827,30 @@ void FunctionEmitter::lowerEach(
     const bool interval            = form.spaceForm == 1;
     const gc_node_ref_t element    = g->view().regionParameters(bodyRegion).front();
 
+    const Type *valueType      = g->node(each)->dataType();
+    const auto *streamValue    = asStreamType(valueType);
+    const bool producesAStream = streamValue != nullptr;
     std::vector<gc_node_ref_t> bounds;
     if (interval && norm.size() >= 3) {
         bounds = {norm[1], norm[2]};
     }
     const Iteration iteration =
-        openIteration(frame, each, norm.front(), interval, bounds, element, out);
+        openIteration(frame, each, norm.front(), interval, bounds, element, out, producesAStream);
+    const bool streamSpace = !iteration.activity.empty();
+    const std::string elementCpp =
+        producesAStream ? cppType(g, each, streamValue->elemType()) : std::string();
+    // A round of a recipe that has nothing more to hand out answers an empty element; a round of
+    // a consumer leaves the loop.
+    const std::string emptyAnswer =
+        producesAStream ? std::format("return rt::Opt<{}>{{}};", elementCpp) : "break;";
 
-    // What the rounds build up: the array of their results.
-    const Type *valueType     = g->node(each)->dataType();
-    const std::string value   = locals_.unique(std::format("v{}_each", nextValue_++));
-    out.push_back(Stmt::line(std::format("{} {};", cppType(g, each, valueType), value)));
+    // What the rounds build up: the array of their results (a recipe answers one element per pull
+    // and keeps no array).
+    const std::string value =
+        producesAStream ? std::string() : locals_.unique(std::format("v{}_each", nextValue_++));
+    if (!producesAStream) {
+        out.push_back(Stmt::line(std::format("{} {};", cppType(g, each, valueType), value)));
+    }
 
     const auto nodesIn = [&](uint32_t part) {
         std::vector<gc_node_ref_t> nodes;
@@ -1774,7 +1866,19 @@ void FunctionEmitter::lowerEach(
     const std::vector<gc_node_ref_t> bodyNodes = nodesIn(bodyRegion);
 
     Block round;
-    bindRoundElement(frame, norm.front(), iteration.array, iteration.index, element, round);
+    if (streamSpace) {
+        bindStreamElement(
+            frame,
+            iteration.array,
+            iteration.activity,
+            iteration.index,
+            producesAStream,
+            element,
+            emptyAnswer,
+            round);
+    } else {
+        bindRoundElement(frame, norm.front(), iteration.array, iteration.index, element, round);
+    }
     // The ports of the condition and of the body hold the round's element and, when one is written,
     // its number (the index moved on already, so the round's own number is one less).
     const std::string elementName = frame.values.at(element).text;
@@ -1803,16 +1907,38 @@ void FunctionEmitter::lowerEach(
         frame.consumed.insert(n);
     }
     const std::string result = withoutParentheses(valueOf(frame, bodyResult).text);
-    round.push_back(Stmt::line(std::format("{}.push({});", value, result)));
-    out.push_back(Stmt::loop(std::move(round)));
-    frame.values[each] = CppValue{value, false};
+    if (producesAStream) {
+        // The recipe: one pull runs one round and answers its element; once the space is spent
+        // the pull after it answers nothing. A consumer opens an activity of the stream, so two
+        // consumptions run the rounds twice from the captured values.
+        round.push_back(Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, result)));
+        Block recipe;
+        recipe.push_back(Stmt::loop(std::move(round)));
+        recipe.push_back(Stmt::line(std::format("return rt::Opt<{}>{{}};", elementCpp)));
+        const std::string producer = locals_.unique(std::format("v{}_recipe", nextValue_++));
+        out.push_back(
+            Stmt::lambda(
+                std::format("auto {} = [=]() mutable -> rt::Opt<{}>", producer, elementCpp),
+                std::move(recipe)));
+        const std::string stream = locals_.unique(std::format("v{}_stream", nextValue_++));
+        out.push_back(
+            Stmt::line(
+                std::format("rt::Stream<{}> {}(std::move({}));", elementCpp, stream, producer)));
+        frame.values[each] = CppValue{stream, false};
+    } else {
+        round.push_back(Stmt::line(std::format("{}.push({});", value, result)));
+        out.push_back(Stmt::loop(std::move(round)));
+        frame.values[each] = CppValue{value, false};
+    }
     frame.consumed.insert(each);
 }
 
-// The iterables this lowering has are the array and the interval, and those are all of them: a
-// `for` over a stream -- one the program wrote, or the one a walk answers with -- is a loop whose
-// space is the stream value, and the round's element is what the consumption the run opened for it
-// hands out (`loop_frame.h`, `loopBegin`): no collection this lowering iterates.
+// The iterables this lowering walks are the array, the interval and the stream (`T..`): a `for`
+// over a stream pulls the activity of one consumption, the round's element being what it hands
+// out (`loop_frame.h`, `loopBegin`). A stream-valued LOOP is a producer: its recipe is a lambda
+// that runs rounds until it hands out an element (docs/design/targets/cpp.cn.md 5: a repetition
+// that delivers a stream is a resumable producer), so each activity opened on the stream runs the
+// rounds from the start, with the state the recipe captured and the activity it opened itself.
 void FunctionEmitter::lowerLoop(
     Frame &frame, gc_node_ref_t loop, const std::vector<gc_node_ref_t> &order, Block &out) {
     auto *g = frame.graph;
@@ -1833,6 +1959,34 @@ void FunctionEmitter::lowerLoop(
     const gc_node_ref_t bodyResult = results[0];
     const gc_node_ref_t condResult = hasCond ? results[1] : kInvalidNodeRef;
     const bool handsOutARun = g->view().region(parts[1]).exit == camel::graph::RegionExit::Spread;
+
+    // A stream-valued loop hands out one element per round, its new state: nothing of the rounds
+    // is collected, and a round hands out no run. Those two shapes are refused by name.
+    const Type *loopValueType  = g->node(loop)->dataType();
+    const auto *streamValue    = asStreamType(loopValueType);
+    const bool producesAStream = streamValue != nullptr;
+    if (producesAStream) {
+        if (s != 0 || handsOutARun) {
+            refuse(
+                g,
+                loop,
+                std::format(
+                    "{} has a repetition that delivers a stream and {}: a stream hands out one "
+                    "element at a time and keeps nothing of its rounds",
+                    describeFunction(g),
+                    s != 0 ? "collects its rounds" : "hands out a run"));
+        }
+        if (k == 0) {
+            refuse(
+                g,
+                loop,
+                std::format(
+                    "{} has a repetition that delivers a stream without a state",
+                    describeFunction(g)));
+        }
+    }
+    const std::string elementCpp =
+        producesAStream ? cppType(g, loop, streamValue->elemType()) : std::string();
 
     // The state is k variables the rounds assign; the ports of both regions are those variables.
     std::vector<std::string> state;
@@ -1929,7 +2083,7 @@ void FunctionEmitter::lowerLoop(
             collected.push_back(name);
         }
     }
-    std::string array, index;
+    std::string array, index, activity;
     const gc_node_ref_t element = iterates ? g->view().regionParameters(parts[1]).front()
                                            : static_cast<gc_node_ref_t>(kInvalidNodeRef);
     if (iterates) {
@@ -1954,9 +2108,11 @@ void FunctionEmitter::lowerLoop(
             g->view().loopFormOf(loop).iterableForm == camel::core::LoopIterableForm::Interval,
             bounds,
             element,
-            out);
-        array = iteration.array;
-        index = iteration.index;
+            out,
+            producesAStream);
+        array    = iteration.array;
+        index    = iteration.index;
+        activity = iteration.activity;
     }
 
     const auto nodesIn = [&](uint32_t part) {
@@ -1973,17 +2129,26 @@ void FunctionEmitter::lowerLoop(
     const std::vector<gc_node_ref_t> bodyNodes = nodesIn(parts[1]);
 
     Block round;
+    // What a round does when it has nothing to hand out or its condition does not hold: a
+    // consumer's round leaves the loop; a recipe's round answers an empty element, so the activity
+    // is spent.
+    const std::string stop = producesAStream ? std::format("return rt::Opt<{}>{{}};", elementCpp)
+                                             : std::string("break;");
     if (hasCond) {
         Block cond = lowerSequence(frame, condNodes, condResult, Tail{});
         round.insert(round.end(), cond.begin(), cond.end());
         round.push_back(
-            Stmt::line(std::format("if (!({})) {{ break; }}", valueOf(frame, condResult).text)));
+            Stmt::line(std::format("if (!({})) {{ {} }}", valueOf(frame, condResult).text, stop)));
         for (gc_node_ref_t n : condNodes) {
             frame.consumed.insert(n);
         }
     }
     if (iterates) {
-        bindRoundElement(frame, norm.front(), array, index, element, round);
+        if (!activity.empty()) {
+            bindStreamElement(frame, array, activity, index, producesAStream, element, stop, round);
+        } else {
+            bindRoundElement(frame, norm.front(), array, index, element, round);
+        }
     }
     Block body = lowerSequence(frame, bodyNodes, bodyResult, Tail{});
     round.insert(round.end(), body.begin(), body.end());
@@ -2051,6 +2216,35 @@ void FunctionEmitter::lowerLoop(
                 round.push_back(Stmt::line(std::format("{}.push({});", collected[c], value)));
             }
         }
+    }
+    if (producesAStream) {
+        // The recipe: each pull runs the condition and the space once and one round of the body,
+        // and answers the round's new state, the element the loop hands out. Nothing is kept from
+        // one pull to the next but the values captured here and the activity the recipe opened.
+        if (k == 1) {
+            round.push_back(
+                Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, state[0])));
+        } else {
+            std::string list;
+            for (size_t j = 0; j < k; ++j) {
+                list += (j ? ", " : "") + state[j];
+            }
+            round.push_back(
+                Stmt::line(
+                    std::format("return rt::Opt<{}>({}{{{}}});", elementCpp, elementCpp, list)));
+        }
+        const std::string producer = locals_.unique(std::format("v{}_recipe", nextValue_++));
+        out.push_back(
+            Stmt::lambda(
+                std::format("auto {} = [=]() mutable -> rt::Opt<{}>", producer, elementCpp),
+                std::move(round)));
+        const std::string stream = locals_.unique(std::format("v{}_stream", nextValue_++));
+        out.push_back(
+            Stmt::line(
+                std::format("rt::Stream<{}> {}(std::move({}));", elementCpp, stream, producer)));
+        frame.values[loop] = CppValue{stream, false};
+        frame.consumed.insert(loop);
+        return;
     }
     out.push_back(Stmt::loop(std::move(round)));
 

@@ -9,6 +9,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/graph/oper_shape.h"
 #include "fault_sites.h"
@@ -22,6 +23,7 @@ namespace camel::passes::cpp {
 using camel::core::error::RuntimeDiag;
 using camel::core::type::ArrayType;
 using camel::core::type::asArrayType;
+using camel::core::type::asStreamType;
 using camel::core::type::TupleType;
 using camel::core::type::TypeCode;
 
@@ -883,6 +885,22 @@ Rules buildRules() {
                 "rt::last({}, {})",
                 c.operand(0),
                 c.site(RuntimeDiag::IndexOutOfRange, marks(3)));
+        },
+        false,
+    };
+    // The stream of an array (`->stream`, `stream::<T>` in src/stdlib/prelude.cml, std:op/stream):
+    // a stream value over the array's elements in order -- a recipe holding the array and a cursor,
+    // opened anew for each consumption (camel/standalone/stream.h, rt::streamOf). One dimension
+    // only: the rows of a value of several dimensions are what its stream hands out, and the flat
+    // array of this back end cannot spare them; that is left to the default refusal.
+    r[std::string(camel::core::kStreamOperatorUri)] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            const ArrayType *items = asArrayType(c.normCount() == 1 ? c.normType(0) : nullptr);
+            if (items == nullptr || items->anyRank() || items->rank() != 1 ||
+                asStreamType(c.resultType()) == nullptr) {
+                return std::nullopt;
+            }
+            return std::format("rt::streamOf({})", c.operand(0));
         },
         false,
     };

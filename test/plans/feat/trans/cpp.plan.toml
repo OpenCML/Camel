@@ -186,7 +186,7 @@ tier = "slow"
 
 [[tests]]
 name = "every_expect_program_five_times"
-desc = "Every program the expect list names (147 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
+desc = "Every program the expect list names (172 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
 tool = "python"
 case = "../../../tools/cppexec/narrow_repeat.py"
 args = ["${case}", "--expect=test/tools/cppexec/expect.txt", "--runs=5"]
@@ -614,12 +614,11 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
-name = "refuses_a_stream_type"
-desc = "A stream type (`T..`) is a recipe, and the source this pass writes has no way to hold one: a program whose parameter is a stream is refused with a reason that names the stream type, rather than the type going unspelled and the program being refused somewhere else."
-kind = "negative"
+name = "stream_value_translates"
+desc = "A stream type (`T..`) is a value this pass spells: a recipe of a repetition that delivers a stream (a `loop` without `for`, an `each` over a stream or an array) and the loops that consume it (a loop over the stream, each branch arm consuming it once on its own path). The translation holds the stream as `rt::Stream<int64_t>` and includes the stream header, and no refusal says a stream type has no spelling."
 case = "../../../cases/compile/stream/arms_consume_once.cml"
-expect_exit = 1
-expect_stderr_contains = ["std::cpp has no spelling for a stream type"]
+expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Stream<int64_t>"]
+expect_output_not_contains = ["TranslationRefused", "std::cpp has no spelling for a stream type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
