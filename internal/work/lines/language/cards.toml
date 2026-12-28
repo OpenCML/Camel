@@ -16,7 +16,7 @@ done = "整数数组 + - * / % ^ 一元负与比较写 Selected 且 i8/i16/u* �
 
 [[card]]
 id = "C-1216-1120"
-do = "1050 抽查后（D-1229-70）：删 builder_call.cpp foldStaticLoopLastOr 与 staticLoopLastOnly_；static loop 总给序列、last_or 照常取末项；opt.cml 用 Camel 写一族规则——已知长度字面量序列取末项/常量下标取项/问是否为空（不看序列从哪来；判据用 sequenceUse）；8 图断言改看优化后图仍等于手写展开，只想查造图的才写新形状。"
+do = "D-1229-70：删 builder_call.cpp foldStaticLoopLastOr 与 staticLoopLastOnly_；static loop 总给序列、last_or 照常取末项；opt.cml 用 Camel 写一族规则——已知长度字面量序列取末项/常量下标取项/问是否为空（判据用 sequenceUse）；8 图断言改看优化后图等于手写展开。"
 done = "输出期望不变；rules_static_array 两例 RHS 折回常量；8 图断言逐条列原文/新文/依据；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1089"]
 
