@@ -1228,3 +1228,8 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 ## 2026-12-29T06:55+08:00 批 15 落（1119）：5de0d0325bfe；卡 1119 关；快车道批 16（1122）已起
 - 1119 落点 `5de0d0325bfe468f72504185790d508a47d650eb`（06:44:28，EXIT=0；父 `0fa881d4ce4d`+`6880eb1bc7b1`，`6880eb1bc7b1` 父 `33d9d0822225`+pin `151415e53510`，第二父=pin ✓）；树 `1ebdad577891`；5 文件 +39/−26；build 350.6 s；moved-entries 0；枝已删。**C-1216-1119 已关**（--commit 5de0d0325bfe）。
 - 快车道批 16：`lane/C-1216-1122-moved-entry` pin `4f89272c63a3`（只 moved-entries.json +8 行），06:44:58 起（`--no-build`）；落点出后报（含 moved 复核），卡 1122 落点后关。
+
+## 2026-12-29T06:47+08:00 关卡 C-1216-1122（c3b96aff46）：moved-entries 派生行补上（refuses_a_stream_type→stream_value_translates，同 case、含 why）；check-moved-entries 对 ce5814caf5^..落点 moved 1、自测绿；落点 c3b96aff4677（快车道批 16）；枝已删。
+
+## 2026-12-29T07:00+08:00 快车道批 16 落（1122）：c3b96aff4677；卡 1122 关
+- 落点 `c3b96aff46772ee99d176eb5f98c5b8360356eeb`（06:46:39，EXIT=0，builds 0，100.4 s；父 `4ad7ca7863e3`+`f0c2046ebd55`；`f0c2046ebd55` 第二父=pin `4f89272c63a3`，ancestor rc=0 ✓）；树 `523fb3db47e4`；diff 1 文件 +8；`no compile`；guards 平；**moved-entries 1 moved = refuses_a_stream_type→stream_value_translates**；对查 ce5814caf5^..落点 exit 0、21 added/8 removed/1 moved；枝已删。**C-1216-1122 已关**（--commit c3b96aff4677）。尖现 `c3b96aff4677`。
