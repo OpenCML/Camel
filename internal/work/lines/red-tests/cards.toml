@@ -32,8 +32,3 @@ done = "点名前后读数；归因提交与依据行；规则 29 单列（或�
 id = "C-1216-922"
 do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
 done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
-
-[[card]]
-id = "C-1216-979"
-do = "identity each 带梯度的其它拒绝面仍绕开 rewriteEach：keyed、spread、多序列 identity each 带梯度（971 同家族、不在 971 卡面）——按 9.9 核哪些该拒、哪些该补规则，补上同句点名或规则。"
-done = "逐形态有读数（四后端）；该拒的同句、该补的正确梯度；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
