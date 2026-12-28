@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 381,
-  "tip": "acbca088009947ed6b88dfe2028fda46b2198a14",
+  "promotion": 384,
+  "tip": "4ad7e85a0d181982ed18525a7254873438c4fb1d",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/src/gir/builder_call.cpp (shared), src/compile/src/typecheck/overload.h (shared), src/compile/src/typecheck/overload_resolver.cpp (shared), src/compile/src/typecheck/type_checker.cpp (shared) changed)",
+    "why": "all (because src/stdlib/jit/src/compile_pass.cpp (jit), src/compile/include/camel/compile/cache/unit_body.h (shared), src/compile/include/camel/compile/cache/unit_body_load.h (shared), src/compile/include/camel/compile/cache/unit_link.h (shared), src/compile/include/camel/compile/gir/encode.h (shared), src/compile/src/cache/unit_body.cpp (shared) and 16 more changed)",
     "note": "1574 entries of the fast layer declare more than one back end (5274 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1574,
     "copies": 5274,
@@ -566,15 +566,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 536,
-    "hash": "087a641aba4fabf98f2161d78f17f23cc821857194ea54e57005aaae9ba7ac05"
+    "hash": "3ec18fc3a1dc07d4d439eb26e72a8a39ba5d35b11186c1abd046f7b98625f53b"
   },
   "jobs": 16,
-  "measured_at": "2026-12-28T18:56:48.737Z",
+  "measured_at": "2026-12-28T20:48:44.020Z",
   "readings": {
     "total": 10364,
-    "pass": 10265,
-    "fail": 39,
-    "red": 39,
+    "pass": 10264,
+    "fail": 40,
+    "red": 40,
     "not_run": 0,
     "skip": 56,
     "known": 4,
@@ -587,15 +587,19 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-29-promotion-380-reds.tsv",
+    "against": "2026-12-29-promotion-382-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 3,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 0,
+    "unattributed_reds": [
+      "modules.autodiff_library_reverse autodiff.grad_after_inline.fvm",
+      "modules.autodiff_library_reverse autodiff.grad_after_inline.jit",
+      "modules.autodiff_library_reverse autodiff.grad_after_inline.nvm"
+    ],
+    "vanished_reds": 2,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -605,7 +609,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-29-promotion-381-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-29-promotion-384-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -625,39 +629,86 @@
       "total": 205,
       "skipped": 51
     },
-    "against": 380,
+    "against": 382,
     "new_reds": [],
     "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 1,
+    "count": 5,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
-      "opt.budget_bound/budget_bound.2048"
+      "opt.camel_optimize/camel_optimize.pass_word_rules_empty",
+      "opt.generic/shape_unroll.simplify",
+      "opt.generic/specialization_survives_the_round.copy_is_reused_in_a_later_round",
+      "opt.generic/specialization_survives_the_round.results_are_unchanged",
+      "trans.macro/library_instance_dropped"
     ],
     "still_red_not_timeout": []
   },
+  "missing_cases": [
+    "modules.module_cache_interface_rows/choices.readback"
+  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 527
+    "seconds": 1384
   },
-  "red_table": "internal/reports/2026-12-29-promotion-381-reds.tsv",
-  "red_table_rows": 39,
-  "durations_file": "internal/reports/2026-12-29-promotion-381-durations.tsv",
-  "durations_on": "record/promotion-381-acbca0880099",
-  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-381-reds.tsv",
-  "cards_read_at": "acbca088009947ed6b88dfe2028fda46b2198a14",
+  "red_table": "internal/reports/2026-12-29-promotion-384-reds.tsv",
+  "red_table_rows": 40,
+  "durations_file": "internal/reports/2026-12-29-promotion-384-durations.tsv",
+  "durations_on": "record/promotion-384-4ad7e85a0d18",
+  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-384-reds.tsv",
+  "new_red_names": [
+    "modules.autodiff_library_reverse autodiff.grad_after_inline.fvm",
+    "modules.autodiff_library_reverse autodiff.grad_after_inline.jit",
+    "modules.autodiff_library_reverse autodiff.grad_after_inline.nvm"
+  ],
+  "merges_in_range": [
+    "4ad7e85a0d Merge the batch built at e32ff9130e35: lane/C-1216-974-b-value-graph-ref",
+    "83de5a710d work lines: the eighth landing, the deletion umbrella, the dead keyed refusal and the cache bill",
+    "0ab82b0df0 Merge lane/C-1216-1095-known-fail-names into integration",
+    "91958b86e5 Merge lane/C-1216-1079-declaration-choices-export into integration",
+    "bda3c3e7d4 work lines: the seventh batch cards close on their landing",
+    "6babfd86c2 work lines: the seventh batch lands the slot rows, the overload record and the family report",
+    "572c49a50a Merge lane/C-1216-1091 into integration",
+    "23bcb35e9a Merge lane/C-1216-1058-explicit-with-overload-record into integration",
+    "ca02a985a9 Merge lane/C-1216-1085-slot-rows-packed-join into integration",
+    "7d5ccafd06 work lines: the allocator review is answered, the seventh batch opens, and promotion 382 is out",
+    "45ae918336 Merge record/promotion-382-5b17507d845b into integration",
+    "e495b5cc74 work lines: the sixth batch lands the table index and the impl kernel facts, and both cards close",
+    "2c364a21a0 Merge the batch built at 5c1d68b78e1a: lane/C-1216-1093-env-table-index, lane/C-1216-1078-impl-body-effect",
+    "c9c1180ee4 work lines: the graded allocator card is on the board, with its half page waiting",
+    "67864c06f7 work lines: the impl kernel declarations read back from facts, and the stream join crash gets a card",
+    "1754b522eb Merge the batch built at fead07faf6af: fsh-dev",
+    "9047916f62 work lines: the transpose arms and the top level get one walk, in two separately mergeable steps",
+    "a19b96df3c work lines: the duplicate entries leave the plan tree, the fifth batch lands, and 382 is pinned",
+    "7f028f55cc Merge lane/C-1216-1094-duplicate-entries into integration",
+    "ca593338d0 work lines: the fifth batch lands three branches, and the tool folds the moved tip in"
+  ],
+  "cards_read_at": "b1f622aa376790453efce6e6ca591ed91948bc87",
   "cards_at_publish": {
-    "read_at": "acbca088009947ed6b88dfe2028fda46b2198a14",
-    "known_by_card": [],
+    "read_at": "b1f622aa376790453efce6e6ca591ed91948bc87",
+    "known_by_card": [
+      {
+        "case": "modules.autodiff_library_reverse autodiff.grad_after_inline.fvm",
+        "card": "C-1216-1118"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.grad_after_inline.jit",
+        "card": "C-1216-1118"
+      },
+      {
+        "case": "modules.autodiff_library_reverse autodiff.grad_after_inline.nvm",
+        "card": "C-1216-1118"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "eb866255e7c3885c27c7345454b2a7288dfd6ca0",
-  "pushed_develop_sha": "acbca088009947ed6b88dfe2028fda46b2198a14",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "572c49a50a35fd2951ad6ba635fc9fcab38f73fc",
+  "pushed_develop_sha": "4ad7e85a0d181982ed18525a7254873438c4fb1d",
+  "published_by": "promote.mjs publish, after the measurement"
 }
