@@ -1533,6 +1533,22 @@ const camel::runtime::Program *Context::programOfRuntimeGraphForFacts(
     return closure;
 }
 
+const camel::runtime::Program *
+Context::programOfEnvTable(const camel::runtime::EnvTable *valueTable) const {
+    if (valueTable == nullptr || runtimeGraphMgr_ == nullptr) {
+        return nullptr;
+    }
+    const camel::runtime::Program *owner = runtimeGraphMgr_->programOfEnvTable(valueTable);
+    // A table can outlive the program that attached it (a value is no longer a root of its
+    // program), and a caller of this reader is about to read the program: a freed one is no
+    // answer.
+    if (owner == nullptr ||
+        !camel::core::mm::graphSpace().isAllocated(const_cast<camel::runtime::Program *>(owner))) {
+        return nullptr;
+    }
+    return owner;
+}
+
 camel::runtime::ClosureProgramCache &Context::closureProgramCache() {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     if (closureProgramCache_ == nullptr) {
