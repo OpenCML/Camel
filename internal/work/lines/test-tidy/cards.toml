@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-1006"
-do = "慢层 gate.conformance_matrix 4 条红是期望错（代码对）：debug::print 写标准错误（tutorial/10_effects_and_order.cn.md:124）；只改 test/conformance 一侧——期望 stdout→stderr，仍逐条核内容与次数（不能只看退出码）；README 若写标准输出一并改；说明写依据规格行。"
-done = "该计划四例绿、内容/次数逐条核；README 同步；说明有规格行；只动 test/conformance 侧；只跑这一份计划（快车道）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
