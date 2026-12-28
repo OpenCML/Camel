@@ -95,6 +95,7 @@ class TensorExecutor : public Executor {
 constexpr std::string_view kDeclaredOperators[] = {
     "broadcast_like",
     "dim",
+    "fuse",
     "pick_at",
     "gemm_backend",
     "gemm_library",

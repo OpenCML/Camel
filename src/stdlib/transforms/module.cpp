@@ -80,11 +80,9 @@ TransformsModule::TransformsModule(context_ptr_t ctx) : BuiltinModule("transform
     camel::transforms::registerReinterpOperatorMetadata();
     // `jvp` and `vmap` are not operators of this module: they are the library's `reinterp<jvp>` and
     // `reinterp<vmap>` (transforms.cml), and their hosts are registered beside the metadata below.
-    // `transpose` is the second one, and it is the same kind of value: the pullback of a linear
-    // function's graph, built when the call runs (transpose/walk.cpp).
-    for (const auto &group : camel::transforms::transposeOperatorGroups()) {
-        exportEntity(group->name(), group);
-    }
+    // `transpose` is declared in `transforms.cml` (`transpose::<F>(f) => Transpose<F>`): the
+    // declaration is its signature, and the value the call builds is the pullback of a linear
+    // function's graph (transpose/walk.cpp), so the module exports no group for it here.
     // `reinterp<H>(f)`: the one entry of the transforms; `jvp` and `vmap` are rule sets it takes.
     for (const auto &group : camel::transforms::reinterpOperatorGroups()) {
         exportEntity(group->name(), group);
