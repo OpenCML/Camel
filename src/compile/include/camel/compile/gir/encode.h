@@ -36,8 +36,9 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// compile graphs that a program holds already (the definition graphs of operators), so that
 /// one program never holds two graphs of an id. `directCalleeKeys` maps a compile graph's runtime
 /// id to the encoded environment-table key of its top-level function or instance; a direct FUNC
-/// call to such a graph is written by name. A graph id absent from the map is not a table entry
-/// and its direct calls stay by value. `extraRoots` are compile graphs the program holds besides
+/// call, a BIND's target, a function constant and a recorded dependency of such a graph are written
+/// by name. A graph id absent from the map is not a table entry and the references to it stay by
+/// value. `extraRoots` are compile graphs the program holds besides
 /// what the root reaches (a unit's declared functions, which the environment tables name whether
 /// or not anything calls them); each is encoded with its reachable closure, at its own id or a
 /// fresh one as above, and none of them becomes the program's root.

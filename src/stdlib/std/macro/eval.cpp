@@ -916,14 +916,14 @@ namespace {
 
 /// The graph a closure is made of, when `ref` is a BIND: the code is the graph the node names, the
 /// captured values are its context inputs. Only the code is static; the values are whatever the
-/// program computes. nullptr when `ref` is not a BIND.
+/// program computes. nullptr when `ref` is not a BIND. A bind names its graph by value or by the
+/// environment-table key of a top-level function or generic instance.
 GCGraph *
 closureCodeOf(const camel::runtime::Program &program, const GCGraph *graph, gc_node_ref_t ref) {
-    const auto bound = camel::runtime::bindOf(*graph, ref);
-    if (!bound.has_value() || !camel::runtime::isValid(bound->target)) {
+    if (!camel::runtime::bindOf(*graph, ref).has_value()) {
         return nullptr;
     }
-    return program.graph(bound->target);
+    return program.calleeOf(program.enclosingTable(*graph), *graph, ref);
 }
 
 } // namespace
