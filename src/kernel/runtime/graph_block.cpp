@@ -896,6 +896,14 @@ void appendStaticConstant(
         if (target == nullptr) {
             fail("a function constant in the static area names no graph");
         }
+        if (closure != nullptr && closure->size() != 0) {
+            fail(
+                std::format(
+                    "a function constant of type '{}' captures {} value(s), and this block format "
+                    "does not carry captured values",
+                    type->toString(),
+                    closure->size()));
+        }
         std::uint32_t refIndex = 0;
         bool found             = false;
         const auto refs        = graph.refs();
@@ -940,38 +948,7 @@ void appendStaticConstant(
         }
         appendU8(out, kStaticConstantFunction);
         appendU32(out, refIndex);
-        // The closure type and the captured values: an empty closure writes type index 0 and
-        // nothing else; a closure type is written as its local type index, then one value per
-        // member, each read by the member type.
-        const ::Function *func = static_cast<::Function *>(value);
-        const bool captured    = closure != nullptr && closure->size() != 0;
-        appendU32(
-            out,
-            captured ? localTypeForEncode(
-                           context,
-                           closure->typeId(),
-                           "the closure type of a function constant")
-                     : 0);
-        if (captured) {
-            const ::Tuple *values = func->tuple();
-            if (values == nullptr || values->size() != closure->size()) {
-                fail(
-                    std::format(
-                        "a function constant of type '{}' states a closure of {} value(s) and "
-                        "carries {} value(s)",
-                        type->toString(),
-                        closure->size(),
-                        values != nullptr ? values->size() : std::size_t{0}));
-            }
-            for (std::size_t i = 0; i < closure->size(); ++i) {
-                appendStaticConstant(
-                    graph,
-                    context,
-                    values->get<slot_t>(i),
-                    closure->typeAt(i),
-                    out);
-            }
-        }
+        appendU32(out, 0); // no closure: a value with captures refuses above
         return;
     }
     default:
@@ -1293,10 +1270,8 @@ struct WireConstant {
     std::string bytes;
     std::vector<std::int64_t> extents;
     std::vector<WireConstant> children;
-    /// A function value's reference entry (the target graph) and closure type; the closure
-    /// members, if the closure type has any, are the children.
-    std::uint32_t refIndex  = 0;
-    const Type *closureType = nullptr;
+    /// A function value's reference entry (the target graph).
+    std::uint32_t refIndex = 0;
     /// The block names a target graph the target program does not hold yet and the load offered a
     /// deferral: no value is built for the constant and the load answers `deferred`.
     bool targetNotBoundYet = false;
@@ -1515,22 +1490,12 @@ WireConstant readStaticConstant(
         }
         const std::uint32_t closureIndex = reader.u32("a function constant's closure type");
         if (closureIndex != 0) {
-            const TypeId closureId =
-                typeIdForDecode(context, closureIndex, types, "a function constant's closure type");
-            if (closureId == 0) {
-                fail("a function constant's closure type names no type");
-            }
-            const Type *closure = types.get(closureId);
-            if (closure == nullptr || closure->code() != TypeCode::Tuple) {
-                fail("a function constant's closure type is not a tuple type");
-            }
-            const auto *closureType = static_cast<const TupleType *>(closure);
-            constant.closureType    = closureType;
-            constant.children.reserve(closureType->size());
-            for (std::size_t i = 0; i < closureType->size(); ++i) {
-                constant.children.push_back(
-                    readStaticConstant(reader, closureType->typeAt(i), context, types));
-            }
+            fail(
+                std::format(
+                    "a function constant of type '{}' states closure type index {}, and a function "
+                    "value in a static area carries no captured values",
+                    type->toString(),
+                    closureIndex));
         }
         return constant;
     }
@@ -1739,55 +1704,18 @@ slot_t buildStaticConstant(
                     target->name()));
         }
         const TupleType *expected = target->closureTupleType();
-        const TupleType *closure =
-            constant.closureType != nullptr && constant.closureType->code() == TypeCode::Tuple
-                ? static_cast<const TupleType *>(constant.closureType)
-                : nullptr;
-        if (closure == nullptr) {
-            if (expected != nullptr && expected->size() != 0) {
-                fail(
-                    std::format(
-                        "a function constant of type '{}' states an empty closure and the graph "
-                        "'{}' it names captures {} value(s)",
-                        type->toString(),
-                        target->name(),
-                        expected->size()));
-            }
-            const TupleType *empty = expected != nullptr ? expected : TupleType::create();
-            return toSlot<Object *>(::Function::createConstant(
-                target,
-                empty,
-                mm::autoSpace(),
-                targetTable,
-                constant.name));
-        }
-        if (expected == nullptr || expected->size() != closure->size() ||
-            !closure->equals(const_cast<TupleType *>(expected))) {
+        if (expected != nullptr && expected->size() != 0) {
             fail(
                 std::format(
-                    "a function constant of type '{}' states a closure layout that is not the "
-                    "layout the graph '{}' it names states",
+                    "a function constant of type '{}' states an empty closure and the graph "
+                    "'{}' it names captures {} value(s)",
                     type->toString(),
-                    target->name()));
+                    target->name(),
+                    expected->size()));
         }
-        std::vector<Object *> adopted;
-        auto *value = ::Function::createConstant(
-            target,
-            closure,
-            mm::autoSpace(),
-            targetTable,
-            constant.name);
-        for (std::size_t i = 0; i < closure->size(); ++i) {
-            const WireConstant &child = constant.children[i];
-            const slot_t member =
-                buildStaticConstant(child, closure->typeAt(i), context, functionTable);
-            value->tuple()->set<slot_t>(i, member, closure);
-            if (staticConstantIsObject(child)) {
-                adopted.push_back(fromSlot<Object *>(member));
-            }
-        }
-        releaseAdopted(adopted);
-        return toSlot<Object *>(value);
+        const TupleType *empty = expected != nullptr ? expected : TupleType::create();
+        return toSlot<Object *>(
+            ::Function::createConstant(target, empty, mm::autoSpace(), targetTable, constant.name));
     }
     }
     fail("a static constant has a kind this block format does not know");

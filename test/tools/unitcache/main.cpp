@@ -1124,8 +1124,8 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
 /// the slot; a load builds the value over the graph the key resolves to, with an empty closure; a
 /// key the resolver does not know, or whose graph the target program does not hold, is refused
 /// naming the key; a value whose key waits for the target program's graphs is left empty and
-/// filled once the program holds its graph and a table; a block that names a reference or closure
-/// type outside the tables, or was written by version 3.2, is refused.
+/// filled once the program holds its graph and a table; a block that names a reference outside
+/// the table, carries a closure type index other than 0, or was written by version 3.2, is refused.
 void checkFunctionConstants(const std::filesystem::path &root) {
     std::cout << "== static function constants\n";
     camel::ScopedRuntime runtime;
@@ -1500,10 +1500,10 @@ void checkFunctionConstants(const std::filesystem::path &root) {
         const camel::runtime::GraphBlockLoad outside = camel::runtime::loadGraphBlock(
             patched(statOffset + statLength - 4, 999), loadContext);
         check(
-            !outside.loaded && outside.detail.find("closure type names local type 999") !=
-                                   std::string::npos,
-            "a function value whose closure type is outside the body's type table is refused");
-        std::cout << "     the closure type outside the table said: " << outside.detail << '\n';
+            !outside.loaded &&
+                outside.detail.find("states closure type index 999") != std::string::npos,
+            "a function value whose closure type index is not 0 is refused");
+        std::cout << "     the closure type index said: " << outside.detail << '\n';
     }
     {
         const camel::runtime::GraphBlockLoad outside = camel::runtime::loadGraphBlock(
@@ -1535,7 +1535,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
             camel::runtime::loadGraphBlock(oldVersion, loadContext);
         check(
             !refused.loaded &&
-                refused.detail.find("block version 3.2; this build reads 3.5") != std::string::npos,
+                refused.detail.find("block version 3.2; this build reads 3.4") != std::string::npos,
             "a block written by the version before the function value is refused as another "
             "version");
         std::cout << "     the version-3.2 block said: " << refused.detail << '\n';

@@ -1,0 +1,6 @@
+/// A rule written inside a function body: a rule is a declaration of the module's top level,
+/// nowhere else, and a tagged rule that parses in a statement position is refused, not a defect.
+
+func main() {
+    #requires(reassociate) rule r(x: int) { x + 0 => x }
+}

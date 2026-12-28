@@ -580,6 +580,7 @@ enum class SemanticDiag : uint32_t {
     FunctionInUsesWritable = 0x000251,
     /// An action rule's block answers the node that takes the place of the matched value; any other type is refused at the answer.
     RuleActionAnswerNotNode = 0x000253,
+    RuleNotTopLevel         = 0x000255,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

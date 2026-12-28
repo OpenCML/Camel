@@ -721,9 +721,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
     /// A unit's write-side refusals that are known before the entry program's encode gives its
-    /// graphs their body shape: a rule the body makes but the module does not declare
-    /// (`ruleCacheReason`), declared function graphs only partly built, and a tag declaration the
-    /// record cannot carry. Returns the refusal
+    /// graphs their body shape: declared function graphs only partly built, and a tag declaration
+    /// the record cannot carry. Returns the refusal
     /// text (after "Module '<name>' is not cached: "), empty when those pass. `tagRows` and
     /// `ruleRows`, when not null, receive the rows a written record carries, and
     /// `declarationOnly` says the record has no body. `writeUnitsToCache` and
@@ -767,15 +766,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// declarations, so it is declared from its source (`readDeclarationRecord` refuses it) and its
     /// body is the part the cache carries.
     bool unitDeclaresRules(const ModuleUnit &unit) const;
-    /// True when the unit's module declares rules or its body registered one (`holdsRuleId`). The
-    /// write side asks this one: the body is built by then, and a rule the body registered leaves
-    /// an identifier in it.
-    bool unitRegistersRules(const ModuleUnit &unit) const;
-    /// Why a unit that registers a rule its module does not declare is not cached, naming the rule;
-    /// empty otherwise. Such a rule has no identity the record could carry: a rule is written down
-    /// by the module key, the name its module declares, its operand count and its operator head
-    /// URIs, none of which a rule a body makes has. The one sentence the write side gives.
-    std::string ruleCacheReason(const ModuleUnit &unit) const;
     /// The rules the unit's module declares, as the name phase collected them, each with the
     /// operator URIs its head resolves to now: one per operator for a single operator, the group's
     /// entries for a spelling that names several, `uriOfCallForm`'s operator for a call-form head,
@@ -1162,14 +1152,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // checking a record's rows against the module all read this one answer.
         mutable std::vector<camel::core::RuleObject> resolvedRules;
         mutable bool resolvedRulesDone = false;
-        // Whether the unit's body registered a rule (a rule template the rule table of this
-        // program holds by an identifier the body carries, or a rule value its maker was handed
-        // one for). A rule identifier names an entry of the table of the program that registered
-        // it, so a cache body that carried one would be read against another program's table.
-        bool holdsRuleId = false;
-        // The names of the rules the unit's body registered, as their declarations wrote them:
-        // what a cache refusal names when it says why the unit is not cached.
-        std::vector<std::string> ruleNames;
         // The rules of the module that are instantiated (a type parameter, a `with` parameter, or
         // a side that is a template): the rules whose entry the module's declaration registers
         // (`registerDeclaredRules`), and the ones `fileRuleHeads` requires an entry for. A plain

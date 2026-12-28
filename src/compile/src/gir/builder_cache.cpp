@@ -983,78 +983,7 @@ bool Builder::unitDeclaresRules(const ModuleUnit &unit) const {
     return unit.declaresRuleSet || !camel::core::ruleHeads(moduleKey).empty();
 }
 
-bool Builder::unitRegistersRules(const ModuleUnit &unit) const {
-    return unit.holdsRuleId || !unit.ruleNames.empty() || unitDeclaresRules(unit);
-}
-
-std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
-    // A rule is written down by the module its declaration names and the name that module declares,
-    // never by the number the program that registered it gave it. A rule a body makes has no
-    // declared name to write: its maker is in the body, not in a declaration the record could carry
-    // a rule row from. So the one unit still not cached is one that registers a rule its module
-    // does not declare.
-    if (unit.ruleNames.empty() && !unit.holdsRuleId) {
-        return {};
-    }
-    std::vector<std::string> declared;
-    if (unit.module != nullptr) {
-        const std::string moduleKey =
-            context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name();
-        for (const camel::core::RuleObject &rule : camel::core::ruleHeads(moduleKey)) {
-            declared.push_back(rule.name);
-        }
-    }
-    for (const std::string &name : unit.ruleNames) {
-        if (std::find(declared.begin(), declared.end(), name) == declared.end()) {
-            return std::format(
-                "its body registers the rule '{}', which its module does not declare: the record "
-                "writes a rule by the module and the name that module declares, and a rule this "
-                "body makes has none",
-                name);
-        }
-    }
-    if (unit.holdsRuleId && unit.ruleNames.empty()) {
-        return "its body registers a rule its module does not declare: the record writes a rule by "
-               "the module and the name that module declares, and a rule this body makes has none";
-    }
-    return {};
-}
-
 namespace {
-
-/// The rule a graph's `__rule_generic` maker passes by a number of the rule table: the name the
-/// maker writes, or the empty string when no maker call in the graph carries such a number. A body
-/// that carried a rule-table number would be read against the table of another program, so the
-/// writer refuses the unit and names the rule (`writeUnitsToCache`).
-std::string ruleNumberInBody(const camel::runtime::GCGraph &graph) {
-    const camel::graph::GraphView &view = graph.view();
-    for (const camel::graph::NodeRef ref : view.nodes()) {
-        if (!view.isOperRecord(ref) || camel::core::OperatorTable::instance().uri(view.operatorOf(
-                                           ref)) != camel::core::kRuleGenericOperatorUri) {
-            continue;
-        }
-        const std::span<const camel::graph::NodeRef> norm =
-            view.inputs(ref, camel::graph::PortGroup::Normal);
-        if (norm.size() <= 4) {
-            continue;
-        }
-        const camel::core::type::Type *type = view.typeOf(norm[4]);
-        const std::optional<::slot_t> value = view.constantOf(norm[4]);
-        if (type == nullptr || type->code() != camel::core::type::TypeCode::Int64 ||
-            !value.has_value()) {
-            continue;
-        }
-        std::string name;
-        if (const std::optional<::slot_t> text = view.constantOf(norm[0]); text.has_value()) {
-            if (const auto *written = camel::core::rtdata::fromSlot<const ::String *>(*text);
-                written != nullptr) {
-                name = std::string(written->view());
-            }
-        }
-        return name.empty() ? std::string("(unnamed rule)") : name;
-    }
-    return {};
-}
 
 /// The rule row's identity, in the order a record writes it: the module key first, then the name,
 /// the operand count, the operator head URIs, the head as written and whether it is an operator
@@ -7214,13 +7143,12 @@ std::string Builder::cacheRecordRefusal(
             ++builtFunctions;
         }
     }
-    // A rule row is the rule's declared identity: a rule the body makes has none, and the writer
-    // leaves the whole unit unwritten naming it.
-    std::string reason = ruleCacheReason(unit);
-    if (reason.empty() && ruleRows != nullptr) {
+    // A rule row is the rule's declared identity: the module that declares it and its name.
+    if (ruleRows != nullptr) {
         *ruleRows = ruleRowsOf(unit);
     }
-    if (reason.empty() && builtFunctions != declaredFunctions && builtFunctions != 0) {
+    std::string reason;
+    if (builtFunctions != declaredFunctions && builtFunctions != 0) {
         reason = "its declared function graphs have bodies the unit did not build here";
     }
     if (reason.empty() && !tagRowsReady) {
@@ -7745,10 +7673,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // `bodies` flag says no body is carried and which no read that needs a body takes.
         //
         // Rules are carried: one `rule` row per rule the unit registers, by the identity its
-        // declaration gives it and never by this program's rule table number. What is still not
-        // written is a unit whose body registers a rule its module does not declare: a rule a body
-        // makes has no declared name to write down, and the record refuses the whole unit with the
-        // reason naming the rule (`ruleCacheReason`).
+        // declaration gives it and never by this program's rule table number.
         if (const std::string reason =
                 cacheRecordRefusal(*unit, declarationOnly, &tagRows, &ruleRows);
             !reason.empty()) {
@@ -8102,10 +8027,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // written by value names its graph through the reference entry that holds the graph: the
         // graph has to be one of the unit's graphs the body carries (a declared graph, an instance
         // graph, or a graph written inside one of them), because a hit binds that graph before it
-        // builds the value. The value's closure type is written with it, and each captured value is
-        // written by the type the closure member has; a captured value of a type the static area
-        // does not carry refuses the block. A value of another program (a transform's graph) and a
-        // native function value have no graph a body carries and are refused with the reason.
+        // builds the value. A value of another unit's program (a transform's graph) has no graph
+        // this body carries and is refused with the reason. A function constant carries no
+        // captured values: a function value that captures is the node that made it, and a value
+        // whose closure has members is refused by the block encoder.
         context.functionConstant = [&](camel::core::rtdata::Object *object,
                                        const camel::core::type::Type *type,
                                        const camel::runtime::GCGraph *&target,
@@ -8119,11 +8044,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 return false;
             }
             auto *func = static_cast<::Function *>(object);
-            if (func->targetKind() != ::FunctionTargetKind::Graph) {
-                detail = "a native function value of type '" + typeText +
-                         "' names no program graph a cached unit body could carry";
-                return false;
-            }
             target  = func->graph();
             closure = func->closureType();
             name    = func->nameSym();
@@ -8145,19 +8065,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         records.resize(flat.size());
         for (std::size_t i = 0; i < flat.size(); ++i) {
             const camel::runtime::GCGraph *graph = flat[i].graph;
-            // A body names a rule by its module and its name and never by a number of the rule
-            // table: the number is the table's of the program that built the body, and another
-            // program's table answers it with another rule or with none. A maker call that carried
-            // one is a fact about the body the writer can see, so the unit is refused here and the
-            // rule is named.
-            if (const std::string rule = ruleNumberInBody(*graph); !rule.empty()) {
-                why = "its " + graphLabelOf(graph) + " passes a rule-table number for the rule '" +
-                      rule +
-                      "' to the __rule_generic maker: a body names a rule by its module and "
-                      "the name that module declares, never by a number of the rule table";
-                encodedAll = false;
-                break;
-            }
             // An `#impl` function's body is a function body like any other here: the block carries
             // its flags and the kernel URI, and the unit's `#impl` declarations are read before the
             // cache question is asked, so the hit adopts the same kernel the source build does and

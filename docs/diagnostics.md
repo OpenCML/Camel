@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-388 diagnostics: 363 errors, 25 warnings. 15 carry a machine-applicable edit, 373 say why they carry none.
+389 diagnostics: 364 errors, 25 warnings. 15 carry a machine-applicable edit, 374 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -329,6 +329,7 @@ prints one entry.
 | `0x03000252` | [SemanticDiag::RuleSidesResultTypeMismatch](#rulesidesresulttypemismatch) | Error | no |
 | `0x03000253` | [SemanticDiag::RuleActionAnswerNotNode](#ruleactionanswernotnode) | Error | no |
 | `0x03000254` | [SemanticDiag::StaticError](#staticerror) | Error | no |
+| `0x03000255` | [SemanticDiag::RuleNotTopLevel](#rulenottoplevel) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10762,6 +10763,28 @@ func main() {
     leaves(true)
 }
 ```
+
+### RuleNotTopLevel
+
+`0x03000255` · Error · `SemanticDiag::RuleNotTopLevel`
+
+**Fix**
+
+None: choice: the repair is to move the declaration, which only the writer can make
+
+**Message**
+
+```text
+A rule is declared at the top level of a module, not inside a block.
+```
+
+**Help**
+
+```text
+Write the rule as a declaration of the module's top level, before any function that uses it (with '#requires(...)' in front of it when the rule needs permissions); a block holds statements.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

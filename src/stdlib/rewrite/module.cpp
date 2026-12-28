@@ -271,8 +271,8 @@ slot_t genericRuleKernel(ArgsView &, ArgsView &norm, Context &context) {
         }
     } else {
         // A maker call written by hand may pass a number of the rule table: the compiler writes
-        // the module key instead, and a body that carries such a number is refused by the writer
-        // (`builder_cache.cpp`, `ruleNumberInBody`), so nothing the cache replays takes this path.
+        // the module key instead, and a program writes every rule it makes as a top-level
+        // declaration, so a body the compiler built carries a module key and never a number.
         ruleId = static_cast<uint64_t>(norm.get<rtdata::Int64>(4));
     }
     std::vector<data::data_ptr_t> withValues;
