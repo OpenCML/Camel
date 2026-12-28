@@ -559,3 +559,5 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-29T00:55+08:00 停线处理：1071 给 lane-nvm-residual（等 974 期间）
 - 面板报 test-tidy 该有 1 车道、只有 0（32 分钟）：1070 在批 4（未落）、1062 卡属 frontend-dedup、lane-loop-delivery 在 1062。**等 974 落点的 lane-nvm-residual 空着 → 接 `C-1216-1071`**（1064 第一批卡2：同一 run 冗余条目删 7 条、−86 行；清单与覆盖关系见本线 2026-12-28T21:04 段；判据：7 条删后覆盖条目断言不弱于被删条、净行数降幅报数、-Changed NEW 0、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree）；1071 交回后转 1084。1072 排其后。
 - **1062 卡在 frontend-dedup**（原 1062 段 history 已挪回本线）。
+
+## 2026-12-29T00:51+08:00 关卡 C-1216-1070（fb19bfaf24）：落 fb19bfaf24（lane/C-1216-1070-test-tidy-backends）：40 族删 52 条后端副本、每族加 backends；覆盖不变；净行数降幅与读数见 history；-Changed 无新红。

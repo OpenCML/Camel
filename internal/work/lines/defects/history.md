@@ -1899,3 +1899,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1086 改法**：先看三例（rewrite simplify 等）**检查器记录写没写对**；写对了 → `bindGenericAs` 照读记录、自己那份 with 个数比较删掉；没写对 → 补检查器（与 1058 同一段）；**排在 1058 交回之后、同一条车道（lane-rule-engine-b）接着做**；示例不动（真缺口不改示例）。卡面 do 已改。
 - **1058 var**：var 按类型照常参与选择；「能不能部分绑定」的拒绝**最好也由检查器报**，builder 那段 var 拒绝记入 1047 第四步（交回列进第四步删除清单）。
 - 文档批：1083/1086 卡（1083 上次文档操作被截掉，已从 106cbb160b 恢复；1086 重新入卡）、D-1229-18 记录，随下一提交推尖。
+
+## 2026-12-29T00:51+08:00 关卡 C-1216-1073（c3d1942efd）：落 c3d1942efd（lane/C-1216-1073-fill-with-rest-signature）：fill 带 rest 签名，四站点传元素类型、sameSignatureShape 删两条省槽容错；oper_shape 与 arrangeable_fill_access 两红例 PASS、fill_with_pack 新例绿；-Changed 6063 项、NEW 0（余数见 00:10 段）。
+
+
+## 2026-12-29T00:53+08:00 1068 交回（lane-fact-layer）：644.7s→2.1s；待换底重读后进批 5
+- 枝 `lane/C-1216-1068-2@d0539fcc5d`（底 0dc0f72a66，1 笔 4 文件 +335/−46，树净）：`planStateComponents` 把只留最后一轮收集值的循环按状态分量规划、省 P/entry 两中间元组（轮末从状态槽写、退出用末状态重建）→ 1M 探针 644.713 s→2.075 s、前后都线性；四后端 1M 全 pass+golden（nvm 1631/fvm 1286/jit 1118/prl 1327 ms）；-Changed（底 0dc0f72a66，fast）1497 项 1470/3/24、NEW 0（3 红=378 既有）；ast-hashes/plan-fields/doc-links/guards/traces 全绿；tier/注释未动。**换底到 AF 落点 fb19bfaf24 后重跑 -Changed+四后端、交新 sha 进批 5**；`values.plan` slow 注释/tier 记 test-tidy 线；慢层 `value.deep_enum_chain.fvm`（2026-12-27 daily 慢层红 timeout）修后应转绿、等百读数不单跑。
