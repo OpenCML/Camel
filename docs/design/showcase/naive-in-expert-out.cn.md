@@ -37,11 +37,11 @@ func loss(logits: f32[t, c], y: int[t]) => f32 {
 
 | 规则集 | 内容 | 依赖 |
 |---|---|---|
-| `rules::accuracy`（`refine_accuracy` 许可） | `exp(s)/sum(exp(s))` → 减去最大值的稳定 softmax；`log(softmax(x))` → `log_softmax(x)`（logsumexp）；`log(1 + x)` → `log1p(x)`；`log(1 + exp(x))` → 稳定的 softplus | 规则语言第二版 8.10 |
+| `rules::accuracy`（`refine_accuracy` 许可） | `exp(s)/sum(exp(s))` → 减去最大值的稳定 softmax；`log(softmax(x))` → `log_softmax(x)`（logsumexp）；`log(1 + x)` → `log1p(x)`；`log(1 + exp(x))` → 稳定的 softplus | `optimizer/saturation.cn.md` 第 8 节 |
 | `rules::fusion`（多根模式） | `(x @ wq, x @ wk, x @ wv)` → 一次 `x @ concat(wq, wk, wv)` 再切分；缩放折进权重；softmax 与其前后的逐元素运算成为一个融合组 | v2 第 3、4 步 |
 | `rules::algebra` | 已有的代数化简，清理自动微分生成的反向图 | v2 第 1、2 步 |
 
-抽取：GPU 上用 Tiles 的代价模型，按目标支持抽取（v2 8.9）。
+提取：GPU 上用 `tiles::cost`，目标不支持的写法代价是无穷大（`optimizer/saturation.cn.md` 第 3 节）。
 
 ## 4. 对照与度量
 

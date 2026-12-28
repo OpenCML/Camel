@@ -5,7 +5,7 @@
  * `float[n][n]`, and so on: the type argument of every level contains the one before it, and no
  * set of instances is closed.
  *
- * The compiler refuses the call where the growth first appears (design principles 5.5), rather
+ * The compiler refuses the call where the growth first appears (design principles 7.5), rather
  * than when a count of instances being built is reached: the growing call is at the recursive
  * call of `nest`, at the level whose type argument contains the one the open instance holds.
  */

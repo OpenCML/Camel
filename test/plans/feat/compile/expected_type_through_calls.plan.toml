@@ -73,7 +73,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "expected.typed_value_not_converted"
-desc = "The expected type moves a literal, never a value: a `float[]` variable passed to the `T[]` parameter of `keep` keeps its own type, so the call is a `float[]` and the `f32[]` declaration it stands in refuses it, naming both types. Nothing is converted on the way (design principles 5.1)."
+desc = "The expected type moves a literal, never a value: a `float[]` variable passed to the `T[]` parameter of `keep` keeps its own type, so the call is a `float[]` and the `f32[]` declaration it stands in refuses it, naming both types. Nothing is converted on the way (design principles 7.1)."
 kind = "negative"
 case = "../../../cases/compile/literals/expected_type_typed_value_not_converted.cml"
 args = ["--diag-format", "short", "${case}"]

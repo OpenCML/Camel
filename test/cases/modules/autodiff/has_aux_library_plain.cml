@@ -6,7 +6,7 @@
  * gives 8.0, and its derivative `3x^2` gives 12.0, so the value and the gradient are different
  * numbers and a `grad` that answered the value it differentiates is caught here.
  *
- * `grad` differentiates the first `with` parameter (design principles 9.9) and a reverse transform
+ * `grad` differentiates the first `with` parameter (design principles 12.1) and a reverse transform
  * differentiates the ordinary ones, so the wrapper is reached through a `with` value: `cube_at()` is
  * `cube` at the number handed in.
  *

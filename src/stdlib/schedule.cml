@@ -3,7 +3,7 @@
 
 /**
  * The scheduling tags: `#unroll(n)`, `#tile(n)` and `#fuse` mark a block that wraps the code a
- * scheduler should unfold, tile or fuse (design principles 6.2, `graph-editing/rules.cn.md`).
+ * scheduler should unfold, tile or fuse (design principles 9.2, `graph-editing/rules.cn.md`).
  * They are facts of the nodes written in the marked block. The language declares them, and
  * `tags(n)` (from `graph`) and `camel inspect --tags` read them; no scheduler in this tree reads
  * them yet.

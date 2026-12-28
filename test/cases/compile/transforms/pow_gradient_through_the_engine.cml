@@ -3,7 +3,7 @@
 // Deleting the engine's pullback takes a cotangent rule of the library's own for every operator the
 // engine can differentiate. `^` on two floats is the first member of that difference set, and
 // this case is the engine's half -- `d(w^2)/dw = 2w = 6` at `w = 3`, through `grad` and the `with`
-// position it differentiates (design principles 9.9). The engine's power rules are the C++ side:
+// position it differentiates (design principles 12.1). The engine's power rules are the C++ side:
 // `tensor:pow`'s `powVjp` (`modules/tensor/ops/elementwise_ops.cpp`, registered by
 // `modules/tensor/ops/vjp.cpp#setVjp`), plus the engine's own table for the written scalar
 // operators. Which of the two answers this program is not measured here and is not what the anchor

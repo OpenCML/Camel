@@ -1,5 +1,5 @@
 /**
- * Escape route two again, as an element of the caller's array (design principles 3.5, 197): `fill`
+ * Escape route two again, as an element of the caller's array (design principles 3.5): `fill`
  * makes a closure over `acc`, a `var` of its own call, and writes it into `out[0]`, an array that
  * belongs to the caller. The array outliving the call is not a fault of its own any more -- a
  * closure holds the value (the rule, which withdrew the state rule of

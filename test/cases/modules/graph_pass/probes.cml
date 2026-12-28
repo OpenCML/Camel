@@ -79,7 +79,7 @@ export func erase_read::<F>(p: F) => F! spelling sync {
 }
 
 /// Two edit blocks over one function value, one inside the other: each makes a function of its own
-/// (design principles 9.1), so the inner one succeeds beside the outer one, and the pass hands on the
+/// (design principles 10.1), so the inner one succeeds beside the outer one, and the pass hands on the
 /// outer one.
 export func conflict::<F>(p: F) => F! spelling sync {
     let kept = edit first from p {

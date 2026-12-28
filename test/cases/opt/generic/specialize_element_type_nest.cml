@@ -7,7 +7,7 @@
  * The rule evening (recursion-specialization-fixed-point-followups, item 2):
  * along a call cycle whose key differs, an extent and a dimension name are widened to `?`, but a
  * different element type cannot be instantiated into infinitely many concrete types and is
- * reported as a compile error (design principles 5.5).
+ * reported as a compile error (design principles 7.5).
  */
 
 import { get_env } from env

@@ -317,7 +317,7 @@ WrittenSlotsIndex &GraphDraft::writtenSlots() const {
 
 // ---- The dead-write judgement, both sides of a commit ---------------------------------------
 //
-// One reading of one rule (design principles 9.7): "written in place" above says where a write
+// One reading of one rule (design principles 11.1): "written in place" above says where a write
 // goes; these say whether the write itself is still anybody's. It lives in this file because the
 // question is asked twice about the same graph -- once on the draft a rule is admitted on, once on
 // the frozen graph the pass boundary checks -- and the two must not be two readings. The
@@ -524,7 +524,7 @@ struct DraftGraphView {
     /// Whether a value the write leaves is read by a reader the program can still see. A reader
     /// inside a node the live set does not reach -- a closure definition nothing calls -- reads a
     /// value nobody will ever look at, and counting it keeps a dead write alive (design principles
-    /// 9.7: the check is that the write is no root and its value unread). The set is asked here,
+    /// 11.1: the check is that the write is no root and its value unread). The set is asked here,
     /// not handed in: one draft, one set, cached on the view.
     bool isRead(gc_node_ref_t ref) const {
         const auto normUsers = draft.normUsersOf(ref);
@@ -566,7 +566,7 @@ struct DraftGraphView {
 /// (design principles 3.1). So the cell a `var` parameter writes
 /// is the caller's cell, not the gate that carries it across the call: asking the gate alone
 /// answers "no root holds it" for every write made through a parameter, which is a write the caller
-/// can still read (design principles 3.5, 9.7).
+/// can still read (design principles 3.5, 11.1).
 ///
 /// It follows `inputs.front()`, as `isWrittenInPlace` does: `inputs.back()` would answer about a
 /// wait's cell.

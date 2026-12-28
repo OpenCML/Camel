@@ -597,8 +597,8 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
         const string valueType =
             outputType ? camel::core::type::sourceTypeSpelling(outputType->toString()) : "";
         // The numeric permissions the program granted with permission tags (design principles
-        // 7.2) and the attributes libraries attached to the node (language reference 7.6), read
-        // through the one query for the facts of a node (camel/core/tags.h): an attribute only
+        // 8.2) and the attributes libraries attached to the node (docs/reference/tags.cn.md 1),
+        // read through the one query for the facts of a node (camel/core/tags.h): an attribute only
         // on the nodes that have any, so that the dump of a program without tags is unchanged.
         const camel::core::tag::Facts facts = camel::core::tag::factsOf(*graph, nodeRef);
         const camel::core::sem::PermissionMask permissions = facts.permissions;
@@ -928,9 +928,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
         }
 
         // An order edge and a sync edge are not ports, so they are drawn from the graph's own
-        // arrays rather than from an input run (docs/design/effects/edges.cn.md 1.5). They are
-        // drawn apart from the port edges and from each other: an order edge only orders (dotted,
-        // no arrowhead filled in), a sync edge orders *and* is used (solid, diamond arrowhead).
+        // arrays rather than from an input run (docs/design/evaluation/evaluation.cn.md 2). They
+        // are drawn apart from the port edges and from each other: an order edge only orders
+        // (dotted, no arrowhead filled in), a sync edge orders *and* is used (solid, diamond
+        // arrowhead).
         for (const camel::graph::NodeRef pred : graph->view().predecessors(nodeIndex, camel::graph::EdgeKind::Order)) {
             if (!graph->containsNodeRef(pred)) {
                 continue;

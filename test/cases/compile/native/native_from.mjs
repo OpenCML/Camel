@@ -2,7 +2,7 @@
 /**
  * A declaration with no Camel body names the implementation that computes it: `from 'module:name'`
  * after the signature says which operator the declaration means, with or without `native` before
- * `func` (design principles 6.4). The two spellings are one declaration: a program written each
+ * `func` (design principles 9.4). The two spellings are one declaration: a program written each
  * way compiles to graphs whose operator -- the node a call reaches -- is printed with the same
  * URI, character for character.
  *

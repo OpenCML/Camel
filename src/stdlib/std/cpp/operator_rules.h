@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * How each operator is written in the generated C++ (docs/design/cpp-standalone/README.cn.md,
- * section 8): an inline C++ expression, a function of the standalone runtime, or (outside this
+ * How each operator is written in the generated C++ (docs/design/targets/cpp.cn.md,
+ * section 7): an inline C++ expression, a function of the standalone runtime, or (outside this
  * table) a call through the runtime module that implements it.
  *
  * Every rule does what the runtime's operator of the same URI does, including where that is a
@@ -72,8 +72,8 @@ class OperatorCall {
     /// The plan's answer for this node, or nothing when the plan has nothing to say about it (the
     /// node is not an update). It is `updateVerdictOf` (camel/runtime/storage_reuse.h), the same
     /// answer `camel inspect --copies` prints, so a rule that names the decision in the code it
-    /// writes reads the verdict and does not decide again (docs/design/arrays-memory/README.cn.md
-    /// 4.3.1).
+    /// writes reads the verdict and does not decide again (docs/design/values/semantics.cn.md
+    /// 2).
     virtual std::optional<camel::runtime::UpdateVerdict> reuseVerdict() const = 0;
 
     /// The C++ text of argument `i` to pass to an overloaded runtime function: a bare literal

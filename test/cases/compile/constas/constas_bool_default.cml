@@ -1,5 +1,5 @@
 /// A value parameter that takes a bool may write a default: `Store<f32>` takes `wide = true`, so it
-/// is `Store<f32, const true>` and is not `Store<f32, const false>` (design principles 4.4, 5.6).
+/// is `Store<f32, const true>` and is not `Store<f32, const false>` (design principles 6.4, 7.6).
 import { is_same } from types
 
 type Store<T, constas wide: bool = true> = match type T {

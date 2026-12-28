@@ -1,5 +1,5 @@
 /**
- * argmax (design principles 7.7) exported to ONNX: ONNX ArgMax takes the first index on ties
+ * argmax (design principles 8.7) exported to ONNX: ONNX ArgMax takes the first index on ties
  * with select_last_index=0, but it treats -0 and +0 the same and does not state what it does
  * with NaN, so the exporter composes the rule. The model returns, for a [2, 8] float input,
  * argmax along axis 1, the same with keepdims, and argmax along axis 0; MODE=int exports the

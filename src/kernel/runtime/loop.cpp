@@ -125,7 +125,7 @@ void LoopView::adopt() {
     condRegion_         = 0;
     bodyRegion_         = 0;
     // The two parts are the regions the node owns, told apart by what they are: a LOOP names no
-    // graph, so this is the whole of what it says about them (design principles 3.10).
+    // graph, so this is the whole of what it says about them (design principles 4.3).
     for (const RegionId id : view_.regionsOwnedBy(node_)) {
         const RegionRecord held = view_.region(id);
         if (held.kind == RegionKind::LoopCond) {
@@ -326,7 +326,7 @@ void validateRuntimeLoopInterface(
     const Program &program, const GCGraph *graph, gc_node_ref_t node) {
     const LoopKind kind = graph->loopKindOf(node);
     // A loop names no graph: the condition and the body are regions of this graph (design
-    // principles 3.10), so the form it declares is exactly the regions it has.
+    // principles 4.3), so the form it declares is exactly the regions it has.
     (void)program;
     const uint32_t condRegion = graph->loopRegionOf(node, GCRegionKind::LoopCond);
     const uint32_t bodyRegion = graph->loopRegionOf(node, GCRegionKind::LoopBody);
@@ -339,7 +339,7 @@ void validateRuntimeLoopInterface(
     // state is refused by the front end (`loop while c do ...`). A `for` loop may carry none --
     // `loop for x in xs do println(x)` walks the sequence for its effects -- and then the sequence
     // is the only value the node takes; the round hands on the state it already carries, the empty
-    // tuple, and the loop's value is void (design principles 3.10).
+    // tuple, and the loop's value is void (design principles 4.3).
     if (norm.size() < iterableAt) {
         loopFails(graph, node, "it has no state");
     }
@@ -428,7 +428,7 @@ void validateRuntimeLoopInterface(
     Type *valueType     = graph->node(node)->dataType();
     const bool terminalRecord = graph->node(node)->isTerminalRecord();
     const size_t s      = graph->loopCollectionCountOf(node);
-    // A head of no state hands out what its body gives (design/release reference `repetition` 3.1):
+    // A head of no state hands out what its body gives (docs/reference/repetition.cn.md 3.1):
     // where it delivers a stream, that value is the stream's element, not a state -- there is no
     // state at all. The builder writes the value type as `StreamType(body)`; the body check below
     // uses the same reading instead of comparing the body's value with the empty tuple.
@@ -630,8 +630,8 @@ void validateRuntimeLoopInterface(
         }
     } else if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
         // A repetition whose own value is a stream delivers the values of its rounds as positions
-        // instead of collecting them (design/release streams 1.1): what a round hands out is the
-        // element type. A state the body carries but the head does not declare reaches the name
+        // instead of collecting them (docs/reference/repetition.cn.md 5): what a round hands out is
+        // the element type. A state the body carries but the head does not declare reaches the name
         // after the loop through the terminal, not through a position: positions are the declared
         // states, a leading part of the state tuple. Whether a loop may deliver
         // follows from its form and its space; the builder decides it, and the value type it wrote
@@ -738,7 +738,7 @@ void validateRuntimeLoopInterface(
         Type *element = nullptr;
         if (intervalIterable) {
             // The sequence is the pair of the interval's two bounds, not an array of its
-            // elements: `for i in a..b` is fused by the compiler (design principles 4.2).
+            // elements: `for i in a..b` is fused by the compiler (design principles 6.2).
             const auto *bounds = sequence != nullptr && sequence->code() == TypeCode::Tuple
                                      ? static_cast<const TupleType *>(sequence)
                                      : nullptr;

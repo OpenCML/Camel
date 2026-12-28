@@ -1,5 +1,5 @@
 /**
- * Design principles 9.9: the derivative of a discrete value is zero by definition.
+ * Design principles 12.1: the derivative of a discrete value is zero by definition.
  *
  * `one_hot`'s labels, `argmax`'s result and a comparison's mask all take no gradient, and no
  * caller wraps them in `stop_gradient`. Each check puts the discrete value inside the

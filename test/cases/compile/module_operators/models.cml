@@ -1,6 +1,6 @@
 /**
  * A module that offers its type and the operators of that type together: `Box`, `+` and `==`
- * are declared here (design principles 5.7).
+ * are declared here (design principles 7.7).
  */
 
 export type Box = { v: int }

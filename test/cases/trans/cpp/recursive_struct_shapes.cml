@@ -1,4 +1,4 @@
-// A struct that holds itself through an array (design principles 5.2): the member is
+// A struct that holds itself through an array (design principles 7.2): the member is
 // `rt::Array<Tree>`, which names `Tree` before the declaration of `Tree` is complete, so the
 // element type of an array is not asked for its size or its alignment until something allocates.
 // The empty array in the field takes its element type from the field, and the whole value prints

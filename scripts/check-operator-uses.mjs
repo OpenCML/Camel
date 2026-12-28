@@ -7,7 +7,7 @@
  * disagree: the debt this change is paying off, as a number the gate keeps.
  *
  * --- why the reading is taken from the record ---------------------------------
- * The effect of an operator is stated at one of two equal entrances (design principles 9.3): the
+ * The effect of an operator is stated at one of two equal entrances (design principles 10.3): the
  * Camel declaration that names the operator with a `from` clause, and the operator table a module declares it in
  * (`OperatorTable::declare` / `declareResources` / `set` / `setResolver`, or the record API's
  * `CppRegistration`). Both entrances write the operator record, and the record is what a reader of

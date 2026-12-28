@@ -99,7 +99,7 @@ bool isLinkEntry(const fs_impl::path &path, std::error_code &error) {
 #endif
 }
 
-// The kind of a failed file operation (design principles 3.9): "the path is not there" and
+// The kind of a failed file operation (design principles 3.6): "the path is not there" and
 // "the file system refused" are told apart by kind; everything else is IOError. The location
 // of an error value from a C++ kernel is the operator, since the kernel does not know the call
 // site.
@@ -167,7 +167,7 @@ slot_t fsRemoveImpl(ArgsView &, ArgsView &norm, bool directory) {
 
 } // namespace
 
-// What the file system refuses is an error value whose kind says which (design principles 3.9):
+// What the file system refuses is an error value whose kind says which (design principles 3.6):
 // the path is not there, the file system refused, the path is taken, or anything else. A wrong
 // argument is a fault.
 

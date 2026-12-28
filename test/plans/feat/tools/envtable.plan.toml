@@ -3,7 +3,7 @@ order = 937
 tier = "fast"
 tags = ["feat", "tools", "module-cache", "cache"]
 
-# The environment table a load carries (`docs/design/module-cache/environment-table.cn.md` §3): one
+# The environment table a load carries (`docs/design/graph-model/model.cn.md` §2.2): one
 # immutable table per loaded module, holding the module's top-level functions and the generic
 # instances whose template it declares. Each table is read from the rows a load already has for its
 # units; a name is found in the table of its declaring module, and an import link reaches a target

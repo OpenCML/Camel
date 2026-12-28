@@ -1,6 +1,6 @@
 /**
  * a text where a float is declared is the same type mismatch
- * (design principles 5.1, no implicit text-to-number conversion).
+ * (design principles 7.1, no implicit text-to-number conversion).
  */
 
 func main() sync {

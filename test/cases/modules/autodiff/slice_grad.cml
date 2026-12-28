@@ -1,5 +1,5 @@
 /**
- * The adjoint of `t[a..b]` (design principles 9.9): a slice selects indices, so its gradient is
+ * The adjoint of `t[a..b]` (design principles 12.1): a slice selects indices, so its gradient is
  * the upstream gradient scattered back into the parent's shape at those same indices, padded
  * with zeros everywhere else. Every expected adjoint below is written out by hand from the
  * forward expression — no other implementation of the rule is consulted — and the program

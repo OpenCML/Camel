@@ -1,4 +1,4 @@
-/// The tangent space of a type (design principles 9.9): a float and a tensor of floats are their
+/// The tangent space of a type (design principles 12.1): a float and a tensor of floats are their
 /// own tangent space, a number and a `bool` are their own (the gradient of a discrete value is the
 /// zero of its own shape and element type), a tuple and a struct take the tangent space of each
 /// member in the member's own place, and a `string`, which has no tangent space, takes the empty

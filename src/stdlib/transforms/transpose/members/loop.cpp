@@ -175,7 +175,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         const std::array<gc_node_ref_t, 3> steps{lastIndex, intConstant(-1), intConstant(-1)};
         // The integers as an array, which is what the reverse loop iterates: the compiler's own
         // form of a step (`:range/ints`), because `range(a, b, s)` is the range *value* since
-        // release 0.3.0 (design principles 5.4) and the array is `to_array`'s.
+        // release 0.3.0 (design principles 7.4) and the array is `to_array`'s.
         Type *const rangeType = ArrayType::create(Type::Int64());
         backwardsRange        = draft.addOperNode(rangeType, nullptr, camel::core::uri::RangeInts);
         draft.setNormInputs(
@@ -258,7 +258,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // A state's cotangent port lives in the state's own tangent space: a loop that
     // carries a `float[]` state pulls back an array, and a port typed `float` would
     // hand that array to a number -- the same read that took the process down when two
-    // elements of one array were summed (design principles 9.9).
+    // elements of one array were summed (design principles 12.1).
     // The place a state that carries no cotangent has in the component list.
     constexpr size_t kNoComponent = static_cast<size_t>(-1);
     std::vector<gc_node_ref_t> ctPorts;
@@ -1042,7 +1042,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                     next,
                     intConstantNode(walkCtx, 1)};
                 // The shape is an `int[]` (`tensor:full` reads one), so it is the compiler's array
-                // form of a step, not the range value `range(a, b, s)` is (design principles 5.4).
+                // form of a step, not the range value `range(a, b, s)` is (design principles 7.4).
                 const gc_node_ref_t shape = draft.addOperNode(
                     ArrayType::create(Type::Int64()),
                     nullptr,

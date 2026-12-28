@@ -99,7 +99,7 @@ Refusal commitRound(
     const gc_node_ref_t exit = draft.exitNode();
     if (exit != kInvalidNodeRef) {
         // The print waits for the `each`, and the exit waits for the print. The edge is an order
-        // one: the control kind this was written as is gone (docs/design/effects/edges.cn.md 1: a
+        // one: the control kind this was written as is gone (docs/design/evaluation/evaluation.cn.md 2: a
         // graph's edges are data, sync and order), and an order edge is what orders without making
         // the predecessor used.
         draft.appendOrderDependency(exit, shown);

@@ -3,7 +3,7 @@
 /// host because the loop is a statement. `repeat_host` is the same program without the tag.
 ///
 /// A loop's value is the sequence of the states after its rounds
-/// (`docs/design/release/reference/repetition.cn.md` 36), so a loop that writes its value from one
+/// (`docs/reference/repetition.cn.md` 36), so a loop that writes its value from one
 /// state collects the rounds' states: that is a collecting loop, and Tiles compiles no collecting
 /// loop (`src/kernel/core/node_attrs.cpp` says so of the marks it carries). The recurrence here is
 /// written in the counted form Tiles lowers whole: a value state and a round counter, its condition

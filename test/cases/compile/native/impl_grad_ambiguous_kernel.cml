@@ -2,7 +2,7 @@
  * Two `#impl` bodies of one kernel: `first` is `a * b` and `second` is `a / b`, and both are
  * semantics of the same divide. A call of a tagged function is one OPER of the kernel with nothing
  * at the call site saying which body it means; a kernel implements one function (design principles
- * 10.4), so autodiff refuses at the call rather than take one body's derivative or the kernel's
+ * 8.8), so autodiff refuses at the call rather than take one body's derivative or the kernel's
  * rule, and the refusal names both functions so the mistake is repairable.
  *
  * The kernel and the two bodies live in `test_support`, where a body-less declaration is legal:

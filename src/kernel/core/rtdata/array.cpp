@@ -151,7 +151,7 @@ Array *Array::createRankZeroAt(
         "A rank-zero array needs its type, and this call passed none: the one element it holds "
         "would have no type to be read by");
     // No extents at all: the value has no dimension, and `create` gives it the one element an
-    // empty product counts (design principles 5.4 -- a rank-zero array is the element itself).
+    // empty product counts (design principles 7.4 -- a rank-zero array is the element itself).
     Array *array = createAt(site, allocator, arrayType, std::span<const int64_t>(), false);
     GUARD(
         array->rank() == 0 && array->numel() == 1,
@@ -340,7 +340,7 @@ Array *Array::createSlotsRank(
                 fillStrides(extents, array->strides_);
 
                 // A value with no dimension holds its one element: size is that element's count,
-                // not the 0 an empty extent would give (design principles 5.4).
+                // not the 0 an empty extent would give (design principles 7.4).
                 array->size_     = extents.empty() ? numel : static_cast<uint64_t>(extents[0]);
                 array->numel_    = numel;
                 array->capacity_ = std::max(capacity, kInlineSlots);
@@ -416,7 +416,7 @@ Array *Array::createCompact(
                 array->elementSize_ = static_cast<uint32_t>(elemSize);
                 array->rank_        = static_cast<uint32_t>(rank);
                 array->numel_       = numel;
-                // A value with no dimension holds its one element (design principles 5.4): size is
+                // A value with no dimension holds its one element (design principles 7.4): size is
                 // that element's count, not the 0 an empty extent would give.
                 array->size_       = extents.empty() ? numel : static_cast<uint64_t>(extents[0]);
                 array->view_       = view;
@@ -1374,7 +1374,7 @@ bool Array::writeAnswer(bool appending) const {
         // views of this value: a view reads what was there when it was made, and every append
         // after that lands past all of it (`appendOnlyShared`). A write into an element a view
         // reads is the other question, and there the storage has to be this value's alone
-        // (array.h; docs/design/arrays-memory/README.cn.md 4.3).
+        // (array.h; docs/design/values/semantics.cn.md 2).
         return appending ? block_->appendOnlyShared() : block_->unique();
     }();
     if (camel::profile::enabledInline()) {
@@ -1510,7 +1510,7 @@ bool Array::compactEqualsElements(const Array *other, bool deep) const {
         }
         return true;
     }
-    // A float array compares by value as well (design principles 7.3): a NaN equals nothing and
+    // A float array compares by value as well (design principles 8.3): a NaN equals nothing and
     // the two zeros are equal, where a memcmp compares the bit patterns. Every element is read
     // as the number its dtype says, exactly (getAsDouble widens f32, bf16 and f16 without a
     // loss), so this is the rule the scalar `==` of the same type follows.
@@ -1663,7 +1663,7 @@ Array *Array::cloneAt(
     const auto *arrayType            = static_cast<const type::ArrayType *>(typeInfo);
     const type::TypeCode elemTypeCode = arrayType->elemTypeCode();
     // A slot array of any rank keeps its shape: `size_` is the first extent only, so a rank-2
-    // value copied over it would come out as its first row (design principles 5.4). Every element
+    // value copied over it would come out as its first row (design principles 7.4). Every element
     // is `numel_`, which is `size_` for the rank-1 arrays this has always copied.
     Array *copy =
         createSlotsRank(site, allocator, std::span<const int64_t>(extents_, rank_), capacity_);

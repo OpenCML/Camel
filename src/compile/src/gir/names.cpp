@@ -3,7 +3,7 @@
 
 /*
  * What a name written in a function body or an initializer stands for (design principles
- * 10.2, "模块与命名空间"; the graph model, section 8). Namespaces are not objects: a name of
+ * 14.2, "模块与命名空间"; the graph model, section 8). Namespaces are not objects: a name of
  * a module is a path (`Tools::inc`), and these rules only decide which path a written name
  * means.
  *

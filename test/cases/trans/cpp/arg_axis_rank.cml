@@ -12,7 +12,7 @@
  * differ. (A `2x2x2` value is symmetric in the split and cannot.)
  *
  * A value of one dimension has one lane and nothing beside it, so what it reduces to *is* the answer
- * (design principles 5.4): `argmax<0, false>(xs)` of an `f32[3]` is a value of no dimension --
+ * (design principles 7.4): `argmax<0, false>(xs)` of an `f32[3]` is a value of no dimension --
  * printed `1`, with `shape` answering `[]` -- and `argmin<0>` of it is `0`. Asking for the dimension
  * kept gives it back as a one (`[1]`, `[0]`). The extremes answer the same way, which is the walk
  * reading the rank the value has rather than two or more.

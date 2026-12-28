@@ -16,7 +16,7 @@
  * its own type like a conversion and cannot fail, which is why a back end lowers the two the same
  * way -- but it is not a conversion, and the shape says so: a conversion is what a *program* asked
  * for, interpreted against the safety table of the pair, and a fault the program asked for is that
- * table's answer. An entering asks no table (design principles 5.1, "entering is not a
+ * table's answer. An entering asks no table (design principles 7.1, "entering is not a
  * conversion"). A reader that asks what a node does with its value and has no reason to tell the
  * two apart asks `convertsValue`; one that has a reason writes both shapes out.
  *
@@ -61,7 +61,7 @@ enum class OperShape : uint8_t {
 /// type: a cast, an entering and a refinement all do, and that is the whole of what a lowering
 /// needs to know -- one operand in, one value out, named by the node's type. It says nothing about
 /// whether the operator can fail or what it checks; that is the record's `panic` and its fault
-/// table, and each of the three states its own (design principles 3.9, 5.1).
+/// table, and each of the three states its own (design principles 3.6, 7.1).
 ///
 /// A reader that asks only "how does this node treat its value" asks this. One that must tell the
 /// three apart writes all three shapes out, because the shapes state three different things: a cast

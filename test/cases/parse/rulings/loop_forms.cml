@@ -1,4 +1,4 @@
-// The shapes of the `do` form of a loop (design principles 3.10): one state over an array, two
+// The shapes of the `do` form of a loop (design principles 4.3): one state over an array, two
 // states under a condition (the value is the sequence of their tuples, and `->last` takes the
 // tuple of the last round), a struct as the state (`{` after `do` is read as after `then`),
 // `for ... while` with an `if` as the body, and the head's own `if` filter, with and without

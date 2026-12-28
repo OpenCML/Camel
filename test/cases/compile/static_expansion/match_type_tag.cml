@@ -1,5 +1,5 @@
 /**
- * A tag pattern selects the types whose declaration carries the tag (design principles 6.2), and
+ * A tag pattern selects the types whose declaration carries the tag (design principles 9.2), and
  * no other type: `Marked` is declared `#leaf` and is a leaf, the structure without the tag is
  * still a structure, and a scalar falls to `_`. A tag selects no family of types, so the case
  * written after it is reachable.

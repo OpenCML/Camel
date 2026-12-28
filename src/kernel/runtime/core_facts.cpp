@@ -483,7 +483,7 @@ std::optional<bool> computePortNeedsWholeSequence(
 
 /// The number of elements a `for` takes along the first dimension of the array `node` holds as a
 /// constant: `shape[0]`, which is the element count of a rank-1 array and the row count of a
-/// higher-rank one (design principles 5.4: `t[i]` takes the i-th along the first dimension).
+/// higher-rank one (design principles 7.4: `t[i]` takes the i-th along the first dimension).
 /// The extent is stated once: "`core.loopDomain`'s `extent` is
 /// `shape[0]`, the rows of a constant array and the element count at rank 1, and every reader
 /// shares that one fact". A numeric array is the tensor kind and the `for` takes its elements

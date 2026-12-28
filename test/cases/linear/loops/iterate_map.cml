@@ -1,4 +1,4 @@
-// `for` over a map takes its (key, value) pairs in key order (design principles 11.3), not in
+// `for` over a map takes its (key, value) pairs in key order (design principles 14.5), not in
 // insertion order: the literal below is written out of order and the keys still come out
 // ascending. String keys, an empty map, a tuple state that carries the last key, and a
 // `for ... while` that stops after two pairs.

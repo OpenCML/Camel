@@ -9,7 +9,7 @@
 //
 // Both answers are the exact slopes: `d/dx (5 + 7x) = 7`, `d/dx (5x + 7x) = 12`.
 //
-// `grad` differentiates the first `with` parameter (design principles 9.9), so each function is
+// `grad` differentiates the first `with` parameter (design principles 12.1), so each function is
 // read a second time through a `with` one: `f_at()` is `f` at the value handed in, and its gradient
 // is the slope above.
 import rulesets.jvp

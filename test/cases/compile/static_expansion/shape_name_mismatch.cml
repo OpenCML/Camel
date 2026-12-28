@@ -1,5 +1,5 @@
 /**
- * The shape is the field names as well as their number (design principles 5.5): `A = {a: int}`
+ * The shape is the field names as well as their number (design principles 7.5): `A = {a: int}`
  * over `B = {b: int}` has the same kind and the same count, and is still another shape, because
  * the head names the fields and `b` is not `a`. The member types agree here, so what refuses it is
  * the names alone.

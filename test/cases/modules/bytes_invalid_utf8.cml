@@ -1,7 +1,7 @@
 import { decode, from_array } from bytes
 
 func main() sync {
-    // A string is always valid UTF-8 (design principles 11.1): decoding malformed bytes is an
+    // A string is always valid UTF-8 (design principles 14.5): decoding malformed bytes is an
     // error value the program handles, not a fault. The retired `str::from_bytes` faulted here.
     println('before')
     println(decode(from_array([255])) !! 'invalid UTF-8')

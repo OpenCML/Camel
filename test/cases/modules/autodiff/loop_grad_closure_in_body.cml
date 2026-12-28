@@ -19,7 +19,7 @@ type P = { a: float, b: float }
 with <x: float>
 func structToStruct() => float {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The space is `[1.0, 2.0, 3.0]` and cannot be empty.
     let rounds = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do {
         let g = func (t: P) => P { a: t.a * d, b: t.b }

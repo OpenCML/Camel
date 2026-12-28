@@ -42,7 +42,7 @@ GOLDEN_TEXT = HERE / "fusion_group_none.profile.golden.txt"
 GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 # The goldens are recorded from this tree. `origin` in the JSON is the
 # internal node-origin id, not a source position: it moved when stdlib/tensor.cml gained its
-# pass declaration (design principles 9.3), which adds nodes to the module's declaration, and
+# pass declaration (design principles 10.1), which adds nodes to the module's declaration, and
 # the golden records the id this tree produces. The source positions the text report prints are
 # unchanged and are checked there.
 #
@@ -54,21 +54,21 @@ GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 #
 # The text golden moved for the same reason on 2026-10-24: `stdlib/tensor.cml` spells the element
 # type of its tensor signatures as an explicit type variable (`func to_bytes::<T>(t: T[...]) when
-# is_numeric::<T>()`, design principles 4.1), the `when` reads `is_numeric` from the module
+# is_numeric::<T>()`, design principles 6.1), the `when` reads `is_numeric` from the module
 # `types`, so `types` is compiled whenever `tensor` is imported and the report's
 # "compilation - self time by phase" table gains that module's five rows (`resolve types` through
 # `declare types`). Nothing about this program's graph, its operator rows or their counts moved:
 # the five added lines are that table and the diff is only those lines.
 #
 # Re-recorded on 2026-10-26: a whole-tensor reduction answers its element type (design principles
-# 7.3), so the `sum` in this program's step is f32 while the arithmetic around it is f64, and the
+# 8.3), so the `sum` in this program's step is f32 while the arithmetic around it is f64, and the
 # report gains the two conversions that carry it there: `std:op/dtof` and `std:op/ftod`, three calls
 # each. That is the whole diff: the operator calls per step rise from 15 to 17 (55 to 61 in all),
 # the two new rows take their place in the time-sorted table, and the `w` the program prints is an
 # f32 reading. No other row, count, hint, loop or phase line moved.
 #
-# Re-recorded on 2026-10-26: the entry module is named by its file (design principles 10.2), so the
-# phase rows of the program itself name `fusion_group_none` where they named `main` -- `parse`,
+# The entry module is named by its file (design principles 14.2), so the
+# phase rows of the program itself name `fusion_group_none` -- `parse`,
 # `compile`, `gct`, `declare` and `gir`, five labels, the same durations and the same order. The
 # graph name a report prints is the entry function's (`main`), not the module's, so the hint line
 # reads `(main)` as it did. That is the whole diff.
@@ -465,7 +465,7 @@ def main() -> int:
     elif mode == "none":
         # The same command line the golden was captured with, and the back end named: the golden is a
         # record of the **node VM's** report -- the reference every other back end is read against
-        # (design principles 9.2) -- so the case writes `std::nvm` instead of leaving the choice to
+        # (design principles 10.2) -- so the case writes `std::nvm` instead of leaving the choice to
         # the fallback the run configuration decides. The report's last phase line is the pass written
         # here, which is why the golden says `std::nvm`.
         steps = ["--arg", "steps=3"]

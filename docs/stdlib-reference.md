@@ -175,7 +175,7 @@ from a place a library does claim.
 
 ### Memory
 
-Data blocks (design principles 10.5): the process-wide counters, read between two operations.
+Data blocks (design principles 3.5): the process-wide counters, read between two operations.
 The heap they describe and `std::mem::collect()` reclaims is one process-level resource: the
 counters read it and a collection writes it, so a call that does either is ordered against the
 other calls by it.
@@ -2306,7 +2306,7 @@ bf16: (x: f16) => bf16 pure
 ```
 
 x as a bf16: the nearest bf16 of x, rounding to nearest with ties to even, once. A bf16 is a
-floating-point type of the language (design principles 7.3), not only a tensor element type,
+floating-point type of the language (design principles 8.3), not only a tensor element type,
 and writing the conversion asks for that precision, so no numeric permission is involved.
 
 - Pure.
@@ -2333,7 +2333,7 @@ f16: (x: bf16) => f16 pure
 ```
 
 x as an f16: the nearest f16 of x, rounding to nearest with ties to even, once. The same
-conversion as bf16, at the other reduced precision (design principles 7.3).
+conversion as bf16, at the other reduced precision (design principles 8.3).
 
 - Pure.
 - Failure: fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f16 (overflow or underflow).
@@ -2567,7 +2567,7 @@ The conversion `float` applied to every element of a numeric array: the result h
 bf16: (x: A) => WithElement<A, bf16> pure when is_compact_array::<A>()
 ```
 
-The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
+The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 8.2-8.3).
 
 - Pure.
 - Example: `bf16([1.0, 2.0])`
@@ -2578,7 +2578,7 @@ The conversion `bf16` applied to every element of a numeric array: the result ha
 f16: (x: A) => WithElement<A, f16> pure when is_compact_array::<A>()
 ```
 
-The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
+The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 8.2-8.3).
 
 - Pure.
 - Example: `f16([1.0, 2.0])`
@@ -2978,7 +2978,7 @@ enter: (x: T) => U pure
 ```
 
 Entering is a call of `:op/enter`, the operator the **compiler** writes and a program does not
-(design principles 5.1, "entering is not a conversion"): the step that puts a value into a form
+(design principles 7.1, "entering is not a conversion"): the step that puts a value into a form
 it belongs in -- `T` into `T?` or `T!`, an error value into a type with `!` -- to make two types
 meet. It always succeeds: it asks no safety table (`:op/cast` above is the conversion a program
 writes, and that one checks the pair), and the record states no fault for it.
@@ -3064,14 +3064,14 @@ the type to know what it does is what the node kinds were.
 
 ### Ranges
 
-A range is a value of its own type, not an array (design principles 5.4): `Range` writes the
+A range is a value of its own type, not an array (design principles 7.4): `Range` writes the
 three numbers that name it down, `to_array` is the one conversion from it to the integers it
 names, and `to_range` is the constructor the interval `a..b` itself is built with (with a step
 of 1). `range(a, b, s)` is the same value with the step written out: one type, one array.
 
 These names are written without an `import`: the prelude is the built-in module's declaration
 file, and what it exports comes along with the built-in rules it declares (design principles
-10.2, the last layer) -- the types with the functions. `to_range` is an operator as well, so the
+14.2, the last layer) -- the types with the functions. `to_range` is an operator as well, so the
 compiler writes its name for `a..b` like any other operator's.
 
 #### `to_range`
@@ -3096,7 +3096,7 @@ range: (start: int, end: int, step: int) => Range pure panic
 
 The integers of a step as the value of the range type: `start`, `start + step`, ... up to, not
 including, `end`. This is the interval `a..b` with its step written out -- the same value
-`to_range(a, b, s)` is -- and it builds no array (design principles 4.2, 5.4); the array of
+`to_range(a, b, s)` is -- and it builds no array (design principles 6.2, 7.4); the array of
 those integers is `to_array`, the one conversion from a range. `step` must move: a step of 0 is
 a fault, and a constant call with a step of 0 is refused where it is written. The range is
 empty when the step does not carry `start` towards `end`.
@@ -3114,7 +3114,7 @@ to_array: (r: Range) => int[]
 
 The integers of r as an array: the conversion from a range to the array it is not, and the only
 one -- nothing turns an array into a range. A `for` over a range walks it by index rather than
-through this array (design principles 4.2), so only the surfaces that ask for the array build
+through this array (design principles 6.2), so only the surfaces that ask for the array build
 it; a range whose end is left out names no array (an open end is a bound of the axis the range
 is a subscript of), so the call faults instead of inventing one.
 
@@ -3143,12 +3143,12 @@ range_count: (r: Range) => int
 
 How many integers r names: the rounds of an `each` over it, which takes them from this and from
 `range_nth` instead of an array. A range whose stop is left out names no integers, as in
-`to_array`; a range whose start is left out counts from zero (design principles 4.2).
+`to_array`; a range whose start is left out counts from zero (design principles 6.2).
 
 This is the one place a range is counted: `len` and `is_empty` ask this and build no array, and
 the record's three fields are read here -- the two ends through `??`, which is what says an end
 is left out, and the step as it is written. A range is a value, so how many integers it names is
-a fact of the record (design principles 4.2) and every reader of that fact reads it here.
+a fact of the record (design principles 6.2) and every reader of that fact reads it here.
 
 - Failure: fault `RangeWithoutEnd` when stop is null.
 - Failure: fault `InvalidArgument` when the step is 0.
@@ -3323,7 +3323,7 @@ len: (r: Range) => int
 ```
 
 How many integers r names: the rounds of an `each` over it, which is `range_count` -- the one
-place a range is counted, read from the record's own three fields (design principles 4.2). The
+place a range is counted, read from the record's own three fields (design principles 6.2). The
 count is not taken from an array: a range is a value, so measuring it would be a walk of integers
 the question did not ask for.
 
@@ -3925,7 +3925,7 @@ must end: a stream without end never returns.
 A fault (a division by zero, an index out of range, a recursion that is too deep, ...) ends
 the program with a located diagnostic. A `try` block isolates it at the boundary of the block:
 the block's body is a graph of its own, and a fault that reaches that graph's exit becomes the
-error value the block gives (design principles 3.9; docs/technical/33_fault_isolation.md).
+error value the block gives (design principles 3.6; docs/design/evaluation/evaluation.cn.md 6).
 
 #### `fail`
 
@@ -3934,7 +3934,7 @@ fail: (kind: string, message: string = '') => never pure panic
 ```
 
 Raises a fault of the kind the program writes, with the message it gives. The call gives no
-value at all: its type is the bottom type `never` (design principles 3.9), so it may stand
+value at all: its type is the bottom type `never` (design principles 3.6), so it may stand
 where any type is expected, and a branch arm that raises the fault leaves the branch's type
 to the other arm. The fault is raised where the call is written, and a `try` block around it
 isolates it into an error value whose kind is the first argument. The message may be left out,
@@ -4346,7 +4346,7 @@ arbitrary bytes, so the only crossing between the two is `encode` and `decode`.
 
 Length (`len`), concatenation (`a + b`) and cutting (`b[a..b]`) are the core's, as they are for
 a string. What is here converts, and is native: a `Bytes` is a data block, and reading or
-building one needs the layout control the language does not show (design principles 10.4).
+building one needs the layout control the language does not show (design principles 8.8).
 
 #### `encode`
 
@@ -4480,9 +4480,9 @@ they write the console and give back nothing, because output is an effect and no
 The write names the resource `channel`, declared `observed`: only written, and in the semantics
 the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
 differential test compares nothing of it -- while in the build it is the output the debugger
-asked for (docs/design/effects/README.cn.md, "调试观察"). The observation is passive: it runs
+asked for (docs/design/evaluation/resources.cn.md, "调试观察"). The observation is passive: it runs
 only when the region it stands in already runs and its value inputs are already computed, and
-it never makes a computation run (design release principles 121; evaluation/resources 66-67).
+it never makes a computation run (design principles 3.1; docs/design/evaluation/resources.cn.md 3).
 A pass must not delete it or merge two of them into one.
 
 A failure to format the value changes no program result: one explanatory line is written to
@@ -4524,9 +4524,9 @@ above and is written once, whole.
 
 ## `tree`: parameter trees written in Camel
 
-The parameter-tree library written in Camel (design principles 13.5): a tree is a value made
+The parameter-tree library written in Camel (design principles 14.6): a tree is a value made
 of nested structs and tuples, and everything else is a leaf. A type whose declaration is
-written `#leaf` (`tag leaf on type`, design principles 6.2) is a leaf as a whole, whatever it
+written `#leaf` (`tag leaf on type`, design principles 9.2) is a leaf as a whole, whatever it
 is made of: the tag is how a program says that a value of the type is one thing to walk, and
 not a place where its fields live.
 
@@ -4676,7 +4676,7 @@ first_with_as_param: (f: F) => FirstWithAsParam<F> pure when is_function::<F>()
 
 The signature reinterpretation: `f` with its first `with` parameter moved onto the front of the
 ordinary list, and its body untouched. The design's name for this kind of step is
-`reinterp<first_with_as_param>(f)` (design principles 9.9: `reinterp<H>(f)` gives every primitive
+`reinterp<first_with_as_param>(f)` (design principles 12.1: `reinterp<H>(f)` gives every primitive
 the meaning `H` gives it); in this tree the kind is the operator's own name, the way `jvp(f)` is
 `reinterp<jvp>(f)`, because a pass cannot answer a function value.
 
@@ -4827,7 +4827,7 @@ type. Each primal invocation binds that graph to its own residual values.
 grad: (f: F) => Gradient<F> when is_function::<F>()
 ```
 
-The gradient of a function with respect to its first `with` parameter (design principles 9.9):
+The gradient of a function with respect to its first `with` parameter (design principles 12.1):
 `grad(f)` answers the weight's cotangent, and it is called the way `f` is -- the weight in the
 angle brackets, `f`'s own parameters after it -- `grad(weighted)<3.0>(2.0)` for
 `with <x: float> func weighted(y) => float { return x*y + x }`.
@@ -4955,7 +4955,7 @@ all — elementwise arithmetic, the reshaping operators, the axis forms of a red
 its argument declares fine, and the axis reductions below are written the same way. What a
 declaration still cannot state is a signature that depends on a *value* argument. The operators
 whose signature the page renders from `lib/tensor/signatures/tensor.cml` are the ones left in C++
-(design principles 6.4).
+(design principles 9.4).
 
 ### Creation
 
@@ -5473,7 +5473,7 @@ length stated by whoever holds the value.
 
 The length is a **known operand**, and it is the reason this spelling exists beside the
 language's own `t[i]`. A transpose rule may read only known operands,
-and `T[]` carries no length in its type (design principles 5.4), so the law that scatters a
+and `T[]` carries no length in its type (design principles 7.4), so the law that scatters a
 cotangent back into the array's shape (9.9: the reverse of a gather is a scatter-add) has nothing
 to build the zeros from unless the value's length is handed to it. A forward half can state it --
 `rulesets.jvp`'s `jvp_idx_arr` passes `len(xs)`, a value of the primal -- and this operator is
@@ -5506,9 +5506,9 @@ type `T` is `sum::<T>(x: T[...]): T = T(sum(float(x)))`, so the elements are wid
 `f64` accumulator (`float(x)`), the additions happen in `f64` in row-major order from +0, and
 their sum is rounded into `T` once, at the end — the same element type and the same one
 rounding as the axis form below, so the full form and the axis form agree bit for bit
-(design principles 7.3). An `int64`, `int32` or `bool` tensor has no float accumulator: it is
+(design principles 8.3). An `int64`, `int32` or `bool` tensor has no float accumulator: it is
 summed exactly in `int64`, wrapping on overflow as integer arithmetic does (design principles
-5.1, 7.7), and that exact value is the answer — `int64` as it stands, `int32` truncated into
+7.1, 8.7), and that exact value is the answer — `int64` as it stands, `int32` truncated into
 its element type, `bool` as `int64`.
 
 - Pure.
@@ -5522,7 +5522,7 @@ sum: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 
 The sum of each lane along one axis, accumulated in `f64` from `+0` in ascending order and
 rounded once into the element type. The axis and the flag are the call's `with` arguments --
-`sum<0>`, `sum<1, true>` -- under the whole reduction's name (design principles 7.3), and
+`sum<0>`, `sum<1, true>` -- under the whole reduction's name (design principles 8.3), and
 `keepdims` leaves the reduced axis as an extent of one.
 The result's extents are the operand's, with that axis removed or kept as an extent of one, so
 the type a call reads states them (`float[2, 3]` along axis 0 is a `float[3]`).
@@ -5564,7 +5564,7 @@ mean: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 The mean of each lane along one axis: the sum and the count both in `f64`, one rounding into
 the element type. An empty axis is a fault. The axis and the flag are the call's `with`
 arguments -- `mean<0>`, `mean<1, true>` -- under the whole reduction's name (design principles
-7.3). The result's extents are the operand's, with that axis removed or kept as an extent of
+8.3). The result's extents are the operand's, with that axis removed or kept as an extent of
 one.
 
 - Pure.
@@ -5577,9 +5577,9 @@ one.
 max: (t: T[...]) => T pure
 ```
 
-IEEE 754-2019 maximum of every element (design principles 7.7): a NaN anywhere gives `nan`, and
+IEEE 754-2019 maximum of every element (design principles 8.7): a NaN anywhere gives `nan`, and
 -0 is below +0. An extremum has no identity, so a tensor with no element is a fault rather than
-an answer. The axis form below is the same name, chosen by arity (design principles 7.3).
+an answer. The axis form below is the same name, chosen by arity (design principles 8.3).
 
 - Pure.
 - Failure: fault `InvalidArgument` when the tensor has no element.
@@ -5606,7 +5606,7 @@ argmax: (t: T[...]) => int pure
 
 The position of the maximum of every element, counted in row-major order and answered as an
 `int`: the first NaN's position if there is one, +0 above -0, and the earliest position on a
-tie (design principles 7.7). A tensor with no element is a fault.
+tie (design principles 8.7). A tensor with no element is a fault.
 
 - Pure.
 - Failure: fault `InvalidArgument` when the tensor has no element.
@@ -5634,7 +5634,7 @@ max: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 
 The largest element of each lane along one axis. An empty axis is a fault, as for the whole
 tensor. The axis and the flag are the call's `with` arguments -- `max<0>`, `max<1, true>` --
-under the whole reduction's name (design principles 7.3). The result's extents are the
+under the whole reduction's name (design principles 8.3). The result's extents are the
 operand's, with that axis removed or kept.
 
 - Pure.
@@ -5649,7 +5649,7 @@ min: <axis: int, keepdims: bool = false> (t: T[...]) => T[...] pure
 
 The smallest element of each lane along one axis. An empty axis is a fault: a minimum over no
 element has no identity to return. The axis and the flag are the call's `with` arguments --
-`min<1>`, `min<0, true>` -- under the whole reduction's name (design principles 7.3). The
+`min<1>`, `min<0, true>` -- under the whole reduction's name (design principles 8.3). The
 result's extents are the operand's, with that axis removed or kept.
 
 - Pure.
@@ -5665,7 +5665,7 @@ argmax: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...] pure
 The position of the largest element of each lane along one axis, an `int` index along that
 axis. A tie keeps the earlier position. An empty axis is a fault. The axis and the flag are the
 call's `with` arguments -- `argmax<1>`, `argmax<0, true>` -- under the whole reduction's name
-(design principles 7.3). The result's extents are the operand's, with that axis removed or
+(design principles 8.3). The result's extents are the operand's, with that axis removed or
 kept.
 
 - Pure.
@@ -5680,7 +5680,7 @@ argmin: <axis: int, keepdims: bool = false> (t: float[...]) => int64[...] pure
 
 The position of the smallest element of each lane along one axis; a tie keeps the earlier
 position. An empty axis is a fault. The axis and the flag are the call's `with` arguments --
-`argmin<0>`, `argmin<1, true>` -- under the whole reduction's name (design principles 7.3). The
+`argmin<0>`, `argmin<1, true>` -- under the whole reduction's name (design principles 8.3). The
 result's extents are the operand's, with that axis removed or kept.
 
 - Pure.
@@ -5916,8 +5916,8 @@ load_npy: (path: string) => T[...] uses fs
 
 The tensor a NumPy `.npy` file holds, as the element type the program declares: the extents are
 the file's (read them with `shape`, or check them with `as`), and the file's element type must
-be `T` -- a file of another element type is a fault, never a conversion (design principles 5.1,
-5.5). `T` is `f32`, `f64`, `i32`, `i64` or `bool`, the element types the format's storage types
+be `T` -- a file of another element type is a fault, never a conversion (design principles 7.1,
+7.5). `T` is `f32`, `f64`, `i32`, `i64` or `bool`, the element types the format's storage types
 (`'<f4'`, `'<f8'`, `'<i4'`, `'<i8'`, `'|b1'`) map to, exactly the type given. It is written at
 the call (`load_npy::<f32>(p)`) or taken from the type of the position the call stands in
 (`f32[3]`, `f32[...]`); `T` is the one type variable no parameter mentions, so a call
@@ -5939,7 +5939,7 @@ The elements are the ones a tensor stores -- the numbers and the booleans (`x * 
 gradient and the widths the kernels carry are all read at those, lib/tensor/dtype.cpp
 `isSupportedTensorScalar`) -- and the parameter says so, so an element type no kernel can read
 is refused at the call and not left to the runtime. The parameter takes `A[...]`, which includes
-rank 0 (design principles 5.4), so the condition is what keeps a `string` from being read as one
+rank 0 (design principles 7.4), so the condition is what keeps a `string` from being read as one
 element of a rank-zero array.
 
 - With effects: uses var console.
@@ -5999,7 +5999,7 @@ A reduction and a gather both forget something a pullback has to put back: `sum`
 elements it added, `take` forgets how many rows it read from, and `mean` over an axis forgets the
 lane. The reverse of each spreads one cotangent over *that* shape, and it cannot read the shape
 off the operand: a transpose rule may read only **known** operands, and the operand a cotangent comes back through has no value on that side -- while `T[...]`
-carries no extents in its type (design principles 5.4).
+carries no extents in its type (design principles 7.4).
 
 So the forward half states them, and these declarations are what it states them to. Each is the
 operation above it with one more operand, an `int[]` the value does not need and the reverse law
@@ -6099,7 +6099,7 @@ The product of two tensors, with **both** operands' extents stated: `x * w`, whe
 The value is the product and spends nothing on the extents: the broadcast, the element type and the
 one rounding are `multiply`'s own. `rulesets.transpose`'s `mul_stated_t` reads the two lists
 instead of the operand whose cotangent it is answering -- that operand is a tangent on the reverse
-side, and a tangent's type states no extents (design principles 5.4) -- and the forward half that
+side, and a tangent's type states no extents (design principles 7.4) -- and the forward half that
 computes them is `rulesets.jvp`'s `jvp_mul_tensor`, where both operands are values.
 
 Two lists and not one, unlike the stated reductions above: a product broadcasts, so the operands'
@@ -6122,7 +6122,7 @@ The sum of two tensors, with **both** operands' extents stated: `x + w`, where `
 The value is the sum and spends nothing on the extents: the broadcast, the element type and the
 one rounding are `add`'s own. `rulesets.transpose`'s `add_stated_t` reads the two lists instead
 of the operand whose cotangent it is answering -- on the reverse side that operand is a tangent,
-and a tangent's type states no extents (design principles 5.4) -- and the forward half that
+and a tangent's type states no extents (design principles 7.4) -- and the forward half that
 computes them is `rulesets.jvp`'s `jvp_add_tensor`, where both operands are values and
 `shape(...)` of each is one.
 
@@ -6165,7 +6165,7 @@ The value is the quotient through `divide`'s own kernel, and the two lists are r
 `rulesets.transpose`'s `div_stated_t` for the reason `mul_stated` records: a quotient broadcasts
 as a product does, so each cotangent comes back to its **own** operand's shape, and on the reverse
 side the operand a cotangent is answered for is a tangent -- `float[...]`, whose type states no
-extents (design principles 5.4). The forward half that computes the two lists is
+extents (design principles 7.4). The forward half that computes the two lists is
 `rulesets.jvp`'s `jvp_divide` (and its `jvp_div_stated`, for a program that writes this operator
 itself), where both operands are values.
 
@@ -6369,8 +6369,8 @@ fuse: <safe_fp: bool = false> (f: F) => F! pure when is_function::<F>()
 ```
 
 Writes the implementation choices of the tensor operators as node attributes, changing no
-operator (design principles 9.3). `safe_fp` keeps a matmul on the canonical algorithm (design
-principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
+operator (design principles 10.5). `safe_fp` keeps a matmul on the canonical algorithm (design
+principles 8.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
 
 - Pure.
 - Example: `fuse(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
@@ -6378,7 +6378,7 @@ principles 7.4); the default lets a matmul the 7.3 rule permits use the library 
 ### The reductions along an axis, computed rather than declared
 
 The six reductions along an axis -- `sum`, `mean`, `min`, `max`, `argmax` and `argmin` with the
-axis and the flag in angle brackets (one name per reduction, design principles 7.3) -- are the
+axis and the flag in angle brackets (one name per reduction, design principles 8.3) -- are the
 operators `tensor:sum_axis` and its five siblings (that URI naming is what the ONNX lowering table
 and the semantics declarations are keyed on), and they are not declared here: their **result
 type** is not a signature a declaration can state. The extents of
@@ -6413,7 +6413,7 @@ expected result type supplies it -- the extents are the runtime shape the caller
 
 **The contract: `at` is a suffix of `t`'s shape.** The axes `t` has in front of `at`'s are
 summed away, and an axis `at` states 1 against a longer one is summed too -- the adjoint of a
-broadcast that handed one element along that lane (design principles 5.4). Two equal shapes are
+broadcast that handed one element along that lane (design principles 7.4). Two equal shapes are
 the identity, which is the shape a gradient usually arrives in. Anything else is a fault named at
 the call: a target *longer* than `t`, or one asking for an extent `t` does not have at that
 position, is refused with both shapes in the sentence
@@ -6424,7 +6424,7 @@ different numbers, so the ambiguity is named at the call instead of answered wit
 (`lib/tensor/kernels/shape_rules.h`, the judgement the declaration and the kernel share). The
 operator never spreads; `broadcast_like` is the operator that does.
 
-The element type is `t`'s, and the answer is written at it (design principles 9.9: a gradient is
+The element type is `t`'s, and the answer is written at it (design principles 12.1: a gradient is
 the width of the value it belongs to). The extents are not in the result type, because they are a
 runtime value -- `T[...]` is the result, and a caller that needs a rank states it with `as`.
 
@@ -6475,9 +6475,9 @@ shape off a value the cut carries.
 
 `like` is a tensor (or a value whose stated shape is the target); `t` is a tensor or a single
 number, and a number is written at `like`'s element type -- a rank-zero operand *is* an element
-(design principles 5.4), so it spreads as that value. Two tensors that are not one element type
+(design principles 7.4), so it spreads as that value. Two tensors that are not one element type
 are refused: a broadcast is a copy of the elements, not a conversion between them
-(design principles 5.1).
+(design principles 7.1).
 
 It is what the transpose laws of the broadcast products write where an operand has to grow
 (`lib/rulesets/transpose.cml`), and it is the adjoint-turned-around of `sum_to`.
@@ -6502,7 +6502,7 @@ The identity predicates (`is_integer`, `is_float`, `is_complex`, `is_string`, `i
 `is_plain`), so a type is named in one place and a new integer width is added to `is_integer`
 alone. A single type (`i32`, `f32`, `int`) is asked with `is_same`.
 
-Types are also computed from types, in the one language (design principles 5.6, 21): a type
+Types are also computed from types, in the one language (design principles 7.6): a type
 function is declared with `type`, takes its arguments in the angle brackets of a type position
 and has a type expression for its body, a `match type` among them. Those that take a type apart
 or put one back together are written that way: `ElementOf<T>` (the element of an array or a set),
@@ -6514,10 +6514,10 @@ a body: the compiler provides them, because what they answer is a field of the t
 `match type` case cannot name. A type function is evaluated when the instance that binds `T` is
 made, so `is_integer::<ElementOf<T>>()` asks the element type of `T`.
 
-`match type` compares a type's identity as well as its shape (design principles 5.5): the
+`match type` compares a type's identity as well as its shape (design principles 7.5): the
 cases below name the types the language spells (`int`, `i32`, `float`, `f32`, `bf16`, `f16`,
 `c64`, `c128`, `string`, `bool`), and `case func` is the shape of every function type.
-`bf16` and `f16` are floating-point types (design principles 7.3), so they belong to
+`bf16` and `f16` are floating-point types (design principles 8.3), so they belong to
 `is_float` and inherit `is_numeric` and `is_ordered` from it.
 
 #### `is_same`
@@ -6766,7 +6766,7 @@ order.
   function) is in angle brackets, so calls chain: `xs->filter<keep>->sort_by<key>->take<3>`.
 - A result that may not exist (`find`, `find_index`, `index_of`) is `T?`; nothing here returns
   an error value. The `sum` of no element is 0; `mean`, `min`, `max`, `argmax` and `argmin`
-  of no element are faults, as design principles 7.7 say.
+  of no element are faults, as design principles 8.7 say.
 - A function passed to these runs element by element in order and stops as soon as the answer
   is known (`find`, `any`, `all`), or is mapped, with no order among the calls (`sort_by`,
   `flat_map`, `zip_with`). None of them asks for a `pure` function.
@@ -7197,7 +7197,7 @@ sort: (xs: E[][]) => E[][] when is_ordered::<E>()
 
 The rows in ascending order by their lexicographic order: the first position two rows differ
 at decides, and a row that is a prefix of the other comes first. Equal rows keep their order.
-This is `sort` along the first dimension when the elements are rows (design principles 5.4:
+This is `sort` along the first dimension when the elements are rows (design principles 7.4:
 a rank-n array is its rank-(n-1) rows in first-dimension order; stdlib-core 5.5).
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
@@ -7270,7 +7270,7 @@ vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
 The batching of a function as a value: `vmap(f)` is the function that applies f to every
 element along the leading axis of an array and gives the results in order, which is JAX's
 `vmap(fun)` for the one argument and the axis 0. One name serves every rank, the leading axis
-being the element `x[i]` takes (design principles 5.4): rank 1 batches the elements
+being the element `x[i]` takes (design principles 7.4): rank 1 batches the elements
 (`vmap((x: float) => x * x)` over a `float[]` gives their squares), and rank 2 and above batch
 the rows, so `vmap((r: f32[3]) => sum(r * r))` applied to an `f32[4, 3]` gives the four row
 results as an `f32[]`. `RowsOf<T>` states that shape: the type the function takes, with one
@@ -7316,10 +7316,10 @@ implicitly: `sqrt(4)` is refused, write `sqrt(4.0)` or `sqrt(float(n))`.
   Special values (zeros, infinities, NaN) are exact.
 - The transcendental functions are computed in f64 and rounded once into the type asked for.
   They promise an error of at most 2 ulp (of the type's own precision, for `float`), not the
-  same bits on every device (design principles 7.1). `sqrt`, the rounding functions, `min` and
+  same bits on every device (design principles 8.1). `sqrt`, the rounding functions, `min` and
   `max` are exact: the result is the correctly rounded or the selected operand.
 - `min` and `max` are the IEEE 754-2019 `minimum` and `maximum`: a NaN on either side gives
-  NaN, and -0 is below +0 (design principles 7.7).
+  NaN, and -0 is below +0 (design principles 8.7).
 - Over an array the elementwise functions are the `tensor` module's for now (`exp(xs)`); the
   scalar ones here apply to a number, and `xs->map<exp>` is the same function on every element.
   The conversions `f32(xs)`, `float(xs)` are elementwise (core). `sum`, `mean`, `min`, `max` of a
@@ -7984,7 +7984,7 @@ The elements are widened to f64, the statistic is computed there, and the result
 once into the element type: the rule of every float reduction. An array of integers is
 converted first, `float(xs)`. A statistic that does not exist for the array
 (the standard deviation of one value) is a fault, as every reduction over too few elements is
-(design principles 7.7).
+(design principles 8.7).
 
 #### `variance`
 
@@ -8046,7 +8046,7 @@ read or changed, so these functions are pure and an optimizer may share, move or
 To get several independent streams from one key, derive keys: `split(k)` gives two,
 `fold_in(k, i)` gives the i-th. A key is used for one draw, or to derive other keys, not both.
 
-The generator is Philox4x32-10 (design principles 13.5). The integer functions are
+The generator is Philox4x32-10 (design principles 14.6). The integer functions are
 identical on every device. The normal distribution uses `log`, `sqrt`, `cos` and so holds
 to the error bound of `math`, not to the bit.
 
@@ -8733,7 +8733,7 @@ exit: (code: int) => never uses var process
 
 Ends the program with the given exit code, after the buffered output is written and the
 external resources are released. Nothing that is written after the call runs. It gives no
-value at all: its type is the bottom type `never` (design principles 3.9).
+value at all: its type is the bottom type `never` (design principles 3.6).
 
 - With effects: uses var process.
 - Example: `exit(2)`
@@ -9071,7 +9071,7 @@ get: (r: T&) => T uses r
 
 The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
 fail: a reference is made by `ref(v)` alone, so the box always holds a value and the type system
-hands this operator a reference, never anything else (design principles 3.3, 3.9).
+hands this operator a reference, never anything else (design principles 3.3, 3.6).
 
 - With effects: uses r.
 - Example: `get(ref(3))` gives `3`
@@ -9626,7 +9626,7 @@ overload_set: (s: string) => string
 
 The overload-set fixture: one name written twice -- a `native func` declaration whose call is
 the C++ add, and a declaration of the same name with a Camel body on other parameter types. The
-two are one overload set (design principles 6.4), so what this module exports under the name is
+two are one overload set (design principles 9.4), so what this module exports under the name is
 the whole set: a call that takes either declaration resolves, and the two answers are told apart
 (42 from the kernel, `body text` from the body).
 
@@ -9664,7 +9664,7 @@ Handles come from the head of a block and from nowhere else: `view d = f { ... }
 handle is good for as long as its block runs. The root queries take the block's `d` -- `nodes(d)`,
 `graphs(d)`, `params(d)`, `exit(d)` -- and an edit names the nodes it changes and nothing else:
 `replace(old, new)`, `erase(n)`. The draft is reached through the nodes, so a second argument
-naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 2, 4).
+naming it is not needed and not offered (docs/design/graph-editing/edit.cn.md 1, 4).
 
 A block is not needed to read facts. `size`, `recursive`, `effects` and `name` take a function
 value and answer an ordinary value; those reads carry `uses graph`, `name` also `spelling`, and
@@ -9686,7 +9686,7 @@ libraries written in Camel (for example `array`); the imports are declared and b
 
 The first argument of each query is the draft `d` a block binds, and is the same `Graph` a
 function value's own graph is: a query reads whichever it is handed, and an edit changes the
-copy the draft is. The names are the ones docs/design/graph-editing/README.cn.md 15.2 settled.
+copy the draft is. The names are the ones docs/design/graph-editing/edit.cn.md 5 settled.
 
 #### `nodes`
 
@@ -9696,7 +9696,7 @@ nodes: (d: Graph) => Node[] uses [d, graph]
 
 The nodes of the graph in canonical order: the order the graph's own structure decides, from the
 exit and the regions' outer accesses along the data and sync edges in port order, with what the
-ports leave open arranged for the smallest numbering table (design principles 9.5, the same walk
+ports leave open arranged for the smallest numbering table (design principles 10.4, the same walk
 `same_graph` and the block naming use). Two programs that differ only in what the source spelled
 -- two statements swapped, a variable renamed -- give one order, so a pass may pair neighbours in
 it and get one answer for both. The places of removed nodes are skipped; a node nothing reaches
@@ -9933,7 +9933,7 @@ Whether the node's operator hands its result to its holder alone, as storage the
 write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
 from, and the rounds append to it in place). A pass may not put a constant in the place of such a
 call: a constant is one value every run of the graph shares, so the write that follows would
-carry one run's state into the next (design principles 11.3). This is not "the result
+carry one run's state into the next (design principles 14.5). This is not "the result
 allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
 two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
 operator by name.
@@ -10048,7 +10048,7 @@ ungated: (n: Node) => Node uses graph
 ```
 
 The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
-changes nothing else (docs/design/effects/edges.cn.md 4.6 and 5.3), so the value behind a gate
+changes nothing else (docs/design/graph-model/model.cn.md 5.2, 5.3), so the value behind a gate
 is what the gate's first ordinary input carries. A node that is no gate is its own value. The
 walk is the runtime's own (`camel::runtime::ungated`), so a pass that compares two writings of
 an expression compares the values and not the places they were written in.
@@ -10219,7 +10219,7 @@ function value names no graph -- a parameter of function type, a closure being a
 graph runs is decided when the call runs. A call written by name answers through the function
 node it reads, and a call through a value through the function value the graph holds. So the
 call a program's graph makes answers the graph of the program's entry function, which is how a
-pass reaches the body it is there to rewrite without naming a graph (design principles 9.5).
+pass reaches the body it is there to rewrite without naming a graph (design principles 10.4).
 
 - With effects: uses [n, graph].
 - Example (a fragment, not compiled): `callee(n)`
@@ -10329,7 +10329,7 @@ names is not a function. The name is the one the program writes, or its qualifie
 
 The reads of 15.2 whose answer is *spelling*: the name the source wrote for a graph, where a node
 was written, the number a handle was created with. Each needs its declaration to write
-`spelling` (design principles 9.5); a transform that would pick a function by its name takes the
+`spelling` (design principles 10.4); a transform that would pick a function by its name takes the
 function value instead.
 
 #### `name`
@@ -10340,7 +10340,7 @@ name: (f: F) => string spelling uses graph when is_function::<F>()
 ```
 
 The name of the graph. This is *spelling*: it is the identifier the source wrote, so reading it
-needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
+needs a declaration that writes `spelling` in its clause (design principles 10.4). A transform
 that would pick a function by its name takes the function value instead, and the function
 value answers the name of its graph outside a block.
 
@@ -10354,7 +10354,7 @@ origin: (n: Node) => int spelling
 
 The source origin id of the node, 0 when unknown. This is *spelling*: it is where the node was
 written, so reading it needs a declaration that writes `spelling` in its clause (design
-principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
+principles 10.4). Diagnostics and the debugger declare it; a transform does not read it.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { origin(nodes(d)[0]) }`
 
@@ -10418,7 +10418,7 @@ show: (n: Node) => string spelling
 
 The node on one line: its id, kind, operator and type. The text is *spelling*: it shows the
 number the node was created with, so reading it needs a declaration that writes `spelling` in
-its clause (design principles 9.5). Diagnostics and the debugger declare it.
+its clause (design principles 10.4). Diagnostics and the debugger declare it.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { show(nodes(d)[0]) }` gives `the node's spelling`
 
@@ -10429,7 +10429,7 @@ id: (h: Node) => int uses [h, graph]
 ```
 
 The canonical number of the node: its position in the order `nodes` gives, which the graph's own
-structure decides (design principles 9.5). Two programs that differ only in what the source
+structure decides (design principles 10.4). Two programs that differ only in what the source
 spelled -- the order two statements were written in, the names a variable was given -- number
 their nodes the same, so a pass may key a map by this number and compare two of them to ask which
 node comes first in the canonical order. A node of a draft has no canonical number at all, and
@@ -10453,7 +10453,7 @@ creation_id: (h: Op) => int spelling
 The number a graph, a node or an operator was created with inside its program: the GraphId, the
 NodeId or the OperId. It is stable for the program, and it is *spelling*: it says the order the
 program was written in, which a transform may not depend on. Reading it needs a declaration that
-writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
+writes `spelling` in its clause (design principles 10.4); to order two nodes, use `id`.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }`
 
@@ -10575,7 +10575,7 @@ and a multiplication more than an addition, and a node whose operator states not
 a port, an operator nobody priced) reads as the cheapest run, 1.0. This is the reading a cost
 function makes instead of comparing the operator's name: the number is the operator owner's
 statement, and every cost function that reads it agrees on which of two writings is dearer
-(design principles 9.11, "the cost of an extraction"). The engine sums these prices over the
+(design principles 11.2, "the cost of an extraction"). The engine sums these prices over the
 selected nodes, each once.
 
 - With effects: uses [n, graph].
@@ -10584,7 +10584,7 @@ selected nodes, each once.
 
 ### The draft
 
-The edits of the table of docs/design/graph-editing/README.cn.md 15.3, in its own spellings: the
+The edits of the table of docs/design/graph-editing/edit.cn.md 3, in its own spellings: the
 draft is not an argument. `open` hands the draft over as the `Graph` it is, an edit names the
 nodes it changes, and every handle read through the draft names a node of the copy the edits go
 to -- so a node is enough to say which draft, and `replace(old, new)` is the whole of it. A node
@@ -10812,7 +10812,7 @@ body, of the same type as `like`, whose value is what a caller passes. A paramet
 statements about one thing -- this node, which the body computes with, and the entry of the
 function type a caller is told about -- and this operator writes the first alone: the second is
 the declaration, and the block head that carries a new signature is what writes it
-(docs/design/graph-editing/README.cn.md 8.4). Until that head exists the declaration is written
+(docs/design/graph-editing/edit.cn.md 1). Until that head exists the declaration is written
 by a caller that states the widened signature for itself, and a commit of a graph whose port list
 is one entry longer than its signature is refused, naming the port node.
 
@@ -10866,7 +10866,7 @@ body that fails never reaches it, and the source function is unchanged.
 
 ### Comparison
 
-`==` of the handle types (design principles 4.3): a library defines the operators of its own
+`==` of the handle types (design principles 6.3): a library defines the operators of its own
 types. Two handles are equal when they name the same thing of the same function.
 
 #### `operator ==`
@@ -10906,7 +10906,7 @@ execution. Ordinary invocation and CLI wrappers use this same checking stage.
 ## `columns`: the representation tag of column storage
 
 The representation tag of column storage: `#columns` on a struct type marks a type whose values
-are to be held by field (design principles 6.2, `graph-editing/general-operators.cn.md`). The
+are to be held by field (design principles 9.2, `graph-editing/general-operators.cn.md`). The
 language declares the tag and `is_columns` reads it; no column-store operator in this tree
 reads it yet. Such an operator would supply the decode and encode functions that actually
 change the representation.
@@ -10958,7 +10958,7 @@ fault. `protect_order` selects the guard for a computation whose place in the or
 program's to drop -- one that carries an ordering edge, one something waits on, one whose value
 is written in place. Neither decides whether an external access or a final write to a
 variable that outlives the call may be dropped: the graph that holds them keeps them
-(design principles 9.7), so no choice here removes one, while remaining users and
+(design principles 11.1), so no choice here removes one, while remaining users and
 synchronization can still demand the input.
 These choices do not disable structural validation or prove whole-program equivalence.
 A candidate is measured after its right side is instantiated: `score` orders the candidates by
@@ -11037,7 +11037,7 @@ Applies the rearranging rules too, for at most `rounds` rounds, and leaves the f
 every writing the saturation found; `extract` chooses among them. `protect_faults` selects
 candidate admission, and a candidate that would drop an external access or a final write to a
 variable that outlives the call is never admitted, whatever `protect_order` says (design
-principles 9.7). Extraction cannot restore protection disabled during saturation.
+principles 11.1). Extraction cannot restore protection disabled during saturation.
 The resulting alternatives are derivations under the rules, not full observational equalities.
 `ordered` selects positional pattern binding as in `rewrite`; existing class alternatives
 remain searchable, and an explicit commutativity rule may still add exchanged writings.
@@ -11369,7 +11369,7 @@ How many constants the rule `r` adds to the function.
 ## `tiles`: programs on a CUDA device
 
 Programs on a CUDA device. Where a computation runs is asked for in the source with the tag
-`#on(tiles::gpu(0))`, written on a function, a block or a namespace block (design principles 13.4), and the
+`#on(tiles::gpu(0))`, written on a function, a block or a namespace block (design principles 13.7), and the
 card is chosen when the program runs, with `--devices`. The pass `tiles::compile` reads
 the tags, outlines the regions the device can run and replaces each with the operator that runs
 a device kernel, handing the rewritten graph back: it is a rewrite pass and runs nothing, and the
@@ -11385,7 +11385,7 @@ a value (`upload`, `download`), and look at what would run (`source`, `inspect`,
 pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
 order against the others and is never folded, merged or dropped. `upload` and `download` return
 the same value, since where a data block lives is not observable
-(docs/design/release/targets/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+(docs/design/targets/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
 other pure computation. `regions` reads the graph of the function it is given and touches no
 resource; its declaration writes no `uses` clause and needs no place in that order (it is still
 never folded). The functions to look at are the `with` argument and the data is the example
@@ -11405,7 +11405,7 @@ Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tup
 struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
 already an ordinary value is passed through. A leaf of any other type is refused when the call
 is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
-structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
+structure, and where a data block lives is not observable (docs/design/targets/gpu/values.cn.md 3).
 
 - Pure.
 - Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
@@ -11568,7 +11568,7 @@ scheduling pass written after it does); the card is chosen at run time with `--d
 by a pass parameter.
 The fold this pass runs before the cut (`foldTypedOperators`, the very fold `std::cxx::fold`
 reaches) materializes at most this many bytes of constants; a larger value is left as the
-computation that builds it (design principles 9.6), and 0 materializes none. The default is
+computation that builds it (design principles 10.5), and 0 materializes none. The default is
 written here and nowhere else -- the C++ side reads it from this declaration, so the
 `constant_budget=` word and the default are one thing.
 `safe_fp=true` selects the canonical ascending FMA order for matrix products and their
@@ -11617,12 +11617,12 @@ operator's ordinary ones, the function value is its `with` 0, the values the cal
 callee's `with` parameters follow the function on that list (a `with` parameter is how a function
 is given its weights, so a tagged function that takes one is compiled like one that does not), and
 the node written in the call's place keeps the call's place in the ordering
-(docs/design/effects/edges.cn.md 4), so what runs
+(docs/design/evaluation/evaluation.cn.md 7), so what runs
 before and after the call still does.
 
 The surface is declared, not exported by the module's C++: the kernel, the executor and the
 purity live in `src/stdlib/jit/`, and the declaration is the one source of the signature
-(design principles 6.4).
+(design principles 9.4).
 
 #### `exec`
 
@@ -11664,7 +11664,7 @@ an outlined region, so the edges of a replacement have one implementation.
 Plots: draw an array of numbers with matplotlib, and fall back to an SVG file when matplotlib
 is not installed. The operator writes an image file and is never folded or dropped by a pass.
 
-The declarations of the operator of the C++ module `lib/pyplot` (design principles 6.4).
+The declarations of the operator of the C++ module `lib/pyplot` (design principles 9.4).
 This file is the one source of its fixed signature; the C++ side
 keeps the kernel, the executor, the operator traits and the purity.
 
@@ -12961,7 +12961,7 @@ argument's own type.
 
 ## `rulesets.jvp`: how a forward transform lifts a value
 
-The `jvp` ruleset: how a forward transform lifts a value (design principles 9.9, program
+The `jvp` ruleset: how a forward transform lifts a value (design principles 12.1, program
 transforms).
 
     let (y, dy) = lift(3.0);   // 3.0 and its zero tangent
@@ -12986,7 +12986,7 @@ Adding a rule changes docs/stdlib-reference.md; regenerate it with
 ## `rulesets.vmap`: how a batched transform lifts a value
 
 The `vmap` ruleset: what a batched value is, and how a primitive is written when every operand
-carries a batch (`docs/design/program-transforms/README.cn.md` 4.1, 5.4).
+carries a batch (`docs/design/transforms/skeleton.cn.md` 3).
 
     let rows = lift(xs);          // the batch of rows a function of one value takes
 

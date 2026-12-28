@@ -3,7 +3,7 @@ order = 421
 tier = "milestone"
 tags = ["perf", "tensor", "threads"]
 
-# The library GEMM's thread curve (design principles 7.6: one configuration, one result; and the
+# The library GEMM's thread curve (design principles 8.6: one configuration, one result; and the
 # the line is the timeout margin: a recorded decision, not a constant in the kernel).
 #
 # `-t` names one number of threads for the run. That number is spent in one place at a time: a

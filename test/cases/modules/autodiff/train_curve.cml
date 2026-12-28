@@ -15,7 +15,7 @@
 //     applies the same `w = w - 0.03125 * dw`.
 //
 // The weight is the first `with` parameter of `loss` on both legs, which is how a model writes its
-// weights and what design principles 9.9 differentiates: the legs differ in who computes the
+// weights and what design principles 12.1 differentiates: the legs differ in who computes the
 // gradient, not in the function they differentiate. The library's `grad` answers the gradient
 // alone, so the loss the curve prints on that leg is `loss` read once more at the same point; a
 // value is not a derivative, and reading it twice cannot move it.
@@ -24,7 +24,7 @@
 // so both legs' arithmetic stays exact and the two curves are compared **for equality**, not against
 // a tolerance. That is the criterion this case exists for: "the library trains S2" is worth nothing
 // unless its curve is the curve the engine produces -- a gradient that is a constant multiple of the
-// right one still makes a loss go down. `docs/design-principles.cn.md` 7.6 asks for bit-identical
+// right one still makes a loss go down. `docs/design-principles.cn.md` 8.6 asks for bit-identical
 // readings on one device and one configuration, and the criterion for this case is that the loop
 // trains with the library's `grad`.
 //

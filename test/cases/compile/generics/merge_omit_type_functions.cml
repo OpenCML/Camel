@@ -1,4 +1,4 @@
-/// The type functions `Merge` and `Omit` (design principles 5.6): two struct types merge their
+/// The type functions `Merge` and `Omit` (design principles 7.6): two struct types merge their
 /// fields in order, and `Omit<T, const k>` drops the field at position k.
 import { is_same, Merge, Omit } from types
 

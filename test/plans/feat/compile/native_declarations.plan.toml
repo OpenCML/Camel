@@ -188,7 +188,7 @@ expect_output_contains = ["SemanticDiag::WhenConditionUnmet", "math_type.cml:10:
 
 [[tests]]
 name = "native.math_on_the_graph"
-desc = "A call of `abs`, `min`, `sqrt`, `shl` or `shr` at a type that has a kernel is an OPER of the kernel's concrete URI (`math:abs_l`, `math:min_l`, `math:sqrt_d`, `math:shl_l`), not a CALL of the instance (`#impl`, design principles 10.4); `clamp` has no kernel and is a function of Camel."
+desc = "A call of `abs`, `min`, `sqrt`, `shl` or `shr` at a type that has a kernel is an OPER of the kernel's concrete URI (`math:abs_l`, `math:min_l`, `math:sqrt_d`, `math:shl_l`), not a CALL of the instance (`#impl`, design principles 8.8); `clamp` has no kernel and is a function of Camel."
 kind = "behavior"
 case = "../../../cases/compile/native/math_declaration_import.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -445,7 +445,7 @@ expect_stdout_exact = "i32=-4\nint=42\n"
 
 [[tests]]
 name = "native.when_order_at_call.int_first"
-desc = "The same program with the two declarations in the other order prints the same two lines: which rule a call reaches is decided by its argument types and the rule's own `when`, never by the order the declarations are written in (design principles 4.4)."
+desc = "The same program with the two declarations in the other order prints the same two lines: which rule a call reaches is decided by its argument types and the rule's own `when`, never by the order the declarations are written in (design principles 6.4)."
 kind = "behavior"
 case = "../../../cases/compile/native/when_order_at_call_int_first.cml"
 args = ["${case}"]

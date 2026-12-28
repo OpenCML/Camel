@@ -1,4 +1,4 @@
-/// Named struct types in the C++ translation (design principles 5.2): a named type is one C++
+/// Named struct types in the C++ translation (design principles 7.2): a named type is one C++
 /// struct named by its declaration; an anonymous value of that layout enters it without moving;
 /// two named types of one layout convert by `as` without moving; a type whose fields are in
 /// another order is copied into the declaration order; an array of named elements takes

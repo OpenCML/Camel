@@ -12,7 +12,7 @@ has the same commands ([section 2](#2-from-the-command-line)).
 A Camel program is a graph, and the debugger does not pretend otherwise. What "the next line",
 "the call stack" and "a variable" mean in Camel is explained in [section 3](#3-what-you-see-and-why);
 read it once, it will save you from surprises. The design and the internals are in
-[technical note 35](technical/35_debugger.md).
+[technical note 35](design/tooling/debugger.cn.md).
 
 Verified on Linux x86-64. On Windows the adapter and its process handling are built but have not
 been run; in VS Code nothing has been tried by hand (the tests speak the protocol to the adapter

@@ -3,7 +3,7 @@
  *
  * JAX's `vmap` is mostly used on tensors: a function of one row, `f: f32[d] => U`, applied to an
  * `f32[B, d]` gives `U[B]`. Camel's `vmap` is the same name and the same value at every rank --
- * the leading axis is the element `x[i]` takes (design principles 5.4), so a rank-1 array batches
+ * the leading axis is the element `x[i]` takes (design principles 7.4), so a rank-1 array batches
  * its elements and a rank-2 array batches its rows. `f32[4, 3]` batched with a function of an
  * `f32[3]` row gives the four row results.
  *

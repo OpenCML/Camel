@@ -2,7 +2,7 @@ id = "consistency.partial_application"
 order = 358
 tier = "fast"
 tags = ["feat", "consistency", "compile", "with", "closures"]
-desc = "f<w> used as a value is a partial application: a function that already has its context arguments (design principles 4.4)"
+desc = "f<w> used as a value is a partial application: a function that already has its context arguments (design principles 6.4)"
 
 # On the graph it is a function value carrying the captured arguments, the shape a closure
 # has. The four back ends must agree, and the pipelines must not change the result.
@@ -224,7 +224,7 @@ expect_output_contains = ["name=SemanticDiag::AmbiguousCall", "err_ambiguous.cml
 
 [[tests]]
 name = "partial_application.err_entering_ambiguous"
-desc = "A context literal that enters two parameter types does not choose either: `scale<2>` with `with <k: f32>` and `with <k: float>` is refused with the same ambiguity diagnostic and candidate list as an ordinary call (design principles 5.1)."
+desc = "A context literal that enters two parameter types does not choose either: `scale<2>` with `with <k: f32>` and `with <k: float>` is refused with the same ambiguity diagnostic and candidate list as an ordinary call (design principles 7.1)."
 kind = "negative"
 case = "../../../cases/consistency/partial_application/err_entering_ambiguous.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -235,7 +235,7 @@ expect_output_contains = ["name=SemanticDiag::AmbiguousCall", "err_entering_ambi
 
 [[tests]]
 name = "partial_application.context_arguments"
-desc = "The context arguments are positions with an expected type, as ordinary arguments are (design principles 4.4, 5.1): `scale<2>` binds an int literal to `with <k: f32>`, `at<[7.0, 8.0]>` an array literal to `with <xs: f32[]>`, `offset<{ x: 1, y: 2 }>` a struct literal to a struct-typed parameter. The four back ends agree."
+desc = "The context arguments are positions with an expected type, as ordinary arguments are (design principles 6.4, 7.1): `scale<2>` binds an int literal to `with <k: f32>`, `at<[7.0, 8.0]>` an array literal to `with <xs: f32[]>`, `offset<{ x: 1, y: 2 }>` a struct literal to a struct-typed parameter. The four back ends agree."
 kind = "behavior"
 case = "../../../cases/consistency/partial_application/context_arguments.cml"
 args = ["${case}", "${backend}"]
@@ -249,7 +249,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "partial_application.overload_choice"
-desc = "A context argument chooses its overload as an ordinary call does (design principles 4.4, 5.1): exact match first, and only when there is none does the literal enter a parameter type. `scale<2>` with `with <k: int>` and `with <k: f32>` is the int one, `at<[7.0, 8.0]>` with `with <xs: float[]>` and `with <xs: f32[]>` is the float[] one, and `half<3>` with only `with <k: f32>` still takes the literal as an f32. The four back ends agree."
+desc = "A context argument chooses its overload as an ordinary call does (design principles 6.4, 7.1): exact match first, and only when there is none does the literal enter a parameter type. `scale<2>` with `with <k: int>` and `with <k: f32>` is the int one, `at<[7.0, 8.0]>` with `with <xs: float[]>` and `with <xs: f32[]>` is the float[] one, and `half<3>` with only `with <k: f32>` still takes the literal as an f32. The four back ends agree."
 kind = "behavior"
 case = "../../../cases/consistency/partial_application/overload_choice.cml"
 args = ["${case}", "${backend}"]
@@ -263,7 +263,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "partial_application.err_overload_choice_name"
-desc = "Exact match first never means a name is converted: `n` is an int and neither `with <k: f32>` nor `with <k: float>` takes an int exactly, so `scale<n>` is refused (design principles 5.1)."
+desc = "Exact match first never means a name is converted: `n` is an int and neither `with <k: f32>` nor `with <k: float>` takes an int exactly, so `scale<n>` is refused (design principles 7.1)."
 kind = "negative"
 case = "../../../cases/consistency/partial_application/err_overload_choice_name.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -274,7 +274,7 @@ expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_o
 
 [[tests]]
 name = "partial_application.err_context_argument_name"
-desc = "A name bound as a context argument is a value of its own type and does not convert: `scale<n>` with `n: int` and `with <k: f32>` is still a refused partial application (design principles 5.1)."
+desc = "A name bound as a context argument is a value of its own type and does not convert: `scale<n>` with `n: int` and `with <k: f32>` is still a refused partial application (design principles 7.1)."
 kind = "negative"
 case = "../../../cases/consistency/partial_application/err_context_argument_name.cml"
 args = ["--diag-format", "short", "${case}"]

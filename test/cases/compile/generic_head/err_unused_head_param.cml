@@ -1,6 +1,6 @@
 /**
  * A type parameter declared at the head and written nowhere in the signature is reported: no
- * argument could ever give it a type (design principles 5.5).
+ * argument could ever give it a type (design principles 7.5).
  */
 
 func show::<T>(x: int) => string {

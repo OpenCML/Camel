@@ -3,14 +3,14 @@
 
 /*
  * tensor::fuse records implementation choices on the nodes of the program's graphs; it never
- * changes an operator (design principles 9.6).
+ * changes an operator (design principles 10.5).
  *
  *   tensor.kernel  on every tensor:matmul and tensor:linear: "library" when the node may run on
  *                  the CPU library GEMM, "canonical" otherwise. The rule is the core's one
  *                  decision (7.3): the node's effective numeric permissions, read through
  *                  tag::effectivePermissions, which applies the stage's policy
  *                  (relaxed by default: reassociate allowed) and withholds everything from a
-*                  `#strict` node. `tensor::fuse safe_fp=true` uses the strict policy, so the
+ *                  `#strict` node. `tensor::fuse safe_fp=true` uses the strict policy, so the
  *                  safe mode's products run the canonical algorithm (7.4). For `linear` the
  *                  attribute is the choice its VJP carries to the matmul gradients; the forward
  *                  kernel is the canonical x @ w + b.
@@ -39,7 +39,7 @@ class TensorFusePass : public RuntimeGraphRewritePass {
 
   private:
     /// tensor::fuse safe_fp=true: the canonical algorithm for every matmul (design principles
-    /// 7.4); the default uses the stage's relaxed policy (7.3).
+    /// 8.4); the default uses the stage's relaxed policy (7.3).
     bool safeFp_ = false;
 };
 

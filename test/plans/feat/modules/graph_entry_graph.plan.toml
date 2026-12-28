@@ -2,7 +2,7 @@ id = "modules.graph_entry_graph"
 order = 933
 tier = "fast"
 tags = ["feat", "modules", "graph", "pass"]
-desc = "A pass reaches the graph of the program's entry function with the module's default reads (design principles 9.5): the graph the pipeline hands it makes one call, and `callee` answers the graph that call goes to -- no graph is picked by its name and no node by its place in an id-ordered list."
+desc = "A pass reaches the graph of the program's entry function with the module's default reads (design principles 10.4): the graph the pipeline hands it makes one call, and `callee` answers the graph that call goes to -- no graph is picked by its name and no node by its place in an id-ordered list."
 
 [defaults]
 kind = "behavior"

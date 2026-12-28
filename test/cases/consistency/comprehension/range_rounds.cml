@@ -1,6 +1,6 @@
 /**
  * A range walks the integers it names, in two shapes. `for i in 0 .. 4` counts instead of building
- * the array (design principles 4.2) and is a LOOP over the interval; an EACH takes a round's element
+ * the array (design principles 6.2) and is a LOOP over the interval; an EACH takes a round's element
  * from the two bounds and the round's number, so it never builds the array either. A round that
  * writes keeps the repetition an EACH -- its rounds print in no promised order, while the collected
  * value keeps round order -- so no round is refused with "it iterates over a 'Range'" and nothing is

@@ -178,7 +178,7 @@ def main() -> int:
     lines.append("Tolerance: the initial accuracy is a discrete count, so it must agree exactly "
                  "in practice and is bounded at 1e-02 absolute; logged losses are bounded at "
                  "1e-02 relative and the final accuracy at 1e-02 absolute.  The two "
-                 "implementations are not bit-identical (design principles 7).")
+                 "implementations are not bit-identical (design principles 8).")
     lines.append("")
     lines.append("## Code size (code lines by section)")
     lines.append("")

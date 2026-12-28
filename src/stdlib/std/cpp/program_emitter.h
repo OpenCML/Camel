@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A whole program as one C++ translation unit (docs/design/cpp-standalone/README.cn.md,
- * section 3): which graphs become functions, the entry, and the layout of the file.
+ * A whole program as one C++ translation unit (docs/design/targets/cpp.cn.md,
+ * section 2): which graphs become functions, the entry, and the layout of the file.
  *
  * The file includes camel/rt.h, the heap-value headers under camel/standalone/ and (when
  * bridged) camel/standalone/bridge.h, and nothing of the compiler: it builds with any C++20

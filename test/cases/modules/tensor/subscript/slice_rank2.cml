@@ -3,7 +3,7 @@
  * `slice(...)` call is the core's. The range names the rows
  * and every element of the other dimensions is taken at the coordinate it has. A step of 1 along
  * the first dimension of a compact array is a run of the block, so the slice is a view sharing it
- * (design principles 5.4): an empty range is the empty view.
+ * (design principles 7.4): an empty range is the empty view.
  */
 import { reshape, shape, sum } from tensor
 

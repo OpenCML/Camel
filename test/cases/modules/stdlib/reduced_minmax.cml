@@ -20,7 +20,7 @@
  *     operand's own pattern (-0 becomes +0).
  *
  * So no accumulator and no accumulation width take part, and the f64 accumulation rule of design
- * principles 7.3 — which the same rule states and which `array::sum` follows — is about a
+ * principles 8.3 — which the same rule states and which `array::sum` follows — is about a
  * reduction (an addition), not about combining two elements with an operation that never rounds.
  * The `sum` lines are the other half of that rule on the reduced-precision element types.
  *

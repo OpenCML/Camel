@@ -1,6 +1,6 @@
 /**
  * Two generic functions of one name whose conditions both hold for one call: `T` is `i32` and
- * `U` is `int`, so both declarations apply and the call has no answer (design principles 4.4:
+ * `U` is `int`, so both declarations apply and the call has no answer (design principles 6.4:
  * "带 `when` 的候选都适用时，调用处报歧义，列出两条候选与各自成立的条件").
  *
  * The declaration-time separation check asks one registered type at a time, so a condition on

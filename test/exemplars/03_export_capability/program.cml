@@ -7,7 +7,7 @@
  *
  * The refusal is the error value of the export call: nothing handles it, so
  * writing it as the last statement of `main` makes it the program's result and
- * the exit reports it (design principles 3.9). The unchecked export is read
+ * the exit reports it (design principles 3.6). The unchecked export is read
  * as well: a refusal there is printed and becomes the program's result.
  */
 

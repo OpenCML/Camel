@@ -1,7 +1,7 @@
 /**
  * A statement whose value has type `T!` and that nothing uses: the error it may hold is lost. In
  * a `sync` body the statement runs, and the warning is UnusedFallibleValue (design principles
- * 3.9) -- the plain call is the one statement, and it is the only diagnostic.
+ * 3.6) -- the plain call is the one statement, and it is the only diagnostic.
  */
 
 func check_same(a: int, b: int) => bool! {

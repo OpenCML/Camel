@@ -29,7 +29,7 @@
  *     the pair in one class, a bit-for-bit pass keeps that pair, an int takes a constant
  *     expression, and a bool where the declaration says int is refused at the call.
  *
- * Every pipeline that draws the state ends in `std::nop`, which is the recipe design principles 9.1
+ * Every pipeline that draws the state ends in `std::nop`, which is the recipe design principles 10.1
  * gives for looking at a graph without running it: a dump hands the program on, so without the
  * `std::nop` the pipeline falls through to `std::run`, which is a pass that executes and is
  * therefore refused with `PassNeedsExtraction` -- and its complaint would be printed into the dump

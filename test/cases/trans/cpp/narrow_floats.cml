@@ -6,7 +6,7 @@
  *   exact          bf16    f16     why
  *   0.1            0.1     -       the nearest bf16 of 0.1 is 0x3DCD (0.10009765625), and its text
  *                                 is `0.1`: the shortest that reads back as that bf16, not the
- *                                 `0.100097656` of the f32 it widens to (design principles 7.7)
+ *                                 `0.100097656` of the f32 it widens to (design principles 8.7)
  *   0.1            -       0.1     the nearest f16 is 0x2E66 (0.0999755859375), and it prints `0.1`
  *                                 too: the two types round the same f32 in opposite directions and
  *                                 each still writes one digit, which is what separates the text of

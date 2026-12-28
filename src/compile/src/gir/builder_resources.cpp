@@ -167,14 +167,14 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
     std::map<uint32_t, BlockEffectOrder> blocks;
     // An effect is written in one block, and it also stands in every block further out, on the node
     // that owns the region between them: an owner runs as a whole with what is under it
-    // (docs/design/effects/edges.cn.md 4.6, `nodeStandsForItsRegion`), and the owner is the node
-    // the commit's order check pairs a neighbour with (`runtime::orderIncomplete`: "an owner node
-    // answers for what is under it, and it is the owner that stands in the region around it").
+    // (docs/design/graph-model/model.cn.md 5.2, `nodeStandsForItsRegion`), and the owner is the
+    // node the commit's order check pairs a neighbour with (`runtime::orderIncomplete`: "an owner
+    // node answers for what is under it, and it is the owner that stands in the region around it").
     // Recording an arm's effect in the arm's block alone therefore left a statement written before
     // (or after) the branch and an effect inside it reaching one resource with no edge between
     // them -- the shape the front end published, and the shape an inline splice copies verbatim
-    // (edges.cn.md 4.2, 5.7), so the first commit that saw the copy refused it (design principles
-    // 3.3: effects on one resource run in the order they are written).
+    // (docs/design/evaluation/evaluation.cn.md 7, 4), so the first commit that saw the copy refused
+    // it (design principles 3.3: effects on one resource run in the order they are written).
     // `orderedAlready` is asked only where the node standing for a region meets its own block: the
     // block may already order the two -- a statement of a `sync` block is chained, and the chain
     // says every statement runs after the one before it -- and a second edge beside that path would
@@ -714,7 +714,7 @@ void Builder::checkFunctionArgumentPromises() {
 }
 
 // A graph whose construction node is a lambda -- its body's name is empty -- is written in
-// place: its signature is the one the position it stands in expects (design principles 5.9),
+// place: its signature is the one the position it stands in expects (design principles 7.9),
 // which it shares with the value constructed there and with any other graph built from the same
 // node, so an inferred set can not be written onto it as one function's signature. The
 // construction map is the one source, and it keeps every graph built from the node, including
@@ -729,7 +729,7 @@ void Builder::checkInferredResources() {
     using sem::ResourceSignature;
     checkFunctionArgumentPromises();
     // A lambda written in place has no clause of its own to write: its signature is the one the
-    // position it stands in expects (design principles 5.9), so the capability it reads is the
+    // position it stands in expects (design principles 7.9), so the capability it reads is the
     // enclosing body's, and that body is the one this check asks -- a lambda's reach joins it
     // through the argument it is handed as. `bodyWrittenInPlace` reads the construction map, the
     // one source, which keeps every graph built from the node, including a lambda that an instance
@@ -750,7 +750,7 @@ void Builder::checkInferredResources() {
         // The spelling is checked whatever the clause says, and before the clause's mode is
         // read: a declaration that writes no clause promises nothing about resources, but it
         // does promise its body reads no spelling -- that is the guarantee design principles
-        // 9.5 makes. A body that reaches the spelling is refused here whether or not it also
+        // 10.4 makes. A body that reaches the spelling is refused here whether or not it also
         // overruns its resource promise.
         //
         // What is read is the clause, and only the clause: the published signature of a body

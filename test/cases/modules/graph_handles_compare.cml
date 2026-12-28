@@ -1,7 +1,7 @@
 /**
  * A handle of the `graph` module compares with `==` and `!=`, and its `!=` is the negation of `==`.
  *
- * `==` of the handle types is declared in `stdlib/graph.cml` (design principles 4.3): two handles
+ * `==` of the handle types is declared in `stdlib/graph.cml` (design principles 6.3): two handles
  * are equal when they name the same thing of the same Program. `!=` is `!(==)` on that
  * declaration, so a graph holds the equality and `:op/not` on its answer -- the module keeps no
  * entry in `__neq__` for it, and nothing in the graph is named `graph:ne`.

@@ -25,7 +25,7 @@
 //
 // Every value is printed, so a rewritten value feeds an effect rather than anchoring its graph: a
 // graph's returned value is its exit, and a node that anchors the graph cannot be replaced
-// (docs/technical/45_graph_module.md).
+// (docs/internals/passes-rewrite.cn.md).
 
 func like_terms(x: int) => int {
     let a = x + 1

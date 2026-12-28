@@ -26,7 +26,7 @@ import rulesets.jvp
 import { jvp } from transforms
 import { vjp } from vjp
 
-/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 12.1).
 with <x: float>
 func p_with() => float {
     return x ^ 2.0

@@ -1,7 +1,7 @@
 /**
  * A closure mentions `x`, and `x` is then handed to a call whose parameter is `var`: allowed. The
  * callee writes the name back where the call stands, which is an assignment to `x` written at the
- * call (design principles 3.5, 192) -- and an assignment binds the name to a new value. The closure
+ * call (design principles 3.5) -- and an assignment binds the name to a new value. The closure
  * holds the value `x` had when it was made, so the write-back does not reach it: `g()` reads 1, the
  * value the capture took, and not 11.
  *

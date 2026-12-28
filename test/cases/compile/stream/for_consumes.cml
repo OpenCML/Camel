@@ -1,5 +1,5 @@
 /**
- * The other spelling (design principles 5.4): to read the stream to its end, write `for x in s`.
+ * The other spelling (design principles 5.1): to read the stream to its end, write `for x in s`.
  * The stream stands outside the loop the `for` builds, and that loop is the one that runs it, one
  * round per element, so the value runs and the elements come out in order. The stream here is the
  * sequence a repetition hands out (`count` below), not a function called once per element: the

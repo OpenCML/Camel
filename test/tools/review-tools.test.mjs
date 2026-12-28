@@ -77,7 +77,7 @@ try {
             const tree = path.join(tmp, name)
             fs.cpSync(scripts(), path.join(tree, 'scripts'), { recursive: true })
             for (const dir of ['src/stdlib', 'src/parse', 'src/kernel']) fs.mkdirSync(path.join(tree, dir), { recursive: true })
-            for (const rel of ['docs/stdlib-reference.md', 'docs/reference/camel-for-ai.md', 'docs/reference/camel-for-ai-diagnostics.md', 'docs/reference/camel-for-ai-stdlib-signatures.md', 'docs/language/02_lexical.md']) {
+            for (const rel of ['docs/stdlib-reference.md', 'docs/reference/camel-for-ai.md', 'docs/reference/camel-for-ai-diagnostics.md', 'docs/reference/camel-for-ai-stdlib-signatures.md', 'docs/reference/lexical.cn.md']) {
                 put(path.join(name, rel), 'a page the copy carries\n')
             }
             put(path.join(name, 'test/tools/camel-arg.mjs'), '// the default install, which this copy never asks for\n')

@@ -4,7 +4,7 @@ tags = ["feat", "tools", "inspect", "reuse", "loop_state"]
 desc = "`camel inspect --loop-state` answers, for every value of a loop's state, the answer the plan's rule gives beside the form the plan's decision names for the updates of the round, and whether the two agree; a state whose chain the plan cannot read is reported as `not-compared` with the reason and counted apart."
 # What is pinned here, and what is not.
 #
-# The decision this reading is about is the one docs/design/arrays-memory/README.cn.md 4.3.1 says
+# The decision this reading is about is the one docs/design/values/semantics.cn.md 2 says
 # has to live in one place: whether a loop's round may write its state's array in place. The plan
 # writes that decision, from the frozen graph (`planLoopStateReuse`), and the operator each update
 # runs is read back from it (`ExecPlan::operatorUriFor`); no node is retargeted while the graph is

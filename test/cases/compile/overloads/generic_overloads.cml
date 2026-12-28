@@ -1,6 +1,6 @@
 /**
  * Two generic functions of one name whose parameters differ in type are overloads, as two
- * ordinary ones are (design principles 4.4): a call takes the one whose parameter accepts its
+ * ordinary ones are (design principles 6.4): a call takes the one whose parameter accepts its
  * argument, and each is instantiated at the type variables its own signature left open.
  */
 

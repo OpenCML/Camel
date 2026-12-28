@@ -20,7 +20,7 @@
  * edge -- are not stated here: they are the fact layer's `core.arrangeable`
  * (`camel/facts/arrangeable.h`, `nodeIsFreelyArrangeable`), which reads these answers as its terms.
  * The header lives in the graph layer with the kinds it names; its namespace stays `camel::runtime`
- * until a later rename (docs/technical/12_namespace_convention.md).
+ * until a later rename (docs/reference/modules.cn.md 4).
  */
 
 #pragma once
@@ -45,7 +45,7 @@ class Program;
 bool castMayFault(const camel::core::type::Type *target, const camel::core::type::Type *source);
 
 /// The fault half of the arrangeable question, on its own: whether running a node of this kind can
-/// raise a fault (`castMayFault`, `OperatorTraits::mayFault`; design principles 3.9) where it is
+/// raise a fault (`castMayFault`, `OperatorTraits::mayFault`; design principles 3.6) where it is
 /// written. It is the fact that decides whether a statement nobody reads may still be dropped, so
 /// the C++ sweep reads it here and `graph::may_fault` (modules/graph) hands the same answer to the
 /// passes written in Camel: one definition, so the two cannot disagree. A node whose operator

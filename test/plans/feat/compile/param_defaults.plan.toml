@@ -19,7 +19,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "param_defaults.constas_default"
-desc = "A `constas` parameter of the ordinary list may write a default like any parameter (design principles 4.4, 5.4): `scale(4)` takes the declaration's constant `n = 3`, `scale(4, 5)` writes the value at the parameter's position, and both are instances of the one declaration with no runtime port for `n`."
+desc = "A `constas` parameter of the ordinary list may write a default like any parameter (design principles 6.4, 7.4): `scale(4)` takes the declaration's constant `n = 3`, `scale(4, 5)` writes the value at the parameter's position, and both are instances of the one declaration with no runtime port for `n`."
 kind = "behavior"
 case = "../../../cases/compile/param_defaults/constas_default.cml"
 args = ["${case}", "${backend}"]
@@ -253,7 +253,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "param_defaults.one_constant"
-desc = "The claim that the default is evaluated once is visible in the graph: two calls that leave `label` out make two call nodes, and both read the one constant node holding \"once\", printed by `std::gir` (design principles 4.4)."
+desc = "The claim that the default is evaluated once is visible in the graph: two calls that leave `label` out make two call nodes, and both read the one constant node holding \"once\", printed by `std::gir` (design principles 6.4)."
 kind = "behavior"
 case = "../../../cases/compile/param_defaults/one_constant.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -303,7 +303,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "param_defaults.nullable_default"
-desc = "A `T?` parameter takes `null` as its default (design principles 4.4, 5.1): `null` is a compile-time constant of the nullable type it stands in, so the declaration is accepted and a call that leaves the parameter out reads the declaration's one null, while a call that gives a value overrides it -- including a parameter after the defaulted one, given by name."
+desc = "A `T?` parameter takes `null` as its default (design principles 6.4, 7.1): `null` is a compile-time constant of the nullable type it stands in, so the declaration is accepted and a call that leaves the parameter out reads the declaration's one null, while a call that gives a value overrides it -- including a parameter after the defaulted one, given by name."
 kind = "behavior"
 case = "../../../cases/compile/param_defaults/default_nullable.cml"
 args = ["${case}"]
@@ -314,7 +314,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "param_defaults.null_not_nullable"
-desc = "`null` is the constant of a nullable type and of no other (design principles 3.8, 4.4): a default of `null` for a parameter of a type with no `?` is ParamDefaultWrongType, at the default expression, and the message says the type the value has."
+desc = "`null` is the constant of a nullable type and of no other (design principles 3.7, 6.4): a default of `null` for a parameter of a type with no `?` is ParamDefaultWrongType, at the default expression, and the message says the type the value has."
 kind = "negative"
 case = "../../../cases/compile/param_defaults/default_null_not_nullable.cml"
 args = ["${case}"]

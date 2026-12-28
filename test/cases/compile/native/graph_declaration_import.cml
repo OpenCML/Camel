@@ -3,7 +3,7 @@
  * of `graph_of`, `nodes`, `id` and `type_of` come from `stdlib/graph.cml`, and every call reaches
  * the operator the C++ module runs.
  *
- * `name` is one of the queries that read the spelling (design principles 9.5), so the body that
+ * `name` is one of the queries that read the spelling (design principles 10.4), so the body that
  * calls it declares the capability in its clause -- the `spelling` after `main`'s return type.
  */
 

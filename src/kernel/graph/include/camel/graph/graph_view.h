@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * GraphView: the one read-only face of a graph (core abstractions section 2: "a frozen graph and
- * the graph being edited are the same read-only view, and every predicate is written once").
+ * GraphView: the one read-only face of a graph (docs/internals/graph-store.cn.md: "a frozen graph
+ * and the graph being edited are the same read-only view, and every predicate is written once").
  *
  * A frozen graph (`GCGraph`, camel/runtime/graph.h) and the graph a session is editing
  * (`GraphDraft`, camel/runtime/draft.h) each answer this face through an adapter --
@@ -55,9 +55,9 @@
  *    run, and carries no "used"). The control inputs are gone, so a wait is the sync predecessors:
  *    `GCGraph::waitInputsOf` and `GraphDraft::waitInputsOf` answer that list, and this face answers
  *    it as `EdgeKind::Wait`; `predecessors(Sync)` is the same list and `predecessors(Order)` is the
- *    order predecessors (docs/design/effects/edges.cn.md 1). What the face does answer is the other
- *    half of the old reading: a GATE's value is its single data input, so nothing counts "the first
- *    input is the value" any more.
+ *    order predecessors (docs/design/evaluation/evaluation.cn.md 2). What the face does answer is
+ * the other half of the old reading: a GATE's value is its single data input, so nothing counts
+ * "the first input is the value" any more.
  *
  * A fifth one was added by the interface review: a callee is the graph it names, by
  * name (an entry of the environment table) or by value, where the stored graph names it by a
@@ -230,7 +230,8 @@ enum class RegionKind : std::uint8_t {
     EachKey = 9,
     /// Code that came from another function's body, which a splice put in a region of its own
     /// inside the region of the call: it runs with the region around it, and a reader that asks
-    /// which block a statement belongs to looks through it (edges.cn.md 5.7).
+    /// which block a statement belongs to looks through it (docs/design/evaluation/evaluation.cn.md
+    /// 4).
     Inline = 6,
     /// One segment of a JOIN: its `RegionRecord::index` is the segment's position in the join.
     JoinSegment = 7,
@@ -253,7 +254,7 @@ enum class RegionKind : std::uint8_t {
  */
 /// What a region's exit hands out, as the record's own field (`GCRegion::exit`, the same one, not a
 /// second copy): one value, or a run whose elements the delivery hands out (`...` where a
-/// repetition's body value goes; `docs/design/release/structures/join.cn.md` rule 1 and section 4).
+/// repetition's body value goes; `docs/design/structures/join.cn.md` rule 1 and section 4).
 enum class RegionExit : std::uint8_t {
     Value  = 0,
     Spread = 1,
@@ -294,7 +295,7 @@ struct LoopForm {
 };
 
 /**
- * The callee a FUNC node names (core abstractions section 2; data model 2.3). A graph refers to
+ * The callee a FUNC node names (docs/design/graph-model/model.cn.md 2). A graph refers to
  * another graph only by a call, and there are exactly two ways to write that reference:
  *
  *  - by name, for a top-level function and its generic instances: the entry of the environment
@@ -488,7 +489,7 @@ class GraphView {
     /// may do reads `effectivePermissionsOf`.
     virtual camel::core::sem::PermissionMask permissionsOf(NodeRef ref) const = 0;
     /// The permissions in effect on `ref` under `policy`: `permissionsOf` widened by the tags that
-    /// grant one, and none at all when `#strict` is among `attrsOf`'s tags (design principles 7.4:
+    /// grant one, and none at all when `#strict` is among `attrsOf`'s tags (design principles 8.4:
     /// `#strict` revokes every permission, including the policy's default grants). Defined in
     /// `core::tag::permissionsInEffect` and implemented by each adapter over its own two columns,
     /// so that "which permission is in effect" has one definition and `#strict` one meaning.

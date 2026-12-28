@@ -1,6 +1,6 @@
 // A lambda writes a pack among its `with` parameters (`<...ws> (...xs) => ...`) and forwards it, and
 // the two readings that must not move are beside it (the rule, on the
-// pack rule of design principles 5.6).
+// pack rule of design principles 7.6).
 //
 //   named     apply((x) => x * w)              the body reads the position's name -- 2.0 * 3.0 = 6.0
 //   packed    through(scaled)<2.0>(3.0)        the lambda names the list itself and hands it on:

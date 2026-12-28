@@ -29,7 +29,7 @@ struct OverloadableForm {
 // The binary operators, the unary ones, indexing (`m[i]`, `m[i, j]`: the indexed value and
 // the indices), and `for` (the value the loop walks: one parameter, and its answer is what the
 // loop reads round by round). `-` is both: one parameter is the negation, two the subtraction.
-// `===` is the elementwise equality, its own group `__strict_eq__` (design principles 4.2): the
+// `===` is the elementwise equality, its own group `__strict_eq__` (design principles 6.2): the
 // group holds the scalar comparisons and the tensor module's array entry, and a program adds
 // its own overload to it. `!==` is not a row here: it is built as `!(===)` and has no group of
 // its own to overload (operator_names.h, whyNotOverloadable).
@@ -45,7 +45,7 @@ constexpr std::array<OverloadableForm, 23> kForms = {{
 }};
 
 /// A compound assignment `x op= y`: the group the language names the compound form with and the
-/// plain operator it follows (design principles 4.2: `a += b` is `a = a + b`).
+/// plain operator it follows (design principles 6.2: `a += b` is `a = a + b`).
 struct CompoundForm {
     std::string_view plainSymbol;
     std::string_view assignGroup;
@@ -159,14 +159,14 @@ bool isInequalityOperatorGroup(std::string_view group) { return isGroupOfSymbol(
 bool isNegationOperatorGroup(std::string_view group) { return isGroupOfSymbol(group, "!"); }
 
 std::optional<std::string_view> whyNotOverloadable(std::string_view symbol) {
-    // `!=` is an operator of the program, but it follows `==` (design principles 4.3):
+    // `!=` is an operator of the program, but it follows `==` (design principles 6.3):
     // an overload of `==` gives it, so that the two cannot disagree. Its group stays in
     // kForms, where the compiler looks it up to apply that overload.
     if (symbol == "!=") {
         return "it follows an overload of '==': 'a != b' is '!(a == b)' with that overload, so "
                "the two cannot disagree";
     }
-    // `!==` follows `===` the same way (design principles 4.2, 4.3): an overload of `===` gives
+    // `!==` follows `===` the same way (design principles 6.2, 6.3): an overload of `===` gives
     // it. It has no row in kForms: the construction tree builds `a !== b` as `!(a === b)`
     // (gct/builder_expr.cpp), so no call names a group of `!==`.
     if (symbol == "!==") {

@@ -48,7 +48,7 @@ expect_output_contains = ["Invalid argument of 'math.shr': the shift count -1 is
 
 [[tests]]
 name = "math_kernels.floor_pair"
-desc = "The two integer pairs of design principles 5.1: `/` and `%` truncate towards zero and their remainder carries the dividend's sign, `floor_div` and `floor_mod` round towards negative infinity and their remainder carries the divisor's sign, and the floor pair keeps `q * b + r == a`."
+desc = "The two integer pairs of design principles 7.1: `/` and `%` truncate towards zero and their remainder carries the dividend's sign, `floor_div` and `floor_mod` round towards negative infinity and their remainder carries the divisor's sign, and the floor pair keeps `q * b + r == a`."
 kind = "behavior"
 case = "../../../cases/modules/math_calls/floor_pair.cml"
 args = ["${case}", "${backend}"]

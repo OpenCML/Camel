@@ -28,9 +28,9 @@ func target(ts: float[6], t: int) => float {
 
 /// The loop: the model's state `v` moves one step per round, every round's residual is collected,
 /// and the budget on the summed squared residuals decides how many rounds run. The loop hands the
-/// sequence of its states (`docs/design/release/reference/repetition.cn.md:36`), so the final
+/// sequence of its states (`docs/reference/repetition.cn.md:36`), so the final
 /// states are read from the outer vars after it
-/// (`docs/design/release/reference/repetition.cn.md:39`); a loop that makes no round leaves those
+/// (`docs/reference/repetition.cn.md:39`); a loop that makes no round leaves those
 /// vars at the values they started from.
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float[4], float) {
     var acc = [] as float[]
@@ -68,7 +68,7 @@ func total_loss(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) =>
 /// The residual `j` moved by `d`: `forward`'s last state is `v + x[j] * residual[j] * 0.1`, so the
 /// reverse of one round is a cotangent plus that term, and reading `residual[j]` backwards is the
 /// whole of the backward pass. As in `forward`, the final state is read from the outer vars after
-/// the loop (`docs/design/release/reference/repetition.cn.md:36`); zero rounds return the seed.
+/// the loop (`docs/reference/repetition.cn.md:36`); zero rounds return the seed.
 func reverse_pass(seed: float[4], acc: float[], xs: float[6, 4], rounds: int) => float[4] {
     var dv: float[4] = seed
     var j = rounds - 1

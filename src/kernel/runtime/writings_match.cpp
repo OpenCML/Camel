@@ -1002,7 +1002,7 @@ gc_node_ref_t DraftWritings::build(
         return lookupOrAdd(init, inputs);
     }
     case Pattern::Kind::Segment: {
-        // A statement block (principle 9.11): the statements the right side keeps are the very
+        // A statement block (principle 11.2): the statements the right side keeps are the very
         // nodes the left side matched (its anchors); a statement only the right side writes is a
         // new node, made at the block's place. The value is built last, after the statements, so a
         // right-side value that reads an anchor or a new statement reads the nodes it names.

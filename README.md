@@ -17,7 +17,7 @@
 [Zen](#the-zen-of-camel) ·
 [A taste](#a-taste) ·
 [Quick start](#quick-start) ·
-[Tutorial](docs/tutorial/01_five_minutes.en.md) ·
+[Tutorial (Chinese)](docs/tutorial/README.cn.md) ·
 [Documentation](#documentation) ·
 [Roadmap](docs/roadmap.cn.md) ·
 [中文](docs/README.cn.md)
@@ -174,15 +174,16 @@ A failure arrives as a `camel.CamelError` carrying the diagnostic and its locati
 
 | | |
 |---|---|
-| 📘 [Tutorial](docs/tutorial/01_five_minutes.en.md) | From the first program to rules, passes, gradients and export |
+| 📘 [Tutorial](docs/tutorial/README.cn.md) (Chinese) | From the first program to graph operations, passes and derivatives |
 | 💡 [Why Camel](docs/why.en.md) | What problem Camel solves and why the program should be the graph |
-| 📖 [Language reference](docs/language/en/README.md) | Every construct, precisely |
+| 📖 [Language reference](docs/reference/README.cn.md) (Chinese) | Every construct, precisely |
 | 📚 [Standard library](docs/stdlib-reference.md) | Every module and function |
 | 🧪 [Examples](examples/README.md) | Short task-oriented programs: files, JSON, a CLI tool, parallel `map`, a training step |
 | ⌨️ [Command line](docs/cli.md) · [Diagnostics](docs/diagnostics.md) | Options, passes, and `camel explain <name>` |
 | 🤖 [Camel for AI](docs/reference/camel-for-ai.md) · [`llms.txt`](llms.txt) | What a model needs to write Camel |
 | 🧱 [Design principles](docs/design-principles.en.md) | The rules the language is built on ([中文, authoritative](docs/design-principles.cn.md)) |
-| ⚙️ [Technical docs](docs/technical/README.md) | The pipeline, the graph IR, the runtime |
+| 🗺️ [Design documents](docs/design/README.cn.md) (Chinese) | The design of each part of the language and the system |
+| ⚙️ [Implementation notes](docs/internals/README.cn.md) (Chinese) | The pipeline, the graph IR, the runtime |
 
 ## Status
 

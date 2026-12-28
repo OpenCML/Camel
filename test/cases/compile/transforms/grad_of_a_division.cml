@@ -4,7 +4,7 @@
 // `div_tangent`, whose own division is by a computed value, so the second name's cotangent of `div_t`
 // is on the path and is answered, not refused and not divided by the wrong operand.
 //
-// `grad` differentiates the first `with` parameter (design principles 9.9), so each operand is a
+// `grad` differentiates the first `with` parameter (design principles 12.1), so each operand is a
 // `with` value here: the arithmetic under it is the same five expressions.
 import rulesets.jvp
 import rulesets.transpose

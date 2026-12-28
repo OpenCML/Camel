@@ -15,7 +15,7 @@ tags = ["feat", "modules", "autodiff", "jax"]
 #     the diagnostic that names them. `vmap` was the one name to flip (`batching.vmap` is what
 #     `absent.vmap` pinned against), because batching is a transform a program calls. `remat` flipped
 #     with it when trading memory for recomputation was a function, and flipped back when the trade
-#     became the label `#recompute` on a declaration (design principles 9.9): a label is not a value,
+#     became the label `#recompute` on a declaration (design principles 12.1): a label is not a value,
 #     so the JAX call is refused again and `modules.remat` reads the label instead. `checkpoint`
 #     never flips: the persistence module `ckpt` owns the word.
 #   * the parameter that is refused on purpose (`argnums`) and the two `has_aux` calls that are
@@ -69,7 +69,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "absent.argnums"
-desc = "`argnums` is not a parameter of `grad`: the differentiated value is the first `with` parameter (design principles 9.9), so the call names a parameter the rule does not have and is refused as that -- the diagnostic names `argnums` rather than reporting a call that does not match."
+desc = "`argnums` is not a parameter of `grad`: the differentiated value is the first `with` parameter (design principles 12.1), so the call names a parameter the rule does not have and is refused as that -- the diagnostic names `argnums` rather than reporting a call that does not match."
 kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/argnums.cml"
 args = ["${case}"]
@@ -181,7 +181,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "batching.tensor"
-desc = "`vmap` over a tensor's leading axis, which is where JAX uses it most: a function of a row, `f: f32[d] => U`, applied to an `f32[B, d]` gives `U[B]`. `vmap((r: f32[3]) => sum(r * r))` over an `f32[4, 3]` is `[14.0, 77.0, 194.0, 3.0]`; the same name over a rank-1 array batches the elements, over a rank-3 array batches the planes, and a stored value keeps the form. One parameter, axis 0, every rank: `RowsOf<T>` states the type, so the rows are what `x[i]` takes (design principles 5.4). Rowwise now; vectorizing it is the sixth answer's optimization of the same result."
+desc = "`vmap` over a tensor's leading axis, which is where JAX uses it most: a function of a row, `f: f32[d] => U`, applied to an `f32[B, d]` gives `U[B]`. `vmap((r: f32[3]) => sum(r * r))` over an `f32[4, 3]` is `[14.0, 77.0, 194.0, 3.0]`; the same name over a rank-1 array batches the elements, over a rank-3 array batches the planes, and a stored value keeps the form. One parameter, axis 0, every rank: `RowsOf<T>` states the type, so the rows are what `x[i]` takes (design principles 7.4). Rowwise now; vectorizing it is the sixth answer's optimization of the same result."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/jax_vmap_tensor.cml"
 args = ["${case}", "${backend}"]
@@ -265,7 +265,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "absent.remat"
-desc = "`remat` is JAX's name for trading memory for recomputation (`jax.checkpoint` under its other name), and this tree writes the trade as the label `#recompute` on a declaration: a label is not a value, so the call shape JAX writes is refused and the diagnostic names the name. The trade was a function of the `transforms` module once, and the label replaced it (design principles 9.9 -- what to store or recompute is how a call runs, and a program writes it where the function is declared), so the pin is the refusal and the reading the trade has is `modules.remat`'s residual count."
+desc = "`remat` is JAX's name for trading memory for recomputation (`jax.checkpoint` under its other name), and this tree writes the trade as the label `#recompute` on a declaration: a label is not a value, so the call shape JAX writes is refused and the diagnostic names the name. The trade was a function of the `transforms` module once, and the label replaced it (design principles 12.1 -- what to store or recompute is how a call runs, and a program writes it where the function is declared), so the pin is the refusal and the reading the trade has is `modules.remat`'s residual count."
 kind = "negative"
 case = "../../../cases/modules/autodiff/jax_names/remat.cml"
 args = ["${case}"]

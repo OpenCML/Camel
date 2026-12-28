@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The slot-level form of the scalar conversions (design/release/operators/integers, sections 4
+ * The slot-level form of the scalar conversions (docs/design/operators/integers, sections 4
  * and 7): the conversion functions `T(x)` and the `as` conversion (`Type::castSlotFrom`) both come
  * here, so the two spellings and every back end fault on the same values with the same words.
  *

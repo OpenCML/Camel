@@ -1,6 +1,6 @@
 /**
  * An extremum has no identity, so `max`, `min`, `argmax` and `argmin` of a tensor with no element
- * are a fault and not an answer (design principles 7.7): `InvalidArgument`, the kind 7.7 names.
+ * are a fault and not an answer (design principles 8.7): `InvalidArgument`, the kind 7.7 names.
  * `sum` of the same tensor is `0` and `mean` divides by zero, which is why these four are the
  * readings that separate "the identity of a reduction" from "an empty answer".
  *

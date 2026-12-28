@@ -8,7 +8,7 @@ import { model, save } from onnx
 
 func build(x: f32[4]) => int[] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
     let states = loop acc = [] as int[] for v in x do acc->append<int(v * 10.0)>
     // The expected type of a return is pushed through `->last` into the loop and types its state

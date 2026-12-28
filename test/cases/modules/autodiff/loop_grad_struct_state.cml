@@ -1,5 +1,5 @@
 /**
- * Autodiff sees through a struct loop state (item 2, design principles 9.9): the state is
+ * Autodiff sees through a struct loop state (item 2, design principles 12.1): the state is
  * one struct, the tape carries the same struct as its tangent, and the reverse pass reads the
  * fields it needs. Before this, the forward rewrite took the programme's own field read (`q.a`)
  * for the loop's state projection, and the graph crashed while being scheduled.
@@ -41,7 +41,7 @@ func sumC(c: Counter) => float {
 with <x: float>
 func whole() => float {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The space is `[1.0, 2.0, 3.0]` and cannot be empty.
     let rounds = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do { a: q.a + d * sumP(q), b: q.b }
     let q = rounds->last
@@ -111,7 +111,7 @@ func tupleRef() => float {
 
 // A struct state whose array field is appended: the field is a state of its own (item 1),
 // and the in-place append the builder chose falls back to the copying one so that the round can
-// be taped (design principles 9.9). `box` appends `w` three times, and the two values read after
+// be taped (design principles 12.1). `box` appends `w` three times, and the two values read after
 // the loop give 2. `boxRead` appends `xs[0] · 2` (a read of the state, so the copy form), and
 // the three appended 2s give 6.
 with <w: float>

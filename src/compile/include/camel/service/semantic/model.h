@@ -3,7 +3,7 @@
 
 /*
  * The semantic model of a program: what one compilation knows about its source, kept so that
- * it can be asked by position (docs/technical/32_semantic_query_layer.md).
+ * it can be asked by position (docs/design/tooling/debugger.cn.md 2).
  *
  * analyze() compiles a source text exactly as `camel check` does, with a recorder attached
  * (camel/compile/semantic_recorder.h), and joins what the builders reported to the syntactic
@@ -172,7 +172,7 @@ struct FileModel {
     /// compiler names as the callee and the type the call resolved to.
     std::vector<std::pair<Range, uint32_t>> operatorCalls;
     /// The operator calls among them that took an overload the program declared
-    /// (`func operator +`, design principles 4.3): the range and that declaration, for
+    /// (`func operator +`, design principles 6.3): the range and that declaration, for
     /// going to the definition from the operator.
     std::vector<std::pair<Range, Location>> operatorTargets;
     bool parsed   = false; // the file has no syntax error

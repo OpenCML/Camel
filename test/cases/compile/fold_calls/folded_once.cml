@@ -2,7 +2,7 @@
  * A folded call is one value for every call site: the two calls of `first_field::<Point>()` in
  * `main` reduce to the same `constas` value, so the one instance of `label` they select holds
  * one DATA node for it and both call sites read that node. This is the "folded once" property
- * `with` defaults have (design principles 4.4, 6.5).
+ * `with` defaults have (design principles 6.4, 9.7).
  */
 
 type Point = { x: int, y: int }

@@ -68,7 +68,7 @@ not kernel speed.  The C2 MLP is the compute-dominated comparison.
   difference); it is still bounded at `1e-02` absolute.
 - Logged losses: `1e-02` relative (measured worst: 6e-4).
 - Final accuracy: `1e-02` absolute (both 1.0).
-- Not bit-identical: design principles 7.
+- Not bit-identical: design principles 8.
 
 ## Side by side
 
@@ -89,7 +89,7 @@ subscripting lands, a batch can be assembled as an array of trees and the loop s
 
 ### Differentiation spelling
 
-Design principles 9.9: `with <p: Params>` is the final
+Design principles 12.1: `with <p: Params>` is the final
 spelling, and `with_grad(loss)<p>(tree, target)` differentiates the whole parameter tree,
 returning a gradient tree of the same type; the tree input is data.  The example binds
 `with_grad(loss)` outside the loop.

@@ -78,7 +78,7 @@ That extension's sources are no longer part of this repository and are not distr
 | Diagnostics (push) | `textDocument/publishDiagnostics` | Implemented. Published when a document is opened or changed, for clients that do not announce pull diagnostics (pushing to a client that pulls would show every problem twice); `initializationOptions.diagnostics` = `"push"`, `"pull"` or `"both"` overrides. |
 | Diagnostics (pull) | `textDocument/diagnostic` | Implemented. Code, catalog name, suggestion, notes and the compiler's own fixes (`data.fixes`: a title, and edits as `{range, newText}`) in `data`, secondary locations as `relatedInformation`. |
 | Incremental sync | `textDocument/didChange` (incremental) | Implemented (range edits, UTF-16 positions). |
-| Hover | `textDocument/hover` | Implemented: declaration as written, types in source spelling, comment lines above a declaration, instances of a generic function and the instance or overload a call resolved to, fields, literals, library signatures, the `camel explain` entry of a diagnostic under the cursor. A member of a namespace is shown by its full name, `func Tools::inc(x: int): int` (design principles 10.2); so are the outline and completion. |
+| Hover | `textDocument/hover` | Implemented: declaration as written, types in source spelling, comment lines above a declaration, instances of a generic function and the instance or overload a call resolved to, fields, literals, library signatures, the `camel explain` entry of a diagnostic under the cursor. A member of a namespace is shown by its full name, `func Tools::inc(x: int): int` (design principles 14.2); so are the outline and completion. |
 | Go to definition | `textDocument/definition` | Implemented: locals, parameters, functions (the overload a call chose), type aliases, type variables, imported names across files. Not for library functions implemented in C++. |
 | Find references | `textDocument/references` | Implemented within one program: the open file and the modules it imports. |
 | Document highlight | `textDocument/documentHighlight` | Implemented. |
@@ -90,7 +90,7 @@ That extension's sources are no longer part of this repository and are not distr
 | Semantic tokens | `textDocument/semanticTokens/full` | Implemented (`full`). |
 | Formatting | `textDocument/formatting` | Implemented (whole document; a document with a syntax error is not formatted). |
 | Range formatting | `textDocument/rangeFormatting` | Not implemented: the formatter (`tools/format`) formats whole files only. |
-| Code actions | `textDocument/codeAction` | Implemented. Every fix the compiler attached to a diagnostic that the requested range touches is offered as a quick fix whose workspace edit applies it, and the action quotes the diagnostic it repairs; a name that resolves to nothing is repaired by the candidate search among the names in scope (design principles 4.1), marked preferred. Diagnostics that carry no fix offer nothing: their `suggestion` is prose, and a guess an editor applies is worse than a sentence. |
+| Code actions | `textDocument/codeAction` | Implemented. Every fix the compiler attached to a diagnostic that the requested range touches is offered as a quick fix whose workspace edit applies it, and the action quotes the diagnostic it repairs; a name that resolves to nothing is repaired by the candidate search among the names in scope, marked preferred. Diagnostics that carry no fix offer nothing: their `suggestion` is prose, and a guess an editor applies is worse than a sentence. |
 | Graph of a function | `camel/graph` (custom) | Implemented: the `std::rgir` text of the function at the cursor, optionally after a pass sequence, for the unsaved text. |
 
 ### 2.1 Semantic tokens
@@ -105,7 +105,7 @@ The server's legend uses standard token types (`namespace`, `type`, `typeParamet
 | `mutable` | no | A variable or parameter declared with `var`. |
 | `sync` | no | A sync block: a function whose body is written `: T sync { ... }`, and a lambda such as `(x: int) => sync { ... }`. |
 
-`mutable` is the distinction that matters when reading Camel: whether a name can be assigned again. The VS Code extension declares both `mutable` and `sync` and styles them by default (`mutable` underlined, `sync` italic); `sync` marks a sync block ([4.3.3](language/en/04_execution_model.md#433-sync-on-a-function-body-function-modifier)), which only the `: T sync` function body and the `sync` lambda spell today. In another editor, map them to a highlight of your choice; an editor that does not know a modifier ignores it.
+`mutable` is the distinction that matters when reading Camel: whether a name can be assigned again. The VS Code extension declares both `mutable` and `sync` and styles them by default (`mutable` underlined, `sync` italic); `sync` marks a sync block ([language reference](reference/evaluation.cn.md), section 4), which only the `: T sync` function body and the `sync` lambda spell today. In another editor, map them to a highlight of your choice; an editor that does not know a modifier ignores it.
 
 ### 2.2 The `camel/graph` request
 
@@ -147,7 +147,7 @@ colours, the graph view and the run command were never exercised in VS Code.
 - **Whole-file recompilation.** There is no incremental compilation. A model is rebuilt when a
   request needs it or 150 ms after the last message (`initializationOptions.debounceMs`). A
   file of 2000 lines takes about 60 ms, one of 20000 lines about a second
-  ([technical/32_semantic_query_layer.md](technical/32_semantic_query_layer.md), section 5).
+  ([internals/host-tools.cn.md](internals/host-tools.cn.md)).
 - **Imported modules are read from disk.** Unsaved changes of an imported file are not seen
   by the files that import it.
 - **One program at a time.** References, rename and highlights cover the open file and what it

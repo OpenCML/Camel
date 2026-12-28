@@ -62,7 +62,8 @@ class FunctionTypeFactory {
     FunctionTypeFactory() = default;
 
     void setExitType(Type *type) { exitType_ = type; }
-    /// The resources the signature publishes (design effects plan 2.2); Generic when not set.
+    /// The resources the signature publishes (docs/design/evaluation/resources.cn.md 4); Generic
+    /// when not set.
     void setResources(const sem::ResourceSignature &resources) { resources_ = resources; }
 
     /// Adds a `with` parameter. `recordsValue` marks a parameter whose argument must be a value
@@ -77,7 +78,7 @@ class FunctionTypeFactory {
     }
 
     /// The last ordinary parameter is a rest parameter (`..ts`): it stands for the arguments
-    /// left over at a call and is expanded there (design principles 5.5). It is added after
+    /// left over at a call and is expanded there (design principles 7.5). It is added after
     /// every other ordinary parameter, as a `void` parameter that no call ever passes a value
     /// for; `hasRest` tells it apart from an ordinary `void` parameter.
     ///
@@ -90,7 +91,7 @@ class FunctionTypeFactory {
     }
 
     /// The same, for a rest parameter that writes the type of its members (`..xs: ..A`, design
-    /// principles 5.6): the slot carries the pack the call binds to one type per argument left
+    /// principles 7.6): the slot carries the pack the call binds to one type per argument left
     /// over, which is what the body and the result type are expanded with.
     ///
     /// The `with` parameters end in a pack (`with <..args>`): it stands for the `with` arguments
@@ -108,7 +109,7 @@ class FunctionTypeFactory {
     }
 
     /// A `constas n: T` parameter: it records a compile-time value that is part of the
-    /// declaration's identity, not a runtime argument (design principles 5.4). Its type stays in
+    /// declaration's identity, not a runtime argument (design principles 7.4). Its type stays in
     /// the signature so that the call site is checked against it, and the recorded index tells it
     /// apart from an ordinary parameter of the same type. A declaration may have any number of
     /// them, in any position among the ordinary parameters.
@@ -179,7 +180,7 @@ class FunctionType : public CompositeType {
     /// parameter `index` (the parameter keeps its `var` mark).
     FunctionType *withNormTypeAt(size_t index, Type *type) const;
 
-    /// The resources this function type publishes (design effects plan 2.2).
+    /// The resources this function type publishes (docs/design/evaluation/resources.cn.md 4).
     const sem::ResourceSignature &resources() const { return resources_; }
     /// The interned signature equal to this one in everything but its resources.
     FunctionType *withResources(const sem::ResourceSignature &resources) const;
@@ -251,7 +252,7 @@ class FunctionType : public CompositeType {
 
     /// The type the pack's own arguments have (`with <..args: T>`), or `nullptr` when the pack
     /// writes none and takes any type. An ordinary parameter's rule, one type further out: every
-    /// argument the pack takes is of `T` (design principles 4.4, 5.6).
+    /// argument the pack takes is of `T` (design principles 6.4, 7.6).
     Type *withRestType() const;
 
     /// Whether the signature has a `constas n: T` parameter, which ones they are (indices over
@@ -403,7 +404,7 @@ class FunctionType : public CompositeType {
     bool hasRest_       = false;
     bool hasWithRest_   = false;
     /// The parameters written with `constas`, as indices over all parameters (`with` first):
-    /// a compile-time value at the call, not a runtime parameter (design principles 5.4).
+    /// a compile-time value at the call, not a runtime parameter (design principles 7.4).
     std::vector<uint16_t> constasIndices_;
     /// The `with` parameters whose argument must be a compile-time value, as indices among the
     /// `with` parameters (see FunctionTypeFactory::addWithArg).

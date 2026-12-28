@@ -1,5 +1,5 @@
 // The parameter `x` of the lambda shadows the narrowed `x`: it is a plain `int`, not the
-// narrowed name, so a `match` with `case null` over it is still refused (design principles 3.8).
+// narrowed name, so a `match` with `case null` over it is still refused (design principles 3.7).
 func f(x: int?) => int {
     return if x != null then (func (x: int) => int {
         match x {

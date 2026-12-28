@@ -3,7 +3,7 @@
  * the code that does it, where it is written and in that order, and the part the build does
  * know -- `static twice(21)` -- is computed while the graph is built. The label is printed
  * first, then the doubled value, then the value the call hands its caller (design principles
- * 6.5).
+ * 9.7).
  */
 
 func twice(a: int) => int {

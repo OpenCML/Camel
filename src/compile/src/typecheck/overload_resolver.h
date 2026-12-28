@@ -44,7 +44,7 @@ class TypeOracle;
 
 /// The operator candidates one check has read (`overload_resolver.cpp#collectCandidates`): an
 /// operator site's set is read from the program's declarations, name tables and exports, which
-/// stand for the whole check (design principles 10.1), so every site of the same shape reads the
+/// stand for the whole check (design principles 14.1), so every site of the same shape reads the
 /// set the check already read. A shape is the module the site is in, the module its row owner
 /// names, the group and operator identity it asks for, the row's declarations, and the with and
 /// ordinary argument types it asks with. A site inside a generic instance's body also reads the

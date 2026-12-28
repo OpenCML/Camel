@@ -1,6 +1,6 @@
 /**
  * A string is one iteration space, walked the same way by `for` and by `each` (design principles
- * 3.10): both resolve it through its `__iter__`, and the builder asks one function for the
+ * 4.3): both resolve it through its `__iter__`, and the builder asks one function for the
  * elements either of them walks. So one string walked both ways answers the same array, for the
  * empty string, for one code point, and for code points outside ASCII as well. A row prints both
  * answers and whether they are equal, so the equality is read from text that is the assertion;

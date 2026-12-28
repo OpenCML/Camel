@@ -444,7 +444,7 @@ static std::string pythonTypeName(const py::handle &obj) {
 // 递归：将 Python 对象按目标类型转为 Camel slot（支持复合类型与嵌套）。
 //
 // What converts is a table, not whatever pybind11 would accept: a Camel value is not made from a
-// Python object of another kind (design principles 5.1). `bool` takes a bool only (not `5`), the
+// Python object of another kind (design principles 7.1). `bool` takes a bool only (not `5`), the
 // integers take an int that fits and not a bool or a float, the floats take a float or an int and
 // refuse a number the type cannot hold (`1e300` for an f32), `string` takes a str (not bytes), and
 // `Bytes` takes bytes. On failure `problem` says where (a path from the root) and what was found.

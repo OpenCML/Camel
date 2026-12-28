@@ -92,7 +92,7 @@ Domain domain(const Program &p, const Node &n) {
     const auto f32 = core::type::TypeCode::Float32, f64 = core::type::TypeCode::Float64;
     const bool maximum = n.op == "max_axis", mean = n.op == "mean_axis" || n.op == "mean_all";
     const bool all = n.op == "sum_all" || n.op == "mean_all";
-    // A whole-tensor reduction's result is the elements' own type (design principles 7.3), which
+    // A whole-tensor reduction's result is the elements' own type (design principles 8.3), which
     // is the node's annotation; an axis reduction keeps the f32 result it always had.
     const auto wholeResult = n.dtype == DType::F32 ? f32 : f64;
     // A position is not accumulated: the pair (value, position) starts at the first contribution,

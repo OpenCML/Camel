@@ -25,7 +25,7 @@ import { grad } from autodiff
 import { sum, sum_stated } from tensor
 import { vjp } from vjp
 
-/// The differentiated value is the `with` parameter (design principles 9.9).
+/// The differentiated value is the `with` parameter (design principles 12.1).
 with <w: float[]>
 func stated() => float {
     return sum_stated(w, [3])

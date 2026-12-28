@@ -65,10 +65,10 @@ std::string eligibility(
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
-    // control kind names (docs/design/effects/edges.cn.md 1). Inside a device scope that ordering
-    // is where the node runs, not a reason to leave it on the host: the arm or the block the node
-    // is written in is the segment that holds it (docs/design/gpu/README.cn.md 2.5). Both forms of
-    // the wait, both directions, as one question: the face answers the union
+    // control kind names (docs/design/evaluation/evaluation.cn.md 2). Inside a device scope that
+    // ordering is where the node runs, not a reason to leave it on the host: the arm or the block
+    // the node is written in is the segment that holds it (docs/design/targets/gpu/compile.cn.md
+    // 2). Both forms of the wait, both directions, as one question: the face answers the union
     // (`EdgeKind::Wait`), so a node the chain reaches and a node a control edge names are asked
     // the same way and the chain set the graph used to be read into (`chainMembers`) is not built.
     const bool ordered =
@@ -438,8 +438,8 @@ SegmentAnalysis analyzeRegions(
                 SegmentAnalysis::RuntimeShapeInput{id, *operand}};
         }
     }
-    // Where each node runs (docs/design/gpu/README.cn.md 2.5): the body, an arm of a PICK, or a
-    // part of a LOOP.
+    // Where each node runs (docs/design/targets/gpu/compile.cn.md 2): the body, an arm of a PICK,
+    // or a part of a LOOP.
     const rt::ControlRegions control(graph);
 
     // The nodes of the condition and of the body of a loop are the loop's: a region that holds
@@ -509,9 +509,10 @@ SegmentAnalysis analyzeRegions(
         }
         // What makes the node run after another one, in either form a wait is written in: the
         // control edges order the node in the block it is written in and are not values, so a
-        // region that holds the node reads nothing through them (docs/design/gpu/README.cn.md 2.5),
-        // and the statement before it in its block's chain orders it the same way
-        // (docs/design/effects/edges.cn.md 1, 5.3). One question, one answer: the face's wait.
+        // region that holds the node reads nothing through them
+        // (docs/design/targets/gpu/compile.cn.md 2), and the statement before it in its block's
+        // chain orders it the same way (docs/design/evaluation/evaluation.cn.md 2). One question,
+        // one answer: the face's wait.
         for (const rt::gc_node_ref_t pred : graph.view().predecessors(id, camel::graph::EdgeKind::Wait))
             nodes[id].order.push_back(pred);
         nodes[id].output = id == graph.outputNodeRef() || id == graph.exitNodeRef();
@@ -817,7 +818,7 @@ std::string inspectRegions(
     }
     // The table is the compiler's view of the value's closure, so it says the same thing the pass
     // would: code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region
-    // (docs/design/gpu/README.cn.md 2.5).
+    // (docs/design/targets/gpu/compile.cn.md 2).
     camel::runtime::GraphDraftGroup closure(
         context,
         &function,

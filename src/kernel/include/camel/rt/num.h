@@ -3,7 +3,7 @@
 
 /*
  * Numbers in the programs std::cpp writes: the arithmetic of the language and the conversions
- * between numbers (design principles 5.1, "数值").
+ * between numbers (design principles 7.1, "数值").
  *
  * Each function does what the operator of the runtime with the same name does (the URI is
  * given with it; src/kernel/builtin/operators/ops.cpp and cast.cpp), including where that is a
@@ -58,7 +58,7 @@ template <std::integral T> T divide(T a, T b, const Site &site) {
 }
 
 /// The float quotient: a zero divisor gives an infinity or a NaN, as IEEE 754 says, so there is no
-/// fault here and no site to report (design principles 7.1).
+/// fault here and no site to report (design principles 8.1).
 template <std::floating_point T> constexpr T divide(T a, T b) { return a / b; }
 
 template <typename T> T remainder(T a, T b, const Site &site) {
@@ -70,7 +70,7 @@ template <typename T> T remainder(T a, T b, const Site &site) {
 
 } // namespace detail
 
-/// Integer `+`, `-`, `*` and unary `-`: they wrap around (design principles 5.1).
+/// Integer `+`, `-`, `*` and unary `-`: they wrap around (design principles 7.1).
 constexpr int64_t add(int64_t a, int64_t b) { return camel::utils::wrapAdd(a, b); }
 constexpr int64_t sub(int64_t a, int64_t b) { return camel::utils::wrapSub(a, b); }
 constexpr int64_t mul(int64_t a, int64_t b) { return camel::utils::wrapMul(a, b); }

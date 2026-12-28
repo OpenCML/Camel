@@ -1,6 +1,6 @@
 /**
  * The right side of `as` is a type position, so a type expression may stand there, not only a
- * type name (design principles 5.6): a cast to a computed type names the type it converts to,
+ * type name (design principles 7.6): a cast to a computed type names the type it converts to,
  * and converting a value to the type it already has does nothing.
  */
 

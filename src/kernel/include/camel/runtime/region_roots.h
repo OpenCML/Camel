@@ -4,7 +4,7 @@
 #pragma once
 
 /*
- * Which region decides whether a node runs (design principles 3.1, 3.7; the region table of
+ * Which region decides whether a node runs (design principles 3.1, 4.1; the region table of
  * camel/runtime/graph.h): the innermost arm or loop region the node sits in, and the PICK or LOOP
  * whose running is that region's running.
  *

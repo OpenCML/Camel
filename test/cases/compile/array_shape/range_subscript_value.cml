@@ -1,6 +1,6 @@
 /**
  * A subscript dispatches on the type of the value written in the dimension, not on how it is
- * spelled (design principles 5.4): an `int` takes a position, a `Range` value slices, and an
+ * spelled (design principles 7.4): an `int` takes a position, a `Range` value slices, and an
  * `int[]` takes the listed positions. `let r = 1..4; xs[r]` is the same slice as `xs[1..4]`, and a
  * range with a step slices by that step. The range written directly at the brackets and the range
  * held in a name are the same value and the same slice.

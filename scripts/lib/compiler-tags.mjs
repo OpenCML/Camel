@@ -17,7 +17,7 @@
  *
  * one line per tag with the positions it allows. A tag written on a function is allowed when the
  * table lists `func` for it, or `nodes`: a `nodes` tag written on a function holds for the nodes of
- * its body (design principles 6.2).
+ * its body (design principles 9.2).
  */
 
 import { spawnSync as defaultSpawnSync } from './child-process.mjs'

@@ -1,7 +1,7 @@
 /**
  * `^` on the two reduced-precision float types.
  *
- * bf16 and f16 are floating types of the language (design principles 7.3), so `x ^ y` on them is
+ * bf16 and f16 are floating types of the language (design principles 8.3), so `x ^ y` on them is
  * the power of any other float: both operands widen to f32, the power is computed there, and the
  * result is rounded once into the element type, which is the one arithmetic path of the type.
  * `:op/pow_bf` and `:op/pow_f6` are the two operators behind it, and the result keeps the
@@ -32,7 +32,7 @@
  *
  * The element type of the result is pinned twice: statically, because `let r: bf16 = x ^ y`
  * compiles only if the operator answers a bf16 (there is no implicit numeric conversion, design
- * principles 5.1), and at run time by the size of a `bf16[]` holding the results, which is two
+ * principles 7.1), and at run time by the size of a `bf16[]` holding the results, which is two
  * bytes an element. An operator that answered in f32 fails the first and would print four bytes an
  * element in the second.
  */

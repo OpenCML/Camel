@@ -844,7 +844,7 @@ class ConstantEvaluator {
         }
         // Nothing is added for the types that are neither: being a leaf is a tag a declaration
         // states, and a case that names one is asked about the declaration there (design
-        // principles 6.2). This fold holds no builder and so cannot read a declaration, which is
+        // principles 9.2). This fold holds no builder and so cannot read a declaration, which is
         // why such a case is not folded here: the same match is read by the build itself.
         for (size_t i = 1; i < node->size(); ++i) {
             if (node->at(i)->typeCaseTagCount() != 0) {

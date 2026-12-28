@@ -2,7 +2,7 @@
  * A type variable written as a function is the conversion of the type it is bound to: `T(x)` in
  * `widen::<T>` is `f32(x)` at `T = f32`, `int(x)` at `T = int`. It is the same name the type is
  * written with, so a scalar converts as `f32(x)` does and an array elementwise (design
- * principles 5.1).
+ * principles 7.1).
  */
 
 import { ones } from tensor

@@ -1,5 +1,5 @@
 // `graph` is declared `readonly`: nothing that runs writes the graph a function is, so a clause
-// cannot declare a write of it (design principles 9.12, 15.5). `uses var graph` is that write, and
+// cannot declare a write of it (design principles 11.3, 3.3). `uses var graph` is that write, and
 // it is a type error -- the diagnostic names the resource and the modifier that forbids it.
 //
 // `readonly_resource_read.cml` is the same program with the bare entry, and it compiles.

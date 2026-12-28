@@ -68,7 +68,7 @@ bool isTerminal() {
 // on a pipe, which is what every program a plan runs and every `spawnSync(..., { input })` child
 // gets, and it reads 0 on a redirected file too. Asking it alone made a piped program see no input
 // on this platform, where the POSIX side's `select` answers for a terminal, a pipe and a file alike
-// (design principles 11.5: the same program says the same thing on every platform). So the console
+// (design principles 14.5: the same program says the same thing on every platform). So the console
 // keeps `_kbhit`, a pipe is peeked without consuming a byte, and a file is read while its pointer
 // is short of its end. Nothing waiting is "no input", whether the end of the pipe has come or the
 // writer has not written yet.

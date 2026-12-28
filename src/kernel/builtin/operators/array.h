@@ -17,7 +17,7 @@ std::unordered_map<std::string, operator_t> getArrayOpsMap();
 
 /// Declares what the operators of the map are: every one of them is pure except the in-place
 /// forms the compiler introduces for `xs = xs->sort`, which change their operand (design
-/// principles 11.3). One entry per operator, and one operator per element type: the sorts and the
+/// principles 14.5). One entry per operator, and one operator per element type: the sorts and the
 /// reductions both name the element type they take in their own name (`sort_i`, `sum_d`, ...), so
 /// none of them asks an array which element type it holds and none of them faults on a type it
 /// does not take — such a call has no declaration to compile through at all.
@@ -30,7 +30,7 @@ void declareArrayOperatorFacts();
 // with its own `when` (`Builder::declaredRuleApplies`), so the element type is known where the
 // executor is chosen: an element type no declaration admits has no executor and runs the Camel
 // body, and the executor of an admitted type runs every call of that type (design
-// principles 5.5, 10.4; one operator, per-type executors).
+// principles 7.5, 8.8; one operator, per-type executors).
 
 // `sum`, one per element type that has an executor:
 slot_t __array_sum_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

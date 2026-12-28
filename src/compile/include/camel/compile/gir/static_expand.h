@@ -4,7 +4,7 @@
 /*
  * What a rule application knows as constants, and the right side built with them.
  *
- * A `static` step is done where the graph is built (design principles 6.5): in ordinary code and
+ * A `static` step is done where the graph is built (design principles 9.7): in ordinary code and
  * in a generic instance that is the build of the module, and on a rule's right side it is the
  * application of the rule. This header is the compile side's entry for that second time: the
  * rule engine has matched the left side and holds the values the left side bound to the rule's

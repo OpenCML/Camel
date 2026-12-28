@@ -197,7 +197,7 @@ export func fntwo(n: int) => int {
 }
 )cml";
 
-/// A body that may fault: dividing by a parameter can divide by zero (design principles 3.9).
+/// A body that may fault: dividing by a parameter can divide by zero (design principles 3.6).
 constexpr const char *kRiskyText  = R"cml(export func risky(x: int) => int {
     return 10 / x
 }

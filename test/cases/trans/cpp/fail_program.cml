@@ -1,4 +1,4 @@
-// `fail` (:op/fail, design principles 3.9): the fault the program raises itself, under the kind
+// `fail` (:op/fail, design principles 3.6): the fault the program raises itself, under the kind
 // it wrote. It stands as a statement, as the right of a `let`, and as the arm of a branch; a
 // function declared `never` gives no value, so its call stands where an int is wanted; and the
 // fault of a call an the `try` block wraps is an error value whose kind is the one the program wrote.

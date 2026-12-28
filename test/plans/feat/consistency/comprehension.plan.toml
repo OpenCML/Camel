@@ -2,7 +2,7 @@ id = "consistency.comprehension"
 order = 361
 tier = "fast"
 tags = ["feat", "consistency", "compile", "comprehension"]
-desc = "[e for x in xs if c] is filter then map: the same graph as the two calls written out (design principles 4.2)"
+desc = "[e for x in xs if c] is filter then map: the same graph as the two calls written out (design principles 6.2)"
 
 [defaults]
 cores = 4
@@ -190,7 +190,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "comprehension.shadowed"
-desc = "A module that defines its own `map` and `filter`: a call written with one of the names reaches the module's own function, and the library function of the same spelling is not a candidate beside it -- the first layer that has the name answers (design principles 10.2) -- so `xs->map<...>` prints `my map` and `xs->filter<...>` prints `my filter`. A comprehension is not a call of either, so the two comprehensions print their arrays."
+desc = "A module that defines its own `map` and `filter`: a call written with one of the names reaches the module's own function, and the library function of the same spelling is not a candidate beside it -- the first layer that has the name answers (design principles 14.2) -- so `xs->map<...>` prints `my map` and `xs->filter<...>` prints `my filter`. A comprehension is not a call of either, so the two comprehensions print their arrays."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/shadowed.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -333,7 +333,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.race_reports_a_fault_before_the_winner"
-desc = "An arrived `each` read by `->first` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. An arrived `each` takes the first round to finish (design principles 3.6); a round that faults before the winner appears ends the read with that fault, and which fault is reported when several are seen at once is not specified (docs/design/release/evaluation/concurrency.cn.md section 7)."
+desc = "An arrived `each` read by `->first` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. An arrived `each` takes the first round to finish (design principles 4.2); a round that faults before the winner appears ends the read with that fault, and which fault is reported when several are seen at once is not specified (docs/design/evaluation/concurrency.cn.md section 7)."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
 args = ["${case}", "std::nvm"]
@@ -358,7 +358,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 cores = 8
 name = "each.race_the_lowest_fault_wins.parallel"
-desc = "The lowest-index fault wins at eight threads, where round order and completion order disagree. An arrived `each` over 840 rounds runs in parallel ranges: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and the condition keeps only those three rounds. All three may start; round 421's fault arrives while round 0 is still burning, and round 422 may have answered before round 0's fault is known; once that fault is known a started round above 0 stops at its next node (design principles 3.6; `docs/design/release/principles.cn.md:176`; `docs/design/release/reference/repetition.cn.md:174`). Yet the report is round 0's message -- the lowest-index fault -- because `each` reports the lowest-index fault whichever round reached its fault first (design principles 3.6). The test reads the reported fault and not a scheduler line: the parallel range's split is not pinned, so no start count or range count is asserted."
+desc = "The lowest-index fault wins at eight threads, where round order and completion order disagree. An arrived `each` over 840 rounds runs in parallel ranges: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and the condition keeps only those three rounds. All three may start; round 421's fault arrives while round 0 is still burning, and round 422 may have answered before round 0's fault is known; once that fault is known a started round above 0 stops at its next node (design principles 4.2; `docs/design-principles.cn.md:176`; `docs/reference/repetition.cn.md:175`). Yet the report is round 0's message -- the lowest-index fault -- because `each` reports the lowest-index fault whichever round reached its fault first (design principles 4.2). The test reads the reported fault and not a scheduler line: the parallel range's split is not pinned, so no start count or range count is asserted."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -383,7 +383,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.race_the_lowest_fault_wins.serial"
-desc = "The same arrived `each` on a single-threaded back end: the rounds run in index order, round 0 starts and faults, and rounds 421 and 422 never start. The case prints a line when each of the three would start; this entry reads round 0's line and the reported fault, and reads that the two higher rounds have no start line. It does not assert a start count: on this back end the count follows from that start set, while on the parallel back end it is not pinned (design principles 3.6)."
+desc = "The same arrived `each` on a single-threaded back end: the rounds run in index order, round 0 starts and faults, and rounds 421 and 422 never start. The case prints a line when each of the three would start; this entry reads round 0's line and the reported fault, and reads that the two higher rounds have no start line. It does not assert a start count: on this back end the count follows from that start set, while on the parallel back end it is not pinned (design principles 4.2)."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
 args = ["--threads", "${cores}", "${case}", "std::nvm"]
@@ -396,7 +396,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 cores = 8
 name = "each.fault_stops_rounds_above.parallel"
-desc = "A round that a lower fault abandons stops at its next node. Over sixty-four rounds, round 0 waits for round 32's start signal and then faults; round 32 is inside the call `fib(31)`, which runs to its return and writes its sink, and the node after that call would record that a round above the fault ran on. The call is one node and completes, while the round's next node must not run (`docs/design/release/principles.cn.md:176`; `docs/design/release/reference/repetition.cn.md:174`). `try` catches the low fault so the effects are read after the rounds join; signals, not a duration, order the two rounds, and the split is not pinned."
+desc = "A round that a lower fault abandons stops at its next node. Over sixty-four rounds, round 0 waits for round 32's start signal and then faults; round 32 is inside the call `fib(31)`, which runs to its return and writes its sink, and the node after that call would record that a round above the fault ran on. The call is one node and completes, while the round's next node must not run (`docs/design-principles.cn.md:176`; `docs/reference/repetition.cn.md:175`). `try` catches the low fault so the effects are read after the rounds join; signals, not a duration, order the two rounds, and the split is not pinned."
 kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -429,7 +429,7 @@ timeout_ms = 600000
 [[tests]]
 cores = 1
 name = "each.fault_stops_rounds_above.starts_below"
-desc = "A round below the fault still starts, and a round above it does not start after the fault is known. Over the sixty-four rounds `0 .. 64`, each round adds one to `started` at its first node and round 60 faults at once. On a single-threaded back end rounds 0 through 60 start and rounds 61 through 63 do not: the program prints `started rounds: 61`, and the report is round 60's `StopAt60`, the lowest-index fault (design principles 3.6; `docs/language/04_execution_model.md:401`)."
+desc = "A round below the fault still starts, and a round above it does not start after the fault is known. Over the sixty-four rounds `0 .. 64`, each round adds one to `started` at its first node and round 60 faults at once. On a single-threaded back end rounds 0 through 60 start and rounds 61 through 63 do not: the program prints `started rounds: 61`, and the report is round 60's `StopAt60`, the lowest-index fault (design principles 4.2; `docs/reference/errors.cn.md 5.2`)."
 kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_starts.cml"
 args = ["--threads", "${cores}", "${case}", "std::nvm"]
@@ -442,7 +442,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 cores = 8
 name = "each.fault_stops_rounds_above.starts_below.parallel"
-desc = "The same sixty-four-round fault on the parallel back end. A round above 60 may already have started before round 60's fault is known, so the started count is not pinned and not read; the report is still round 60's `StopAt60`, the lowest-index fault, and a round above it that started is allowed to stop at its next node (design principles 3.6; `docs/design/release/principles.cn.md:176`)."
+desc = "The same sixty-four-round fault on the parallel back end. A round above 60 may already have started before round 60's fault is known, so the started count is not pinned and not read; the report is still round 60's `StopAt60`, the lowest-index fault, and a round above it that started is allowed to stop at its next node (design principles 4.2; `docs/design-principles.cn.md:176`)."
 kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_starts.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -455,7 +455,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 cores = 8
 name = "each.atomic_round_finishes_region.parallel"
-desc = "An atomic region that a lower fault abandons finishes before the round stops. Over the outer `each`'s sixty-four rounds, round 0 waits for round 32's start signal and then faults; round 32 runs an inner `each ... do atomic (sink)` whose one round wrote the sink once, signalled, and is in the call `fib(31)`, which runs to its return; after it the atomic body writes the sink a second time and leaves the region. The abandoned round finishes the region and gives its lock back at the region's own end, so the resource holds both writes; a round abandoned before it takes the lock holds neither (`docs/design/release/principles.cn.md:176`; `docs/design/release/reference/repetition.cn.md:174`; `docs/design/release/reference/evaluation.cn.md:309`). `try` catches the low fault, so the resource is read after the rounds have joined; signals, not a duration, order the two rounds, and the split is not pinned."
+desc = "An atomic region that a lower fault abandons finishes before the round stops. Over the outer `each`'s sixty-four rounds, round 0 waits for round 32's start signal and then faults; round 32 runs an inner `each ... do atomic (sink)` whose one round wrote the sink once, signalled, and is in the call `fib(31)`, which runs to its return; after it the atomic body writes the sink a second time and leaves the region. The abandoned round finishes the region and gives its lock back at the region's own end, so the resource holds both writes; a round abandoned before it takes the lock holds neither (`docs/design-principles.cn.md:176`; `docs/reference/repetition.cn.md:175`; `docs/reference/evaluation.cn.md:309`). `try` catches the low fault, so the resource is read after the rounds have joined; signals, not a duration, order the two rounds, and the split is not pinned."
 kind = "positive"
 case = "../../../cases/consistency/comprehension/atomic_round_finishes_region.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -547,7 +547,7 @@ expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", 
 # are not ordered among themselves, so the value the statement after it reads would depend on which
 # rounds ran. What the body looks like node by node does not change that -- a write inside a nested
 # `loop` and a write inside an arm of an `if` are the same write -- so the report is the same one in
-# both shapes, and it stands where the write is written (docs/design/release/structures/delivery.cn.md 3.2).
+# both shapes, and it stands where the write is written (docs/design/structures/delivery.cn.md 3.2).
 [[tests]]
 name = "each.err_writes_outside_through_a_loop"
 desc = "A round that assigns to a name declared outside the body is reported by name, where the write is, with the two repairs: a `loop` that carries the value between rounds, or a resource to accumulate from rounds that have no order. The report is made while the graph is built, so every back end answers with it -- the same code at the same position."
@@ -650,7 +650,7 @@ backends_agree = ["exit_code"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// An EACH says its rounds have no order among them (design principles 3.6), so the lines the rounds
+// An EACH says its rounds have no order among them (design principles 4.2), so the lines the rounds
 // print are one set: one line per round, in no promised order -- on a parallel back end a round's
 // print reaches the output while the join is still waiting for the others, so a line's position says
 // nothing and only its presence and count do. Everything else here is a value the join fixes, and
@@ -918,7 +918,7 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
-# --- `each` over the iteration spaces `for` gives beyond an array (design principles 3.10) ---
+# --- `each` over the iteration spaces `for` gives beyond an array (design principles 4.3) ---
 
 [[tests]]
 name = "each.over_string"
@@ -1425,7 +1425,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.imported_stream_for_walks"
-desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 10.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop consuming the stream again from its first element and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. EACH over the same space reads it the same way and is pinned by `each_over_stream`."
+desc = "`for` over a type imported from another module: the import brings the module's `operator for` into this program's overloads (design principles 14.1), the space is the stream it answers, and the rounds are 2, 3, 4 -- printed as 234 -- with a second loop consuming the stream again from its first element and counting 3. The same reading the single-module case records, now across an import: what is new here is that the resolution crosses a module boundary. EACH over the same space reads it the same way and is pinned by `each_over_stream`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1437,7 +1437,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 # An interval comprehension is fused: the LOOP takes the pair of its two bounds and a round takes
-# `from + round`, so no array of the interval is ever built (design principles 4.2). The values are
+# `from + round`, so no array of the interval is ever built (design principles 6.2). The values are
 # the interval's own -- ascending, one round, two that name none, a thousand rounds, a condition --
 # and the allocation reading asks the large one instead of arguing.
 [[tests]]
@@ -1843,7 +1843,7 @@ timeout_ms = 120000
 
 # A `try` block's fault domain is the call of the block's own graph, not a node of the caller: the
 # block's body is a graph whose exit turns a fault into the error of the value it hands on (design
-# principles 3.9). An element that divides by zero answers with the error value while the elements
+# principles 3.6). An element that divides by zero answers with the error value while the elements
 # beside it still answer -- the domain ends with the call, not with the run -- and the reading is
 # the same where the elements run on the pool, which is what `-t 8` here asks for.
 [[tests]]

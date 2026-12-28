@@ -300,7 +300,7 @@ class TypedTree {
         size_t first = 0;
     };
 
-    /// A lambda whose signature the position completes (design principles 5.9): the written
+    /// A lambda whose signature the position completes (design principles 7.9): the written
     /// function type with every pack expanded into its members and a `with` list the lambda does
     /// not write adopted from the position, the packs its list wrote, or the refusal the position
     /// gives one of its parameters. The graph builder reads this record and completes nothing of

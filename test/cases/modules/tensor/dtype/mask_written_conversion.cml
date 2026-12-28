@@ -3,7 +3,7 @@
  * selects the value the mask keeps and answers zero where it does not, and `x * f32(mask)`
  * reads the mask as the number it stands for. Both compute in the tensor's element type - the
  * bytes each answer occupies say so, four an element and not eight - and both are the same numbers
- * the mask idiom always gave (design principles 5.1).
+ * the mask idiom always gave (design principles 7.1).
  */
 
 import { reshape, where, sum, to_bytes } from tensor

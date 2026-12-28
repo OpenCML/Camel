@@ -17,7 +17,7 @@
 #include <vector>
 
 /*
- * Struct types (design principles 5.2).
+ * Struct types (design principles 7.2).
  *
  * Two kinds share this class:
  *
@@ -103,7 +103,7 @@ class StructDecl {
     /// `name` is the name as written, qualified by its namespaces; `params` are the type
     /// parameters of a generic declaration (empty otherwise). `module` is the module that
     /// declares the type: an operator on a value of the type is looked for there as well
-    /// (design principles 5.7), so the declaration keeps the module it belongs to. A module
+    /// (design principles 7.7), so the declaration keeps the module it belongs to. A module
     /// outlives every declaration it makes (the context holds it for the whole run), so the
     /// declaration keeps it without owning it.
     static StructDecl *create(
@@ -112,7 +112,7 @@ class StructDecl {
     const std::string &name() const { return name_; }
     /// The module that declares this type, or nullptr when the declaration was made outside a
     /// module. It is the module itself, not a name of it: a named type's identity is the
-    /// declaration (design principles 5.2), and the one thing a reader needs from it -- which
+    /// declaration (design principles 7.2), and the one thing a reader needs from it -- which
     /// module's operators a value of the type goes to (5.7) -- is answered without searching
     /// any collection for a name.
     module::Module *module() const { return module_; }
@@ -147,7 +147,7 @@ class StructDecl {
 
 // Immutable StructType: type information is embedded directly in the object.
 /// How a struct value of the type `source` relates to the type `target` (design principles
-/// 5.2). This is the one place that says it; the implicit entrance (`assignableFrom`), the
+/// 7.2). This is the one place that says it; the implicit entrance (`assignableFrom`), the
 /// explicit `as` (`castSafetyFrom`), the entrance of an unnamed value into a named type
 /// (`structFieldsMatchByName`) and the copy the builder makes (`convertStructValue`) all ask it.
 ///
@@ -252,7 +252,7 @@ class StructType : public CompositeType {
     virtual CastSafety castSafetyFrom(Type *sourceType) const override;
     /// Whether a value of `sourceType` enters this struct type, judged by the two types' structure:
     /// a value whose fields are this type's, in this type's order, is a value of this type, and the
-    /// slot keeps its fields (design principles 5.2). That step moves nothing and cannot fail; a
+    /// slot keeps its fields (design principles 7.2). That step moves nothing and cannot fail; a
     /// copy through another field order is a conversion the program writes (`as`).
     virtual bool castEntersFrom(Type *sourceType) const override;
     virtual slot_t castSlotFrom(

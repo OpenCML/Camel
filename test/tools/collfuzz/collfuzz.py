@@ -13,7 +13,7 @@ reference answer does not come from Camel.
 
 Every program is then run under several representations of the collections (the default
 tree, the flat sorted array, and trees of tiny nodes, where a few dozen entries already make
-a tree several levels high; docs/technical/31_map_and_set.md, section 5.7), on several back
+a tree several levels high; docs/internals/values-memory.cn.md, section 4), on several back
 ends and collector settings. Each run must print exactly the reference answer, so the runs
 also agree with each other byte for byte. Every table an operation returns is checked
 against the invariants of the tree (`--coll validate=on`).

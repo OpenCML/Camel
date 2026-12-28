@@ -1,5 +1,5 @@
 /**
- * `fs::remove` and `fs::remove_dir` return `void!` (design principles 3.9): removing a path
+ * `fs::remove` and `fs::remove_dir` return `void!` (design principles 3.6): removing a path
  * that is not there is an error value of kind NotFound, not a silent success; a refusal by the
  * file system is PermissionDenied; `remove` refuses a directory and `remove_dir` refuses a
  * file and a directory that is not empty (no recursive delete). Each error value's location is

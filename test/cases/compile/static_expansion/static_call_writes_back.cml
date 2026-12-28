@@ -2,7 +2,7 @@
  * `static` marks a call the build makes. A function whose parameter it writes back (`var`)
  * gives the caller's variable a value when the call returns; a call expanded where it stands
  * has no return to hand that value back through, so the marked step cannot be done and is a
- * compile-time error where it stands (design principles 6.5).
+ * compile-time error where it stands (design principles 9.7).
  */
 
 func add(x: int, var total: int) => int sync {

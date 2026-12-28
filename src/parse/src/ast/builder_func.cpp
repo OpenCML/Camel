@@ -263,7 +263,7 @@ bool Builder::rejectVjpAnnotation(cst::FuncAnno context) {
         .commit(
             annotation,
             "a derivative rule is a declaration tag now: write '#" + tag +
-                "(rule)' before the function (design principles 6.2, 8)");
+                "(rule)' before the function (design principles 9.2, 9.8)");
     return true;
 }
 
@@ -296,7 +296,7 @@ bool Builder::rejectDecoratorOnDeclaration(cst::FuncAnno context, const std::str
 /*
 funcAnno   : '@' identRef (angledValues | parentIdents)? ;
 A decorator: the value that transforms the function or block it is written on (design principles
-6.1). `@name` is the decorator itself, `@name<args>` the decorator bound to its with-arguments.
+9.1). `@name` is the decorator itself, `@name<args>` the decorator bound to its with-arguments.
 */
 Value Builder::visitFuncAnno(cst::FuncAnno context) {
     ENTER("FuncAnno");
@@ -323,13 +323,13 @@ funcDecl   :
         (WITH angledParams)?
         EXPORT? modifiers?
         FUNC identRef parentParams ('=>' typeExpr)? stmtBlock ;
-The result type is written `=> T` (design principles 4.4); a `:` there introduces no type and
+The result type is written `=> T` (design principles 6.4); a `:` there introduces no type and
 is refused at the `:`.
 */
 Value Builder::visitFuncDecl(cst::FuncDecl context) {
     ENTER("FuncDecl");
 
-    // A decorator transforms the function (design principles 6.1): `@d f` is `let f = d(f0)`,
+    // A decorator transforms the function (design principles 9.1): `@d f` is `let f = d(f0)`,
     // where f0 is the function as declared. The removed `@name(args)` and `@vjp`/`@jvp`
     // spellings keep their own explanation, and the retired attribute `@kernel` is refused.
     node_ptr_t annoListNode = nullptr;
@@ -345,7 +345,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     }
 
     // A function written without a body is a declaration of an operator of a C++ module (design
-    // principles 6.4): the signature is the whole of it. Its token range and origin end with the
+    // principles 9.4): the signature is the whole of it. Its token range and origin end with the
     // signature, not with a block that is not there.
     const auto blockContext = context->get<cst::StmtBlock>();
     node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
@@ -370,7 +370,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     }
     funcType->setModifiers(modSet);
 
-    // The type parameters declared at the head (`func first::<T>(...)`, design principles 5.5).
+    // The type parameters declared at the head (`func first::<T>(...)`, design principles 7.5).
     // They are the names the declaration's type variables are; the GCT builder puts them in
     // scope before it visits a parameter type, so one of them wins over a type of the same name.
     // One written with `...` is a pack and not one type (`func zip::<...A>`, 5.6).
@@ -413,7 +413,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     }
 
     // The name: an identifier, or the operator of an overload (`func operator +(a, b)`, design
-    // principles 4.3). An overload is a function under the reserved name of its operator
+    // principles 6.3). An overload is a function under the reserved name of its operator
     // (`__add__`), chosen by the symbol and the number of parameters (`-` with one is the
     // negation). It is not qualified by an enclosing namespace: an operator has no name a
     // program could qualify, and every overload of it is one set (10.2). A symbol that cannot
@@ -472,7 +472,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDoc(docOf(context));
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setOperatorSymbol(operatorSymbol);
     // The namespaces of the block the declaration is written in, for every function: an
-    // operator's name does not say them (design principles 4.3), and any declaration's scope is
+    // operator's name does not say them (design principles 6.3), and any declaration's scope is
     // its block.
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDeclaredIn(namespaceStack_);
     if (annoListNode) {
@@ -480,9 +480,9 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     }
     // The tag uses written before the function. They are read when the
     // function is compiled: a tag declared `on func` belongs to the declaration, one declared
-    // `on nodes` to the nodes of its body (design principles 6.2).
+    // `on nodes` to the nodes of its body (design principles 9.2).
     addTagUses(funcDeclNode, context);
-    // Where the implementation of a `native` declaration lives (design principles 6.4): the
+    // Where the implementation of a `native` declaration lives (design principles 9.4): the
     // clause is carried as a repeated child of the declaration, the way a tag use is, and holds
     // the URI as the string constant it is. The declaration's meaning is that implementation, so
     // the readers of a declaration look for it the same way they look for the tag that used to
@@ -521,7 +521,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
 
 /*
 restValue : '...' dataExpr ;
-The argument is a compile-time tuple whose elements are the arguments (design principles 5.5);
+The argument is a compile-time tuple whose elements are the arguments (design principles 7.5);
 GCT keeps the marker and GIR expands it at the call.
 */
 Value Builder::visitRestValue(cst::RestValue context) {
@@ -544,7 +544,7 @@ Value Builder::visitKeyTypePair(cst::KeyTypePair context) {
     if (context->type()) {
         *namedTypeNode << any2node(visitType(context->type()));
     }
-    // The tags of a field (design principles 6.2): kept with the named type, so that the type
+    // The tags of a field (design principles 9.2): kept with the named type, so that the type
     // declaration that owns the field can record them (`#tag x: int`).
     addTagUses(namedTypeNode, context);
     LEAVE("KeyTypePair");
@@ -572,10 +572,10 @@ Value Builder::visitKeyValuePair(cst::KeyValuePair context) {
 /*
 keyParamPair : ('var' | 'const' | 'constas')? identDef (':' typeExpr ('=' dataExpr)?)?
     | '...' identDef (':' typeExpr)? ;
-A type left out is a lambda's parameter (design principles 5.9): it stands as an InferTypeLoad,
+A type left out is a lambda's parameter (design principles 7.9): it stands as an InferTypeLoad,
 which GCT lowers to a hole and GIR fills from the function type the position expects. A `constas`
 parameter writes its type; one left out stays a pair with no type child, so GCT can report it
-(design principles 5.4).
+(design principles 7.4).
 */
 Value Builder::visitKeyParamPair(cst::KeyParamPair context) {
     ENTER("KeyParamPair");

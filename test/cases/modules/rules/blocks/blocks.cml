@@ -1,5 +1,5 @@
 /**
- * Statement-block rules (design principles 9.11): a rule side is a block of statements and a
+ * Statement-block rules (design principles 11.2): a rule side is a block of statements and a
  * value. Each pass isolates one rule, so every target names its own rewriting.
  */
 import state

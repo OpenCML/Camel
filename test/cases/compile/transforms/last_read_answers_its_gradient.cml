@@ -3,7 +3,7 @@
 // the last position of an array of the operand's length, and every other position keeps a zero.
 //
 // The length is the whole difficulty. A transpose rule is handed the cotangent and no forward value
-// (design principles 4.3), and `T[]` carries no length in its type (5.4), so the array the zeros are
+// (design principles 6.3), and `T[]` carries no length in its type (5.4), so the array the zeros are
 // built from is one the reverse side cannot see. The linear half states it instead: the tangent of
 // the read is taken in a spelling that also carries the number of elements, which is the arrangement
 // `tensor.pick_at` exists for and the array read already uses for its own count.

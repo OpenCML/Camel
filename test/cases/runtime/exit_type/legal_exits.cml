@@ -7,7 +7,7 @@
  *     the caller reads nothing back, so the graph names an `int` exit under a `void` signature.
  *     This is the one pair the seal leaves alone, and `42` must stay a legal program.
  *   * `open_rank_from_any` -- declared `float[...]`, and the value is a `float[]`: an open rank
- *     takes any rank of its element type (design principles 5.4).
+ *     takes any rank of its element type (design principles 7.4).
  *   * `any_rank_from_fixed` -- declared `float[]`, and the value is a `f32[3]`: an unknown extent
  *     takes a known one.
  *   * `rank_zero_read` -- a position read of a `float[...]` is a `float`, so this is an equal pair
@@ -16,7 +16,7 @@
  *     the exit is a `float?`.
  *   * `fallible_value` -- a declared `int!` handed a value: the exit is the boxed `int!`.
  *   * `named_struct_from_a_value` -- a declared named type handed an unnamed value whose fields
- *     are its fields (design principles 5.2).
+ *     are its fields (design principles 7.2).
  *   * `same_type` -- `int` for `int` and `float` for `float`, the ordinary reading, which a check
  *     of "the same type" and a check of "assignable" must both accept.
  *

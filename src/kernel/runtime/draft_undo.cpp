@@ -753,7 +753,7 @@ void GraphDraft::noteLowLevelEdit(gc_node_ref_t id) {
     // The low-level entry of the edit record (src/kernel/runtime/draft_edit.cpp): the node and the
     // region it is in. With a named edit open the node's region goes into that edit's union instead
     // -- what it changes in place is that edit's, and the table of
-    // docs/design/graph-editing/README.cn.md 8.1 owes the effect and order checks nothing for a
+    // docs/design/evaluation/effect-facts.cn.md 4 owes the effect and order checks nothing for a
     // named edit that keeps both promises.
     noteEditedNode(id, true);
 }

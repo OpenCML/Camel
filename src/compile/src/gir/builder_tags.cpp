@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Resolving the `#` tags of a program (design principles 6.2).
+ * Resolving the `#` tags of a program (design principles 9.2).
  *
  * The GCT builder keeps the uses written on a declaration beside its node (GCT::Tree). Here,
  * where imports and this module are known, each use is resolved once: which tag it names,
@@ -18,7 +18,7 @@
  *     tag::ofDeclaration / ofField.
  *
  * A tag keeps the name it is written with and does not enter the value namespace (design
- * principles 6.2): `#tag` resolves among the tags -- declared
+ * principles 9.2): `#tag` resolves among the tags -- declared
  * here, imported by name, or qualified through an imported module -- and a function, a type or a
  * value of that name is a different name, which `#tag` neither finds nor hides.
  */
@@ -305,7 +305,7 @@ std::string positionsText(camel::core::tag::Positions positions) {
 std::optional<camel::core::tag::TagId> Builder::tagNamed(const std::string &written) {
     // The one resolution the checker also asks (ruleset_tag.h): a local declaration first, then a
     // core tag of an unqualified name, then the tag an import brings. A function, type or value of
-    // the name is not the tag (design principles 6.2).
+    // the name is not the tag (design principles 9.2).
     return camel::compile::gir::resolveTagUse(*module_, exports(), written);
 }
 
@@ -485,7 +485,7 @@ camel::core::attr::AttrValueId Builder::tagValueOf(
         case TypeCode::BFloat16:
         case TypeCode::Float16:
             // A bf16 or f16 constant is a real to the pass that reads it: the attribute carries
-            // the value, so the f32 it widens to is what it means (design principles 7.3).
+            // the value, so the f32 it widens to is what it means (design principles 8.3).
             return camel::core::attr::real(
                 std::static_pointer_cast<camel::core::data::HalfData>(data)->toFloat());
         case TypeCode::Bool:
@@ -599,7 +599,7 @@ camel::core::attr::AttrValueId Builder::tagValueOf(
     };
     // The words the refusal uses for each of them. A tag argument is a compile-time value or the
     // name of a function; the rest are declarations, and the message says which one it is (design
-    // principles 6.2: a tag is not a value).
+    // principles 9.2: a tag is not a value).
     const auto declarationText = [](ArgumentDeclaration declaration) -> std::string {
         switch (declaration) {
         case ArgumentDeclaration::Tag:
@@ -615,7 +615,7 @@ camel::core::attr::AttrValueId Builder::tagValueOf(
         }
     };
     // A name that is not the value the parameter takes: reported at the tag, naming what the name
-    // is. `#jvp(mul_jvp)` -- the shape docs/design/program-transforms/README.cn.md section 3
+    // is. `#jvp(mul_jvp)` -- the shape docs/design/transforms/skeleton.cn.md section 2
     // writes, whose argument is a `rule` -- reaches this report: a rule is a declaration, and
     // whether a tag parameter may carry one is open, so the
     // writer is told what was written instead of being told the name is unknown.
@@ -701,7 +701,7 @@ camel::core::attr::AttrValueId Builder::tagValueOf(
         return kindOfValue(actualType->code()) == declared;
     };
     // A struct argument enters the declared struct type before its fact is written: the fact's
-    // fields are in the declaration's order (design principles 5.2, 5.4), whatever order the
+    // fields are in the declaration's order (design principles 7.2, 7.4), whatever order the
     // literal wrote them in or the anonymous struct kept them.
     const auto coerceArgument = [&](const camel::core::tag::ParamType &parameter,
                                     ArgKind declared,
@@ -727,7 +727,7 @@ camel::core::attr::AttrValueId Builder::tagValueOf(
     }
     if (takesFunction) {
         // A parameter declared as a function names a function of the program (design principles
-        // 6.2: `#vjp(cube_rule)`). Its fact is the graph reference of the function
+        // 9.2: `#vjp(cube_rule)`). Its fact is the graph reference of the function
         // (attr::graphRef), not a data value: the graph is added to the reference table of the
         // declaring graph by attachRuleGraphs, so the tag's reader finds it in the frozen graph
         // instead of resolving the name again.
@@ -1145,7 +1145,7 @@ void Builder::addTagFacts(
     }
     const auto value = tagValueOf(*decl, *id, use);
     if (decl->permission != 0) {
-        // A numeric permission is a tag (design principles 6.6, 7.2) but its fact is the
+        // A numeric permission is a tag (design principles 9.5, 8.2) but its fact is the
         // permission column, not an attribute: the nodes get it through the permission scope
         // of the body or block (see visitExecNode and buildFuncBody). On a declaration the tag
         // is recorded too, so the facts query reports what the declaration grants.
@@ -1396,7 +1396,7 @@ std::optional<Builder::ImplTag> Builder::implTagOf(const GCT::node_ptr_t &gct) {
     }
     // `impl` is a tag of the core, so a program writes it without importing anything. The
     // standard declaration is the one this reads; a module that declares a tag of its own with
-    // that name is a different tag, and a use of it is not this one (design principles 10.2).
+    // that name is a different tag, and a use of it is not this one (design principles 14.2).
     const auto implTag = camel::core::tag::find(std::string_view{}, "impl");
     if (!implTag.has_value()) {
         return std::nullopt;

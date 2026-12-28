@@ -1,5 +1,5 @@
 /**
- * Tags (design principles 6.2): a tag is declared with the places it may be written on (and,
+ * Tags (design principles 9.2): a tag is declared with the places it may be written on (and,
  * optionally, the passes that read it), may be grouped into another tag, and is used as `#name`
  * or `#[a, b]`, with an argument, before a function, a type, a field and a block.
  *

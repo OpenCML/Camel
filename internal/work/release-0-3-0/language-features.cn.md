@@ -293,3 +293,9 @@
 - **#8 卡判据对尖**：`C-1216-346` 的“`/// @pure` 注释 0 处”未达——`src/stdlib` 仍余 1 处（`src/stdlib/state.cml:36`）；`C-1216-468` 的 58 条 pass 声明缺 `pure` 仍未清；`C-1216-446` 已补普通无体声明。未开新卡。
 - **#21、#34 的 12-21 说明已过期**：#21 的“实例查找仍是线性比对”在尖上不成立（`InstanceTable` 已是 `unordered_map`）；#34 的“`len`/`is_empty` 仍经 `to_array`”在 e43 已不成立，现缺口是 333 表里的 `range_rounds` 红。
 - **#42 装饰器（D-1221-58 补记滞后）**：`C-1216-343` 已落（T_u `fd32ef79bd`/`8a6f82b5b3`）；`decorators.plan.toml` 有 `type_decorator`、`block_type_decorator`、`type_decorator_args`、`type_decorator_generic` 等类型装饰器用例；本次只读核未跑这些用例，状态记 **全**。D-1221-58 的“类型装饰器未核实”是旧补记，待其记录更新；本页 12-21 的补记保留为历史。
+
+## 文档切换时对出的设计待定
+
+- **多根模式的写法**：旧稿 `(x / y, x % y) => divmod(x, y)` 按"两边都是普通代码"只匹配造了这个元组的地方，而本意是两个值分别出现在两处。要一个不与元组混淆的记号；定下前 `docs/design/graph-editing/rules.cn.md` 不写它。`showcase/naive-in-expert-out.cn.md` 的对应一行等它。
+- **`#shard` 与多卡**（0.4.0）：由谁声明、参数是什么、与 `#on` 怎样并用、`all_reduce` 是不是核心算子。
+- 旧稿的无体 `fact` 关系表、输出后给空图的转译遍、`semantics` 规则库与现行设计相反，不采用：事实须有 `match` 体且一次变换内不变，转译遍交回原图，差分参照是 `std::nvm`。

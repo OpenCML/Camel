@@ -1,6 +1,6 @@
 /**
  * The functions the array module gained when it was rewritten on its own primitives, and the
- * reductions over an array of any rank (design principles 7.7, the module header of
+ * reductions over an array of any rank (design principles 8.7, the module header of
  * stdlib/array.cml): `find_index`, `chunks`, `flatten` of a rank and of nested arrays, `mean`, `argmax` and
  * `argmin` with their tie, NaN and zero rules, and `sum`, `min`, `max` reducing every element in
  * row-major order.

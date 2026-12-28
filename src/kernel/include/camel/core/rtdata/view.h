@@ -107,7 +107,7 @@ bool isViewPointer(const void *pointer);
 
 /**
  * The guard at a store boundary: a view must have been materialised before a value is stored
- * (design principles 10.5). It is live in every build, because the failure it catches is a
+ * (design principles 3.5). It is live in every build, because the failure it catches is a
  * wrong value rather than a crash: a view names one cell of the thread-local view ring, so once
  * the ring turns that cell over, the stored slot reads different bytes and nothing reports it.
  */

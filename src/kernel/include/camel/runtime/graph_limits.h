@@ -6,7 +6,7 @@
  *
  * A node record addresses its four input groups with 16-bit offsets from the first input
  * (camel/runtime/graph.h, GCNode), so one node holds at most 65535 inputs. That is a format
- * limit, not a budget a setting can raise (docs/design/release/principles.cn.md 2.4): the
+ * limit, not a budget a setting can raise (docs/design-principles.cn.md 2.4): the
  * encoding cannot write a node past it. It is a resource limit and not a program fault, so it
  * derives from std::exception and not from RuntimeFault, does not pass through the runtime's
  * try conversion, and is not caught by the runtime's std::runtime_error wrappers that turn an

@@ -24,7 +24,7 @@ import { abs, relu, reshape, sum } from tensor
 
 // The parameter tree: one type, four tensors in two nested structs, plus an `int` leaf the
 // optimizers leave alone. The nesting, the `int` and the written element type are what `nn`'s
-// computed signatures take (see docs/technical/optim.md); the leaf kinds and the values are c2's.
+// computed signatures take (see docs/design/transforms/training.cn.md 4); the leaf kinds and the values are c2's.
 type Linear = {
     weight: f32[...],
     bias: f32[...]

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * What a block's handles may do (docs/design/graph-editing 3 and 4).
+ * What a block's handles may do (docs/design/graph-editing/edit.cn.md 2 and 4).
  *
  * A handle -- a `Graph`, a `Node`, a `Region`, a `TypeRef`, an `Op`, a `Tag`, a `Draft<F>` -- comes
  * from the head of a `view` or an `edit` block and from nowhere else, and it is good for as long as
@@ -51,7 +51,7 @@ namespace {
 
 /// The operators that change a graph: those whose record declares a write of the draft resource.
 /// A view block's handles are refused where one of them is written
-/// (`docs/design/graph-editing/README.cn.md` 3); the question is asked of the operator's
+/// (`docs/design/graph-editing/edit.cn.md` 2); the question is asked of the operator's
 /// declaration, so an operator that changes a graph is one because its record says what it writes,
 /// not because its name is on a list here.
 bool changesAGraph(camel::core::OperId id) {

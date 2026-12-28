@@ -8,7 +8,7 @@
  *
  * The shared state used to be a top-level `var`, whose cell `apply` read and whose name was the
  * module's (`reading:counter`), and the two files are named alike because of it. A module's top
- * level holds no `var` (design principles 205), so what the two bodies share is a declared
+ * level holds no `var` (design principles 14.1), so what the two bodies share is a declared
  * resource: `counter` is a name both functions' clauses reach, not a cell either of them owns.
  * `apply`'s `result fresh` stays: it answers a whole number, which has no place to keep, so the
  * caller cannot reach anything through it. `bump` is written last for the same reason as before --

@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "consistency", "runtime", "entry"]
 desc = "The value `main` returns on the four back ends: an ordinary function's value, never an exit code; the exit code is `process::exit`'s; an unhandled error value at the exit of main"
 
-# Design principles 9.8 ("入口与导出"):
+# Design principles 10.6 ("入口与导出"):
 #   - `main` is an ordinary function and the program has no result: the value it returns is
 #     the function's value, whatever its type, and does not stand for an exit code;
 #   - the exit code is only `process::exit(code)`'s; not calling it means 0;

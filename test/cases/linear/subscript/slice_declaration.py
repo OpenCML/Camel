@@ -12,7 +12,7 @@ call passed.
 
 Why this exists: the declaration and the kernel are written apart (the module states the map, the
 core's scheduler takes the positions) and after the tensor module's own slice kernel was deleted
-nothing compared the two. Design principles 5.4, docs/design/op-semantics section 12.
+nothing compared the two. Design principles 7.4, docs/design/testing/checking.cn.md section 4.
 
 Usage: python slice_declaration.py [--camel PATH]
 """

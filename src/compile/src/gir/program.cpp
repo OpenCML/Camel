@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The program-wide side of the GIR builder (design principles 10.1 "模块"; the graph model,
- * docs/design/graph-model/README.cn.md 3.9.4): one builder per program, and loading in three
+ * The program-wide side of the GIR builder (design principles 14.1 "模块"; the graph model,
+ * docs/design/modules/units.cn.md 6): one builder per program, and loading in three
  * steps.
  *
  * 1. Declare (declareModule): each module, once its construction tree is built, makes the
@@ -23,7 +23,7 @@
  *
  * A library (buildLibrary) is built the same way by a builder of its own, from the library
  * module instead of the entry module and without a call of `main`: the definition libraries
- * of operators (docs/design/op-semantics, section 9), compiled when a definition is first
+ * of operators (docs/internals/operators.cn.md, section 4), compiled when a definition is first
  * asked for, after the program itself is built.
  */
 
@@ -148,7 +148,7 @@ bool Builder::inModule(
     ResourceConflictScope conflictScope(*this);
     UnitContext context(*this, *unit->second);
     // The sides of a rule are functions of the module's top level: no decorator is around them
-    // (language reference 7.6), as for the declarations built above.
+    // (docs/reference/tags.cn.md 1), as for the declarations built above.
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
     body(*this);
     return true;
@@ -832,7 +832,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
         declareCatalogueNativeOperators(unit);
         // The body-less declarations are exported as the operator groups of their names once
         // all of them have been read: the group of a name is its set of overloads (design
-        // principles 10.2). A module written in Camel otherwise exports through the program's
+        // principles 14.2). A module written in Camel otherwise exports through the program's
         // table; an operator group is the module's own, as it is for a C++ module. The name
         // table read the export list: a declaration the module does not export is a private
         // operator of the module.
@@ -840,7 +840,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
         // The `#impl` functions of this module, once every body-less declaration of it is
         // known: each kernel is checked against the function it stands for, and the function's
         // body graph is recorded as the semantic body a call does not use (design principles
-        // 10.4).
+        // 8.8).
         resolveImplDeclarations(root);
         // What step two builds, in the order it is written.
         for (size_t i = 0; i < root->size(); ++i) {
@@ -874,7 +874,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
                 declaration->names = {child->name()};
                 if (!unit.entry) {
                     // Shown with its module wherever it is shown (dumps, diagnostics, the
-                    // debugger), unless it is the entry module's (design principles 10.2).
+                    // debugger), unless it is the entry module's (design principles 14.2).
                     declaration->graph->setName(qualifiedName(unit, child->name()));
                 }
                 program_->topLevelFunctions_[declaration->graph.get()] = declaration.get();
@@ -1001,7 +1001,7 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
     declaration.state = BuildState::Building;
     program_->buildStack_.push_back(&declaration);
     UnitContext context(*this, *declaration.unit);
-    // A declaration of the top level: no decorator is around it (language reference 7.6).
+    // A declaration of the top level: no decorator is around it (docs/reference/tags.cn.md 1).
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
     // Built in the namespace it is declared in, with the `using namespace` of its blocks.
     namespacePath_ = namespacesOf(declaration);
@@ -1050,14 +1050,14 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
 void Builder::reportTopLevelValueEffect(
     const TopLevelDeclaration &declaration, size_t firstNode, const compile_graph_ptr_t &graph) {
     // A module's top level holds the values it declares; a statement that writes outside the
-    // program belongs in a function or in the entry (design principles 205). The top level is
+    // program belongs in a function or in the entry (design principles 14.1). The top level is
     // evaluated once, when the module is loaded -- in every program that imports it, whether or
     // not it reads the value -- so a printing or writing call written here would run before
     // `main` starts. The question asked of the nodes of this build is the narrow one: which of
     // them **writes**, not which of them has an effect. A read is a dependence and not a write,
     // and a module that declares a box of its own is a value like any other -- `state::ref`
     // allocates a resource and writes nothing -- so neither is a statement to move into a
-    // function (design principles 10.1). `writesOutsideAtLoad` states the test; the diagnostic
+    // function (design principles 14.1). `writesOutsideAtLoad` states the test; the diagnostic
     // names the value it was written in.
     auto &draft = graph->transaction().edit();
     for (draft_node_ref_t id = static_cast<draft_node_ref_t>(firstNode); id < draft.nodeSlotCount();
@@ -2977,10 +2977,10 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // units; the table lets its records go when the program goes.
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and
-        // the declaration is held to the promise (design effects plan, step 5). Each unit settled
-        // and recorded its measurements as it was built, within that unit and the units it
-        // imports; link does not settle the program again. The report runs per module below, with
-        // the other diagnostics of the module being reported.
+        // the declaration is held to the promise (docs/design/evaluation/resources.cn.md, step 4).
+        // Each unit settled and recorded its measurements as it was built, within that unit and the
+        // units it imports; link does not settle the program again. The report runs per module
+        // below, with the other diagnostics of the module being reported.
         //
         // The measurements exist before the two walks below because
         // a region's use of its writes is an edge laid at build time from every node
@@ -3047,7 +3047,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // root's walk does not reach it. Erasing the nested reference below keeps the root's walk
     // what it was.
     //
-    // The semantic body of an `#impl` function is the exception (design principles 10.4): it is
+    // The semantic body of an `#impl` function is the exception (design principles 8.8): it is
     // the meaning of the function even when the only call is a direct one, which runs the kernel
     // operator and names no graph. An entry module keeps its bodies because they are its own
     // subgraphs; an imported module's body would be erased here and, being unreachable from the

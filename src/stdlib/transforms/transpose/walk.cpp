@@ -378,7 +378,7 @@ bool buildTransposeMember(
     // too: "a () slot is an answer this half gives, never an argument it takes").
     //
     // A discrete place is an argument like any other: its type is its own tangent space (design
-    // principles 9.9), so the half declares it as `int` and the caller passes the zero of that
+    // principles 12.1), so the half declares it as `int` and the caller passes the zero of that
     // type. Reading it as "no port" -- the older rule -- made a port's position and its parameter's
     // position differ by one wherever a discrete place stood before a parameter with a port:
     // `f(n: int, xs: float[])`'s backward half is `(int, float[])` with ports `dn` and `dxs`, which
@@ -391,7 +391,7 @@ bool buildTransposeMember(
     // A value a law reads and no operand of the step hands it: when that value **is** one of this
     // function's own parameters, the member carries it. The parameter becomes a port of the
     // transposed function, standing before the cotangent, filled by the caller with the value it
-    // passed to the function (design principles 9.9: "a value the transposition reads has a port";
+    // passed to the function (design principles 12.1: "a value the transposition reads has a port";
     // a parameter no rule reads keeps its old shape, so a call site changes only when it has to).
     // The alias `src/stdlib/types.cml#Transpose` is `(ct) => (..Tangent<ParamsOf<F>>)` and cannot
     // spell that port yet -- the type-bundle splice loses multiplicity -- so a member built this
@@ -761,7 +761,7 @@ bool buildTransposeMember(
         // empty places into zeros when the walk reaches it. Keyed by the value, not by the read,
         // because two reads of one aggregate are two places of one cotangent, not two cotangents. A
         // struct's place is its field's index in the declaration and not the symbol the read names
-        // it by: the answer is assembled in declaration order (design principles 9.9), so the read
+        // it by: the answer is assembled in declaration order (design principles 12.1), so the read
         // is resolved to that index at the `Accs` case below.
         std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> memberCotangents;
         walkCtx.book.memberCotangents = &memberCotangents;
@@ -871,7 +871,7 @@ bool buildTransposeMember(
         // One position's cotangent: the rule the index filed for this operator, its right side
         // expanded where the operator stood -- `mul_cotangent(c, ct)`, `neg_cotangent(ct)` -- so no
         // law is written here a second time, and the numbers are the library's (design principles
-        // 5.5: one writing). What the expansion is handed, the two shapes it is guarded against,
+        // 7.5: one writing). What the expansion is handed, the two shapes it is guarded against,
         // and the extents a step may ask for are on `ruleCotangentOf` in `transpose/walk.h` and
         // applied in `transpose/walkmachinery.cpp`.
         //
@@ -2151,7 +2151,7 @@ bool buildTransposeMember(
                     // whole.
                     // A cotangent that is an aggregate the machine carries -- a loop's state tuple
                     // -- has no space of its own, but its members do: the tuple is `(int.., bool,
-                    // float)`, and the `float` is the state's own cotangent. Design principles 9.9
+                    // float)`, and the `float` is the state's own cotangent. Design principles 12.1
                     // puts the members that need a gradient inside the machine's aggregates and
                     // leaves the rest out, so the branch is reversed once per differentiable member
                     // and the arms' answers meet at the stops, which is how `sumOfCotangents` adds
@@ -2629,7 +2629,7 @@ bool buildTransposeMember(
         // The adjoint of reading a value **member by member** (`q.0` by place, `qq.a` by name) is
         // that value's own cotangent, assembled member by member -- `Tangent<(float, float)>` is
         // the tuple of the members' tangents and `Tangent<Point>` the struct of them, in the
-        // declaration's order (design principles 9.9). Such a value never receives a whole
+        // declaration's order (design principles 12.1). Such a value never receives a whole
         // cotangent from anywhere else: the `Accs` case below files each member's cotangent in
         // `book.memberCotangents` and marks the value answered, and this is the join that turns
         // those places back into the value the answer, or a call's cotangent port, needs.
@@ -3079,7 +3079,7 @@ bool buildTransposeMember(
             Type *const unitType = camel::core::type::TupleType::create(std::vector<Type *>{});
             const auto unit      = [&]() { return unitMemberOf(walkCtx, unitType); };
             // The type a member of the answer has: the parameter's own **user** tangent
-            // (`gradientTypeOf`, principle 9.9) where it exists, and the machinery's space
+            // (`gradientTypeOf`, principle 12.1) where it exists, and the machinery's space
             // otherwise. A space that exists is not the same statement as a space with a place to
             // accumulate in, and the answer says the first (`Tangent<T>`), not the second.
             const auto answerTypeOf = [](const Type *portType, Type *spaceType) -> Type * {
@@ -3347,7 +3347,7 @@ bool buildTransposeMember(
         // records that step as the refusal it is (`lookup="no-tangent-space"`). The entry point
         // already turns a failed member into that sentence
         // (`transpose/entry.cpp#buildTransposeGraph`), so the member stops here instead of building
-        // zeros around the value (design principles 9.9).
+        // zeros around the value (design principles 12.1).
         return false;
     }
     // The member implements the linear source's body. Its root region carries

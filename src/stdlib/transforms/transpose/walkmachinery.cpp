@@ -373,7 +373,7 @@ gc_node_ref_t emptyExtentsNode(WalkContext &ctx) {
 /// A cotangent whose own type is an array where the place it fills is one element. A law answers
 /// `T[...]` -- `sum_to` reduces a broadcast to the operand's shape, and a rank-zero operand's
 /// shape is one number -- while the place reads the element itself: rank zero **is** the element
-/// (design principles 5.4), so the number is asked for by the operator that states it,
+/// (design principles 7.4), so the number is asked for by the operator that states it,
 /// `sum_stated(answer, [])`, whose extents check refuses an array of any other rank instead of
 /// reading its slot at the wrong width. Handing the array on is how a loop's scalar accumulator
 /// added the slot's pointer as an f64: a subnormal that moved between runs, with no diagnostic.
@@ -611,7 +611,7 @@ void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t 
     // numbers as the host value it was made from, so the cotangent at it is a derivative the
     // program asked for. The step that answered it is named here, with the port and the node it
     // produced, and the walk refuses -- recording the zero instead would hand back a number where
-    // a derivative was asked for (design principles 9.9), and the reason would not even be true:
+    // a derivative was asked for (design principles 12.1), and the reason would not even be true:
     // `download(upload(x))` reads `x`. Discrete values are untouched: an `int` or a `bool` has no
     // derivative to lose, and its zero stays the zero of its own type (the reading
     // `transpose_no_tangent.bool_condition` pins).
@@ -710,7 +710,7 @@ void addCotangentTo(WalkContext &ctx, gc_node_ref_t ref, gc_node_ref_t node) {
     Type *addType            = nullptr;
     const std::string addUri = addUriFor(&face, ref, addType);
     // A space with one operator sums with it; an aggregate sums member by member
-    // (`sumOfCotangents`, design principles 9.9), so `addUri` being empty is not the answer for a
+    // (`sumOfCotangents`, design principles 12.1), so `addUri` being empty is not the answer for a
     // tuple or a struct -- only for a space that has neither an operator nor members.
     const bool aggregate =
         addType != nullptr && (addType->code() == camel::core::type::TypeCode::Tuple ||
@@ -801,7 +801,7 @@ gc_node_ref_t ruleCotangentOf(
     // own types, and the expansion says what it could not build in its own words.
     const std::vector<Type *> at =
         lawInstanceTypes(*ctx.state.context, ctx.state.program, ruleName, operandTypes);
-    // A cotangent with no shape is a value an open-rank port takes (design principles 5.4: `T[..]`
+    // A cotangent with no shape is a value an open-rank port takes (design principles 7.4: `T[..]`
     // includes rank 0, a rank-zero array being the element itself), and that is not a statement
     // about the type alone: the slot of a `T[..]` position holds the rank-zero array that *is* the
     // element. Without it the body has no rank to read, and where the body asks `numel(ct)` a
@@ -813,7 +813,7 @@ gc_node_ref_t ruleCotangentOf(
     // the step is made here -- the value is handed over through an entering to the port's own type,
     // which is what the language would have inserted had the law been written as a call.
     //
-    // **The operator is `:op/enter`, not `:op/cast`** (design principles 5.1: entering is not a
+    // **The operator is `:op/enter`, not `:op/cast`** (design principles 7.1: entering is not a
     // conversion -- it always succeeds, it is written as its own operator, it goes through no
     // conversion safety table; what the notation already decides is that `T`
     // read as `T[..]` is an entering, its rank coming from the value). `:op/cast` is the operator a
@@ -878,7 +878,7 @@ gc_node_ref_t ruleCotangentOf(
     // types differ (`float[3]` and `f32[3]`), or two numbers of different codes (an `f32` step
     // handed to a `float` law). A difference across kinds is not a disagreement at all: a number
     // handed to an array port is the rank-zero case the entering above answers (design
-    // principles 5.4), an array handed to a number port is what the law's own instancing answers
+    // principles 7.4), an array handed to a number port is what the law's own instancing answers
     // from the operands' types, and a `Ref` is a type that is not decided yet, which
     // `Type::assignableFrom` cannot compare at all. A comparison that also covered the cross-kind
     // cases finds `mean_axis`'s law on shapes that answer correct numbers, and under correctness >
@@ -993,7 +993,7 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
 /// The type a cotangent of an aggregate lives in: its tangent space when it has one, and the
 /// aggregate's own gradient type when it has none as a whole but a member with one (a model with an
 /// integer field, `hasPartialTangent`) -- `Tangent<Model>` is `Model`, each member in its own
-/// place, an integer member's the zero of its own type (design principles 9.9). The walk's join of
+/// place, an integer member's the zero of its own type (design principles 12.1). The walk's join of
 /// a member read and the loop's cotangent layout both ask this one function.
 Type *aggregateCotangentTypeOf(const Type *primal) {
     const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(primal);
@@ -1050,7 +1050,7 @@ gc_node_ref_t memberJoinOf(
     // The value the fill is written at: the value's own tangent space, which for a tuple of numbers
     // and for a struct of them is the value's type itself (`tangentSpaceOf`: `self`), and for a
     // struct whose members are `f32` is a struct of `f32` -- not one of `float` (design principles
-    // 9.9).
+    // 12.1).
     Type *const joinSpaceType = aggregateCotangentTypeOf(joinPrimal);
     if (joinSpaceType == nullptr) {
         refuseMember(ctx, TransposeRefusalCause::Component);
@@ -1200,7 +1200,7 @@ bool joinMemberReadOf(
     const gc_node_ref_t whole             = cotangent[ref];
     // The value read **both whole and by member** has the adjoint of the two uses summed (`f(q) =
     // q.0 * 2.0 + g(q)`). That sum is the aggregate's addition, which is its members' addition one
-    // place at a time -- derived from the type, not registered (design principles 9.9) -- and the
+    // place at a time -- derived from the type, not registered (design principles 12.1) -- and the
     // join writes it member by member, from the whole's own members.
     const gc_node_ref_t joined = memberJoinOf(ctx, ref, slots, whole);
     if (joined == rt::kInvalidNodeRef) {

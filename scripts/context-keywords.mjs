@@ -7,7 +7,7 @@
 // reserved in every position; these words are not tokens at all, so their one table is kept here and
 // everything that has to agree with it is generated from it or checked against it:
 //
-//   * the table of the language reference (2.4.1, both languages): `scripts/check-grammar.mjs
+//   * the table of the language reference (docs/reference/lexical.cn.md, section 4.1): `scripts/check-grammar.mjs
 //     --write` writes the block, `--check` fails when it is out of date;
 //   * the grammar productions of the parser: `scripts/check-grammar.mjs --check` allows a
 //     production to quote these words where the parser decides on the text, and refuses any other
@@ -18,7 +18,7 @@
 // Every entry says where it is a keyword (`zh`, `en`) and carries the verbatim line of
 // `src/parse/src/syntax/parser*.cpp` that reads it as one. `--check` requires each of those lines to be
 // in the parser still, so a reading that disappears takes the word off the page instead of leaving a
-// sentence behind that nothing implements (design principles 6.4).
+// sentence behind that nothing implements (design principles 9.4).
 //
 // Not here, and not in this form:
 //   * `func`, `type` and `field` are reserved keywords (token_kinds.def) that the parser also reads
@@ -156,8 +156,8 @@ export const CONTEXT_KEYWORDS = [
     {
         word: 'spelling',
         group: 'clause',
-        zh: '资源子句的前置词：声明这段正文可以读程序的写法（图或函数的名字、节点的源位置、创建顺序与创建号、节点显示成的文字）。它与效应同一套机制，写在同一个子句里、`pure`/`uses` 之前（设计原则 9.5）',
-        en: "the leading word of a resource clause: it declares that the body may read the spelling of the program (a graph's or a function's name, a node's source position, creation order and creation numbers, the text a node shows). It is the mechanism an effect uses, written before `pure`/`uses` in that clause (design principles 9.5)",
+        zh: '资源子句的前置词：声明这段正文可以读程序的写法（图或函数的名字、节点的源位置、创建顺序与创建号、节点显示成的文字）。它与效应同一套机制，写在同一个子句里、`pure`/`uses` 之前（设计原则 10.4）',
+        en: "the leading word of a resource clause: it declares that the body may read the spelling of the program (a graph's or a function's name, a node's source position, creation order and creation numbers, the text a node shows). It is the mechanism an effect uses, written before `pure`/`uses` in that clause (design principles 10.4)",
         evidence: ['if (atWord(0, "uses") || atWord(0, "pure") || atWord(0, "panic") || atWord(0, "spelling")) {'],
     },
     {
@@ -170,8 +170,8 @@ export const CONTEXT_KEYWORDS = [
     {
         word: 'panic',
         group: 'clause',
-        zh: '资源子句里的 `panic`：声明这个算子的一次调用可能故障（不带种类列表，种类由实现抛出什么决定）；声明不写它，即承诺它的调用不会故障（设计原则 3.9）。它与 `pure` 同一位置，写在 `uses` 那一串之前；`uses panic` 是名字叫 `panic` 的一个资源',
-        en: 'the `panic` of a resource clause: a call of the operator can fail (no kind list -- the kind is what the call raises), and a declaration that leaves it out promises that no call of it fails (design principles 3.9). It stands where `pure` does, before the `uses` entries; `uses panic` names a resource called `panic`',
+        zh: '资源子句里的 `panic`：声明这个算子的一次调用可能故障（不带种类列表，种类由实现抛出什么决定）；声明不写它，即承诺它的调用不会故障（设计原则 3.6）。它与 `pure` 同一位置，写在 `uses` 那一串之前；`uses panic` 是名字叫 `panic` 的一个资源',
+        en: 'the `panic` of a resource clause: a call of the operator can fail (no kind list -- the kind is what the call raises), and a declaration that leaves it out promises that no call of it fails (design principles 3.6). It stands where `pure` does, before the `uses` entries; `uses panic` names a resource called `panic`',
         evidence: ['while (!panic_ && (atWord(0, "pure") || atWord(0, "panic"))) {'],
     },
     {
@@ -361,8 +361,8 @@ export function contextKeywordsOfGroup(id) {
     return CONTEXT_KEYWORDS.filter((entry) => entry.group === id)
 }
 
-/** The block of the language reference (2.4.1) that lists the table, for one language. */
-export function renderContextKeywordTable(lang) {
+/** The block of the language reference (lexical.cn.md, section 4.1) that lists the table, for one language. */
+export function renderContextKeywordTable(lang = 'zh') {
     const head =
         lang === 'zh' ? '| 分组 | 词 | 在哪里是关键字 |' : '| Group | Word | Where it is a keyword |'
     const rows = [head, '|---|---|---|']

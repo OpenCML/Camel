@@ -32,7 +32,7 @@ func a(i: int, j: int) => float {
 /** out[i] = sum_j a(i, j) * v[j] */
 func multiply_av(v: float[], n: int, var out: float[]) => int {
     // A loop hands the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md:36`), so the count returned here is its last
+    // (`docs/reference/repetition.cn.md:36`), so the count returned here is its last
     // entry; `i = 0` with `while i < n` runs `n` rounds, and every entry of the plan passes
     // `n = 100`, so `->last` never meets an empty sequence. The old claim was that the loop handed
     // that state as its value. The loop it holds keeps its two states as the tuple it is written as.

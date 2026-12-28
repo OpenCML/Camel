@@ -3,10 +3,10 @@
 
 // A ruleset module, counted at its export surface.
 //
-// A module is one family: `docs/design/program-transforms/README.cn.md:60` -- "一个模块不兼任两族，
-// 正如一个模块不兼任库和规则集". A ruleset module therefore files rules and holds the value a
+// A module is one family: it does not serve as two, any more than one module is both a library and a
+// ruleset. A ruleset module therefore files rules and holds the value a
 // transform passes as its `with` parameter, and nothing else: the pattern and the arithmetic are two
-// families, and the arithmetic has its own module (`laws.cml`, `docs/design/release/internals/
+// families, and the arithmetic has its own module (`laws.cml`, `docs/internals/
 // transforms-tiles.cn.md`).
 //
 // This check is that surface as a number: the names a ruleset module exports that are neither a rule

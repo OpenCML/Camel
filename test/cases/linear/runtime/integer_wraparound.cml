@@ -1,4 +1,4 @@
-// Integer arithmetic wraps around (design principles 5.1): the sum, the difference, the product and
+// Integer arithmetic wraps around (design principles 7.1): the sum, the difference, the product and
 // the quotient of two integers are the two's-complement result of the operation at the type's
 // width, and the one quotient that does not fit -- the smallest integer divided by -1 -- comes back
 // as the smallest integer rather than faulting. Nothing here is a "too large" the language refuses:

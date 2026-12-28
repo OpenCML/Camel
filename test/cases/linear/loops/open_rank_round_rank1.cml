@@ -1,4 +1,4 @@
-// What a round of a `for` hands over is the type its port declares (design principles 5.4,
+// What a round of a `for` hands over is the type its port declares (design principles 7.4,
 // ArrayType::firstDimensionElement): the element itself for a rank-1 array, the row one dimension
 // shorter above it, and the same open-rank array when the rank is open. `f32[...]` is `f32[...]`
 // (the spelling a tensor parameter uses), so `for v in x` declares `v: f32[...]` and the round of a

@@ -1,6 +1,6 @@
 import { nodes } from graph
 import { is_function } from types
-// Design `docs/design/graph-editing/README.cn.md` section 12, second example, verbatim.
+// Design `docs/design/graph-editing/edit.cn.md` section 4, second example, verbatim.
 // The statement is what the document writes; `f` is the name it uses.
 func leaks::<F>(f: F) when is_function::<F>() {
     let n = view d = f { nodes(d)[0] }

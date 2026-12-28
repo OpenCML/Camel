@@ -1,5 +1,5 @@
 /**
- * The other direction of the same rule (design principles 9.3): a body-less declaration whose
+ * The other direction of the same rule (design principles 10.1): a body-less declaration whose
  * shape is not a pass's is still a declaration, so it is checked -- and refused -- by the same rule
  * as a pass-shaped one: it names an operator, and no loaded module implements it.
  *

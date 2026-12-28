@@ -6,7 +6,7 @@
  * position, each round taking the cotangent of its own element beside the residuals of that round. A state
  * of the loop whose tangent nothing reads (the array that is only appended to) is not carried. The
  * collected array is the loop's final state, read with `->last`
- * (`docs/design/release/reference/repetition.cn.md:36`).
+ * (`docs/reference/repetition.cn.md:36`).
  *
  *   collect         f = l0 + 2 * l1 + l2 * l2 over the collected [x * w] for x = [1, 2, 3]
  *                   = 5w + 9w^2, so the gradient is 5 + 18w = 41 at w = 2

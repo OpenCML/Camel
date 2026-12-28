@@ -23,7 +23,7 @@ import { grad } from autodiff
 import { sum, tanh } from tensor
 import { vjp } from vjp
 
-/// The engine's route: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's route: the differentiated value is the `with` parameter (design principles 12.1).
 with <x: float[2]>
 func total_of_the_parameter() => float {
     return sum(tanh(x))

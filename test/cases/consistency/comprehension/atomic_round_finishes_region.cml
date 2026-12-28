@@ -6,9 +6,9 @@
  * once, signalled, and is in the call `fib(31)`, which runs to its return; after it the atomic
  * body writes the sink a second time and the region ends. The abandoned round finishes the
  * region and gives its lock back at the region's own end, so the resource holds both writes; a
- * round abandoned before it takes the lock holds neither (`docs/design/release/principles.cn.md:176`;
- * `docs/design/release/reference/repetition.cn.md:174`;
- * `docs/design/release/reference/evaluation.cn.md:309`). `try` catches the low fault, so the
+ * round abandoned before it takes the lock holds neither (`docs/design-principles.cn.md:176`;
+ * `docs/reference/repetition.cn.md:175`;
+ * `docs/reference/evaluation.cn.md:309`). `try` catches the low fault, so the
  * resource is read after the rounds have joined; signals, not a duration, order the two rounds,
  * and the split is not pinned. A wait round 32's signal has already ended runs no round; `last_or`
  * gives the wait's default.

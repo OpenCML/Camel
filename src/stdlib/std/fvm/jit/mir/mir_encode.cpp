@@ -171,7 +171,7 @@ void encodeMirBuffer(
     };
     // Floating-point arithmetic on the bit patterns held in general registers. A floating-point
     // division has no divisor check: dividing by zero is the IEEE division, +-inf or NaN, not a
-    // fault (design principles 7.1).
+    // fault (design principles 8.1).
     auto emitFloatArith = [&](int dr, int lr, int rr, bool isDouble, uint8_t opcode) {
         if (isDouble) {
             enc.movqXmmFromReg(0, u8(lr));

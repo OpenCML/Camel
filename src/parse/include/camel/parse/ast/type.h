@@ -29,7 +29,7 @@ enum class TypeType {
 };
 
 /// One type parameter of a declaration's head (`::<T, ..A>`): its name and whether it was
-/// written with `..`, which makes it a pack and not one type (design principles 5.6). A pack is
+/// written with `..`, which makes it a pack and not one type (design principles 7.6). A pack is
 /// bound by a call to one type per member, and a type expression written `..E` over it is `E`
 /// written once per member.
 class TypeParam {
@@ -78,7 +78,7 @@ class NullableTypeLoad : public TypeLoad {
     bool fallible_;
 };
 
-/// The stream suffix `T..` (design principles 5.4): the elements of `T` that arrive one after
+/// The stream suffix `T..` (design principles 5.1): the elements of `T` that arrive one after
 /// another. One mark among the postfix marks, read left to right with `?` and `!`: `T?..` is
 /// the stream of `T?`, `T..?` is the possibly absent stream.
 class StreamTypeLoad : public TypeLoad {
@@ -106,7 +106,7 @@ class SpecTypeLoad : public TypeLoad {
     const std::string geneCode() const override;
 };
 
-/// `match type T { case ... => U }` in a type position (design principles 5.6): children [0] the
+/// `match type T { case ... => U }` in a type position (design principles 7.6): children [0] the
 /// subject type, [1] Repeated TypeCase, each holding the type the case gives as its child.
 class MatchTypeTypeLoad : public TypeLoad {
   public:
@@ -124,7 +124,7 @@ class StaticErrorTypeLoad : public TypeLoad {
     const std::string geneCode() const override { return "static error"; }
 };
 
-/// How a dimension group ends (design principles 5.4): no pack, `..`, or `..name`.
+/// How a dimension group ends (design principles 7.4): no pack, `..`, or `..name`.
 enum class DimPack { None, Anonymous, Named };
 
 /// One `[...]` of an array type or a shape argument: the extents written inside it and the pack
@@ -179,7 +179,7 @@ class TupleTypeLoad : public TypeLoad {
 };
 
 /// `..E` in a type position is a `TypeExprLoad` with `TypeOp::Pack`: `E` written once for each
-/// member of a pack (design principles 5.6).
+/// member of a pack (design principles 7.6).
 class StructTypeLoad : public TypeLoad {
   public:
     StructTypeLoad() : TypeLoad(TypeType::Struct) {}
@@ -197,10 +197,10 @@ class FuncTypeLoad : public TypeLoad {
     void setUri(const std::string &uri) { uri_ = uri; }
     const ModifierSet &modifiers() const { return modifiers_; }
     void setModifiers(const ModifierSet &modifiers) { modifiers_ = modifiers; }
-    /// The type parameters a declaration declares at its head (design principles 5.5, 5.6):
+    /// The type parameters a declaration declares at its head (design principles 7.5, 7.6):
     /// `T` and `U` in `func first::<T, U>(xs: T[]): U`, and a pack `..A` in
     /// `func zip::<..A>(..xs: ..A): (..ElementOf<A>)[]`. A generic function type writes its
-    /// parameters as `<F>` (design principles 5.5); an ordinary function type has none.
+    /// parameters as `<F>` (design principles 7.5); an ordinary function type has none.
     const std::vector<TypeParam> &typeParams() const { return typeParams_; }
     void setTypeParams(std::vector<TypeParam> typeParams) { typeParams_ = std::move(typeParams); }
     /// The same, for a head written without a pack (`rule`, `fact` and a pass declare single
@@ -236,7 +236,7 @@ class FuncTypeLoad : public TypeLoad {
     }
 
     /// The applicability condition a generic function type writes (`<F>(f: F) => F! when
-    /// is_function::<F>()`, design principles 5.5), as the source text of the expression. The
+    /// is_function::<F>()`, design principles 7.5), as the source text of the expression. The
     /// condition is the last child of the node when it is written.
     const std::string &whenText() const { return whenText_; }
     void setWhenText(std::string text) { whenText_ = std::move(text); }
@@ -251,10 +251,11 @@ class FuncTypeLoad : public TypeLoad {
     std::string whenText_;
 };
 
-/// The resources a function type publishes (design effects plan 3.1): `pure` says a call
-/// touches none, `uses [x, var fs]` names the parameters and the resources it touches. Attached to
-/// the function type it is written after; a declaration's clause is attached to the function type
-/// of its signature, so a body-less declaration and a function type carry the same thing.
+/// The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): `pure` says
+/// a call touches none, `uses [x, var fs]` names the parameters and the resources it touches.
+/// Attached to the function type it is written after; a declaration's clause is attached to the
+/// function type of its signature, so a body-less declaration and a function type carry the same
+/// thing.
 class ResourceClauseLoad : public Load {
   public:
     ResourceClauseLoad() : Load(LoadType::ResourceClause) {}
@@ -289,7 +290,7 @@ class ResourceClauseLoad : public Load {
     const std::vector<OnlySelector> &onlySelectors() const { return onlySelectors_; }
 
     /// Whether the clause writes `panic`: a call of the operator this is declared on can fail
-    /// (design principles 3.9). It takes no list -- the kind of a fault is read
+    /// (design principles 3.6). It takes no list -- the kind of a fault is read
     /// from what the call raises, not from the declaration -- and a declaration that leaves it out
     /// promises that no call of it fails. It is carried here because it is written in this clause,
     /// beside `pure`: the word belongs to the clause, and `panic` is not part of the function type
@@ -299,7 +300,7 @@ class ResourceClauseLoad : public Load {
 
     /// Whether the clause writes `spelling`: the body may read the spelling of the program -- a
     /// name, a source position, creation order and creation numbers, the text a node shows
-    /// (design principles 9.5). It is written in the same clause as `pure`/`uses` and carried by
+    /// (design principles 10.4). It is written in the same clause as `pure`/`uses` and carried by
     /// the same type, so a declaration that does not write it promises its body reads none.
     bool spelling() const { return spelling_; }
     void setSpelling(bool spelling) { spelling_ = spelling; }
@@ -347,7 +348,7 @@ class RefTypeLoad : public TypeLoad {
     bool anonymous_ = false;
 };
 
-/// How a variant of an enum carries its data (design principles 5.3): nothing, a tuple of
+/// How a variant of an enum carries its data (design principles 7.3): nothing, a tuple of
 /// fields in the order written, or named fields.
 enum class EnumVariantShape { Unit, Tuple, Struct };
 

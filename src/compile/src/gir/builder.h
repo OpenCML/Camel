@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The graph builder of a program (design principles 10.1): one builder serves every module, and
+ * The graph builder of a program (design principles 14.1): one builder serves every module, and
  * this declares it. The types it is written in are `builder_types.h`.
  */
 
@@ -85,8 +85,8 @@ class CacheBodyLoadFailure : public std::runtime_error {
 [[noreturn]] void reportCacheBodyLoadFailure(
     const CacheBodyLoadFailure &failure, camel::core::error::Diagnostics &diagnostics);
 
-/// The graph builder of a program (design principles 10.1, "模块"; the graph model,
-/// docs/design/graph-model/README.cn.md 3.9). One builder serves every module of the program:
+/// The graph builder of a program (design principles 14.1, "模块"; the graph model,
+/// docs/design/modules/units.cn.md 4). One builder serves every module of the program:
 /// the functions of all modules are graphs of their own, and the values of the top level of
 /// every module are nodes of ONE root graph, `__root__`, whose exit is the call of the entry
 /// module's `main`. A function reaches a value of the top level of any module through a
@@ -179,7 +179,7 @@ class Builder {
     /// function `entryFunction`: the same build as buildProgram, with the call of that function
     /// as the exit of the root graph instead of the call of `main`. The root graph holds the
     /// top-level values of the module, so they are computed before the call, exactly as a
-    /// program computes them before `main` (design principles 10.1); the function's captures
+    /// program computes them before `main` (design principles 14.1); the function's captures
     /// are its value's closure, bound by that call. A pass written in Camel is run so
     /// (UserDefinedModule::compileAsProgram). False when the function has no graph or a module
     /// is in error.
@@ -199,7 +199,7 @@ class Builder {
     /// (design principles 13.3 -- a host call has no expression to write type arguments or an
     /// expected result in), the instance's concrete function type is the template's with them
     /// substituted, and `instanceKey` is that instance's key in the compile-time table (design
-    /// principles 10.2; modules/units 104: an instance is the same one wherever it is asked for).
+    /// principles 14.3; modules/units 104: an instance is the same one wherever it is asked for).
     /// One candidate whose parameters take the types and whose `when` holds fixes the answer; the
     /// candidates that do not are skipped. When no candidate takes the call, or more than one
     /// does, the diagnostic a Camel call would report is reported into this builder's diagnostics
@@ -231,7 +231,7 @@ class Builder {
     /// of its own, but the operator definitions its tool needs are built here), the definition
     /// library of an operator, an instance of a generic rule built where the rule is applied.
     /// Each of those makes graphs on this root graph, and the program whose builder this is must
-    /// not take them: one builder serves one program (design principles 10.1), and a program's
+    /// not take them: one builder serves one program (design principles 14.1), and a program's
     /// composition is what its build linked.
     void freezeProgram();
     /// Numbers the units' graphs as one program: `linkOrder_` decides the order, and a unit's ids
@@ -1102,7 +1102,7 @@ class Builder {
         // the graph table has no graph for a declaration with no body.
         std::unordered_map<std::string, GCT::node_ptr_t> nativeOperatorDeclarations;
         // The names of the body-less declarations of the module that declare a pass, not an
-        // operator (design principles 9.3): `when is_function::<F>()` is the pass's
+        // operator (design principles 10.1): `when is_function::<F>()` is the pass's
         // applicability. The pipeline reads the declaration from the module's `.cml` file and
         // resolves the kernel by module and name; no graph, no operator group and no export is
         // built for it.
@@ -1119,7 +1119,7 @@ class Builder {
         // rules of a prelude `from` join the built-in group of the same name, and a rule a loaded
         // module already answers belongs to that module. The module exports no entity of its own
         // under such a name -- unless it also declares the name with a body, since the two
-        // declarations of one name are one overload set (design principles 6.4) and the functions
+        // declarations of one name are one overload set (design principles 9.4) and the functions
         // of the name are still the module's to export. This is not `passDeclarations`: a name
         // here is not a pass, and a pass is never exported whatever else its name declares.
         std::set<std::string> operatorOnlyNames;
@@ -1240,10 +1240,10 @@ class Builder {
     SegmentOutline segmentOutline() const;
 
     // The full name of `name` of `unit`: `module::path::name`, without the module for the
-    // entry module (design principles 10.2: the module is left out where it is not needed).
+    // entry module (design principles 14.2: the module is left out where it is not needed).
     static std::string qualifiedName(const ModuleUnit &unit, const std::string &name);
     // A body-less declaration that runs the semantics of an `#impl` function (design
-    // principles 10.4): the operator's URI, and the group a direct call of the function
+    // principles 8.8): the operator's URI, and the group a direct call of the function
     // resolves in (one rule, the kernel's).
     struct ImplKernel {
         std::string name;
@@ -1253,13 +1253,13 @@ class Builder {
         // (`T[..]` only in the result): a direct call resolves the kernel with them.
         camel::core::type::type_vec_t types;
         // The module that declares the operator this call reaches: it is where `nondeterministic`
-        // is written (design principles 10.5, contract 6), so the check reads the answer there
+        // is written (design principles 8.8, contract 6), so the check reads the answer there
         // rather than carrying a copy of it into every record
         // (`checkNondeterministicImplementation`).
         camel::core::module::module_ptr_t declaringModule;
     };
     // The kernel a generic `#impl` function declares, by its template (rule impl-kernel-site;
-    // design principles 10.4, one operator, per-type executors). A generic function's
+    // design principles 8.8, one operator, per-type executors). A generic function's
     // instances have signatures of their own, so which rule of the kernel's declaration is the
     // executor is decided when the instance is built (adoptImplKernel); an instance whose types
     // no rule accepts keeps the body, which is the semantics.
@@ -1274,10 +1274,10 @@ class Builder {
         camel::core::module::module_ptr_t declaringModule;
     };
     // The applicability condition a rule of a body-less declaration was written with (design
-    // principles 4.4: `when` says where a rule applies), by the rule's resolver. Its one reader
+    // principles 6.4: `when` says where a rule applies), by the rule's resolver. Its one reader
     // is the `#impl` machinery: for the kernel of an `#impl` function the condition is what says
     // which instances of that function the rule is the executor of, so an instance outside it
-    // has no executor and runs the function's body (design principles 10.4). A rule without a
+    // has no executor and runs the function's body (design principles 8.8). A rule without a
     // condition applies wherever its signature does.
     struct NativeRuleCondition {
         GCT::Tree::WhenClause clause;
@@ -1289,7 +1289,7 @@ class Builder {
     // Where the name being resolved is written: a diagnostic about what resolving it found
     // (a cycle, a late capture) is reported there.
     camel::source::origin_id_t refOrigin_ = camel::source::kInvalidOriginId;
-    // ---- Names (names.cpp; design principles 10.2) ----
+    // ---- Names (names.cpp; design principles 14.2) ----
     // The namespace path of the top-level declaration being built (`A::B` for `A::B::f`; for
     // a generic instance, its template's): a name written in it is looked up there first.
     std::vector<std::string> namespacePath_;
@@ -1370,7 +1370,7 @@ class Builder {
     void buildTopLevelValue(TopLevelDeclaration &declaration);
     // Reports TopLevelValueHasEffect for the first effect the initializer of a top-level value
     // makes: a module's top level declares values and constants, and a write outside the program
-    // written there runs when the module is loaded, before `main` (design principles 205). Nodes
+    // written there runs when the module is loaded, before `main` (design principles 14.1). Nodes
     // below `firstNode` belong to declarations built before this one, and a node a declaration
     // built inside this one reported is skipped, so one effect is reported once.
     void reportTopLevelValueEffect(
@@ -1420,7 +1420,7 @@ class Builder {
     // their bodies are built (`decorated`). The forms are the name table's; this builds the
     // entities they name and decides nothing about the set again.
     void exportDeclarations(bool decorated);
-    // A body-less declaration of the current module (design principles 6.4, step
+    // A body-less declaration of the current module (design principles 9.4, step
     // 1): checked against the operator table and the loaded executors, then kept as a rule of
     // the operator group of its name. A body-less declaration with the pass applicability is a pass
     // (`isPassDeclaration`), and an operator as well when the module implements one for it
@@ -1435,7 +1435,7 @@ class Builder {
     // a function parameter, or a second function parameter beside the first. A clause naming one
     // function parameter (`uses f`) is kept; the function value's resources are read at the call.
     void checkFunctionParameterUses(const FunctionType *funcType, const GCT::node_ptr_t &gct);
-    // Whether a body-less declaration declares a pass (design principles 9.3): its applicability
+    // Whether a body-less declaration declares a pass (design principles 10.1): its applicability
     // condition is `is_function::<T>()`, the same condition the pipeline reads from the module's
     // `.cml` file. A pass is a function the pipeline applies to the program; nothing of it is
     // compiled or exported as a function.
@@ -1448,7 +1448,7 @@ class Builder {
     void exportNativeOperators();
     // The entity `ref` names in the module whose code is being built: one of its body-less
     // declarations (exported or private) or a name the C++ module it declares brings, before
-    // what an import brings under the same name (design principles 10.1, 10.2).
+    // what an import brings under the same name (design principles 14.1, 14.2).
     std::optional<camel::core::module::entity> ownNativeEntity(const Reference &ref);
     // The operator URI a body-less declaration names, from its `from '...'` clause when it has one.
     std::optional<std::string> nativeOperatorUri(const GCT::node_ptr_t &gct);
@@ -1489,7 +1489,7 @@ class Builder {
         const camel::core::module::Module *module = nullptr;
         std::string name;
     };
-    // The effect nodes a top-level value's build reported (design principles 205). A value whose
+    // The effect nodes a top-level value's build reported (design principles 14.1). A value whose
     // initializer needs another top-level value builds it inside its own range, and the nested
     // declaration reports its effect: this set is what keeps the outer declaration from reporting
     // the same node a second time, under a name the write is not written under.
@@ -1516,7 +1516,7 @@ class Builder {
     /// The graphs `registerOrdinaryFunctionGraphs` made for the declarations of a block, by name
     /// and in the order the block writes them. Such a graph is a *placeholder*: it is made before
     /// the declarations are walked so that a default read at that registration finds the functions
-    /// of its block (design principles 4.4), but the declaration itself is what decides which graph
+    /// of its block (design principles 6.4), but the declaration itself is what decides which graph
     /// of a name it is, and what its function type is (the resources a body writes are known only
     /// when the body is built). The i-th declaration of a name takes the i-th placeholder of that
     /// name: the declaration keeps that graph when the two computed the same type, and a
@@ -1596,7 +1596,7 @@ class Builder {
     };
 
     /// Whether the statement being built is one of a sync chain, and whether it varied (the two
-    /// decide how a statement is chained, design principles 5.2). Initialized here and not left to
+    /// decide how a statement is chained, design principles 7.2). Initialized here and not left to
     /// the first writer: `UnitContext` saves them and its destructor puts them back
     /// (`program.cpp#UnitContext`), and the save is the *first* read of them in a program whose
     /// first context is built before any statement exists. UBSan reports that read as a load of a
@@ -1606,7 +1606,7 @@ class Builder {
     /// `bool` from its first read, not from its first write.
     bool synced_ = false;
     bool varied_ = false;
-    // The numeric permissions in force where the builder is (design principles 7.5): those of
+    // The numeric permissions in force where the builder is (design principles 8.5): those of
     // the nearest GCT EXEC, which already include every enclosing block and function
     // (GCT::Node::numericPermissions). Every OPER node made while they are in force gets them
     // (stampPermissions); a function's graph starts from those of its own body, whatever was
@@ -1635,7 +1635,7 @@ class Builder {
     /// (region 0), not a block region of their own.
     const GCT::Node *functionBody_ = nullptr;
     /// The EXEC whose statements are being built: the body itself, or a block written inside it.
-    /// A `return` gives the value of the block it is written in (design principles 7.3), and only
+    /// A `return` gives the value of the block it is written in (design principles 8.3), and only
     /// the body's own `return` writes the value the function hands on.
     const GCT::Node *currentBlock_ = nullptr;
     /// The functions whose bodies the builder is in, outermost first: a body whose declaration is
@@ -1676,7 +1676,7 @@ class Builder {
     // The bodies whose value the position they stand in drops: a function written at a parameter
     // that hands back nothing (`with <f: (item: int) => void>`) ends with a value nothing takes,
     // whether the body is sync or not -- the parameter's type says so, and it is the same rule a
-    // body declared `: void` follows (design principles 11.3). The set is emptied when a module's
+    // body declared `: void` follows (design principles 14.5). The set is emptied when a module's
     // body begins, for the reason `droppedBodies_` is.
     std::unordered_set<const GCT::Node *> droppedByPosition_;
     /// The declaration facts of the named function whose body is being built, or `kNoAttrs`: a
@@ -1728,7 +1728,7 @@ class Builder {
     // one, and a call of it would be reported as a call of an incomplete function.
 
     // An argument of a call: its value node and the expression it was written as. An argument
-    // may be written by name (`f(1, by: 2)`, `f<rounds: 8>`, design principles 4.4); the name
+    // may be written by name (`f(1, by: 2)`, `f<rounds: 8>`, design principles 6.4); the name
     // is resolved against the callee when the call is bound (bindArguments).
     struct Argument {
         node_handle_t node;
@@ -1765,10 +1765,10 @@ class Builder {
     // ask whether the program wrote that block or the compiler made it for a body of its own.
     // Whether this graph is a block the program decorated rather than a closure it wrote: a
     // decorated block is the block as a function of no parameters, passed to its decorators and
-    // called where it is written (language reference 7.6), so the write inside it is the block's
-    // own write and not a write to a value the closure took. Which of the two a decorator makes it
-    // is a question the design does not answer, and this rule does not answer it either: it leaves
-    // the shape unreported.
+    // called where it is written (docs/reference/tags.cn.md 1), so the write inside it is the
+    // block's own write and not a write to a value the closure took. Which of the two a decorator
+    // makes it is a question the design does not answer, and this rule does not answer it either:
+    // it leaves the shape unreported.
     bool decoratedBlockGraph(const compile_graph_ptr_t &graph) const;
     // The cell of each `var` at the top level of a module, and the resource it is (the module and
     // the name, `counter::cnt`): a body that reads or writes the cell through a capture touches
@@ -1785,7 +1785,7 @@ class Builder {
     std::vector<camel::core::type::Type *> typeApplicationWithTypes_;
     // The value the port of a machine's region stands for: a round takes the sequence it iterates
     // and the states it starts from out of its ports, so the port is that value inside the round,
-    // exactly as a capture port is what it captured (design principles 3.7, rule C1). The machine
+    // exactly as a capture port is what it captured (design principles 4.1, rule C1). The machine
     // records it here, where a capture origin is recorded, so one answer says what value a port is.
     //
     // It is a table of its own rather than `captureOriginOf_`, which also says what a WRITE to the
@@ -1920,7 +1920,7 @@ class Builder {
     // that may still say which function is meant (`apply(scale<2>, 1.5)`).
     std::unordered_map<node_handle_t, std::vector<camel::core::type::FunctionType *>>
         ambiguousBindings_;
-    // The default of a parameter (design principles 4.4): the constant a call
+    // The default of a parameter (design principles 6.4): the constant a call
     // fills in when it leaves the parameter out, and the expression it was written as (where a
     // diagnostic about it points). Evaluated once, where the declaration is, and the same value
     // goes into every call: a default is never evaluated at a call site, and it is not part of
@@ -1943,7 +1943,7 @@ class Builder {
     /// A function value made by explicit type arguments (`f::<int>`) is instantiated where it is
     /// written, so the call cannot reach the declaration's graph: the defaults are kept under
     /// the value here. A value that is then bound to a name carries no defaults, as any function
-    /// value does (design principles 4.4).
+    /// value does (design principles 6.4).
     /// The static node that carries a declaration's default into a graph, so that every call in
     /// that graph which leaves the parameter out reads the one node: the value is computed once,
     /// at the declaration, not once per call. Keyed by the graph, then by the default's
@@ -2019,7 +2019,7 @@ class Builder {
     /// writes it), so it reports the parameter instead.
     bool anyDeclarationDefaults(const CalleeSet &set, size_t position, bool isWith) const;
     /// Binds the arguments written at a call to the callee's parameters: a name to the parameter
-    /// it names, an omitted parameter to its default (design principles 4.4). Reports an unknown
+    /// it names, an omitted parameter to its default (design principles 6.4). Reports an unknown
     /// name, a parameter given twice, and a parameter left without a value. `isWith` selects the
     /// `with` parameters or the ordinary ones; the rule is one rule.
     ///
@@ -2037,7 +2037,7 @@ class Builder {
     /// ones written, and the default the declaration registers for every parameter the call left
     /// out, at the end or between named ones. False when the declaration takes fewer parameters
     /// than the call writes, or has no default for a position the call leaves out: the declaration
-    /// is then not one the call can mean (design principles 4.4: a parameter with a default may be
+    /// is then not one the call can mean (design principles 6.4: a parameter with a default may be
     /// left out). `types` is rebuilt from the completed arguments. `owner` is the declaration's
     /// graph or template, `uri` the name of a native one.
     bool completeWithFor(
@@ -2071,7 +2071,7 @@ class Builder {
         const GCT::node_ptr_t &origin, camel::core::type::type_bindings_t *valueBindings = nullptr);
     /// The argument a declaration's default gives a call that leaves the parameter at `index`
     /// out: one static node holding the constant the declaration evaluated, shared by the calls
-    /// of a graph that leave the same parameter out (design principles 4.4). False when the
+    /// of a graph that leave the same parameter out (design principles 6.4). False when the
     /// declaration writes no default there.
     bool defaultArgumentAt(
         const std::vector<std::optional<ParameterDefaultValue>> *defaults, size_t index,
@@ -2079,14 +2079,14 @@ class Builder {
     /// The arguments of a call completed up to the first ordinary parameter the call did not
     /// write, for a `constas` parameter whose declaration writes a default: a compile-time value
     /// is read from the argument at its position, and a call may leave a defaulted parameter out
-    /// (design principles 4.4, 5.4). The read of the values by name then sees one on every
+    /// (design principles 6.4, 7.4). The read of the values by name then sees one on every
     /// declared `constas` parameter. A runtime parameter's default is completed where the call's
     /// arguments are bound (`bindArguments`), so only a `constas` one is filled here.
     void completeConstasDefaults(
         FunctionType *signature, const std::vector<std::optional<ParameterDefaultValue>> *defaults,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t *normTypes);
     /// Binds the named arguments of a call whose callee is several declarations, where no single
-    /// signature answers for which parameter a name is (design principles 4.4). The parameter at a
+    /// signature answers for which parameter a name is (design principles 6.4). The parameter at a
     /// position carries the same name in every declaration of the set, so a name the call writes
     /// means one position there and the argument is placed at it; a name no declaration has, a
     /// name different declarations give to different positions, and a name at a position a
@@ -2123,7 +2123,7 @@ class Builder {
         std::vector<const FunctionType *> signatures;
     };
     /// The value the callee node names: this module's own functions, then what its imports bring
-    /// (design principles 10.2, layers 2 to 5), and the groups the compiler made for operators it
+    /// (design principles 14.2, layers 2 to 5), and the groups the compiler made for operators it
     /// knows by id. Answered `Unknown` for a name whose value this layer cannot see -- a generic, a
     /// decorated function, an exported value, or a name nothing declares.
     CalleeValue calleeValueOf(const GCT::Node *callee);
@@ -2228,7 +2228,7 @@ class Builder {
     // The position of the whole expression `expr`: its own span and those of everything below
     // it. A folded expression's own origin covers only its last operand, so a value it computes
     // to that does not fit its type is reported at the whole expression (design principles
-    // 5.1). `expr->origin()` when no span can be made.
+    // 7.1). `expr->origin()` when no span can be made.
     camel::source::origin_id_t expressionPositionOf(const GCT::node_ptr_t &expr) const;
     // Reports SemanticDiag::LiteralNotRepresentable at `expr` for a literal (or a folded
     // expression of literals) whose value `type` cannot hold, and aborts: the literal as it is
@@ -2247,7 +2247,7 @@ class Builder {
         camel::source::origin_id_t writtenAt = camel::source::kInvalidOriginId,
         const std::string &reason            = {});
 
-    // ---- The value of a body (design principles 5.1: a return position) ----
+    // ---- The value of a body (design principles 7.1: a return position) ----
     // The last statement of a body is the value the body hands on, so it is a position with an
     // expected type: the body's declared type when it has one (`func f(): void! { if … }`), else
     // the type the place the body stands at asks for (a branch arm's `if`). A `return` written
@@ -2259,8 +2259,8 @@ class Builder {
     std::string withArgumentsHint(
         const std::string &name, const std::vector<Argument> &arguments, size_t normCount) const;
 
-    /// A branch arm: a region of the graph that has the branch (docs/design/graph-store 3.3),
-    /// built where it is written.
+    /// A branch arm: a region of the graph that has the branch (docs/design/graph-model/model.cn.md
+    /// 6), built where it is written.
     struct ArmBuild {
         DraftGraphBuilder *graph = nullptr;
         uint32_t region          = 0;
@@ -2346,7 +2346,7 @@ class Builder {
     /// of `indices`, or a field's tags, and not a binding of the same name that shadows it (a local
     /// value, function or template: `declaredLocally`). The builder also folds a local `let` into a
     /// constant node when it can; that is still a variable and a value argument must name the
-    /// compile-time value itself (design principles 5.4, 5.6). False for every expression that is
+    /// compile-time value itself (design principles 7.4, 7.6). False for every expression that is
     /// not a name read.
     bool compileTimeNameOf(const GCT::node_ptr_t &expression);
     /// The sequence a `static loop` walks when its head writes one out (`for i in <序列>`;
@@ -2438,7 +2438,7 @@ class Builder {
     node_handle_t lastSyncedNode_{};
     size_t syntheticRefIndex_ = 0;
 
-    // ---- Generic functions (design principles 5.5) ----
+    // ---- Generic functions (design principles 7.5) ----
     //
     // A function whose signature declares its type parameters at its head is a subgraph template:
     // no graph is built for its declaration. Each direct call binds the variables from the
@@ -2447,7 +2447,7 @@ class Builder {
     // type, and then called like any other function. So the body is typed and its overloads
     // are chosen at instantiation, and only concrete types reach a graph.
     //
-    // A `constas` parameter binds a compile-time value the same way (design principles 5.4):
+    // A `constas` parameter binds a compile-time value the same way (design principles 7.4):
     // the value is given at the call, is part of the instance key, and is read by the body as
     // a static value. It is not a runtime argument, so the instance has no port for it.
     // Bounds on instantiation. A generic function that calls itself with ever larger types
@@ -2552,12 +2552,12 @@ class Builder {
     bool readingGenericFunctionContainer_ = false;
     // Set while the callee of a call is visited, when that callee is a `WITH`: the arguments
     // bound there are arguments of this call, so one whose parameter type is only known after
-    // the ordinary arguments are typed can be built at the call instead (design principles 5.9:
+    // the ordinary arguments are typed can be built at the call instead (design principles 7.9:
     // a lambda's parameter types come from the parameter it is passed to, and `fold<f, 0>`
     // binds the element type from the array it reduces).
     bool withArgsOfCall_ = false;
     // The type of the position the expression being built stands at: the value the expression
-    // produces must be of this type (design principles 5.1). Every syntax position that knows
+    // produces must be of this type (design principles 7.1). Every syntax position that knows
     // the type passes it down with an ExpectedValueScope or visitInPosition; checkValue applies
     // it to the finished value.
     Type *expectedValueType_ = nullptr;
@@ -2591,7 +2591,7 @@ class Builder {
     // of templates, not a value with elements at run time: an element is taken out where the
     // index fixes the template (a constant, or a `static for`/`static loop` round), and the
     // element is then the template's DREF, applied like any generic value (design principles
-    // 5.5; generics 5.4).
+    // 7.5; generics 5.4).
     std::unordered_map<node_handle_t, std::vector<node_handle_t>> genericFunctionLists_;
     // A function value made from the empty instance of a resource-generic template, by the node
     // of the template it was made from. A call through the value is specialized again when the
@@ -2615,7 +2615,7 @@ class Builder {
         // cases are settled, and no type leaves this builder with a selected-by-a-guard case still
         // undecided. Whether the type holds such a case is the type's own content, so the answer
         // does not depend on what this process built before it -- a program that writes no guard
-        // pays the walk and not a flag test (design principles 5.5).
+        // pays the walk and not a flag test (design principles 7.5).
         if (camel::core::type::containsGuardedTypeMatch(substituted)) {
             substituted = camel::core::type::expandTypePacks(substituted);
             substituted = camel::core::type::substituteExtentValues(substituted, extentBindings_);
@@ -2625,9 +2625,9 @@ class Builder {
     // Whether a declared function type is still generic under the current bindings.
     bool isGenericHere(Type *type) const {
         // A rest function is always a template: its arity is decided at each call, so no
-        // graph is built for the declaration itself (design principles 5.5). A declaration
+        // graph is built for the declaration itself (design principles 7.5). A declaration
         // with a `constas` parameter is one too: its instance is fixed by the value at the
-        // call, which is not a runtime argument (design principles 5.4).
+        // call, which is not a runtime argument (design principles 7.4).
         const bool rest    = type != nullptr &&
                              type->code() == camel::core::type::TypeCode::Function &&
                              static_cast<FunctionType *>(type)->hasRest();
@@ -2684,7 +2684,7 @@ class Builder {
             // The function a rule with `with` parameters is written as is not a template, even when
             // the declaration's head writes type parameters: those belong to the rule's sides, and
             // what the name stands for is the `Rule` calling it with values makes (design
-            // principles 5.4, 5.5). A template would leave the name with no `Rule` at all.
+            // principles 7.4, 7.5). A template would leave the name with no `Rule` at all.
             return false;
         }
         if (node != nullptr &&
@@ -2694,7 +2694,7 @@ class Builder {
         // A pack among the `with` parameters (`with <..ws>`) decides the `with` arity at each call
         // exactly as a rest parameter decides the ordinary one, so a declaration with a body is a
         // template for the same reason: no graph is built for the declaration itself, and each
-        // call expands the body where it is (design principles 5.5, applied to the pack rule of
+        // call expands the body where it is (design principles 7.5, applied to the pack rule of
         // 4.4 and 5.6). Both the declaration's own node and its function node answer here, or the
         // one that did not would be read as an ordinary function of the same name and refused as
         // a redeclaration. A declaration without a body is an operator implemented in C++, whose
@@ -2739,7 +2739,7 @@ class Builder {
     /// declaration writes them: a rule's `with` parameters are those, and every function the rule
     /// becomes takes one per parameter. Empty when the declaration does not declare `expected` of
     /// them, which is how the maker learns that the values it was given are not the ones the rule
-    /// takes (design principles 5.4, 5.5).
+    /// takes (design principles 7.4, 7.5).
     std::vector<std::string>
     constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) const;
     // Registers the generic functions declared directly in the block `exec`, before anything
@@ -2799,7 +2799,7 @@ class Builder {
     /// functions of a list comprehension): a template without a name, registered where it
     /// stands. Its marker node is what the name of a generic function gives.
     node_handle_t anonymousTemplateOf(const GCT::node_ptr_t &func);
-    // ---- A generic function where a function is expected (design principles 5.5) ----
+    // ---- A generic function where a function is expected (design principles 7.5) ----
     /// The instance of `tmpl` that is a function of type `expected` (whose return type may
     /// still be open), or nullptr with the reason in `why`: the parameter types of `expected`
     /// fix the type variables, and the instance must then have exactly those parameters.
@@ -2932,7 +2932,7 @@ class Builder {
     /// The function value of the generic function `node` names, instantiated for the type
     /// the position expects; an error (GenericFunctionAsValue) that says which variables
     /// cannot be determined when `expected` is not a function type that fixes them. A generic
-    /// function type expected here keeps the name as a value (design principles 5.5): its type
+    /// function type expected here keeps the name as a value (design principles 7.5): its type
     /// parameters are applied where the value is used, not here. `allowBareBinding` is the
     /// direct `let g = f` slot, where no expected type fixes the template's own parameters either.
     node_handle_t genericValueFor(
@@ -2976,15 +2976,15 @@ class Builder {
     /// the program fixes, as the DREF its element was (with its bound `with` arguments), or null
     /// when this call is not such a read. A read the index does not fix is reported here: a
     /// container of generic function values has no runtime element to select (design principles
-    /// 5.5; generics 5.4).
+    /// 7.5; generics 5.4).
     node_handle_t genericFunctionFromContainer(const GCT::node_ptr_t &call);
     /// The type a container of generic function values has as a compile-time list: the array of
     /// the templates' value types, with the constant extent the list's length gives it. It is
     /// what `indices` walks and what a static expansion counts; the list has no value at run time
-    /// (design principles 5.5; generics 5.4).
+    /// (design principles 7.5; generics 5.4).
     Type *genericFunctionListTypeOf(node_handle_t node);
     /// The generic function type of a template: its own type parameters, the function type they
-    /// shape, and the declaration's `when` condition (design principles 5.5).
+    /// shape, and the declaration's `when` condition (design principles 7.5).
     camel::core::type::TypeFunctionType *
     genericFunctionTypeOf(const generic_template_ptr_t &tmpl, size_t boundWithCount = 0) const;
     [[noreturn]] void rejectGenericValue(
@@ -3022,7 +3022,7 @@ class Builder {
         /// Where the tuple was written, for the escape diagnostic and the materialized FILL.
         GCT::node_ptr_t origin = {};
     };
-    //  ---- Rest parameters (design principles 5.5, step 6) ----
+    //  ---- Rest parameters (design principles 7.5, step 6) ----
     // A rest function has no runtime arity, so it is never an instance: each direct call
     // expands its body into the caller's graph, with the fixed parameters bound to the argument
     // nodes and the rest parameter bound to the nodes the call's arguments leave over. The
@@ -3063,7 +3063,7 @@ class Builder {
     node_handle_t inlineRestCall(
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, const GCT::node_ptr_t &call, Type *expectedResult);
-    //  ---- Static call expansion (design principles 6.5) ---------------------------------------
+    //  ---- Static call expansion (design principles 9.7) ---------------------------------------
     // A `static` call the build does not settle as a constant is expanded into the caller's graph:
     // the callee's body is built there with the arguments bound to its parameters, so an argument
     // the build does not know stays code and the parts it does know are computed. A function value
@@ -3108,7 +3108,7 @@ class Builder {
     /// The marked call whose body is being expanded where it stands (`expandStaticCall`), or
     /// nothing. While it is set, a call the evaluator can compute from values this build knows is
     /// computed where the graph is built: these are the known parts of the expanded body
-    /// (design principles 6.5). A body of its own built on the way (an instance the expansion
+    /// (design principles 9.7). A body of its own built on the way (an instance the expansion
     /// asks for, a lambda written in it) is not part of the expansion and clears it.
     ///
     /// Only `StaticExpansionScope` writes this state: it sets the call it is entered with and
@@ -3213,7 +3213,7 @@ class Builder {
     // Enters the scope of `graph`, an existing graph, as enterScope does for one it finds.
     void enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name);
     // Builds the body of the function `gct` into `graph`, whose scope has been entered.
-    // ---- Tags (design principles 6.2) -------------------------------------------------------
+    // ---- Tags (design principles 9.2) -------------------------------------------------------
     // A `#` use written on a function, a type declaration, a field or a block adds facts
     // (camel/core/node_attrs.h): to the declaration it is written on (`on func`, `on type`,
     // `on field`) or to the nodes written below it (`on nodes`: the body of the function, the
@@ -3223,7 +3223,7 @@ class Builder {
         camel::core::attr::AttrSetId declaration = camel::core::attr::kNoAttrs;
         camel::core::attr::AttrSetId nodes       = camel::core::attr::kNoAttrs;
         /// The numeric permissions the permission tags written here grant (design principles
-        /// 7.2: a permission is a tag). They go to the node's permission column, never to the
+        /// 8.2: a permission is a tag). They go to the node's permission column, never to the
         /// attribute set: one fact, one place.
         camel::core::sem::PermissionMask permissions = 0;
     };
@@ -3287,7 +3287,7 @@ class Builder {
     /// (the expansion a consumer uses).
     void resolveImplDeclarations(const GCT::node_ptr_t &root);
     /// Whether the body-less declaration `kernel` is the same function as `function`, for the
-    /// non-generic case where one signature answers for all calls (design principles 10.4).
+    /// non-generic case where one signature answers for all calls (design principles 8.8).
     static bool sameImplSignature(FunctionType *function, FunctionType *kernel);
     /// Adopts the executor of the instance `graph` of the generic `#impl` function `tmpl`: the
     /// rule of the kernel's declaration that accepts `funcType`, if any. Chosen here, at
@@ -3301,7 +3301,7 @@ class Builder {
         FunctionType *funcType, const camel::core::type::type_bindings_t &bindings = {});
     /// Whether the rule `rule` of a body-less declaration applies to an instance of these types:
     /// the condition the declaration wrote, answered for the instance's types (design principles
-    /// 4.4), with the declaration's own type parameters bound by them. True when the rule has no
+    /// 6.4), with the declaration's own type parameters bound by them. True when the rule has no
     /// condition. A condition that cannot be answered from the types alone is reported as the
     /// defect it is (reportWhenProblem).
     bool declaredRuleApplies(
@@ -3310,7 +3310,7 @@ class Builder {
         const camel::core::type::type_vec_t &normTypes,
         const camel::core::type::type_vec_t &explicitTypes = {});
     /// What a body-less declaration's `when` says about a call whose arguments have these types
-    /// (design principles 4.4). `declaredRuleApplies` answers the same question about an `#impl`
+    /// (design principles 6.4). `declaredRuleApplies` answers the same question about an `#impl`
     /// instance, where only "this rule is the executor" and "it is not" exist; selecting among a
     /// call's candidates needs the third answer, because a rule whose condition is false is not
     /// one of the call's overloads at all (the call goes on to the other candidates, and a call
@@ -3392,23 +3392,23 @@ class Builder {
     /// The type variable `ops` leaves without a type for these arguments, or an empty string when
     /// none is: an argument that states no element type (`[]`) cannot fix the variable of the
     /// parameter it stands at, so the call has a type argument nobody can infer (design
-    /// principles 5.1, 5.2). Asked where a call reaches no candidate at all, to report it as that
+    /// principles 7.1, 7.2). Asked where a call reaches no candidate at all, to report it as that
     /// rather than as a mismatch of types.
     std::string unstatedBindingForCall(
         const oper_group_ptr_t &ops, const camel::core::type::type_vec_t &explicitTypes,
         const camel::core::type::type_vec_t &normTypes);
     /// The kernel of `graphs` when they are exactly the one `#impl` body: what a call of the
-    /// function is, instead of a call of the body (design principles 10.4).
+    /// function is, instead of a call of the body (design principles 8.8).
     std::optional<ImplKernel> implKernelOf(const graph_set_ptr_t &graphs) const;
     /// The kernel of the one graph `graph`, when it is an `#impl` body an executor was found
     /// for (a generic function's instance, adoptImplKernel).
     std::optional<ImplKernel> implKernelOfGraph(const compile_graph_ptr_t &graph) const;
     /// The kernel whose group is `ops`, when that group is an `#impl` function's: a call that
     /// resolves in the group reaches the kernel, and what the declaration grants is read from the
-    /// record here (design principles 10.4, 10.5).
+    /// record here (design principles 8.8).
     std::optional<ImplKernel> implKernelOfGroup(const oper_group_ptr_t &ops) const;
     /// Refuses `gct`, a call of `kernel`, when the kernel's declaration grants `nondeterministic`
-    /// and the code the call is written in does not (design principles 10.5, contract 6): the tag
+    /// and the code the call is written in does not (design principles 8.8, contract 6): the tag
     /// grants to the code it marks (7.5). One question, asked wherever a call is bound to a
     /// kernel, so a generic instance and a non-generic function's direct call -- the same use of
     /// the permission -- are judged the same way. Does nothing inside an `#impl` body, whose calls
@@ -3416,7 +3416,7 @@ class Builder {
     void checkNondeterministicImplementation(const ImplKernel &kernel, const GCT::node_ptr_t &gct);
     /// The name the function of the `#impl` kernel group `ops` is declared under, or an empty
     /// string when `ops` is not such a group: what a message about a call that resolves in the
-    /// kernel says, in place of the kernel's own name (design principles 10.4).
+    /// kernel says, in place of the kernel's own name (design principles 8.8).
     std::string declaredNameOfKernelGroup(const oper_group_ptr_t &ops) const;
     /// How a message names the callee behind the operator `uri`: the name its function is
     /// declared under when the operator is an `#impl` kernel, the operator's own `<uri>`
@@ -3432,7 +3432,7 @@ class Builder {
     void recordFieldTags(const GCT::node_ptr_t &decl);
     /// The facts of each tagged namespace block, by its tree and the id its tag uses carry;
     /// computed once. The id is unique only within one module's tree.
-    /// The graph a `func`-valued tag argument names (design principles 6.2): a function of this
+    /// The graph a `func`-valued tag argument names (design principles 9.2): a function of this
     /// block or module, a decorated function, or one an import brings. nullopt when the name
     /// does not name exactly one function (overloads, an operator group, a value, a name that is
     /// not declared).
@@ -3457,7 +3457,7 @@ class Builder {
     /// it) reads the enclosing body's compile-time names by where it is written -- the `n` of an
     /// enclosing `static for` round and the value of an enclosing `constas` parameter -- and a
     /// declaration it writes itself of a name stands over them (statements.cn.md:42, design
-    /// principles 5.4). Whether it is written there is asked of where the declaration stands
+    /// principles 7.4). Whether it is written there is asked of where the declaration stands
     /// (`Builder::writtenInOpenBody`, from `GCT::Tree::enclosingFunctionOf`), the same judgment
     /// the type checker makes: the entry the body was reached by -- `visitFuncNode` building a
     /// declaration on demand, an instance, a rest expansion -- does not decide it, so a body
@@ -3489,7 +3489,7 @@ class Builder {
     /// a case -- so it is read with nothing but the type arguments of the instance and the names
     /// the case's pattern bound. This is also what `typeCaseGuardEvaluator` calls: the type layer
     /// asks for the answer while it selects a case, and this reads the Camel predicate that
-    /// answers it (design principles 5.5).
+    /// answers it (design principles 7.5).
     WhenResult evaluateCaseGuard(
         const camel::core::type::TypeCaseGuard &guard,
         const camel::core::type::type_bindings_t &bindings);
@@ -3643,7 +3643,7 @@ class Builder {
     /// The `constas` values of the instance being built, by parameter name, while the type of a
     /// declaration that waits for one of them is computed: a case guard reads one as a name
     /// (`case _ when has_aux => ...`) exactly as a `when` condition reads a `with` value, and the
-    /// answers are the values the call bound (design principles 5.4, 5.5). Empty away from such a
+    /// answers are the values the call bound (design principles 7.4, 7.5). Empty away from such a
     /// computation, and each resolution puts back what was there before it.
     std::unordered_map<std::string, data_ptr_t> guardValueBindings_;
     /// Sets `guardValueBindings_` for as long as it lives (see `resolveConstasValueApplications`).
@@ -3734,7 +3734,7 @@ class Builder {
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
     /// unknown part stays code). A marked step that cannot be done where every argument is
     /// known is reported as a compile-time error instead of staying a run-time call (design
-    /// principles 6.5).
+    /// principles 9.7).
     node_handle_t foldStaticCall(const GCT::node_ptr_t &call);
     /// Computes one ordinary call inside the body of a `static` call being expanded, when every
     /// argument is a value the build knows and the call is one the one evaluator reads (a
@@ -3833,7 +3833,7 @@ class Builder {
     /// Registers every ordinary function of the block by name, so that a template's parameter
     /// defaults -- a compile-time constant expression read where the declaration is written --
     /// see the functions the block declares, as a body of the block sees them (design
-    /// principles 4.4, 5.4). The graph is the one the declaration itself makes: `enterScope`
+    /// principles 6.4, 7.4). The graph is the one the declaration itself makes: `enterScope`
     /// looks it up by name and type before it makes one, so the later walk reuses it.
     void registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec);
     compile_graph_ptr_t enterScope(
@@ -3897,7 +3897,7 @@ class Builder {
     // the value of the function of that name. With `keepGenericValue`, a generic function value
     // stays the template it is, with its type parameters open: an array literal whose elements
     // are generic function values is a container of templates, not an array of values (design
-    // principles 5.5; generics 5.4).
+    // principles 7.5; generics 5.4).
     node_handle_t elementNodeOf(
         const std::string &name, const GCT::node_ptr_t &literal, bool keepGenericValue = false);
     /// The tags written on field `index` of the struct type `subject`, as a compile-time struct:
@@ -3987,7 +3987,7 @@ class Builder {
     // captured and calls it with them: what a function value of `target` refers to once the
     // captures of `target` have become with-parameters (createFuncDataNode).
     compile_graph_ptr_t forwardingGraphOf(const compile_graph_ptr_t &target);
-    /// `f<w>` used as a value (design principles 4.4): the function that calls `f` with the
+    /// `f<w>` used as a value (design principles 6.4): the function that calls `f` with the
     /// `with` arguments bound to `target` and takes the rest, as its function value. It is a
     /// closure: a graph of its own that captures the bound values, which enter it through
     /// ports like any captured name; no node kind is added. `expected`, when given, is the
@@ -3998,7 +3998,7 @@ class Builder {
         node_handle_t target, const GCT::node_ptr_t &origin,
         camel::core::type::FunctionType *expected = nullptr);
     /// The top-level declaration `graph` is, when it is the function a rule with `with`
-    /// parameters is written as (design principles 5.5); nullptr for every other graph. The mark
+    /// parameters is written as (design principles 7.5); nullptr for every other graph. The mark
     /// is on the declaration's FUNC node, so a use above the declaration and an imported rule
     /// are both found.
     const TopLevelDeclaration *ruleBindingOf(const compile_graph_ptr_t &graph) const;
@@ -4022,7 +4022,7 @@ class Builder {
     data_ptr_t ruleWithArgumentValue(
         const Argument &argument, Type *declared, const std::string &ruleName,
         const std::string &paramName, const GCT::node_ptr_t &at);
-    /// `a op= b` is `a = a op b` (design principles 4.2): the new value is computed and the
+    /// `a op= b` is `a = a op b` (design principles 6.2): the new value is computed and the
     /// variable bound to it. One rule for every type, whoever declared it: `a op b` must be
     /// defined for these operands and must give `a`'s own type, and the rebinding applies only
     /// then. `group` is the operator group of the compound assignment and `operands` its two
@@ -4033,7 +4033,7 @@ class Builder {
         const std::string &group, const GCT::node_ptr_t &gct, const std::vector<Argument> &operands,
         const camel::core::type::type_vec_t &normTypes);
     /// Whether the plain operator `group` has an overload for the types of `operands` (design
-    /// principles 4.3, 5.7): a built-in or a module's own rule is asked by type, one written in
+    /// principles 6.3, 7.7): a built-in or a module's own rule is asked by type, one written in
     /// the program is matched where the operator is resolved. Asked before an operator DREF
     /// exists, for `+=`, which follows the plain operator
     /// (`compoundAssignmentByRebinding`).
@@ -4046,7 +4046,7 @@ class Builder {
     void rejectUnappliedBinding(node_handle_t node, const GCT::node_ptr_t &origin);
     /// An error at `origin` when a call has several candidates in the pass it is making:
     /// the exact matches when there are any, otherwise the functions a literal enters
-    /// (design principles 5.1). An ordinary call, an operator call and a partial
+    /// (design principles 7.1). An ordinary call, an operator call and a partial
     /// application used as a value all report through this one, so they cannot drift.
     /// Declaration order never settles the choice; the candidates are listed and the help
     /// says how to choose one. Throws BuildAbortException.
@@ -4102,7 +4102,7 @@ class Builder {
     // that shape and is declared state-only, for the same reason.
     bool isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const;
     // Whether running `node` of `graph` **writes**: the narrower question a module's top level asks
-    // of its own initializers (design principles 205 and 10.1). It is `isEffectNode` for a call, a
+    // of its own initializers (design principles 14.1). It is `isEffectNode` for a call, a
     // loop and a branch -- what runs there is a body, and a body that writes is a write -- and it
     // is the kernel's own "is this a write a region owes" for an operator
     // (`sem::writesForTheRegion`): a write of a resource that reaches outside the program or of a
@@ -4159,14 +4159,14 @@ class Builder {
         // signature names a capture (`ResourceSignature::captures`), so that a caller can read it
         // back through the value it holds.
         std::unordered_map<draft_node_ref_t, uint8_t> capturePositions;
-        // The resources this reach names by value rather than by parameter (design effects plan
-        // 3.2): a handle access is an access of the value that names the handle, so two operations
-        // on one reference reach one resource. A value the body received is keyed by its handle
-        // type rather than by its position (`handleKeyOf`): two same-typed names may name one box
-        // and nothing in the body tells them apart, so they are one resource; two handle types,
-        // and a value the body made itself, are provably different. The keys are read by
-        // orderEffectsOnOneResourceIn alone; a signature names its resources by parameter, and that
-        // is what `reach` above holds.
+        // The resources this reach names by value rather than by parameter
+        // (docs/design/evaluation/resources.cn.md 1): a handle access is an access of the value
+        // that names the handle, so two operations on one reference reach one resource. A value the
+        // body received is keyed by its handle type rather than by its position (`handleKeyOf`):
+        // two same-typed names may name one box and nothing in the body tells them apart, so they
+        // are one resource; two handle types, and a value the body made itself, are provably
+        // different. The keys are read by orderEffectsOnOneResourceIn alone; a signature names its
+        // resources by parameter, and that is what `reach` above holds.
         std::vector<std::string> valueKeys;
         /// The access each key was named by, in step with `valueKeys`.
         std::vector<camel::core::sem::AccessMode> valueModes;
@@ -4217,10 +4217,10 @@ class Builder {
     // Finishes a LOOP, EACH or JOIN's result type: writes it, then settles that node's stream
     // resources so a consumer written after it reads them; the body-end walk fills what is left.
     void writeRepetitionResultType(node_handle_t node, Type *type);
-    // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
-    // list it wrote and the value built for each entry of it. What the block locks is settled once
-    // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
-    // callee settled at.
+    // An `atomic` block built in some body (docs/design/evaluation/concurrency.cn.md 4): the region
+    // it is, the list it wrote and the value built for each entry of it. What the block locks is
+    // settled once the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches
+    // what its callee settled at.
     struct AtomicBlock {
         compile_graph_ptr_t graph;
         uint32_t region  = 0;
@@ -4254,7 +4254,7 @@ class Builder {
     // per-module diagnostics, while the bodies are still in hand.
     void checkInferredResources();
     // A graph whose construction node is a lambda -- its body's name is empty -- is written in
-    // place: its signature is the one the position it stands in expects (design principles 5.9),
+    // place: its signature is the one the position it stands in expects (design principles 7.9),
     // which it shares with the value constructed there and with any other graph built from the same
     // node, so an inferred set can not be written onto it as one function's signature. The
     // construction map is the one source, and it keeps every graph built from the node, including
@@ -4308,10 +4308,10 @@ class Builder {
     // returns, and the values a closure captured -- and the report is a RefContentHoldsRef at the
     // place the box is made or the value is written (builder_refs.cpp).
     void checkRefContents();
-    // What a block's handles may do (docs/design/graph-editing 3 and 4): the scope each body graph
-    // is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda written in
-    // one is in the same scope. `Helper` is a function whose signature mentions a handle type: it
-    // is a graph operator, run only where a block calls it. `Plain` is any other function.
+    // What a block's handles may do (docs/design/graph-editing/edit.cn.md 2 and 4): the scope each
+    // body graph is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda
+    // written in one is in the same scope. `Helper` is a function whose signature mentions a handle
+    // type: it is a graph operator, run only where a block calls it. `Plain` is any other function.
     enum class HandleScope : uint8_t { Plain, Helper, View, Edit };
     std::vector<HandleScope> handleScopeStack_;
     // Reports a handle that leaves its block, a handle held outside every block, and an edit
@@ -4338,7 +4338,7 @@ class Builder {
         const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin,
         const FunctionType *type);
     // The report of one body that reads the spelling of the program while its type does not write
-    // `spelling` (design principles 9.5): anchored at the declaration, naming the type it wrote.
+    // `spelling` (design principles 10.4): anchored at the declaration, naming the type it wrote.
     void reportSpellingNotDeclared(const compile_graph_ptr_t &graph);
     // The report of one place where one type variable was asked for two function types that write
     // different resources (recordResourceConflict): anchored at the declaration of the side the
@@ -4433,7 +4433,7 @@ class Builder {
     node_handle_t resolveNodeByRef(const std::string &name);
     /// The cell of another module's exported top-level `var`: the module exports the cell it
     /// declares, and the module that imports the name reads and writes that one place
-    /// (design principles 10.1: a module exports a value, and a capture binds by module and name).
+    /// (design principles 14.1: a module exports a value, and a capture binds by module and name).
     /// Such a `var` has no export place of its own -- `graphsAt` gives nothing and `declaredTag`
     /// gives nothing -- because its export exit is `moduleVariableResources_`, the record
     /// program.cpp keeps of the cells a module's top level declares. Nullopt for every other
@@ -4460,7 +4460,7 @@ class Builder {
     /**
      * `value` as a name of its own: the second name a binding makes, for
      * a value a name is bound to -- a state a loop head carries
-     * (secondNameOfCarriedName). The value's storage is the resource (design principles 10.5), so
+     * (secondNameOfCarriedName). The value's storage is the resource (design principles 3.5), so
      * the value that has storage a write could reach leaves with its own (`:struct/copy_arr`, the
      * operator the loop rewrite already uses for a carried array); every other value, a scalar
      * above all, is handed out as it is.
@@ -4470,7 +4470,7 @@ class Builder {
      * `value`, read as it is by `initializer`, as a second name when `initializer` is a name the
      * loop head carries: a `let` binds the name to the value the round had at that statement, and
      * the name has to be one of that value's names, or the path write further down the body would
-     * change what the name holds (valueOf, design principles 10.5). Any other initializer, and a
+     * change what the name holds (valueOf, design principles 3.5). Any other initializer, and a
      * `var` (whose cell counts what it is given), come back unchanged.
      */
     node_handle_t secondNameOfCarriedName(const GCT::node_ptr_t &initializer, node_handle_t value);
@@ -4563,7 +4563,7 @@ class Builder {
     node_handle_t visitLinkNode(
         const GCT::node_ptr_t &gct, std::optional<GCT::AssignmentForm> store = std::nullopt);
     /// `a..b` (the GCT link of `kCompositionCall`) and `a <> b` (`kComposeCall`): the interval of
-    /// two integers, or the composition of two functions (design principles 4.2). The token the
+    /// two integers, or the composition of two functions (design principles 6.2). The token the
     /// program wrote decides which: `intervalOnly` is set for `..`, which is the interval and has
     /// no other reading; `<>` is the composition and nothing else. `expected` is the type of the
     /// position the whole expression stands in: for a composition, a function type there is the
@@ -4578,7 +4578,7 @@ class Builder {
         std::string_view opText);
     /// Whether `expr` is an interval written with an end left out (`a..`, `..b`, `..`): the link
     /// of `kCompositionCall` with a `void` operand, the word a left-out end stands in. The value
-    /// is a value all the same (design principles 4.2); the readers that count its ends refuse it
+    /// is a value all the same (design principles 6.2); the readers that count its ends refuse it
     /// where they read one, and this is the judgement they make.
     static bool isOpenIntervalExpr(const GCT::node_ptr_t &expr);
     /// The number a round counts from, read from one of a range's ends: the payload of the `int?`
@@ -4592,7 +4592,7 @@ class Builder {
         const GCT::node_ptr_t &gct);
     /// The interval as the range it is: the value of the library's type `Range`, which is
     /// `to_range(a, b, 1)` when both ends are written; the array of the same integers is
-    /// `range(a, b, 1)` and is built only where one is asked for (design principles 4.2, 5.4).
+    /// `range(a, b, 1)` and is built only where one is asked for (design principles 6.2, 7.4).
     /// An end may be left out (`a..`, `..b`, `..`): the two ends are the record's `int?` fields,
     /// so such a value is the record itself, with the field a written end stands in given the type
     /// of its position and the field a left-out end stands in having no value. `openLeft` and
@@ -4681,7 +4681,7 @@ class Builder {
         const GCT::node_ptr_t &node, std::vector<std::unordered_set<std::string>> &locals,
         bool intoFunctions = false);
     static constexpr size_t kMaxStaticMatchDepth = 256;
-    /// A loop (design principles 3.10; camel/runtime/loop.h): the first values and the array
+    /// A loop (design principles 4.3; camel/runtime/loop.h): the first values and the array
     /// where the loop is, its condition and its body as regions of the current graph (built where
     /// they are written, like the arms of a branch), and one LOOP node that has them.
     node_handle_t visitLoopNode(const GCT::node_ptr_t &gct);
@@ -4702,7 +4702,7 @@ class Builder {
     buildEachValue(const GCT::node_ptr_t &gct, const node_handle_t &space, Type *resultType);
     /// A repetition whose rounds are not ordered has no state to leave a value in, so a round
     /// cannot assign to a name the body does not declare. This reports that write, naming the name
-    /// and the statement that makes it (docs/design/release/structures/delivery.cn.md 3.2); the body
+    /// and the statement that makes it (docs/design/structures/delivery.cn.md 3.2); the body
     /// is walked whole, a nested repetition or branch included.
     void reportEachRoundsWritingOutside(const GCT::node_ptr_t &gct);
     /// The variable an assignment writes: the root of its target's path, by `placeRootOf` -- the
@@ -4712,7 +4712,7 @@ class Builder {
     const GCT::Node *writtenNameOf(const GCT::node_ptr_t &assign) const;
     /// The elements a repetition takes from `iterable`, whose type is `type`: an array's own
     /// elements along its first dimension, or the array a `__iter__` overload answers for a string,
-    /// a map, a tensor or a value of a named type (design principles 3.10, 5.4, 5.7, 11.1, 11.3).
+    /// a map, a tensor or a value of a named type (design principles 4.3, 7.4, 7.7, 14.5).
     /// `iterable` is rewritten to the operator's answer where one is called, and `streamed` is set,
     /// with the element type returned, when the overload answers with a stream instead of an array.
     /// nullptr means nothing answers for this type (or the type is nullptr): the caller reports it,
@@ -4736,8 +4736,8 @@ class Builder {
     /// region's kind cannot change once it is made), and the rounds run in the rounds' order, in
     /// the shape the join asks for. `collect` and `keep` collect the rounds' values into an array
     /// -- the shape `values.cml`'s non-conflicting entries keep, the one a `for` with
-    /// `xs->append<v>` has (design principles 3.10, 4.2). A range's space is walked as the interval
-    /// it is (design principles 4.2):
+    /// `xs->append<v>` has (design principles 4.3, 6.2). A range's space is walked as the interval
+    /// it is (design principles 6.2):
     /// the LOOP takes the pair its two bounds make as its first normal input and a round takes
     /// `from + round`, so no array of the range is ever built. The bounds are `intervalFrom` and
     /// `intervalTo`, read from the space's own normal inputs -- the same two facts the EACH form
@@ -4825,7 +4825,7 @@ class Builder {
     void attachLoopParts(
         node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
         const GCT::node_ptr_t &gct, const arm_ptr_t &filterPart = nullptr);
-    /// One part of the state a loop's struct state was split into (design principles 10.5): a leaf
+    /// One part of the state a loop's struct state was split into (design principles 3.5): a leaf
     /// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
     /// is one struct. `steps` are the part's indices from the state the loop declared, which is the
     /// path the graph and the diagnostics name it by; `bodyNodes`/`condNodes` are the reads of the
@@ -4842,7 +4842,7 @@ class Builder {
     };
     /// Recognises a state that starts as an empty array and whose only use is appending one
     /// value per round, and gives the loop a collection slot for the appended values
-    /// (design principles 3.10). The state itself stays: it is the value the program sees and
+    /// (design principles 4.3). The state itself stays: it is the value the program sees and
     /// the channel its gradient uses. The slot is an extra, internal output; a FILL (or an
     /// access, for one state) projects the loop's value back to the states alone. Must run
     /// before autodiff and before `std::opt`: both read the loop's shape. The body then gives
@@ -4872,7 +4872,7 @@ class Builder {
         node_handle_t noStateValue = nullptr);
     /// The PICK/JOIN pair of a branch on `condNode`. The arms come from the CASE children of
     /// `gct`, or, when `arms` is given, are those arms in order (built by buildArm).
-    /// No arm is added to those the program wrote (design principles 3.7).
+    /// No arm is added to those the program wrote (design principles 4.1).
     /// `valueless` (with `arms`): the branch is an `if` without `else`, whose join takes no
     /// value from its arms.
     /// `firstCase`: the first CASE child the arms come from. The cases before it were already
@@ -4947,12 +4947,12 @@ class Builder {
     void enterBlockScope();
     void leaveBlockScope();
 
-    // ---- The tagged forms `T?` and `T!` (design principles 3.8;
-    // docs/technical/29_nullable_and_fallible_values.md). Each construct below is a branch on
+    // ---- The tagged forms `T?` and `T!` (design principles 3.7;
+    // docs/design/evaluation/errors.cn.md 2). Each construct below is a branch on
     // the one-bit tag of a value; nothing here adds a node kind. ----
     /// `a ?? b`, `a !! b`.
     node_handle_t visitTaggedPickNode(const GCT::node_ptr_t &gct);
-    /// `x!` (design principles 3.9): the value out, and the failure it carries raised as a fault.
+    /// `x!` (design principles 3.6): the value out, and the failure it carries raised as a fault.
     /// The tag `x` carries decides both the arm that raises the fault and the one that takes the
     /// value out, so both arms are made here.
     node_handle_t visitUnwrapPickNode(const GCT::node_ptr_t &gct);
@@ -4965,7 +4965,7 @@ class Builder {
         const GCT::node_ptr_t &origin);
     /// The value a declaration without a right side stands for: the C++ module's registered value.
     node_handle_t nativeValueNode(const GCT::node_ptr_t &gct, Type *declared);
-    /// The pipe `x -> f` (design principles 3.9). The call is built with `x` as it is, and the
+    /// The pipe `x -> f` (design principles 3.6). The call is built with `x` as it is, and the
     /// overloads of `f` (their `when` conditions included) are asked first; when none takes it and
     /// `x` is a `T?` or a `T!`, the call takes the value out of `x` (peelPipeReceiver).
     ///
@@ -5002,7 +5002,7 @@ class Builder {
     /// `x`.
     node_handle_t visitTaggedMatch(
         const GCT::node_ptr_t &gct, node_handle_t scrutinee, camel::core::type::TupleType *type);
-    // ---- The enum (design principles 5.3). A value is a tag and the data of its variant; a
+    // ---- The enum (design principles 7.3). A value is a tag and the data of its variant; a
     // `match` reads the tag and takes the fields out in the arm of their variant. Nothing here
     // adds a node kind: the builder inserts the ordinary operators of operators/enum.h. ----
     /// The enum type a type name denotes: the declaration's own instance when the name is
@@ -5046,7 +5046,7 @@ class Builder {
         camel::core::OperId oper, camel::core::type::Type *typeArgument,
         const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin);
     /// The same, for an operator group the program may overload (`__eq__`): the overloads of
-    /// every layer are the ones a written call of the name would use (design principles 10.2).
+    /// every layer are the ones a written call of the name would use (design principles 14.2).
     /// `operandTypes`, when given, is the type of each operand as the caller's own values know
     /// it (the operands of this call have no record of the checker's): the group of many rules is
     /// asked with them, and the rule it answers is written into the call.
@@ -5065,7 +5065,7 @@ class Builder {
     /// (the operator's placeholder type is not what the value is kept as; a slot of a type
     /// the collector does not trace would hide the value's references from it).
 
-    // ---- Conditions (design principles 3.8). `&&` and `||` are branches; a `T?` can
+    // ---- Conditions (design principles 3.7). `&&` and `||` are branches; a `T?` can
     // be compared with `null`; and where such a comparison is the condition (or an operand
     // `&&` joins in it), the name is a `T` in the arm that excludes null. Each is the
     // PICK/JOIN pair the equivalent `if` or `match` gives: nothing here adds a node kind. ----
@@ -5075,7 +5075,7 @@ class Builder {
     /// `x == null` / `x != null` (either order) whose record the checker wrote as the tag test:
     /// the test of the value's tag, a `bool`, negated when the written operator is `!=`. Where
     /// `x` has a type that is never null, the fixed result of the test, with a warning
-    /// (NullTestNeverNull; design principles 3.8). nullptr when `gct` is not that call or its
+    /// (NullTestNeverNull; design principles 3.7). nullptr when `gct` is not that call or its
     /// record does not name the tag test. A function of its own because the call it is asked
     /// from is the recursive step of a nested expression, whose frame must not grow.
     node_handle_t buildNullTest(
@@ -5083,7 +5083,7 @@ class Builder {
         const camel::core::type::type_vec_t &normInputTypes);
     /// The values a narrowing `if` binds its names to in the arm that excludes null: the name
     /// `x` in the then arm of `if x != null then ...` stands for one of these (design
-    /// principles 3.8). A lookup that finds one of these nodes found a narrowed name;
+    /// principles 3.7). A lookup that finds one of these nodes found a narrowed name;
     /// a declaration that shadows the name finds another node.
     /// Whether `expr` is a name narrowed to a `T` by an `if` around it (see narrowedValues_).
     bool isNarrowedName(const GCT::node_ptr_t &expr);
@@ -5091,7 +5091,7 @@ class Builder {
     /// (a plain value, or the narrowed name of `isNarrowedName`), put back into `T?` so that
     /// the construct (`??`, a `match` with `case null`) applies to it exactly as it does to a
     /// `T?`, with a warning that its value is known not to be null (KnownNotNull; design
-    /// principles 3.8). `construct` names the construct in the warning.
+    /// principles 3.7). `construct` names the construct in the warning.
     node_handle_t reopenKnownNotNull(
         const GCT::node_ptr_t &expr, node_handle_t subject, const GCT::node_ptr_t &at,
         const char *construct);
@@ -5111,7 +5111,7 @@ class Builder {
     /// where a write's store is built: the report of a dropped value and the walk that runs after
     /// a body is built ask this, not the name of the operator the store calls.
 
-    // ---- Operator overloads of the program (design principles 10.2) ----------------------
+    // ---- Operator overloads of the program (design principles 14.2) ----------------------
     //
     // `func operator +(a: V, b: V): V` declares a function under the operator's reserved name
     // (`__add__`). Unlike every other name, an operator does not take the first layer that has
@@ -5137,7 +5137,7 @@ class Builder {
     /// The DREF of an operator (`__add__`) whose set has overloads of the program, with that
     /// set. A DREF of an operator without any is an ordinary DREF to the operator group.
     /// The `!=` operators whose overloads (in operatorOverloads_) are those of `==`: an
-    /// overload of `==` gives `!=`, the negation of its result (design principles 4.3).
+    /// overload of `==` gives `!=`, the negation of its result (design principles 6.3).
     /// The generic overloads of an operator declared in this module, each with the scope it
     /// was declared in (visible from that scope and the scopes inside it).
     std::unordered_map<
@@ -5149,13 +5149,13 @@ class Builder {
     /// Collects the overloads of the operator `group` visible here.
     OperatorOverloads operatorOverloadsOf(const std::string &group);
     /// The one overload set `name` stands for when a body-less `from` declaration of it and a
-    /// declaration of it with a body are both THIS layer's (design principles 6.4): the rules of
+    /// declaration of it with a body are both THIS layer's (design principles 9.4): the rules of
     /// its operator group and the functions its body declarations make, as the candidates of one
     /// call. The two used to be two pools of which the name lookup kept the one it found first --
     /// a declaration with a body hid the operator group of the same name, so a call only the
     /// declaration took found no function at all.
     ///
-    /// Only this module's layer is gathered: design principles 10.2 gives a name the first layer
+    /// Only this module's layer is gathered: design principles 14.2 gives a name the first layer
     /// that has it, and the layers are not one set (an operator's is the exception, and
     /// `operatorDrefOf` takes every layer for it). A name of a layer below -- the prelude's
     /// `filter` and `map` among them -- answers only where this module has no such name.
@@ -5179,7 +5179,7 @@ class Builder {
         const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates = true);
     /// The built-in layer's name, assembled from the two places its halves live: the rules of the
     /// built-in module's group of `name` and the functions the prelude declares under it. The
-    /// prelude IS the built-in layer (design principles 10.2), and a `from` declaration of the
+    /// prelude IS the built-in layer (design principles 14.2), and a `from` declaration of the
     /// prelude installs its rules into the built-in group rather than keeping them
     /// (`builder_modules.cpp`, the `preludeModule` branch), so `filter`, `map`, `len` and `fold`
     /// are one set here -- the array's function and the range's, not one of the two -- even
@@ -5200,7 +5200,7 @@ class Builder {
     }
     /// A name the prelude exports, as the last layer carries it: the prelude is the built-in
     /// module's declaration file, and what it exports is what every module has unasked
-    /// (design principles 10.2, layer 5). Null for a name the prelude does not export, for a
+    /// (design principles 14.2, layer 5). Null for a name the prelude does not export, for a
     /// tag (a tag does not enter the value namespace, 6.2), and inside the prelude itself,
     /// whose own names are layer 2.
     std::optional<camel::core::module::entity> preludeEntity(const std::string &name);
@@ -5277,7 +5277,7 @@ class Builder {
     /// the node's own inputs.
     /// The DREF for a use of the operator `group` (visitDRefNode).
     node_handle_t operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct);
-    // ---- An operator of the module that declares the operand's type (design principles 5.7) --
+    // ---- An operator of the module that declares the operand's type (design principles 7.7) --
     //
     // Names are looked up lexically where the expression is written; a value of a dependent
     // type variable is also operated on as its type's declaration means, so an instance looks
@@ -5289,7 +5289,7 @@ class Builder {
     /// The modules whose overloads an operator call over these operand types may also use:
     /// for each named struct or enum type among the operand value types, the module that
     /// declares it (with the type's name as written), unless that is this module. Each module
-    /// is the module itself, the one its declaration records (design principles 5.2), so no
+    /// is the module itself, the one its declaration records (design principles 7.2), so no
     /// collection of loaded modules is searched by name to reach it. Empty outside a generic
     /// instance, and for anonymous, builtin and alias types, which have no declaring module.
     /// Duplicates (two operands of the same type) appear once.
@@ -5307,7 +5307,7 @@ class Builder {
     /// Adds what the declaring modules of the operands export as overloads of `group` to the
     /// set of `dref`, once each: an overload the module also imports (or one found by both
     /// routes) stays one candidate. `!=` takes the `==` overloads, as it does for the ones the
-    /// program declares (design principles 4.3); `writtenGroup` is the group the program wrote,
+    /// program declares (design principles 6.3); `writtenGroup` is the group the program wrote,
     /// because the built-in rule's own group is already `==`'s and so does not say it by its
     /// name. Returns whether anything was added.
     bool addDeclaringModuleOverloads(
@@ -5315,7 +5315,7 @@ class Builder {
         const camel::core::type::type_vec_t &withTypes,
         const camel::core::type::type_vec_t &normTypes, const std::string &writtenGroup);
     /// Whether a module that declares one of the operand types exports an overload of `group`
-    /// (design principles 5.7). Asked before an operator DREF exists, for `+=`, which follows the
+    /// (design principles 7.7). Asked before an operator DREF exists, for `+=`, which follows the
     /// plain operator (`compoundAssignmentByRebinding`) — together with the group's own rules
     /// and the program's, `plainOperatorAvailableFor`.
     bool hasDeclaringModuleOperator(
@@ -5332,11 +5332,11 @@ class Builder {
     /// (or defaulted), its type variables bind to the arguments' types, every argument then fits
     /// its parameter, and its own `when` holds for the types those arguments bind. An argument
     /// that is a composite literal enters its parameter's type, as it does in a call (design
-    /// principles 5.1). The operator path's fallback still reads this for a name it cannot settle
+    /// principles 7.1). The operator path's fallback still reads this for a name it cannot settle
     /// from the record; the ordinary generic call path reads the checker's record instead.
     ///
     /// A false `when` makes this candidate inapplicable, not the call erroneous: the caller drops
-    /// it and goes on to the others (design principles 4.4). The conditions it could not meet are
+    /// it and goes on to the others (design principles 6.4). The conditions it could not meet are
     /// appended to `unmetConditions`, which a caller that ends up with no candidate at all reports
     /// as what it filtered, rather than as a call that had none.
     ///
@@ -5368,7 +5368,7 @@ class Builder {
     /// True when the program has an overload of the operator `group` visible here.
     bool hasProgramOperatorOverloads(const std::string &group);
 
-    // ---- Collections are not changed in place (design principles 11.3) --------------------
+    // ---- Collections are not changed in place (design principles 14.5) --------------------
 
     /// The statement of the block being built whose value nothing takes: every statement but
     /// the last (which is the block's value), while it is visited. A call that is this
@@ -5502,7 +5502,7 @@ class Builder {
     /// The last statement of the block visitExecNode finished most recently, and its node.
     std::pair<GCT::node_ptr_t, node_handle_t> lastBlockStatement_{};
     /// A `fail` written in a block with statements after it, and those statements (design
-    /// principles 3.9): a `fail` never returns, so where it is
+    /// principles 3.6): a `fail` never returns, so where it is
     /// executed nothing after it in the block is reached. Whether it is executed is decided when
     /// the body is complete, not where the block is built: a `fail` whose value nothing wants
     /// does not run, and the statements after it are reached then (FailNotExecuted and the walk
@@ -5548,7 +5548,7 @@ class Builder {
     castNodeTo(node_handle_t value, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
     /// **Entering**: the step the compiler inserts to make two types meet, written as the operator
     /// it is (`enter::<T, U>` of the prelude). It always succeeds and it asks no safety table
-    /// (design principles 5.1, "entering is not a conversion"); a conversion the *program* writes
+    /// (design principles 7.1, "entering is not a conversion"); a conversion the *program* writes
     /// is `conversionNodeOf` below, which is `:op/cast` and does check the pair.
     ///
     /// The caller is `castNodeTo`, which first asks `Type::castEntersFrom` and refuses the program
@@ -5566,7 +5566,7 @@ class Builder {
     /// call is still written, by its URI (`:op/cast`), which no name in scope can shadow.
     node_handle_t conversionNodeOf(
         node_handle_t value, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
-    /// The shape check the compiler makes where a shape is not in the type (design principles 5.4):
+    /// The shape check the compiler makes where a shape is not in the type (design principles 7.4):
     /// the value checked against the extents the call bound, or against the element of an open rank
     /// it is read as (`T[..]` -> `T`, where the rank is the value's), handed on when it has that
     /// shape and stopping the program where it does not. An OPER node of `:op/refine_extent`, an
@@ -5604,7 +5604,7 @@ class Builder {
     /// The range type and the array of integers it converts to, read from the one conversion the
     /// library declares for it (`to_array` in the prelude): the parameter type and the exit type
     /// of that declaration. A range is a value of its own type, and the array is what a position
-    /// that expects it materializes (design principles 5.4: `let xs: int[] = 0..n`). null inside
+    /// that expects it materializes (design principles 7.4: `let xs: int[] = 0..n`). null inside
     /// the prelude's own build -- the layer the answer comes from -- and for a program built
     /// without it.
     camel::core::type::Type *rangeValueType();
@@ -5638,8 +5638,9 @@ class Builder {
     /// JOIN writes the value the first segment ends with into that gate before the second segment
     /// runs. `callee` is the `WITH` node that names `followed_by` and holds `f`.
     node_handle_t visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::node_ptr_t &callee);
-    /// An array `node` as the stream a position of `T..` accepts (design principles 5.4;
-    /// design/release streams 3): the array is first read in the element type the position states
+    /// An array `node` as the stream a position of `T..` accepts (design principles 5.1;
+    /// docs/reference/streams.cn.md 2): the array is first read in the element type the position
+    /// states
     /// (`T[]`), then wrapped by the prelude's `stream` declaration (`std:op/stream`), the node an
     /// explicit `stream(xs)` builds. An array enters a stream position by this insertion, not by
     /// a conversion of the stream type (`StreamType` accepts streams only). nullptr when the
@@ -5657,11 +5658,11 @@ class Builder {
     node_handle_t rangeHelperCall(
         const compile_graph_ptr_t &graph, const std::vector<node_handle_t> &args,
         const GCT::node_ptr_t &origin);
-    /// `node` where a value of type `target` is expected (design principles 5.5): `node`
+    /// `node` where a value of type `target` is expected (design principles 7.5): `node`
     /// itself when its type is assignable; otherwise the value put into `T?` / `T!` (one
     /// CAST per level), `null` as a `T?`, or the empty literal `[]` given the element type of
     /// `target`. A literal whose value the target type can hold takes the target type (design
-    /// principles 5.1: `let x: float = 1`, `return 2` under `f32`), and so does an array or
+    /// principles 7.1: `let x: float = 1`, `return 2` under `f32`), and so does an array or
     /// struct literal: its elements (fields) are positions with an expected type. An array in a
     /// stream position is that array as the stream position it stands in (`streamNodeOf`).
     /// nullptr when the value does not enter (camel::core::type::entersImplicitly).
@@ -5693,12 +5694,12 @@ class Builder {
     /// copy is made when the layouts already agree (that conversion is a CAST, CastSafety).
     /// nullptr when `value` is not a struct whose fields are the target's fields, by name and
     /// with a field-by-field conversion for each. A named struct type is a copy of its fields
-    /// in the declaration's order (design principles 5.2); an unnamed value may enter it this
+    /// in the declaration's order (design principles 7.2); an unnamed value may enter it this
     /// way, and an explicit `as` may convert between two named types this way.
     node_handle_t convertStructValue(
         node_handle_t value, camel::core::type::StructType *target, const GCT::node_ptr_t &origin);
     /// The constant an array / struct literal written at `origin` becomes when the position
-    /// gives its elements / fields the type `target` (design principles 5.1): `f([1, 2])` with
+    /// gives its elements / fields the type `target` (design principles 7.1): `f([1, 2])` with
     /// `f(xs: float[])`, `return { a: 1 }` under `{ a: float }`. nullptr when `node` is not a
     /// literal of that shape, or when a part of it cannot take the type it is given (a literal
     /// the type cannot hold is reported here).
@@ -5707,7 +5708,7 @@ class Builder {
     /// Whether the array / struct literal written at `origin` can be given `target` as its type,
     /// with the same walk as compositeLiteralInType but without building the converted value and
     /// without reporting: an argument enters its parameter's type while overloads are tried
-    /// (design principles 5.1), and the conversion — which may report a value that does not fit
+    /// (design principles 7.1), and the conversion — which may report a value that does not fit
     /// — is made once the callee is known (coerceTo). A value of the right kind that is out of
     /// the type's range still enters: it is the conversion that refuses it. An element that is a
     /// name is a value of its own type and does not enter; neither does one of another kind.
@@ -5716,7 +5717,7 @@ class Builder {
     /// `data` with every element (field) in `type`, recursively; nullptr when a part of it is
     /// not a value of the type. The exact value an element was written as, kept by the GCT for
     /// a composite literal, is used rather than the double it was lowered to, so an element is
-    /// rounded once (design principles 5.1).
+    /// rounded once (design principles 7.1).
     camel::core::data::data_ptr_t compositeDataInType(
         const camel::core::data::data_ptr_t &data, camel::core::type::Type *type,
         const GCT::node_ptr_t &origin);
@@ -5724,7 +5725,7 @@ class Builder {
     /// elements are computed (`refNames` / `refTypes` are the names the GCT gave them and the
     /// types of the nodes they stand for, in the literal's reference order), and the elements it
     /// did write take the types `position` states for them — a tuple, array or struct field the
-    /// position does not reach otherwise (design principles 5.1). A computed element takes no
+    /// position does not reach otherwise (design principles 7.1). A computed element takes no
     /// type from the position: it is checked against the type the position gives it, and, at an
     /// array element, a tuple element or a struct field alike, one that is not of that type is
     /// reported at the element itself (`ElementTypeMismatch`) — the argument position, the
@@ -5735,12 +5736,12 @@ class Builder {
     /// way: another kind or shape, a struct field the position does not name, or a field whose
     /// type it does not state — the literal then keeps the type its own elements give it, and the
     /// place it was written in reports the mismatch. The converted literal is a value of
-    /// `position` itself, a named struct type included (design principles 5.2).
+    /// `position` itself, a named struct type included (design principles 7.2).
     /// `refHoles` is where the computed elements sit in the literal's own type, parallel to
     /// `refNames`; on success `holeSlots` holds where they sit in `position`, which is what the
     /// fill of the value reads. An array and a tuple are positional, so the indexes are the same;
     /// the fields of a struct are the same by name but a named type states its own order (design
-    /// principles 5.2), so the slot of a computed field is the field of that name in `position`,
+    /// principles 7.2), so the slot of a computed field is the field of that name in `position`,
     /// not the index it had in the literal's type.
     camel::core::data::data_ptr_t compositeWithHolesInType(
         const camel::core::data::data_ptr_t &data, camel::core::type::Type *position,
@@ -5781,10 +5782,10 @@ class Builder {
     std::optional<camel::compile::literal::Value> foldedLiteralValue(const GCT::node_ptr_t &gct);
     /// The constant a literal-only operator expression computes to, or nullptr when `gct` is
     /// not one. The value takes the expected type when it is numeric, and otherwise the type
-    /// the checker recorded for `gct` (design principles 5.1). A value the type cannot hold is
+    /// the checker recorded for `gct` (design principles 7.1). A value the type cannot hold is
     /// reported at `gct` and aborts.
     node_handle_t foldLiteralCall(const GCT::node_ptr_t &gct, camel::core::type::Type *expected);
-    /// The design principles 5.1 resolution order for the operands of an operator: a literal
+    /// The design principles 7.1 resolution order for the operands of an operator: a literal
     /// operand takes the type of the other operand when that one is numeric, and then the
     /// value is converted exactly (an operand that does not fit is reported). With
     /// `anyOperatorCall`, a named operator call (`add(x, 2.0)`) is adapted as well; without it
@@ -5796,13 +5797,14 @@ class Builder {
     /// The return type the function around the current position declares (looking out of
     /// branch arms), or nullptr when it declares none.
     camel::core::type::Type *declaredExitTypeHere() const;
-    /// The type a `return` here is expected to have (design principles 5.1): the declared
+    /// The type a `return` here is expected to have (design principles 7.1): the declared
     /// return type of the function, or, for a `return` in a branch arm, the type the arm's
     /// position expects (the branch's expected type; nullptr when nothing expects one, and
     /// then the other arms decide through the join). The declared return type of the function
     /// is not the expected type of an arm's `return`: the value of an arm is the branch's, and
-    /// the declared type is checked where the function itself returns (language reference
-    ///  7.3).
+    /// the declared type is checked where the function itself returns
+    /// (docs/reference/statements.cn.md
+    ///  5).
     camel::core::type::Type *expectedExitTypeHere() const;
     /// What `return value` / `throw value` hands back: the value put into the declared
     /// `T?` / `T!`, or the failed form of the declared `T!`.
@@ -5926,16 +5928,16 @@ class Builder {
         void recordNodeResources(
             BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
             draft_node_ref_t id, const runtime::NodeResources &read);
-        // The key of the resource a handle value names (design effects plan 3.2): the value itself,
-        // read through the nodes that only name the same value again (a GATE, a COPY, and a result
-        // the operator says is the operand it was handed). Two uses with one key reach one
-        // resource; two uses with two keys do not, which is what makes two references two resources
-        // and keeps two operations on one reference in the order they are written. False when the
-        // value cannot be pinned to one handle, which the caller records as reaching any resource.
-        // The key of a `kDraft` access is the draft the handle belongs to,
-        // not the handle's value. A read or a write on a handle taken from a draft is an access to
-        // that draft, so `erase(n)` inside a callback and `commit(d)` beside it name one resource
-        // and are ordered by it. The draft is not a value this body can point at -- the handle a
+        // The key of the resource a handle value names (docs/design/evaluation/resources.cn.md 1):
+        // the value itself, read through the nodes that only name the same value again (a GATE, a
+        // COPY, and a result the operator says is the operand it was handed). Two uses with one key
+        // reach one resource; two uses with two keys do not, which is what makes two references two
+        // resources and keeps two operations on one reference in the order they are written. False
+        // when the value cannot be pinned to one handle, which the caller records as reaching any
+        // resource. The key of a `kDraft` access is the draft the handle belongs to, not the
+        // handle's value. A read or a write on a handle taken from a draft is an access to that
+        // draft, so `erase(n)` inside a callback and `commit(d)` beside it name one resource and
+        // are ordered by it. The draft is not a value this body can point at -- the handle a
         // statement took from it is a node handle, and the walk cannot prove which draft a node
         // handle came from once it has been through a callback's parameter -- so every `kDraft`
         // access in one body is read as that body's draft: one key, which can add an order edge
@@ -5981,14 +5983,14 @@ class Builder {
             std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
             std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
             bool withoutOpenCallback                              = false);
-        // A function or generic instance whose exit type is an open stream (design/release streams
-        // 4): its resource variable is resolved from the value it returns, not from what defining
-        // the function reaches. A returned stream parameter or already concrete stream carries its
-        // own resources; a returned `each`/`loop` stream is measured at that node and in the
-        // regions it owns, because pulling it runs those operations. A returned branch joins the
-        // resources of every arm, recursively through nested joins, because the selector does not
-        // narrow what the chosen arm may reach. A value whose own type is still open keeps the open
-        // signature.
+        // A function or generic instance whose exit type is an open stream
+        // (docs/reference/streams.cn.md 4): its resource variable is resolved from the value it
+        // returns, not from what defining the function reaches. A returned stream parameter or
+        // already concrete stream carries its own resources; a returned `each`/`loop` stream is
+        // measured at that node and in the regions it owns, because pulling it runs those
+        // operations. A returned branch joins the resources of every arm, recursively through
+        // nested joins, because the selector does not narrow what the chosen arm may reach. A value
+        // whose own type is still open keeps the open signature.
         void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
         // A repetition's delivered stream has the resources its space, body and condition reach:
         // pulling it runs all three. Its type is filled from that union once the body is built,
@@ -6204,13 +6206,13 @@ class Builder {
         // The top-level functions of every module by their graphs.
         std::unordered_map<DraftGraphBuilder *, TopLevelDeclaration *> topLevelFunctions_;
         // The semantic bodies of the `#impl` functions of every module, by their graphs (design
-        // principles 10.4): a direct call of the function is a call of the kernel instead; the
+        // principles 8.8): a direct call of the function is a call of the kernel instead; the
         // graph is kept for what asks to look inside (autodiff, fusion, export, a rule).
         std::unordered_map<DraftGraphBuilder *, ImplKernel> implKernels_;
         // The name the function of an `#impl` kernel is declared under, by the URI of the kernel
         // operator (`str:split` -> `split`): a message about a call that resolves in the kernel
         // says the declaration's name, because the kernel is private to the module that writes it
-        // (design principles 10.4).
+        // (design principles 8.8).
         std::unordered_map<std::string, std::string> implDeclaredNames_;
         std::unordered_map<const GenericTemplate *, ImplTemplateKernel> implTemplateKernels_;
         std::unordered_map<const camel::core::type::FuncTypeResolver *, NativeRuleCondition>

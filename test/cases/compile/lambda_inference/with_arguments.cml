@@ -1,6 +1,6 @@
 /**
  * The with-arguments of a call take the types of its parameters once the ordinary arguments are
- * typed (design principles 5.9): the lambda's parameters and a literal's type follow the
+ * typed (design principles 7.9): the lambda's parameters and a literal's type follow the
  * operator's signature, not an annotation in the program. `fold` binds its element type from
  * the array and its accumulator type from the position the call stands in, so the same
  * `(a, b) => a + b, 0` works for an int array (the `0` is the accumulator), and an

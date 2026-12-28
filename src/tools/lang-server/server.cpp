@@ -3,7 +3,7 @@
 
 #include "camel/compile/windows_parser_guard.h"
 // protocol.h includes nlohmann/json before anything that defines or undefines the C macro EOF it
-// uses; no header `#undef`s it (docs/technical/34_handwritten_parser.md).
+// uses; no header `#undef`s it (docs/internals/frontend.cn.md 4).
 #include "server.h"
 
 #include "camel/core/error/diagnostics.h"

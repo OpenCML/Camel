@@ -3,7 +3,7 @@ order = 352
 tier = "fast"
 tags = ["feat", "modules", "json", "gc"]
 
-# json.decode gives a `Json!` (design principles 11.2; modules/json/value.h): a value of a
+# json.decode gives a `Json!` (design principles 14.5; modules/json/value.h): a value of a
 # definite type whose content describes itself, looked into with the accessors of the json
 # module, and traced by both collectors through the types its kinds fix.
 
@@ -12,7 +12,7 @@ tags = ["feat", "modules", "json", "gc"]
 
 [[tests]]
 name = "json.value"
-desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing"
+desc = "decode gives a Json! (an error value for text that is not JSON, design principles 14.5); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing"
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_value.cml"
 args = ["${case}", "${backend}"]
@@ -26,7 +26,7 @@ timeout_ms = 8000
 [[tests]]
 name = "json.value"
 tier = "slow"
-desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing"
+desc = "decode gives a Json! (an error value for text that is not JSON, design principles 14.5); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing"
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_value.cml"
 args = ["${case}", "${backend}"]

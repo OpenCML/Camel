@@ -1,4 +1,4 @@
-// `..` is the interval and has no composition reading (design principles 4.2): `inc..dbl` is two
+// `..` is the interval and has no composition reading (design principles 6.2): `inc..dbl` is two
 // functions where the interval wants two integers, so the construct is refused and both operands
 // are named. The composition is written `f <> g`.
 

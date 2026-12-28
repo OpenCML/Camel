@@ -42,7 +42,7 @@ RETIRED = (
     + ["std::opt::inline::small", "std::opt::inline::arm", "std::opt::inline::hybrid",
        "std::inline", "std::inline::small", "std::inline::arm", "std::inline::hybrid"]
     # Retired before the isolation, and still retired: `ctrl` was renamed to `order`
-    # (docs/design/effects/edges.cn.md 5.4), and these two never existed as core passes.
+    # (docs/design/evaluation/evaluation.cn.md 7), and these two never existed as core passes.
     + ["std::opt::ctrl", "std::opt::simplify", "std::devirtualize", "std::specialize"]
 )
 

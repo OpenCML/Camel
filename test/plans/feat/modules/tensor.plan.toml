@@ -199,7 +199,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "whole_reduction_element_type"
-desc = "The full-form `sum(t)`/`mean(t)` answer the operand's element type, exactly as the by-axis forms do (design principles 7.3): a function declaring `f32` and returning `sum(<f32 tensor>)` compiles (it was a `ReturnTypeMismatch` while the result was `float`), and the same holds at `f64`, `bf16` and `f16`. The bf16 and f16 readings then show the one rounding on the element type's own grid: the type's neighbour of 0.001 summed with 1.0 answers 1.0 for bf16 (spacing 2^-8) and 1.0009765625 for f16 (spacing 2^-10), while the same stored values through an f32 tensor answer the exact sum as f32 and through an f64 tensor the exact sum itself."
+desc = "The full-form `sum(t)`/`mean(t)` answer the operand's element type, exactly as the by-axis forms do (design principles 8.3): a function declaring `f32` and returning `sum(<f32 tensor>)` compiles (it was a `ReturnTypeMismatch` while the result was `float`), and the same holds at `f64`, `bf16` and `f16`. The bf16 and f16 readings then show the one rounding on the element type's own grid: the type's neighbour of 0.001 summed with 1.0 answers 1.0 for bf16 (spacing 2^-8) and 1.0009765625 for f16 (spacing 2^-10), while the same stored values through an f32 tensor answer the exact sum as f32 and through an f64 tensor the exact sum itself."
 kind = "behavior"
 case = "../../../cases/modules/tensor/whole_reduction_element_type.cml"
 args = ["${case}", "${backend}"]
@@ -250,7 +250,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "whole_reduction_rounding"
-desc = "The full-form `sum(t)`/`mean(t)` accumulate in f64 and round into the element type once (design principles 7.3): for an f32 tensor of 2^24 followed by 1025 ones the sum answers 16778240 (the exact f64 sum 16778241 rounded once, ties to even) where a per-step f32 fold answers 16777216, and this call answered the f64 accumulation 16778241.0 while its result type was `float`; the array reduction over the same elements and the tensor sum handed the array itself have the same value. The mean of 2^25, 7 and 7 answers 11184815 (the f64 quotient 11184815.333333334 rounded once), while rounding the sum to f32 first and dividing again gives 11184816 — two roundings — and the f64 mean of the widened tensor rounds once into exactly the value the f32 tensor's mean has, the width control."
+desc = "The full-form `sum(t)`/`mean(t)` accumulate in f64 and round into the element type once (design principles 8.3): for an f32 tensor of 2^24 followed by 1025 ones the sum answers 16778240 (the exact f64 sum 16778241 rounded once, ties to even) where a per-step f32 fold answers 16777216, and this call answered the f64 accumulation 16778241.0 while its result type was `float`; the array reduction over the same elements and the tensor sum handed the array itself have the same value. The mean of 2^25, 7 and 7 answers 11184815 (the f64 quotient 11184815.333333334 rounded once), while rounding the sum to f32 first and dividing again gives 11184816 — two roundings — and the f64 mean of the widened tensor rounds once into exactly the value the f32 tensor's mean has, the width control."
 kind = "behavior"
 case = "../../../cases/modules/tensor/whole_reduction_rounding.cml"
 args = ["${case}", "${backend}"]
@@ -329,7 +329,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "static_types"
-desc = "Refined tensor types: a var binding widens at the same rank (Q5 of docs/design/arrays-memory/plan.cn.md), a cell keeps its rank so a value of another rank gets a binding of its own, branch joins unify, and seeded random is reproducible."
+desc = "Refined tensor types: a var binding widens at the same rank (Q5 of docs/design/values/arrays.cn.md 2), a cell keeps its rank so a value of another rank gets a binding of its own, branch joins unify, and seeded random is reproducible."
 kind = "behavior"
 case = "../../../cases/modules/tensor/static_types.cml"
 args = ["${case}"]
@@ -471,7 +471,7 @@ timeout_ms = 10000
 [[tests]]
 name = "fuse_linear_graph_safe"
 tier = "slow"
-desc = "tensor::fuse safe_fp=true keeps the groups but records the canonical algorithm on every matmul (design principles 7.4)."
+desc = "tensor::fuse safe_fp=true keeps the groups but records the canonical algorithm on every matmul (design principles 8.4)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
 args = ["${case}", "tensor::fuse safe_fp=true", "std::gir", "std::nop"]
@@ -552,7 +552,7 @@ assert(values.length === 2 && values.every(x => x === 0), 'broadcast gradient mu
 """
 timeout_ms = 10000
 
-# --- the numeric contract (design principles 7) -------------------------------------------
+# --- the numeric contract (design principles 8) -------------------------------------------
 
 [[tests]]
 name = "numeric_contract"
@@ -586,7 +586,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "nan_text_in_a_tensor"
-desc = "A NaN's text carries no sign, and the array's is the only print form (design principles 7.7, language reference 2.5.2): `inf - inf` is a NaN whose sign bit is set, and the printer hands the element to the C library, which writes `-nan` for it unless the value is made positive first. The same value writes `nan` as a scalar and in an f64 and an f32 array, and no program writes `tensor(` at all."
+desc = "A NaN's text carries no sign, and the array's is the only print form (design principles 8.7, docs/design/operators/floating.cn.md 7): `inf - inf` is a NaN whose sign bit is set, and the printer hands the element to the C library, which writes `-nan` for it unless the value is made positive first. The same value writes `nan` as a scalar and in an f64 and an f32 array, and no program writes `tensor(` at all."
 kind = "behavior"
 case = "../../../cases/modules/tensor/nan_text_in_a_tensor.cml"
 args = ["${case}"]
@@ -608,7 +608,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "reduced_text_in_an_array"
-desc = "A bf16 and an f16 write the shortest digits that read back as the same element of their own type (design principles 7.7): `0.1 as bf16` prints `0.1`, not the f32 text `0.100097656` of the value it widens to. The digits are searched for in a buffer of their own (camel/utils/number_text.h, `shortestHalfDigits`) and read after that search returns, so the digits of both types are pinned here -- a candidate handed back as a view of that buffer reads as an empty digit string on a build whose frames were reused, and the element then carries no digits at all."
+desc = "A bf16 and an f16 write the shortest digits that read back as the same element of their own type (design principles 8.7): `0.1 as bf16` prints `0.1`, not the f32 text `0.100097656` of the value it widens to. The digits are searched for in a buffer of their own (camel/utils/number_text.h, `shortestHalfDigits`) and read after that search returns, so the digits of both types are pinned here -- a candidate handed back as a view of that buffer reads as an empty digit string on a build whose frames were reused, and the element then carries no digits at all."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reduced_text_in_an_array.cml"
 args = ["${case}"]
@@ -780,7 +780,7 @@ timeout_ms = 20000
 # is skipped where it does not hold; the generic entry keeps the reading on those hosts.
 [[tests]]
 name = "gelu_grad.bits"
-desc = "The fused GELU gradient's storage bits at three shapes: the step's own width ([16, 32, 512], the FFN of the d=256 cell), a length that is not a whole number of vectors (1155 = 144 vectors of 8 and a scalar tail of 3), and one element. The digests are the three-pass chain's, shape for shape, in this unit: the kernel rounds the polynomial and the slope as the chain did and takes its tangent from the same vmath::tanh, so one loop in place of three passes moves no bit. No unit of the tensor module opts into contraction (`modules/tensor/CMakeLists.txt`), so these digests are the portable unit's too, digit for digit, and the entry below pins the same three lines through `--tensor-isa generic`: together they say that the reading is the same in both units, in both build configurations, and on a processor without AVX2/FMA (design principles 11.5). That is also why this entry has no `skip_unless`: it used to need one, because the default unit was the vector one only where the processor had it and the portable unit's bits differed there."
+desc = "The fused GELU gradient's storage bits at three shapes: the step's own width ([16, 32, 512], the FFN of the d=256 cell), a length that is not a whole number of vectors (1155 = 144 vectors of 8 and a scalar tail of 3), and one element. The digests are the three-pass chain's, shape for shape, in this unit: the kernel rounds the polynomial and the slope as the chain did and takes its tangent from the same vmath::tanh, so one loop in place of three passes moves no bit. No unit of the tensor module opts into contraction (`modules/tensor/CMakeLists.txt`), so these digests are the portable unit's too, digit for digit, and the entry below pins the same three lines through `--tensor-isa generic`: together they say that the reading is the same in both units, in both build configurations, and on a processor without AVX2/FMA (design principles 14.5). That is also why this entry has no `skip_unless`."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_bits.cml"
 args = ["${case}"]
@@ -803,7 +803,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gelu_grad.f64"
-desc = "The gradient of `gelu` on an f64 array, element by element, against the value it is the derivative of: the engine's tanh approximation (the forward is 0.8411919906082768 at x = 1, not the erf form's 0.8413447460685429), which a central difference at h = 1e-3 reproduces to 1.3e-7. Before this was fixed the operator wrote its answer at f32 behind an `f64[...]` type: the case then read [0.0, 1.5769529523e-314, 0.0] -- zero where the answer was zero, a 1e-314-scale denormal where it was not, the reading moving with the input -- instead of [-0.08296408384578255, 0.5, 1.0829640838457826]. The three numbers are pinned within the error bound of the composition that computes them, not bit for bit (design principles 7.1: a transcendental is promised a written error bound in ulps, not the same bits on every device). Forward, at x = ±1: 0.5 x (1 + tanh(u)) with u = kScale (x + 0.044715 x^3) -- the tangent's declared 4 ulp, the polynomial's five roundings at 2.5 ulp amplified by (1 - t^2) u / t = 1.63 into t, and two roundings of the outer product: 3.3 ulp, declared 6. Gradient: t enters 1 - t^2, whose own error is 2t / (1 - t^2) = 2.55 times t's, and at x = -1 the terms +0.1588 and -0.2418 cancel into -0.0830, so the second term is 2.9 times the result and the composition is 51 ulp there (3.2 at x = +1): declared 64. The f32 gradient beside it is the arm that was right all along -- the same expression at 24 bits, so the same counts in f32 ulps (its bits are pinned shape by shape by `gelu_grad.bits`; this entry pins its value)."
+desc = "The gradient of `gelu` on an f64 array, element by element, against the value it is the derivative of: the engine's tanh approximation (the forward is 0.8411919906082768 at x = 1, not the erf form's 0.8413447460685429), which a central difference at h = 1e-3 reproduces to 1.3e-7. Before this was fixed the operator wrote its answer at f32 behind an `f64[...]` type: the case then read [0.0, 1.5769529523e-314, 0.0] -- zero where the answer was zero, a 1e-314-scale denormal where it was not, the reading moving with the input -- instead of [-0.08296408384578255, 0.5, 1.0829640838457826]. The three numbers are pinned within the error bound of the composition that computes them, not bit for bit (design principles 8.1: a transcendental is promised a written error bound in ulps, not the same bits on every device). Forward, at x = ±1: 0.5 x (1 + tanh(u)) with u = kScale (x + 0.044715 x^3) -- the tangent's declared 4 ulp, the polynomial's five roundings at 2.5 ulp amplified by (1 - t^2) u / t = 1.63 into t, and two roundings of the outer product: 3.3 ulp, declared 6. Gradient: t enters 1 - t^2, whose own error is 2t / (1 - t^2) = 2.55 times t's, and at x = -1 the terms +0.1588 and -0.2418 cancel into -0.0830, so the second term is 2.9 times the result and the composition is 51 ulp there (3.2 at x = +1): declared 64. The f32 gradient beside it is the arm that was right all along -- the same expression at 24 bits, so the same counts in f32 ulps (its bits are pinned shape by shape by `gelu_grad.bits`; this entry pins its value)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gelu_grad_f64.cml"
 args = ["${case}"]
@@ -833,7 +833,7 @@ const within = (values, declared, bound, bits, what) => {
 }
 // The bound a transcendental value is compared at comes from the standard library's own table,
 // not from this entry: `exp` and `log` are declared at 2 ulp and every other bounded function at
-// 4 ulp (`src/stdlib/math/semantics.cpp:17-18` and `:21-25`, which answer design principles 7.1).
+// 4 ulp (`src/stdlib/math/semantics.cpp:17-18` and `:21-25`, which answer design principles 8.1).
 const DECLARED_BOUNDED = 4
 // A composition adds the roundings its own expression makes on top of the function's bound, and
 // each line below says how many it added: the gradient line's 8 is 2 (exp's declared bound) plus
@@ -851,7 +851,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "erf_grad.f64"
-desc = "The gradient of `erf` on an f64 array, element by element: 2/sqrt(pi) * exp(-x^2), which a central difference of the printed forward at h = 1e-3 reproduces to 3.8e-7. Before this was fixed the operator wrote its answer at f32 behind an `f64[...]` type, so the case read [0.0, 5.098027537e-315, 0.0] -- zero where the answer was zero and a 1e-314-scale denormal where it was not, the reading moving with the input -- instead of [0.4151074974205947, 1.1283791670955126, 0.4151074974205947]. The numbers are pinned within the composition's error bound (design principles 7.1): the forward is `erf`'s own declared 4 ulp plus the one rounding of the answer, declared 6; the gradient is `kScale * exp(-x^2)` at |x| = 1, where the exponent is exact, so the declared 2 ulp of `exp` plus the two roundings of the product -- 3.5 ulp in the result's own grid, the exp's being an ulp of 0.3679 against a result of 0.4151 -- declared 8. The f32 gradient beside it is the same expression at 24 bits, bounded at the same 8 counts of f32 ulps."
+desc = "The gradient of `erf` on an f64 array, element by element: 2/sqrt(pi) * exp(-x^2), which a central difference of the printed forward at h = 1e-3 reproduces to 3.8e-7. Before this was fixed the operator wrote its answer at f32 behind an `f64[...]` type, so the case read [0.0, 5.098027537e-315, 0.0] -- zero where the answer was zero and a 1e-314-scale denormal where it was not, the reading moving with the input -- instead of [0.4151074974205947, 1.1283791670955126, 0.4151074974205947]. The numbers are pinned within the composition's error bound (design principles 8.1): the forward is `erf`'s own declared 4 ulp plus the one rounding of the answer, declared 6; the gradient is `kScale * exp(-x^2)` at |x| = 1, where the exponent is exact, so the declared 2 ulp of `exp` plus the two roundings of the product -- 3.5 ulp in the result's own grid, the exp's being an ulp of 0.3679 against a result of 0.4151 -- declared 8. The f32 gradient beside it is the same expression at 24 bits, bounded at the same 8 counts of f32 ulps."
 kind = "behavior"
 case = "../../../cases/modules/tensor/erf_grad_f64.cml"
 args = ["${case}"]
@@ -881,7 +881,7 @@ const within = (values, declared, bound, bits, what) => {
 }
 // The bound a transcendental value is compared at comes from the standard library's own table,
 // not from this entry: `exp` and `log` are declared at 2 ulp and every other bounded function at
-// 4 ulp (`src/stdlib/math/semantics.cpp:17-18` and `:21-25`, which answer design principles 7.1).
+// 4 ulp (`src/stdlib/math/semantics.cpp:17-18` and `:21-25`, which answer design principles 8.1).
 const DECLARED_BOUNDED = 4
 // A composition adds the roundings its own expression makes on top of the function's bound, and
 // each line below says how many it added.
@@ -896,7 +896,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "erfc_grad.f64"
-desc = "The gradient of `erfc` on an f64 array, element by element: `erfc`'s rule is `erf`'s with the incoming gradient negated, so this is -2/sqrt(pi) * exp(-x^2), which a central difference of the printed forward at h = 1e-3 reproduces to 3.8e-7. The `neg_erf` line is the identity that says the rule runs the right kernel: erfc = 1 - erf makes the two gradients exact negatives, so every element of their sum is 0.0 -- and a zero is a value 7.1 promises exactly, sign included, so that line is still compared bit for bit. Before this was fixed it read [0.0, 1.570800649e-314, 0.0] -- the erf reading with its sign turned, a f32 answer hidden in the low half of each f64 element -- instead of [-0.4151074974205947, -1.1283791670955126, -0.4151074974205947]. The other two lines are pinned within the composition's error bound (design principles 7.1): the forward is `erfc`'s declared 4 ulp plus the one rounding of the answer, declared 6; the gradient is `erf`'s expression with the sign of the incoming gradient turned (an exact negation), so the same 8 ulp -- `exp`'s declared 2 plus the two roundings of the product, at a result whose grid is 0.885 of the exp's. The f32 gradient beside it is the same expression at 24 bits, bounded at the same 8 counts of f32 ulps."
+desc = "The gradient of `erfc` on an f64 array, element by element: `erfc`'s rule is `erf`'s with the incoming gradient negated, so this is -2/sqrt(pi) * exp(-x^2), which a central difference of the printed forward at h = 1e-3 reproduces to 3.8e-7. The `neg_erf` line is the identity that says the rule runs the right kernel: erfc = 1 - erf makes the two gradients exact negatives, so every element of their sum is 0.0 -- and a zero is a value 7.1 promises exactly, sign included, so that line is still compared bit for bit. Before this was fixed it read [0.0, 1.570800649e-314, 0.0] -- the erf reading with its sign turned, a f32 answer hidden in the low half of each f64 element -- instead of [-0.4151074974205947, -1.1283791670955126, -0.4151074974205947]. The other two lines are pinned within the composition's error bound (design principles 8.1): the forward is `erfc`'s declared 4 ulp plus the one rounding of the answer, declared 6; the gradient is `erf`'s expression with the sign of the incoming gradient turned (an exact negation), so the same 8 ulp -- `exp`'s declared 2 plus the two roundings of the product, at a result whose grid is 0.885 of the exp's. The f32 gradient beside it is the same expression at 24 bits, bounded at the same 8 counts of f32 ulps."
 kind = "behavior"
 case = "../../../cases/modules/tensor/erfc_grad_f64.cml"
 args = ["${case}"]
@@ -926,7 +926,7 @@ const within = (values, declared, bound, bits, what) => {
 }
 // The bound a transcendental value is compared at comes from the standard library's own table,
 // not from this entry: `exp` and `log` are declared at 2 ulp and every other bounded function at
-// 4 ulp (`src/stdlib/math/semantics.cpp:17-18` and `:21-25`, which answer design principles 7.1).
+// 4 ulp (`src/stdlib/math/semantics.cpp:17-18` and `:21-25`, which answer design principles 8.1).
 const DECLARED_BOUNDED = 4
 // A composition adds the roundings its own expression makes on top of the function's bound, and
 // each line below says how many it added.
@@ -959,7 +959,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "int64_sum_exact"
-desc = "The sum of an int64 tensor accumulates exactly in int64 and wraps on overflow (design principles 5.1, 7.7): 2^53 + 1 + 1 + 1 is 9007199254740995 by axis and 9007199254740996.0 (the exact sum rounded once) in full, where an f64 accumulator gave 9007199254740992.0; INT64_MAX + 1 wraps to INT64_MIN in the full sum too (it used to come out positive). A mean of that exact sum answers the element type as the mean of any value does (design principles: `mean` is `T(sum(float(x)) / float(numel(x)))`), so `mean(big)` is the integer `3002399751580332` -- the f64 quotient of the exact sum, truncated by the conversion `int(·)` -- where it used to answer the f32 `3002399800000000.0`, and `mean<0>(wrap)` answers `[-4611686018427387904, -2]` where it used to answer `[-4.611686e+18, -2.0]`."
+desc = "The sum of an int64 tensor accumulates exactly in int64 and wraps on overflow (design principles 7.1, 8.7): 2^53 + 1 + 1 + 1 is 9007199254740995 by axis and 9007199254740996.0 (the exact sum rounded once) in full, where an f64 accumulator gave 9007199254740992.0; INT64_MAX + 1 wraps to INT64_MIN in the full sum too. A mean of that exact sum answers the element type as the mean of any value does (design principles: `mean` is `T(sum(float(x)) / float(numel(x)))`), so `mean(big)` is the integer `3002399751580332` -- the f64 quotient of the exact sum, truncated by the conversion `int(·)`, and `mean<0>(wrap)` answers `[-4611686018427387904, -2]` in the element type."
 kind = "behavior"
 case = "../../../cases/modules/tensor/int64_sum.cml"
 args = ["${case}", "${backend}"]
@@ -976,7 +976,7 @@ expect_stdout_exact = """9007199254740995
 
 [[tests]]
 name = "argmax_ieee"
-desc = "argmax and argmin compare by IEEE 754-2019 maximum and minimum (design principles 3.10): the first of equal extremes, the first NaN when there is one (for both), +0 above -0 (argmax of [-0, +0, -0, +0] is 1, argmin 0), integers by value."
+desc = "argmax and argmin compare by IEEE 754-2019 maximum and minimum (design principles 4.3): the first of equal extremes, the first NaN when there is one (for both), +0 above -0 (argmax of [-0, +0, -0, +0] is 1, argmin 0), integers by value."
 kind = "behavior"
 case = "../../../cases/modules/tensor/argmax_ieee.cml"
 args = ["${case}", "${backend}"]
@@ -1014,8 +1014,8 @@ expect_stdout_exact = "[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]\n[2, 3]\n2.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The whole-tensor forms of the four reductions that had only the axis form (design principles 7.3,
-# 7.7). The transcript is the reading: the extremum beside the axis form folded by hand, the
+# The whole-tensor forms of the four reductions that had only the axis form (design principles 8.3,
+# 8.7). The transcript is the reading: the extremum beside the axis form folded by hand, the
 # row-major position no axis form answers, -0 below +0, a NaN above every number taking the first
 # NaN's position, a tie keeping the earliest position, and the integral forms.
 [[tests]]
@@ -1062,7 +1062,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "take_out_of_range_is_compile_time"
-desc = "A constant row index outside the statically known first dimension is rejected at the call, with the index and the extent (design principles 3.9, 5.4)."
+desc = "A constant row index outside the statically known first dimension is rejected at the call, with the index and the extent (design principles 3.6, 7.4)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/take_oob.cml"
 args = ["${case}"]
@@ -1073,7 +1073,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "take_negative_is_compile_time"
-desc = "A constant negative row index lies outside the extent the first dimension states, so it is rejected at the call as one at or past the extent is: an index takes a position counted from 0, not a count from the end (design principles 3.9, 5.4; types 5.3; expressions 7.1)."
+desc = "A constant negative row index lies outside the extent the first dimension states, so it is rejected at the call as one at or past the extent is: an index takes a position counted from 0, not a count from the end (design principles 3.6, 7.4; types 5.3; expressions 7.1)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/take_negative.cml"
 args = ["${case}", "${backend}"]
@@ -1243,7 +1243,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_signature.scalar_shape"
-desc = "A scalar has no dimensions: `shape` answers the empty list, with its length stated by the type's zero rank (design principles 5.4)."
+desc = "A scalar has no dimensions: `shape` answers the empty list, with its length stated by the type's zero rank (design principles 7.4)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/generic_signature_text_elements.cml"
 args = ["${case}", "${backend}"]

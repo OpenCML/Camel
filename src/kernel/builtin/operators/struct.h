@@ -25,7 +25,7 @@ std::shared_ptr<camel::core::type::FuncTypeResolver> extentOfResolver();
 slot_t __zip__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The record `Range`, the value form of a stepped range: `range(a, b, s)` (`:struct/range`) and
 // `to_range(a, b, s)` (`:range/to_range`) are the same value, spelled two ways (design principles
-// 4.2, 5.4).
+// 6.2, 7.4).
 slot_t __range__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __to_range__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The integers a step names, as an array: the form the compiler builds where it needs them as an
@@ -35,7 +35,7 @@ slot_t __range_ints__(ArgsView &with, ArgsView &norm, camel::core::context::Cont
 // entry (`builtin.cpp`), because it is the one place the operator is defined; a rule, a transform
 // or a printer that needs it reads this name instead of writing the URI again.
 constexpr const char *kRangeIntsUri = "std:range/ints";
-// The subscript forms of design principles 5.4: `t[a:b:s]`, `t[i]` (on the axis it names, which
+// The subscript forms of design principles 7.4: `t[a:b:s]`, `t[i]` (on the axis it names, which
 // is the first one when it names none), `t[idx]` and `last(t)`.
 slot_t __slice_sub__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The array case of a position (`t[i]`), read by the same operator's dispatch when its value is an
@@ -59,7 +59,7 @@ slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, camel::core::context
 slot_t __contains_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __contains_str__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
-// Tangent arrays (design principles 9.9): the tangent of an array is the array of the tangents
+// Tangent arrays (design principles 12.1): the tangent of an array is the array of the tangents
 // of its elements. Inserted by autodiff into gradient graphs, never written by a program.
 slot_t __tangent_add_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __tangent_zeros_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

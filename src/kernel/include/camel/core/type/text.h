@@ -62,7 +62,7 @@ std::string declarationIdentityText(const module::Module *module, const std::str
 bool typeEquals(const Type *a, const Type *b);
 /// The same walk with the effect qualifiers left out: two signatures that promise different things
 /// about resources are the same type here. An effect qualifier is a subtype relation, not part of
-/// what a type is (design principles 5.2: a `pure` value goes where the plain signature is
+/// what a type is (design principles 7.2: a `pure` value goes where the plain signature is
 /// expected, and the two are one type), so a reader that asks which values share a type -- a family
 /// of function values, the enum one family is given -- asks this, not `typeEquals`.
 bool typeEqualsIgnoringResources(const Type *a, const Type *b);

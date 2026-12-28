@@ -4,7 +4,7 @@
 /*
  * The canonical form of a graph, for naming a block by what its body computes.
  *
- * Design principles 9.5 makes the default graph interface spelling-blind: canonical order is a
+ * Design principles 10.4 makes the default graph interface spelling-blind: canonical order is a
  * property of the structure, and names, source positions and creation order are spelling, read only
  * through the `spelling` resource. A block is named after its body, so the name must be a hash of
  * that spelling-free form and of nothing else.

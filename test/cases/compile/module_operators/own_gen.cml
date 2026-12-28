@@ -1,7 +1,7 @@
 /**
  * The expression's own module declares `+` for `Box` (which it imports for the type). Two
  * other modules offer `+` for `Box` too, but only in the caller's imports: they are not
- * candidates here (design principles 5.7), so the module's own operator is the one.
+ * candidates here (design principles 7.7), so the module's own operator is the one.
  */
 
 import { Box } from two_models

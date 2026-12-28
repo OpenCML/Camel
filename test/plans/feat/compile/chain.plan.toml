@@ -45,7 +45,7 @@ timeout_ms = 120000
 [[tests]]
 name = "sync.faulting_call_stays_on_the_chain"
 tier = "slow"
-desc = "The second counterexample: the same two statements, with a callee that divides. It is pure and it may fault, and a fault is observable (design principles 3.4, 3.9), so it is not one of the computations the compiler may arrange freely: the two writings of the block must part. This is the case that separates \"pure\" from \"freely arranged\", which is the whole content of the clause."
+desc = "The second counterexample: the same two statements, with a callee that divides. It is pure and it may fault, and a fault is observable (design principles 3.4, 3.6), so it is not one of the computations the compiler may arrange freely: the two writings of the block must part. This is the case that separates \"pure\" from \"freely arranged\", which is the whole content of the clause."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/writing-freedom.mjs"

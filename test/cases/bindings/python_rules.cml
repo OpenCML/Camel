@@ -67,7 +67,7 @@ export func callback_text(f: (s: string) => string, s: string) => string {
 }
 
 /// An error value: a negative factor gives a Python exception whose file, line and column are
-/// the position the error value records (design principles 3.9).
+/// the position the error value records (design principles 3.6).
 export func checked_scale(xs: f32[], k: f32) => f32[]! {
     return if k < 0.0 then {
         return error('RangeError', 'the factor must not be negative')

@@ -90,10 +90,10 @@ compile_graph_ptr_t Builder::buildDecoratedGraph(
     graph_ptr_t decoratedGraph = enterScope(
         FunctionType::create(param_vec_t{}, param_vec_t{}, nullptr),
         "__decorated__" + funcName + "_" + std::to_string(syntheticRefIndex_++));
-    // `@d f` is `let f = d(f0)` and `d` is an ordinary function (design principles 6.1): the
+    // `@d f` is `let f = d(f0)` and `d` is an ordinary function (design principles 9.1): the
     // shorthand writes the same semantics and carries no rule of its own. So the factory graph is
     // not macro here — the call of the decorator inside it is evaluated ahead of time exactly when
-    // the decorator's own declaration says `#macro` (principles 8), which is what `#macro` means.
+    // the decorator's own declaration says `#macro` (principles 9.8), which is what `#macro` means.
     registerGraphOrigin(
         context_,
         decoratedGraph,
@@ -144,7 +144,7 @@ compile_graph_ptr_t Builder::buildDecoratedGraph(
     return decoratedGraph;
 }
 
-// ---- Decorated blocks (language reference 7.6) ---------------------------------------------
+// ---- Decorated blocks (docs/reference/tags.cn.md 1) ---------------------------------------------
 
 std::vector<GCT::node_ptr_t> Builder::appliedDecoratorsOf(const GCT::node_ptr_t &func) {
     std::vector<GCT::node_ptr_t> annos;
@@ -159,7 +159,7 @@ std::vector<GCT::node_ptr_t> Builder::appliedDecoratorsOf(const GCT::node_ptr_t 
 node_handle_t Builder::visitDecoratedBlock(const GCT::node_ptr_t &link, bool unused) {
     ENTER("DECORATED_BLOCK");
     // `@d { ... }` is the block as a function of no parameters, passed to the decorators and
-    // called right where it is written (language reference 7.6). The block is lowered as a
+    // called right where it is written (docs/reference/tags.cn.md 1). The block is lowered as a
     // plain block would be (its scope, its exits, its value); the function's value is the
     // block's, and is dropped when nothing takes the block's value.
     const GCT::node_ptr_t func                    = link->at(0);

@@ -2,7 +2,7 @@ id = "compile.array_shape"
 order = 342
 tier = "fast"
 tags = ["feat", "compile", "types", "array", "dimensions", "syntax"]
-desc = "The array type's source syntax (docs/design/arrays-memory/plan.cn.md section 4): `f32[4]`, `f32[n]`, `f32[?]`, `f32[...]` and `f32[...rest]`, a shape argument `[n, 4]` of a module type, the binding of dimension names in a signature, and the diagnostics the shape is refused with."
+desc = "The array type's source syntax (docs/design/values/arrays.cn.md section 1): `f32[4]`, `f32[n]`, `f32[?]`, `f32[...]` and `f32[...rest]`, a shape argument `[n, 4]` of a module type, the binding of dimension names in a signature, and the diagnostics the shape is refused with."
 
 [[tests]]
 name = "syntax"
@@ -268,7 +268,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "literal_rank_two"
-desc = "A nested literal at a position that states a rank is one array of that shape (design principles 5.1, 5.4): the extent reads [2, 2] and the array holds four elements, not two rows."
+desc = "A nested literal at a position that states a rank is one array of that shape (design principles 7.1, 7.4): the extent reads [2, 2] and the array holds four elements, not two rows."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/literal_rank_two.cml"
 args = ["${case}", "std::nvm"]
@@ -290,7 +290,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nested_rows"
-desc = "Without an annotation a nested literal stays an array of arrays: two rows of two, and rows that differ in length are two rows still (design principles 5.1, 5.4)."
+desc = "Without an annotation a nested literal stays an array of arrays: two rows of two, and rows that differ in length are two rows still (design principles 7.1, 7.4)."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/nested_rows.cml"
 args = ["${case}", "std::nvm"]
@@ -323,7 +323,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "err_literal_rank"
-desc = "A flat literal where a rank-2 shape is stated is refused at the literal: `[1.0, 2.0, 3.0, 4.0]` is an `f32[4]`, and nothing reshapes it into the `f32[2, 2]` the annotation states (design principles 5.1, 5.4)."
+desc = "A flat literal where a rank-2 shape is stated is refused at the literal: `[1.0, 2.0, 3.0, 4.0]` is an `f32[4]`, and nothing reshapes it into the `f32[2, 2]` the annotation states (design principles 7.1, 7.4)."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_literal_rank.cml"
 args = ["${case}", "std::nvm"]
@@ -425,7 +425,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_named_dimension"
-desc = "A dimension name a parameter type binds is in scope in the body (design principles 5.4): `let out: f32[n] = [1.0, 2.0, 3.0]` names the extent `xs` bound and takes that declared type, just as the return type writes it, so `ones` returns what the call's argument makes `n` and `len` is three."
+desc = "A dimension name a parameter type binds is in scope in the body (design principles 7.4): `let out: f32[n] = [1.0, 2.0, 3.0]` names the extent `xs` bound and takes that declared type, just as the return type writes it, so `ones` returns what the call's argument makes `n` and `len` is three."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/let_named_dimension.cml"
 args = ["${case}"]
@@ -454,7 +454,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_other_body"
-desc = "The name is the binding signature's, not the module's: a second declaration writing `f32[n]` in its own body names nothing its own parameters bound, so it is refused at the annotation (design principles 5.4). Before this, a body's types were refused outright; the scope now reaches the body of the declaration that bound the name and no further."
+desc = "The name is the binding signature's, not the module's: a second declaration writing `f32[n]` in its own body names nothing its own parameters bound, so it is refused at the annotation (design principles 7.4). Before this, a body's types were refused outright; the scope now reaches the body of the declaration that bound the name and no further."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_other_body.cml"
 args = ["${case}"]
@@ -466,7 +466,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "err_dimension_name_nested_body"
-desc = "A function declared in a body declares a signature of its own, and a name the enclosing body sees is not one of its parameters: `f32[n]` there is unbound (design principles 5.4). The scope of a signature's dimension names is its own body, so nesting does not widen it."
+desc = "A function declared in a body declares a signature of its own, and a name the enclosing body sees is not one of its parameters: `f32[n]` there is unbound (design principles 7.4). The scope of a signature's dimension names is its own body, so nesting does not widen it."
 kind = "negative"
 case = "../../../../cases/compile/array_shape/err_dimension_name_nested_body.cml"
 args = ["${case}"]
@@ -478,7 +478,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_element"
-desc = "The ranks `f32[...]` takes include rank zero, which is the element itself (design principles 5.4): a value of type `f32` enters the position -- it is that value, not an array holding it -- and a rank-1 and a rank-2 array enter as the arrays they are. The same element declared `f32[...]` and written with `as f32[...]` is still the number: it prints as one, so no array was made for it."
+desc = "The ranks `f32[...]` takes include rank zero, which is the element itself (design principles 7.4): a value of type `f32` enters the position -- it is that value, not an array holding it -- and a rank-1 and a rank-2 array enter as the arrays they are. The same element declared `f32[...]` and written with `as f32[...]` is still the number: it prints as one, so no array was made for it."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_element.cml"
 args = ["${case}", "std::nvm"]
@@ -500,7 +500,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "open_rank_tuple_element"
-desc = "The element of an open rank is the type the value has at rank zero (design principles 5.4): `(int, f32)[...]` takes a tuple -- the element itself -- and an array of tuples, one tuple per element."
+desc = "The element of an open rank is the type the value has at rank zero (design principles 7.4): `(int, f32)[...]` takes a tuple -- the element itself -- and an array of tuples, one tuple per element."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/open_rank_tuple_element.cml"
 args = ["${case}", "std::nvm"]
@@ -533,7 +533,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "rank_zero_show"
-desc = "`show(1.0)` with `v: f32[...]` (design principles 5.4): the slot takes the element and the callee prints the value it was given. Before the conversion on that edge the same program exited 139 on `show(2.5)`; after it the four backends print the same two lines. / The same program on the bytecode VM: `show(1.0)` prints `1.0` and `show(2.5)` prints `2.5`, the same two lines as the node VM."
+desc = "`show(1.0)` with `v: f32[...]` (design principles 7.4): the slot takes the element and the callee prints the value it was given. Before the conversion on that edge the same program exited 139 on `show(2.5)`; after it the four backends print the same two lines. / The same program on the bytecode VM: `show(1.0)` prints `1.0` and `show(2.5)` prints `2.5`, the same two lines as the node VM."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_show.cml"
 args = ["${case}", "${backend}"]
@@ -558,7 +558,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_parameter_slot"
-desc = "The element into a `f32[...]` parameter and back out as `f32` (design principles 5.4): the two conversions are the compiler's, and the slot prints the same two lines the other slots print."
+desc = "The element into a `f32[...]` parameter and back out as `f32` (design principles 7.4): the two conversions are the compiler's, and the slot prints the same two lines the other slots print."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_parameter_slot.cml"
 args = ["${case}", "std::nvm"]
@@ -569,7 +569,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_let_slot"
-desc = "A name declared `f32[...]` and given the element is the same rule as a parameter (design principles 5.4): one value, wrapped once, printing the same two lines."
+desc = "A name declared `f32[...]` and given the element is the same rule as a parameter (design principles 7.4): one value, wrapped once, printing the same two lines."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_let_slot.cml"
 args = ["${case}", "std::nvm"]
@@ -580,7 +580,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_field_slot"
-desc = "A struct field declared `f32[...]` filled from a computed value: the FILL's element input is converted as it enters, so the field reads back as the element (design principles 5.4) and prints the same two lines. Before that entrance converted, this read the field as an array and crashed."
+desc = "A struct field declared `f32[...]` filled from a computed value: the FILL's element input is converted as it enters, so the field reads back as the element (design principles 7.4) and prints the same two lines. Before that entrance converted, this read the field as an array and crashed."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_field_slot.cml"
 args = ["${case}", "std::nvm"]
@@ -591,7 +591,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rank_zero_var_slot"
-desc = "A `var` declared `f32[...]`, written at the declaration and again later: both writes enter the same slot the same way (design principles 5.4), and the value prints the same two lines."
+desc = "A `var` declared `f32[...]`, written at the declaration and again later: both writes enter the same slot the same way (design principles 7.4), and the value prints the same two lines."
 kind = "behavior"
 case = "../../../../cases/compile/array_shape/rank_zero_var_slot.cml"
 args = ["${case}", "std::nvm"]

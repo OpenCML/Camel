@@ -2,7 +2,7 @@
  * A struct parameter (a model's weights) is given as a directory holding one file per leaf,
  * named by its path in the struct (`fc.w.npy`), the layout nn.save_params writes. The scale is
  * an f32 like the tensor it multiplies: a `float` one is a type error, not a conversion
- * (design principles 5.1).
+ * (design principles 7.1).
  */
 
 import { tanh } from tensor

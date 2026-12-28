@@ -1,6 +1,6 @@
 /**
  * Generic declarations of one name with the same parameters and different `when` conditions are
- * overloads, not a redeclaration (design principles 4.4): where a condition does not hold the
+ * overloads, not a redeclaration (design principles 6.4): where a condition does not hold the
  * overload does not apply and the choice goes on to the others.
  */
 

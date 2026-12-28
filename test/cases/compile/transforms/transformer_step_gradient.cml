@@ -72,7 +72,7 @@ func loss(x: float[2, 4]) => float {
 }
 
 /// The same model with the parameters on the ordinary list, which is the list the transforms
-/// differentiate (design principles 9.9) -- the body is the same arithmetic, so the two legs
+/// differentiate (design principles 12.1) -- the body is the same arithmetic, so the two legs
 /// differentiate one function and not two.
 func loss_plain(
     wq1: float[4, 2],

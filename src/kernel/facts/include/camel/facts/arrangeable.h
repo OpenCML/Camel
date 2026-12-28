@@ -66,9 +66,9 @@ struct Arrangeable {
     bool pure = false;
     /// Nothing outside the program sees it run (design principles 3.3: `external`).
     bool noExternalEffect = false;
-    /// Running it cannot raise a fault where the program wrote it (design principles 3.9).
+    /// Running it cannot raise a fault where the program wrote it (design principles 3.6).
     bool cannotFault = false;
-    /// Running it is known to end (design principles 3.4, 3.10).
+    /// Running it is known to end (design principles 3.4, 4.3).
     bool terminates = false;
     /// Its accesses name no resource that a write reaches: a read of a resource nobody writes (a
     /// frozen `graph`, a `spelling`) still holds, a read of a resource some operator writes (a
@@ -150,7 +150,7 @@ bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node);
 
 /// Whether `node` is a statement of the program rather than a computation: it writes something,
 /// is seen from outside, or reads a resource something writes. A fault and a possible
-/// non-termination are not statements (design principles 3.4, 3.9): an order edge an inline writes
+/// non-termination are not statements (design principles 3.4, 3.6): an order edge an inline writes
 /// on a node that may fault keeps the fault where the program wrote it, and says nothing about an
 /// effect. A node this fact declines for -- a call, a gate -- is not answered here: false.
 bool nodeIsStatement(const graph::GraphView &view, NodeId node);

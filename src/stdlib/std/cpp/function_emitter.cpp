@@ -486,7 +486,7 @@ std::string FunctionEmitter::definition() {
         out             = signatureOf(m) + " {\n";
         if (loops_) {
             // A call of the function itself in tail position jumps here (design principles
-            // 3.9: a tail call does not make the stack grow).
+            // 3.6: a tail call does not make the stack grow).
             out += "    for (;;) {\n";
             printBlock(out, body, 2);
             out += "    }\n";
@@ -508,7 +508,7 @@ std::string FunctionEmitter::definition() {
     }
     out += std::format(
         "// {} call each other in tail position: they run in one loop, so that those calls do\n"
-        "// not make the stack grow (design principles 3.9).\n",
+        "// not make the stack grow (design principles 3.6).\n",
         names);
     out += groupSignature() + " {\n    for (;;) {\n        switch (which) {\n";
     for (const Member &m : members_) {
@@ -727,7 +727,7 @@ Block FunctionEmitter::lowerSequenceBody(
         if (frame.graph->view().loopFormOf(loop).iterableForm ==
             camel::core::LoopIterableForm::Interval) {
             // The pair of the interval's two bounds is the loop's sequence (design principles
-            // 4.2, LoopIterableForm::Interval): it is written out with the loop, as the array of
+            // 6.2, LoopIterableForm::Interval): it is written out with the loop, as the array of
             // the interval, not where it stands.
             ownedByLoops.insert(frame.graph->view().inputs(loop, PortGroup::Normal).front());
         }
@@ -1353,7 +1353,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     }
     // The operator this node runs, as the plan names it, and the plan's answer for the node (the
     // reading's `UpdateVerdict`). The decision was made once, in the plan
-    // (`planStorageReuse`, docs/design/arrays-memory/README.cn.md 4.3.1); a back end that decided
+    // (`planStorageReuse`, docs/design/values/semantics.cn.md 2); a back end that decided
     // again would be a second place, so this emitter asks for both answers instead: the form to
     // call (`ExecPlan::operatorUriFor`) and the verdict to hand the runtime entry. They read the
     // same `storageReuseAt`, so the call and the reading cannot name different answers for one
@@ -1612,7 +1612,7 @@ FunctionEmitter::Iteration FunctionEmitter::openIteration(
     Iteration iteration;
     iteration.array = locals_.unique(std::format("v{}_items", nextValue_++));
     iteration.index = locals_.unique(std::format("v{}_round", nextValue_++));
-    // A `for` walks the first dimension (design principles 4.2): on a value of several the item
+    // A `for` walks the first dimension (design principles 6.2): on a value of several the item
     // is a row, one dimension less (`rt::atRow`), and on a value of one it is the element. An
     // item is not that on an open rank -- a value that is an element at rank 1 and a row above
     // it has no one C++ type -- which is the reason the index rule of the table refuses the
@@ -1630,7 +1630,7 @@ FunctionEmitter::Iteration FunctionEmitter::openIteration(
     }
     if (interval) {
         // `for i in a..b`: the graph's sequence is the pair of the interval's two bounds
-        // (design principles 4.2, LoopIterableForm::Interval). The C++ this exporter writes
+        // (design principles 6.2, LoopIterableForm::Interval). The C++ this exporter writes
         // has no loop driver of its own — it writes the loop out — so the interval becomes
         // the array of its integers here, with the array form the compiler builds
         // (`:range/ints`, rt::range). What the program computes is the same.
@@ -1677,7 +1677,7 @@ void FunctionEmitter::bindRoundElement(
     gc_node_ref_t element, Block &round) {
     auto *g = frame.graph;
     // The item of a value of several dimensions is its row, one dimension less, which is what
-    // the interpreter hands the body (design principles 4.2): `rt::atRow`, whose elements are
+    // the interpreter hands the body (design principles 6.2): `rt::atRow`, whose elements are
     // copied -- accepted, as the conversion at the bridge is -- so the body holds a value of
     // its own. The count of rounds is the first dimension then, not the element count: a value
     // of 3 rows of 2 elements has 3 items, not 6.
@@ -2214,7 +2214,7 @@ bool FunctionEmitter::bridgeCarries(const Type *type) {
     case TypeCode::String:
     case TypeCode::Void:
     // `never` is not a value the bridge passes: it is the edge of a control flow that does not
-    // come back (design principles 3.9). An operator whose result is `never` -- `fail`, and what
+    // come back (design principles 3.6). An operator whose result is `never` -- `fail`, and what
     // it joins with -- is emitted as a call that returns `void` and is never the right side of an
     // assignment (cppTypes maps the type to void for the same reason). Refusing it left 12
     // programs in the tree untranslatable for a result nobody can read.
@@ -2245,7 +2245,7 @@ std::optional<std::string> FunctionEmitter::functionValue(
     // 1): a lambda that calls the graph's function with the arguments, then the captures.
     auto name = program_.functionNames.find(function);
     // The value spells the function type of the position it fills when that is known: a `void`
-    // function type takes a function whose result nobody wants (design principles 3.9), and a
+    // function type takes a function whose result nobody wants (design principles 3.6), and a
     // lambda that returns a value is not that type -- the result is dropped where the value is
     // made, rather than the call being handed a type the parameter does not have.
     const Type *spelled = expected != nullptr ? expected : function->view().funcType();
@@ -2304,7 +2304,7 @@ std::optional<std::string> FunctionEmitter::functionValue(
     }
     // The text of a function value is its signature, the one the interpreter writes: `printScalar`
     // in `rtdata/print.cpp` writes the type's own formatter, because which graph a constant stands
-    // for is not observable from the program (design principles 5.2) and the same function compiled
+    // for is not observable from the program (design principles 7.2) and the same function compiled
     // twice would otherwise read as two values. The identity text (`Function(graph=..., tupleSlots=
     // ...)`) names the node in the graph view, and a generated program prints no node.
     const std::string text = spelled != nullptr ? spelled->toString() : *type;
@@ -2494,7 +2494,7 @@ void FunctionEmitter::lowerAccess(Frame &frame, gc_node_ref_t ref) {
         size_t index              = 0;
         // Which of the two member reads this is says itself: the member argument is a string when
         // the field is named and a number when the place is, so the writer asks that argument's
-        // type instead of the operator's URI (design principles 3.8). What the two operators
+        // type instead of the operator's URI (design principles 3.7). What the two operators
         // differ in is that parameter, and the refusals below keep their own reasons.
         const camel::runtime::GCNode *memberNode = g->node(with[0]);
         const bool byName = memberNode != nullptr && memberNode->dataType() != nullptr &&
@@ -2592,7 +2592,7 @@ void FunctionEmitter::lowerAccess(Frame &frame, gc_node_ref_t ref) {
 }
 
 void FunctionEmitter::lowerCopyValue(Frame &frame, gc_node_ref_t ref) {
-    // A copy of a value is that value: values have no identity (design principles 10.5), and every
+    // A copy of a value is that value: values have no identity (design principles 3.5), and every
     // holder of a shared array sees it unchanged (array.h).
     const auto *g     = frame.graph;
     const auto *node  = g->node(ref);
@@ -2698,7 +2698,7 @@ bool FunctionEmitter::lowerCallValue(
 }
 
 void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {
-    // A value entering `T?` or `T!` (design principles 3.8), `null` entering `T?`, a failed
+    // A value entering `T?` or `T!` (design principles 3.7), `null` entering `T?`, a failed
     // value passed on with another payload (`->`), a conversion between numbers.
     const auto *g             = frame.graph;
     const gc_node_ref_t input = g->view().inputs(ref, PortGroup::Normal).front();
@@ -2715,8 +2715,8 @@ void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {
                              ? static_cast<const TupleType *>(fromType)
                              : nullptr;
     std::string text;
-    // A CAST between two struct types of one layout moves nothing (design principles 5.1 and
-    // 5.2): an anonymous value enters a named type, and an `as` between named types with the
+    // A CAST between two struct types of one layout moves nothing (design principles 7.1 and
+    // 7.2): an anonymous value enters a named type, and an `as` between named types with the
     // fields in the same order changes the type only. Both are one C++ struct, so there is
     // nothing to write; a conversion that reorders the fields is a FILL, not a CAST.
     const bool sameStruct =
@@ -2724,7 +2724,7 @@ void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {
         toType->code() == TypeCode::Struct && program_.values.sameRepresentation(fromType, toType);
     // A conversion between two arrays is a check of the shape, and nothing else: both types are the
     // same `rt::Array<T>` on this side, so the writer has no bytes to move -- but the interpreter
-    // checks the extents when the program runs (design principles 5.4), and a program that says
+    // checks the extents when the program runs (design principles 7.4), and a program that says
     // `as f32[2, 3]` of a value that does not hold them faults there. So the check is written, with
     // the type's own text and the position of the conversion, which is the report the interpreter
     // gives (`rt::asShape`, camel/standalone/array.h). A type that leaves an extent open (`f32[?]`)
@@ -2767,7 +2767,7 @@ void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {
         // compiler inserts it where a call hands a scalar to a port of an open rank
         // (`Builder::coerceTo` -> `ArrayType::castSlotFrom`, which calls `Array::createRankZero`);
         // only an open rank with no prefix takes such a value (`ArrayType::assignableFrom`), so no
-        // other target reaches this branch. Nothing about the value changes (design principles 5.4:
+        // other target reaches this branch. Nothing about the value changes (design principles 7.4:
         // a rank-zero array *is* the element -- the same printing, the same comparison), so the
         // generated program writes the one constructor that makes such a value
         // (`rt::Array<T>::element`, camel/standalone/array.h) and `shape` of it is the empty run,
@@ -2822,7 +2822,7 @@ bool FunctionEmitter::lowerFail(
     }
     const auto *g = frame.graph;
     // `fail('Kind', message)`: the kind is a constant of the graph -- the tag the program wrote,
-    // which is what the fault's report is named after (design principles 3.9) -- and the message
+    // which is what the fault's report is named after (design principles 3.6) -- and the message
     // is the call's second argument, left out when the kind alone says what went wrong. Both are
     // ordinary arguments now, so both are read from the normal inputs.
     const auto norm = g->view().inputs(ref, PortGroup::Normal);

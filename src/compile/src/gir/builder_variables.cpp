@@ -149,7 +149,7 @@ node_handle_t Builder::variableOperator(camel::core::OperId oper, node_handle_t 
 node_handle_t Builder::secondNameOf(node_handle_t value) {
     // A name bound to a value: a `let` (and a `var`) binds a name that has to be a read of its own
     // -- a node of the value at this statement, not the state it was read from (design
-    // principles 10.5). Otherwise every use of the name would take the state where the use stood,
+    // principles 3.5). Otherwise every use of the name would take the state where the use stood,
     // and `let kept = xs` followed by `xs[i] = i
     // + 1` would read the write (`Builder::valueOf`, the round's value at the place of the read).
     Type *type = nodeTypeOf(value) != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
@@ -166,7 +166,7 @@ node_handle_t Builder::secondNameOf(node_handle_t value) {
     }
     // Every other value has no storage a write could reach, so the value itself is what the name
     // holds, and the keeper gives the value a place of its own to be read from: the GATE of
-    // docs/design/effects/edges.cn.md 5.3 and operator_table.h#kWellKnownCount, a region of one
+    // docs/design/graph-model/model.cn.md 5.3 and operator_table.h#kWellKnownCount, a region of one
     // data port reading the value, passed through. No sync predecessor: what the name needs is a
     // place for the value, not an order for it. It carries no count, as a value with no storage
     // needs none.

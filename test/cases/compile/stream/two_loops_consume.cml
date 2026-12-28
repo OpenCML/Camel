@@ -1,5 +1,5 @@
 /**
- * Two `for`s over one stream value are two runs of it (design principles 5.4): a stream is a value,
+ * Two `for`s over one stream value are two runs of it (design principles 5.3): a stream is a value,
  * so consuming it a second time starts it again from its first element, and both loops give the
  * same total. One `for` is one run: the repetition it walks runs once per round the consumer asks
  * for.

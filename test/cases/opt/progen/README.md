@@ -108,7 +108,7 @@ than the findings showed:
 
 What a branch arm is was a convention every rewrite and every back end kept on its own. It is
 now a stated invariant, checked whenever a graph is committed (
-`docs/technical/17_graph_rewrite_api_contracts.md`, 4.1; `src/kernel/runtime/branch_arms.cpp`): every
+`docs/design/graph-model/model.cn.md`, 5.4; `src/kernel/runtime/branch_arms.cpp`): every
 node that runs because of a PICK belongs to exactly one arm, an arm being what its tail depends
 on between the PICK and the JOIN. A graph that breaks it is an internal error of the pass that
 committed it, naming the node and the arms, where it used to be a silent wrong result. The
@@ -358,7 +358,7 @@ Notes on single findings:
   function that calls the first, and the first passed as a value to `map`. Two more programs
   of the batches crash without passes in the same family (a nested function that reads a
   captured `var`, passed to `map` in one arm and called in the other).
-- **F18** against principles 3.9 ("a constant expression that must fault is left for run time;
+- **F18** against principles 3.6 ("a constant expression that must fault is left for run time;
   the program behaves the same with and without optimization"): without passes the function is
   never called, so nothing faults. The index is not a literal one; the reducer rejects
   candidates with a literal index outside a literal array (3.9 makes those compile-time errors).
@@ -552,7 +552,7 @@ The generator does not use `string` on floats.
 **J4. Do `&&` and `||` short-circuit?** `judgement/short_circuit_fault.cml`:
 `c || (xs[i] < 3)` with `c` true and `i` past the end of `xs` stops with `IndexOutOfRange`
 under every scheduler, without any pass.
-- Reading A (the language reference, 6.7.2): the right side is evaluated only when needed, so
+- Reading A (docs/reference/expressions.cn.md, 2.3): the right side is evaluated only when needed, so
   the program prints `true`; `a || b` would then be a branch on the graph, like `a ?? b`.
 - Reading B (the implementation): `&&` and `||` are operator nodes like `+`, both operands are
   inputs and both are evaluated; a guard is written with `if`. The reference is then wrong.
@@ -564,7 +564,7 @@ finding depends on this.
 **J5. Which type should a `return` inside a branch arm have?** Decided  (reading
 B, and the seed is back in the batch): `func e23(...) => float` contains
 `let v = match a { case 'm' => { return 5 - 10 } case 'yz' => 0 case _ => 100 }`. `return` in an
-arm gives the value of that arm, not of the function (language reference 7.3), so the arm's value
+arm gives the value of that arm, not of the function (docs/reference/statements.cn.md 5), so the arm's value
 is an `int` and joins the `int` arms; the position it takes its type from is the arm's, never the
 declared `float` of the function around it.
 - Reading A (what the compiler did before): the declared return type is the expected type of

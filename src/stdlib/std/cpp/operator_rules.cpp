@@ -46,7 +46,7 @@ namespace {
 /// so a row of `camel inspect --copies` and the argument of the call it describes cannot drift.
 /// `Declared` -- an operator that only claims it reuses its operand -- is the block's count here
 /// too: the claim *is* that the leaf asks the array, which is what such a declaration promises
-/// (design principles 10.5).
+/// (design principles 8.8).
 std::string reuseTag(OperatorCall &call) {
     const std::optional<camel::runtime::UpdateVerdict> verdict = call.reuseVerdict();
     if (!verdict.has_value()) {
@@ -84,7 +84,7 @@ std::vector<std::string> marks(size_t n) {
 
 /// The Site of the fault a reduction raises for an axis written negative: the operator is named and
 /// the axis is in the sentence, which is the interpreter's own (`reduceAxis`, "the axis -1 is
-/// negative: an axis is a position counted from 0" -- design principles 5.4), so a program faults
+/// negative: an axis is a position counted from 0" -- design principles 7.4), so a program faults
 /// the same way on whichever back end runs it. The axis is the one value the fault passes.
 std::string negativeAxis(OperatorCall &call, const char *name) {
     return call.site(
@@ -412,7 +412,7 @@ Rules buildRules() {
     }
     for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
         // An integer division by zero is a fault; a float one is the IEEE division and cannot
-        // fault, so it takes no site (design principles 7.1). An integer power of a zero base
+        // fault, so it takes no site (design principles 8.1). An integer power of a zero base
         // with a negative exponent is the same division by zero (operators/integers section 2),
         // so the integer power carries a site too.
         r[std::format("std:op/div_{}", t)] =
@@ -427,7 +427,7 @@ Rules buildRules() {
 
     // ---- Reduced-precision arithmetic (half_ops.cpp; include/camel/rt/half.h) ----
     // The operators of the standalone type compute in f32 and round once on store, which is the one
-    // arithmetic path of the element type (design principles 7.3), so `+`, `-`, `*` and unary `-`
+    // arithmetic path of the element type (design principles 8.3), so `+`, `-`, `*` and unary `-`
     // are written as the f32 ones are. `/` is rt::div for the same reason: it computes in f32 and
     // rounds once, and a zero divisor is that division's infinity or NaN, never a fault. `^` is
     // rt::pow, whose result is rounded once like every other, and a comparison is the comparison of
@@ -450,7 +450,7 @@ Rules buildRules() {
     // complex.h) ----
     // `+`, `-`, `*`, unary `-`, `==` and `!=` are std::complex's, whose arithmetic is the two
     // parts' arithmetic in the value's width; `/` is that division too, so a zero divisor is an
-    // infinity or a NaN and not a fault (design principles 7.1); `^` is the runtime's
+    // infinity or a NaN and not a fault (design principles 8.1); `^` is the runtime's
     // complexPower, an integer exponent by repeated squaring and any other through std::pow.
     for (const char *t : {"c", "z"}) {
         r[std::format("std:op/add_{}", t)] = infix("+");
@@ -479,7 +479,7 @@ Rules buildRules() {
     r["std:op/eq"] = infix("==");
     r["std:op/ne"] = infix("!=");
 
-    // ---- Booleans: `&` and `|` evaluate both sides (design principles 4.2); here both
+    // ---- Booleans: `&` and `|` evaluate both sides (design principles 6.2); here both
     // operands are values already, so && and || compute the same.
     r["std:op/not"] = prefix("!");
     r["std:op/and"] = infix("&&");
@@ -767,7 +767,7 @@ Rules buildRules() {
             if (c.normCount() == 3) {
                 // The axis is written: the position drops the dimension it names, and every other
                 // dimension is kept whole (`m[1, 2]` of a rank-2 value is the position on axis 1
-                // and then the position on axis 0, design principles 5.4).
+                // and then the position on axis 0, design principles 7.4).
                 if (value->rank() < 2) {
                     return std::nullopt;
                 }
@@ -848,7 +848,7 @@ Rules buildRules() {
             false,
         };
     }
-    // `xs[positions]` (:op/idx_take, struct.cpp __idx_take_arr__, design principles 5.4): the
+    // `xs[positions]` (:op/idx_take, struct.cpp __idx_take_arr__, design principles 7.4): the
     // elements the positions name, in that order. Only a rank-1 value read by rank-1 positions is
     // a flat run here (an rt::Array has no shape, cpp_types.cpp): a value of several dimensions
     // keeps them, and one of an open rank has none, so both run through the bridge. The axis word
@@ -1427,7 +1427,7 @@ Rules buildRules() {
     // One refusal stays: an open rank, because its rank is a property of the value, so the shape
     // the answer keeps cannot be stated -- and not because such a value is not an array, which it
     // is, and the operator reads it as one. A rank of one is *not* refused: what its one lane sums
-    // to is the answer itself (design principles 5.4), a value of no dimension, and the open rank
+    // to is the answer itself (design principles 7.4), a value of no dimension, and the open rank
     // of the result's type writes that like any other answer.
     //
     // What that answer is *written as* is a second question, and the answer is `rt::sumAll`.
@@ -1469,7 +1469,7 @@ Rules buildRules() {
                 return std::nullopt;
             }
             // A rank-1 value has one lane, and what it sums to *is* the answer (design principles
-            // 5.4). Which shape that answer takes is the node's type, not the rule's choice: the
+            // 7.4). Which shape that answer takes is the node's type, not the rule's choice: the
             // template form `sum<0>(xs)` answers the element (printed `8.0`), while
             // `sum<0, false>(xs)` -- whose signature says `T[..]` -- answers an open-rank
             // array whose recorded shape is `[]` (test/cases/trans/cpp/sum_axis_rank.cml is that
@@ -1521,7 +1521,7 @@ Rules buildRules() {
     // A lane with no element has no mean: `mean` has no unit element, so it is the same
     // `InvalidArgument` ("a reduction over no elements") the whole form raises, reported at this
     // call -- the interpreter's own answer (`reduceAxis`, `ReduceOp::Mean` with `split.extent ==
-    // 0`), and one program answers one way on every back end (design principles 3.9). The four
+    // 0`), and one program answers one way on every back end (design principles 3.6). The four
     // extremes refuse an empty lane too, at their own sentence; this is the mean's.
     //
     // The site is written where the fault is raised, not where the values are: which extent a
@@ -1556,7 +1556,7 @@ Rules buildRules() {
                 return std::nullopt;
             }
             // A value of one dimension has one lane and nothing beside it, so what that lane's mean
-            // is *is* the answer (design principles 5.4), and the graph states that answer as the
+            // is *is* the answer (design principles 7.4), and the graph states that answer as the
             // element rather than as an array of one. The lane walk answers the array that holds it
             // and states no rank (`axisReduce` -> `Array::shapeReduced`), so the element is read
             // out of it -- the answer, not a position in an answer. Any other element answer would
@@ -1599,7 +1599,7 @@ Rules buildRules() {
     // A lane with no element has no extreme and no position, and the interpreter refuses it naming
     // the operator and the axis; that refusal is the only one these four have that the sum does
     // not. A value of one dimension is a value with one axis and nothing beside it: what that one
-    // lane reduces to *is* the answer (design principles 5.4), so the answer is a value of no
+    // lane reduces to *is* the answer (design principles 7.4), so the answer is a value of no
     // dimension -- an element, not an array of one -- and the graph's own type says so: `max<0,
     // false>(flat)` of a `f32[3]` is an `f32`, and only a *kept* dimension or an open rank leaves
     // an array. The two answers are written differently, for the same reason `sum_axis`'s are
@@ -1681,7 +1681,7 @@ Rules buildRules() {
                             return std::nullopt;
                         }
                         // The lane walk of a value with one lane is the whole run, and what that
-                        // run reduces to *is* the answer (design principles 5.4): the array the
+                        // run reduces to *is* the answer (design principles 7.4): the array the
                         // walk answers holds that one value and states no rank (`axisReduce` ->
                         // `Array::shapeReduced`), so the answer is read out of it. The axis the
                         // walk is given is the one the rule just checked (0, whose negation is the
@@ -1723,7 +1723,7 @@ Rules buildRules() {
             false,
         };
     }
-    // The slice of one dimension of a value, whichever spelling wrote it (design principles 5.4):
+    // The slice of one dimension of a value, whichever spelling wrote it (design principles 7.4):
     // the five words are the value, the axis, the two bounds and the step, and a call that leaves
     // the step out stands for 1. A bound the source left out is null, and null stands for the
     // axis' own end on that side by the step's direction: the port is `int?`, so a bound the
@@ -1899,7 +1899,7 @@ Rules buildRules() {
     };
     r["std:range/to_range"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
-            // The range as its own value (design principles 4.2, 5.4): a record of the three
+            // The range as its own value (design principles 6.2, 7.4): a record of the three
             // numbers, made by the one helper that writes the record's shape (record.h). The array
             // of the same integers is `to_array`, which walks the range in Camel and writes the
             // loop the way any other walk of a range writes it. A step written out may be 0, and
@@ -1937,7 +1937,7 @@ Rules buildRules() {
     r["std:struct/range"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             // `range(a, b, s)`: the same record `:range/to_range` makes, with the step written out
-            // (`range(a, b, s)` and `to_range(a, b, s)` are one value, design principles 4.2, 5.4).
+            // (`range(a, b, s)` and `to_range(a, b, s)` are one value, design principles 6.2, 7.4).
             return std::format(
                 "rt::makeRange<{}>({}, {}, {}, {})",
                 c.cppType(c.resultType()),
@@ -2008,7 +2008,7 @@ Rules buildRules() {
     r["env:get_env"] = runtimeFunction("getEnv", false);
     // The random module (modules/random): the global stream's two operators and the keyed
     // primitive, through camel/utils/philox.h (standalone/random.h). Keyed random is pure, so its
-    // expressions may be inlined and shared (design principles 13.5).
+    // expressions may be inlined and shared (design principles 14.6).
     r["rand:seed"]     = runtimeFunction("randomSeed", false);
     r["rand:next_key"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
@@ -2219,7 +2219,7 @@ Rules buildRules() {
     // `tensor:ones` and `tensor:zeros`: the tensor's element type is the call's and its shape is
     // the `int[]` it is given, and both are things this back end can write without the runtime --
     // the result is a `T[..]`, which has one representation here, the shaped array `rt::Array<T>`
-    // (docs/design/cpp-standalone/README.cn.md 4) a literal of the same type is. So the rule
+    // (docs/design/targets/cpp.cn.md 3) a literal of the same type is. So the rule
     // builds that array: `rt::filledArray<T>(shape, fill, op, site)`, every element the fill.
     //
     // This is not a bridged call. A bridge was right for the tensors whose value is a

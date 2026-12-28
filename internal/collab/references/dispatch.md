@@ -22,7 +22,7 @@
   （`pwsh -File` 会把逗号列表折成一个带引号的串，主机回
   `--only selected none of the tree's 4202 .cml file(s); refusing to update/compare nothing`）。
 · **动了 `.cml` 就自己重录 AST 记录，别留给合并车**：新增或修改任何 `.cml`（只改注释也算；
-  `src/**`、`test/cases/**`、`docs/tutorial/examples/**` 下的都算）⇒ **同一笔交回里**带上
+  `src/**`、`test/cases/**` 下的都算）⇒ **同一笔交回里**带上
   「只读 → `-UpdateAstHashes` → 只读」三步的读数，`-Check ast-hashes` 要从 `<N> stale` 读成 `0 stale`，
   三行判据的形状照 `internal/collab/merge-seat.md` 的「改过 `.cml` 的车：AST 记录」一节。
   **合并车不替你重录** —— 它会因为这把整层退回，白跑一轮整层读数。

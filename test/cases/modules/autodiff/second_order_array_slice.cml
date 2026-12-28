@@ -7,7 +7,7 @@
 //
 // The slice's gradient is a range scatter back into the parent (`tangent/scatter_slice_arr`),
 // and differentiating that graph needs the operator's rule: the gradient of the sliced part is
-// the same slice of the upstream gradient. The bound is discrete (design principles 9.9), so it
+// the same slice of the upstream gradient. The bound is discrete (design principles 12.1), so it
 // contributes exactly zero to both derivatives; `bound_only` makes that zero visible -- a
 // function of w that reads only the length of a slice has derivative 0.0 and second derivative
 // 0.0 -- beside the real 20 and 10, which a pass that returned nothing would not print. Without

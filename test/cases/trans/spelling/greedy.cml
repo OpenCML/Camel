@@ -10,7 +10,7 @@
  * was written in -- `nodes` on the draft, which answers the order its nodes were made in, or
  * `creation_id` sorted by it -- pairs different multiplications from two programs that differ only
  * in what the source spelled, and gives two different graphs. The order of the opened graph is the
- * canonical order (design principles 9.5), so the pairing is the same for both writings and the two
+ * canonical order (design principles 10.4), so the pairing is the same for both writings and the two
  * graphs are one canonical form. The order is read before the first edit: an edit removes nodes the
  * order names, and the reading refuses a graph it can no longer answer the whole order for.
  *

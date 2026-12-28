@@ -21,7 +21,7 @@ namespace camel::tiles::kernel {
 // A register holds a number of one of these widths. `F16` and `BF16` are the two narrow elements a
 // plan can name: a register of one holds the element's own sixteen bits, and arithmetic is *not*
 // done in it -- a narrow element is computed with in f32 and rounded once when it is stored
-// (design principles 7.3), which is why `apply` refuses a narrow operand and the body spells the
+// (design principles 8.3), which is why `apply` refuses a narrow operand and the body spells the
 // two conversions as explicit casts (`cast` widens exactly; a cast into a narrow type rounds once).
 struct ScalarType {
     enum Kind { F32, F64, F16, BF16, I32, U32, I64, Bool } kind;

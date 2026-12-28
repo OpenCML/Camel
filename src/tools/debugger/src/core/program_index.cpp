@@ -543,7 +543,7 @@ std::string ProgramIndex::capturedName(const camel::graph::GraphView *graph, std
 FunctionResolution ProgramIndex::resolveFunction(const std::string &written) const {
     FunctionResolution out;
     std::string name = written;
-    // The entry module may qualify its own names with its own name (design principles 10.2).
+    // The entry module may qualify its own names with its own name (design principles 14.2).
     if (const auto entry = ctx_ ? ctx_->mainModule() : nullptr; entry) {
         const std::string self = entry->name() + "::";
         if (name.rfind(self, 0) == 0 && moduleNames_.count(entry->name()) == 0) {
@@ -760,9 +760,9 @@ InstructionNode GraphInfo::nodeOfInstruction(origin_t origin, int resultSlot) co
         return InstructionNode{NodeLookup::ByOrigin, match};
     }
     // The instruction names a place of the source and no node of this graph carries it: a pass
-    // removed the node (35_debugger.md, 4.2). "Not found" is the answer, and the slot the
-    // instruction writes is not evidence of another node: answering from it would name a node
-    // this instruction does not run, on a value the program never had there.
+    // removed the node (docs/design/tooling/debugger.cn.md, 1). "Not found" is the answer, and the
+    // slot the instruction writes is not evidence of another node: answering from it would name a
+    // node this instruction does not run, on a value the program never had there.
     return InstructionNode{NodeLookup::NotFound, nullptr};
 }
 

@@ -173,13 +173,13 @@ Array *loadNpy(
     }
 
     // The file's element type is the tensor's: `load_npy` never converts (design principles
-    // 5.1; design/arrays-memory plan 5.2). An f8 file is an f64 tensor, an i4 file an i32 one.
+    // 7.1; docs/design/values/arrays.cn.md 1). An f8 file is an f64 tensor, an i4 file an i32 one.
     if (declaredElement.has_value()) {
         // What the program declared for this load is checked here, where the file's own element
         // type becomes known: a `.npy` file's dtype is decided by whoever wrote it, so the one
         // thing that cannot be decided when the program is compiled is checked when it runs, at
         // the call (the fault carries its position), and never repaired by a conversion
-        // (design principles 5.5: the runtime has no type information).
+        // (design principles 7.5: the runtime has no type information).
         const TypeCode declared = *declaredElement;
         if (!isSupportedTensorScalar(declared)) {
             fail(

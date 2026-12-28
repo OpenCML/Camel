@@ -1,6 +1,6 @@
 /**
  * Two generic functions of one name and one signature, told apart by their `when` conditions on
- * the declaration's own type parameter (design principles 4.4: `when` is the applicability
+ * the declaration's own type parameter (design principles 6.4: `when` is the applicability
  * condition of an overload, and the same rule holds for a generic function as for a kernel).
  *
  * `is_int::<T>()` holds for the `int` call and `is_float::<T>()` for the `float` one, so each

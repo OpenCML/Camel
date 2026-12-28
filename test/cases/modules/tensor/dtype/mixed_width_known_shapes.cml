@@ -1,7 +1,7 @@
 /**
  * Two tensor operands of different element types are the mixed call the signature refuses: the
  * element type of each is the one its type carries, and there is no implicit conversion between
- * numeric types to widen one into the other (design principles 5.1). Both shapes are known here,
+ * numeric types to widen one into the other (design principles 7.1). Both shapes are known here,
  * and the refusal does not look at them: it is the element types that disagree.
  */
 

@@ -5,7 +5,7 @@
  * The container a compiled unit is cached in: the read side, and the switch that turns both sides
  * off.
  *
- * The module cache (`docs/design/module-cache/README.cn.md`) puts a compiled unit -- the graph of
+ * The module cache (`docs/design/modules/cache.cn.md`) puts a compiled unit -- the graph of
  * one file of a program -- into a file beside the source, so that a second compile of the tree
  * reads what the first wrote instead of parsing and building the file again. This header owns the
  * container's read side: its magic and format version, the keys a cached unit is valid under, and
@@ -97,7 +97,7 @@ struct UnitCacheKeys {
 
 /// What a cached unit records about itself, apart from its frozen body.
 ///
-/// What a unit produces, as `docs/design/module-cache/README.cn.md` ("于是每个单位的产出是") lists
+/// What a unit produces, as `docs/design/modules/cache.cn.md` ("于是每个单位的产出是") lists
 /// it:
 /// its own top-level segment and function graphs, the generic instances it asked for, and one
 /// interface -- the exported functions' signatures with their inferred result types, the effect
@@ -108,7 +108,7 @@ struct UnitCacheKeys {
 ///
 /// The warnings are carried because a load from the cache must print them exactly as the compile
 /// that filled the cache did; a library that warned once and then went silent would make the
-/// cache's presence observable (`docs/design-principles.cn.md` §10.3).
+/// cache's presence observable (`docs/design-principles.cn.md` §14.3).
 /// What one of a unit's declared function graphs became after its body was built, for the facts a
 /// declaration does not already carry: the resources the body was measured to reach, the exit type
 /// its body inferred, and whether a call of the body can be arranged freely. The declaration's
@@ -301,7 +301,7 @@ bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why);
 
 /// Whether a unit of this kind may be cached at all: the entry module is not, because it is the
 /// file that changes most and recompiling it is cheap, while a run of a tree of small test programs
-/// would leave one cache file beside each (`docs/design/module-cache/README.cn.md`).
+/// would leave one cache file beside each (`docs/design/modules/cache.cn.md`).
 bool unitIsCacheable(bool isEntry);
 enum class UnitCacheOutcome {
     /// The file is there, every key agrees, and it carries a unit body this build can load
@@ -364,8 +364,8 @@ struct UnitCacheReading {
 
 /// The recorded warnings a read must replay, each the document its compile wrote for the
 /// diagnostic, in the order it produced them, so that a load from the cache says exactly what the
-/// compile that filled it said (`docs/design-principles.cn.md` §10.3, "命中缓存时原样重放编译期
-/// 警告"). Empty for every answer that carries no record.
+/// compile that filled it said (`docs/design-principles.cn.md` §14.3,
+/// "命中缓存时输出与诊断与不用缓存 完全一样"). Empty for every answer that carries no record.
 std::vector<std::string> warningsToReplay(const UnitCacheReading &reading);
 
 /// Decodes one recorded warning's document back into the diagnostic it was: its type and code,

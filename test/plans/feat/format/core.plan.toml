@@ -328,7 +328,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "format.wrap_wide_rule_snapshot"
-desc = "A rule declaration head wider than the wrap width (80): the `when` clause goes on a line of its own, indented one level, and the body's opening brace stays at the end of that line. A rule whose head fits keeps the condition on the signature's line (design principles 4.4)."
+desc = "A rule declaration head wider than the wrap width (80): the `when` clause goes on a line of its own, indented one level, and the body's opening brace stays at the end of that line. A rule whose head fits keeps the condition on the signature's line (design principles 6.4)."
 kind = "snapshot"
 tool = "camel-format"
 case = "../../../cases/format/wrap_wide_rule.cml"
@@ -342,7 +342,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "format.wrap_wide_func_snapshot"
-desc = "A generic function signature still wider than the wrap width (80) after its `when` clause moved to a line of its own: the parameters go one per line, indented one level, and the result type follows the closing parenthesis. A head that fits keeps the clause on the signature's line (design principles 4.4)."
+desc = "A generic function signature still wider than the wrap width (80) after its `when` clause moved to a line of its own: the parameters go one per line, indented one level, and the result type follows the closing parenthesis. A head that fits keeps the clause on the signature's line (design principles 6.4)."
 kind = "snapshot"
 tool = "camel-format"
 case = "../../../cases/format/wrap_wide_func.cml"

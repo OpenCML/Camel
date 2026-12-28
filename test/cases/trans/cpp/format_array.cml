@@ -2,7 +2,7 @@
  * A format specification on a numeric array acts on every element, and the text is the same in
  * the interpreter and in the C++ that std::cpp writes: the brackets and the `, ` between the
  * elements are the array's own form, the specification is each element's (design principles
- * 7.7). Both spellings of one specification are here, so a program that writes either one has
+ * 8.7). Both spellings of one specification are here, so a program that writes either one has
  * one answer in both back ends.
  */
 

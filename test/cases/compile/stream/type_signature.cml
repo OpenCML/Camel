@@ -1,5 +1,5 @@
 /**
- * A stream type stands where any type stands (design principles 5.4; the rule of
+ * A stream type stands where any type stands (design principles 5.1; the rule of
  * 2026-10-24 on the stream surface): a parameter, a result, a function type and a generic
  * signature all take one. The suffix is read left to right with no special case:
  *

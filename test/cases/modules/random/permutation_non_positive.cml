@@ -1,6 +1,6 @@
 /**
  * A permutation of no positions is the empty array, whatever the length: a length of zero or below
- * is not a fault (design principles 3.9: nothing is asked that the data cannot answer).
+ * is not a fault (design principles 3.6: nothing is asked that the data cannot answer).
  */
 import { key, permutation } from random
 

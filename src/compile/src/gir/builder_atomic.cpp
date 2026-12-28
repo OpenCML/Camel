@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The `atomic` blocks of a program (design concurrency, layer 4): what each one locks, and what
- * it is refused for.
+ * The `atomic` blocks of a program (docs/design/evaluation/concurrency.cn.md 4): what each one
+ * locks, and what it is refused for.
  *
  * A block is a region of the body it is written in (builder.cpp#visitExecNode opens it); what it
  * touches is read by the program's effect analysis (effect_analysis.cpp#settleAtomicBlock), after

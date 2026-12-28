@@ -4,7 +4,7 @@
 /*
  * The type table: structural interning of type objects, and their 32-bit TypeId.
  *
- * Part of the graph data model (docs/design/graph-model, sections 3.2, 3.8 and 4.3; migration
+ * Part of the graph data model (docs/design/graph-model/storage.cn.md, sections 3, 7; migration
  * step 2). Before it, every construction of a composite type allocated a new object in the
  * permanent space, which never frees: each graph got its own frame-layout tuples, every
  * resolved operator call its own signature, and every re-encoding of a graph by a rewrite a

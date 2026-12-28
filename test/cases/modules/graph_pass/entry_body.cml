@@ -1,5 +1,5 @@
 // A pass that reads the graph of the program's entry function, with the module's default reads
-// only (design principles 9.5, "the graph interface does not see how a program is written"): the
+// only (design principles 10.4, "the graph interface does not see how a program is written"): the
 // graph of the function the pipeline hands it, the call that graph makes, and the graph that call
 // goes to. Nothing here names a graph to pick one, and nothing takes an element by its place in a
 // list ordered by the number the writer's creation order gave it.

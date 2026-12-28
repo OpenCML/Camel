@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Pass parameters (design principles 9.3).
+ * Pass parameters (design principles 10.3).
  *
  * A pass is a function of the standard library: its declaration is an ordinary body-less Camel
  * function, and its parameters are the declaration's `with` parameters. The pipeline names a pass
@@ -12,7 +12,7 @@
  *
  * The values are Camel constant expressions (the literals of the declaration's type, `null`, and
  * the unary and binary operators over them), read by the language's own parser. Which constants a
- * word may be is the *declared* type's business and not the word's (design principles 9.3): a
+ * word may be is the *declared* type's business and not the word's (design principles 10.3): a
  * `bool`, `int` or `float` parameter takes a constant of its type, a `string` one the word as
  * written, an `int[]` one an array constant, and a nullable `T?` one also takes `null`. The
  * pipeline checks the written ones against the declaration (unknown name, wrong type, missing
@@ -26,7 +26,7 @@
  * reads the value back with `getFunction`, which answers the value itself and never the text.
  * A function parameter has no default: every call writes it.
  *
- * A rule set (`rules: Rule[] = []`) is a constant like the others (design principles 9.11): its
+ * A rule set (`rules: Rule[] = []`) is a constant like the others (design principles 11.2): its
  * value is the list of rules it names, and `[]` is the empty set, "no extra rules". The
  * declaration's default is read as that constant and nothing is called to answer it -- the one
  * special path a `Rule[]` parameter used to travel, a function the pipeline called once while it

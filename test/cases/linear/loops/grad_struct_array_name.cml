@@ -1,6 +1,6 @@
 // A loop that appends structs takes a gradient through the type the state declares, whether the
 // appended value is spelled with the named type or with an anonymous literal: a name is part of a
-// type (design principles 5.2), and both spellings build the same run.
+// type (design principles 7.2), and both spellings build the same run.
 //
 // `named` appends a `P`, so the round's own value is the named type; `anon` appends a literal, whose
 // value is the anonymous `{ x, y }`. The state `P[]` types the run either way, so both read `3.0`.

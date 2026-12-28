@@ -1,7 +1,7 @@
 /**
  * A path handed to a `var` context parameter: `tick<xs[next(counter)]>()` writes back into the
  * element it named, and its index is evaluated once, where the call is written, as for an
- * argument in the parentheses (docs/design-principles.cn.md 3.5, 198 and the `var` context
+ * argument in the parentheses (docs/design-principles.cn.md 3.5 and the `var` context
  * parameter after it). `next` prints the index it hands out and moves a counter, so a second
  * evaluation would print a second line and write the value back into `xs[1]`.
  */

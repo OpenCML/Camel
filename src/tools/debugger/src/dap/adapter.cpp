@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The Debug Adapter Protocol front end of camel-db (docs/technical/35_debugger.md, 7.3).
+ * The Debug Adapter Protocol front end of camel-db (docs/design/tooling/debugger.cn.md, 1).
  *
  * Threads:
  *  - the main thread reads requests from stdin and answers them, one at a time;
@@ -727,7 +727,7 @@ class Adapter {
         }
         if (command == "setFunctionBreakpoints") {
             // By the full name of a function, or without its module when only one module has
-            // it (design principles 10.2); the program stops at the first line it executes.
+            // it (design principles 14.2); the program stops at the first line it executes.
             json names = json::array();
             if (auto b = args.find("breakpoints"); b != args.end() && b->is_array()) {
                 for (const json &bp : *b) {
@@ -792,7 +792,7 @@ class Adapter {
         }
         if (command == "next" || command == "stepIn" || command == "stepOut") {
             // Granularity "instruction" is a step by graph node; a statement or a line is a
-            // step by source line (docs/technical/35_debugger.md, section 4). A session
+            // step by source line (docs/design/tooling/debugger.cn.md, section 1). A session
             // launched with "stepBy": "node" steps by node whatever the client asks: editors
             // send the instruction granularity only from a disassembly view.
             const bool byNode =
@@ -1100,7 +1100,7 @@ class Adapter {
         }
         stepByNode_ = stepBy == "node";
         // How the stack shows the arms of branches: folded into the frame of their function
-        // (the default, design principles 12.1), or as the subgraphs they are.
+        // (the default, design principles 15.1), or as the subgraphs they are.
         const std::string frames = args.value("frames", "functions");
         if (frames != "functions" && frames != "subgraphs") {
             fail("launch: \"frames\" is \"functions\" or \"subgraphs\".");

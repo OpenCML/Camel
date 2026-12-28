@@ -12,7 +12,7 @@ import { reshape, concat, zeros, show } from tensor
 // The accumulator the nested `visit` writes is a `Ref`: a closure holds the value a name had when it
 // was made, not the name (design principles 3.5, items 197 and 198), so a closure that writes a
 // `var` of the body around it is refused (`SemanticDiag::ClosureAssignsCapturedName`,
-// 0x03000213) -- and a module's top level holds no `var` at all (design principles 205). A handle
+// 0x03000213) -- and a module's top level holds no `var` at all (design principles 14.1). A handle
 // is a value, so the closure may write the box. This case's subject is the order of the effects
 // around folded code, not the way the accumulator is held.
 

@@ -78,7 +78,7 @@ bool narrowerPortsThan(
 ///
 /// A key holds one law in most families, and then this answers that law. It holds several when one
 /// spelling names several shapes -- `t[0]` on a `T[]` is the element and on a `T[..]` it is the
-/// open-rank array (design principles 5.4), and `float(x)` from a float carries a tangent while
+/// open-rank array (design principles 7.4), and `float(x)` from a float carries a tangent while
 /// from an `int` it does not (`stdlib/rulesets/jvp.cml`) -- and then the operands decide: an
 /// instance's ports have to take them (`Type::assignableFrom`, the direction a call checks, never
 /// equality), and among the laws that take them the narrowest wins (`T[]` beside `T[..]`, where an

@@ -4,7 +4,7 @@
  *
  * `if c then w else ...` answers `w` itself: the arm reads no operator of its own, so the derivative
  * of the arm's result with respect to `w` is one. `#vjp` is a value's local rule wherever the value
- * is read (design principles 9.9), and handing a value out is the identity, so the cotangent of the
+ * is read (design principles 12.1), and handing a value out is the identity, so the cotangent of the
  * arm's result is `w`'s cotangent. The arm used to answer zero: its pullback was built out of the
  * values the arm's own nodes read, and `w` is read by none of them, so nothing accumulated into it
  * -- a zero the caller never asked for, which is the wrong-derivative class and not a refusal.

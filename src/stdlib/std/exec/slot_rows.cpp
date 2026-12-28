@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The slot table: the rows of one graph (docs/design/release/internals/slot-ownership.cn.md).
+ * The slot table: the rows of one graph (docs/internals/slot-ownership.cn.md).
  */
 
 #include "camel/runtime/exec_plan.h"
@@ -345,7 +345,7 @@ eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &
     }
     return nullptr;
 }
-/// ---- The slot rows (docs/design/release/internals/slot-ownership.cn.md)
+/// ---- The slot rows (docs/internals/slot-ownership.cn.md)
 /// ---------------------------
 ///
 /// Whether a fork group's record of a value is answered by the branch arms that make or take it
@@ -642,7 +642,7 @@ const char *slotRowsRefusalOf(
     return nullptr;
 }
 
-/// The new table of the redo (docs/design/release/internals/slot-ownership.cn.md), computed beside
+/// The new table of the redo (docs/internals/slot-ownership.cn.md), computed beside
 /// the old rows and read by nothing but the static check yet.
 ///
 /// Straight-line graphs and branches so far: anything with a loop, a join, a fork, a packed call

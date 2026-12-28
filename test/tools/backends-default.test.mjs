@@ -60,10 +60,10 @@ check(
 check(
     'a documentation path that used to widen the answer does not: docs touch no back end',
     (() => {
-        const answer = backendsForChanges(['docs/technical/jit/overview.md'])
+        const answer = backendsForChanges(['docs/internals/fvm-jit.cn.md'])
         return Array.isArray(answer.backends) && answer.backends[0] === defaultName
     })(),
-    JSON.stringify(backendsForChanges(['docs/technical/jit/overview.md'])),
+    JSON.stringify(backendsForChanges(['docs/internals/fvm-jit.cn.md'])),
 )
 
 // ---- a change to a back end is read on every back end ---------------------------------------------
@@ -120,7 +120,7 @@ check(
     )
     const prose = backendsForChanges([
         'docs/test-plans.md',
-        'docs/technical/jit/overview.md',
+        'docs/internals/fvm-jit.cn.md',
         'docs/design-principles.cn.md',
     ])
     check(

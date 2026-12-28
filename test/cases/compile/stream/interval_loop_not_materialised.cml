@@ -1,9 +1,9 @@
-// `for` over a stream builds no array (design principles 4.2): the rounds are the integers the
+// `for` over a stream builds no array (design principles 6.2): the rounds are the integers the
 // repetition hands out one at a time, so two million rounds run where an `int[]` of the same
 // interval does not fit the heap cap the plan sets (`int64` x 2,000,000 is 16 MB, the cap is 8).
 //
 // A loop over a counted range hands the sequence of its states as an array
-// (`docs/design/release/reference/repetition.cn.md`), so the interval is walked through the stream
+// (`docs/reference/repetition.cn.md`), so the interval is walked through the stream
 // its rounds make. The loop carries the count in an outer `var`; after the loop that name is the
 // final state, and the sequence of states is not kept. The consumer takes the stream as a
 // parameter, and the repetition is bound where the consumer's argument is written.

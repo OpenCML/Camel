@@ -21,7 +21,7 @@ class ArrayData : public CompositeData {
     std::vector<size_t> holeIndices_;
     std::vector<data_ptr_t> data_;
 
-    // Whether the value is a rank-zero array: no dimension and one element (design principles 5.4
+    // Whether the value is a rank-zero array: no dimension and one element (design principles 7.4
     // -- the rank-zero array is the element itself). The type cannot say it (`f32[..]` takes every
     // rank, and `f32[]` is one dimension of length none), so the value keeps it, and the run makes
     // of it the array with no dimension that a slot of `T[..]` reads.
@@ -71,7 +71,7 @@ class ArrayDataFactory {
     ArrayDataFactory &setElemType(type::Type *elemType);
     /// The shape the literal writes, when it writes one level per dimension (`[[a, b], [c, d]]`
     /// is [2, 2]): the array is built as one rank-N array of that shape instead of an array of
-    /// its elements (design principles 5.1, 5.4). Left unset, the shape is the elements' own
+    /// its elements (design principles 7.1, 7.4). Left unset, the shape is the elements' own
     /// (`elemType[]`), which is what a literal with no stated rank is.
     ArrayDataFactory &setExtents(std::span<const int64_t> extents);
     std::shared_ptr<ArrayData> build();
@@ -82,7 +82,7 @@ class ArrayDataFactory {
 };
 
 /// The value a position of `type` takes: `value->convertTo(type)`, and on the edge from `T` to
-/// `T[..]` the rank-zero value of the element instead (design principles 5.4: a rank-zero array is
+/// `T[..]` the rank-zero value of the element instead (design principles 7.4: a rank-zero array is
 /// the element itself, the same value). A literal in such a position becomes that value here, the
 /// constant side of the edge the compiler converts at a computed value; the two say the same thing
 /// about the same value.

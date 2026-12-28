@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The resources a function touches, as one representation (docs/design/release/principles.cn.md
- * 3.3, 5.2). This header is the target shape described in the rebuild spec, section 2.1: an access
+ * The resources a function touches, as one representation (docs/design-principles.cn.md
+ * 3.3, 7.2). This header is the target shape described in the rebuild spec, section 2.1: an access
  * is a key, a direction and, for a write, its own decorum; a key is one of exactly three things;
  * a set of accesses carries one extra flag ("global", for a host value whose resources nothing
  * declares); and a clause on a function type is one of four forms.

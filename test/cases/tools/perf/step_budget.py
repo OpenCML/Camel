@@ -42,7 +42,7 @@ change; each row's *share* is measured inside one run, where every row is inflat
 host; the row's milliseconds are its share of the round mean times the measured CPU step.  The one
 independent check that this normalisation is honest is the matmul row: the GEMM probe measures the
 same products in CPU time on the same core, and the two numbers agree to a few percent (§ the
-report).  See docs/technical/54_profiler_allocations.md for the instrument.
+report).  See docs/internals/host-tools.cn.md 8 for the instrument.
 
 Usage
   python step_budget.py count
@@ -508,7 +508,7 @@ def elementwise_mode() -> int:
     An element-wise operator reads its operands and writes one result, so it allocates exactly one
     block of an allocator per call -- the output.  A kernel that materializes an intermediate (the
     polynomial of a gradient, the tangent of that polynomial) allocates more, and the instrument
-    the profile already carries (`docs/technical/54_profiler_allocations.md`) counts it per
+    the profile already carries (`docs/internals/host-tools.cn.md 8`) counts it per
     operator row.  This is a count, not a duration: it says the kernel does one pass over its
     output and nothing else, and it stays true on any host and any load.
 

@@ -1,3 +1,0 @@
-positive negative zero
-vowel space other
-A B D

@@ -109,11 +109,11 @@ slot_t __fail__(ArgsView &with, ArgsView &norm, Context &ctx) {
     };
     // A fault the program raises itself: it is reported where the call stands, as the fault of
     // any operator is, and the kind and the message are the two ordinary arguments the call gives
-    // (design principles 3.9). The call has no value, so there is nothing to return.
+    // (design principles 3.6). The call has no value, so there is nothing to return.
     //
     // A third argument is the place the error it takes the place of records -- `x!` takes a failed
     // value out and raises the error as a fault, and the error structure holds where it was made
-    // as text (design principles 3.9). The fault carries that place: the report stands at the `!`
+    // as text (design principles 3.6). The fault carries that place: the report stands at the `!`
     // and says the error's place beside it, and a boundary that boxes the fault gives the error
     // that place again. Nothing is resolved, so an empty argument adds nothing.
     throw camel::core::error::RuntimeFault(
@@ -132,7 +132,7 @@ slot_t __fail__(ArgsView &with, ArgsView &norm, Context &ctx) {
 namespace {
 
 /// `parse_int` and `parse_float` read a number under the rule of the conversion functions
-/// (design principles 5.1): the whole string must be one number, without blanks around it.
+/// (design principles 7.1): the whole string must be one number, without blanks around it.
 /// What is a fault there is an error value here.
 template <typename T>
 slot_t parseNumber(ArgsView &norm, const TupleType *resultType, const char *what, const char *op) {
@@ -265,7 +265,7 @@ std::vector<oper_group_ptr_t> getTaggedOperatorGroups() {
                       }
                       return errorType();
                   })}}),
-        // fail('Kind', message): the program's own premise check (design principles 3.9). The
+        // fail('Kind', message): the program's own premise check (design principles 3.6). The
         // kind is the with-argument it writes, the message its argument, and the result is the
         // bottom type `never`: the call gives no value, so it may stand where any type is
         // expected and a branch arm that raises the fault leaves the branch's type to the other

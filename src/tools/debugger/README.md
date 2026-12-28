@@ -96,7 +96,7 @@ camel-db --serve 8765
 
 HTTP 请求、响应和 target 约定见 [docs/API.md](docs/API.md)。源码级调试教程见
 [docs/debugging.cn.md](../../../docs/debugging.cn.md)，DAP、帧、异常和编译流水线设计见
-[docs/technical/35_debugger.md](../../../docs/technical/35_debugger.md)。
+[docs/design/tooling/debugger.cn.md](../../../docs/design/tooling/debugger.cn.md)。
 
 ## 代码位置
 

@@ -2,7 +2,7 @@
 # output and exit code). Read by test/tools/cppexec/run.py --expect, which the plan
 # test/plans/feat/trans/cpp.plan.toml runs. Keep it small: every entry is one C++ compilation.
 
-# Written for std::cpp: one construct each (docs/design/cpp-standalone/README.cn.md 12.2).
+# Written for std::cpp: one construct each (docs/design/targets/cpp.cn.md 11).
 test/cases/trans/cpp/exec
 test/cases/trans/cpp/exec_mod_scalar.cml
 # The two reduced-precision floating types, at both precisions: storage and the type's own text,
@@ -57,7 +57,7 @@ test/cases/consistency/entry/declared_string.cml
 test/cases/linear/runtime/recursion_depth_limit.cml
 test/cases/compile/diag_render/runtime_format.cml
 # The three reports a reduced-precision conversion can give, and the value its division gives now
-# that a float division by zero is not a fault (design principles 7.1): the whole standard output and
+# that a float division by zero is not a fault (design principles 8.1): the whole standard output and
 # the exit code are the interpreter's, byte for byte (not a keyword).
 test/cases/trans/cpp/fault_narrow_text_number.cml
 test/cases/trans/cpp/fault_narrow_text_range.cml
@@ -82,12 +82,12 @@ test/cases/linear/nvm/var_params.cml
 test/cases/compile/module_imports/d4_cpp_computed.cml
 test/cases/consistency/faults/top_level_fault.cml
 
-# Named struct types (design principles 5.2): one C++ struct per declaration and layout; an
+# Named struct types (design principles 7.2): one C++ struct per declaration and layout; an
 # anonymous value enters a named type without moving; a named type of another order is copied
 # field by field; an array element and `append` take an anonymous literal of the named type.
 test/cases/trans/cpp/named_structs.cml
 
-# && and || as branches, null tests and narrowing (design principles 3.8).
+# && and || as branches, null tests and narrowing (design principles 3.7).
 test/cases/consistency/logical/short_circuit.cml
 test/cases/consistency/logical/pure.cml
 test/cases/consistency/narrowing/narrow.cml
@@ -135,12 +135,12 @@ test/cases/trans/cpp/float_reduce.cml
 # operator raises before it reads anything.
 test/cases/trans/cpp/reshape_flat.cml
 
-# Output of print / println with a format (design principles 10.6).
+# Output of print / println with a format (design principles 13.2).
 # (test/cases/trans/cpp/exec/print_formats.cml, in the directory above)
 # A formatted string is the same tree as '...'->format<...>: the translator sees no difference.
 test/cases/trans/cpp/fstring.cml
 
-# The parameters of `main` from the command line, as camel reads them (design principles 10.6):
+# The parameters of `main` from the command line, as camel reads them (design principles 13.2):
 # all given; none (the report of the missing ones); a value that is not of the declared type; an
 # unknown name; a name given twice.
 test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=0.5 --arg name=hi --arg loud=true
@@ -210,7 +210,7 @@ test/cases/compile/entry_args/complex.cml --arg z=1+2i --arg w=3.4028235e38+1i
 test/cases/compile/entry_args/complex.cml --arg z=1+2i --arg w=3.5e38+1i
 test/cases/compile/entry_args/complex.cml --arg z=1+2i --arg w=1+3.5e38i
 
-# Loops (design principles 3.10), written as `for (;;)` loops.
+# Loops (design principles 4.3), written as `for (;;)` loops.
 test/cases/linear/loops/shapes.cml
 test/cases/linear/loops/effects.cml
 test/cases/linear/loops/captures.cml
@@ -367,7 +367,7 @@ test/cases/trans/cpp/mean_rank.cml
 test/cases/trans/cpp/var_argument_cell.cml
 # `test/cases/trans/cpp/fn_result_dropped.cml` was listed here and is not: a closure that gives a
 # value where a `void` function type is wanted drops the result where the value is made (design
-# principles 3.9), and the front end now refuses the same program through `UnusedPureResult` at the
+# principles 3.6), and the front end now refuses the same program through `UnusedPureResult` at the
 # closure's last expression, so `std::cpp` writes no program for it and there is nothing to build
 # and compare. A refusal is a classification, not a failure and not a `known_fail`, the same way the
 # two `fault_*` programs `std::cpp` does not translate are kept out of the fault comparison. The

@@ -3,13 +3,13 @@
 
 /*
  * What a tensor is: a numeric array of the native array type
- * (docs/design/arrays-memory/README.cn.md section 5).
+ * (docs/design/values/arrays.cn.md section 1).
  *
  * A tensor's type is the array spelling that states its element type: `f32[..]`, `f32[2, 3]`, or
  * the element type a type variable stands for (`T[..]`). There is no second tensor type and no
  * second type code; what a tensor's type says is read through one set of facts.
  *
- * A shape may name its extents (design principles 5.4): `f32[n, 3]` keeps the linear
+ * A shape may name its extents (design principles 7.4): `f32[n, 3]` keeps the linear
  * form of each named extent (`core/type/extent.h`) in the array type, so the caller can bind `n`
  * and hold every occurrence of it to one value. The forms take part in interning (the signature
  * keeps the names) but not in `equals` / assignability / cast safety.
@@ -29,7 +29,7 @@ namespace type = camel::core::type;
 
 /// An extent a program left open (`?` in the plan's spelling): the facts carry it as an absent
 /// value, and the type itself keeps the unknown as a form (`ExtentForm`). The transitional `-1`
-/// sentinel is gone (docs/design/arrays-memory/README.cn.md section 5.3's migration table:
+/// sentinel is gone (docs/design/values/arrays.cn.md section 3's migration table:
 /// `kUnknownDim = -1` is `std::nullopt`).
 using StaticShape = std::vector<std::optional<int64_t>>;
 

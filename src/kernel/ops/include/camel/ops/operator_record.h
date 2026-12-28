@@ -3,7 +3,7 @@
 
 /*
  * The operator record: one record per operator, found by OperId, holding everything an operator
- * is (core abstractions section 3; docs/design/op-semantics).
+ * is (docs/design/operators/record.cn.md 1).
  *
  * One record, two equal entrances. A record is filled either by a Camel declaration, which the
  * compiler compiles in when the module loads, or through the C++ registration API
@@ -16,7 +16,7 @@
  * The basic properties are written with keywords and types, not with labels. `uses` states what
  * running the operator reads and writes besides the values of its operands; `pure` is that
  * clause empty (a word for the empty list, not a second field). `panic` states whether a call of
- * the operator can fail (design principles 3.9): the Camel entrance states it by writing the
+ * the operator can fail (design principles 3.6): the Camel entrance states it by writing the
  * keyword, and a declaration that does not write it promises that no call fails; the C++ entrance
  * takes it as a required parameter, so a C++ operator always states one of the two answers. It
  * carries no list of kinds: a fault's kind is reported where the fault happens, by the operator
@@ -53,7 +53,7 @@
  * interface has to settle, and the record takes no side.
  *
  * The rules of a transform are not here. A ruleset is a compile-time value handed to the
- * transform explicitly (core abstractions section 6), so importing a module changes no
+ * transform explicitly (docs/design-principles.cn.md 11.2), so importing a module changes no
  * transform's result. What the kernel does file of a ruleset is filed for the operator a rule is
  * written for, and that key is an OperId like every other key in this file -- never the URI text
  * a rule happens to be named after.
@@ -339,7 +339,7 @@ struct Record {
     Stated<sem::ResourceSpec> uses;
 
     /**
-     * `panic`: whether a call of the operator can fail (design principles 3.9). The Camel
+     * `panic`: whether a call of the operator can fail (design principles 3.6). The Camel
      * entrance states it by writing the keyword, and a declaration that leaves it out states
      * `false`: not writing `panic` promises that no call fails. `true` says a call may fail, and
      * no list of kinds comes with it -- a fault's kind is reported where the fault happens, by
@@ -351,7 +351,7 @@ struct Record {
 
     /**
      * `cost`: how dear one run of the operator is next to the cheapest run of the same target,
-     * as the operator's own registration states it (design principles 9.11, "the cost of an
+     * as the operator's own registration states it (design principles 11.2, "the cost of an
      * extraction"). It is the property a cost function reads instead of the operator's name: the
      * writing of a value costs this number plus the costs of the values it reads, so a target
      * says once, here, that a division is dearer than a multiplication -- and the same number
@@ -463,7 +463,7 @@ struct Record {
     /// structure.
     bool readsGraphs = false;
 
-    /// The operator is a macro operator (design principles 8): `std::macro` may evaluate a call
+    /// The operator is a macro operator (design principles 9.8): `std::macro` may evaluate a call
     /// of it ahead of time when the arguments are constants, and materialise the result. The
     /// node flag and the graph flag that say so are read from this bit.
     bool macro = false;
@@ -482,8 +482,8 @@ struct Record {
 
     // ---- The readings every reader shares ---------------------------------------------------
 
-    /// The effect, read from `uses` and from nothing else (docs/design/op-semantics 4.2): the
-    /// empty clause is pure, a clause of the program's own variables and objects is state-only,
+    /// The effect, read from `uses` and from nothing else (docs/design/operators/record.cn.md 1):
+    /// the empty clause is pure, a clause of the program's own variables and objects is state-only,
     /// and anything else -- an access to a resource outside the program, a declared external
     /// effect, an operator nobody stated a clause for -- is effectful. Written once, in the
     /// record's implementation.

@@ -54,8 +54,8 @@ for old, new in zip(before["graphs"], after["graphs"]):
     assert [e for e in old["edges"] if e["kind"] not in ("order",)] == [
         e for e in new["edges"] if e["kind"] not in ("order",)], "cleanup changed value edges"
     boundaries = {n["id"] for n in old["nodes"] if n["kind"] in ("PICK", "JOIN")}
-    # The graph has three kinds of edge -- data, sync and order (docs/design/effects/edges.cn.md
-    # sections 1, 5.3 and 5.4) -- and `std::cxx::order` drops only the order edges a path of edges
+    # The graph has three kinds of edge -- data, sync and order (docs/design/evaluation/evaluation.cn.md
+    # sections 2, 7) -- and `std::cxx::order` drops only the order edges a path of edges
     # that order already implies. So an edge of the other kinds that touches a branch boundary may
     # not move, and the failure names every edge that moved (kind and both ends) rather than saying
     # that some set differs.

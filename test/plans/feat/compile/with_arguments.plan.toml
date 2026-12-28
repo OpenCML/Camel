@@ -2,7 +2,7 @@ id = "compile.with_arguments"
 order = 939
 tier = "fast"
 tags = ["feat", "compile", "with", "expected-type"]
-desc = "A `with` argument stands where an ordinary argument stands: a literal takes its type from the parameter, `[]` its element type, and a `T` enters a `T?` (design principles 5.1)"
+desc = "A `with` argument stands where an ordinary argument stands: a literal takes its type from the parameter, `[]` its element type, and a `T` enters a `T?` (design principles 7.1)"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

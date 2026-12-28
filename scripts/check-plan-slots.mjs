@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The new slot table of the redo (docs/design/release/internals/slot-ownership.cn.md), checked over
+ * The new slot table of the redo (docs/internals/slot-ownership.cn.md), checked over
  * every graph of every case the tree has. The plan computes the table beside
  * the old rows and nothing executes it yet; this sweep is what makes the table a reading.
  *

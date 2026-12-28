@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Run-time side of the two tagged forms `T?` and `T!` (design principles 3.8; layout in
- * docs/technical/29_nullable_and_fallible_values.md).
+ * Run-time side of the two tagged forms `T?` and `T!` (design principles 3.7; layout in
+ * docs/design/evaluation/errors.cn.md 2).
  *
  * A value of either form is an ordinary Tuple object (or the null slot); which form a slot
  * holds is known from its static type only. These helpers are the one place that knows the

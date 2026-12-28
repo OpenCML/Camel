@@ -1,4 +1,4 @@
-// Design `docs/design/graph-editing/README.cn.md` section 8, the effect half: a block whose head
+// Design `docs/design/graph-editing/edit.cn.md` section 4, the effect half: a block whose head
 // declares no effect while its body prints.
 //
 // Two checks can say this, and the one that answers is the commit's own: "the head declares no

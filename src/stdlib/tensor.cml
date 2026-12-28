@@ -13,10 +13,10 @@
  * its argument declares fine, and the axis reductions below are written the same way. What a
  * declaration still cannot state is a signature that depends on a *value* argument. The operators
  * whose signature the page renders from `lib/tensor/signatures/tensor.cml` are the ones left in C++
- * (design principles 6.4).
+ * (design principles 9.4).
  */
 
-// The fixed signatures of the operators of `lib/tensor` (design principles 6.4).
+// The fixed signatures of the operators of `lib/tensor` (design principles 9.4).
 // This file is the one source of those signatures; the C++ side keeps the kernels, the
 // executors, the operator traits, the resources and the folds (`shape`, `numel` and `dim` still
 // fold from a type that fixes every extent). A declaration names `tensor:<function>` in its
@@ -30,7 +30,7 @@ export resource threads
 
 // Every signature here writes the element type of its operand as an explicit type variable of
 // the head -- `func f::<T>(x: T[...]) when is_numeric::<T>()` -- and the call site's argument type
-// instantiates it (design principles 4.1 and 5.5): a tensor type always states its element type,
+// instantiates it (design principles 6.1 and 7.5): a tensor type always states its element type,
 // so no signature writes a name that leaves it out and no arm takes a value whose element type
 // nobody stated. The operators of this module answer with
 // a numeric array whose element type the operation fixes (`ones` and `zeros` the one the call states, an
@@ -86,7 +86,7 @@ export native func dim::<T>(t: T[...]) => int pure when is_numeric::<T>() from '
 ///
 /// The length is a **known operand**, and it is the reason this spelling exists beside the
 /// language's own `t[i]`. A transpose rule may read only known operands,
-/// and `T[]` carries no length in its type (design principles 5.4), so the law that scatters a
+/// and `T[]` carries no length in its type (design principles 7.4), so the law that scatters a
 /// cotangent back into the array's shape (9.9: the reverse of a gather is a scatter-add) has nothing
 /// to build the zeros from unless the value's length is handed to it. A forward half can state it --
 /// `rulesets.jvp`'s `jvp_idx_arr` passes `len(xs)`, a value of the primal -- and this operator is
@@ -111,7 +111,7 @@ export native func pick_at::<T>(t: T[...], position: int, length: int) => T pure
 // elements it added, `take` forgets how many rows it read from, and `mean` over an axis forgets the
 // lane. The reverse of each spreads one cotangent over *that* shape, and it cannot read the shape
 // off the operand: a transpose rule may read only **known** operands, and the operand a cotangent comes back through has no value on that side -- while `T[...]`
-// carries no extents in its type (design principles 5.4).
+// carries no extents in its type (design principles 7.4).
 //
 // So the forward half states them, and these declarations are what it states them to. Each is the
 // operation above it with one more operand, an `int[]` the value does not need and the reverse law
@@ -180,7 +180,7 @@ export native func take_stated::<T>(t: T[...], indices: int[...], extents: int[]
 /// The value is the product and spends nothing on the extents: the broadcast, the element type and the
 /// one rounding are `multiply`'s own. `rulesets.transpose`'s `mul_stated_t` reads the two lists
 /// instead of the operand whose cotangent it is answering -- that operand is a tangent on the reverse
-/// side, and a tangent's type states no extents (design principles 5.4) -- and the forward half that
+/// side, and a tangent's type states no extents (design principles 7.4) -- and the forward half that
 /// computes them is `rulesets.jvp`'s `jvp_mul_tensor`, where both operands are values.
 ///
 /// Two lists and not one, unlike the stated reductions above: a product broadcasts, so the operands'
@@ -197,7 +197,7 @@ export native func mul_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int[]) =
 /// The value is the sum and spends nothing on the extents: the broadcast, the element type and the
 /// one rounding are `add`'s own. `rulesets.transpose`'s `add_stated_t` reads the two lists instead
 /// of the operand whose cotangent it is answering -- on the reverse side that operand is a tangent,
-/// and a tangent's type states no extents (design principles 5.4) -- and the forward half that
+/// and a tangent's type states no extents (design principles 7.4) -- and the forward half that
 /// computes them is `rulesets.jvp`'s `jvp_add_tensor`, where both operands are values and
 /// `shape(...)` of each is one.
 ///
@@ -228,7 +228,7 @@ export native func subtract_stated::<T>(x: T[...], w: T[...], ax: int[], aw: int
 /// `rulesets.transpose`'s `div_stated_t` for the reason `mul_stated` records: a quotient broadcasts
 /// as a product does, so each cotangent comes back to its **own** operand's shape, and on the reverse
 /// side the operand a cotangent is answered for is a tangent -- `float[...]`, whose type states no
-/// extents (design principles 5.4). The forward half that computes the two lists is
+/// extents (design principles 7.4). The forward half that computes the two lists is
 /// `rulesets.jvp`'s `jvp_divide` (and its `jvp_div_stated`, for a program that writes this operator
 /// itself), where both operands are values.
 ///
@@ -255,7 +255,7 @@ export native func matmul_stated::<T>(a: T[...], b: T[...], sa: int[], sb: int[]
 // declared here. Its result's extents are the operand's with the axis removed, or kept as an extent
 // of one, so they follow from the *values* it states, and the only type
 // a declaration could write is `T[...]`. That type is what put a `float[...]` on a node whose value is
-// the element itself (design principles 5.4): `numel(ct)` in
+// the element itself (design principles 7.4): `numel(ct)` in
 // `lib/rulesets/transpose.cml#mean_axis_cotangent` read a number as a pointer. Its signature
 // is computed (`lib/tensor/ops/reduction_ops.cpp#meanAxisStatedInfer`) and recorded in
 // `lib/tensor/signatures/tensor.cml`.
@@ -357,7 +357,7 @@ export native func save_npy::<T>(t: T[...], path: string) => void uses var fs wh
 /// gradient and the widths the kernels carry are all read at those, lib/tensor/dtype.cpp
 /// `isSupportedTensorScalar`) -- and the parameter says so, so an element type no kernel can read
 /// is refused at the call and not left to the runtime. The parameter takes `A[...]`, which includes
-/// rank 0 (design principles 5.4), so the condition is what keeps a `string` from being read as one
+/// rank 0 (design principles 7.4), so the condition is what keeps a `string` from being read as one
 /// element of a rank-zero array.
 /// @example show([[1.0, 2.0]] as float[1, 2])
 export native func show::<A>(t: A[...]) => void uses var console when is_numeric::<A>() || is_same::<A, bool>() from 'tensor:show'
@@ -407,8 +407,8 @@ export native func gemm_library_status() => string pure from 'tensor:gemm_librar
 // -----------------------------------------------------------------------------
 
 /// Writes the implementation choices of the tensor operators as node attributes, changing no
-/// operator (design principles 9.3). `safe_fp` keeps a matmul on the canonical algorithm (design
-/// principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
+/// operator (design principles 10.5). `safe_fp` keeps a matmul on the canonical algorithm (design
+/// principles 8.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
 with <safe_fp: bool = false>
 /// @example fuse(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
 export native func fuse::<F>(f: F) => F! pure when is_function::<F>() from 'tensor:fuse'
@@ -416,7 +416,7 @@ export native func fuse::<F>(f: F) => F! pure when is_function::<F>() from 'tens
 // ---- the reductions along an axis, computed rather than declared ----
 //
 // The six reductions along an axis -- `sum`, `mean`, `min`, `max`, `argmax` and `argmin` with the
-// axis and the flag in angle brackets (one name per reduction, design principles 7.3) -- are the
+// axis and the flag in angle brackets (one name per reduction, design principles 8.3) -- are the
 // operators `tensor:sum_axis` and its five siblings (that URI naming is what the ONNX lowering table
 // and the semantics declarations are keyed on), and they are not declared here: their **result
 // type** is not a signature a declaration can state. The extents of
@@ -445,7 +445,7 @@ export native func fuse::<F>(f: F) => F! pure when is_function::<F>() from 'tens
 ///
 /// **The contract: `at` is a suffix of `t`'s shape.** The axes `t` has in front of `at`'s are
 /// summed away, and an axis `at` states 1 against a longer one is summed too -- the adjoint of a
-/// broadcast that handed one element along that lane (design principles 5.4). Two equal shapes are
+/// broadcast that handed one element along that lane (design principles 7.4). Two equal shapes are
 /// the identity, which is the shape a gradient usually arrives in. Anything else is a fault named at
 /// the call: a target *longer* than `t`, or one asking for an extent `t` does not have at that
 /// position, is refused with both shapes in the sentence
@@ -456,7 +456,7 @@ export native func fuse::<F>(f: F) => F! pure when is_function::<F>() from 'tens
 /// (`lib/tensor/kernels/shape_rules.h`, the judgement the declaration and the kernel share). The
 /// operator never spreads; `broadcast_like` is the operator that does.
 ///
-/// The element type is `t`'s, and the answer is written at it (design principles 9.9: a gradient is
+/// The element type is `t`'s, and the answer is written at it (design principles 12.1: a gradient is
 /// the width of the value it belongs to). The extents are not in the result type, because they are a
 /// runtime value -- `T[...]` is the result, and a caller that needs a rank states it with `as`.
 ///
@@ -493,9 +493,9 @@ export native func sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) => T
 ///
 /// `like` is a tensor (or a value whose stated shape is the target); `t` is a tensor or a single
 /// number, and a number is written at `like`'s element type -- a rank-zero operand *is* an element
-/// (design principles 5.4), so it spreads as that value. Two tensors that are not one element type
+/// (design principles 7.4), so it spreads as that value. Two tensors that are not one element type
 /// are refused: a broadcast is a copy of the elements, not a conversion between them
-/// (design principles 5.1).
+/// (design principles 7.1).
 ///
 /// It is what the transpose laws of the broadcast products write where an operand has to grow
 /// (`lib/rulesets/transpose.cml`), and it is the adjoint-turned-around of `sum_to`.

@@ -1,5 +1,5 @@
 /**
- * Variables of two numeric types do not meet in an operator (design principles 5.1): there is
+ * Variables of two numeric types do not meet in an operator (design principles 7.1): there is
  * no `+` of `i32` and `int`. The rule added the case of a *literal* operand, not this one.
  */
 func main() sync {

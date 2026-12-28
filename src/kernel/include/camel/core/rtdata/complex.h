@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A complex number value (design principles 5.1, 10.5).
+ * A complex number value (design principles 7.1, 3.5).
  *
  *   c64    two IEEE f32 parts
  *   c128   two IEEE f64 parts

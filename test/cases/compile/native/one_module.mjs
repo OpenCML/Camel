@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * A `.cml` beside a `.cmo` of the same name is that C++ module, not a second module beside it
- * (design principles 6.4):
+ * (design principles 9.4):
  *
  *   - a type the C++ module provides (`Json`) is declared in the `.cml` without a right side;
  *   - a constant it exports (`pi`) is written there without an import;

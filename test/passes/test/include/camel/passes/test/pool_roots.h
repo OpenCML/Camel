@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Test-only checks of the graph-space root rule (docs/design/release/graph-model/storage.cn.md §7;
- * docs/design/module-cache/environment-table.cn.md, the root section): the function values the
+ * Test-only checks of the graph-space root rule (docs/design/graph-model/storage.cn.md §7;
+ * docs/design/graph-model/storage.cn.md 7, the root section): the function values the
  * graph constant pools reach are kept only when the references that reach them from outside the
  * pools outnumber the references the pools and the values they reach make.
  *

@@ -126,7 +126,7 @@ MARKERS = {
     # body, which is the whole point of the pair of functions in this program. Pin that body.
     "write_value": ["return 2"],
     # The declaration is the half the printed program was missing: the name alone does not compile.
-    # The result type stands after the arrow (design principles 4.4): the printed head is
+    # The result type stands after the arrow (design principles 6.4): the printed head is
     # `func mk(x: int) => P` and never a colon before the type.
     "named_type": ["type P = { x: int, y: int }", "with <m: P>", "p: P", ") => P"],
     "map_with_closure": ["map<", "=>", "let ys"],

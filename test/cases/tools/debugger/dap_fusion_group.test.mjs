@@ -1,6 +1,6 @@
 // A node step must not stop at the members of a fusion group: they do not execute. The group runs
 // at its tail, and the stop there says which group ran and what it computed (design principles
-// 9.6 and 7.3; docs/technical/35_debugger.md, 2). The fixture's VJP chain is a private
+// 10.5 and 8.3; docs/design/tooling/debugger.cn.md, 1). The fixture's VJP chain is a private
 // `vjp_div_neg` group, so the walk below crosses it; the guard fails if the fixture stops having a
 // group (no stop carries `fusion`), not merely if a message differs.
 import { runTest, check, checkEq, fixture } from '../../../tools/debugger/client.mjs'

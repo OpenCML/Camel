@@ -14,7 +14,7 @@
  *
  * The observation in the untaken `else` arm is passive: the branch never runs that arm, so the
  * observation and its input do not run either; a passive observation never makes a branch run
- * (design release principles 121; evaluation/resources 66-67). `debug::print` still gives the
+ * (design principles 3.1; docs/design/evaluation/resources.cn.md 3). `debug::print` still gives the
  * observed value back, so the arms hand the branch a value; `println` gives back nothing and could
  * not.
  */

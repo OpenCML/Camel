@@ -1,5 +1,5 @@
 // The module that declares the type and its operator. The type is reached by another module
-// through an alias only; the operator travels with the type (design principles 5.7).
+// through an alias only; the operator travels with the type (design principles 7.7).
 
 export type Point = { x: int, y: int }
 

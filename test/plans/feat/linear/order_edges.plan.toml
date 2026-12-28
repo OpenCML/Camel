@@ -3,7 +3,7 @@ order = 346
 tier = "fast"
 tags = ["feat", "linear", "runtime", "effects"]
 
-# The execution rule of docs/design/effects/edges.cn.md (sections 1 and 2) and design principles
+# The execution rule of docs/design/evaluation/evaluation.cn.md (sections 1 and 2) and design principles
 # 3.1: a node executes when the program's result reaches it along the ports that carry a value or
 # through the statement chain of a sync block. An edge that only orders (formal F2) does not make
 # its source execute, and a `var`'s write that no read uses does not execute (formal F3).

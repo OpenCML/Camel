@@ -1,4 +1,4 @@
-// A store into a field, into an element, and along a path (design principles 3.5, 6.11): the
+// A store into a field, into an element, and along a path (design principles 3.5): the
 // whole variable is rebound to the value with one place changed. Records and arrays are values,
 // so another variable that holds one keeps what it had when the store happens.
 

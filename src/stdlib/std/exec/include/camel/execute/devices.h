@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The devices a pipeline may use (design principles 13.4; docs/design/gpu/README.cn.md 2).
+ * The devices a pipeline may use (design principles 13.7; docs/design/targets/gpu/placement.cn.md).
  *
  * Placement is run-time configuration: the source states where computation belongs
  * (`#on(tiles::gpu(0))`,

@@ -24,7 +24,7 @@
  *    left.
  *
  * A *family* is one value's type: the signatures with the same parameters and the same result,
- * with the effect qualifiers left out (design principles 5.2: an effect qualifier is a subtype
+ * with the effect qualifiers left out (design principles 7.2: an effect qualifier is a subtype
  * relation, not another type, so `(x: int) => int pure` and `(x: int) => int` are one family).
  * One family is one enum with one variant per function; the effect information is not lost, it is
  * what each variant (the concrete function) is. A call through a value carries the effect its own
@@ -137,7 +137,7 @@ struct Variant {
     std::vector<ty::Type *> captures;
     size_t tag = 0;
     // The effect a call of this variant reaches: the clause of the value's own type (design
-    // principles 5.2: the effect is kept on the variant and the family stays one enum). A wrapper's
+    // principles 7.2: the effect is kept on the variant and the family stays one enum). A wrapper's
     // is the union of the effects of the variants it can reach.
     sem::ResourceSignature effect;
 };
@@ -153,7 +153,7 @@ struct TypePlan {
 
 /// The signatures one value is: the members have the same parameters and result, so one function
 /// value is written as any of them and the run time holds one thing. Effects are left out of that
-/// comparison (design principles 5.2), so a member may promise `pure` where another promises
+/// comparison (design principles 7.2), so a member may promise `pure` where another promises
 /// nothing -- and, being the same type, they are one family whichever direction a value flows.
 struct Family {
     std::vector<TypePlan *> members;
@@ -171,7 +171,7 @@ struct CallSite {
     bool known        = false;
     // The type the value the call dispatches on is written with, and the effect that type declares:
     // a call through a parameter reaches only the variants that fit that effect (design principles
-    // 5.2: the union of the variants that actually flow there).
+    // 7.2: the union of the variants that actually flow there).
     const ty::Type *callee = nullptr;
     sem::ResourceSignature calleeClause;
 };
@@ -270,7 +270,7 @@ std::span<const std::byte> payloadOf(const void *body, size_t size) {
 
 /// Whether two signatures are **one family**, not one type: the same parameters and the same
 /// result in structure, with the resource clauses left out. A resource clause is part of the
-/// function type (design principles 5.2), so two signatures that differ in one are two types; what
+/// function type (design principles 7.2), so two signatures that differ in one are two types; what
 /// this asks is only which of them a single `enum` may stand for. Defunctionalization families by
 /// structure, and a family does not split on resources (5.2), so the clause is left out here and
 /// every other question about identity reads `typeEquals`.
@@ -561,7 +561,7 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
 /// the call names its function.
 ///
 /// `arms` are the variants the call may reach, in tag order: the ones the callee's declared effect
-/// allows (design principles 5.2: a call dispatched through the enum takes the union of the
+/// allows (design principles 7.2: a call dispatched through the enum takes the union of the
 /// variants that actually flow there). A family is one enum for every clause it is written with,
 /// so a variant outside the arms is never a value this call can see, and naming it in an arm would
 /// make the graph reach an effect its own type does not declare.
@@ -1094,7 +1094,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 for (gc_node_ref_t input : inputs) {
                     ty::Type *inputType = typeOf(input);
                     // A value of a stream type is a recipe and holds no function value (design
-                    // principles 5.4), so it is no value of any family this pass rewrites: it is
+                    // principles 5.1), so it is no value of any family this pass rewrites: it is
                     // carried as it stands, whatever the graph keeps it in.
                     ty::Type *signature = inputType;
                     if (signature == nullptr || signature->code() != TypeCode::Function) {
@@ -1610,7 +1610,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     }
 
     // A call through a parameter reaches only the variants the effect its callee's type declares
-    // allows (design principles 5.2: the union of the variants that actually flow there). The
+    // allows (design principles 7.2: the union of the variants that actually flow there). The
     // guard below is what lets every dispatch this pass writes name only those variants; a family
     // with a call through a value that no variant of it can fit is left whole and named here,
     // before any enum exists, like every other family the pass cannot lower.
@@ -1719,7 +1719,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         for (Family *family : accepted) {
             for (TypePlan *member : family->members) {
                 // A family is its signature with every resource clause it is written with (design
-                // principles 5.2), so an object that differs from a member only in the clause is a
+                // principles 7.2), so an object that differs from a member only in the clause is a
                 // member too: a call would otherwise hand the tag to a signature that still says
                 // the function type.
                 const bool memberOf = type->equals(member->type) || sameFamily(type, member->type);
@@ -2271,7 +2271,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
                 }
 
                 // The variants this call can reach: the ones the effect its callee's type declares
-                // allows (design principles 5.2). A variant whose effect the position does not
+                // allows (design principles 7.2). A variant whose effect the position does not
                 // cover is not a value that can flow here, and an arm for it would make the graph
                 // reach past its own type.
                 std::vector<const Variant *> arms;

@@ -14,7 +14,7 @@
  * none either), so a forward transform had nothing to say about `split`'s forward half handing out
  * `(float, (float) => float)`, and every reader of that shape refused. **No tangent is invented for
  * the function**: a function is not a vector space and has no tangent vector (design
- * principles 9.9), and a transform whose implementation *did* hand a function a tangent vector
+ * principles 12.1), and a transform whose implementation *did* hand a function a tangent vector
  * would have implemented the wrong thing. What lifts is the *value*: a value component becomes its
  * own pair, and a function component becomes that function's lift, which is its lifted signature --
  * this same law one level down.
@@ -208,7 +208,7 @@ struct LiftedMember {
     camel::core::type::Type *forward = nullptr;
     /// What the **backward** side answers for this member: `Tangent<ti>` for a value component and
     /// null for a function component -- a function has no tangent space, and no tangent is invented
-    /// for it (design principles 9.9).
+    /// for it (design principles 12.1).
     camel::core::type::Type *tangent = nullptr;
     /// Whether the member is a value component (a pair) rather than a function component.
     bool value = false;

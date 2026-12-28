@@ -1,6 +1,6 @@
 // The higher-order array operators called by a macro function (std::macro): they are native
 // operators that call their function through the function-call service, which the macro
-// evaluator provides (docs/technical/06_runtime_and_execution.md, the native operator callback
+// evaluator provides (docs/design/execution/execution.cn.md, the native operator callback
 // service). With n = 1 the squares plus
 // one are 2 5 10 17 26 37, the even ones 2 10 26, and their sum 38.
 #macro

@@ -2,7 +2,7 @@ id = "modules.selected_protection"
 order = 932
 tier = "fast"
 tags = ["feat", "modules", "rewrite", "effects"]
-desc = "Caller-selected deletion guards, extraction and explicit pass-boundary checking. An external access and a final write to a variable that outlives the call are kept by the graph, not by a guard: `protect_order=false` drops neither, and only `protect_faults` still selects a deletion (design principles 9.7)."
+desc = "Caller-selected deletion guards, extraction and explicit pass-boundary checking. An external access and a final write to a variable that outlives the call are kept by the graph, not by a guard: `protect_order=false` drops neither, and only `protect_faults` still selects a deletion (design principles 11.1)."
 
 [defaults]
 kind = "behavior"

@@ -2,7 +2,7 @@
  * `max(xs)` and `min(xs)` over every element, batched: as with `sum`, there is no axis of the
  * operator's to move one place in, so the rule keeps the batch axis in front and folds away each
  * axis the row had after it. IEEE 754-2019 maximum/minimum carry an element and are exactly
- * associative and commutative (design principles 7.7), so no accumulator is chosen and the fold in
+ * associative and commutative (design principles 8.7), so no accumulator is chosen and the fold in
  * any order reads the same bits: the batched answer is the row's own extremum.
  *
  * Three rows `[1, 2, 3]`, `[4, 5, 6]`, `[-1, 0, 1]` answer maxima `3`, `6`, `1` and minima `1`, `4`,

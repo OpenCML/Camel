@@ -1,6 +1,6 @@
 /**
  * A call that leaves out a `with` parameter with no default is WithArgumentMissing (design
- * principles 4.4): `rounds` is not given, and only `strict` has a default.
+ * principles 6.4): `rounds` is not given, and only `strict` has a default.
  */
 
 with <rounds: int, strict: bool = false>

@@ -6,7 +6,7 @@
  * The window the assertions leave out is the point of the case: an f32 convolution of the same
  * values answers 1.3200000524520874, five orders of magnitude away from the 1.3200000000000001
  * below. The numbers are f64 because a convolution with f64 tensors either computes in f64 or is
- * refused, and never narrowed to f32 (design principles 5.1).
+ * refused, and never narrowed to f32 (design principles 7.1).
  *
  * The two gradients are the transposed products (dL/dx is W^T @ dy, dL/dkernel is dy @ cols^T),
  * so they are also where the f64 GEMM's transpose arguments are read: each is compared against a

@@ -10,7 +10,7 @@
  * Every kernel here is instantiated for f32 and for f64, and computes in the
  * element type its tensors state: a call whose tensors state two element types
  * is refused rather than converted (there is no implicit conversion between
- * numeric types, design principles 5.1), and so is an element type these
+ * numeric types, design principles 7.1), and so is an element type these
  * kernels have no instance for (an integer, a bool, a bf16 or an f16).
  *
  * Convolution is cross-correlation (no kernel flip) implemented as

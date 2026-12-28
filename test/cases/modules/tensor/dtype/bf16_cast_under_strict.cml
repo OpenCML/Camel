@@ -1,5 +1,5 @@
 /**
- * `#strict` makes the marked function use no numeric permission at all (design principles 7.4),
+ * `#strict` makes the marked function use no numeric permission at all (design principles 8.4),
  * and a conversion the program writes needs none (7.2-7.3): the cast below is accepted and
  * rounds exactly as it does without the tag, storing the nearest bf16 of 0.1, 0x3DCD
  * (bytes [205, 61]).

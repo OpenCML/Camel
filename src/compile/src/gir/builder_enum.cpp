@@ -39,7 +39,7 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
-// ---- The enum (design principles 5.3) ----
+// ---- The enum (design principles 7.3) ----
 
 namespace {
 

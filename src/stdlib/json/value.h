@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The type `Json` of the json module and its run-time object (design principles 11.2;
- * design principles 11.2).
+ * The type `Json` of the json module and its run-time object (design principles 14.5;
+ * design principles 14.5).
  *
  * `json.decode` gives a JSON value whose shape is known only when the program runs. Its static
  * type is `Json`, a definite type: what varies is inside the object, which describes itself.
@@ -27,7 +27,7 @@
  * through the write barrier, as every module object does).
  *
  * This is not a general dynamic type: the language has no run-time type discrimination
- * (design principles 3.8). A program looks into a Json only through the operators of the
+ * (design principles 3.7). A program looks into a Json only through the operators of the
  * module (kind, get, as_int, ...), each of which gives a value of a definite type.
  */
 

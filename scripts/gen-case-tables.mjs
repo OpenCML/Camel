@@ -247,7 +247,7 @@ inline std::string convertCase(
 } // namespace detail
 
 /// \`str::to_upper\` (str:to_upper): the text with every letter in upper case by the unconditional
-/// Unicode mappings; a string is valid UTF-8 and so is the result (design principles 11.1).
+/// Unicode mappings; a string is valid UTF-8 and so is the result (design principles 14.5).
 inline Str toUpperCase(const Str &text) {
     return Str(detail::convertCase(
         text.view(), detail::kUpper, std::size(detail::kUpper), 'a', 'z'));

@@ -81,7 +81,7 @@ constexpr size_t kMacroFramePoolSize = 8 * mm::MB;
 
 /// The operator the plan names for an OPER node: an update node the memory plan marked Copy runs
 /// the plain form of the in-place form it names, which copies
-/// (docs/design/arrays-memory/README.cn.md 4.3.1). Every other node runs the operator it names.
+/// (docs/design/values/semantics.cn.md 2). Every other node runs the operator it names.
 std::string plannedOperatorUri(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
     // The plan names the operator in both directions, so this asks it and decides nothing itself:
     // an in-place form the plan marked Copy runs the plain form, and the copying form of an
@@ -690,7 +690,7 @@ void MacroEvaluator::noteFailure(
 
 void MacroEvaluator::reportFailures() {
     // Every call this expansion refused is collected here. What a run shows of them is one fault:
-    // a refusal is a fault like a fault during the run of any pass (design principles 8), and a
+    // a refusal is a fault like a fault during the run of any pass (design principles 9.8), and a
     // fault during the run ends the run, so the run-time sink still ends it at the first. The
     // one fault carries what was collected: the first refusal in source order is its own place
     // and reason, and every other
@@ -1027,7 +1027,7 @@ MacroEvaluator::tryExecuteStaticOper(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         // operator that asks for its result type (`__cast_value__`) gets null here otherwise.
         withView.setResultType(node->dataType());
         normView.setResultType(withView.resultType());
-        // What a pass recorded about this node (design principles 9.6).
+        // What a pass recorded about this node (design principles 10.5).
         const auto attrs = ownerGraph->nodeAttrs(nodeRef);
         withView.setAttrs(attrs);
         normView.setAttrs(attrs);

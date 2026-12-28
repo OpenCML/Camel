@@ -13,7 +13,7 @@
  *
  * The asking is the command line: `--trace transforms`, and several areas with commas
  * (`--trace transforms,plan`). It is not an environment variable -- a run's behaviour is decided by
- * the program, the command line and the build options (design principles 9.3), and
+ * the program, the command line and the build options (design principles 10.3), and
  * `test/tools/check-env-switches.mjs` keeps the environment from growing switches -- and it is not
  * a pass parameter either, measured: two entries that pin a reading write `args = ["${case}"]` and
  * name no pass at all (the `std::nvm` fallback), so a parameter has nowhere to hang.

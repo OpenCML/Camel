@@ -3,7 +3,7 @@
 
 /*
  * The branch-arm invariant of an encoded graph, checked at every commit
- * (docs/technical/17_graph_rewrite_api_contracts.md, section 4.1).
+ * (docs/design/graph-model/model.cn.md, section 5.4).
  *
  * Every back end runs a branch the same way: the execution order (ExecPlan::topo) lays out,
  * between a PICK and its merge, one range per arm, the PICK jumps to the range of the arm it
@@ -97,7 +97,7 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
     throw std::runtime_error(
         std::format(
             "Runtime graph '{}' breaks the branch-arm invariant: {} (see "
-            "docs/technical/17_graph_rewrite_api_contracts.md, 4.1).",
+            "docs/design/graph-model/model.cn.md, 5.4).",
             graph->name(),
             what));
 }
@@ -118,7 +118,7 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
 
     // No early return when the graph names no PICK. A graph's regions are not a branch's regions:
     // the condition and the body of a LOOP are regions of the graph exactly as an arm is (design
-    // principles 3.10), and a part runs only while its loop does. So a node of the function body
+    // principles 4.3), and a part runs only while its loop does. So a node of the function body
     // reading a value a loop's body computes is the same read as a node of one arm reading the
     // other arm's, and it is asked by the same walk below. Returning here made every cross-region
     // read of a branch-less graph -- which is every read of a loop's part values -- unasked: the
@@ -128,8 +128,8 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
     // here; nothing else needed a branch to be asked.
 
     // Every edge a node is entered from: its data and context ports and the chain that orders it,
-    // in either kind that chain is written in (docs/design/effects/edges.cn.md 1). A chain link
-    // waits on the link written before it either way, so liveness does not depend on the kind.
+    // in either kind that chain is written in (docs/design/evaluation/evaluation.cn.md 2). A chain
+    // link waits on the link written before it either way, so liveness does not depend on the kind.
     const auto appendInputsOf = [graph](gc_node_ref_t ref, std::vector<gc_node_ref_t> &into) {
         for (auto part : {graph->normInputsOf(ref), graph->withInputsOf(ref)}) {
             into.insert(into.end(), part.begin(), part.end());

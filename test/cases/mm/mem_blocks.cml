@@ -1,11 +1,11 @@
-// `std::mem::blocks()` (design principles 10.5): the data-block counters as a struct, available
+// `std::mem::blocks()` (design principles 3.5): the data-block counters as a struct, available
 // in every build and readable between two operations, so a program can state how many blocks an
 // operation allocated. The name needs no import: the built-in module exports it under the path.
 // `allocs - frees == live` is the counter identity; growing an array that needs a block moves
 // `allocs`, `live` and `bytes` by that one block.
 func make(n: int) => int[] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space can be empty, so the empty sequence answers the initial state -- the old value.
     let states = loop xs: int[] = [0] for i in 0 .. n - 1 do xs->append<7>
     return states->last_or<[0]>

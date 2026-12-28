@@ -26,7 +26,7 @@ namespace camel::tensor {
 /// The tensor a `.npy` file holds. `declaredElement`, when given, is the element type the program
 /// declared for this load (`load_npy::<f32>(p)`, or the element type of the position the call
 /// stands in): the file's own element type must be that one, and any other is reported as a fault
-/// naming both rather than converted (design principles 5.1: no implicit conversion between
+/// naming both rather than converted (design principles 7.1: no implicit conversion between
 /// numeric types). A declared type no `.npy` file can hold is refused the same way.
 /// Without it the file's element type is the tensor's, as it always was.
 Array *loadNpy(

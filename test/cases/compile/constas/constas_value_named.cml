@@ -1,6 +1,6 @@
 /// A value parameter is a parameter like any other where a call names its arguments: `pair: false`
 /// reaches the position `pair` stands at, and the value is what the result type is computed with
-/// (design principles 4.4, 5.4). The call's own list leaves the value out of the instance, which
+/// (design principles 6.4, 7.4). The call's own list leaves the value out of the instance, which
 /// is a fact about the instance's runtime arguments, not about which name reaches which position.
 import { is_same } from types
 

@@ -1,4 +1,4 @@
-// `!` and `~` are at the level of the unary minus (design principles 4.2): looser than `^` and
+// `!` and `~` are at the level of the unary minus (design principles 6.2): looser than `^` and
 // `->`, tighter than the other binary operators. `!x->f` passes on first, then negates.
 func always(b: bool) => bool {
     return true

@@ -90,7 +90,7 @@ struct EntryConfig {
     // The thread limit of the run (`-t` on the command line); 0 means not given. It is the one
     // number every pool of the run takes its size from: Context::threadLimit() resolves it, the
     // parallel schedulers use it directly and a module installs it into its own pool when it
-    // loads. There is no environment variable for it (design principles 9.3).
+    // loads. There is no environment variable for it (design principles 10.3).
     size_t maxThreads = 0;
     // Limit on non-tail recursion (`--max-recursion-depth`) and on nested calls of the macro
     // evaluator (`--max-macro-depth`); 0 means not given: see camel/execute/limits.h for the
@@ -131,7 +131,7 @@ class Context : public std::enable_shared_from_this<Context> {
 
     module_ptr_t mainModule_;
     /// The modules loaded from a file, by the canonical path of that file. A module's import
-    /// resolves in its own directory first (design principles 10.2), so two modules in different
+    /// resolves in its own directory first (design principles 14.2), so two modules in different
     /// directories that import the same name are two different modules: the cache is keyed by
     /// the file a name resolved to, not by the name.
     std::unordered_map<std::string, module_ptr_t> modulesByPath_;
@@ -209,9 +209,9 @@ class Context : public std::enable_shared_from_this<Context> {
     std::optional<module_ptr_t> getBuiltinModule(const std::string &name);
     /// The module names an import spelling stands for, in the order they are looked up. The
     /// grammar allows a relative prefix before a dotted name (`.`/`..`/`...`; see
-    /// docs/language/08_top_level_and_grammar.md): its dots drop that many components from the
+    /// docs/reference/program.cn.md 5): its dots drop that many components from the
     /// importing module's own name, so the names returned here are resolved names, never the
-    /// spelling itself (design principles 10.2: an import names a module, not a path). `problem`
+    /// spelling itself (design principles 14.2: an import names a module, not a path). `problem`
     /// is set instead when the prefix drops more components than the name has; no candidate and
     /// no directory lookup exists then.
     std::vector<std::string> getModuleNameCandidates(
@@ -220,7 +220,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /// `problem` set when it drops more components than `currentModule` has.
     std::string resolveRelativeModuleName(
         const std::string &currentModule, const std::string &importName, std::string &problem);
-    /// Resolve a module name in the order of design principles 10.2, through the one lookup: the
+    /// Resolve a module name in the order of design principles 14.2, through the one lookup: the
     /// importing module's own directory, then the module roots (`-I` in the order given,
     /// `CAMEL_PACKAGES`), then the standard library. An empty `importerDir` means the entry
     /// program, whose own directory is `entryDir`.
@@ -335,7 +335,7 @@ class Context : public std::enable_shared_from_this<Context> {
      * deferred releases it drains ever happen, and a run that builds a context per iteration keeps
      * every one of them. A caller that holds an owning `context_ptr_t` passes `handle()` to what
      * the context will own, and the object that receives it must not outlive the context (design
-     * principles 10.5: how the registration of an object root set is held is implementation, not
+     * principles 3.5: how the registration of an object root set is held is implementation, not
      * semantics).
      */
     context_ptr_t handle() const;
@@ -529,7 +529,7 @@ class Context : public std::enable_shared_from_this<Context> {
 
     void setMainModule(module_ptr_t module) { mainModule_ = module; }
 
-    // ---- Type declarations in progress (design principles 10.1) ----------------------------
+    // ---- Type declarations in progress (design principles 14.1) ----------------------------
     // Modules may import each other's types (10.1). A type declaration of one module that
     // needs a type of another module compiles that module's types in the middle of its own
     // declaration; when that module needs, in turn, the type being declared, the types form a
@@ -554,7 +554,7 @@ class Context : public std::enable_shared_from_this<Context> {
         return typeCycleMembers_.contains({mod, name});
     }
 
-    // ---- Tags written in the program (design principles 6.2, 9.4) ----------------------------
+    // ---- Tags written in the program (design principles 9.2, 9.6) ----------------------------
 
     /// Returns main module plus all UserDefinedModules loaded so far (excluding builtin), once
     /// each even when two of them have the same name.
@@ -612,7 +612,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /** The program ended itself with `exit(code)` (camel/core/process_exit.h). */
     void setProcessExitCode(int code) { processExitCode_ = code; }
     /** Every scheduling pass reports the value the entry graph returned here. That value is
-     * `main`'s own and gives no exit code (design principles 9.8); the one exception is an
+     * `main`'s own and gives no exit code (design principles 10.6); the one exception is an
      * unhandled error value, which ends the program non-zero. */
     void captureProcessExitCode(camel::runtime::GCGraph *graph, slot_t result);
     /**
@@ -626,7 +626,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /**
      * Whether the entry function declares its return type. The value of `main` is a function's
      * value either way; the declaration decides only whether the driver may write it out
-     * (design principles 9.8). The front end that knows the declaration says so here; without a
+     * (design principles 10.6). The front end that knows the declaration says so here; without a
      * word from it the value counts.
      */
     void setEntryResultDeclared(bool declared) { entryResultDeclared_ = declared; }
@@ -670,7 +670,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /**
      * The graph builder of the program compiled on this context: one for all of its modules,
      * which build their functions and their top-level values into one `__root__` graph
-     * (design principles 10.1). Opaque here: the compiler's GIR builder owns it and creates it
+     * (design principles 14.1). Opaque here: the compiler's GIR builder owns it and creates it
      * on first use; the runtime side only carries the handle.
      */
     std::shared_ptr<void> &graphBuildSession() { return graphBuildSession_; }
@@ -706,7 +706,7 @@ class Context : public std::enable_shared_from_this<Context> {
 
     /**
      * The exported entities of the program compiled on this context: the names each module
-     * declares for this program, with the graphs this program built (design principles 10.1;
+     * declares for this program, with the graphs this program built (design principles 14.1;
      * one table per program, task). The graph builder of the context's program shares this
      * table; a program of its own (a pass compiled by compileAsProgram) has one of its own, so
      * the same module can be declared in both without either seeing the other's graphs.
@@ -729,7 +729,7 @@ class Context : public std::enable_shared_from_this<Context> {
     /// loader uses (`ModuleResolver`), so a caller that has a name and wants the file it stands for
     /// does not look the name up a second way. Empty when the name resolves to no file. A `.cmo` is
     /// answered as the `.cmo`: what the name stands for is that file, and the `.cml` beside it is
-    /// its declaration module (design principles 6.4).
+    /// its declaration module (design principles 9.4).
     std::string getModulePath(const std::string &moduleName);
 };
 

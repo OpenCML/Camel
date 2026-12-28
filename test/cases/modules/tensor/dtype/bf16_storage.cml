@@ -1,6 +1,6 @@
 /**
  * `bf16[...]` and `f16[...]` store their own element type, two bytes per element, and are
- * not an f32 tensor with a label (design principles 7.3):
+ * not an f32 tensor with a label (design principles 8.3):
  *
  *   - 0.1 rounds to bf16 0x3DCD (bytes [205, 61]) and to f16 0x2E66 (bytes [102, 46]);
  *   - reading either back into f32 is exact: bf16 0x3DCD widens to 0x3DCD0000 ([0, 0, 205, 61]),
@@ -12,7 +12,7 @@
  * even, giving 1 (0x3F80), and 3 * 1.0078125 rounds the exact halfway product 3.0234375 to
  * 3.03125 (0x4042, ties to even). Both would differ under another rounding mode or a second
  * rounding. Writing a value of another element type into one is a conversion the program wrote,
- * so it needs no numeric permission (design principles 7.2-7.3); the tags below are kept to show
+ * so it needs no numeric permission (design principles 8.2-8.3); the tags below are kept to show
  * that carrying `change_precision` changes nothing here.
  */
 

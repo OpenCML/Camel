@@ -148,7 +148,7 @@ DraftWritings::selectChoice(const WritingChoice &choice, bool requireWritings) {
     for (size_t at = 0; at < selection.work.size(); ++at) {
         // The other writings of this value that waited for something: the writing that stays waits
         // for it too, through the sync edge of a `sync` block's chain
-        // (docs/design/effects/edges.cn.md 1.5 and 5.3).
+        // (docs/design/evaluation/evaluation.cn.md 2).
         if (multi[selection.work[at]]) {
             for (gc_node_ref_t member :
                  store_.members(contextOf(selection.work[at]), selection.work[at])) {
@@ -268,7 +268,7 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
     if (!values.empty()) {
         // A writing that reads its own value is not a candidate: extraction's design has a writing
         // cost more than every value it reads, so the writing of a value never reads that value
-        // (`docs/design/release/internals/passes-rewrite.cn.md`, extraction). The tree cost above keeps it
+        // (`docs/internals/passes-rewrite.cn.md`, extraction). The tree cost above keeps it
         // (the cost of such a writing includes the value it would replace), and the graph-total
         // search must not give it up: choosing it would make the extraction fold a class whose
         // chosen writing reads it back, which leaves that class unfolded.
@@ -483,11 +483,11 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
     for (gc_node_ref_t node = 0; node < slots; ++node) {
         if (draft_.alive(node) && !selected[node] && keptByRollback.count(node) == 0) {
             // Replacing a node hands its sync edge and its order edges to the replacement
-            // (docs/design/effects/edges.cn.md 4, the rule for the three kinds): the statements
-            // written after the writing being folded away wait for the writing that takes its value
-            // instead of losing the edge with the node, and it is entered from where the folded
-            // writing stood. The chain place and its neighboring dependencies are handed over by
-            // `handChainPlaceTo`, the same call the branch dissolve makes
+            // (docs/design/evaluation/evaluation.cn.md 7, the rule for the three kinds): the
+            // statements written after the writing being folded away wait for the writing that
+            // takes its value instead of losing the edge with the node, and it is entered from
+            // where the folded writing stood. The chain place and its neighboring dependencies are
+            // handed over by `handChainPlaceTo`, the same call the branch dissolve makes
             // (src/stdlib/std/cxx/opt/generic/generic.cpp); a node a chain does not hold is erased
             // as it was.
             const gc_node_ref_t replacement = multi[node] ? chosen[classOf[node]] : node;

@@ -104,7 +104,7 @@ function runOne(dir, run, update, log) {
     const fill = (text) => String(text).replaceAll('{tmp}', tmp)
     // The diagnostic of a refused example is matched in the one-line text format: asked for on the
     // command line, because the format changes what a run prints and such a setting does not come
-    // from the environment (design principles 9.3).
+    // from the environment (design principles 10.3).
     const env = { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest') }
     for (const entry of run.env || []) {
         const text = fill(entry)

@@ -1,5 +1,5 @@
 // A pack among the `with` parameters is allowed on a declaration with a body, on the rule the
-// ordinary parameters follow (design principles 4.4, 5.6): the pack stands for the `with`
+// ordinary parameters follow (design principles 6.4, 7.6): the pack stands for the `with`
 // arguments a call gives beyond the fixed ones.
 with <...ws>
 func ident(x: float) => float {

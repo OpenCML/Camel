@@ -4,8 +4,8 @@ func main() sync {
     println((s->last).0)
 }
 
-// The loop's value is the states of the rounds in round order (design/release reference
-// `repetition` 2.1), so the state the last round left is `->last`, and no tuple of per-state
+// The loop's value is the states of the rounds in round order (
+// docs/reference/repetition.cn.md 2.1), so the state the last round left is `->last`, and no tuple of per-state
 // columns is the value. This loop runs at least one round by construction -- `i` starts at 10 and
 // `i > -3` holds at the first test -- and the fault at `i = 0` ends the run before `->last` is
 // read, so the reported position is still the body's.

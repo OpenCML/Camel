@@ -2934,7 +2934,7 @@ timeout_ms = 30000
 # A loop's delivered stream read by `fold` directly, under `grad`: the fold body is spliced into
 # the derivative graph and its own loop calls the fold's function value in the round body. The
 # statement's incoming order stays on the node that owns that loop, not on a node inside its body
-# (docs/design/effects/edges.cn.md 4.6 and 5.7).
+# (docs/design/graph-model/model.cn.md 5.2).
 [[tests]]
 name = "grad_through_stream_fold"
 desc = "`grad` of a function that folds a while-form loop's delivered stream directly with `fold`: the fold is the library loop calling its function value each round, spliced into the derivative graph. At w = 2.0 and x = 3.0 the fold of states [1, 2, 3] is 6, so `w * x + float(total)` gives gradient 3.0 for w and `w * float(total) + x` gives 6.0, on all four back ends."

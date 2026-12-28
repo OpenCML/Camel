@@ -1,6 +1,6 @@
 /**
  * `%` over numeric arrays of a reduced element type (design
- * principles 7.3): bf16 and f16 are floating types on par
+ * principles 8.3): bf16 and f16 are floating types on par
  * with f32, so the remainder of two of their arrays is their element type's own operator applied
  * elementwise, computed in f32 and rounded once into the element type when it is stored. It is not
  * a case of reduced precision: before the kernel existed the same call was refused the ordinary
@@ -25,7 +25,7 @@
  * The same definition is written for the wider floating element types and for the integer ones,
  * which is the language's own remainder and not a second rule; the last lines pin that.
  *
- * A literal operand takes the array's element type (design principles 5.1), and the element type
+ * A literal operand takes the array's element type (design principles 7.1), and the element type
  * is what the scalar operand is read at: the reading of `x % 2.0` and `x * 2.0` on a bf16 array
  * is here because both printed a wrong value while the scalar operand was read as a bool — a bf16
  * or f16 value is two bytes in the low half of its slot, and the kernel was reading those bytes

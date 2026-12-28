@@ -1,6 +1,6 @@
 /**
  * A dimension name relates the extents that write it; it is not part of what an instance is keyed
- * by (design principles 5.4: a named dimension makes no instance). `grow` writes `f32[n]` and is
+ * by (design principles 7.4: a named dimension makes no instance). `grow` writes `f32[n]` and is
  * not a generic function at all -- a function is generic only when its head writes `::<...>` --
  * so no call of it builds an instance: the graph holds the declaration itself, still declared
  * `(xs: f32[n], k: int) => f32`, whatever extent the argument has at a call, and whether the

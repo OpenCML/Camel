@@ -1,7 +1,7 @@
 /**
  * A predicate lives in another module and the condition calls it through that module: an
  * ordinary module import binds the module's name, and `predicates::is_compound::<T>()` is a
- * call in the declaration's module, resolved there (design principles 10.2).
+ * call in the declaration's module, resolved there (design principles 14.2).
  */
 
 import predicates

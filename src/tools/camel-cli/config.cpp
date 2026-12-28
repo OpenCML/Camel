@@ -493,8 +493,8 @@ bool applyDiagnosticOptions() {
 
     // Format: `--diag-format`, the same option in every command, and the only place it comes
     // from. The format changes what a run prints, and a setting that changes output does not come
-    // from the environment (design principles 9.3;
-    // docs/technical/47_command_line_over_environment.md): the same command line gives the same
+    // from the environment (design principles 10.3;
+    // docs/design/tooling/cli.cn.md 4): the same command line gives the same
     // result on every machine.
     std::string format = Run::errorFormat.empty() ? std::string("text") : Run::errorFormat;
     if (format != "text" && format != "short" && format != "json") {
@@ -1506,7 +1506,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
             }
         }
 
-        // --devices: the devices a pipeline may use (design principles 13.4). Read before any
+        // --devices: the devices a pipeline may use (design principles 13.7). Read before any
         // module can ask for one; a device named here is a requirement, not a preference.
         if (!Run::devicesOpt.empty()) {
             std::string why;

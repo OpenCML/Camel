@@ -1,4 +1,4 @@
-// A function value's text is its signature (design principles 5.2): `println(f)` writes the type,
+// A function value's text is its signature (design principles 7.2): `println(f)` writes the type,
 // by the type's own formatter, and never which graph the value stands for.
 func inc(x: int) => int {
     return x + 1

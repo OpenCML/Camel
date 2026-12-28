@@ -87,7 +87,7 @@ assert, because both were derived from the same principle. A case whose reading 
 plan is a defect of one of the two, and the fix is to decide which one the principle supports --
 never to copy the implementation's output into either. For the four cases that observe with
 `debug::print`, the effects-and-order tutorial places the observation on standard error, with its
-place and handing back `x` itself (`docs/design/release/tutorial/10_effects_and_order.cn.md:124`,
+place and handing back `x` itself (`docs/tutorial/10_effects_and_order.cn.md:124`,
 "它写到标准错误、带上位置、交回 x 本身"); `stderr` records each observation, and stdout holds only
 what the program itself prints. The order the observations appear in is not part of the reading:
 the observed channel orders nothing, so the optimized run and the parallel scheduler may write the

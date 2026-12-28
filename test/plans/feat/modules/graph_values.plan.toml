@@ -3,7 +3,7 @@ order = 377
 tier = "fast"
 tags = ["feat", "modules", "graph"]
 
-# Graphs are values (design principles 9.1): a transform gives a new function, and the function it
+# Graphs are values (design principles 10.1): a transform gives a new function, and the function it
 # was given stays the same for every other holder -- a name that calls it, a closure that captured
 # it, a caller that is not transformed, and the Program it was taken from. Each case holds
 # `target` (or `loss`, `ratio`), transforms it, and then looks at it again: what it computes and
@@ -22,7 +22,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "program_txn_leaves_the_program_and_the_running_code"
-desc = "open/replace/commit over a function that reaches `target`: the committed function has no `+ 1`, the function the transaction was opened on still has it, and the running target -- called by name, read through graph_of, and through a closure made after the commit -- is the original. A commit made by the program itself gives a value and changes nothing another holder sees (design principles 9.1), so `main` still names the running program afterwards."
+desc = "open/replace/commit over a function that reaches `target`: the committed function has no `+ 1`, the function the transaction was opened on still has it, and the running target -- called by name, read through graph_of, and through a closure made after the commit -- is the original. A commit made by the program itself gives a value and changes nothing another holder sees (design principles 10.1), so `main` still names the running program afterwards."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/program_txn.cml"
 backends = ["nvm", "fvm", "jit"]
@@ -33,7 +33,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rewrite_leaves_the_program_and_the_running_code"
-desc = "user->rewrite<[x + 1 => x]>: the result has no `+ 1`, the function it was given still has it, and the running target -- by name, through graph_of, and through a closure made afterwards -- is the original. p->rewrite<rules> gives a function and changes nothing another holder sees (design principles 9.1), so `main` still names the running program afterwards."
+desc = "user->rewrite<[x + 1 => x]>: the result has no `+ 1`, the function it was given still has it, and the running target -- by name, through graph_of, and through a closure made afterwards -- is the original. p->rewrite<rules> gives a function and changes nothing another holder sees (design principles 10.1), so `main` still names the running program afterwards."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/rewrite_rule.cml"
 backends = ["nvm", "fvm", "jit"]

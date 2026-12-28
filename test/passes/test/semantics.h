@@ -8,7 +8,7 @@
  * environment variable they are named by a test pipeline (fault.h).
  *
  * It declares operators of the protocol `semtest`, which no module has: every registration
- * check of design section 4.4 that phase 1 implements gets one declaration that must be
+ * check of docs/design/operators/record.cn.md 2 that phase 1 implements gets one declaration that must be
  * rejected; then the version rules of bind, the declaration epoch, the key text and the
  * permission names. The program's graph is returned unchanged.
  */

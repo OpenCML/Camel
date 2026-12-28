@@ -8,7 +8,7 @@
 `812afad5c`: "same_graph compares canonical forms, the one the block naming uses"). That form is
 `canon(P)`: the canonical JSON GIR document, `std::jgir canonical=true` (version 2), whose node
 order is `camel::runtime::CanonicalProgram` -- "the canonical order of the nodes of a frozen graph,
-derived from the graph alone" (`include/camel/runtime/canonical.h`, design principles 9). The
+derived from the graph alone" (`include/camel/runtime/canonical.h`, design principles 10). The
 document drops what a program does not have (node, region and type numbers, names, source origins
 and spans) and keeps what equivalence is defined on, and `src/passes/trans/cml/cml.cpp` states the
 same division: "a name is for a reader -- the canonical document compares the graphs".

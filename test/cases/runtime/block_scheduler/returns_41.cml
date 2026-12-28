@@ -1,4 +1,4 @@
-// What `main` returns is the value the run writes to `-o` (design principles 9.8: a declared return
+// What `main` returns is the value the run writes to `-o` (design principles 10.6: a declared return
 // type is the ask to write the value), so a program whose `main` returns 41 is a reading a caller
 // outside the process can take. The value is counted in a variable
 // rather than written as a literal: the block is inserted where the exit takes its value, so the

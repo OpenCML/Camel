@@ -49,7 +49,7 @@ class HandleType final : public type::OtherType {
     /// `Node<T>`: a node of the graph whose value type is `T`. A node read in a program is a node
     /// without one (a bare `Node`), and a declaration that states the type of the value a node
     /// stands for -- a rule's or a fact's parameter (`v: T`) -- states this type (design principles
-    /// 5.9).
+    /// 7.9).
     static HandleType *ofValueType(type::Type *valueType);
     /// `Draft<F>`: the draft an edit block opens on a function of type `F` (graph-editing design 5,
     /// 6). It is the `Graph` handle -- the same kind, so every query and edit kernel takes it as it
@@ -69,15 +69,16 @@ class HandleType final : public type::OtherType {
     type::Type *valueType() const { return paramCount_ == 1 ? params_[0] : nullptr; }
 
     /// A handle is not the value it stands for: it determines no type parameter of a generic
-    /// function (design principles 5.9).
+    /// function (design principles 7.9).
     bool determinesTypeParameters() const override { return false; }
 
     /// Every handle kind of this module is a graph handle: one resource per value, read by a view
-    /// or an edit block and good only while that block runs (docs/design/graph-editing 3).
+    /// or an edit block and good only while that block runs (docs/design/graph-editing/edit.cn.md
+    /// 2).
     bool isGraphHandle() const override;
 
     /// A node's argument is the type of the value it stands for, so the algebra reads it (design
-    /// principles 5.9): `Node<T>` against `Node<int>` binds `T` to `int`. A draft's argument is the
+    /// principles 7.9): `Node<T>` against `Node<int>` binds `T` to `int`. A draft's argument is the
     /// type of the function it commits, for the same reason: the algebra reads it off the parameter
     /// type, so a call names no type the draft already states. The other handle kinds take no
     /// argument.

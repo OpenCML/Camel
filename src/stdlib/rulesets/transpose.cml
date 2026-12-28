@@ -3,7 +3,7 @@
 
 /**
  * The `transpose` ruleset: the transpose (the pullback) of a linear primitive, written where the
- * primitive is (design principles 9.9, program transforms).
+ * primitive is (design principles 12.1, program transforms).
  *
  * A transpose rule's right side is "the cotangent of the result => the cotangent of the operand that
  * carries the data", and it is linear in that cotangent: `x + c` passes it through, `x * c` scales
@@ -57,7 +57,7 @@ import { print } from debug
 // The `nn` module's primitives and the gradients they answer with: this module's left sides spell
 // the operators (`conv2d(x, w, b)`) and its right sides are the engine's own gradient operators, so
 // both halves of each law name `nn`'s declarations and nothing else. The direction is the one
-// design principles 10.1 allows between modules (only a *type* cycle is diagnosed; the one-way
+// design principles 14.1 allows between modules (only a *type* cycle is diagnosed; the one-way
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, batch_norm_train, batch_norm_train_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, conv2d_stated, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
@@ -308,7 +308,7 @@ export rule zeros_like_t::<T>(x: T[...]) when is_float::<T>() { zeros_like(x) =>
 // reduction: the number fed every lane the broadcast spread it over, so its cotangent is the sum
 // of what it fed. One law covers both shapes because it names the extents instead of assuming them --
 // `sum_to(ct * other, shape(operand))` is the identity when the shapes are equal, and `T[...]`
-// includes rank 0, a rank-zero array being that element and nothing else (design principles 5.4), so
+// includes rank 0, a rank-zero array being that element and nothing else (design principles 7.4), so
 // the number's shape is a shape like any other and its reduction is the total sum.
 //
 // The list is `shape(operand)` and not the operand itself: `sum_to` takes the extents,
@@ -337,7 +337,7 @@ func add::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 /// The transpose of `x + w`: each operand answers with `ct` **reduced to that operand's own shape**.
 ///
 /// `x + w` on two arrays is one operation with two shapes of operand: a sum whose two operands are
-/// one shape, and a sum that **broadcasts** (design principles 5.4), whose smaller operand's
+/// one shape, and a sum that **broadcasts** (design principles 7.4), whose smaller operand's
 /// cotangent is the sum of what it fed. `sum_to` is the identity when the extents are the ones the
 /// cotangent already has, so `sum_to(ct, shape(x))` answers both, and neither the law nor the walk
 /// decides between them: for `x: float[2, 3]` with `w: float[3]`, `dL/dw` is `sum_to(ct, shape(w))`
@@ -356,7 +356,7 @@ func add::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 /// A pair whose declarations state no extents (`float[...]` with `float[...]`) has no shape to
 /// reduce by, and that step stops by name (`skip=law-reads-a-value uri=tensor:add`) instead of
 /// answering the cotangent unchanged: an answer that may not be the operand's shape is refused and
-/// not guessed (design principles 9.9). A sum whose operands are tangents never reaches here --
+/// not guessed (design principles 12.1). A sum whose operands are tangents never reaches here --
 /// `jvp` always hands the extents over as values, so it is `add_stated` and the law below.
 ///
 /// The head names one type parameter per operand for the reason `mul_tensor_t` below records:
@@ -373,7 +373,7 @@ export rule add_tensor_t::<T, X, W>(x: X, w: W) { add(x, w) => func (ct: T[...])
 /// (`lib/rulesets/jvp.cml`): the forward half writes `add_stated(dx, dw, shape(x), shape(w))`,
 /// where both operands are values of the primal, so the two lists are values it computes. That is
 /// the whole reason the operator exists -- on the reverse side the sum's operands are **tangents**,
-/// `float[...]`, which state no extents (design principles 5.4), and a shape that is not in the type
+/// `float[...]`, which state no extents (design principles 7.4), and a shape that is not in the type
 /// has to be in the call. The law reads the two lists and nothing of the position it answers.
 ///
 /// Two lists and not one, for the reason `mul_stated_t` below records: a sum broadcasts, so the two
@@ -416,7 +416,7 @@ export rule mul_tensor_t::<T, X, W>(x: X, w: W) { multiply(x, w) => func (ct: T[
 /// the answered operand's shape as a value of the primal (`ax` / `aw`), and nothing of the position
 /// it answers. That is the difference from `mul_tensor_t` above, and it is the difference a
 /// transposition needs: the operand whose cotangent this is has no value on this side (design
-/// principles 4.3), and its type is `float[...]`, which states no extents. The forward half computes
+/// principles 6.3), and its type is `float[...]`, which states no extents. The forward half computes
 /// both lists, where both operands are values (`lib/rulesets/jvp.cml#jvp_mul_tensor`).
 ///
 /// Two lists and not one: a product broadcasts, so the two cotangents come back to two different
@@ -651,7 +651,7 @@ export rule divide_t::<T, X, W>(x: X, w: W) when is_float::<T>() { divide(x, w) 
 ///
 /// This is the entry every quotient a derivative walks is turned round by, and the reason the operator
 /// exists: on the reverse side the dividend and the divisor are **tangents**, `float[...]`, which state
-/// no extents (design principles 5.4), so `divide_t`'s `shape(x)` / `shape(w)` name the position the
+/// no extents (design principles 7.4), so `divide_t`'s `shape(x)` / `shape(w)` name the position the
 /// law answers for and nothing can be read there (`skip=parameter-shape`, measured on `jvp_sqrt`,
 /// `jvp_log` and `jvp_divide` before this law existed). The forward half states both lists where both
 /// operands are values -- `lib/rulesets/jvp.cml#jvp_divide`, `#jvp_div_stated` for a program that
@@ -803,7 +803,7 @@ export rule subtract_stated_t::<T, X, W, AX, AW>(x: X, w: W, ax: AX, aw: AW) { s
 // What a helper must not do is build a shape: every one of them ends by naming the extents of the
 // *known* operand -- `sum_to(..., shape(a))` or `sum_to(..., shape(b))` -- so the extents are
 // computed from a value the cut already carries and a shape is never reconstructed from a count
-// (design principles 5.4: a shape may be taken from an operand, never
+// (design principles 7.4: a shape may be taken from an operand, never
 // read off the linear operand). `shape(x)` is the extents of a runtime value, which is the layer
 // the extents belong to; the operator that reduces reads the list and never
 // the operand's type. `sum_to` is also where the reduction half of this law lives: for two matrices
@@ -1316,7 +1316,7 @@ func zeros_base::<T>(ct: T, n: int) => T[] {
 ///
 /// This is the law the linear half of a read meets (`rulesets.jvp`'s `jvp_idx_arr` passes
 /// `i, len(xs)`). It reads `position` and `length` and nothing of `xs`: a transpose rule reads only
-/// known operands, and `T[]` carries no length in its type (design principles 5.4), so the length
+/// known operands, and `T[]` carries no length in its type (design principles 7.4), so the length
 /// arrives as an operand instead of being taken from the array the cotangent comes back through.
 /// `len(xs)` is a value of the primal, which the cut carries to the half that reads it, so what a
 /// call site hands over is the number itself.
@@ -1328,7 +1328,7 @@ export rule pick_at_t::<T, X, P, L>(xs: X, position: P, length: L) { pick_at(xs,
 /// states.
 ///
 /// The length is not read off `xs`: a transposition is handed the cotangent and no forward value
-/// (design principles 4.3), so the number of positions comes from `extent_of::<X>()` -- the walk
+/// (design principles 6.3), so the number of positions comes from `extent_of::<X>()` -- the walk
 /// states the type's extents as an `int[]` and hands it over as the law's last port -- and `xs` is
 /// named here only because the operator has it. `zeros_of` is the rank-one base the scatter writes
 /// into, exactly as in `pick_at_t` above.
@@ -1349,7 +1349,7 @@ export rule idx_arr_t::<T, X, I, A>(xs: X, i: I, at: A) when is_float::<T>() { i
 // read rather than a second implementation of it.
 //
 // The shape comes from `extents` -- the extents the walk states from the operand's type -- because a
-// transposition is handed the cotangent and no forward value (design principles 4.3), and the axis
+// transposition is handed the cotangent and no forward value (design principles 6.3), and the axis
 // is the node's own third operand, so it travels with the rule instead of being written here. The
 // law is filed under `index_into_axis`, the three-operand key of the same operator, for the reason
 // `idx_arr_t` above is filed under `index_into`: one law is one key.
@@ -1658,7 +1658,7 @@ export rule take_stated_t::<T, X, I, E>(t: X, indices: I, extents: E) when is_fl
 // ---- the transpose of `mean` over an axis ----
 //
 // `mean<axis, keepdims>(xs)` is how a program writes `tensor:mean_axis` -- the whole reduction's
-// name, with the axis and the flag in angle brackets (design principles 7.3) -- and the forward
+// name, with the axis and the flag in angle brackets (design principles 8.3) -- and the forward
 // half's linear call is `mean_axis_stated`, whose operands state the axis, the flag and the extents
 // as parameters of their own.
 //
@@ -2454,7 +2454,7 @@ export rule embedding_t::<T>(table: T[...], indices: int[...]) when is_float::<T
 
 // ---- the transpose rules of the value transfers ----
 //
-// `upload` and `download` are pure value identities (`docs/design/release/targets/gpu/values.cn.md`): they
+// `upload` and `download` are pure value identities (`docs/design/targets/gpu/values.cn.md`): they
 // give the same tree back and only move where its data blocks are. A transfer is therefore linear
 // in the value, and the transpose of one transfer is the other: the cotangent of the value that
 // was uploaded is downloaded back to where the operand lives, and the cotangent of the value that

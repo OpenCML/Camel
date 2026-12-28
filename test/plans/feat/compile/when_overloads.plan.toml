@@ -2,7 +2,7 @@ id = "compile.when_overloads"
 order = 937
 tier = "fast"
 tags = ["feat", "compile", "overload", "when"]
-desc = "Declarations of one name with the same parameters and different `when` conditions are overloads (design principles 4.4)"
+desc = "Declarations of one name with the same parameters and different `when` conditions are overloads (design principles 6.4)"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

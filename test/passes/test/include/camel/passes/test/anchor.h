@@ -19,7 +19,7 @@ namespace camel::passes::test {
 /// A statement of no value that no pass may arrange freely: the conversion of a constant. The seal
 /// lets an order edge end on a conversion (`EdgeChecker::isFreelySchedulable` keeps a Cast ordered:
 /// whether one can fail depends on the types, and a pass that refines them may make it one that
-/// cannot, docs/design/effects/edges.cn.md 4.6), and a `sync` block's chain may run through it, so
+/// cannot, docs/design/graph-model/model.cn.md 5.2), and a `sync` block's chain may run through it, so
 /// it stands where a statement of the source would. It is not a GATE, so a chain that forks on it
 /// is a fork, and it runs as the conversion it is. The tests use it where they need a statement the
 /// source did not write.

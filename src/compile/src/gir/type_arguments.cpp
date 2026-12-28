@@ -91,7 +91,7 @@ FunctionType *Builder::signatureForArgumentContext(node_handle_t target, size_t 
         bool packSkipped   = false;
         for (const auto &[uri, resolver] : ops->resolvers()) {
             // A rule the module declares gives its parameters, a generic declaration too; a rule
-            // whose signature is computed has none of its own (design principles 6.4: the
+            // whose signature is computed has none of its own (design principles 9.4: the
             // declaration is the one source of a signature).
             FunctionType *fixed = resolver ? resolver->fixedSignature() : nullptr;
             if (fixed == nullptr && resolver) {
@@ -134,7 +134,7 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
         throw;
     }
     genericCalleeAllowed_ = outerAllowed;
-    // Positional, or all named `A = int` (design principles 5.9): in the tree a name is a
+    // Positional, or all named `A = int` (design principles 7.9): in the tree a name is a
     // constant string right before its type.
     type_vec_t types;
     std::vector<std::string> given;
@@ -155,7 +155,7 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
     if (const auto found = genericDrefs_.find(target); found != genericDrefs_.end()) {
         // The explicit types go to one function, so they choose among the overloads of the
         // name when it has several: the ones whose type parameters are exactly the names given
-        // (design principles 4.4). A name with one generic function is that function.
+        // (design principles 6.4). A name with one generic function is that function.
         generic_template_ptr_t tmpl = found->second.one();
         if (const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(target);
             candidates.size() > 1) {
@@ -354,7 +354,7 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
         }
         currGraph_->addDependencyGraph(graph);
         // An instance of an `#impl` function that has an executor, called directly, is a call of
-        // its kernel (design principles 10.4); the type arguments the call wrote are the kernel's
+        // its kernel (design principles 8.8); the type arguments the call wrote are the kernel's
         // own when its variable is stated by them alone. Anywhere but the callee position the
         // instance is the function value, which is the body.
         if (outerAllowed && !insideImplBody()) {

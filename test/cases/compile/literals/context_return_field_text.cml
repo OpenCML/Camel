@@ -1,6 +1,6 @@
 /**
  * A struct literal returned from a function takes the declared return type field by field
- * (design principles 5.1): a text field is the type mismatch of that field.
+ * (design principles 7.1): a text field is the type mismatch of that field.
  */
 
 type Point = { x: float, y: float }

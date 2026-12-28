@@ -3,7 +3,7 @@ order = 346
 tier = "fast"
 tags = ["feat", "linear", "var", "effects"]
 
-# Design principles 3.5 and docs/design/effects/edges.cn.md 5.6: a read of a `var` takes the value
+# Design principles 3.5 and docs/design/evaluation/state.cn.md 1: a read of a `var` takes the value
 # of the write written before it -- before the first write, the cell `:var/new` made -- and the
 # writes written after it are ordered after it. That is a property of where the read is written,
 # not of whether the body is a `sync` block: a read outside one used to reach the value a later

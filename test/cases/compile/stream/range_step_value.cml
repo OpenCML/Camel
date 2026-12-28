@@ -1,5 +1,5 @@
 // `range(a, b, s)` is the value of the library's named type `Range`, the same value `a..b` is with
-// the step written out (design principles 4.2, 5.4): it builds no array, and the array of the
+// the step written out (design principles 6.2, 7.4): it builds no array, and the array of the
 // integers it names is `to_array`'s. So the call sits where a `Range` is expected, prints as the
 // three numbers it is, and answers `is_empty` as the value it is.
 

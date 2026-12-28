@@ -137,8 +137,8 @@ export const GUARDS = [
         'fact kinds registered by a call outside a CAMEL_FACT_KIND',
     ],
     // A ruleset module is one family: the pattern a transform reads and the value it is handed,
-    // and not the arithmetic the rules state (docs/design/program-transforms/README.cn.md:60,
-    // docs/design/release/internals/transforms-tiles.cn.md:16). The number is the exported names that are
+    // and not the arithmetic the rules state (docs/internals/
+    // transforms-tiles.cn.md). The number is the exported names that are
     // neither a rule nor one of `rules`, `RuleSet` and `Lift`, so the one recorded is debt and
     // an arrival is a new finding.
     [

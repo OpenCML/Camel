@@ -3,7 +3,7 @@
  * statement already consumes the previous result through a data dependency.
  * The add is written with a variable operand on purpose: `40 + 2` is an
  * expression of literals only, which the front end computes (design
- * principles 5.1), and the add node this checks would not be in the graph.
+ * principles 7.1), and the add node this checks would not be in the graph.
  */
 
 func main() sync {

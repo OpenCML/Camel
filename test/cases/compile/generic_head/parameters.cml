@@ -1,5 +1,5 @@
 /**
- * Type parameters are declared at the head (design principles 5.5): a name written there is a
+ * Type parameters are declared at the head (design principles 7.5): a name written there is a
  * type variable of the signature, in an ordinary parameter, in a `with` parameter, in a
  * function type written inside either, and in the result type. A second occurrence refers to
  * the same variable.

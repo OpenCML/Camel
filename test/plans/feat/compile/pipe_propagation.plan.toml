@@ -2,7 +2,7 @@ id = "compile.pipe_propagation"
 order = 931
 tier = "fast"
 tags = ["feat", "compile", "pipe", "tagged"]
-desc = "The pipe `->` carries null and errors along (design principles 3.9): the overloads are asked with the value as it is first, and the call takes it apart only when none takes it"
+desc = "The pipe `->` carries null and errors along (design principles 3.6): the overloads are asked with the value as it is first, and the call takes it apart only when none takes it"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

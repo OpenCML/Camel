@@ -617,7 +617,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
 /// The candidates a use site reads: from the check's operator sets
 /// (`overload_resolver.h#OperatorCandidateSets`) for an operator site whose shape the check has
 /// read, from `collectCandidatesFromSource` otherwise. Every site of one shape reads the same
-/// declarations, name tables and exports (design principles 10.1), so the source is asked once
+/// declarations, name tables and exports (design principles 14.1), so the source is asked once
 /// for that shape and every later site reads the set the check kept.
 std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &env) {
     OperatorCandidateSets *const sets = env.operatorSets;
@@ -907,7 +907,7 @@ bool argumentFitsParameter(
 /// An array parameter whose element the declaration leaves to a type variable takes a range
 /// written in its position. The range's array stands in for the argument while the type
 /// variables are bound and while the parameter is checked (an array of unknown size, the array
-/// the range answers with, design principles 5.4); a fixed length, a fixed rank or another
+/// the range answers with, design principles 7.4); a fixed length, a fixed rank or another
 /// element type is a different entrance and not this one.
 bool rangeEntersArray(Type *param, Type *value, Type *rangeValue, Type *rangeArray) {
     if (param == nullptr || value == nullptr || rangeValue == nullptr || rangeArray == nullptr ||
@@ -1467,7 +1467,7 @@ Fit fitCall(
             }
             // A type variable that only appears where the argument is a handle does not bind
             // through `bindTypeVars` (a handle determines no type parameter, design principles
-            // 5.9), while the instance builder's unification reads the same argument and solves
+            // 7.9), while the instance builder's unification reads the same argument and solves
             // it (`unifyTypeVars` step 2). Fill only variables left open, and only from values
             // that carry a type of their own: a literal takes the position it is written at.
             const auto unifyUnbound = [&](const ArgView &arg, Type *pattern) {
@@ -2977,7 +2977,7 @@ FunctionType *functionTypeWithoutWith(const FunctionType *source) {
 
 /// The type of the value a rule binding answers. A rule whose `with` parameters are all given or
 /// defaulted is the rule the completed call gives: the exit type of the binding function, not a
-/// function value of no parameters (design principles 5.5). `signature` is the binding
+/// function value of no parameters (design principles 7.5). `signature` is the binding
 /// function's signature with its `with` parameters present (the declaration's; the tree's
 /// defaults fill them), or with none left (the resolver's fit, which bound them from the use).
 /// Null when a parameter is left, a `with` parameter has no default, or `func` is not a rule
@@ -3380,7 +3380,7 @@ Resolution resolveStage(
         }
     }
     if (logical.size() > 1 && effectiveSite.kind != UseSiteKind::Operator) {
-        // A name's layers are not merged (design principles 10.2): a declaration of this module
+        // A name's layers are not merged (design principles 14.2): a declaration of this module
         // (`print` in `debug`) shadows the ambient prelude's several forms. Choose among the
         // nearest layer that offers a fitting declaration; only two in that one layer remain an
         // ambiguity.

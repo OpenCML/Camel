@@ -1,8 +1,8 @@
 /**
- * Consuming one position per round (design principles 5.4): the stream is the loop's own iteration
+ * Consuming one position per round (design principles 5.2): the stream is the loop's own iteration
  * space, so each round reads the next element and the loop's own condition is what stops it. The
  * state is the segment the rounds fill; because the space is a stream, the loop hands the stream of
- * the states after its rounds (`docs/design/release/reference/repetition.cn.md:36,104-106`), and
+ * the states after its rounds (`docs/reference/repetition.cn.md:36,104-106`), and
  * `->collect` reads that stream as the array of states. Its last entry is the segment the two
  * rounds left: `[3, 2]`, which is what taking two elements one at a time means. The rest of the
  * stream is not a value a program can hold -- a stream is a recipe, and reading a position is the

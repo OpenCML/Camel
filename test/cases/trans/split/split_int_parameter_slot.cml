@@ -1,6 +1,6 @@
 // A callee with a discrete parameter: `widen(n: int, x: float)`, called from the body
 // `g(x: float) = widen(2, x) + 1.0`. `Tangent<int> = int` (a discrete value is its own tangent
-// space, design principles 9.9), so the callee's lifted list is `(int, float, int, float)` -- the
+// space, design principles 12.1), so the callee's lifted list is `(int, float, int, float)` -- the
 // value and the tangent of each parameter, the tangent of the `int` being a zero of that type.
 //
 // The slot is a **port** of the lift, so a call fills it with `()` (jvp's argument list). What the

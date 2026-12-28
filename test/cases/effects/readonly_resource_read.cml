@@ -1,5 +1,5 @@
 /**
- * A resource declared `readonly` is only ever read (design principles 9.12, 15.5): `graph` is the
+ * A resource declared `readonly` is only ever read (design principles 11.3, 3.3): `graph` is the
  * graph a function is, which nothing that runs writes, and `spelling` is how a name is written.
  * A clause names a read of one with a bare entry, the way it names the read of any other resource
  * -- `uses graph` -- and the declaration reaches that clause through the module, so the entry is a

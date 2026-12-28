@@ -2,7 +2,7 @@
 
 ort_slice_start.cml slices x[int(sum(x)) : 3] on an axis of extent 3. A bound is a position of
 the axis: the accepted values are 0 to 3, where 3 is the end and takes nothing, and a negative
-bound is a fault rather than a count from the end (design principles 3.9, the core's reading of
+bound is a fault rather than a count from the end (design principles 3.6, the core's reading of
 its own slice node). ONNX Slice alone clamps out-of-range bounds, so the exporter guards the
 interval it reads from the operator's index semantics declaration. This script checks every
 value at and just outside both edges, which separates the rule from an off-by-one interval or a

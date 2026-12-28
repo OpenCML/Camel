@@ -1,4 +1,4 @@
-// `[]` and leaving the `with` parameter out are the same value (design principles 9.11): a rule set
+// `[]` and leaving the `with` parameter out are the same value (design principles 11.2): a rule set
 // is a constant, so `rules: []` is the empty set the declaration's default already is, and neither
 // is a call of anything. Both calls run in one program so the two readings are in one output, byte
 // for byte: what is printed twice is what the pipeline ran.

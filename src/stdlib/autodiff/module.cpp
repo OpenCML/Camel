@@ -23,7 +23,7 @@ using namespace camel::core::module;
 
 namespace {
 
-/// The declaration tag of a custom derivative rule (design principles 6.2, 8):
+/// The declaration tag of a custom derivative rule (design principles 9.2, 9.8):
 /// `export tag vjp::<F>(rule: F) on func when is_function::<F>()`. Its fact is the graph
 /// reference of the rule function; the GIR builder keeps that graph in the reference table of
 /// the function's graph (kGraphRefRule), and this module reads it while it builds a gradient.

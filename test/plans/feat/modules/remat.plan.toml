@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "modules", "autodiff", "remat"]
 
 # Trading memory for recomputation: a call of a function declared `#recompute` stores no residual
-# across a derivative's cut and is computed again on the backward pass (design principles 9.9). The
+# across a derivative's cut and is computed again on the backward pass (design principles 12.1). The
 # trade is the label, not a transform: JAX spells it `jax.checkpoint`, whose other name is
 # `jax.remat`, and this tree writes it where the function is declared, so nothing a program can call
 # changes and no number moves. The name `remat` stays the plan's because it is JAX's word for the

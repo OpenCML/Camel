@@ -101,7 +101,7 @@ constexpr ConversionRegistration kConversions[] = {
     {"op/ztoz", __ztoz__, TypeCode::Complex128, TypeCode::Complex128},
 
     // bf16 and f16 are floating types of the language with a written conversion of their
-    // own (design principles 7.3): `bf16(x)`, `f16(x)` and `x as bf16` round to nearest with
+    // own (design principles 8.3): `bf16(x)`, `f16(x)` and `x as bf16` round to nearest with
     // ties to even once and need no numeric permission. `bf` is bf16 and `f6` is f16.
     {"op/itobf", __itobf__, TypeCode::Int32, TypeCode::BFloat16},
     {"op/ltobf", __ltobf__, TypeCode::Int64, TypeCode::BFloat16},
@@ -294,7 +294,7 @@ constexpr ConversionRegistration kConversions[] = {
 std::unordered_map<std::string, operator_t> makeOpsImplMap() {
     std::unordered_map<std::string, operator_t> map = {
         // The scalar operations of the two reduced-precision floating types (design principles
-        // 7.3): each widens its operands to f32, computes there and rounds the result once into
+        // 8.3): each widens its operands to f32, computes there and rounds the result once into
         // the element type, which is what a bf16 or f16 value is a member of. `bf` is bf16 and
         // `f6` is f16.
         {"op/eq_bf", __builtin__eq__},
@@ -647,14 +647,14 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         {"op/cast", __cast_value__},
         // Entering, the fourth operation of this family and the one the compiler writes rather
         // than the program: the same step as a conversion with no safety table to ask, because a
-        // step the compiler inserts to make two types meet always succeeds (design principles 5.1).
+        // step the compiler inserts to make two types meet always succeeds (design principles 7.1).
         {"op/enter", __enter_value__},
         {"op/fill", __fill_value__},
         {"op/access", __access_value__},
         // The member read by name is a second URI (prelude.cml says why): the same kernel, which
         // reads the string operand as the key.
         {"op/access_key", __access_value__},
-        // The shape check a call site makes on an extent (design principles 5.4): the compiler
+        // The shape check a call site makes on an extent (design principles 7.4): the compiler
         // writes this call, no program does (`kRefineExtentOperatorUri` says why nothing declares
         // it). Its kernel is the conversion's own, so "what shape does this value have" is answered
         // in one place for `as` and for a call's check alike -- a type layer that changes what a
@@ -701,7 +701,7 @@ void requireDeclaredBuiltinAccesses(std::span<const std::string_view> names) {
 
 void registerBuiltinOperatorTraits() {
     // The access list is the effect declaration (design principles 3.3; the record's fields are
-    // docs/design/op-semantics/README.cn.md 4.2). This list is the operators of the table that
+    // docs/design/operators/record.cn.md 1). This list is the operators of the table that
     // touch no resource at all,
     // so each of them declares the empty list and purity is derived from it -- never from the
     // shape of a name. The old rule read `op/`, `coll/` and `enum/` as prefixes, which cannot
@@ -712,7 +712,7 @@ void registerBuiltinOperatorTraits() {
     // Arithmetic, comparisons, logic, indexing and the assignment-free part of `op/` do not
     // change their arguments; `coll/` and `enum/` return a new value; the string and array
     // helpers return a new array where they return one (`append` and `extend` do, design
-    // principles 11.3); a `tangent/` operator is inserted by autodiff into a gradient graph.
+    // principles 14.5); a `tangent/` operator is inserted by autodiff into a gradient graph.
     // The conversions answer the same for a whole table, one value in and one value out, so
     // they are read from kConversions below rather than listed again.
     static const std::unordered_set<std::string_view> kAccessFree = {
@@ -1032,7 +1032,7 @@ void registerBuiltinOperatorTraits() {
     // all three are decided again together.
     registry.set("std:op/extent_of", {.pure = true, .elementwise = false, .mayFault = false});
     // What that answer is, in the record, is the same item stated at the other entrance
-    // (design principles 3.9): `:op/extent_of` is one entry of the list in
+    // (design principles 3.6): `:op/extent_of` is one entry of the list in
     // `src/kernel/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`, which
     // states the fault table and the record's `panic` together.
     // A second name of a mutable value (`operators/copy.cpp`; plan 2.3, step 1): it clones a value
@@ -1071,7 +1071,7 @@ void registerBuiltinOperatorTraits() {
     // step 2 turns into operators (`operators/cast.cpp`, `operators/struct.cpp`). Each reads the
     // values of its own call and writes nothing outside them, so each is pure and none is
     // elementwise. A construction and a member read cannot fault, which is the answer their node
-    // kinds gave them and the one this record states here (design principles 3.9): what a
+    // kinds gave them and the one this record states here (design principles 3.6): what a
     // construction does at run time is clone a constant template of the target type into a value of
     // that type, and the type is the one the call already states, so a run has nothing left to
     // check; a member read's place is a compile-time parameter of the call (its `with` argument),
@@ -1087,7 +1087,7 @@ void registerBuiltinOperatorTraits() {
     // pure and not elementwise; and it cannot fault, as a construction and a member read cannot
     // either. The conversion above is the one shape that may: it states `mayFault` per operator
     // because a conversion of a pair the table calls unsafe is one the program asked to have
-    // checked (design principles 5.1).
+    // checked (design principles 7.1).
     registry.set("std:op/enter", {.pure = true, .elementwise = false, .mayFault = false});
     // A construction of a type and a read of a member that type has: the two shapes a run cannot
     // fail to finish, which is the answer their kinds gave before they became operators.
@@ -1101,10 +1101,10 @@ void registerBuiltinOperatorTraits() {
     // Entering and refining each have their own shape, and neither is a spelling of the conversion:
     // an entering takes one value as the type its call says and never asks the safety table, and a
     // refinement takes that value and checks the shape of the extent its call carries. A conversion
-    // is what a program writes, and the safety table's answer is its fault (design principles 5.1,
-    // 9.x); a refinement's fault is stated by its own fault table (`declareFaults` below). A reader
-    // that only lowers or carries the value asks `takesItsOperandAsItsType`, which names all three;
-    // one whose answer differs among them writes the shapes it means.
+    // is what a program writes, and the safety table's answer is its fault (design principles 7.1,
+    // 10.x); a refinement's fault is stated by its own fault table (`declareFaults` below). A
+    // reader that only lowers or carries the value asks `takesItsOperandAsItsType`, which names all
+    // three; one whose answer differs among them writes the shapes it means.
     registry.declareShape("std:op/enter", camel::ops::OperShape::Entering);
     registry.declareShape("std:op/refine_extent", camel::ops::OperShape::Refining);
     registry.declareShape("std:op/fill", camel::ops::OperShape::Construction);
@@ -1200,7 +1200,7 @@ void registerBuiltinOperatorTraits() {
     // storage, which the rounds append to in place, and that is what `freshResult` states. A pass
     // that folded the call into a constant would leave every run of the graph one array, and the
     // in-place append would carry the first run's elements into the second (design principles
-    // 11.3: writing in place needs the value to be no one else's). The fact is declared here, with
+    // 14.5: writing in place needs the value to be no one else's). The fact is declared here, with
     // the operator, and both folds read it (`opt.cml`, `std/cxx/opt/generic`): neither knows this
     // name. `:struct/append_arr` is not marked -- it builds a new array without writing one, and
     // whether a pass may answer it is the foldable/written-slot question, not this one.

@@ -1,7 +1,7 @@
 /**
  * A slice whose start depends on the model input: a bound is a position of the axis, so the
  * accepted values are 0 to n (n is the end and takes nothing) and a negative one is a fault
- * rather than a count from the end (design principles 3.9, the core's reading of its own slice
+ * rather than a count from the end (design principles 3.6, the core's reading of its own slice
  * node), where the ONNX Slice would clamp it. The exporter reads the interval from the
  * operator's index semantics declaration and guards it, so MODE=start must fail on ONNX Runtime
  * exactly where Camel faults, including both edges (0 and n) and both sides just outside them

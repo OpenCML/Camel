@@ -4,7 +4,7 @@
  * ordinary parameter is the document itself (`j` in the declarations of `json`), so `key` names no
  * ordinary parameter of `get`: ParamArgumentUnknown, at the argument -- the same report a function
  * with a body gives for `scale(4, k: 3)` when `k` is one of its `with` parameters (design
- * principles 4.4: the name is written in the list that holds the parameter).
+ * principles 6.4: the name is written in the list that holds the parameter).
  *
  * The call still reaches the rules: `json.get` declares eight of them, so the callee is a set of
  * declarations and the name is looked up in them rather than refused for an unsettled signature.

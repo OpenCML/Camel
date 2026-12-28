@@ -2,7 +2,7 @@ id = "compile.type_text"
 order = 924
 tier = "slow"
 tags = ["feat", "compile", "types", "print"]
-desc = "A printed type is a spelling a program can write, and it reads back as the same type (design principles 5.1)."
+desc = "A printed type is a spelling a program can write, and it reads back as the same type (design principles 7.1)."
 
 [[tests]]
 name = "type_text.roundtrip"

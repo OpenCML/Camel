@@ -1,7 +1,7 @@
 /**
  * `Gradient<F>` is the derivative of a function type, as a type of its own: the parameters of `F`,
  * and the cotangent of the first `with` parameter, which is the parameter `grad` differentiates
- * (design principles 9.9). The type is computed from `F` -- `ParamsOf<F>`, `WithOf<F>`, and
+ * (design principles 12.1). The type is computed from `F` -- `ParamsOf<F>`, `WithOf<F>`, and
  * `FirstOf<WithOf<F>>` for the result -- so one declaration covers every shape.
  *
  * **What this case is for.** "The type prints" is not "it is a type": a name that a printer joins

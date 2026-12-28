@@ -4,7 +4,7 @@
 /*
  * When the new slot table is computed.
  *
- * The table (docs/design/release/internals/slot-ownership.cn.md) has no back end reading it yet:
+ * The table (docs/internals/slot-ownership.cn.md) has no back end reading it yet:
  * until one does, its rows are computed only where they are read -- a debug build, which checks
  * every new plan (§9), and the sweep pass (`test::plan_refs`), which asks for them in a release
  * build through `requestSlotTable`. A release program computes nothing for the table.

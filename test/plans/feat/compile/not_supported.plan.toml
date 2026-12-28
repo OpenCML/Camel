@@ -17,7 +17,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "not_supported.pattern_identifier"
-desc = "An identifier pattern over a plain value is rejected at the case, instead of an internal error without a position: the patterns that bind are the fixed forms of `T?` / `T!` (design principles 3.8). (Over a `T?` / `T!` it binds the value: tagged.plan.toml.)"
+desc = "An identifier pattern over a plain value is rejected at the case, instead of an internal error without a position: the patterns that bind are the fixed forms of `T?` / `T!` (design principles 3.7). (Over a `T?` / `T!` it binds the value: tagged.plan.toml.)"
 kind = "negative"
 case = "../../../cases/compile/not_supported/pattern_identifier.cml"
 args = ["${case}"]

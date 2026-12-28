@@ -107,7 +107,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.raise_is_a_name"
-desc = "`raise` is not a keyword and not a statement: it is an ordinary name, here a function (design principles 3.9)."
+desc = "`raise` is not a keyword and not a statement: it is an ordinary name, here a function (design principles 3.6)."
 kind = "behavior"
 case = "../../../cases/compile/semantic/raise_is_a_name.cml"
 args = ["${case}"]
@@ -134,7 +134,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.yield_is_a_name"
-desc = "`yield` is not a keyword and not a statement: a function and an `each` loop variable may be called `yield` (design principles 3.9). A stream is made by a repetition instead."
+desc = "`yield` is not a keyword and not a statement: a function and an `each` loop variable may be called `yield` (design principles 5.1). A stream is made by a repetition instead."
 kind = "behavior"
 case = "../../../cases/compile/semantic/yield_is_a_name.cml"
 args = ["${case}"]

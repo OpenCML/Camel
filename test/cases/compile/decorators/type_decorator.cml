@@ -1,6 +1,6 @@
 /**
  * A type decorator is a type function applied to the declared type: `@D type T = E` is
- * `type T = D<E>` (design principles 6.1). Decorators apply bottom-up, so `@A @B type T = E` is
+ * `type T = D<E>` (design principles 9.1). Decorators apply bottom-up, so `@A @B type T = E` is
  * `type T = A<B<E>>`.
  */
 

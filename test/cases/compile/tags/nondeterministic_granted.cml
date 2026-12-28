@@ -1,5 +1,5 @@
 /**
- * The same call, in code that grants the permission (design principles 10.5, contract 6; 7.5):
+ * The same call, in code that grants the permission (design principles 8.8, contract 6; 7.5):
  * `#nondeterministic` on `use` grants to its body, the call of `nondeterministic_sub` inside it
  * uses the permission it was granted, and the program runs the implementation the declaration
  * names -- the kernel subtracts where the body adds, so the value proves which one ran.

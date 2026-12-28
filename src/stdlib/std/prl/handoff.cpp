@@ -1328,7 +1328,7 @@ PrlSchedPass::PrlSchedPass(const ctx::context_ptr_t &ctx, size_t max_concurrent_
     workers_ = workerCount(ctx, max_concurrent_tasks);
     if (ctx) {
         // The same count as on the other schedulers, with the same default (design
-        // principles 3.9).
+        // principles 3.6).
         maxRecursionDepth_ = camel::execute::recursionLimit(*ctx).frames;
         framePool_.setActivities(&ctx->frameActivities());
     }

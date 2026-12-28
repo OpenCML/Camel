@@ -1,5 +1,5 @@
 /**
- * A struct that mentions itself through a map: admitted by design principles 5.2, and the shape
+ * A struct that mentions itself through a map: admitted by design principles 7.2, and the shape
  * it needs is not built here. The declaration names the rule and what to write instead of
  * leaving the name unresolved; the array form of a struct field is built
  * (recursive_struct_array.cml).

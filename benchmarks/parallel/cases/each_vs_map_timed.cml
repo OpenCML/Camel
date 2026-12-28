@@ -33,7 +33,7 @@
 import { timed } from time
 
 // A round's work through a call: a few built-in operators, the size of an element whose work is far
-// smaller than a task (design principles 3.6).
+// smaller than a task (design principles 4.2).
 func round_work(i: int) => int {
     let a = (i * 2654435761) % 1000003
     let b = (a * 31 + 1) % 1000003

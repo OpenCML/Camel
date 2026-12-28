@@ -5,7 +5,7 @@
  * the tangent beside it, which is why the forward half runs without a tangent. The first line is the
  * gradient of the second element, w * w at 2 (value 4, derivative 4); the second reads the first
  * element of a loop of one round after a branch-free body (value 1, no dependence on w).
- * The loops read their final state with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
+ * The loops read their final state with `->last` (`docs/reference/repetition.cn.md:36`).
  */
 import { with_grad } from vjp
 

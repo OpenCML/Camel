@@ -387,9 +387,9 @@ slot_t avgPoolStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
 }
 
 /**
- * The index semantics of max_pool2d and avg_pool2d (docs/design/op-semantics 5.2, example 4:
- * the window): x: [N, C, H, W] (f32), a square window of `kernel`, `stride` and `pad`, all
- * three written by the call:
+ * The index semantics of max_pool2d and avg_pool2d (docs/design/operators/properties.cn.md 5,
+ * example 4: the window): x: [N, C, H, W] (f32), a square window of `kernel`, `stride` and `pad`,
+ * all three written by the call:
  *
  *   params   oh = derived((H + 2*pad - kernel) floordiv stride + 1), ow likewise
  *   domain   d0 < N, d1 < C, d2 < oh, d3 < ow parallel; d4 < kernel, d5 < kernel reduction
@@ -647,7 +647,7 @@ slot_t softmaxCrossEntropyGradKernel(ArgsView &, ArgsView &norm, context::Contex
 }
 
 /// Checked before the labels kernels: a label outside [0, classes) is a located fault (design
-/// principles 3.9), and a label count that disagrees with the batch a shape error.
+/// principles 3.6), and a label count that disagrees with the batch a shape error.
 void checkClassLabels(
     const Array *logits, const std::vector<int64_t> &labels, std::string_view op) {
     if (logits->rank() != 2) {
@@ -670,7 +670,7 @@ void checkClassLabels(
 
 slot_t softmaxCrossEntropyLabelsKernel(ArgsView &, ArgsView &norm, context::Context &) {
     // The label checks are located faults of their own, not kernel failures (design principles
-    // 3.9): they run outside runKernel, which maps exceptions to DimensionMismatch.
+    // 3.6): they run outside runKernel, which maps exceptions to DimensionMismatch.
     const auto logits                 = tensorArg(norm, 0);
     const std::vector<int64_t> labels = labelArg(norm, 1, "softmax_cross_entropy");
     checkClassLabels(logits, labels, "softmax_cross_entropy");

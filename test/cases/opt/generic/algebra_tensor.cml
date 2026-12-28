@@ -1,5 +1,5 @@
 /**
- * Local algebra on elementwise tensor operators (design principles 7.3): the operators
+ * Local algebra on elementwise tensor operators (design principles 8.3): the operators
  * declare the laws it uses (OperatorSemantics::binary), so a tensor expression is rewritten as the
  * scalar one is, under the same policy. A coefficient is a literal beside the tensor, so it takes
  * the tensor's element type (5.1) and is a value the element type holds exactly; a scalar of

@@ -2,8 +2,8 @@
 ///
 /// Why it holds anywhere: whether a parameter enters the type depends on one thing only -- whether
 /// it is written `constas` -- and not on where it is written, `with` being only the spelling of the
-/// call (design principles, `docs/design/release/principles.cn.md:357`: a `constas` parameter may be
-/// written on any parameter, ordinary or `with`; 4.4 and 5.4 are the clauses it rests on). A
+/// call (design principles, `docs/design-principles.cn.md` 6.4: a `constas` parameter may be
+/// written on any parameter, ordinary or `with`; 6.4 and 7.4 are the clauses it rests on). A
 /// declaration therefore keeps a `constas` value in the same place whether another parameter of the
 /// list is ordinary, and the position carries no meaning the reader has to remember.
 ///

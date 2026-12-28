@@ -1,5 +1,5 @@
 /**
- * The index forms on a dimension other than the first export to ONNX (design principles 5.4). The
+ * The index forms on a dimension other than the first export to ONNX (design principles 7.4). The
  * operator names the dimension it reads, so a position on axis 1 is one Gather along axis 1 with
  * the index as a scalar -- the dimension it drops -- and a take on axis 1 is the same Gather with
  * the indices as an i64 tensor, which keeps that axis at their length. Each model is exported from

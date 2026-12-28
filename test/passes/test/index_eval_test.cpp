@@ -343,7 +343,7 @@ struct Arg {
             return ops::tensorOf(data.dtype, data.shape);
         case Kind::Number:
             // A Camel float literal takes the element type of what it meets (design principles
-            // 5.1), and a tensor operator never sees one of another type: the tool hands the
+            // 7.1), and a tensor operator never sees one of another type: the tool hands the
             // kernel and the declaration the same argument type, f32, so neither side reads the
             // literal at a width the other does not have.
             return Type::Float32();
@@ -542,7 +542,7 @@ std::optional<Num> fold(const sem::ReductionLaw &law, const std::vector<std::vec
     if (law.kind == sem::LawKind::ArgMax || law.kind == sem::LawKind::ArgMin) {
         // The position, in canonical order, of the first contribution equal (bit for bit, a
         // NaN as NaN) to the IEEE maximum (minimum) of them all, written from the standard's
-        // operation rather than from the kernel's comparison (design principles 7.7).
+        // operation rather than from the kernel's comparison (design principles 8.7).
         const bool max = law.kind == sem::LawKind::ArgMax;
         Num extreme    = convert(contributions[0][0], law.accumulator);
         for (size_t k = 1; k < contributions.size(); ++k) {
@@ -1109,7 +1109,7 @@ void runOperator(
             // array states its elements' code, so the code alone puts an f32 array and an f32
             // scalar together; the shape separates them, and a rank-zero result states an empty
             // one. The whole-tensor `sum` and `mean` answer in their elements' own type (design
-            // principles 7.3) and are such results; a test `code() == Float64` would
+            // principles 8.3) and are such results; a test `code() == Float64` would
             // read them as a pointer and end the process.
             bool numberResult = false;
             if (resultType != nullptr) {

@@ -16,7 +16,7 @@
  * Where the library is looked for is fixed, and the list is in the message a failed load hands
  * back, because that message is what tells a user where to put it. `CAMEL_HOME` locates an
  * installation and is used as such; the library's position is not a setting, and settings do not
- * live in environment variables (design principles 9, line 661), so there is no `CAMEL_*`
+ * live in environment variables (design principles 10.3), so there is no `CAMEL_*`
  * variable for it. "Install it wherever you like" is served by the platform's own loader: the
  * `PATH` on Windows, `LD_LIBRARY_PATH` on Linux.
  */

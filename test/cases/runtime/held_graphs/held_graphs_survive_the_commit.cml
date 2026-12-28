@@ -1,6 +1,6 @@
 // The graphs a program holds survive a commit that retracts what nothing reads (SUP-1).
 //
-// `#impl` keeps a body the ordinary walk from the root does not reach (design principles 10.4), and
+// `#impl` keeps a body the ordinary walk from the root does not reach (design principles 8.8), and
 // a commit may give up only a graph that no holder of the program reaches. `test::impl` lists what
 // the program holds through `Program::implBodies`, so the same program must list the same bodies
 // before and after the commit that publishes an expansion: the four bodies here

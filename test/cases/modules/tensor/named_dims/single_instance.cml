@@ -1,7 +1,7 @@
 import { ones } from tensor
 
 // Dimension names are for checking only: `dense` is one graph, called with two different
-// shapes, and no instance name carries an extent (design principles 5.4).
+// shapes, and no instance name carries an extent (design principles 7.4).
 func dense(x: f32[n, 3], w: f32[3, k]) => f32[n, k] {
     return x @ w
 }

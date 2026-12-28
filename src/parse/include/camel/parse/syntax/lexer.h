@@ -6,7 +6,7 @@
  * token in hand, no allocation per token.
  *
  * What it accepts is the lexical grammar of the language reference (chapter 2); the decisions
- * that needed care are listed in docs/technical/34_handwritten_parser.md, section "Lexer".
+ * that needed care are listed in docs/internals/frontend.cn.md 4, section "Lexer".
  */
 
 #pragma once

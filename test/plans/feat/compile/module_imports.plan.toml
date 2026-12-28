@@ -147,7 +147,7 @@ expect_stdout_exact = "8\n"
 
 [[tests]]
 name = "imports.d5_conflict"
-desc = "Two imports bring `f(int)`: the first was taken silently (printed 2). Design principles 10.2: an error, at the second import with the first."
+desc = "Two imports bring `f(int)`: the first was taken silently (printed 2). Design principles 14.2: an error, at the second import with the first."
 kind = "negative"
 case = "../../../cases/compile/module_imports/d5_conflict.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -256,7 +256,7 @@ expect_stdout_exact = "2\n"
 
 [[tests]]
 name = "imports.d4_cpp_computed"
-desc = "A top-level value that is computed (`let k = seven()`) is computed before main starts (design principles 10.1): std::cpp makes the root graph a function of the program, `top_level`, that computes it and calls main with it; neither call counts towards the recursion limit (it crashed the old emitter, and was then refused)."
+desc = "A top-level value that is computed (`let k = seven()`) is computed before main starts (design principles 14.1): std::cpp makes the root graph a function of the program, `top_level`, that computes it and calls main with it; neither call counts towards the recursion limit (it crashed the old emitter, and was then refused)."
 kind = "behavior"
 case = "../../../cases/compile/module_imports/d4_cpp_computed.cml"
 args = ["${case}", "std::cpp", "std::nop"]

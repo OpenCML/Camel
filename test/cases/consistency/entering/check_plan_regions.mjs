@@ -12,7 +12,7 @@
  *
  *   1. every `REGION` line the pass prints says `in-plan == members` -- the members of a control
  *      region are the nodes the plan lays out for it. Significance: the range of an arm is the
- *      members of its region (docs/design/effects/edges.cn.md 5.2). A change that computed the
+ *      members of its region (docs/design/graph-model/model.cn.md 6). A change that computed the
  *      range from liveness instead would drop a member that nothing reached and print a smaller
  *      `in-plan`, and this line would say so.
  *   2. the plan lays out the graph. `std::stats` prints `GRAPH_STATS` for the graph `test::exec_plan`

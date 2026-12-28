@@ -3,7 +3,7 @@
  * and a value the region computes are available; two equal observations are both observations and
  * must not be merged; an observation in a taken branch runs with the branch's value. `std::opt` may
  * neither drop an unused one nor merge the equal pair (`debug::print` is not recomputable, design
- * release principles 121; evaluation/resources 66-67).
+ * principles 3.1; docs/design/evaluation/resources.cn.md 3).
  *
  * The reading is the set of values on the standard error (7, 7, 5, 5, 3, 9), not their order.
  */

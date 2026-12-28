@@ -1,6 +1,6 @@
 // The reverse direction of the same name: an `int[]` still selects the array operator's rule, and
 // the prelude's `Range` functions of the same spelling do not take the call away from it
-// (design principles 4.3, 4.4).
+// (design principles 6.3, 6.4).
 func double(x: int) => int {
     return x * 2
 }

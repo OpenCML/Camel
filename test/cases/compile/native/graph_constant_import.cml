@@ -6,7 +6,7 @@
  *
  * The node is an *operation* node, and that is deliberate. This case used to read `ns[0]`, the
  * first node `nodes` gave, which was the node created first and happened to be a port. `nodes`
- * answers the canonical order now (design principles 9.5), and the node that stands first in it is
+ * answers the canonical order now (design principles 10.4), and the node that stands first in it is
  * the literal `0` `main` returns, which *is* an `int` constant: the reading `true, false, true,
  * ...` measured which node the walk happened to start at, not the fact this case is about. Naming
  * the kind keeps the fact ("a node that is no constant of any type answers null to every sample")

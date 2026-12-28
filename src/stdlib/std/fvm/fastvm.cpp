@@ -228,10 +228,10 @@ inline void setFastVmJitFramedOf(camel::runtime::GCGraph *graph, bool framed) {
     flagsWord.store(flags, std::memory_order_release);
 }
 
-/// Whether the graph runs a loop of regions (`39_loops.md`, section 4; ExecPlan::loops). Such a
-/// graph is compiled at its first call even under the on-demand threshold: its cost is the
-/// rounds, which a call count cannot see, and the entry function of a program — entered once —
-/// can be where a ten-million-round loop is written.
+/// Whether the graph runs a loop of regions (`docs/internals/exec-relation.cn.md`, section 5;
+/// ExecPlan::loops). Such a graph is compiled at its first call even under the on-demand threshold:
+/// its cost is the rounds, which a call count cannot see, and the entry function of a program —
+/// entered once — can be where a ten-million-round loop is written.
 inline bool graphHasLoopRegions(const camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
@@ -247,10 +247,10 @@ constexpr uint32_t kEntryGraphCalls = 0;
 
 /// Whether the graph hands a stream out as its own result. Such a graph is left to the
 /// interpreter: its recipe is what the caller receives, and the rounds the stream names are
-/// entered in the frame an activity holds (design/release streams, the back ends). A graph that
-/// holds a delivering loop and consumes its stream itself is compiled: the compiled LBEG asks the
-/// runtime helper for the recipe and jumps past the loop, so only the recipe's writer is the
-/// runtime's and the rest of the graph is code. A graph that only consumes a stream is compiled
+/// entered in the frame an activity holds (docs/internals/exec-relation.cn.md 9, the back ends). A
+/// graph that holds a delivering loop and consumes its stream itself is compiled: the compiled LBEG
+/// asks the runtime helper for the recipe and jumps past the loop, so only the recipe's writer is
+/// the runtime's and the rest of the graph is code. A graph that only consumes a stream is compiled
 /// as well: its loop pulls the activity through the runtime call the interpreter's loop events
 /// make.
 inline bool graphHandsOutStream(const camel::runtime::GCGraph *graph) {
@@ -1523,8 +1523,8 @@ void FastVMSchedPass::evalMarkedOperator(
     }
 }
 
-// The fault-isolation node (docs/technical/33_fault_isolation.md): a call of the function value
-// given first, in which a fault of the program becomes the failed form of the node's `T!`.
+// The fault-isolation node (docs/design/evaluation/evaluation.cn.md 6): a call of the function
+// value given first, in which a fault of the program becomes the failed form of the node's `T!`.
 
 /// A call whose callee graph's exit turns faults into errors opens a boundary: the callee runs
 /// nested, a fault it raises becomes the failed form of the result, and a value it returns is
@@ -1540,7 +1540,7 @@ void FastVMSchedPass::runFaultBoundaryNested(
     bool resultIsDropped) {
     GUARD(calleeGraph != nullptr, "Fault-boundary callee graph is null.");
     // The room for the call is the caller's: a recursion limit reached here is a fault of the
-    // enclosing graph, outside the boundary (design principles 3.9, resources exhausted, are not
+    // enclosing graph, outside the boundary (design principles 3.6, resources exhausted, are not
     // faults a boundary turns).
     requireNestedCallRoom(&callerFrame);
     // The executor's answer to the fork-shared question, as the interpreter loop reads it once:
@@ -2537,11 +2537,12 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         return;
     }
     // A graph that hands a stream out as its own result is not compiled: the recipe is what the
-    // caller receives, and the rounds it names run in the frame an activity holds (design/release
-    // streams, the back ends). Interpreted, the graph runs the same rounds at the same positions.
-    // A graph that holds a delivering loop and consumes its stream itself compiles: its LBEG asks
-    // the runtime helper for the recipe and jumps past the loop, and a graph that only consumes a
-    // stream pulls the activity through the runtime call the interpreter's loop events make.
+    // caller receives, and the rounds it names run in the frame an activity holds (
+    // docs/internals/exec-relation.cn.md 9, the back ends). Interpreted, the graph runs the same
+    // rounds at the same positions. A graph that holds a delivering loop and consumes its stream
+    // itself compiles: its LBEG asks the runtime helper for the recipe and jumps past the loop, and
+    // a graph that only consumes a stream pulls the activity through the runtime call the
+    // interpreter's loop events make.
     if (graphHandsOutStream(graph)) {
         if constexpr (camel::profile::kProfile) {
             ++jitStreamRefusals_;
@@ -2911,7 +2912,7 @@ CAMEL_PASS_KERNEL(
         config.statsPath    = pathArgument(args, "stats");
         config.reportConfig = args.getBool("config");
         // `counts=true` asks for the plan-reach reading on stderr; the command line asks for it,
-        // so the environment does not (design principles 9.3).
+        // so the environment does not (design principles 10.3).
         camel::execute::askExecPlanCounts(args.getBool("counts"));
         config.passName = "std::fvm";
         auto pass       = std::make_unique<FastVMSchedPass>(ctx, config);

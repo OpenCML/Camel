@@ -178,7 +178,7 @@ ms/步 成立；与 float64 的损失和参数比较在那几行不存在，JSON
 缩放是算出来的 `1 / sqrt(d_head)`，不是写死的字面量 `4.0`：`attention_scale` 由模型实际使用的
 宽度算一次。参数计数是带名字的 `param_count`，不是塞在 `println` 插值里的表达式。
 
-标签是 one-hot 乘积；标签是离散值，按定义导数为零（设计原则 9.9）。`one_hot` 注册的是空规则，
+标签是 one-hot 乘积；标签是离散值，按定义导数为零（设计原则 12.1）。`one_hot` 注册的是空规则，
 标签不需要 `stop_gradient`。
 
 ## PyTorch 对照

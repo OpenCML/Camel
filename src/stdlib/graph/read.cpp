@@ -249,7 +249,7 @@ slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
     // A draft has no canonical order to give: its places are the order its nodes were made in, and
     // the commit numbers them by the walk a published graph gets. So a draft answers its own nodes
     // in that order -- the order of the slots it holds, removed ones skipped -- and `id` of one of
-    // them is what is refused (design principles 9.5).
+    // them is what is refused (design principles 10.4).
     if (const auto *transaction = handle->transaction()) {
         // The nodes of a session that is over: refused like every other read of a closed draft,
         // not answered from a graph the commit freed.
@@ -265,7 +265,7 @@ slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
         }
         return handleArray(HandleKind::Node, items);
     }
-    // The nodes in *canonical* order, not in NodeId order (design principles 9.5): the order the
+    // The nodes in *canonical* order, not in NodeId order (design principles 10.4): the order the
     // graph's own structure decides, which `src/kernel/runtime/canonical.cpp` already computes for
     // the block naming and for `same_graph`. Two writings that differ only in what the source
     // spelled
@@ -278,7 +278,7 @@ slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// The order the graph a draft was opened on has, answered with nodes of the draft: the canonical
-/// order of the *published* graph (design principles 9.5), which the draft's places are a copy of
+/// order of the *published* graph (design principles 10.4), which the draft's places are a copy of
 /// until an edit moves them. This is not the draft's own order -- a draft answers that from
 /// `nodes`, and has no canonical order of its own -- it is the order of the program the draft is a
 /// draft of, so a node an edit added is not in it and a node an edit removed leaves none to answer:
@@ -845,7 +845,7 @@ costOperandTypes(const Handle *handle, const NodeView &node, const char *site) {
 /// for a node whose operator states nothing or that runs no operator (a datum, a port).
 /// The reading is the node's price, not a total of what it reads; the engine sums the prices of
 /// the selected nodes once each. It is the reading a cost function makes instead of comparing the
-/// operator's name (design principles 9.11, "the cost of an extraction"): the operator's owner says
+/// operator's name (design principles 11.2, "the cost of an extraction"): the operator's owner says
 /// the number once, in the record, and every cost function that reads it agrees on which of two
 /// writings is dearer. A record may state the price as a formula over the call's types; the node
 /// supplies its ordinary operand types and its result type, in the draft and in a published graph
@@ -924,7 +924,7 @@ slot_t mayRecomputeKernel(ArgsView &, ArgsView &norm, Context &) {
 /// write (`OperatorTable::freshResult`): `:struct/copy_arr`, the private copy a loop state starts
 /// from, is the operator that states it. A pass that put a constant in the place of such a call
 /// would give every run of the graph the one value, and the write that follows would carry one
-/// run's state into the next (design principles 11.3). The Camel fold asks this of every node it
+/// run's state into the next (design principles 14.5). The Camel fold asks this of every node it
 /// would evaluate, and the C++ fold asks the same fact, so neither knows the operator by name.
 slot_t freshResultKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle  = norm.get<Handle *>(0);
@@ -1398,9 +1398,9 @@ slot_t attributesMergeKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
-/// changes nothing else (`camel/runtime/draft.h#ungated`, docs/design/effects/edges.cn.md 4.6 and
-/// 5.3), so the value behind a gate is what its first ordinary input carries. A gate is a gate in a
-/// draft and in a published graph alike, so both answer through the same walk.
+/// changes nothing else (`camel/runtime/draft.h#ungated`, docs/design/graph-model/model.cn.md 5.2
+/// and 5.3), so the value behind a gate is what its first ordinary input carries. A gate is a gate
+/// in a draft and in a published graph alike, so both answer through the same walk.
 slot_t ungatedKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle  = norm.get<Handle *>(0);
     const NodeView node = viewOf(handle, "graph.ungated");
@@ -1786,7 +1786,7 @@ const std::vector<ReadOp> &readOps() {
 uint32_t nodeCanonicalNumber(const Handle *handle) {
     if (handle->transaction() != nullptr) {
         // A node of a draft has no canonical number, and this reading refuses rather than answer
-        // the place the node holds in the draft (design principles 9.5). The draft is being
+        // the place the node holds in the draft (design principles 10.4). The draft is being
         // edited: that place is the order the nodes were made in while the draft is open, and the
         // commit is what turns it into a graph -- so an answer here would be a number of the right
         // shape that is wrong, which is the one thing a reading of the canonical order exists to

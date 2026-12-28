@@ -39,7 +39,7 @@ class Entity {
     Entity() = default;
     Entity(oper_group_ptr_t ops) : storage_(std::move(ops)) {}
     /// A constant value a module exports under a name (`math::pi`): written without
-    /// parentheses, and a constant of the graph where it is used (design principles 10.1).
+    /// parentheses, and a constant of the graph where it is used (design principles 14.1).
     /// Its type is the type of the data.
     explicit Entity(camel::core::data::data_ptr_t value) : storage_(std::move(value)) {}
     bool isOperGroup() const {
@@ -58,7 +58,7 @@ class Entity {
     const camel::core::data::data_ptr_t &value() const {
         return std::get<camel::core::data::data_ptr_t>(storage_);
     }
-    /// A tag declared by a module (`tag kernel on nodes`, design principles 6.2): its id in
+    /// A tag declared by a module (`tag kernel on nodes`, design principles 9.2): its id in
     /// camel/core/tags.h. A tag is imported and qualified like a function, and its name is its
     /// own: a tag is not a value, and a value of the same name is a different name.
     bool isTag() const { return std::holds_alternative<tag_payload_t>(storage_); }
@@ -80,9 +80,9 @@ class Entity {
     /// The generic functions exported by a module written in Camel under one name: the list of the
     /// templates their instances are built from, opaque outside the GIR builder. A name declared
     /// once has a list of one template, a name with several generic functions (`func id::<T>` and
-    /// `func id::<T, U>` are overloads, design principles 4.4) has all of them in declaration
+    /// `func id::<T, U>` are overloads, design principles 6.4) has all of them in declaration
     /// order. The module that calls one builds the instance its call selects (design principles
-    /// 10.2); a host call asks for the instance its argument types fix (design principles 13.3),
+    /// 7.5); a host call asks for the instance its argument types fix (design principles 13.6),
     /// which the declaring module's own program builds from the same template under the same
     /// instance key.
     struct generic_payload_t {
@@ -92,13 +92,13 @@ class Entity {
     /// what the decorators made of the declaration, and the functions of the name it stands
     /// beside. An importer receives both -- a name stands for the decorated function and its
     /// overloads at once, and a call of it chooses among them (`docs/design-principles.cn.md`
-    /// 4.4) -- so the two travel together.
+    /// 6.4) -- so the two travel together.
     struct decorated_overloads_payload_t {
         graph_payload_t decorated;
         graph_set_ptr_t overloads;
     };
     /// One name, one overload set: the whole of what a module exports under a name it declares
-    /// both as a body-less operator declaration and with a body (design principles 6.4). The
+    /// both as a body-less operator declaration and with a body (design principles 9.4). The
     /// rules of the operator group and the functions of the name are the candidates of one call,
     /// so an importing module receives them together -- `isOperGroup` and the function forms each
     /// answer true of this entity and each accessor gives its half, exactly as
@@ -134,7 +134,7 @@ using type_ns_ptr_t   = std::shared_ptr<Namespace<std::string, Type *>>;
 
 using context_ptr_t = camel::core::context::context_ptr_t;
 
-/// Which imports a lookup of an imported name looks at (design principles 10.2: one rule of
+/// Which imports a lookup of an imported name looks at (design principles 14.2: one rule of
 /// precedence, local > own module > imported by name > `using namespace` > built in, the first
 /// layer that has the name). `Named`: the names an `import` of this module brings, by name or
 /// through a module or namespace prefix (`m::f`); `Ambient`: what comes along without being
@@ -175,9 +175,9 @@ class Module : public std::enable_shared_from_this<Module> {
         std::vector<std::pair<std::string, std::string>> refs;
     };
 
-    /// A resource this module declares (design effects plan 3.2): `resource NAME` (an ambient
-    /// resource of its own), `resource NAME unordered idempotent` (the equalities the accesses of a
-    /// call satisfy -- design principles 3.3, "资源修饰词说明写满足哪些等式"), or
+    /// A resource this module declares (docs/design/evaluation/resources.cn.md 1): `resource NAME`
+    /// (an ambient resource of its own), `resource NAME unordered idempotent` (the equalities the
+    /// accesses of a call satisfy -- design principles 3.3, "资源修饰词说明写满足哪些等式"), or
     /// `resource NAME = [a, b]` (a group naming resources and other groups). A group's `members`
     /// are names as written; expand them once all modules are read (the GCT builder's
     /// resourceSignatureOf). Design principles 3.3: a resource is state with an identity, and a
@@ -222,7 +222,7 @@ class Module : public std::enable_shared_from_this<Module> {
     context_ptr_t context_;
     /// The types this module declares and exports. A type declaration is the module's own: it
     /// is built once, with the module's construction tree, and means the same in every program
-    /// (design principles 10.1, types). Entities are NOT kept here: an exported function or
+    /// (design principles 14.1, types). Entities are NOT kept here: an exported function or
     /// top-level value is an artifact of one program, and lives in that program's
     /// ProgramExports (see below) — the same module may be part of several programs at once.
     type_ns_ptr_t exportedTypeNS_;
@@ -231,7 +231,7 @@ class Module : public std::enable_shared_from_this<Module> {
     /// exports its entities into ProgramExports; this table stays empty for it.
     entity_ns_ptr_t nativeEntityNS_;
     /// The operator groups the module's own body-less declarations declare without exporting:
-    /// the kernels an `#impl` function runs (design principles 10.4). The module's own bodies
+    /// the kernels an `#impl` function runs (design principles 8.8). The module's own bodies
     /// call them and an importer cannot, so they are not among the module's names; they are kept
     /// here so that `inspect --ops` lists them (marked private) and the reference checker
     /// verifies their signature and their purity like any other declaration's.
@@ -258,7 +258,7 @@ class Module : public std::enable_shared_from_this<Module> {
     /// name's declaration is, including across modules (task).
     std::unordered_map<std::string, camel::source::origin_id_t> typeDeclarationOrigins_;
 
-    // Tags (design principles 6.2): the declarations this module makes, and the facts written
+    // Tags (design principles 9.2): the declarations this module makes, and the facts written
     // on its declarations and on the fields of its type declarations.
     std::map<std::string, uint32_t> declaredTags_;
     /// The resolved parameter types of each tag this module declares, by the tag's id. The
@@ -266,7 +266,8 @@ class Module : public std::enable_shared_from_this<Module> {
     /// a reader of the tag reads it from the declaring module and never resolves the written
     /// type again.
     std::map<uint32_t, std::vector<camel::core::tag::ParamType>> tagParameterTypes_;
-    // ---- Resources (design effects plan 3.2) -----------------------------------------------
+    // ---- Resources (docs/design/evaluation/resources.cn.md 1)
+    // -----------------------------------------------
     std::map<std::string, ResourceDecl> resources_;
     // The declaration's name, then the signature of one overload (empty when the name cannot be
     // overloaded), to the facts or the granted numeric permissions.
@@ -301,7 +302,7 @@ class Module : public std::enable_shared_from_this<Module> {
     importedSourcesOf(const Reference &ref, ImportLayer layer = ImportLayer::All) const;
 
     /// The full name `module::path::name` of the name `ref` of this module, as diagnostics show
-    /// it where names of several modules are listed (design principles 10.2). The module
+    /// it where names of several modules are listed (design principles 14.2). The module
     /// is named by the name it declares, or else the name it was loaded under; the entry
     /// module without a `module` declaration has no name to show, and its names are shown
     /// without one, as the graph names show them.
@@ -311,14 +312,14 @@ class Module : public std::enable_shared_from_this<Module> {
     virtual bool loaded() const { return loaded_; }
     /// The URI protocols the operators of this module answer on, that is the part before the
     /// colon of their URIs: its own name, unless the module registers its operators under another
-    /// name (`random` answers on `rand:`; design principles 6.4; rule 6). A
+    /// name (`random` answers on `rand:`; design principles 9.4; rule 6). A
     /// declaration may name an operator of this module with a `from` clause whose prefix is one of
     /// these, or empty for an operator the compiler itself names (`:op/...`); naming another
     /// module's operator is refused (NativeDeclarationForeignOperator).
     virtual std::vector<std::string> operatorProtocols() const { return {name_}; }
     /// Makes the types the module exports readable (getExportedType). A module written in
     /// Camel declares them while its construction tree is built, so that modules importing
-    /// each other can use each other's types (design principles 10.1); a module of another
+    /// each other can use each other's types (design principles 14.1); a module of another
     /// kind is loaded.
     virtual void declareTypes() {
         if (!loaded()) {
@@ -393,16 +394,16 @@ class Module : public std::enable_shared_from_this<Module> {
     bool exportDefaultImportRef(const Reference &ref);
     bool exportType(const Reference &ref, Type *type);
     /// Declares an entity the module itself brings (a C++ module's operator group, constant or
-    /// tag; design principles 10.1). A module written in Camel does not call this: what it
+    /// tag; design principles 14.1). A module written in Camel does not call this: what it
     /// exports is the program's, and is recorded by that program's ProgramExports.
     bool exportEntity(const Reference &ref, const entity &ent);
     /// The same, for a name that already has an entity: the later write wins. A `.cml` beside a
-    /// `.cmo` is the same module as that C++ module (design principles 6.4,
+    /// `.cmo` is the same module as that C++ module (design principles 9.4,
     /// rule 1), so a declaration of an operator the C++ module exported too writes the
     /// module's signature, not a second entity beside it.
     bool replaceEntity(const Reference &ref, const entity &ent);
     /// Declares an operator group the module declares without exporting it (the kernel of an
-    /// `#impl` function; design principles 10.4). A private operator is not one of the module's
+    /// `#impl` function; design principles 8.8). A private operator is not one of the module's
     /// names: an importer cannot reach it and it is not in the module's entity namespace. It is
     /// an operator all the same, so it is listed by `inspect --ops` marked private and checked
     /// against its declaration by the reference checker.
@@ -413,15 +414,15 @@ class Module : public std::enable_shared_from_this<Module> {
     /// becomes the module's signature for `ident`, every qualified entity whose identifier is
     /// `ident` and whose group answers for one of the same URIs resolves to that same entity: the
     /// alias is the declaration under another name, not a second entity beside it (design
-    /// principles 6.4). Returns how many aliases were replaced.
+    /// principles 9.4). Returns how many aliases were replaced.
     size_t replaceTypeQualifiedAliases(const std::string &ident, const entity &ent);
     /// Adds every name `other` exports to this module's own tables: its types, its entities
     /// (operator groups, constants, tags) and the names it brings along. The two objects are one
-    /// module (design principles 6.4): the C++ module implements, the
+    /// module (design principles 9.4): the C++ module implements, the
     /// `.cml` declares, and both are read under the one name the import found.
     void inheritExportsFrom(const Module &other);
     /// Exports the constant `value` under `ref` (a C++ module's `math::pi`; design principles
-    /// 10.1). A use of the name is that constant in the graph where it is used: no node of the
+    /// 14.1). A use of the name is that constant in the graph where it is used: no node of the
     /// root graph, no capture, nothing evaluated when the module is imported. Only data that
     /// can be a constant of a graph is accepted (scalars, strings, and composites of them).
     bool exportValue(const Reference &ref, camel::core::data::data_ptr_t value) {
@@ -429,7 +430,7 @@ class Module : public std::enable_shared_from_this<Module> {
     }
     /// Exports the tag `qualifiedName` (already declared with camel/core/tags.h) under its own
     /// name, so that a program imports it like a function or a constant (design principles
-    /// 6.2, 10.1). A C++ module declares the tag and calls this; false when no tag of that
+    /// 9.2, 14.1). A C++ module declares the tag and calls this; false when no tag of that
     /// name was declared.
     bool exportTag(const std::string &qualifiedName);
 
@@ -490,7 +491,8 @@ class Module : public std::enable_shared_from_this<Module> {
     /// the module exports does not.
     entity_ns_ptr_t privateEntityNS() const;
 
-    // ---- Resources (design effects plan 3.2) -----------------------------------------------
+    // ---- Resources (docs/design/evaluation/resources.cn.md 1)
+    // -----------------------------------------------
 
     /// Declares `name` (namespace-qualified as written) as a resource. A second declaration of
     /// the same name replaces nothing: the caller reports it.
@@ -501,7 +503,7 @@ class Module : public std::enable_shared_from_this<Module> {
     /// Every resource the module declares, by its qualified name.
     const std::map<std::string, ResourceDecl> &resources() const { return resources_; }
 
-    // ---- Tags (design principles 6.2; camel/core/tags.h) -----------------------------------
+    // ---- Tags (design principles 9.2; camel/core/tags.h) -----------------------------------
 
     /// The tags declared in this module under `ident` (locally), for resolving `#ident` while
     /// the module is compiled.
@@ -559,7 +561,7 @@ class Module : public std::enable_shared_from_this<Module> {
 /// The export tables of one program: which entity each module it declares exports in this
 /// program. An exported function, generic template, top-level value or tag is an artifact of
 /// one program (its builder made the graphs), so it belongs here, not to the Module object —
-/// the same module may take part in several programs at once (design principles 10.1; a pass
+/// the same module may take part in several programs at once (design principles 14.1; a pass
 /// written in Camel is compiled as a program of its own over the modules the program being
 /// transformed loaded, task). Types are not here: a type declaration is the module's own
 /// and is the same in every program (Module::exportedTypeNS).
@@ -617,14 +619,14 @@ class ProgramExports {
         const std::function<void(const Reference &, const entity &)> &visit) const;
 
     /// The entity a name imported into `importer` stands for in this program: its import
-    /// bindings (named, ambient or all, design principles 10.2), each module's export read from
+    /// bindings (named, ambient or all, design principles 14.2), each module's export read from
     /// this table, then merged (same-name functions and operator overloads are one set). Cached
     /// per importing module, name and layer.
     std::optional<entity> importedEntity(
         const Module &importer, const Reference &ref, ImportLayer layer = ImportLayer::All);
 
     /// Every overload of the operator function `group` (`__add__`) `importer` imported (design
-    /// principles 10.2: the overloads of an operator from every layer are one set): first the
+    /// principles 14.2: the overloads of an operator from every layer are one set): first the
     /// operator groups, merged; then what each module written in Camel that `importer` imports,
     /// in any form, exports under `group` or `group#k` (a generic overload), ordered by module
     /// name, then by name.
@@ -633,7 +635,7 @@ class ProgramExports {
 
     /// Every overload of the operator function `group` (`__add__`) `module` itself exports in
     /// this program, in the order importedOperatorOverloads uses: what the module exports under
-    /// `group` or `group#k` (a generic overload), by name. Design principles 5.7: the module that
+    /// `group` or `group#k` (a generic overload), by name. Design principles 7.7: the module that
     /// declares a type offers its operators with it, so a use of the type elsewhere reads this
     /// set whether or not it imported the module.
     std::vector<Module::ImportedOperatorOverloads>

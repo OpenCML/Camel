@@ -104,7 +104,7 @@ python showcase\c2-mlp-mnist\baseline\train_torch.py `
 3. **Code size**：按两边共用的 `// == section ==` / `# == section ==` 分段统计 SLOC
    （空行、整行注释、Python docstring、C 块注释不计；带行尾注释的代码行计一次）。
 
-**容差的依据（设计原则第 7 节）**：逐位相同只承诺给“同一后端上的规范算法”。这两个程序算
+**容差的依据（设计原则第 8 节）**：逐位相同只承诺给“同一后端上的规范算法”。这两个程序算
 同样的 f32 公式，但矩阵乘的累加顺序、Adam 偏置修正的写法不同，而且差异会随优化步数累积，
 所以这是一次**有界误差**的比较：初始损失相对 `1e-5`（同一份权重与数据，一次前向）、每个
 记录步的训练损失 `1e-2`、最终验证损失相对 `1e-2`、最终验证准确率绝对 `1e-2`（一个
@@ -148,8 +148,8 @@ python showcase\c2-mlp-mnist\baseline\train_torch.py `
 写这个示例时真正别扭的地方；每条都附了问题，按交接任务书第 4 节的格式写进
 `handover note ⟨9981995⟩` 的“待决问题”。
 
-1. **下标与切片语法尚未实现。** 设计原则 5.4 与下标切片计划描述了 `t[i]`、`t[a:b]`、`t[idx]`；
-   语言参考（`docs/language/06_expressions.md`）仍写着切片写法保留、报 `NoMatchingFunction`。于是最自然
+1. **下标与切片语法尚未实现。** 设计原则 7.4 与语言参考（`docs/reference/expressions.cn.md`）描述了下标与切片；
+   实现仍报 `NoMatchingFunction`。于是最自然
    的 `train_x[order[offset : offset + batch]]` 只能写成
    `take(train_x, slice(order, 0, offset, offset + batch))`。能跑，但读者要把设计里当作
    下标的东西翻译回函数调用。
@@ -158,8 +158,7 @@ python showcase\c2-mlp-mnist\baseline\train_torch.py `
 2. **从文件读出的张量没有静态元素类型，选不中按标签分派的那条重载。**
    `nn.softmax_cross_entropy` 按目标的类型重载：浮点张量表示 one-hot 行，整数张量表示类别
    下标。`load_npy` 返回的是裸 `Tensor`，整数重载不会被选中，运行期报 “expects rank-2
-   target”。示例在每次使用处写 `int(labels)`。技术说明
-   （`docs/technical/43_rows_labels_and_keys.md` 第 5 节）把它列为未决问题；这是语言层的
+   target”。示例在每次使用处写 `int(labels)`。这是语言层的
    绕行，不是任务本身的性质。
    **问**：应当让 `load_npy`（或一个加载变体）返回元素类型已知的张量，还是让这一对重载在
    解析时看运行期 dtype？
@@ -170,7 +169,7 @@ python showcase\c2-mlp-mnist\baseline\train_torch.py `
    **问**：有非 Camel 对照的示例，数据侧采样器是否就是预期形态？还是这类示例只比较聚合
    指标，让两边各用自己的生成器打乱？
 4. **收集损失曲线能写，但读起来重。** `loop ... losses = [] as float[]` 加
-   `losses->append<value>` 是已定的写法（设计原则 3.10），也能用；事后打印记录步需要
+   `losses->append<value>` 是已定的写法（设计原则 4.3），也能用；事后打印记录步需要
    `range(...)->filter<...>->foreach<sync ...>`，为一个 Python 里 `for` + `print` 的动作
    写六行和一个 `sync` 闭包。不是阻塞问题，记下来因为它正是示例要暴露的仪式感。
 5. **`take` 拷贝行。** 打乱后的采样器需要 gather；连续的批本可以是 `slice` 视图。拷贝是每步

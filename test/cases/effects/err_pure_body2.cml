@@ -1,7 +1,7 @@
 // The same refusal where the function is never called directly: `say` is passed to a parameter
 // that promises `pure`, and `say`'s own body writes the standard output. The error is at `say`'s
 // declaration -- the promise a caller can see is the one that is broken -- not at the call site,
-// which only reads what the declaration said (design effects plan, step 5).
+// which only reads what the declaration said (docs/design/evaluation/resources.cn.md, step 4).
 
 /// The parameter promises no write: whatever is passed must write nothing.
 func apply(f: (x: int) => int pure, x: int) => int {

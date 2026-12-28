@@ -1,5 +1,5 @@
 /**
- * Route one, as a result, with a closure that only reads (design principles 3.5, 197): `make` binds
+ * Route one, as a result, with a closure that only reads (design principles 3.5): `make` binds
  * `acc`, a `var` of its own call, to `base * 3`, and then makes a closure that reads `acc` and
  * returns it. Carrying the value out is not a fault: a closure captures the value the name had
  * where it was made (the rule, which withdrew the state rule of

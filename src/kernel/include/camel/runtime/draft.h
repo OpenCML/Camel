@@ -52,7 +52,7 @@ namespace camel::runtime {
 
 class GraphTransaction;
 
-/// The kinds of edge a node can have (docs/design/effects/edges.cn.md sections 1 and 1.5):
+/// The kinds of edge a node can have (docs/design/evaluation/evaluation.cn.md section 2):
 /// **Data** -- the value of the node comes from the port (one kind: the ports of a node are one
 /// ordered list and each carries a role, `PortRole`, declared with the frozen graph, so that a
 /// pass that does not care about the role sees one input list and a pass that does sees which port
@@ -125,7 +125,7 @@ struct DraftNodeHeader {
     uint8_t runtimeFlags = 0;
     DraftNodeStorageClass storageCls = DraftNodeStorageClass::Slab64;
     // The numeric permissions the program granted to the node with the standard permission
-    // tags (camel/core/operator_semantics.h, PermissionMask; design principles 7.5), 0 when none.
+    // tags (camel/core/operator_semantics.h, PermissionMask; design principles 8.5), 0 when none.
     // Graph content, not a derived fact: rewrites keep it as they keep the origin (a node that
     // replaces another inherits it, inlined and cloned nodes keep their own), and the encoder
     // writes it to the frozen graph's permission column (GCGraph::nodePermissions).
@@ -326,7 +326,7 @@ enum class PlaceHandover {
 };
 
 /// The kinds of edit a draft records: one name per row of the table in
-/// `docs/design/graph-editing/README.cn.md` 8.1, and `LowLevel` for its last row -- the kernel's
+/// `docs/design/evaluation/effect-facts.cn.md` 4, and `LowLevel` for its last row -- the kernel's
 /// primitives (a node added, an operand added or taken away, an operator swapped), which is what a
 /// pass written in C++ edits the graph with.
 enum class EditKind : uint8_t {
@@ -351,7 +351,7 @@ std::string_view editKindName(EditKind kind);
 /// `origin` is the source position of the statement the edit was written at (0 when the caller did
 /// not know one). The node a commit refuses usually came from an edit and not from the program's
 /// own text, so a diagnostic that carried only the node's origin pointed at the line the node
-/// stands on, never at the edit that put it there (docs/design/graph-editing/README.cn.md 8.3).
+/// stands on, never at the edit that put it there (docs/design/graph-editing/edit.cn.md 4).
 struct EditNote {
     EditKind kind   = EditKind::LowLevel;
     uint32_t region = 0;
@@ -360,7 +360,7 @@ struct EditNote {
 
 /// One value an edit moved: `to` carries what `from` computed, and `kInvalidNodeRef` in `to` says
 /// no node carries it any more -- the edit erased it (the rewrite record of
-/// `docs/design/release/internals/graph-store.cn.md` 2). The pair is written where the edit is made,
+/// `docs/internals/graph-store.cn.md` 2). The pair is written where the edit is made,
 /// by the interface operation that already knows both ends: a pass that asked for the edit never
 /// says which node replaced which, so a pass chain that rewrites leaves the same record a run with
 /// attribution leaves. That is what makes the record the interface's and not the engine's.
@@ -518,7 +518,7 @@ class GraphDraft : public camel::graph::Graph {
     /// makes for code no source named starts false.
     bool nameComesFromSource() const { return nameComesFromSource_; }
     void setNameComesFromSource(bool fromSource) { nameComesFromSource_ = fromSource; }
-    /// What this graph does with a fault that reaches its exit (design principles 3.9,
+    /// What this graph does with a fault that reaches its exit (design principles 3.6,
     /// GraphExitBehavior). Kept in the draft's flags beside kGraphFlagHasWritings and
     /// kGraphFlagImplBody, so the encoder carries it to the frozen graph and the decoder reads it
     /// back; a draft of a new graph starts at PassOn, like every graph that writes nothing.
@@ -553,12 +553,12 @@ class GraphDraft : public camel::graph::Graph {
     }
     /// The kernel the semantic body of an `#impl` function implements (kGraphFlagImplBody):
     /// the operator URI its direct calls are compiled to, or empty for every other graph. The
-    /// builder sets it when it tags the body (design principles 10.4); it is the link a
+    /// builder sets it when it tags the body (design principles 8.8); it is the link a
     /// consumer that must see inside the function follows from the OPER at a call site. Cold
     /// metadata: it says nothing about the graph's content, so it does not invalidate it.
     const std::string &implKernelUri() const { return implKernelUri_; }
     void setImplKernelUri(std::string uri) { implKernelUri_ = std::move(uri); }
-    /// The facts of the declaration this graph is (design principles 6.2), as the interned
+    /// The facts of the declaration this graph is (design principles 9.2), as the interned
     /// attribute set the module keeps for it (`camel/core/node_attrs.h`, `attr::AttrSetId`; 0 for
     /// a graph that is not a declaration). Cold metadata like `implKernelUri`: it says nothing
     /// about the graph's content, so it does not invalidate it. It is what a pass reads a
@@ -612,7 +612,7 @@ class GraphDraft : public camel::graph::Graph {
     /// member that is not const): a draft of none is the graph it was decoded from.
     uint64_t mutations() const { return mutations_; }
     /// The existing nodes whose operands or operator this draft changed through the low-level
-    /// interface -- the last row of the table in `docs/design/graph-editing/README.cn.md` 8.1,
+    /// interface -- the last row of the table in `docs/design/evaluation/effect-facts.cn.md` 4,
     /// "add an edge, change an operator", which owes **all six** commit checks whatever the draft
     /// made. The other half of the tier is `made` (the nodes the commit made, read off the graph in
     /// `src/kernel/runtime/draft_session.cpp`); this list is what the commit changed in place, and
@@ -663,7 +663,7 @@ class GraphDraft : public camel::graph::Graph {
     /// second answer.
     void noteValueMoved(gc_node_ref_t from, gc_node_ref_t to) { recordValueMove(from, to); }
     /// The checks the record owes at publish, read off the table of
-    /// `docs/design/graph-editing/README.cn.md` 8.1: the effect and order questions are asked when
+    /// `docs/design/evaluation/effect-facts.cn.md` 4: the effect and order questions are asked when
     /// the kinds used can have changed them, and a draft whose record names none of those kinds
     /// owes neither in any build.
     EditTier editTier() const;
@@ -794,7 +794,8 @@ class GraphDraft : public camel::graph::Graph {
     std::span<const gc_node_ref_t> normInputsOf(const DraftNode *node) const;
     std::span<const gc_node_ref_t> contextPortsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> contextPortsOf(const DraftNode *node) const;
-    /// The ports of the one data edge kind, in port order (docs/design/effects/edges.cn.md 1.5).
+    /// The ports of the one data edge kind, in port order (docs/design/evaluation/evaluation.cn.md
+    /// 2).
     std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> dataPortsOf(const DraftNode *node) const;
     /// The role of the port at `port` of the node's data port list.
@@ -811,8 +812,8 @@ class GraphDraft : public camel::graph::Graph {
     std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> syncInputsOf(const DraftNode *node) const;
     /// What `id` waits for and is therefore used with: its sync inputs, as a list. An order edge
-    /// orders and uses nothing, so it is not a wait in this sense (docs/design/effects/edges.cn.md
-    /// 1).
+    /// orders and uses nothing, so it is not a wait in this sense
+    /// (docs/design/evaluation/evaluation.cn.md 2).
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t id) const;
     /// Whether `id` waits for a statement of its block: something stands before it in its chain.
     bool hasWaits(gc_node_ref_t id) const;
@@ -1052,7 +1053,7 @@ class GraphDraft : public camel::graph::Graph {
     void setCalleeGraph(gc_node_ref_t id, GraphId callee);
     /// What LOOP node `id` is: its form, its iterable form and its collection count. A loop names
     /// no graph -- the condition and the body are regions of the graph it is written in (design
-    /// principles 3.10).
+    /// principles 4.3).
     GCLoopBody loopGraphsOf(gc_node_ref_t id) const;
     /// The graphs the payloads of FUNC and LOOP nodes index (GCFuncRef, GCLoopRef): the
     /// reference table of the graph the draft was decoded from, then the graphs added since.
@@ -1112,7 +1113,7 @@ class GraphDraft : public camel::graph::Graph {
     /// asking one node at a time would call the unit's own nodes readers.
     ///
     /// Sequencing edges -- the chain of a `sync` block, a control edge, an ordering -- are not
-    /// reads (docs/design/effects/edges.cn.md 1.5, 5.3): a node nobody reads can still be what a
+    /// reads (docs/design/evaluation/evaluation.cn.md 2): a node nobody reads can still be what a
     /// block's chain or a branch's control runs after, and that is exactly the case the place
     /// handover exists for. The unit's own readers are erased before what they read, so a producer
     /// never goes while the node that reads it is still there; `true` says every node of the set is
@@ -1129,7 +1130,7 @@ class GraphDraft : public camel::graph::Graph {
     /// `mayErase(node, forced)` is asked after those questions pass, and `forced` is true exactly
     /// for `first.front()` when `forceFirst` is set. `forceFirst` also exempts that node from the
     /// written-in-place question, because a statement-block rule removes the statements of its left
-    /// side by the rule itself (design principles 9.11). `beforeErase(node)` runs while the node
+    /// side by the rule itself (design principles 11.2). `beforeErase(node)` runs while the node
     /// still has its body, for a caller that records the erasure. An erased node's inputs are
     /// walked in normal, `with`, then wait order, as its own value was read.
     void eraseUnusedInputs(
@@ -1232,34 +1233,35 @@ class GraphDraft : public camel::graph::Graph {
     /// published graph then holds that entry as "none" (src/kernel/runtime/graph.cpp, the encoder).
     bool namesNode(gc_node_ref_t id) const;
     /// The statements written directly after `id` follow what `id` followed: the block's chain
-    /// closes over a node the graph loses (docs/design/effects/edges.cn.md 4, removing a node
-    /// splices the orderings that pass through it). The control edge names the same pair beside the
-    /// sync edge, so a consumer that reads only that kind keeps reading the chain
+    /// closes over a node the graph loses (docs/design/evaluation/evaluation.cn.md 7, removing a
+    /// node splices the orderings that pass through it). The control edge names the same pair
+    /// beside the sync edge, so a consumer that reads only that kind keeps reading the chain
     /// (src/kernel/runtime/graph_edges.cpp, `checkSyncEdges` is what reads the sync edge back). A
     /// successor whose predecessor belongs to another block heads its own block's chain instead: a
-    /// sync edge never leaves the block it joins (docs/design/effects/edges.cn.md 4.6). eraseNode
-    /// calls this itself, so no erasure leaves a hole; a rewrite that erases the node through its
-    /// own path calls it before the edges go.
+    /// sync edge never leaves the block it joins (docs/design/graph-model/model.cn.md 5.2).
+    /// eraseNode calls this itself, so no erasure leaves a hole; a rewrite that erases the node
+    /// through its own path calls it before the edges go.
     void closeChainOver(gc_node_ref_t id);
     /// Hands the chain place `id` had in its block to `tail`: the statements written after `id` are
     /// written after `tail`, and `tail` is written after what `id` followed when it stands in no
-    /// chain of its own (docs/design/effects/edges.cn.md 4 and 5.7). The node that takes the place
-    /// is the last statement of the code that replaces `id` -- the tail of a taken branch arm or of
-    /// an inlined body: what the block's value reads, or, when that value carries no chain of its
-    /// own (a void block, a constant), the last statement of that block's chain
-    /// (docs/design/effects/edges.cn.md 5.3).
+    /// chain of its own (docs/design/evaluation/evaluation.cn.md 7, 4). The node that takes the
+    /// place is the last statement of the code that replaces `id` -- the tail of a taken branch arm
+    /// or of an inlined body: what the block's value reads, or, when that value carries no chain of
+    /// its own (a void block, a constant), the last statement of that block's chain
+    /// (docs/design/graph-model/model.cn.md 5.3).
     ///
     /// A rewrite that replaces a statement by a node of the same region can call takeStatementPlace
     /// instead. This is the other case: the replacing code keeps a block of its own (a branch arm,
     /// the body of an inlined call), and a sync edge never leaves the region of its block (4.6), so
     /// the place is handed over rather than closed over `id`. Handing it over is what keeps the
     /// replacing code reachable from the graph's result: the chain is what says a statement runs
-    /// (docs/design/effects/edges.cn.md 2), and closing the chain over `id` steps over that code.
+    /// (docs/design/evaluation/evaluation.cn.md 1), and closing the chain over `id` steps over that
+    /// code.
     ///
     /// `how` says whether that block survives the rewrite. A caller splicing code it keeps -- an
     /// inlined body -- keeps it, and then a statement of *another* block cannot follow `tail`: it
     /// does not run whenever `tail` runs (src/kernel/runtime/branch_arms.cpp refuses exactly that
-    /// graph, docs/technical/17_graph_rewrite_api_contracts.md 4.1), so it heads its own block's
+    /// graph, docs/design/graph-model/model.cn.md 5.4), so it heads its own block's
     /// chain instead -- the same sentence `closeChainOver` applies to a predecessor of another
     /// block. A caller that dissolves the block in the same rewrite -- a pruned branch, whose arm's
     /// code becomes the block's code when `eraseNode` re-parents its regions -- hands the place
@@ -1270,31 +1272,33 @@ class GraphDraft : public camel::graph::Graph {
         gc_node_ref_t id, gc_node_ref_t tail, PlaceHandover how = PlaceHandover::KeepsItsBlock);
     /// The node `newId` takes the place `oldId` had in its block's chain: the statements written
     /// after `oldId` are written after `newId`, and `newId` is written after what `oldId` followed
-    /// (docs/design/effects/edges.cn.md 4: a replacement transfers the replaced node's orderings to
-    /// its replacer). A non-statement value between a predecessor and a successor is wrapped in a
-    /// GATE that takes the chain place. A rewrite that puts a node it built where a statement stood
-    /// calls this before erasing the statement; a node already in a chain keeps that place.
+    /// (docs/design/evaluation/evaluation.cn.md 7: a replacement transfers the replaced node's
+    /// orderings to its replacer). A non-statement value between a predecessor and a successor is
+    /// wrapped in a GATE that takes the chain place. A rewrite that puts a node it built where a
+    /// statement stood calls this before erasing the statement; a node already in a chain keeps
+    /// that place.
     ///
     /// The same clause covers the order edges that met at `oldId`: they meet at `newId` instead,
     /// in both directions (replaceOrderEdgesAt). A node that stood in no chain still hands its
     /// order edges over -- the clause is about replacing a node, not about sync blocks.
     void takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId);
     /// The order edges that met at `oldId` meet at `newId`: what ordered `oldId` orders `newId`,
-    /// and what `oldId` ordered is ordered by `newId` (docs/design/effects/edges.cn.md 4). An edge
-    /// whose other end lies outside `newId`'s region is dropped rather than moved: an ordering
-    /// never leaves the region that holds it. Called by takeStatementPlace; a rewrite that
+    /// and what `oldId` ordered is ordered by `newId` (docs/design/evaluation/evaluation.cn.md 7).
+    /// An edge whose other end lies outside `newId`'s region is dropped rather than moved: an
+    /// ordering never leaves the region that holds it. Called by takeStatementPlace; a rewrite that
     /// replaces a node without giving it the replaced node's place calls it itself.
     void replaceOrderEdgesAt(gc_node_ref_t oldId, gc_node_ref_t newId);
     /// The order edges that passed through `id` survive it: a node ordered after `id` is ordered
-    /// after what `id` was ordered after (A -> B -> C becomes A -> C; docs/design/effects/
-    /// edges.cn.md 4). eraseNode calls this itself, before the node's own runs go, so no erasure
-    /// leaves the ordering around the node expressed by nothing.
+    /// after what `id` was ordered after (A -> B -> C becomes A -> C;
+    /// docs/design/evaluation/resources.cn.md docs/design/evaluation/evaluation.cn.md 7). eraseNode
+    /// calls this itself, before the node's own runs go, so no erasure leaves the ordering around
+    /// the node expressed by nothing.
     void spliceOrderEdgesOver(gc_node_ref_t id);
     void setNormInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
     void setWithInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
-    /// The edit surface of a node's port list (docs/design/effects/edges.cn.md 1.5): the ports of
-    /// a node are one ordered list whose `withStart` first port has the context role, so the only
-    /// edit that can express "insert or replace port 2" is the whole list. Value-based edits
+    /// The edit surface of a node's port list (docs/design/graph-model/model.cn.md 5.1): the ports
+    /// of a node are one ordered list whose `withStart` first port has the context role, so the
+    /// only edit that can express "insert or replace port 2" is the whole list. Value-based edits
     /// (replaceInput, unlinkInput) stay for a rewrite that only swaps or drops one producer.
     void setPorts(
         gc_node_ref_t id, std::span<const gc_node_ref_t> ports,
@@ -1355,7 +1359,7 @@ class GraphDraft : public camel::graph::Graph {
     /// its PICK. Returns the number removed.
     size_t dissolveUnorderedGates();
     /// Writes every order edge that reaches into a control region on the node that owns that
-    /// region (docs/design/effects/edges.cn.md 4.6): an arm or a part of a loop runs as a whole
+    /// region (docs/design/graph-model/model.cn.md 5.2): an arm or a part of a loop runs as a whole
     /// with its PICK or LOOP, so the order it has with the code around it is an order on that
     /// node. A rewrite that moves a node -- into an arm, into a part of a loop, out of one --
     /// moves the nodes its order edges name with it, and the two ends can end up in regions the
@@ -1391,7 +1395,7 @@ class GraphDraft : public camel::graph::Graph {
     /// Makes LOOP node `id` take its elements from the interval `(from, to)` rather than from an
     /// array (camel::core::LoopIterableForm): its first Norm input is then the pair of the two
     /// bounds, and a round takes `from + round` while `round < to - from`. The front end calls
-    /// this for `for i in a..b` (design principles 4.2: the compiler fuses the interval, without
+    /// this for `for i in a..b` (design principles 6.2: the compiler fuses the interval, without
     /// materialising an array); no graph producer of a library does. Asserts that `id` is a LOOP
     /// node.
     void setLoopIterableInterval(gc_node_ref_t id);
@@ -1676,7 +1680,7 @@ class GraphDraft : public camel::graph::Graph {
     /// A node that reads a node of a control region (an arm, a loop part) is in that region, or in
     /// one inside it: it cannot run before what it reads. A merge reads the results of its arms and
     /// a LOOP those of its parts; they stay where the branch or the loop is. Only a value read
-    /// moves a node (docs/design/effects/edges.cn.md 4.6): an order or a control edge says when
+    /// moves a node (docs/design/graph-model/model.cn.md 5.2): an order or a control edge says when
     /// the user runs, not what it reads, so it leaves the user where it was written.
     void inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdgeSlot slot);
     std::span<const gc_node_ref_t> usersOf(gc_node_ref_t id, DraftEdgeSlot slot) const;
@@ -2000,9 +2004,9 @@ uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id);
 uint32_t controlRegionOfRegion(const GraphDraft &draft, uint32_t region);
 
 /// True when two nodes are statements of one `sync` block: the chain of a block joins its own
-/// statements (docs/design/effects/edges.cn.md 4.6), and the code a splice moved into a block is a
-/// statement of it (section 5.7), so the region that annotates the moved code (Inline) is looked
-/// through. Every other region separates blocks.
+/// statements (docs/design/graph-model/model.cn.md 5.2), and the code a splice moved into a block
+/// is a statement of it (section 5.7), so the region that annotates the moved code (Inline) is
+/// looked through. Every other region separates blocks.
 bool sameSyncBlock(const GraphDraft &draft, gc_node_ref_t a, gc_node_ref_t b);
 
 /// The runtime node id every live node of the transaction's draft takes when the draft is encoded,
@@ -2039,8 +2043,8 @@ bool nodeMayFault(const GraphDraft &draft, gc_node_ref_t id, bool byShape = fals
 
 /// Whether a node carries the program's order instead of being a value a pass may compute for
 /// itself: a branch, join, sync or loop runs (or orders) what it holds, a gate waits -- for the
-/// sync edge the chain of a `sync` block is written as (docs/design/effects/edges.cn.md 5.3) -- a
-/// direct call carries the order where its callee's declaration names an effect or the callee's
+/// sync edge the chain of a `sync` block is written as (docs/design/graph-model/model.cn.md 5.3) --
+/// a direct call carries the order where its callee's declaration names an effect or the callee's
 /// body holds a chain statement (`CarriesOrder::Callee`; a call of a freely arrangeable callee
 /// carries none), and every other node that is not freely schedulable (an operator with an effect,
 /// one that may fault, one that must run where the program writes it, a conversion that can fail).
@@ -2193,9 +2197,9 @@ struct DraftGateReader {
 
 /// The value a chain of gates passes on, over a draft: the walk is `valueBehindGates`'s
 /// (camel/runtime/graph.h), and this is that walk with a draft as its reader. A gate orders the
-/// value it reads after other nodes and changes nothing else (docs/design/effects/edges.cn.md 4.6
-/// and 5.3), so a question about that value is a question about what the first ordinary input
-/// carries; the gate keeps its place and its wait either way.
+/// value it reads after other nodes and changes nothing else
+/// (docs/design/graph-model/model.cn.md 5.2 and 5.3), so a question about that value is a question
+/// about what the first ordinary input carries; the gate keeps its place and its wait either way.
 inline gc_node_ref_t ungated(const GraphDraft &draft, gc_node_ref_t node) {
     return valueBehindGates(DraftGateReader{&draft}, node);
 }

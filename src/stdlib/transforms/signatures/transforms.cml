@@ -30,7 +30,7 @@
  * the module registers, and docs/stdlib-reference.md is generated from them.
  */
 
-/// The tangent space of `T` (design principles 9.9); `lib/types/types.cml` declares it, and it is
+/// The tangent space of `T` (design principles 12.1); `lib/types/types.cml` declares it, and it is
 /// named again here because it is the whole vocabulary of what follows. A forward transform carries
 /// `Lift<T> = (T, Tangent<T>)` (`lib/rulesets/jvp.cml`), so the cut `split` makes between "the
 /// part computable now" and "the part computable later" is the cut between those two components --
@@ -102,7 +102,7 @@ export type FirstWithAsParam<F> = match type WithOf<F> { case (W, ...Rest) => <.
 
 /// The signature reinterpretation: `f` with its first `with` parameter moved onto the front of the
 /// ordinary list, and its body untouched. The design's name for this kind of step is
-/// `reinterp<first_with_as_param>(f)` (design principles 9.9: `reinterp<H>(f)` gives every primitive
+/// `reinterp<first_with_as_param>(f)` (design principles 12.1: `reinterp<H>(f)` gives every primitive
 /// the meaning `H` gives it); in this tree the kind is the operator's own name, the way `jvp(f)` is
 /// `reinterp<jvp>(f)`, because a pass cannot answer a function value.
 ///

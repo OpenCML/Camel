@@ -1,6 +1,6 @@
 /**
  * The expected type of a position reaches a composite literal with a computed element in the
- * three positions alike (design principles 5.1): as an ordinary argument, in a declaration and
+ * three positions alike (design principles 7.1): as an ordinary argument, in a declaration and
  * as the receiver of `->`. The elements the literal did write take the element type the position
  * gives them, and the computed element is checked against that type rather than converted --
  * `f32(n)` already is the element type, so each of the three is an `f32[]`. The value just above

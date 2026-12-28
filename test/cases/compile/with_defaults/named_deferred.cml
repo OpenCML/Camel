@@ -1,7 +1,7 @@
 /**
  * A `with` argument given by name is bound to its parameter before it is typed, so a literal whose
  * type the signature still leaves open is typed by the parameter it names, not by the position it
- * was written at (design principles 4.4, 5.9). `pick`'s `v` is the second `with` parameter and is
+ * was written at (design principles 6.4, 7.9). `pick`'s `v` is the second `with` parameter and is
  * written first; `T` comes from the ordinary argument.
  */
 

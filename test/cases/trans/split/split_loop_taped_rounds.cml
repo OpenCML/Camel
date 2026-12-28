@@ -1,5 +1,5 @@
 // `split` through a loop (sprint item 2, 2026-11-02: 每轮残差作为收集输出，后一半按轮倒序取；
-// design 4.2, design principles 3.10 and 9.9). A lifted loop has no tuple fill to cut -- `jvp` gives
+// design 4.2, design principles 4.3 and 12.1). A lifted loop has no tuple fill to cut -- `jvp` gives
 // the LOOP node the pair type, so the node's two value components *are* the pair -- and the cut
 // therefore gives the forward loop one collection slot: one tuple per round, holding what the
 // backward half reads from that round. `lin` then loops over that tape, so its rounds are the
@@ -46,7 +46,7 @@ import { jvp, split } from transforms
 
 func f(x: float) => float {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // (`docs/reference/repetition.cn.md` 36). So this state is that sequence's last
     // entry, and the old claim here was the other one: the loop handed that state itself.
     // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
     return (loop a = x for k in [2.0, 3.0, 5.0] do a * k)->last

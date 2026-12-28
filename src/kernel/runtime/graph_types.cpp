@@ -3,8 +3,8 @@
 
 /*
  * The type invariant of an encoded graph, checked at every commit: every type on a graph is
- * determined (design principles 5.10: "no value has a type that is still undetermined at run
- * time"; design principles 5.10).
+ * determined (design principles 7.10: "no value has a type that is still undetermined at run
+ * time"; design principles 7.10).
  *
  * The types that describe a graph are its function type (ports and result) and the layouts of
  * its three slot areas: the runtime slots (one per node that produces a value), the static
@@ -47,7 +47,7 @@ const Type *firstUndetermined(const Type *type, std::vector<const Type *> &path)
     }
     const TypeCode code = type->code();
     if (code == TypeCode::Never) {
-        // The bottom type `never` (design principles 3.9) is determined: it is the type of an
+        // The bottom type `never` (design principles 3.6) is determined: it is the type of an
         // expression that gives no value, so a graph may name it (the result of an `exit` call,
         // the result type of a function that never returns) and nothing of it is ever a value.
         return nullptr;
@@ -123,7 +123,7 @@ void check(const GCGraph *graph, const Type *type, const char *where) {
         throw std::runtime_error(
             std::format(
                 "Runtime graph '{}' has an undetermined type: '{}' in its {} ('{}'). Every type "
-                "on a committed graph is determined (design principles 5.1).",
+                "on a committed graph is determined (design principles 7.1).",
                 graph->name(),
                 found->toString(),
                 where,

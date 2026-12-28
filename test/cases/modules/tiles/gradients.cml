@@ -4,7 +4,7 @@ import { run_preferred_resident, download } from tiles
 
 // The differentiated value is the first `with` parameter; the derivative wrappers are ordinary
 // functions so that tiles::run can hand them a device argument.
-// A whole-tensor reduction answers the operand's element type (design principles 7.3), so the
+// A whole-tensor reduction answers the operand's element type (design principles 8.3), so the
 // f64 reading this loss is written at is the conversion the call site writes.
 with <x: f32[...]>
 func square() => float {

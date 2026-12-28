@@ -10,7 +10,7 @@
 //     x = [1.0, 2.0, 3.0, 4.0]   ->   value 2.5, dL/dx = [0.25, 0.25, 0.25, 0.25]
 //
 // Reducing the only axis of a rank-one operand without `keepdims` answers the element itself (a
-// rank-zero array *is* its element, design principles 5.4), so the cotangent the reverse law is
+// rank-zero array *is* its element, design principles 7.4), so the cotangent the reverse law is
 // handed has no shape while its port says `T[...]`. That is not the law's to restate: the compiler
 // makes the rank-zero array where a value's type goes from `T` to `T[...]`
 // (`camel/core/type/composite/array.h#isRankZeroEdge`, `Array::createRankZero` through

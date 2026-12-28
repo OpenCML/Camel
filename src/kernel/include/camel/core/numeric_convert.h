@@ -3,14 +3,14 @@
 
 /*
  * The conversions between numbers, and from text to a number, that can fail when they run
- * (design principles 5.1, "数值"). The conversion functions (`int(x)`, `i32(x)`, `float(s)`,
+ * (design principles 7.1, "数值"). The conversion functions (`int(x)`, `i32(x)`, `float(s)`,
  * ...) and the `as` conversion (Type::castSlotFrom) both come here, so that the two spellings
  * and the four back ends fault on the same values with the same diagnostic.
  *
  *   float -> integer    NaN, an infinity, or a value whose truncation is outside the integer
  *                       type: RuntimeDiag::ConversionOutOfRange.
  *   int -> i32          a value outside i32: ConversionOutOfRange.
- *   string -> number    the whole string must be one number (design principles 5.1):
+ *   string -> number    the whole string must be one number (design principles 7.1):
  *                       RuntimeDiag::InvalidNumberText when it is not one, and
  *                       ConversionOutOfRange when it is one the type cannot hold (an overflow
  *                       or an underflow). A good number that does not fit is not "not a
@@ -75,7 +75,7 @@ To checkedTruncate(From value, const char *target) {
 
 /// `value` as the integer type To: the same number when the type holds it, and
 /// ConversionOutOfRange when it does not (a narrowing, or a change of sign). Never wraps
-/// (design/release/operators/integers, section 4).
+/// (docs/design/operators/integers, section 4).
 template <std::integral To, std::integral From> To checkedNarrow(From value, const char *target) {
     if (!std::in_range<To>(value)) [[unlikely]] {
         if constexpr (std::is_signed_v<From>) {

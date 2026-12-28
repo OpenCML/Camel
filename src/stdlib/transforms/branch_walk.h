@@ -7,7 +7,7 @@
  * A branch's arms are regions of the same graph, and a region is a property of the graph rather
  * than of a node: the value an arm yields is the region's result, not an input of the `Pick`, so a
  * walk that copies node by node does not reach the arms through the graph's edges
- * (`docs/design/program-transforms/README.cn.md` 4.1). The arms are therefore made first, one
+ * (`docs/design/transforms/skeleton.cn.md` 3). The arms are therefore made first, one
  * region per region of the body, and the branch is begun there; the walk writes each arm's nodes
  * into its region as it copies them, and the close happens after, when every arm has yielded.
  *

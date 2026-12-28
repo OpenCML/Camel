@@ -1,4 +1,4 @@
-// A path assignment on a `var` array does not copy (design principles 3.5, 10.5).
+// A path assignment on a `var` array does not copy (design principles 3.5).
 // `std::mem::blocks()` counts the numeric array blocks allocated, so the writes can be asked
 // instead of argued: the array is 40 ints (320 bytes), past the 256 bytes an array may keep in
 // its value, so it has a block of its own. The first write copies once — the value in the cell

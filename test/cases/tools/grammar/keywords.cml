@@ -1,7 +1,7 @@
 // Every keyword of the lexer in a position the parser accepts it in, where there is one.
 // `inner`, `outer`, `shared`, `is`, `of`, `keyof`, `catch`, `finally` and
 // `throw` are not keywords: they are ordinary names, so they appear
-// below as values. `try` is a keyword now (design principles 3.9), so it appears below
+// below as values. `try` is a keyword now (design principles 3.6), so it appears below
 // as the head of a block rather than as a name.
 
 import math_tools from .local.tools

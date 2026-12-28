@@ -1,7 +1,7 @@
 /**
  * The same slice with a computed bound: the length of the axis it cuts is the run's, so the type
  * states `?` there, and every axis the slice does not cut keeps the length the value's type states
- * (design principles 5.4). `x` is an `f32[3, 4]` and `slice(x, 1, 0, i)` cuts axis 1 at a bound the
+ * (design principles 7.4). `x` is an `f32[3, 4]` and `slice(x, 1, 0, i)` cuts axis 1 at a bound the
  * run reads, so the value is an `f32[3, ?]` -- `row`'s parameter states exactly that. The old rule
  * stated nothing at all (`f32[?, ?]`), which this call would be refused for as less exact; the
  * computed axis stays `?` either way, which is what `si_computed_slice` pins with its diagnostic.

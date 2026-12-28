@@ -7,7 +7,7 @@
 // `with <canonical: bool = false, egraph: bool = false>`), and the call writes them into the word
 // that runs (`applyRegisteredPass` reads that word the way it reads a pipeline's), so the parameter
 // reaches the pass's own reader instead of being dropped with the call's view (design principles
-// 9.1: a pass's name in a program and on a command line are one entry, not two implementations that
+// 10.1: a pass's name in a program and on a command line are one entry, not two implementations that
 // agree today).
 //
 // The two routes read different programs: `pass_call.plan.toml` pins the call's reading (rooted at

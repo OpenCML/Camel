@@ -26,7 +26,7 @@ class Data : public std::enable_shared_from_this<Data> {
     /// The `null` of no nullable type in particular: the value of a `null` literal that stands
     /// where no `T?` is expected, and the empty value of a graph that gives none.
     static data_ptr_t null();
-    /// The `null` of the nullable type `type` (design principles 4.4, 5.1): `null` is a
+    /// The `null` of the nullable type `type` (design principles 6.4, 7.1): `null` is a
     /// compile-time constant of the `T?` it stands in, so a position that requires a constant --
     /// a parameter default -- gets a value of that type, not a cast of one. Its slot is the null
     /// slot of that type whatever the type is (draft_graph_builder.cpp, `makeStaticSlot`).

@@ -69,7 +69,7 @@
 //      check 4 ("no computed signature records it").
 //
 // The reserved groups are the exception to (1) and (4): `__neq__` because `!=` cannot be declared
-// (design principles 4.3 — an overload of `==` gives it, and `operator !=` is
+// (design principles 6.3 — an overload of `==` gives it, and `operator !=` is
 // OperatorNotOverloadable), and the compiler negates a *Camel* overload of `==`, not a native
 // one, so a module whose types have their own `==` keeps the `__neq__` group in C++. Rewrite's
 // `__rule`, `__rule_when`, `__rule_generic` and `__analysis` are the compiled form of the
@@ -692,7 +692,7 @@ function readDeclarations(file, moduleName, allowPass = true) {
             // declaration that writes none names `<module>:<name>`.
             const clause = /\sfrom\s+'([^']*)'\s*$/.exec(trimmed)
             const signature = clause ? trimmed.slice(0, clause.index) : trimmed
-            // A pass declaration (design principles 9.3): a body-less function whose condition is
+            // A pass declaration (design principles 10.3): a body-less function whose condition is
             // the pass applicability. It is a function the pipeline applies to the program, not
             // an operator of the module, so it has no registered operator to agree with. Only a
             // compiled declaration can declare a pass; a file under stdlib/signatures/ is

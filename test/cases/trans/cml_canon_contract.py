@@ -66,7 +66,7 @@ def canonical(source, *passes):
     document = json.loads(body)
     assert document["format"] == "camel.gir"
     assert document["version"] == 2 and document["canonical"] is True, (
-        "the canonical mode is the version 2 document (docs/technical/gir-interchange.md)"
+        "the canonical mode is the version 2 document (docs/design/testing/checking.cn.md 9)"
     )
     return body, document
 
@@ -364,7 +364,7 @@ assert any(
 
 # The reduction: no `sync` or `order` edge is left whose two ends another path already orders.
 # Without it the document would carry the edges of one spelling of a program and not the ones of
-# another (docs/technical/gir-interchange.md, "Canonical documents").
+# another (docs/design/testing/checking.cn.md 9).
 for document, name in ((base, "loops"), (ordered, "ordering")):
     for (gid, target), sources in ordering_edges(document).items():
         for source, kinds in sources.items():

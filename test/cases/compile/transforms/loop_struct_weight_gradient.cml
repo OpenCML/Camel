@@ -7,7 +7,7 @@
 // sum whichever of the state's two members reads it. Two states with a tangent each make the tape
 // hold the round's values of both, and the struct's cotangent is a struct. The rounds are decided by
 // the data (`s < limit`), at a limit that stops the loop after 4 rounds at the weights below. The
-// loop's final state is read with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
+// loop's final state is read with `->last` (`docs/reference/repetition.cn.md:36`).
 import { with_grad } from autodiff
 import { grad } from vjp
 

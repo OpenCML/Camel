@@ -3,7 +3,7 @@
 
 /*
  * What a LOOP adds itself to the effect summary, for its form and its iteration space: whether it
- * may fault and whether it may not end (design principles 3.10; evaluation/effect-facts 27-28).
+ * may fault and whether it may not end (design principles 4.3; evaluation/effect-facts 27-28).
  * One reading of the loop's own two terms, taken from the graph face, shared by the effect walk
  * (`effect_walk_detail.h`) and by `core.arrangeable` (`facts.cpp`), so the summary of a graph and
  * the answer for one loop cannot disagree about that loop.

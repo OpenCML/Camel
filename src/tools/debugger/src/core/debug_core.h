@@ -6,7 +6,7 @@
 /**
  * @file debug_core.h
  * @brief The one place that controls a program being debugged
- *        (docs/technical/35_debugger.md, section 7).
+ *        (docs/design/tooling/debugger.cn.md, section 1).
  *
  * DebugCore lives in the process that runs the program (a camel-db worker). It is the
  * scheduler's ExecutionObserver: it keeps the stack of frames, decides at every node whether
@@ -14,9 +14,9 @@
  * answers questions about the stopped program on that thread. It knows no transport: the HTTP
  * API of the worker and, through it, the debug adapter are shells over command() and events().
  *
- * Two layers of frames (35_debugger.md, 5.4). The core tracks one shadow frame per activation
- * of a graph, as the schedulers run them. What it shows is, by default, one frame per
- * activation of a *function*: the frames of the subgraphs a function is made of (the arms of
+ * Two layers of frames (docs/design/tooling/debugger.cn.md, 1). The core tracks one shadow frame
+ * per activation of a graph, as the schedulers run them. What it shows is, by default, one frame
+ * per activation of a *function*: the frames of the subgraphs a function is made of (the arms of
  * its branches) are folded into it, and the line steps and line breakpoints treat them as one.
  * The setting `frames` ("functions", the default, or "subgraphs") switches the presentation
  * to the shadow frames themselves; node steps and the graph view always see the real graphs.
@@ -28,7 +28,7 @@
  */
 
 // First: nlohmann/json uses the C macro EOF, and a header that `#undef`s EOF would take it away
-// silently. No header undefines EOF today (the handwritten parser, docs/technical/34_handwritten_parser.md,
+// silently. No header undefines EOF today (the handwritten parser, docs/internals/frontend.cn.md 4,
 // has none), so this order costs nothing
 // and tells the next person who adds such a header why the line has to come first.
 #include "nlohmann/json.hpp"
@@ -244,7 +244,8 @@ class DebugCore final : public camel::execute::ExecutionObserver {
         /// slot is not that node's instruction, and says so instead of naming it.
         bool valueNode = false;
         /// The fusion group this node runs, when it is a group's tail (fusion_group.h). The
-        /// members before it did not run; the stop reports them (35_debugger.md, 2).
+        /// members before it did not run; the stop reports them
+        /// (docs/design/tooling/debugger.cn.md, 1).
         const camel::execute::FusionGroupSite *group = nullptr;
     };
 
@@ -425,7 +426,7 @@ class DebugCore final : public camel::execute::ExecutionObserver {
     std::function<void(const json *)> stopListener_;
 
     std::atomic<uint64_t> configVersion_{1};
-    /// `frames`: true for "functions" (the default, design principles 12.1), false for
+    /// `frames`: true for "functions" (the default, design principles 15.1), false for
     /// "subgraphs". Read by the program's thread when it presents a frame or starts a step.
     std::atomic<bool> foldFrames_{true};
     std::atomic<bool> pauseRequested_{false};

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The regular expression module. A string counts code points (design principles 11.1), so `.` and
+ * The regular expression module. A string counts code points (design principles 14.5), so `.` and
  * a character class stand for one code point: text above ASCII is matched as wide characters.
  *
- * The signature is written once, in the declaration module `stdlib/re.cml` (design principles 6.4).
+ * The signature is written once, in the declaration module `stdlib/re.cml` (design principles 9.4).
  * What is left here is what only C++ knows: the kernel in operators.cpp,
  * the executor that runs it, and the operator trait declared at load.
  */

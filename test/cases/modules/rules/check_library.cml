@@ -8,7 +8,7 @@
  * group registered" that satisfies its condition). Each instance is reported under its own name,
  * `law<type>`, and no rule of the two families is reported as a generic rule that was not checked:
  * the integer family is instantiable at `int` and `i32` and the floating family at `float`, `f32`,
- * `bf16` and `f16` (the condition `is_float::<T>()` holds for all four -- design principles 7.3).
+ * `bf16` and `f16` (the condition `is_float::<T>()` holds for all four -- design principles 8.3).
  *
  * Every floating instance is checked, the two reduced-precision ones included: the sampler draws a
  * `bf16` and an `f16` as it draws an f32 -- the drawn value is rounded once into the element type,

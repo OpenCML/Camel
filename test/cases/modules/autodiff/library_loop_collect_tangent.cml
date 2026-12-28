@@ -12,7 +12,7 @@
  * `ps[0].x + ps[1].x`, which is 3 * w = 6 at w = 2 with tangent 3. `append` is written on the element
  * type, so a record is appended to the array and its tangent to the array of tangents as a number is.
  * The collected array is the loop's final state, read with `->last`
- * (`docs/design/release/reference/repetition.cn.md:36`).
+ * (`docs/reference/repetition.cn.md:36`).
  */
 import { jvp } from transforms
 import rulesets.jvp

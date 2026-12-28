@@ -14,7 +14,7 @@
  * `is_plain`), so a type is named in one place and a new integer width is added to `is_integer`
  * alone. A single type (`i32`, `f32`, `int`) is asked with `is_same`.
  *
- * Types are also computed from types, in the one language (design principles 5.6, 21): a type
+ * Types are also computed from types, in the one language (design principles 7.6): a type
  * function is declared with `type`, takes its arguments in the angle brackets of a type position
  * and has a type expression for its body, a `match type` among them. Those that take a type apart
  * or put one back together are written that way: `ElementOf<T>` (the element of an array or a set),
@@ -26,10 +26,10 @@
  * `match type` case cannot name. A type function is evaluated when the instance that binds `T` is
  * made, so `is_integer::<ElementOf<T>>()` asks the element type of `T`.
  *
- * `match type` compares a type's identity as well as its shape (design principles 5.5): the
+ * `match type` compares a type's identity as well as its shape (design principles 7.5): the
  * cases below name the types the language spells (`int`, `i32`, `float`, `f32`, `bf16`, `f16`,
  * `c64`, `c128`, `string`, `bool`), and `case func` is the shape of every function type.
- * `bf16` and `f16` are floating-point types (design principles 7.3), so they belong to
+ * `bf16` and `f16` are floating-point types (design principles 8.3), so they belong to
  * `is_float` and inherit `is_numeric` and `is_ordered` from it.
  */
 
@@ -55,7 +55,7 @@ export type ValueOf<T>
 ///
 /// The rank is what the case's dims pack reaches: `case E[...Dims]` takes an array whose rank is
 /// stated apart and binds its dimensions to `Dims`, and a dims pack written where an extent stands
-/// is how many dimensions it stands for (design principles 5.4, the count `indices` walks in the
+/// is how many dimensions it stands for (design principles 7.4, the count `indices` walks in the
 /// value layer). So `shape` answers a value whose length is known, and a value of `T[...]` answers
 /// the open list.
 ///
@@ -96,7 +96,7 @@ export type WithElement<A, E> = match type A {
 
 /// The array type whose first-dimension elements are `T`: one dimension more than `T` has, of
 /// unknown length, the dimensions `T` states kept. The inverse of the element `x[i]` and `for x in
-/// xs` take (design principles 5.4), so a value of this type indexed at `i` gives a `T`. A type
+/// xs` take (design principles 7.4), so a value of this type indexed at `i` gives a `T`. A type
 /// with no dimension is one element of the batch: `RowsOf<f32>` is `f32[?]`, the array of floats
 /// `vmap` applies a one-parameter function to.
 /// @example is_same::<RowsOf<f32[3]>, f32[?, 3]>()    // true
@@ -119,7 +119,7 @@ export type WithOf<F>
 /// The first member of a type pack: `FirstOf<WithOf<F>>` is the type of `F`'s first `with`
 /// parameter, and `FirstOf<ParamsOf<F>>` the type of its first ordinary parameter. A pack is a list
 /// of types, and taking its head is the `match type` every program can write -- a type pack takes
-/// apart the same way a value pack does (design principles 5.6): the case binds the member it writes
+/// apart the same way a value pack does (design principles 7.6): the case binds the member it writes
 /// and the rest of the pack in a name of its own, and the empty pack selects no case, because it has
 /// no member to give the first name.
 ///
@@ -160,7 +160,7 @@ export type Omit<T, constas position: int>
 /// @example is_same::<ResultOf<(a: int) => string>, string>()    // true
 export type ResultOf<F>
 
-/// The tangent space of `T` (design principles 9.9): the type a tangent of a value of `T` has. A
+/// The tangent space of `T` (design principles 12.1): the type a tangent of a value of `T` has. A
 /// number and a `bool` are their own tangent space -- a discrete value's gradient is the zero of
 /// its own shape and element type, so a tangent of an `int` is an `int` -- and a tensor of numbers
 /// is its own. A tuple and a struct take the tangent space of each member in that member's own
@@ -192,7 +192,7 @@ export type Pullback<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>
 
 /// The derivative of a function, as a type of its own: the parameters the function takes, and the
 /// cotangent of the one that is differentiated. `grad` differentiates the first `with` parameter
-/// (design principles 9.9), so the result is that parameter's tangent space -- for
+/// (design principles 12.1), so the result is that parameter's tangent space -- for
 /// `<w: float> (x: float) => float` it is `<float> (float) => float`, one number; for a weight that
 /// is a tensor it is a tensor of the weight's shape.
 ///
@@ -212,7 +212,7 @@ export type Pullback<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>
 /// first *ordinary* parameter, which is the list `first_with_as_param` moves it to and the list a
 /// reverse transform differentiates, and that would put an implementation's shape on the
 /// language's surface. `grad` differentiates a function's first `with` parameter (design principles
-/// 9.9) and a `with` value is written in the angle brackets of a call, so the derivative is called
+/// 12.1) and a `with` value is written in the angle brackets of a call, so the derivative is called
 /// the way the differentiated function is called (`with_grad(loss)<m>(x, y)`). Two readings turn
 /// on it: a caller who writes `grad(loss)<y>(layer, X)` is reading `first_with_as_param`'s answer
 /// and not `grad`'s meaning, and an inner `grad` of a library gradient would meet a function with

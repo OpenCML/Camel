@@ -50,7 +50,7 @@ std::optional<size_t> unstatedParameterBehind(
 /// never an argument it takes (`split.cpp#buildSplitGraph`: "a () slot is an answer this half
 /// gives, never an argument it takes"), so it takes none; every other parameter takes one -- a
 /// discrete parameter included, whose place is its own type and whose value is the zero of that
-/// type (design principles 9.9).
+/// type (design principles 12.1).
 ///
 /// Both halves read this list and neither derives it again: `buildSplitGraph` declares the half's
 /// ports from it, and `walk.cpp`'s `portOfParameter` says which parameter a port belongs to. The

@@ -37,13 +37,13 @@ using namespace camel::core::type;
 
 slot_t __len_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
     String *s = norm.get<String *>(0);
-    // Code points, not bytes (design principles 11.1).
+    // Code points, not bytes (design principles 14.5).
     return rtdata::toSlot(static_cast<Int64>(camel::utf8::count(s->view())));
 }
 
 slot_t __iter_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The elements of a string are its code points, each one a one-character string, exactly
-    // as `s[i]` gives them (design principles 11.1). `for c in s` takes them in order.
+    // as `s[i]` gives them (design principles 14.5). `for c in s` takes them in order.
     String *s                   = norm.get<String *>(0);
     const std::string_view text = s != nullptr ? s->view() : std::string_view();
     auto *arrayType             = ArrayType::create(Type::String());
@@ -339,8 +339,8 @@ std::optional<int64_t> sliceBound(ArgsView &norm, size_t at) {
 }
 
 /// The record `Range`, built from the three numbers it names: the value form that `range(a, b, s)`
-/// (`:struct/range`) and `to_range(a, b, s)` (`:range/to_range`) both are (design principles 4.2,
-/// 5.4). The record is the declaration's own type, which the resolver hands the kernel as the
+/// (`:struct/range`) and `to_range(a, b, s)` (`:range/to_range`) both are (design principles 6.2,
+/// 7.4). The record is the declaration's own type, which the resolver hands the kernel as the
 /// result type (`:op/mem_blocks` reads its four fields the same way), so the fields are written
 /// through it and nothing here copies the shape of `Range`. `spelled` is the name the fault names:
 /// one value, two spellings, and the sentence says which was written. An end the program left out
@@ -422,7 +422,7 @@ slot_t __range_ints__(ArgsView &with, ArgsView &norm, Context &ctx) {
 namespace {
 
 // The positions a slice takes along the one axis it names, as the run reads them: the rule is
-// `camel::core::slicePositions` (design principles 3.9 and 5.4), and what this function adds is
+// `camel::core::slicePositions` (design principles 3.6 and 7.4), and what this function adds is
 // the fault the run gives -- a step of 0 names no walk at all, and a position the axis does not
 // have is `SliceOutOfRange`. A bound past the axis is still a fault, so an empty range names a
 // place the axis has.
@@ -487,7 +487,7 @@ Int64 parentIndexOfSlice(
 /// The axis an index node names, read the way a slice's is (`sliceAxis`, `rtdata/axis.h`): a
 /// position counted from 0 and a fault when the value is not one. A subscript names the axis of
 /// every written dimension, and the one it leaves out is 0 -- the first dimension, which is what
-/// `t[i]` is (design principles 5.4).
+/// `t[i]` is (design principles 7.4).
 Int64 indexAxis(const Array *arr, Int64 axisArg) {
     return static_cast<Int64>(requireAxis(
         axisArg,
@@ -584,7 +584,7 @@ void scatterSliceGradient(
 } // namespace
 
 // `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`, `t[..]` and `slice(t, axis, a, b, s)`: one
-// slice node, whichever of the two spellings wrote it (design principles 5.4). The five words are
+// slice node, whichever of the two spellings wrote it (design principles 7.4). The five words are
 // the value, the axis, the two bounds and the step; a bound the program did not write is null, so
 // the argument count does not tell the two spellings apart and the bounds do.
 //
@@ -611,7 +611,7 @@ slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
         sliceRange(arr->dim(at), sliceBound(norm, 2), sliceBound(norm, 3), step);
     std::vector<int64_t> extents = slicedExtents(arr, at, range);
     if (axis == 0 && range.step == 1 && arr->isCompact()) {
-        // A slice is a view sharing the data block (design principles 5.4).
+        // A slice is a view sharing the data block (design principles 7.4).
         return rtdata::toSlot(
             Array::view(arr, extents, static_cast<uint64_t>(range.start * arr->step(0))));
     }
@@ -633,7 +633,7 @@ slot_t __slice_sub__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 // `s[a..b]`, `s[range(a, b, s)]` and `slice(s, 0, a, b, s)` on a string: the same slice as an
-// array's, over the string's code points (design principles 5.4, 11.1), so `'中文字'[1..3]` is
+// array's, over the string's code points (design principles 7.4, 14.5), so `'中文字'[1..3]` is
 // `'文字'`. A string has one axis; naming another is the same fault an array of rank 1 gives.
 slot_t __slice_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
@@ -754,7 +754,7 @@ ArrayType *resultArrayType(Type *declared, const Array *values, std::span<const 
 
 } // namespace
 
-// `t[i]` on an array, along the axis the call names (design principles 5.4): the i-th position on
+// `t[i]` on an array, along the axis the call names (design principles 7.4): the i-th position on
 // that dimension, with every other coordinate left as it is. The result is the value's type one
 // dimension fewer -- the element itself for a rank-1 array, and the whole row, or a deeper slab,
 // for a higher rank. `t[i]` is the first dimension's, which is the case a two-word call is;
@@ -770,7 +770,7 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const Int64 raw     = norm.get<Int64>(1);
     const Int64 axisArg = norm.size() >= 3 ? norm.get<Int64>(2) : 0;
     if (arr->rank() == 0) {
-        // A value of rank zero has no positions: it is the element itself (design principles 5.4),
+        // A value of rank zero has no positions: it is the element itself (design principles 7.4),
         // so there is nothing to index and nothing to hand back. Refused here rather than read as
         // an extent the value has not.
         throwRuntimeFault(
@@ -781,7 +781,7 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto at    = static_cast<size_t>(axis);
     // The read the type states decides which positions are in range, and the two reads below count
     // different things: the first dimension's position hands back that row, while a read whose
-    // result type is not an array is the value's own element (design principles 5.4) -- the flat
+    // result type is not an array is the value's own element (design principles 7.4) -- the flat
     // element an open-rank value holds, and the slot a fill's computed element occupies
     // (`Backward::visitFill`, modules/autodiff/pullback.cpp). That read counts every element the
     // value has, so its bound is the element count: counting the first dimension refused `x[3]` on
@@ -810,7 +810,7 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
         // (`Array::firstDimensionElement`), a view of the row when the array is compact -- unless
         // the type says the read is the element itself, which is how an open-rank value (`f32[..]`)
         // is read as the numbers it holds: that one takes the slot, the element read the value's
-        // own type states (design principles 5.4).
+        // own type states (design principles 7.4).
         return arr->firstDimensionElement(static_cast<uint64_t>(raw));
     }
     // The result is the value's type with that dimension dropped: every other coordinate is the
@@ -838,11 +838,11 @@ slot_t __index_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 // `t[idx]` with `idx` an int array: the positions the indices name, in that order, along the
 // dimension the third word names -- 0, the first dimension, when the call writes no third word
-// (the `take` of design principles 5.4). The result keeps the value's rank: its length on that
+// (the `take` of design principles 7.4). The result keeps the value's rank: its length on that
 // dimension is the number of indices and every other dimension keeps its own. It is a copy: an
 // arbitrary order of positions shares no block with the array they were taken from. An index
 // outside that dimension, negative included, is a fault with the index as written; a repeated
-// index repeats its position, and its gradient accumulates there (design principles 9.9).
+// index repeats its position, and its gradient accumulates there (design principles 12.1).
 slot_t __idx_take_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     (void)ctx;
@@ -897,7 +897,7 @@ slot_t __last_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const size_t n = arr->size();
     if (n == 0) {
         // No last element: the same fault as the index of an empty array would be, named with
-        // the position that does not exist (design principles 5.4).
+        // the position that does not exist (design principles 7.4).
         throwRuntimeFault(RuntimeDiag::IndexOutOfRange, Int64{-1}, "an array", size_t{0});
     }
     const slot_t element = arr->get<slot_t>(n - 1);
@@ -937,7 +937,7 @@ slot_t __concat_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 namespace {
 // A new array holding the elements of `arr` and room for `extra` more. The operators below
-// return new arrays and leave their argument as it was (design principles 11.3): an array
+// return new arrays and leave their argument as it was (design principles 14.5): an array
 // that a program still refers to never changes. The room makes the appends that follow
 // cheap; it is not visible, only `size()` elements exist.
 Array *copyWithRoom(const Array *arr, size_t extra, const ArrayType *arrType) {
@@ -995,7 +995,7 @@ slot_t __copy_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 // `xs->append<v>` on a value no one else can see (the plan answers a loop state's append in
 // place: `runtime::planLoopStateReuse`): the same call, but the array may take the element in
-// place when it owns its storage (design principles 10.5). When it cannot - an array of
+// place when it owns its storage (design principles 3.5). When it cannot - an array of
 // references, a view, a block another value may write - it copies exactly like `append`, so the
 // result is the same either way. A block shared only with views of this array is still this
 // array's own for an append: the write lands past the end every view was made over
@@ -1014,7 +1014,7 @@ slot_t __append_owned_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 slot_t __contains_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // "Equals" is the `==` of the element type: by content for arrays, tuples and structs,
-    // as numbers for floats (design principles 4.2).
+    // as numbers for floats (design principles 6.2).
     Array *arr           = norm.get<Array *>(0);
     const slot_t item    = with.get<slot_t>(0);
     const Type *elemType = tt::as_ptr<ArrayType>(norm.type(0))->elemType();
@@ -1038,7 +1038,7 @@ slot_t __contains_str__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // ------------------------------------------------------------------- tangent arrays
 //
 // The tangent of an array is the array of the tangents of its elements (design principles
-// 9.9): `T[]` has the tangent `tangent(T)[]`, and an array of a type without a tangent has
+// 12.1): `T[]` has the tangent `tangent(T)[]`, and an array of a type without a tangent has
 // none at all. These three operators are how a gradient graph adds two such arrays, makes a
 // zero one shaped like a primal array, and adds one element's gradient at an index (the
 // reverse of `xs[i]`, a scatter-add). They recurse on the tangent type, so an array of
@@ -1345,7 +1345,7 @@ slot_t moduleAddTangent(Context &ctx, Type *tangentType, slot_t lhsSlot, slot_t 
 
 // `tangent/add_arr(lhs, rhs)`: the elementwise sum of two tangent arrays. The tangent of an
 // array is the array of its elements' tangents, so a tangent of any rank is summed element by
-// element and the sum has the shape of the left one (design principles 9.9).
+// element and the sum has the shape of the left one (design principles 12.1).
 slot_t __tangent_add_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)with;
     auto *arrayType = tt::as_ptr<ArrayType>(norm.type(0));
@@ -1432,7 +1432,7 @@ slot_t __tangent_zeros_n__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 // `tangent/scatter_add_arr(dx, i, dy[, axis])`: `dx` with `dy` added at the position `i` along
 // `axis`, which is the call's fourth word and 0 -- the first dimension -- when the call writes no
-// fourth word. The reverse of `t[i]` (design principles 5.4, 9.9): the gradient of what a position
+// fourth word. The reverse of `t[i]` (design principles 7.4, 12.1): the gradient of what a position
 // took goes back to that position in the array's gradient. What a position takes is the element it
 // names for a rank-1 array -- one slot, the case a three-word call is -- and the whole slab along
 // the axis for a higher rank, which is the row of a rank-2 array. `dx` is the zero tangent of the
@@ -1440,7 +1440,7 @@ slot_t __tangent_zeros_n__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // position the subscript did not take keeps the zero it holds.
 //
 // A read of an open-rank value takes the element itself at a flat position (`__index_arr__`, design
-// principles 5.4), so its gradient goes back to that flat position and the bound is the element
+// principles 7.4), so its gradient goes back to that flat position and the bound is the element
 // count, not the first dimension's length -- the same two counts `__index_arr__` decides between.
 // `dy` is what the read took's tangent: the element's (one slot, not an array) when the read was
 // the element, and the slab's (an array) when it was the slab.
@@ -1512,7 +1512,7 @@ slot_t __tangent_scatter_add_arr__(ArgsView &with, ArgsView &norm, Context &ctx)
 // `tangent/scatter_take_arr(base, indices, delta[, axis])`: `base` with `delta`'s elements added
 // back at the positions the indices name along `axis`, a repeated index accumulating, and 0 -- the
 // first dimension -- when the call writes no fourth word. The reverse of `t[idx]`, which takes
-// whole slabs along that dimension (design principles 5.4, 9.9): the gradient of the slabs a take
+// whole slabs along that dimension (design principles 7.4, 12.1): the gradient of the slabs a take
 // gathered goes back to where it gathered them, and every other position of `base` keeps the zero
 // tangent it holds. `base` is the zero tangent of the array the subscript was taken from: its
 // shape is the array's, its elements give the zeros. The indices are discrete, so nothing reaches
@@ -1618,7 +1618,7 @@ slot_t __tangent_scatter_slice_arr__(ArgsView &with, ArgsView &norm, Context &ct
                 like->rank()));
     }
     // The result is the tangent of the parent, so it is created with that type: the value the
-    // adjoint hands back states the element type the forward value has (design principles 9.9),
+    // adjoint hands back states the element type the forward value has (design principles 12.1),
     // and a downstream operator reading a slice's gradient reads that type off the value. An
     // array created without a type holds bare slots and names no element type at all.
     Array *result = Array::createAt(
@@ -1791,7 +1791,7 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // printer says why), and `Builder::memberReadNodeOf` writes the member the type has as a constant
 // `with` argument. So the two reports below are the kernel's guard for a graph a tool builds by
 // hand, not a fault the language raises: the record states that a read cannot fault, which is what
-// the `ACCS` kind answered and what the declaration now states (design principles 3.9). The
+// the `ACCS` kind answered and what the declaration now states (design principles 3.6). The
 // index report is where `[]` reports the same one of the same value (`:op/idx_str`); the field
 // report is this read's own, because a field name is static and only a graph built by hand can
 // carry one the type does not have. Either way the call is left without a value instead of

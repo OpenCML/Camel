@@ -287,11 +287,11 @@ Value Builder::visitImportDecl(cst::ImportDecl context) {
         import_->setPath(context->get<cst::ModuleName>()->text());
     }
     if (context->get<cst::IdentDef>()) {
-        // `import m as x`: the module under another name (design principles 10.2).
+        // `import m as x`: the module under another name (design principles 14.2).
         import_->setAs(Reference(context->get<cst::IdentDef>()->text()));
     } else if (context->get<cst::BracedImports>() || context->get<cst::ImportItem>()) {
         // importItem : identDef ('as' identDef)? -- the name in the module, then the name
-        // it has here. `import a from m` is `import { a } from m` (design principles 10.2).
+        // it has here. `import a from m` is `import { a } from m` (design principles 14.2).
         std::vector<Reference> refs;
         std::vector<Reference> locals;
         bool renamed     = false;
@@ -352,7 +352,7 @@ usingNamespaceDecl : USING NAMESPACE identRef ;
 */
 Value Builder::visitUsingNamespaceDecl(cst::UsingNamespaceDecl context) {
     ENTER("UsingNamespaceDecl");
-    // As written: what it names is found where it is used (design principles 10.2).
+    // As written: what it names is found where it is used (design principles 14.2).
     Reference ref        = value_cast<Reference>(visitIdentRef(context->get<cst::IdentRef>()));
     node_ptr_t usingNode = createNodeAs<UsingNamespaceLoad>(ref);
     setNodeTokenRangeByContext(usingNode, context);
@@ -367,7 +367,7 @@ Value Builder::visitBlockStmt(cst::BlockStmt context) {
     ENTER("BlockStmt");
     node_ptr_t res = any2node(visitStmtBlock(context->get<cst::StmtBlock>()));
     // A decorator before a block decorates the block as a function of no parameters called where
-    // it is written (language reference 7.6): the decorators are the block's second child. The
+    // it is written (docs/reference/tags.cn.md 1): the decorators are the block's second child. The
     // removed spellings and the retired attribute keep their own explanation.
     node_ptr_t decorators = nullptr;
     for (const auto &anno : context->all<cst::FuncAnno>()) {
@@ -383,7 +383,7 @@ Value Builder::visitBlockStmt(cst::BlockStmt context) {
     if (decorators) {
         *res << decorators;
     }
-    // The tag uses written before the block (`#tag { ... }`, design principles 6.2): a third
+    // The tag uses written before the block (`#tag { ... }`, design principles 9.2): a third
     // child, after the decorators.
     addTagUses(res, context);
     LEAVE("BlockStmt");
@@ -458,7 +458,7 @@ Value Builder::visitBlockExpr(syn::Node context) {
 }
 /*
         | ('export')? 'tag' identDef '=' bracketIdents ;
-A tag is a name in the namespace of functions and types (design principles 6.2). The AST keeps
+A tag is a name in the namespace of functions and types (design principles 9.2). The AST keeps
 the positions as a bit set (TagPosition), the type parameters and the condition as written, the
 parameters as written, the members of a group and the passes its declaration names; the GCT
 builder registers the tag with them.
@@ -495,7 +495,7 @@ Value Builder::visitTagDecl(cst::TagDecl context) {
 
     if (const auto group = context->get<cst::BracketIdents>()) {
         // `tag finite_math = [no_nans, no_infs]`: a group of tags, written where any of them
-        // may be written. It has no facts of its own (design principles 6.2).
+        // may be written. It has no facts of its own (design principles 9.2).
         if (const auto list = group->get<cst::IdentList>()) {
             for (const auto ident : list->all<cst::IdentDef>()) {
                 decl->addAlias(qualifyRef(Reference(ident->text())));
@@ -649,7 +649,7 @@ namespaceDecl : frontMatter? 'namespace' identRef '{' SEP? (namespaceItem SEP?)*
 */
 Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
     ENTER("NamespaceDecl");
-    // A namespace carries facts as tags, never a decorator (design principles 6.1, 6.2).
+    // A namespace carries facts as tags, never a decorator (design principles 9.1, 9.2).
     for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
         rejectDecoratorOnDeclaration(
             funcAnno,
@@ -689,7 +689,7 @@ Value Builder::visitNamespaceDecl(cst::NamespaceDecl context) {
     pushNamespace(nsRef);
 
     // The `using namespace` of the block apply to the declarations of the block (design
-    // principles 10.2), wherever in the block they are written: each declaration carries them,
+    // principles 14.2), wherever in the block they are written: each declaration carries them,
     // and they are not declarations of the module.
     std::vector<Reference> usings;
     for (const syn::Node item : context->nodes()) {
@@ -894,7 +894,7 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
     // The clause's words (`spelling`, `pure`, `panic`) are read by the clause component
     // (`readClauseWords`), which is the one place that tells them apart: the tokens run together
     // without white space, so a leading `pure` is the word while `uses pure` names a resource of
-    // that name, and `panic` stands beside `pure` (design principles 3.9) with no list to follow.
+    // that name, and `panic` stands beside `pure` (design principles 3.6) with no list to follow.
     // This visit builds the node out of what that reading gives it and then reads the entries.
     const ClauseWords words = readClauseWords(context->text());
     clause->setSpelling(words.spelling);
@@ -938,7 +938,7 @@ Value Builder::visitResourceClause(cst::ResourceClause context) {
 
 Value Builder::visitTypeDecl(cst::TypeDecl context) {
     ENTER("TypeDecl");
-    // A type decorator is a type function applied to the declared type (design principles 6.1):
+    // A type decorator is a type function applied to the declared type (design principles 9.1):
     // `@D type T = E` is `type T = D<E>`, `@D<a>` makes the declared type the last type argument,
     // a generic declaration is decorated per instance, and a struct or enum is decorated with the
     // named type it declares. The decorators apply bottom-up, so `@A @B type T = E` is
@@ -1010,7 +1010,7 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
         unwrapNodeAs<TypeDeclLoad>(typeDeclNode)->setDerived(derivedDeclaration);
     }
     // A parameter of a type function is a type name or a compile-time value (design principles
-    // 5.6): `type Pair<T> = (T, T)` names types, `type Buf<T, constas n: int> = T[n]` also takes
+    // 7.6): `type Pair<T> = (T, T)` names types, `type Buf<T, constas n: int> = T[n]` also takes
     // the value a use writes at that position. The names are kept in the order written, which is
     // the order a use gives its arguments in; a value is kept beside them, with the type it is
     // declared at and the default it may write, in the node a parameter of a function is
@@ -1029,7 +1029,7 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
         setNodeTokenRangeByContext(valueNode, param);
         // A value parameter writes its type; one that does not keeps a pair with no type child, as
         // a `constas` parameter of a function does, so that the semantic stage reports the type it
-        // needs instead of the parser refusing the text (design principles 5.4).
+        // needs instead of the parser refusing the text (design principles 7.4).
         if (param->type()) {
             *valueNode << any2node(visitType(param->type()));
             node_ptr_t dataExprOptNode = createNodeAs<OptionalLoad>("DataExpr");
@@ -1080,7 +1080,7 @@ Value Builder::visitTypeDecl(cst::TypeDecl context) {
         }
         *typeDeclNode << decorators;
     }
-    // The tag uses written before the type declaration (design principles 6.2): read when the
+    // The tag uses written before the type declaration (design principles 9.2): read when the
     // type is compiled, `on type` for the declaration and `on field` for its fields.
     addTagUses(typeDeclNode, context);
     LEAVE("TypeDecl");

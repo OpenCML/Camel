@@ -80,7 +80,7 @@ using TensorFacts = ::camel::tensor::TensorFacts;
 class InferContext {
   public:
     /// `sourceLevel` says the inference resolves a call a program wrote, where design principles
-    /// 5.1's literal rule has already run and a scalar of another type than the tensor's element
+    /// 7.1's literal rule has already run and a scalar of another type than the tensor's element
     /// type is a value to report. A pass that reads a graph again (the exporter, the tiles
     /// compiler) infers with the default: it must keep the tolerance the program was compiled
     /// under, because a generic function's body was inferred with open element types and a
@@ -176,7 +176,7 @@ struct OpDef {
     size_t ordinaryParams = 0;
     /// The element type of the result is not in the arguments: the call writes it
     /// (`zeros::<f32>(shape)`) or the position gives it (`let x: f32[2, 3] = zeros(...)`), and a
-    /// call that does neither is refused (design principles 5.1: no default element type).
+    /// call that does neither is refused (design principles 7.1: no default element type).
     bool elementFromCall = false;
     VjpFn vjp = nullptr; // reverse-mode rule; nullptr when the operator is not differentiable
     FoldFn foldFromTypes = nullptr; // constant result from argument types, when they fix it

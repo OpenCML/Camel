@@ -202,7 +202,7 @@ OperatorFault describe(const camel::core::error::RuntimeFault &fault) {
     const auto d = camel::core::error::DiagnosticBuilder::of(fault.diag(), nullptr)
                        .commit(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]);
     // A fault the program raised with `fail('Kind', message)` is reported under the kind it wrote,
-    // not under the catalogue entry it travels as (design principles 3.9, RuntimeFault::kind): the
+    // not under the catalogue entry it travels as (design principles 3.6, RuntimeFault::kind): the
     // VM renders it that way, and a reader comparing the two paths must not see two names for
     // one fault.
     const std::string name =
@@ -334,7 +334,7 @@ Value call(
     try {
         // The runtime is started inside this guard: the first call is where a program learns that
         // a module linked into it could not be registered, and that is a fault reported at the
-        // call's site (design 9, principles 7.1) with a non-zero exit -- not an exception out of
+        // call's site (design 9, principles 8.1) with a non-zero exit -- not an exception out of
         // `main`, which would end the process without a report.
         ::operator_t op = operatorFor(uri);
         ArgsOfCall normArgs(norm);

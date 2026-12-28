@@ -28,7 +28,7 @@ struct Operand {
     type::TypeCode dtype = type::TypeCode::Int32;
     std::span<const int64_t> shape;
     /// True for a Camel scalar: a value, not a tensor. It takes the other operand's element
-    /// type when the two meet (design principles 5.1, the literal takes its context), so a
+    /// type when the two meet (design principles 7.1, the literal takes its context), so a
     /// `2.0` in `x * 2.0` never turns an f32 tensor into an f64 one.
     bool scalar = false;
 
@@ -41,7 +41,7 @@ struct Operand {
 ///
 /// The union has a member for every scalar type an operator takes, the two reduced-precision
 /// floats included: beside a tensor the scalar takes the element type the operator declares
-/// (design principles 5.1), and a kernel computing in that element type reads the operand where it
+/// (design principles 7.1), and a kernel computing in that element type reads the operand where it
 /// lies (`asDType` hands the caller the operand's own bytes when the two dtypes agree), so a bf16
 /// or an f16 scalar has to be stored as its own two-byte pattern. Stored through a wider member it
 /// is not that value: a bool writes 0 or 1 into the low byte, which read as an element of the type

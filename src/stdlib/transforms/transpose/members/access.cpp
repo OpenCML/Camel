@@ -47,7 +47,7 @@ bool MemberWalk::nodeAccess(gc_node_ref_t ref, const camel::runtime::GCNode *nod
     // (`MemberKind::StructKey`), and a symbol is not an index. The place is the field's
     // own index in the declaration, because that -- not the order the body happened to
     // read the fields in -- is the order the parameter's cotangent is assembled in
-    // (design principles 9.9). Resolving the name here is the one place the mapping
+    // (design principles 12.1). Resolving the name here is the one place the mapping
     // lives: this is the only node that says which member was read, so it is the only
     // place that can turn a name into the place the answer has for it.
     const std::optional<MemberRead> read = memberReadOf(*function, ref);

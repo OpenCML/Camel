@@ -15,7 +15,7 @@
 //     a function with itself is not a pass;
 //   * the two readings of every pair agree, under the proposition the rule's licence implies:
 //     - a rule that asks for nothing beyond the default `reassociate`/`contract` must produce the
-//       same bits (design principles 7.2: finite values equal as reals, special values bit for
+//       same bits (design principles 8.2: finite values equal as reals, special values bit for
 //       bit), and the readings are compared as the shortest texts of the values, so a `-0.0` where
 //       `+0.0` was is a difference;
 //     - a rule that also asks for `no_infs`, `no_signed_zeros` or `finite_math` is compared as

@@ -1,5 +1,5 @@
-/// Tail calls do not make the stack grow (design principles 10.6): ten million steps of a
-/// self tail call (it overflowed the native stack, design principles 10.6), and a
+/// Tail calls do not make the stack grow (design principles 13.2): ten million steps of a
+/// self tail call (it overflowed the native stack, design principles 13.2), and a
 /// pair of functions that call each other in tail position, a million steps.
 
 func count(i: int, acc: int) => int {

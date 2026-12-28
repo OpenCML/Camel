@@ -36,7 +36,7 @@
  *                                 part). A number that is not written as a complex one is taken
  *                                 as its real part, with an imaginary part of zero (`1.5` is
  *                                 `1.5+0i`: a literal takes its type from context, design
- *                                 principles 5.1);
+ *                                 principles 7.1);
  *   a struct or tuple             a directory: every leaf is read from
  *                                 `<dir>/<field.path>` (fields and tuple indices joined by
  *                                 dots, the layout nn.save_params writes);
@@ -47,7 +47,7 @@
  * The value `main` returns goes out the same way it would come in (writeEntryResultTo; the
  * output of the command line, `-o` / `--output <file>`, standard output by default) -- it is the
  * value of an ordinary function, written only because the driver was asked to (design principles
- * 9.8). Written to a file: a scalar as a text file holding the literal, a struct
+ * 10.6). Written to a file: a scalar as a text file holding the literal, a struct
  * or tuple as a directory with one file per leaf, a module-defined type through the saver the
  * module registered (a Tensor as a `.npy` file).
  */
@@ -127,7 +127,7 @@ void registerEntryResultSaver(core::type::TypeCode code, EntryResultSaver saver)
  * Has the value the entry graph returns written to the output when a scheduling pass has run
  * the program. `path` is the output file, or empty for standard output. The value is `main`'s
  * own -- an ordinary function's value, not a result of the program and never an exit code
- * (design principles 9.8) -- and the driver writes it out because `main` declared a return type,
+ * (design principles 10.6) -- and the driver writes it out because `main` declared a return type,
  * which is the program asking for it. The type decides nothing else: an `int`, a `bool` and a
  * `byte` are written as any other value is, and none of them is an exit code. The exit code is
  * only what `process::exit(code)` gives; not calling it means 0.
@@ -143,7 +143,7 @@ void registerEntryResultSaver(core::type::TypeCode code, EntryResultSaver saver)
  *
  * A `main` that declares no return type still ends with a value (its body's); the declaration
  * decides only whether the driver may write it out (Context::entryResultDeclared; design
- * principles 9.8). Without a declaration nothing is printed, and with a file that is
+ * principles 10.6). Without a declaration nothing is printed, and with a file that is
  * EntryResultNotWritten.
  *
  * Under a declared `T!`: a value that has not failed is treated as its `T`. A failed one is an
@@ -188,14 +188,14 @@ struct BoundEntryArgument {
 std::vector<BoundEntryArgument> boundEntryArguments();
 
 /**
- * Reports an error value nobody handled (design principles 3.9): the diagnostic stream, in the
+ * Reports an error value nobody handled (design principles 3.6): the diagnostic stream, in the
  * format the command line chose (`json`), located where the error value says it was made. The
  * stream is `diagnosticsOut` when one is given, standard error otherwise; the command line's
  * JSON report is one stream, so a report written into it stays part of the one array the run
  * writes.
  *
  * Two things reach it. The value an entry graph returns, when `main` declares a fallible result
- * (writeEntryResultTo), and the value a pass ends with (`(f: F) => F!`, design principles 9.1):
+ * (writeEntryResultTo), and the value a pass ends with (`(f: F) => F!`, design principles 10.1):
  * the pass driver stops the pipeline there and reports it here, and the run ends with a non-zero
  * exit code (Context::setProcessExitCode). One rule, one report.
  */
@@ -206,7 +206,7 @@ void reportUnhandledError(
 
 /**
  * Reports the error value a pass ended with and returns the exit code the run ends with (design
- * principles 9.1: a pass is `(f: F) => F!`). The driver that ran the pass list calls this, with
+ * principles 10.1: a pass is `(f: F) => F!`). The driver that ran the pass list calls this, with
  * the diagnostic format the command line chose, as soon as it sees PassApplyStatus::Errored and
  * before anything else runs: the value is alive in the frame the pass made it in. The exit code
  * is non-zero, the same one a failed result of `main` gets. The report goes where

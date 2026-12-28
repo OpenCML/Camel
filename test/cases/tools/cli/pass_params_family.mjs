@@ -4,7 +4,7 @@
 
 /**
  * A pass's `with` parameters are checked by the same machinery as a function's parameters
- * (design principles 4.4, 9.3): the same diagnostic codes and the same message text, located at
+ * (design principles 6.4, 10.3): the same diagnostic codes and the same message text, located at
  * the call — the pipeline line for a pass, the source line for a function. If a pass grew its
  * own checker, the two messages would drift apart; this test compares them.
  *

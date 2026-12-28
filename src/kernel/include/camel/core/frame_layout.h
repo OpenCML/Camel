@@ -42,7 +42,7 @@ namespace camel::runtime {
 /// `camel/core/context/frame.h` is written against this record instead of against the graph, which
 /// is what lets a frame's header not include `camel/runtime/graph.h`. The record is a core value
 /// and lives beside that header; its namespace stays `camel::runtime` until a later rename
-/// (docs/technical/12_namespace_convention.md).
+/// (docs/reference/modules.cn.md 4).
 struct FrameLayout {
     /// A record is made in place and freed in place (`graph.cpp`: `new FrameLayout{}`, and `delete`
     /// in `~GCGraph`); no reader copies it, they all hold a pointer to the one record. Copying is
@@ -108,7 +108,7 @@ struct FrameLayout {
     /// (`graph.cpp`), freed in `~GCGraph`, never moved by a collection -- so the share is taken
     /// once per version, on the first ask, and every frame of that version borrows it
     /// (the layout is "freed with the graph";
-    /// docs/technical/22_gcgraph_native_layout.md: "released with the graph", and "only the graph's
+    /// docs/internals/graph-store.cn.md: "released with the graph", and "only the graph's
     /// frames refer to it").
     ///
     /// The type is `const void` because this header must not include `camel/runtime/exec_plan.h`

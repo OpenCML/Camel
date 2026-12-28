@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A compile-time value a parameterised type may take (design principles 5.4, 5.6): a number, which
+ * A compile-time value a parameterised type may take (design principles 7.4, 7.6): a number, which
  * a type function's body reads where an extent stands (`type Buf<T, constas n: int> = T[n]`), a
  * bool, which only a guard of a `match type` can read (`case f32 when wide => f32[8]`), or a
  * static value of a named kind, such as a rule set, which a type function a module computes reads
@@ -18,7 +18,7 @@
  * a function that takes `constas has_aux`, or `Match<rules>` in a signature whose `with` parameter
  * `rules` is the rule set a call gives): what the application says then is decided by the call
  * that binds the parameter, so the application waits for it with the name in place of the value
- * (design principles 5.4: a value enters a type through a value parameter, and which call it is
+ * (design principles 7.4: a value enters a type through a value parameter, and which call it is
  * enters it at the call). Such a value is not a value a program can write: only a deferred
  * application holds one, and the call that resolves it replaces it with what it binds.
  */

@@ -3,7 +3,7 @@
  * the same call as `grad(f, has_aux: true)`.
  *
  * The name stands for two implementations and the value says which one the call reaches. A named
- * argument and a positional one are two ways to write the same value (design principles 4.4), so
+ * argument and a positional one are two ways to write the same value (design principles 6.4), so
  * the two calls answer the same pair, in the same order: `(gradient, aux)` for `grad`.
  *
  * The point is 3 and the pair is `(w * w, w + 10.0)`, so the three quantities differ: value 9.0,

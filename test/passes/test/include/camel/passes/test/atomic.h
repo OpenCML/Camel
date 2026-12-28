@@ -5,7 +5,7 @@
  * Test-only checks of the place of an Atomic region and of the lock manager of the parallel
  * scheduler.
  *
- * The place of an Atomic region (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里):
+ * The place of an Atomic region (docs/design/evaluation/concurrency.cn.md 4: `Atomic` 区域只出现在 `EACH` 的体里):
  * the reading is printed first for the graph the program already is -- the front end builds an
  * Atomic region only from `each ... do atomic`, so a program's own graph is where the rule is seen
  * saying nothing -- and then for the graphs two commits produce from drafts that put the same
