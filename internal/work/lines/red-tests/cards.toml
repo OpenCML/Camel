@@ -28,3 +28,8 @@ after = ["C-1216-1086"]
 id = "C-1216-1117"
 do = "agree_with_fvm 基上红（1082 交回披露）：test/tools/cppexec/expect.txt:415 的 field_name_missing.cml 在基上被类型层 NativeDeclarationForeignOperator 拒（不是程序），agree 1 红非 1082；按现语义处理该 expect 行（改负例或移出）并重录。"
 done = "该 expect 行按现语义改好或移出并记原因；agree_with_fvm 该红转绿或记明；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1119"
+do = "679 只记不改：src/kernel/include/camel/runtime/loop.h:141-142 注释称源码 loop 值不带 collection slot，与 GIR 矛盾（源码 loop 值带 collection slot，679 第一层根因）。改注释对齐 GIR，核 loop.h 与设计页同类说法。"
+done = "注释与 GIR/设计一致、无同类残留；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
