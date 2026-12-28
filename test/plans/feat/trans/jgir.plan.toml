@@ -31,8 +31,12 @@ verify_script = """
   } catch (error) {
     assert(false, `the document is not JSON: ${text.slice(0, 400)}`)
   }
-  const bodies = doc.graphs.flatMap((g) => (g.regions || []).filter((r) => r.kind === 'loop_body'))
-  assert(bodies.length === 1, `expected one loop body region, got ${bodies.length}`)
+  // The document lists the graphs the entry runs, so a consumer's own loop body stands beside
+  // this loop's: the check is on the graph the loop is written in.
+  const graph = doc.graphs.find((g) => g.name === 'counted')
+  assert(graph !== undefined, 'the document carries no graph for counted')
+  const bodies = (graph.regions || []).filter((r) => r.kind === 'loop_body')
+  assert(bodies.length === 1, `expected one loop body region in counted, got ${bodies.length}`)
   const body = bodies[0]
   assert(Array.isArray(body.ports) && body.ports.length > 0, `the loop body names no port: ${JSON.stringify(body)}`)
   assert(body.params && Array.isArray(body.params.norm) && Array.isArray(body.params.with), `the loop body has no parameters: ${JSON.stringify(body)}`)
@@ -58,8 +62,12 @@ verify_script = """
   } catch (error) {
     assert(false, `the document is not JSON: ${text.slice(0, 400)}`)
   }
-  const bodies = doc.graphs.flatMap((g) => (g.regions || []).filter((r) => r.kind === 'loop_body'))
-  assert(bodies.length === 1, `expected one loop body region, got ${bodies.length}`)
+  // The document lists the graphs the entry runs, so a consumer's own loop body stands beside
+  // this loop's: the check is on the graph the loop is written in.
+  const graph = doc.graphs.find((g) => g.name === 'counted')
+  assert(graph !== undefined, 'the document carries no graph for counted')
+  const bodies = (graph.regions || []).filter((r) => r.kind === 'loop_body')
+  assert(bodies.length === 1, `expected one loop body region in counted, got ${bodies.length}`)
   const body = bodies[0]
   assert(Array.isArray(body.ports) && body.ports.length > 0, `the loop body names no port: ${JSON.stringify(body)}`)
   assert(body.params && Array.isArray(body.params.norm) && body.params.norm.length > 0, `the loop body takes nothing in: ${JSON.stringify(body.params)}`)
