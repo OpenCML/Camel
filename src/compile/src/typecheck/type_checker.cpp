@@ -2271,7 +2271,10 @@ struct TypeChecker::Impl {
                     facts->checkedBody =
                         selectedCandidate->declaration != nullptr
                             ? functionOfDeclaration(*selectedCandidate->declaration)
-                            : selectedCandidate->node;
+                            : (selectedCandidate->node != nullptr &&
+                                       selectedCandidate->node->type() == gct::NodeKind::FUNC
+                                   ? selectedCandidate->node
+                                   : nullptr);
                 } else if (
                     selectedCandidate->form == Candidate::Form::CamelGeneric &&
                     selectedCandidate->templateDecl != nullptr &&
@@ -8694,6 +8697,25 @@ struct TypeChecker::Impl {
         site.expectedAt   = node;
         site.whenOwner    = conditionOwner_;
         site.operatorSite = isOperatorUse(named);
+        if (site.localCandidates.empty() && site.row.held) {
+            // A function-typed local value is one function for `f<w>`: the binding declaration is
+            // what the value was bound by, and its type is the function. A name the graph builder
+            // still resolves through a function graph has no local value binding and is unaffected.
+            if (const Binding *binding = localValueBinding(name);
+                binding != nullptr && binding->type != nullptr &&
+                binding->type->code() == TypeCode::Function) {
+                const gct::Node *declaration =
+                    static_cast<const gct::Node *>(binding->record.declaration);
+                if (binding->record.kind == BindingRef::Kind::Parameter && declaration != nullptr &&
+                    declaration->type() == gct::NodeKind::FUNC && declaration->at(0) != nullptr) {
+                    // A parameter has no node of its own in the graph tree: its declaration is
+                    // the function's signature node, never the enclosing function.
+                    declaration = declaration->at(0);
+                }
+                site.localValueDeclaration = declaration;
+                site.localValueSignature   = tt::as_ptr<FunctionType>(binding->type);
+            }
+        }
         if (tapp != nullptr) {
             fillExplicitTypes(*tapp, site.explicitTypes);
         }

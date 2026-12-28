@@ -143,6 +143,12 @@ struct UseSite {
     /// FUNC nodes of local declarations or a top-level expression block that the name table does
     /// not hold. When non-empty they are the row's candidates.
     std::vector<const gct::Node *> localCandidates;
+    /// A function-typed local value (`let f = ...`, a function parameter): the binding
+    /// declaration and the function type the binding writes. A `f<w>` value read through it
+    /// chooses that one function; the binding declaration is recorded as the selected declaration
+    /// (a parameter has no node of its own, so the declaration is the function's signature node).
+    const gct::Node *localValueDeclaration                     = nullptr;
+    const camel::core::type::FunctionType *localValueSignature = nullptr;
     TypeArgView explicitTypes;
     std::vector<ArgView> withArgs; // `with` arguments first
     std::vector<ArgView> normArgs; // ordinary arguments after them

@@ -1707,7 +1707,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         } else if (isDrefNode(node)) {
             node_handle_t chosen{};
             if (boundWithArgs_.contains(node)) {
-                chosen = partialApplicationOf(node, gct->at(0), wanted);
+                chosen = partialApplicationOf(node, gct->at(0));
             }
             if (chosen == nullptr) {
                 chosen = overloadValueFor(node, wanted, gct->at(0));

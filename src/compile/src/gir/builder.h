@@ -1955,12 +1955,6 @@ class Builder {
     // (partialApplicationOf builds the call from it).
     // The `f<w>` expression that made the binding. Everything the partial application makes is
     // located there: the expression itself, not the statement it is written in (1.6).
-    // The candidates of such a binding when the pass being used has several and the position
-    // has not chosen one. The ambiguity is reported when the binding is refused for
-    // good (rejectUnappliedBinding): visiting a value first must not preempt the position
-    // that may still say which function is meant (`apply(scale<2>, 1.5)`).
-    std::unordered_map<node_handle_t, std::vector<camel::core::type::FunctionType *>>
-        ambiguousBindings_;
     // The default of a parameter (design principles 6.4): the constant a call
     // fills in when it leaves the parameter out, and the expression it was written as (where a
     // diagnostic about it points). Evaluated once, where the declaration is, and the same value
@@ -4031,13 +4025,10 @@ class Builder {
     /// `f<w>` used as a value (design principles 6.4): the function that calls `f` with the
     /// `with` arguments bound to `target` and takes the rest, as its function value. It is a
     /// closure: a graph of its own that captures the bound values, which enter it through
-    /// ports like any captured name; no node kind is added. `expected`, when given, is the
-    /// function type the position asks for and selects among overloads. Returns nullptr,
-    /// leaving the binding in place, when `target` does not name one function for these
-    /// arguments.
-    node_handle_t partialApplicationOf(
-        node_handle_t target, const GCT::node_ptr_t &origin,
-        camel::core::type::FunctionType *expected = nullptr);
+    /// ports like any captured name; no node kind is added. The checker's record selects the
+    /// declaration and its signature; returns nullptr, leaving the binding in place, when the
+    /// record did not select one.
+    node_handle_t partialApplicationOf(node_handle_t target, const GCT::node_ptr_t &origin);
     /// The top-level declaration `graph` is, when it is the function a rule with `with`
     /// parameters is written as (design principles 7.5); nullptr for every other graph. The mark
     /// is on the declaration's FUNC node, so a use above the declaration and an imported rule
