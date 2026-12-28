@@ -360,6 +360,14 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
                     if (seen.when == nullptr) {
                         seen.when = candidate.when;
                     }
+                    if (seen.module == nullptr && candidate.module != nullptr) {
+                        // The copy that stays is the same declaration reached by a path that
+                        // did not name its module; the condition it just took is read in the
+                        // module that wrote it (`ConditionContext`), so it carries that module
+                        // with the condition.
+                        seen.module     = candidate.module;
+                        seen.moduleName = candidate.moduleName;
+                    }
                     return;
                 }
             }
