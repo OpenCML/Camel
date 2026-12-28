@@ -1399,17 +1399,18 @@ uint64_t sampleStreamOf(uint64_t seed, std::string_view identity) {
     const camel::runtime::GraphId id =
         subject->graph() != nullptr ? subject->graph()->id() : camel::runtime::kInvalidGraphId;
     mm::NoCollectionScope noCollection;
-    auto *function =
-        static_cast<::Function *>(subject->clone(mm::autoSpace(), norm.type(index), false));
     auto *target = committed->graph(id);
     if (target == nullptr) {
         target = committed->root();
     }
     // The value keeps the table its module has in the committed program; a root graph carries the
-    // committed program's root table.
-    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*committed, target);
-    function->rebind(target, table);
-    return function;
+    // committed program's root table. It is made over the pair the committed program gives the
+    // graph, with a copy of the subject's captures.
+    return ::Function::createOver(
+        *subject,
+        target,
+        mm::autoSpace(),
+        camel::runtime::holderTableOf(*committed, target));
 }
 
 /// One application of rules: the program it produced and what the engine counted while applying
@@ -1666,6 +1667,25 @@ struct MetricField {
     slot_t raw    = NullSlot;
 };
 
+/// The id of the graph `program` resolves a by-name callee `name` of the draft's graph to: the
+/// draft's graph when the program holds it (its table is derived from the set), else the table the
+/// key's module declares, which the program holds for every module it loads. A name no table holds
+/// answers an invalid id.
+camel::runtime::GraphId resolvedCalleeId(
+    const camel::runtime::Program *program, const camel::runtime::GraphDraft &draft,
+    camel::core::SymId name) {
+    if (program == nullptr || name == camel::core::kEmptySym) {
+        return camel::runtime::kInvalidGraphId;
+    }
+    const camel::runtime::GCGraph *held = program->graph(draft.id());
+    const camel::runtime::GCGraph *target =
+        held != nullptr ? program->calleeOfName(program->enclosingTable(held), name) : nullptr;
+    if (target == nullptr) {
+        target = program->calleeOfName(program->declaredTable(name), name);
+    }
+    return target != nullptr ? target->id() : camel::runtime::kInvalidGraphId;
+}
+
 /// Builds the `Match<rules>` value of one candidate for its metric. A `Node` field is a handle of
 /// the draft the candidate was matched in; a `Graph` field (a generic rule's function parameter) is
 /// a handle of the callee's graph, or the matched node's handle where the callee is an operator
@@ -1722,17 +1742,7 @@ MetricMatchArg matchValueOf(
                                   header->kind == camel::runtime::GCNodeKind::Bind)) {
             const camel::core::SymId name = draft.calleeNameOf(node);
             if (name != camel::core::kEmptySym) {
-                if (program != nullptr) {
-                    const camel::runtime::GCGraph *target = program->calleeOfName(
-                        program->enclosingTable(program->graph(draft.id())),
-                        name);
-                    if (target == nullptr) {
-                        target = program->calleeOfName(program->declaredTable(name), name);
-                    }
-                    if (target != nullptr) {
-                        callee = target->id();
-                    }
-                }
+                callee = resolvedCalleeId(program, draft, name);
             } else {
                 callee = draft.calleeIdOf(node);
             }
@@ -1889,17 +1899,7 @@ MetricMatchArg matchValueOf(
                                           header->kind == camel::runtime::GCNodeKind::Bind)) {
                     const camel::core::SymId name = draft.calleeNameOf(bound);
                     if (name != camel::core::kEmptySym) {
-                        if (program != nullptr) {
-                            const camel::runtime::GCGraph *target = program->calleeOfName(
-                                program->enclosingTable(program->graph(draft.id())),
-                                name);
-                            if (target == nullptr) {
-                                target = program->calleeOfName(program->declaredTable(name), name);
-                            }
-                            if (target != nullptr) {
-                                callee = target->id();
-                            }
-                        }
+                        callee = resolvedCalleeId(program, draft, name);
                     } else {
                         callee = draft.calleeIdOf(bound);
                     }

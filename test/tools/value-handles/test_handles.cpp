@@ -726,7 +726,7 @@ TEST(NativeTarget, MetadataCloneEqualsPrintAndRegionMaking) {
     EXPECT_EQ(region.objectBytes(), 0u);
 }
 
-TEST(NativeTarget, RebindRejectsNativeTarget) {
+TEST(NativeTarget, CreateOverRejectsNativeTarget) {
     using camel::core::mm::autoSpace;
     using camel::core::type::TupleType;
     using camel::core::type::Type;
@@ -736,7 +736,10 @@ TEST(NativeTarget, RebindRejectsNativeTarget) {
     target.entry = &nativeZero;
     Function *raw = Function::createNative(target, emptyClosure, autoSpace());
     Fn<int64_t()> function(raw);
-    EXPECT_DEATH(raw->rebind(makeTestGraph(camel::runtime::GraphId{1})), "native target");
+    camel::runtime::GCGraph *graph = makeTestGraph(camel::runtime::GraphId{1});
+    EXPECT_DEATH(
+        (void)Function::createOver(*raw, graph, autoSpace(), test_support::envTableOfGraph(graph)),
+        "native target");
 }
 
 } // namespace

@@ -205,7 +205,9 @@ void attachModuleTable(
         }
         const camel::runtime::EnvTable *ownTable = own->table(moduleKey);
         target.setEnvTables(own, ownTable);
-        rebindProgramFunctionValues(target);
+        // The program's static function values were deferred until the set is attached
+        // (`materializeDeferredFunctionValues`), so each is made over the table this program
+        // derives for its graph: no value names another program's table and none is rebound.
     }
     // The table (when its module has one) and the root are all in place: the program is finished
     // and becomes an answer to `programOf`, once. A program whose root is still missing is refused

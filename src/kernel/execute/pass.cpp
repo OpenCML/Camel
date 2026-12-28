@@ -2698,10 +2698,10 @@ struct CarriedFunction {
 
 /// The function value a pass hands on, with the captures the value it was applied to carried
 /// over. A product that rewrites the same function graph and carries no closure of its own is a
-/// rewrite of that value: its captures are the previous value's, rebound to the product's program,
-/// graph and table. A product naming another graph, or carrying captures of its own, is used as it
-/// is. `keepPreviousOnSameGraph` lets a caller holding the previous value itself receive that
-/// value when the product names the same graph version instead of a rebound copy.
+/// rewrite of that value: the result is made over the product's graph and table, carrying a copy
+/// of the previous value's captures. A product naming another graph, or carrying captures of its
+/// own, is used as it is. `keepPreviousOnSameGraph` lets a caller holding the previous value itself
+/// receive that value when the product names the same graph version instead of a copy over it.
 CarriedFunction carryFunctionCaptures(
     const Function *previous, std::shared_ptr<camel::core::mm::RootHandle> productRoot,
     bool keepPreviousOnSameGraph) {
@@ -2735,9 +2735,10 @@ CarriedFunction carryFunctionCaptures(
         return rootedPrevious();
     }
     const camel::core::mm::NoCollectionScope noCollection;
-    auto *result = static_cast<Function *>(
-        previous->clone(camel::core::mm::autoSpace(), productGraph->funcType(), false));
-    result->rebind(productGraph, productTable);
+    // The product names the same function identity in its own graph version and table: the value
+    // is made over the product's pair, carrying a copy of the previous value's captures.
+    auto *result =
+        Function::createOver(*previous, productGraph, camel::core::mm::autoSpace(), productTable);
     return CarriedFunction{std::make_shared<camel::core::mm::RootHandle>(
         camel::core::mm::autoSpace(),
         result,

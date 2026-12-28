@@ -779,10 +779,10 @@ class Program final : public camel::core::rtdata::Object {
     /// The context this program is of (context(), non-owning): the rules a rewrite types a node
     /// through are that context's, and they go out of the world with it.
     std::shared_ptr<camel::core::context::Context> context_;
-    /// The environment tables of this load (envTables()). The load attaches them; a copy is a
-    /// different program and carries none. The tables are immutable; the set and the tables are
-    /// graph-space objects the manager's sweep frees, and this program is one of the roots that
-    /// keeps them (the transitional index).
+    /// The module whose table each graph's body reads its names in, recorded by the graph's
+    /// creator (`recordGraphTableModule`) while a program is being built: the compile side reads
+    /// it to link the table set (`buildEnvTables`). It is no table record: the table a graph
+    /// belongs to is derived from the set's entries and root table (`enclosingTable`).
     std::unordered_map<GraphId, std::string> graphTableModules_;
     /// Whether the commit that produced this program recorded made graphs (see hasMadeRecord); the
     /// record of a single graph is the graph's own flag (`GCGraph::madeByPass`).
@@ -890,31 +890,6 @@ const Program *closureProgramFor(camel::core::context::Context &context, Functio
 const Program *makeProgram(
     camel::core::context::Context &context, const Program *base, std::span<GCGraph *const> graphs);
 
-/// Makes the function values the static slots of `graphs` hold name the graph `program` holds.
-///
-/// A function value names the graph of the program it was made in (`Function::graph`, func.h), and
-/// what it names has to be the version that program holds: the back end places a graph by asking
-/// the program for its id. A value can name a version the program no longer holds when it was
-/// cloned while the commit was still making the versions (a graph of the closure allocated after
-/// the holder), or when it was made by an encode whose graph bodies were installed afterwards (a
-/// unit read from the module cache, whose graph numbers held placeholders at the encode). This
-/// rebinds each value whose graph id `program` holds a version at -- in the slots of `graphs` and
-/// of the closures the values capture -- to the version `program` holds, and makes the value name
-/// `program`. A value still naming `previous`, the program a commit replaced, follows the new
-/// program the same way: an entry value the root carries, and a value the commit cloned over a
-/// graph the commit's program holds (`freshFunctions`, the values the commit's encode cloned). A
-/// value the commit kept on `previous` follows only where the graph holding it names its graph in
-/// its reference table. A value with no table yet follows when its graph is one of the program's
-/// module graphs (a module function's value made before the tables were attached); a transform's
-/// value over a graph no module table names keeps the program its graph was made in. A value
-/// naming another program keeps what it names, and a value naming a graph `program` holds nothing
-/// at is left as it is.
-void rebindProgramFunctionValues(
-    Program &program, std::span<GCGraph *const> graphs, const Program *previous = nullptr,
-    const std::unordered_set<const ::Function *> *freshFunctions = nullptr);
-/// The same over every graph `program` holds.
-void rebindProgramFunctionValues(Program &program);
-
 /// Whether `value` is a value of `program`. A value names the program it belongs to through the
 /// environment table it carries: a table set is attached to one program, and the graph manager
 /// records which program attached it (`Program::environmentTableOwner`), so the table, not the
@@ -929,12 +904,15 @@ bool valueBelongsToProgram(const Program &program, const Function &value);
 
 /// Gives a published program the module table its values resolve names in: the table the program
 /// that built the rule's sides attached, handed over with the instance as it was made. A program
-/// built while its module is still compiling has no table yet and takes it when it is first read.
-/// The pinned program holds that set, so the set stays alive as long as the program can be read;
-/// the graph index names every graph of the program, including the lambdas and helpers a transform
-/// built beside it, so all of them resolve their names in that module's table. Nothing is done
-/// for a null program, an empty module key, a null table, or a program that already carries a
-/// table or a graph index.
+/// built while its module is still compiling has no table yet and takes it when it is first read:
+/// it takes a set of its own (`copyEnvTableSet`) with the same modules, entries and import links,
+/// and its root table is this module's table of that set (its root and the graphs it made read
+/// this module's names). Every other graph's table is derived from the set (`enclosingTable`):
+/// the table that owns it as an entry, else the table its outer chain reaches, else the root
+/// table; the set stays alive as long as the program can be read. The program's static function
+/// values were deferred until the set is attached (`materializeDeferredFunctionValues`), so each
+/// is made over the table the set derives for its graph. Nothing is done for a null program, an
+/// empty module key, a null table, or a program that already carries a table.
 void attachModuleTable(
     camel::core::context::Context &context, const Program *program, const std::string &moduleKey,
     const camel::runtime::EnvTable *table);
@@ -949,6 +927,11 @@ void attachModuleTable(
 /// rebinds each by-value reference that names a graph whose id `program` holds another graph at
 /// to the graph `program` holds; a by-name entry holds no graph and is left as it is, and a
 /// reference whose graph the space no longer holds is left as it is too.
+///
+/// Only a placeholder the module cache left is replaced here: a graph body installed after the
+/// encode. A graph version a commit makes is named by the references of the graphs it encodes
+/// themselves (the encoder resolves them through the versions it is making), so a commit binds no
+/// reference through this walk.
 void rebindProgramGraphRefs(Program &program);
 
 } // namespace camel::runtime

@@ -460,10 +460,9 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
     if (context_ != nullptr) {
         materializeDeferredRuleInstances(*context_, program);
     }
-    // The values made while the units were built name their module table; the tables exist only
-    // now, so the values are bound to the table of the graph version they name before any reader
-    // resolves through them.
-    camel::runtime::rebindProgramFunctionValues(program);
+    // The static function values of the program were deferred until the tables were attached
+    // (`encodeToRuntimeProgramDeferringFunctionValues`): each is made over the graph version the
+    // program holds and the table derived from this set, so none has to be rebound here.
     // A by-name direct call is resolved through the tables, and the tables exist only now, after
     // every unit (a cache hit included) has installed its graphs. A by-name miss is therefore
     // diagnosed here, against the program that is about to run, instead of being guessed at.

@@ -49,33 +49,6 @@ bool Function::equals(const rtdata::Object *other, const type::Type *type, bool 
     return closure_->equals(fnOther->closure_, tupleTypePtr, deep);
 }
 
-void Function::bindEnvTable(const camel::runtime::EnvTable *table) {
-    if (target_->kind == FunctionTargetKind::Native) {
-        target_->native.envTable = table;
-        return;
-    }
-    target_->graph.envTable = table;
-}
-
-void Function::rebind(camel::runtime::GCGraph *graph, const camel::runtime::EnvTable *envTable) {
-    GUARD(
-        target_->kind == FunctionTargetKind::Graph,
-        "Runtime Function native target has no graph to rebind: a native function value names its "
-        "entry, not a program graph");
-    GUARD(
-        graph != nullptr,
-        "Runtime Function graph cannot be null: a function value must hold the graph it is of");
-    // A value that takes no count of its own only names the new target: the collector reaches the
-    // graph and the table through the value's trace and through the external-holder rule (count).
-    target_->graph.graph = graph;
-    // A caller that has no table for the new graph passes none: the value keeps the table it
-    // already carries. Which table a graph's names resolve on is the caller's question (the
-    // program's root table for a root graph), not the value's.
-    if (envTable != nullptr) {
-        target_->graph.envTable = envTable;
-    }
-}
-
 void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) {
     (void)type;
     // The graph the value holds. A runtime-created graph (e.g. an autodiff gradient graph built
@@ -171,6 +144,64 @@ Function *Function::createConstantAt(
         "Internal error: a constant function value is made over a graph without the table of the "
         "graph that holds it; every function value is born carrying its table");
     return createImpl(site, graph, tupleType, allocator, envTable);
+}
+
+Function *Function::createOver(
+    const Function &source, camel::runtime::GCGraph *graph, camel::core::mm::IAllocator &allocator,
+    const camel::runtime::EnvTable *envTable, const std::source_location &site) {
+    GUARD(
+        source.target_->kind == FunctionTargetKind::Graph,
+        "Runtime Function native target has no graph to be made over: a native function value "
+        "names its entry, not a program graph");
+    GUARD(
+        graph != nullptr,
+        "Runtime Function graph cannot be null: a function value must hold the graph it is of");
+    GUARD(
+        envTable != nullptr,
+        "Internal error: a function value is made over a graph without the table of the graph "
+        "that holds it; every function value is born carrying its table");
+    const type::TupleType *tt = source.closureType();
+    GUARD(
+        tt != nullptr,
+        "Runtime Function closure type is missing: the captures cannot be copied without their "
+        "layout");
+    const size_t slots = source.closure_ != nullptr ? source.closure_->size() : 0;
+    FunctionTarget target;
+    target.kind           = FunctionTargetKind::Graph;
+    target.graph.graph    = graph;
+    target.graph.envTable = envTable;
+    return camel::rt::makeSizedAt<Function>(
+        site,
+        sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(slots),
+        alignof(Function),
+        [&](void *memory, camel::core::rtdata::MemorySource src) -> Function * {
+            auto *targetPtr =
+                new (static_cast<std::byte *>(memory) + sizeof(Function)) FunctionTarget(target);
+            auto *fn   = new (memory) Function(tt, targetPtr, src);
+            Tuple *dst = Tuple::initInPlace(
+                reinterpret_cast<std::byte *>(fn) + sizeof(Function) + sizeof(FunctionTarget),
+                slots,
+                src);
+            fn->closure_      = dst;
+            const Tuple *from = source.closure_;
+            for (size_t i = 0; i < slots && i < tt->size(); ++i) {
+                const type::Type *fieldType = tt->typeAt(i);
+                const slot_t value          = from != nullptr ? from->slotAt(i) : NullSlot;
+                if (fieldType != nullptr && type::isGCTraced(fieldType->code())) {
+                    auto *child = rtdata::fromSlot<rtdata::Object *>(value);
+                    if (child != nullptr) {
+                        child->retainCount();
+                        dst->data()[i] = rtdata::toSlot(child);
+                    } else {
+                        dst->data()[i] = NullSlot;
+                    }
+                } else {
+                    dst->data()[i] = value;
+                }
+            }
+            return fn;
+        },
+        allocator);
 }
 
 Function *Function::createImpl(

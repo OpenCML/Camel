@@ -55,9 +55,10 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// loaded before the encode and the encode takes them from `preloaded`, so a placeholder reached
 /// outside `preloaded` is the compiler's own error and is reported as one.
 ///
-/// A static function value this encode makes carries the table the program records for its graph
-/// (`Program::recordedTable`); a program whose tables are attached after its graphs are built uses
-/// the deferring form below and makes those values once the tables are in.
+/// A static function value this encode makes carries the table the program derives for its graph
+/// (`Program::enclosingTable`) from the set the program has; a program whose tables are attached
+/// after its graphs are built uses the deferring form below and makes those values once the tables
+/// are in.
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     camel::runtime::GraphIdAllocator *freshIds                                       = nullptr,
