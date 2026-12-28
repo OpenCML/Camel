@@ -410,8 +410,7 @@ node_handle_t Builder::createFuncDataNode(
     return resultNode;
 }
 
-node_handle_t Builder::partialApplicationOf(
-    node_handle_t target, const GCT::node_ptr_t &origin, FunctionType *expected) {
+node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::node_ptr_t &origin) {
     const auto boundIt = boundWithArgs_.find(target);
     if (boundIt == boundWithArgs_.end() || genericDrefs_.contains(target)) {
         return nullptr;
@@ -452,126 +451,22 @@ node_handle_t Builder::partialApplicationOf(
         }
         boundTypes.push_back(valueTypeOf(nodeTypeOf(arg.node)));
     }
-    // The one function the callee stands for with these `with` arguments (and, when the
-    // position says which function it wants, with the parameters that are left).
-    //
-    // A context argument chooses its overload exactly as an ordinary call does (design
-    // principles 6.4, 7.1): a function whose `with` parameters take the bound values
-    // exactly is tried first, and only when no function takes them exactly may a literal
-    // enter a parameter type. With `with <k: int>` and `with <k: f32>` both declared,
-    // `scale<2>` is the `int` one; `half<2>` with only `with <k: f32>` still binds the
-    // literal as an f32. A name never converts, so a name no parameter takes exactly leaves
-    // the binding refused.
-    const auto fits = [&](FunctionType *type, bool entering) {
-        if (type == nullptr || !type->hasExitType() || type->withTypesCount() < bound.size()) {
-            return false;
-        }
-        for (size_t i = 0; i < bound.size(); ++i) {
-            Type *param = type->withTypeAt(i);
-            if (param == nullptr) {
-                return false;
-            }
-            // Exactly: the bound value already has the parameter's type. This is the first
-            // pass an ordinary call makes, with the argument types as they are, before any
-            // literal takes a context type (enteringTypes, builder_operators.cpp).
-            if (param->assignableFrom(boundTypes[i])) {
-                continue;
-            }
-            if (!entering) {
-                return false;
-            }
-            // A `with` parameter is a position with an expected type, like an ordinary
-            // parameter (design principles 6.4, 7.1): `scale<2>` with `with <k: f32>` and
-            // `at<[7.0, 8.0]>` with `with <xs: f32[]>` bind, and the values are converted
-            // below.
-            if (entersImplicitly(param, boundTypes[i])) {
-                continue;
-            }
-            if (const std::optional<literal::Value> value = literalValueOfExpr(bound[i].expr);
-                value.has_value() && literal::kindEnters(*value, param)) {
-                continue;
-            }
-            // An element the type cannot hold still enters here: the conversion reports it.
-            if (compositeLiteralEntersIn(bound[i].node, param, bound[i].expr)) {
-                continue;
-            }
-            return false;
-        }
-        if (expected == nullptr) {
-            return true;
-        }
-        if (type->withTypesCount() - bound.size() != expected->withTypesCount() ||
-            type->normTypesCount() != expected->normTypesCount()) {
-            return false;
-        }
-        for (size_t i = 0; i < expected->withTypesCount(); ++i) {
-            if (!type->withTypeAt(bound.size() + i)->equals(expected->withTypeAt(i))) {
-                return false;
-            }
-        }
-        for (size_t i = 0; i < expected->normTypesCount(); ++i) {
-            if (!type->normTypeAt(i)->equals(expected->normTypeAt(i))) {
-                return false;
-            }
-        }
-        return true;
-    };
-    // The functions the name stands for, in declaration order.
-    std::vector<FunctionType *> candidates;
-    if (isDrefNode(target)) {
-        const auto &drefTarget = nodeGraphOf(target)->drefTarget(target);
-        if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
-            if (auto graphs = asCompileGraphVec(drefTarget)) {
-                for (const auto &g : *graphs) {
-                    if (!decoratedOf_.contains(g.get())) {
-                        candidates.push_back(g->funcType());
-                    }
-                }
-            }
-        } else if (std::holds_alternative<oper_group_ptr_t>(drefTarget)) {
-            // An operator whose signature does not depend on its arguments. One whose type
-            // is computed from the argument types has no parameter types before it is
-            // called, so its binding cannot stand alone.
-            for (const auto &[uri, resolver] :
-                 std::get<oper_group_ptr_t>(drefTarget)->resolvers()) {
-                if (FunctionType *fixed = resolver->fixedSignature()) {
-                    candidates.push_back(fixed);
-                }
-            }
-        }
-    } else if (
-        Type *type = valueTypeOf(nodeTypeOf(target));
-        type != nullptr && type->code() == TypeCode::Function) {
-        candidates.push_back(tt::as_ptr<FunctionType>(type));
-    }
-    // Exact matches first; a literal enters a parameter type only when there is none. Several
-    // candidates in the pass that is used are an ambiguity (design principles 7.1): it
-    // is recorded here and reported when the binding is refused for good, because the position
-    // may still say which function is meant (a parameter of function type, overloadValueFor,
-    // or the type of the call this value is passed to). Declaration order never chooses, and
-    // `expected` settles the choice before either pass.
-    ambiguousBindings_.erase(target);
-    FunctionType *calleeType = nullptr;
-    for (const bool entering : {false, true}) {
-        std::vector<FunctionType *> fitted;
-        for (FunctionType *candidate : candidates) {
-            if (fits(candidate, entering)) {
-                fitted.push_back(candidate);
-            }
-        }
-        if (fitted.empty()) {
-            continue;
-        }
-        if (fitted.size() > 1) {
-            ambiguousBindings_[target] = std::move(fitted);
-            return nullptr;
-        }
-        calleeType = fitted.front();
-        break;
-    }
-    if (calleeType == nullptr) {
+    // The checker selected the one declaration whose signature takes these `with` arguments,
+    // with the position's expected type applied (design principles 6.4, 7.1). The graph builder
+    // reads that choice here; it fits no candidate of its own.
+    const GCT::TypedTree::TypedNode *typed = typedRecordOf(where);
+    const GCT::TypedTree::ResolutionRecord *resolution =
+        typed != nullptr ? typed->resolution.get() : nullptr;
+    const FunctionType *selected =
+        resolution != nullptr &&
+                resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                typed->selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function
+            ? typed->selected.signature
+            : nullptr;
+    if (selected == nullptr) {
         return nullptr;
     }
+    FunctionType *calleeType = const_cast<FunctionType *>(selected);
     // A `with` parameter declared `var` is a variable the function writes: the call passes it in,
     // the body writes it, and the call hands the new value back (design principles 3.5). The
     // function value a partial application makes has no call of its own to write it back to, so

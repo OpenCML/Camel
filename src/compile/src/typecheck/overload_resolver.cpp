@@ -543,6 +543,22 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
             }
         }
     }
+    // A function-typed local value (`let f = ...`, a function parameter) is one function: the
+    // type its binding writes. Its binding shadows any name row, so it is the only candidate.
+    // The expected type of the position, when there is one, is applied by the fit as for any
+    // other candidate.
+    if (out.empty() && site.localValueSignature != nullptr &&
+        site.localValueDeclaration != nullptr) {
+        Candidate candidate;
+        candidate.form       = Candidate::Form::CamelFunction;
+        candidate.node       = site.localValueDeclaration;
+        candidate.signature  = site.localValueSignature;
+        candidate.module     = env.user;
+        candidate.moduleName = env.user != nullptr ? env.user->name() : std::string();
+        candidate.restParams = site.localValueSignature->hasRest();
+        candidate.withRest   = site.localValueSignature->hasWithRest();
+        add(std::move(candidate));
+    }
 
     // A local scope or a top-level expression block's shadow answers for the name on its own;
     // a native entity of the module or a later import layer is not a candidate then.
@@ -867,14 +883,16 @@ bool valueFitsParameter(Type *parameter, Type *actual) {
             camel::core::type::isNumericScalar(actual->code()));
 }
 
-gct::EnteringEvidence enteringEvidenceFor(const ArgView &arg, const ResolveEnv &env);
+gct::EnteringEvidence
+enteringEvidenceFor(const ArgView &arg, const ResolveEnv &env, bool writtenLiteralsOnly = false);
 
 // Whether one written argument fits a parameter in an entering pass. This is the pure part of
 // the builder's entering check (implicit numeric entrance, a literal entering the parameter type,
 // a written composite literal entering it); it is used where the static signature resolver cannot
 // state the answer (rest calls and partial applications).
 bool argumentFitsParameter(
-    Type *parameter, const ArgView &arg, const ResolveEnv &env, bool entering) {
+    Type *parameter, const ArgView &arg, const ResolveEnv &env, bool entering,
+    bool numericEnters = true) {
     if (parameter == nullptr || arg.type == nullptr) {
         return false;
     }
@@ -884,10 +902,15 @@ bool argumentFitsParameter(
     if (!entering) {
         return false;
     }
-    if (valueFitsParameter(parameter, arg.type)) {
+    // A partial application's `with` argument is a value the program wrote elsewhere: a name
+    // never converts to a numeric parameter (`scale<n>` with an int `n` does not choose an f32
+    // or float overload). Only a literal or a composite literal enters; the builder's old fit
+    // read the same relation.
+    if (numericEnters ? valueFitsParameter(parameter, arg.type)
+                      : camel::core::type::entersImplicitly(parameter, arg.type)) {
         return true;
     }
-    const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
+    const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env, !numericEnters);
     if (!evidence.literalValue && !evidence.compositeEnters) {
         return false;
     }
@@ -2377,13 +2400,10 @@ Fit fitPartial(
             fit.state = Fit::State::Undecided;
             return fit;
         }
-        if (resolved->withIsVarAt(i)) {
-            // A `var` context parameter is written by the function, and the value a partial
-            // application makes has no call to hand it back to.
-            fit.state = Fit::State::Undecided;
-            return fit;
-        }
-        if (!argumentFitsParameter(resolved->withTypeAt(i), arg, env, entering)) {
+        // A `var` context parameter still chooses by its type; the graph builder refuses the
+        // binding of one as its own rule (`VarContextParameterCannotBeBound`), and that report
+        // names the argument and the parameter it was handed to.
+        if (!argumentFitsParameter(resolved->withTypeAt(i), arg, env, entering, false)) {
             return fit;
         }
     }
@@ -2720,9 +2740,15 @@ Type *selectedResultType(
     return nullptr;
 }
 
-gct::EnteringEvidence enteringEvidenceFor(const ArgView &arg, const ResolveEnv &env) {
+gct::EnteringEvidence
+enteringEvidenceFor(const ArgView &arg, const ResolveEnv &env, bool writtenLiteralsOnly) {
     gct::EnteringEvidence evidence;
-    if (arg.value.known && arg.value.data != nullptr && env.tree != nullptr) {
+    // A name bound to a literal is still a value of its own type; the builder's literal folder
+    // does not fold it. A partial application's `with` argument is written elsewhere and keeps
+    // that reading: only a written literal enters, not a name any constant binding answers for.
+    const bool literalEvidence =
+        arg.value.known && arg.value.data != nullptr && (!writtenLiteralsOnly || arg.literalData);
+    if (literalEvidence && env.tree != nullptr) {
         const gct::Node *dataNode = arg.value.data;
         const gct::Tree *tree     = env.tree;
         evidence.literalValue     = [dataNode, tree]() -> std::optional<literal::Value> {

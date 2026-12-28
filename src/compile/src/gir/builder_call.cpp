@@ -1567,12 +1567,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 node_handle_t chosen{};
                 if (boundWithArgs_.contains(node)) {
                     // `apply(scale<2>, x)`: the partial application the parameter asks for.
-                    chosen = partialApplicationOf(
-                        node,
-                        inputs[i].expr,
-                        expected != nullptr && expected->code() == TypeCode::Function
-                            ? tt::as_ptr<FunctionType>(expected)
-                            : nullptr);
+                    chosen = partialApplicationOf(node, inputs[i].expr);
                 }
                 if (chosen == nullptr && expected != nullptr &&
                     expected->code() == TypeCode::Function) {

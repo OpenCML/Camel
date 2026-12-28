@@ -2163,21 +2163,14 @@ void Builder::rejectUnappliedBinding(node_handle_t node, const GCT::node_ptr_t &
         exprSpan);
     const camel::source::origin_id_t at =
         exprOrigin != camel::source::kInvalidOriginId ? exprOrigin : where->origin();
-    // Several candidates in the pass the binding could use: the same ambiguity an ordinary
-    // call reports, with the same candidate list. No position chose one (`expected`),
-    // which is why the binding is being refused now.
-    if (const auto ambiguous = ambiguousBindings_.find(node);
-        ambiguous != ambiguousBindings_.end()) {
-        std::vector<FunctionType *> candidates = std::move(ambiguous->second);
-        ambiguousBindings_.erase(ambiguous);
+    // The record's ambiguity, in the wording the checker wrote for it: the same report an
+    // ordinary call makes. No position chose one, which is why the binding is being refused now.
+    if (const GCT::TypedTree::TypedNode *typed = typedRecordOf(where);
+        typed != nullptr && typed->resolution != nullptr &&
+        typed->resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
         boundWithArgs_.erase(node);
         boundWithCallee_.erase(node);
-        std::vector<std::string> signatures;
-        signatures.reserve(candidates.size());
-        for (FunctionType *candidate : candidates) {
-            signatures.push_back(candidate->toString());
-        }
-        rejectAmbiguousCallAt(name, given, signatures, at);
+        rejectAmbiguousCallAt(name, given, typed->resolution->ambiguity, at);
     }
     std::string why;
     if (genericDrefs_.contains(node)) {
