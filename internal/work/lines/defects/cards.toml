@@ -64,3 +64,8 @@ done = "同一图编两次、释放第一份、复用区间后查无来源指令
 id = "C-1216-1026"
 do = "求导的读者问题：LoopReaders 两成员默认 true，rewriteLoop 找不到记录时用默认值（没问过也放行），Release 里 ASSERT 不拦、梯度无诊断丢；改 lastRoundOrCount 默认 false、readsLastRound 默认 false，查不到直接拒绝（src/stdlib/autodiff/pullback.cpp）；行为在现有用例上不变，不加用例。"
 done = "两默认改 false、查不到走拒绝；现有用例行为不变（无新用例）；-Changed 对 373 NEW 0；规则 29 无；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1029"
+do = "scalar 立方体/梯度真修：运行期 split(V) 的捕获方向项进切线函数，或 transpose 补 call 规则（call_func.cpp not-a-data-node）；对齐 1000-each-transpose 落点后做；摘新拒句。"
+done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（一处）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
