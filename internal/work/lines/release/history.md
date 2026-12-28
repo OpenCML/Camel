@@ -689,3 +689,7 @@
 ## 2026-12-29T00:55+08:00 文档批推 923c25e603（00:36）；随后 1083 恢复、1086/1088 入卡
 - docs/notes6（106cbb160b、192e1a29c5、29f863f71f）→ docs-merge-tmp 合并形状推 integration = **923c25e603**（批 4 在编，文档到达按快车道、批 4 推前自己并入重并）。**注意：192e1a29c5 里 defects cards 一次文件操作少写了 1083 之后的条目——1083 被截、1086 没进；已从 106cbb160b 恢复 1083、重加 1086、开 1088（产出封闭二）再推。**
 - 批 4 5 枝（1073/1043/1067/1070/1028）00:29:0x 起，现尖 923c25e603，待落点/重并。
+
+## 2026-12-29T00:55+08:00 批 4（AE，5 枝）00:40:09 EXIT=2 编不过：1028 枝底旧；拿掉 1028 重起 4 枝
+- 00:29:0x 起的 5 枝（1073/1043/1067/1070/1028）编译 558.1s 后 `build (5 merges) exit 1`（atomic、未推、无 lane 被丢、席复位 511bab92dae7）：`../src/stdlib/transforms/transpose/walk.cpp:1775:58`、`closure_expand.cpp:140:56` `no member named 'tableForGraph' in Program`。**原因：1028（f6efd542d2，底 915bb）删了 `Program::tableForGraph` 改 `envTableOfGraph`，但这两处 caller（walk.cpp:1709/1775、closure_expand.cpp:140 等）是它底之后加进的**；它枝上无 tableForGraph。**处置：1028 拿出；重起 4 枝**（1073@df5291591f、1043@fb5ad1d68f、1067@f9e04cd5137、1070@a4538354c190，对届时尖重核 merge-tree）；**1028 由 lane-nvm-residual 1071 交回后换底到届尖、改新底所有 tableForGraph caller、重读，批 5 或之后重排**（不压 1060/974 前）。落成报落点。
+- 同轮：1066 修好 `161775edc4`（kStreamOperatorUri、guards 143=基线、点名计划两 PASS 一基红）进批 5 候选；908 交回 `954aa4264b` 进批 5 候选。

@@ -1109,3 +1109,8 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - **1066 落不下**：批 4 前守卫 ratchet `check-operator-uri-literals` 143→144（`src/stdlib/std/cpp/operator_rules.cpp` 加 `r["std:op/stream"]` 字面量、非豁免文件）；已问决策者：`operator_rules.cpp` 属「a module's lowering table」大族→加豁免+理由，还是改写法不用字面量；等回话。批 4 5 枝（1073/1043/1067/1070/1028）已在起。
 - **1082 开卡**（red-tests，1066 后继）：std::cpp 流构造缺口——带流的元组空间（take/first/流上 zip 等 (s, range) 空间）、JOIN（... 几段接成一条）与流值进本机算子——按位置点名 op/kind 拒或按规格给译法。
 - 1078 不在批 4（查不确定）；1080 归 p6-audit 1060 落点后。
+
+## 2026-12-29T00:55+08:00 908 交回（lane-moved-witness）：954aa4264b，批 5 候选
+- 枝 `lane/C-1216-908-g5-fold-overload@954aa4264b`（底 511bab92da，3 笔，树净）：`f5dac2ddab` 检查器 fit（overload_resolver.cpp:1390-1403）与 builder（builder_generics.cpp:3470-3482）同一条规则——type-call 分支先绑 f 写明的变量/具体实参、类型函数留给 retry，比较顺序未放宽；`411630b12f` 新 live 用例 `range_fold_zero_length_initial.cml`（push acc:int[] 先给 U、`[0][0..0]`=int[0]，修前红 `No matching function … int[0]`，修后 PASS 140.67ms；overload_guard.plan.toml:50 + ast_hashes.txt:2001；既有期望未改）；`954aa4264b` debugger `program_index.cpp` 删重复 storedKindOf 改 node_kind_table.h（+2/−31），dap_fusion_group 30/30 未退。旧枝 `lane/C-1216-908-fold-overload-match@e3b0abf96d` 保留；旧探针只作历史、已删；tutorial 05_map_order 未加回。
+- 根因：匹配/绑定顺序错（`f` 位含 `FoldItem<T>` 被整位跳过、`initial: U` 先绑成 `int[0]`，U 首绑位置应是 f 的 `acc: int[]`）；首红 `2de80972b6`（checker choose once），`7088f223cbf` 使能；`dd6a7dc7987` 不涉。**builder 侧重绑保留、归 1047 第⑤步**（instantiateForCallBinding/genericCandidateBinds/bindGenericAs 重绑未删；届时应删本枝 builder hunk）。
+- 读数（tip 954aa4264b，`-ChangedBase 511bab92da`）：run 20261229_002955_63064_kp4e 5071 项 5039/9/23/12、`[NEW] 0`（9 红全既有）；ast-hashes exit 0、process-traces report-only 1（不决）、doc-links 0；guards 0 above baseline；对届尖 d6e8a5970d merge-tree rc=0 树 d945e3322d。**建议进下一批。**
