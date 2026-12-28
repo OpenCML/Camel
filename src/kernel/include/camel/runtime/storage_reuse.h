@@ -32,7 +32,7 @@ class Program;
  *
  * "In place" is two answers, not one: `in-place` (the plan decided at compile time that the storage
  * is reused) and `by-count` (the update asks the array's own count at run time, and reuses the
- * storage when it is the only holder -- design principles 10.5; it is in place, only decided
+ * storage when it is the only holder -- design principles 3.5; it is in place, only decided
  * later). The criterion is "not `copied`": `in-place` and `by-count` both pass it. Read as "only
  * `in-place`", the criterion would fail every site, including the ones that already work in
  * place, and it would fail them over a wording.
@@ -114,7 +114,7 @@ class Program;
  * both would make "the rule was asked and answered copy" and "the rule was never asked" one
  * reading, which is what this tool is read for. The two are also the two halves of the slots the
  * reading asks the plan about: `copied` + `undecided` = the updates whose answer is the copying
- * question (design principles 10.5).
+ * question (design principles 3.5).
  *
  * A graph with no update node prints that line with `updates 0`: "this program has no update to
  * reuse storage for" is a reading, and a missing line would not be. A graph there is nothing to
@@ -169,7 +169,7 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
  * `camel inspect --loop-state`, the third reading of the same subject: for every value of a loop's
  * state, the answer the plan's rule gives about writing it in place and the form the plan's
  * decision names for the updates of the round, and whether the two agree
- * (docs/design/arrays-memory/README.cn.md 4.3.1, the "one place" rule this reading checks).
+ * (docs/design/values/semantics.cn.md 2, the "one place" rule this reading checks).
  *
  * The rule's answer is this file's own computation over the frozen graph -- the answer
  * `planLoopStateReuse` writes into `ExecPlan::storageReuseAt`. The form column is the same

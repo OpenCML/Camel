@@ -10,7 +10,7 @@
  * asked of the run: which items of the body are ordered against which, how many chains that makes,
  * and whether the rounds themselves may be handed out in any order.
  *
- * The repetitions the design distinguishes are one answer each (design principles 3.6, the
+ * The repetitions the design distinguishes are one answer each (design principles 4.2, the
  * parallel-scheduling design):
  *
  * - an EACH: its rounds have no order at all, so they split wherever their body splits, unless the

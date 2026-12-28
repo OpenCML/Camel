@@ -1,5 +1,5 @@
 // Every type the compiler prints is a spelling a program can write, and it reads back as the same
-// type (design principles 5.1: a diagnostic and a graph use the type names of the source).
+// type (design principles 7.1: a diagnostic and a graph use the type names of the source).
 //
 // For each source spelling S of a type, the type is built from `func probe(x: S)`, printed with
 // `graph.type_name`, and the printed text P is written back as `func again(x: P)` in a program

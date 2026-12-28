@@ -15,19 +15,19 @@
 //
 // What this does *not* pin is the order of the rounds: every round's map is `ds + 2x*dx*i`, a sum of
 // scalars, and a sum does not care in which order it is added. `vjp` over a loop does not walk the
-// rounds backwards yet -- that is `docs/design/program-transforms` 4.2/4.3 -- so a
+// rounds backwards yet -- that is `docs/design/transforms/skeleton.cn.md` 4/5 -- so a
 // case that pinned the order would pin a number the tree cannot yet produce.
 import { grad, vjp } from vjp
 
 func f(x: float) => float {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // (`docs/reference/repetition.cn.md` 36). So this state is that sequence's last
     // entry, and the old claim here was the other one: the loop handed that state itself.
     // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
     return (loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x * x * i)->last
 }
 
-// `grad` differentiates the first `with` parameter (design principles 9.9), so its leg is read
+// `grad` differentiates the first `with` parameter (design principles 12.1), so its leg is read
 // through one; the loop, and the tape it leaves, are `f`'s own.
 with <x: float>
 func f_at() => float {

@@ -3,7 +3,7 @@
 
 /*
  * The passes of commit_checks.h write one thing a C++ pass can leave behind and the first commit
- * check of the effect analysis refuses (docs/design/effects/analysis.cn.md 4.1); what they print is
+ * check of the effect analysis refuses (docs/design/evaluation/effect-facts.cn.md 4); what they print is
  * the reading a plan compares -- which function gave which its type, and whether the pass under
  * test refused the program -- so a reader can tell "the pass ran and the graph it handed back is the
  * one that was refused" from "the pass did nothing".

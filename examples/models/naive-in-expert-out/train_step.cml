@@ -67,7 +67,7 @@ type Block = {
 // The blocks are one value, not two fields: an array of blocks, walked by an ordinary `loop`.
 // An array's tangent is the array of its elements' tangents, and the reverse of a read by index
 // is a scatter-add at that round's index, so the loop that walks the array differentiates
-// (design principles 9.9); the optimizer and `save_params` walk the array element by element.
+// (design principles 12.1); the optimizer and `save_params` walk the array element by element.
 type Model = {
     blocks: Block[],
     norm_f: f32[64],

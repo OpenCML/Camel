@@ -13,7 +13,7 @@
  *
  * The form is chosen per run by the option alone
  * (`src/tools/camel-cli/config.cpp#applyDiagnosticOptions`), and every form is written to standard
- * error. It is not read out of the environment (design principles 9.3), and a run that names no
+ * error. It is not read out of the environment (design principles 10.3), and a run that names no
  * option gets `text`. The plan runner passes `--diag-format short` to every `camel` child it starts
  * (`test/tools/run-tests.mjs`), so a *test case* sees the one-line form by construction -- and a tool
  * that spawns `camel` itself, without the switch, sees the rich one.
@@ -53,7 +53,7 @@ const SHORT_FRAME = ': [Error]: '
 const RICH_HEADER = /error\[/
 
 /// How a tool asks for a form: the option, on the command line of the run it starts. There is no
-/// other way to ask: the environment variable that used to answer is gone (design principles 9.3).
+/// other way to ask: there is no environment variable for it (design principles 10.3).
 const ASKS_SHORT = [/--diag-format[=\s]+short/]
 
 /// How a tool starts `camel`.

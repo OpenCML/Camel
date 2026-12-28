@@ -6,7 +6,7 @@ happens inside the pass; nothing there runs the entry program, so what a user's 
 the node -- the scheduler runs it, its operator is resolved through the executor manager by the node's
 URI, and the kernel runs the body's graph on the context the block was pinned to -- was unmeasured.
 
-The reading is the value the entry writes to `-o` (design principles 9.8: `main` is an ordinary
+The reading is the value the entry writes to `-o` (design principles 10.6: `main` is an ordinary
 function, its value is a value of its own and is written to the output; the exit code is only what
 `exit(code)` gives, so it cannot carry the answer). The source returns 41 and the block's body is
 `x + 1` over the value the exit hands it, so a run that goes through the block writes 42 and a run

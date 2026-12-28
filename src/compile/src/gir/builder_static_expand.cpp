@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /// A `static` call that is not a value the build knows is the callee's body built at the call
-/// (design principles 6.5): "a call is expanded -- the arguments the build does not know stay
+/// (design principles 9.7): "a call is expanded -- the arguments the build does not know stay
 /// code, and the parts it does know are computed beside them". The expansion is the ordinary
 /// body build, into the caller's graph, with the parameters bound to the arguments: there is no
 /// call node and no second implementation of expansion. The same body is expanded for a function
@@ -96,7 +96,7 @@ node_handle_t Builder::expandStaticCall(
         // A `static` call whose argument the build does not know expands its body, and a body
         // that marks a call of itself expands for ever: the build stops it here, as the
         // evaluator stops a recursion over constants that never reaches a value (design
-        // principles 6.5: a step marked `static` that cannot be done is a compile-time error).
+        // principles 9.7: a step marked `static` that cannot be done is a compile-time error).
         FoldedCall folded;
         folded.call    = callee;
         folded.refusal = FoldRefusal::TooDeep;
@@ -114,7 +114,7 @@ node_handle_t Builder::expandStaticCall(
         // implementation its record names). The step is therefore done only when the build
         // computes its value, which `foldStaticCall` tried before this ordinary call was built;
         // a value the build does not know, or one the build cannot compute, leaves the marked
-        // step undone, which is an error in ordinary code (design principles 6.5).
+        // step undone, which is an error in ordinary code (design principles 9.7).
         for (const std::vector<Argument> *inputs : {&withInputs, &normInputs}) {
             for (const Argument &argument : *inputs) {
                 if (argument.node == nullptr || constantOfNode(argument.node) != nullptr) {
@@ -274,7 +274,7 @@ node_handle_t Builder::expandStaticCall(
             "those names to");
     }
     // The runtime parameters: the `constas` ones are compile-time values with neither a port nor
-    // an argument (design principles 5.4).
+    // an argument (design principles 7.4).
     const size_t runtimeWith = calleeType->withTypesCount() - calleeType->withConstasCount();
     const size_t runtimeNorm = calleeType->normTypesCount() - calleeType->normConstasCount();
     if (withInputs.size() != runtimeWith || normInputs.size() != runtimeNorm) {
@@ -366,7 +366,7 @@ node_handle_t Builder::expandStaticCall(
             }
         } state(*this);
         // The body is built where the marked call stands: the known parts of the body are the
-        // marked call's own computations (design principles 6.5). The scope gives this expansion
+        // marked call's own computations (design principles 9.7). The scope gives this expansion
         // its call and restores the enclosing expansion, if there is one, on every exit.
         StaticExpansionScope expansionScope(*this, call);
         instantiationDepth_ = outerDepth + 1;
@@ -395,7 +395,7 @@ node_handle_t Builder::expandStaticCall(
         enterBlockScope();
         try {
             // The `constas` values the body reads are static values, as they are when the body is
-            // built for an instance (design principles 5.4).
+            // built for an instance (design principles 7.4).
             staticValueScopes_.emplace_back();
             for (const auto &[constasName, constasValue] : body.constas) {
                 node_handle_t constant = callerGraph->addStaticDataNode(constasValue.data);

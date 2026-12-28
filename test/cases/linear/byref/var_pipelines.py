@@ -5,7 +5,7 @@ the way down and / or up (all writes declared, in sync bodies), calls them from 
 depths, and prints the results and the final values of the variables. The expected output is
 computed here by a direct simulation, so every pipeline is compared with the reference and not
 only with the default run. The line list a program is expected to write ends with the value `main`
-declares: that value is written once, after everything the program printed (design principles 9.8,
+declares: that value is written once, after everything the program printed (design principles 10.6,
 the driver's output effect follows `main`), so the expectation says it too. Depths go beyond the number of inlining rounds after which a lost write
 first appeared (4).
 
@@ -73,7 +73,7 @@ ENV_NAME, ENV_VALUE = "VAR_PIPELINES_K", 3
 ARMS_FUNCTIONS = 2   # per program of the third shape
 
 # `main` declares `int` (`func main() => int sync`), and a declared value is written once, after
-# everything the program printed (design principles 9.8: `main` is an ordinary function, and a
+# everything the program printed (design principles 10.6: `main` is an ordinary function, and a
 # declared return type is the declaration asking for the value it returns to be written out by the
 # driver, as an output effect after the graph). A `main` that declares no return type writes
 # nothing (`parse::entryDeclaresReturnType`), so the type is written in the header below: the

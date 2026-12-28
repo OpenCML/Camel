@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The built-in collection types `Map<K, V>` and `Set<T>` (design principles 11.3; design in
- * docs/technical/31_map_and_set.md).
+ * The built-in collection types `Map<K, V>` and `Set<T>` (design principles 14.5; design in
+ * docs/design/modules/stdlib.cn.md 3).
  *
  * Both are defined by the core and use the OtherType mechanism: every backend, the collector,
  * the passes and the exporters meet them through the path that exists for module types (an
@@ -27,7 +27,7 @@ namespace camel::core::type {
 
 /**
  * Why `type` cannot be the key of a map or the element of a set; empty when it can.
- * Design principles 11.3 (key types): allowed are int, i32, bool, string, tuples of allowed
+ * Design principles 14.5 (key types): allowed are int, i32, bool, string, tuples of allowed
  * types, and an enum every field of which is allowed. A type variable is allowed: the check is
  * made again when it has been replaced.
  *

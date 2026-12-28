@@ -7,7 +7,7 @@
  * `print`/`println`/`eprintln` are the prelude's.
  *
  * The signatures are written once, in the declaration module `stdlib/io.cml` (design principles
- * 6.4). What is left here is what only C++ knows: the kernels in
+ * 9.4). What is left here is what only C++ knows: the kernels in
  * operators.cpp, the executor that runs them, and the operator traits declared at load.
  */
 
@@ -51,8 +51,8 @@ bool IOModule::load() {
         spec.accesses.insert(spec.accesses.end(), out.accesses.begin(), out.accesses.end());
         return spec;
     };
-    // What each touches (docs/design/op-semantics 8): raw mode writes the terminal, the readers
-    // read or read-modify-write it, so that they stay ordered against `input`.
+    // What each touches (docs/design/operators/record.cn.md 1): raw mode writes the terminal, the
+    // readers read or read-modify-write it, so that they stay ordered against `input`.
     //
     // All five operators name the one `console` resource (design principles 3.3: the terminal's
     // channels are one resource, so terminal mode, reading input and printing order each other).

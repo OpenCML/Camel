@@ -1,6 +1,6 @@
 /**
  * A `with` argument written by name names one of the callee's `with` parameters (design
- * principles 4.4): `round` names none of them.
+ * principles 6.4): `round` names none of them.
  */
 
 with <rounds: int = 8>

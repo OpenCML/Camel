@@ -2,7 +2,7 @@
  * Verifies a loop with a two-value state, (round, accumulator): the round counter is an int, which
  * has no tangent, so the reverse pass carries the gradient of the accumulator alone while the
  * state keeps both values. Three rounds add 2·w each, so the gradient is 6. The final state is read
- * with `->last` (`docs/design/release/reference/repetition.cn.md:36`).
+ * with `->last` (`docs/reference/repetition.cn.md:36`).
  */
 
 import { grad, with_grad } from autodiff

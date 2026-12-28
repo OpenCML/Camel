@@ -7,7 +7,7 @@
  *
  * The accumulation is the state the LOOP carries from one turn to the next -- `acc` -- which is the
  * same state `loop_var.cml`'s `var` is built as. The loop hands on the sequence of its states, one
- * entry per round (design/release reference `repetition` 2.1), so the value a read after the loop
+ * entry per round (docs/reference/repetition.cn.md 2.1), so the value a read after the loop
  * wants is the last entry of the accumulated state's sequence. A loop of no rounds has no entry, and
  * the answer there is the value the accumulation starts from -- `0` -- which is what the guard says.
  *

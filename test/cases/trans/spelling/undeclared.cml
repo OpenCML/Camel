@@ -1,7 +1,7 @@
 /**
  * Reads the spelling and declares nothing. `main` calls it so that the body is built, and the
  * diagnostic names the declaration it is refused at and the first reading inside it (design
- * principles 9.5). The same program with `spelling` on both clauses is `declared.cml` beside it.
+ * principles 10.4). The same program with `spelling` on both clauses is `declared.cml` beside it.
  */
 
 import { Graph, name } from graph

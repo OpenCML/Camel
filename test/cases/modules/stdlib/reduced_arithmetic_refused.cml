@@ -6,13 +6,13 @@
  *
  * The refusal is the ordinary one: no matching function for `(bf16, bf16)`, "operator '%' is not
  * defined for these operand types" -- the same sentence the call gets over f32. bf16 and f16 are
- * floating types of the language (design principles 7.3), so nothing about the element width is a
+ * floating types of the language (design principles 8.3), so nothing about the element width is a
  * reason to report the call differently: the operation is missing for every float, and the message
  * says that. The refusal is part of compiling the program, so the empty array is never read at
  * run time.
  *
  * The arithmetic and comparison a bf16 value does have -- `+`, `-`, `*`, `/`, `^`, `==`, `<`, ...
- * (design principles 7.3) -- are not refused, and
+ * (design principles 8.3) -- are not refused, and
  * test/cases/modules/stdlib/reduced_scalar.cml pins what they compute. This case used to assert
  * the refusal of `+`, which was true before then; it is re-pointed at the operation that is
  * genuinely refused rather than deleted.

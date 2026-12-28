@@ -318,7 +318,7 @@ const Function *IndexSemanticsTestPass::apply(const camel::runtime::Program *pro
         os << "INDEX query_undeclared_law " << query("semtest:undeclared_law", cx) << "\n";
     }
 
-    // ---- Reduction laws (design section 7). ----
+    // ---- Reduction laws (docs/design/operators/properties.cn.md 4). ----
     lawChecks(os);
 
     // ---- Splitting dims for tiles (design 5.2, example 5). ----

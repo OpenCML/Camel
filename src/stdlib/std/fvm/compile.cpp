@@ -892,7 +892,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 // The plan names the operator: an update node whose storage must not be reused runs
                 // the plain form of the operator it names, and the copying form of an operator that
                 // has an in-place one runs it where the plan handed over the value it was given
-                // (docs/design/arrays-memory/README.cn.md 4.3.1).
+                // (docs/design/values/semantics.cn.md 2).
                 const std::string uri = plan.operatorUriFor(runtimeNodeIndex);
 
                 // An inline opcode writes its result and runs none of the count rows the plan lays
@@ -990,7 +990,7 @@ static bytecode_vec_t compileRuntimeGraph(
                 if (opt.emitWaits && camel::core::OperatorTable::instance().arrivesLater(operId)) {
                     native->flags |= BytecodeHeader::kArrivesLater;
                 }
-                // What a pass recorded about this node (design principles 9.6); native_call hands
+                // What a pass recorded about this node (design principles 10.5); native_call hands
                 // it to the operator through its ArgsView.
                 *native->operAttrs() = graph->nodeAttrs(runtimeNodeIndex);
                 break;

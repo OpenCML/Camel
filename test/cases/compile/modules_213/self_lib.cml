@@ -1,4 +1,4 @@
-// A module that imports itself (design principles 10.1): no effect.
+// A module that imports itself (design principles 14.1): no effect.
 import self_lib
 
 export func three() => int {

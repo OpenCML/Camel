@@ -460,7 +460,7 @@ def run_cell(shape: dict, threads: int, backend: str, repeats: int, steps: int, 
         str(source_path),
     ]
     # tensor::fuse records the implementation choice on the graph without changing an operator
-    # (design principles 9.6): with a BLAS build the plain matmul says "library", and safe mode
+    # (design principles 10.5): with a BLAS build the plain matmul says "library", and safe mode
     # or #strict says "canonical". Without the pass every matmul stays on the canonical kernel,
     # which is what a comparison against an older result needs.
     if tensor_fuse:

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The canonical order of the nodes of a frozen graph (docs/design-principles.cn.md 9, "the graph
+ * The canonical order of the nodes of a frozen graph (docs/design-principles.cn.md 10, "the graph
  * interface does not see the spelling").
  *
  * The default queries of the graph interface are independent of how the program was written:
@@ -29,7 +29,7 @@
  *    key pairs each value it passes with the number of the bound port it goes to; the arrangement
  *    of the bound graph is therefore chosen with the binder's table in view, not before it. That is
  *    why the numbers are taken together for a program (CanonicalProgram) rather than one graph at a
- *    time, and why two isomorphic bindings then carry the same numbers (design principles 9.5, the
+ *    time, and why two isomorphic bindings then carry the same numbers (design principles 10.4, the
  *    second counterexample of the ECOOP specification's 6.4). Where several arrangements of a bound
  *    graph are equally small and no binder tells them apart, they are interchangeable to every
  *    reader of those numbers -- the readers are told apart by the same key -- so none of them can
@@ -112,7 +112,7 @@ struct CanonicalTie {
 };
 
 /// The canonical numbering of a program: every graph the root reaches, numbered together so that a
-/// tie is arranged with the binders that read it in view (design principles 9.5).
+/// tie is arranged with the binders that read it in view (design principles 10.4).
 ///
 /// The solve runs in dependency order: the graphs a graph binds are numbered first (their own ties
 /// arranged the same way), and a binder then chooses among its own arrangements with the numbers of

@@ -1,6 +1,6 @@
 // `range(a, b, step)` names the integers `a`, `a + step`, ... below `b`, and above `b` when the
-// step is negative (design principles 4.2). It is the range *value* of that step -- the same value
-// `a..b` is, with a step of 1 (design principles 5.4) -- and `to_array` is the one conversion from
+// step is negative (design principles 6.2). It is the range *value* of that step -- the same value
+// `a..b` is, with a step of 1 (design principles 7.4) -- and `to_array` is the one conversion from
 // a range to the array of the integers it names, so it is where these numbers are read.
 
 func main() sync {

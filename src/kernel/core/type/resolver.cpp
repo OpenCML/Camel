@@ -372,7 +372,7 @@ std::optional<FuncTypeResolver::Rejection> DeclaredFuncTypeResolver::explainCall
 std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     const type_vec_t &with, const type_vec_t &norm) const {
     // A stream does not stand where a value is read (design reference repetition 5,
-    // docs/design/release/reference/repetition.cn.md:107): the declaration's parameter is the
+    // docs/reference/repetition.cn.md:107): the declaration's parameter is the
     // position, and only a stream parameter asks for a stream. The rejection is the rule's own
     // (`explainCallRejection`), so the call is told the repair the page writes and not only that
     // no overload fitted.
@@ -442,7 +442,7 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     // reported at the call as the mismatch it is. An argument that states no element type is one
     // of those: the empty literal `[]` describes the variable standing at its element type as
     // `void`, and `void` is the "no value" marker rather than an element type, so the position the
-    // literal stands in is not one that can fix the variable (design principles 5.1, 5.2). A
+    // literal stands in is not one that can fix the variable (design principles 7.1, 7.2). A
     // variable that no parameter stands a type at is another question, answered where it is
     // bound: a callback that gives nothing is a value of `void`, not an element type nobody
     // stated.
@@ -640,7 +640,7 @@ std::optional<FunctionType *> StaticFuncTypeResolver::resolve(
     GUARD(funcType_, "FunctionType is null");
     // A pack among the `with` parameters (`with <..ws>`) writes a `void` slot at the end that no
     // call passes a value for: the arguments it takes are the ones a call writes beyond the fixed
-    // parameters (design principles 4.4, 5.6). The fixed parameters are therefore all of them but
+    // parameters (design principles 6.4, 7.6). The fixed parameters are therefore all of them but
     // that slot. A call that gives the pack itself arguments is not this shape: its instance has
     // one parameter per argument the pack took, which is built where the call is expanded.
     const size_t withCount = funcType_->withTypesCount() - (funcType_->hasWithRest() ? 1 : 0);

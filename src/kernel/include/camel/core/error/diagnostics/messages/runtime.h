@@ -20,7 +20,7 @@ enum class RuntimeDiag : uint32_t {
     RuntimeError    = 0x000000,
     DivisionByZero  = 0x000001,
     IndexOutOfRange = 0x000002,
-    // The fault 'fail' raises (design principles 3.9): the program's own premise check. The kind is
+    // The fault 'fail' raises (design principles 3.6): the program's own premise check. The kind is
     // the name the program writes in `fail('Kind', message)` and the message is its own text, so a
     // fault of this one number is reported under the kind the program chose; the name below is what
     // the catalogue calls the carrier of such a fault and the message is the program's text alone.
@@ -64,7 +64,7 @@ enum class RuntimeDiag : uint32_t {
     ConversionOutOfRange = 0x000050,
     UnhandledError       = 0x000051,
     SliceOutOfRange      = 0x000052,
-    // The pipeline's pass specifications: the pass name, then `key=value` words (design principles 9.3).
+    // The pipeline's pass specifications: the pass name, then `key=value` words (design principles 10.3).
     InvalidPassParameter = 0x000060,
     // A pass that does not know values with several writings was given a program that has them
     // (graph store design 3.7); an extraction before it fixes the pipeline.
@@ -82,13 +82,13 @@ enum class RuntimeDiag : uint32_t {
     PassNameNeedsItsModule = 0x0001B7,
     // A device the run named with `--devices` that is not there. A capability miss stays
     // BackendUnavailable (the host runs the program); this is the run's own configuration
-    // naming a device that must exist (design principles 13.4).
+    // naming a device that must exist (design principles 13.7).
     DeviceUnavailable = 0x000070,
-    // An operator written inside a `#on(tiles::gpu(0))` scope (design principles 13.4) has no device
+    // An operator written inside a `#on(tiles::gpu(0))` scope (design principles 13.7) has no device
     // implementation, and a `#on(tiles::gpu(0))` scope whose device program the back end cannot build -- the shape
     // or the calling convention of this use, or an operator the graph the scope calls brings that has
     // none. Both are one refusal of one promise, found by the pass `tiles::compile` while it runs; the
-    // pass is `(f: F) => F!` (design principles 9.1), so the failure is the error value
+    // pass is `(f: F) => F!` (design principles 10.1), so the failure is the error value
     // `GpuScopeUnsupported`, which names the scope, every such operator and the reason each one gives.
     // It is not a diagnostic: what a scope can run is only known once the pass has looked at the
     // graph, and the report is then the one an error value nobody handled gets.
@@ -112,7 +112,7 @@ enum class RuntimeDiag : uint32_t {
     GraphNoDeviceProgram = 0x0001AA,
     // A run that selected no device at all (`--devices cpu`, or no `--devices` on a machine whose
     // driver the back end cannot use) while the operator needs one. DeviceUnavailable is the other
-    // shape of this: there the run named a device that must exist (design principles 13.4), so the
+    // shape of this: there the run named a device that must exist (design principles 13.7), so the
     // report names the missing ordinal; here nothing was named and the operator's own need is what
     // cannot be met.
     DeviceNotSelected = 0x0001AB,

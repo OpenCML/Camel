@@ -769,7 +769,7 @@ slot_t NodeVMSchedPass::call(
                 bool faulted_ = false;
                 Diagnostic fault_;
             };
-            // A producer makes no tail call (design/release/streams 2.3), so a frame a tail call
+            // A producer makes no tail call (docs/design/streams 2.3), so a frame a tail call
             // may take over is the pool's still.
             releaseTailFrames(walk.tailLow, walk.tailHigh);
             auto frames = std::make_unique<ActiveFrameStore>(true, &context_->frameActivities());
@@ -1392,7 +1392,7 @@ struct NodeVMSchedPass::NodePolicy {
         // The count's rows at this position are the hook's
         // (camel/execute/operator_call.h): the holds this node's output takes and the references
         // that come back once it has run, run whether or not the anchor above was asked for --
-        // counting is what releases a box (design principles 10.5) and the flag only says whether
+        // counting is what releases a box (design principles 3.5) and the flag only says whether
         // the process reports what it released.
         const slot_t result = camel::execute::callOperator(
             {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
@@ -2377,12 +2377,12 @@ loop_start: {
             // A repetition that delivers its sequence as a stream is not run by the walk that meets
             // it: its elements are made when a consumer pulls, and what the walk hands on is the
             // recipe -- the graph, its version, the construct and the values captured out of it --
-            // written into the node's own slot (design/release streams 2.4). The construct is
-            // skipped from where it starts to the node it ends at, so none of its rounds runs here.
-            // The one repetition a walk produces is the one `producing` names, not "the walk
-            // produces nothing": another delivering repetition met by the same walk still hands on
-            // its recipe, and running its rounds there would leave the node's slot holding rounds,
-            // which a consumer refuses (it is not a recipe).
+            // written into the node's own slot (docs/internals/exec-relation.cn.md 9). The
+            // construct is skipped from where it starts to the node it ends at, so none of its
+            // rounds runs here. The one repetition a walk produces is the one `producing` names,
+            // not "the walk produces nothing": another delivering repetition met by the same walk
+            // still hands on its recipe, and running its rounds there would leave the node's slot
+            // holding rounds, which a consumer refuses (it is not a recipe).
             const camel::runtime::ExecLoop *delivers =
                 camel::execute::deliveringLoopAt(*currPlan, i);
             if (delivers != nullptr && walk.producing != delivers &&
@@ -2424,7 +2424,7 @@ loop_start: {
                 // A walk of a construct is over at the event that ends its round: a round that ran
                 // hands its value out and the walk keeps the place it would go back to, so the next
                 // pull begins the round after it; a repetition with no round left is the stream's
-                // end (design/release streams 2.3).
+                // end (docs/internals/exec-relation.cn.md 9).
                 if (resume == camel::execute::kNoLoopJump) {
                     return WalkOutcome{WalkAnswer::Done, NullSlot};
                 }
@@ -2489,7 +2489,7 @@ loop_start: {
         //
         // A skipped member is not reported to the observer: it does not run, and a stop at a
         // node that does not run would claim an execution the profile says never happened
-        // (docs/technical/35_debugger.md, 2). The tail is reported with the group, before
+        // (docs/design/tooling/debugger.cn.md, 1). The tail is reported with the group, before
         // its kernel runs, so a breakpoint or a step still stops where the work happens.
         if (n->kind == GCNodeKind::Oper &&
             (currRuntimeGraph->nodeAttrs(nodeRef) != camel::core::attr::kNoAttrs ||
@@ -2839,9 +2839,9 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     // values and this consumption puts them back where the graph reads them (`streams note 2.4`).
 
     // The construct the recipe names, in the plan of the graph it names: a pull walks the segment
-    // of the plan that construct occupies, not the whole graph (design/release streams 2.3). The
-    // recipe's number is the place its `ExecLoop` has in the plan, so the two cannot disagree about
-    // which repetition they mean.
+    // of the plan that construct occupies, not the whole graph (docs/internals/exec-relation.cn.md
+    // 9). The recipe's number is the place its `ExecLoop` has in the plan, so the two cannot
+    // disagree about which repetition they mean.
     const camel::runtime::ExecPlan &plan = camel::execute::planOf(*graph);
     GUARD(
         recipe.construct() < plan.loops.size(),
@@ -3473,7 +3473,7 @@ slot_t NodeVMSchedPass::evalNativeOperator(
     FrameArgsView normView(*currFrame, nargs);
     withView.setResultType(en.node->dataType());
     normView.setResultType(withView.resultType());
-    // What a pass recorded about this node (design principles 9.6); the operator's module reads
+    // What a pass recorded about this node (design principles 10.5); the operator's module reads
     // its own keys, the scheduler knows none.
     const camel::core::attr::AttrSetId attrs = currRuntimeGraph->nodeAttrs(en.ref);
     withView.setAttrs(attrs);

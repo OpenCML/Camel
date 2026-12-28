@@ -1,6 +1,6 @@
 /**
  * Overloads whose conditions read a `with` value: no registered type separates them, so they are
- * both declared, and a call where one condition holds takes that overload (design principles 4.4).
+ * both declared, and a call where one condition holds takes that overload (design principles 6.4).
  */
 
 with <fast: bool, wide: bool>

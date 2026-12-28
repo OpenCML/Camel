@@ -11,7 +11,7 @@
  * therefore about the whole of `T`, not its head:
  *
  *   - the type itself (`int&&`), a field, an element, a variant's payload, and what a
- *     function takes or returns, walked one layer at a time (design principles 5.5: "what it
+ *     function takes or returns, walked one layer at a time (design principles 7.5: "what it
  *     holds, the type mentions");
  *   - and the values a closure captures, which a function type does not spell (the captures of a
  *     function value are a fact about its graph, not about its type -- the same reading the state

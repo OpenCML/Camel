@@ -2,7 +2,7 @@ id = "compile.module_operators"
 order = 338
 tier = "fast"
 tags = ["feat", "compile", "semantic", "ops", "modules", "generics"]
-desc = "An operator is looked for in the module that declares the operand's type as well as where the expression is written, and nowhere else (design principles 5.7)."
+desc = "An operator is looked for in the module that declares the operand's type as well as where the expression is written, and nowhere else (design principles 7.7)."
 
 [[tests]]
 name = "operator_in_declaring_module"
@@ -96,7 +96,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "compound_assignment_on_a_modules_type_directly"
-desc = "`b += c` on a module's type, written outside any generic function where that module's exported `+` is imported: the compound assignment follows the plain operator, whoever declared the type (design principles 4.2, 4.3, 5.7)."
+desc = "`b += c` on a module's type, written outside any generic function where that module's exported `+` is imported: the compound assignment follows the plain operator, whoever declared the type (design principles 6.2, 6.3, 7.7)."
 kind = "behavior"
 case = "../../../cases/compile/module_operators/client_bump_direct.cml"
 args = ["${case}", "std::fvm"]

@@ -13,7 +13,7 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 #
 # **What it asserts, and what it deliberately does not.** A disagreement is a finding about a back
 # end: it is reported with the case, the words of its command line and the field that moved, and it
-# is the owner's to fix (design principles 9.2 -- there is one execution semantics and `std::nvm` is
+# is the owner's to fix (design principles 10.2 -- there is one execution semantics and `std::nvm` is
 # the reference, so a difference is a defect of `std::fvm`, not a licence for two answers). This
 # entry therefore asserts what makes the reading a reading and nothing that would turn a finding
 # into a mark: the tool ran, it selected programs, it sampled them, it controlled itself both ways

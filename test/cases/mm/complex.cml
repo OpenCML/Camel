@@ -5,7 +5,7 @@ func negate(x: float) => float {
 }
 
 // Complex numbers: imaginary literals, the two types, arithmetic, printing and the accessors
-// (design principles 5.1 and 10.5).
+// (design principles 7.1 and 3.5).
 func main() sync {
     // With no context an imaginary literal is a c128; both parts print.
     let a = 3 + 4i
@@ -67,7 +67,7 @@ func main() sync {
     println(conj(3 + 4i))
     println(exp(0 + 1i))
     
-    // A NaN part has no sign in text (language reference 2.5.2, 2.5.3), with or without a
+    // A NaN part has no sign in text (docs/design/operators/floating.cn.md 7.3), with or without a
     // specification: a computed negative NaN in the real part, and one in the imaginary part.
     let bad = negate(nan)
     let mixed = c128(bad) + 4i

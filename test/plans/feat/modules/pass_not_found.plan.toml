@@ -281,7 +281,7 @@ timeout_ms = 20000
 # diagnostic prints `():?:?:` in the short text form. What it is about is not lost: `data.stage`
 # carries `pass:<module>::<pass>` and the message carries the rest. A JSON consumer reads
 # `stage`; it must not synthesize a module out of the two location fields. The contract is
-# stated in docs/technical/30_diagnostics_reporting.md, "The JSON `data` object".
+# stated in docs/design/tooling/diagnostics.cn.md, "The JSON `data` object".
 
 [[tests]]
 name = "json_data_of_a_pass_the_module_does_not_provide"

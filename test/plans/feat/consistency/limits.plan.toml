@@ -335,7 +335,7 @@ expect_stdout_starts_with = "start\n4000\ndone\n"
 [[tests]]
 name = "limit.default"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-desc = "Without option and variable every scheduler stops at 1000 open calls (design principles 3.9): depth(999) runs and depth(1000) does not, on all four alike. std::prl counts like the others (it had no count by default)."
+desc = "Without option and variable every scheduler stops at 1000 open calls (design principles 3.6): depth(999) runs and depth(1000) does not, on all four alike. std::prl counts like the others (it had no count by default)."
 args = ["${case}", "${backend}"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 envs = ["N=999"]
@@ -733,7 +733,7 @@ assert(lines[2] === lines[3], JSON.stringify(lines))
 # --- the node-input format limit -------------------------------------------------------------
 #
 # A node record addresses its inputs with 16-bit offsets, so one node holds at most 65535 inputs
-# (design principles 2.4; design/graph-model, R4). A program with 65536 arguments is too large to
+# (design principles 2.4; docs/design/graph-model/model.cn.md, R4). A program with 65536 arguments is too large to
 # write here, so `test::node_input_limit` gives the program's `println` node 65536 copies of its
 # own input: the node already has a source origin, and the commit must reach the encoder and stop
 # with the resource limit at that call, not as a pass-internal defect and not as a runtime fault.

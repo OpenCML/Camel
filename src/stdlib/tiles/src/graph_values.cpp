@@ -21,7 +21,7 @@ namespace camel::tiles {
 using namespace core::type;
 namespace {
 Type *buildResidentType(Type *type) {
-    // A scalar leaf rises with the element type it was written with (design principles 7.3), so
+    // A scalar leaf rises with the element type it was written with (design principles 8.3), so
     // both of the device's element types are resident, not only the f64 one.
     if (deviceArrayType(type) || deviceScalarDType(type))
         return DeviceType::get(type);

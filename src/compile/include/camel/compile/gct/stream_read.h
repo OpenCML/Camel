@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Whether a value of a type comes to hold a stream. A stream does (design principles 5.4), and so
+ * Whether a value of a type comes to hold a stream. A stream does (design principles 5.1), and so
  * does the step function of a stream -- a function taking nothing whose answer carries one,
  * because that is how a stream's value is spelled, so a slot of that shape starts the producer
  * again every time it is called. A tuple or a struct that holds a stream is not a value of this

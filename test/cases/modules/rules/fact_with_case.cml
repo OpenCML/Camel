@@ -1,5 +1,5 @@
 /**
- * A fact whose fragments read its `with` parameters (rewrite design 7.5, design principles 5.5).
+ * A fact whose fragments read its `with` parameters (rewrite design 7.5, design principles 7.5).
  *
  * The declaration's `with` parameters are handed to every function the fact is made of, so a
  * `case` reads them by name: `at_cap` answers the value of `cap` for a constant, and the

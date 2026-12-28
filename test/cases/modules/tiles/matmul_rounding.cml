@@ -20,7 +20,7 @@ func main() sync {
     // (1 + 2^-23) * (1 - 2^-23) rounds to 1 in f32 before adding -1.
     // The normative matmul FMA chain must retain the residual -2^-46, which rounds into the operand's
     // element type with no loss; the f64 reading the assertion names is the conversion written here
-    // (design principles 7.3).
+    // (design principles 8.3).
     let a = reshape<[1, 2]>([-1.0, 1.00000011920928955078125] as f32[])
     let b = reshape<[2, 1]>([1.0, 0.99999988079071044921875] as f32[])
     println(float(sum(download(run_preferred_resident<product>((a, b))))))

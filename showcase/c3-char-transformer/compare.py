@@ -11,7 +11,7 @@ Three programs compute the same six-parameter attention block -- one number out,
 What the table holds:
 
   * **forward**: the one number, Camel against numpy.  Both compute the same f32/f64 formulas, so
-    the tolerance is a rounding bound, not a promise of bit equality (design principles 7).
+    the tolerance is a rounding bound, not a promise of bit equality (design principles 8).
   * **engine gradient**: the six parameters' derivatives from the engine against the hand-derived
     analytic Jacobian.  This is the control: it says the block's arithmetic and the six parameters
     are the ones the analytic derivation describes.
@@ -41,7 +41,7 @@ REPO = HERE.parents[1]
 BLOCK_BASELINE = HERE / "baseline" / "block.py"
 NAMES = ["wq.0", "wq.1", "wk.0", "wk.1", "wv.0", "wv.1"]
 
-# Tolerances (design principles section 7): only the canonical algorithm on one back end is
+# Tolerances (design principles section 8): only the canonical algorithm on one back end is
 # promised bit for bit.  The Camel programs compute in f32, the baseline in f64, and a 2x2 attention
 # over two tokens sums two terms, so a rounding bound is what can be claimed:
 TOL_FORWARD = 1.0e-6   # relative; one forward pass, f32 against f64

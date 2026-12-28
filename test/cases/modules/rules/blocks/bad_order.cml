@@ -1,7 +1,7 @@
 /**
  * Both sides write the same two statements on conflicting resources and the right side writes
  * them in the other order: anchors keep their relative order in the statement timeline
- * (principle 9.11), so the definition is refused.
+ * (principle 11.2), so the definition is refused.
  */
 import state
 import { rewrite } from rewrite

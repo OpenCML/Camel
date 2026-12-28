@@ -1,6 +1,6 @@
 /**
  * A `when` that names an ordinary parameter: the condition is evaluated at instantiation,
- * where ordinary parameters do not exist yet (design principles 4.4). It is reported, not
+ * where ordinary parameters do not exist yet (design principles 6.4). It is reported, not
  * treated as false.
  */
 

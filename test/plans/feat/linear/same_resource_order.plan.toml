@@ -5,7 +5,7 @@ tags = ["feat", "linear", "runtime", "effects"]
 
 # Design principles 3.3, "同一资源自动有序": within one function body, the effects that really run
 # and reach one resource run in the order they are written, and the compiler writes an order edge
-# between them (docs/design/effects/edges.cn.md 1). The edge is what makes the order a property of
+# between them (docs/design/evaluation/evaluation.cn.md 2). The edge is what makes the order a property of
 # the program: without it the two calls are left to the schedule, and the node VM prints them in
 # the wrong order.
 #

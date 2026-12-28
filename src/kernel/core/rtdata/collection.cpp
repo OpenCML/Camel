@@ -274,13 +274,13 @@ void Table::releaseReferences(ReleaseQueue *queue) noexcept {
 
 // ---- Order and equality ----
 
-// Design principles 11.3: a collection is ordered by its keys, and this function is that
+// Design principles 14.5: a collection is ordered by its keys, and this function is that
 // order. Everything that shows an order (keys, values, items, printing) and equality follow
 // it, so a collection is determined by its entries and by nothing else.
 int compareKeys(slot_t a, slot_t b, const type::Type *keyType) {
     const auto three = [](auto x, auto y) { return x < y ? -1 : (y < x ? 1 : 0); };
     if (const auto *enumType = type::asEnumType(keyType); enumType != nullptr) {
-        // Design principles 11.3: variants in the order they are declared, then field by field.
+        // Design principles 14.5: variants in the order they are declared, then field by field.
         const Variant *lhs = fromSlot<Variant *>(a);
         const Variant *rhs = fromSlot<Variant *>(b);
         if (const int byTag = three(lhs->tag(), rhs->tag()); byTag != 0) {

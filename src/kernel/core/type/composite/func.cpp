@@ -218,8 +218,9 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     key.push_back(parts.withCompileTimeIndices.size());
     key.insert(key.end(), parts.withCompileTimeIndices.begin(), parts.withCompileTimeIndices.end());
     // The promised resources are part of what a signature says: two types that differ only there
-    // are not the same type (design effects plan 2.2). Where the result comes from and whether it
-    // allocates are facts of the graph, not of the type, so they have no place in this key.
+    // are not the same type (docs/design/evaluation/resources.cn.md 4). Where the result comes from
+    // and whether it allocates are facts of the graph, not of the type, so they have no place in
+    // this key.
     key.push_back(static_cast<uintptr_t>(parts.resources.mode));
     key.push_back(parts.resources.params.size());
     for (const auto &use : parts.resources.params) {
@@ -662,8 +663,9 @@ bool FunctionType::assignableFrom(Type *other) const {
         return false;
     }
 
-    // Resources (design effects plan 2.2, design principles 3.3): a function type's clause is read
-    // in the position it stands in, and the two directions are not the same question.
+    // Resources (docs/design/evaluation/resources.cn.md 4, design principles 3.3): a function
+    // type's clause is read in the position it stands in, and the two directions are not the same
+    // question.
     //
     // A position that writes no clause is open: the type is generic over resources in any position
     // and the instantiation fixes it (design principles 3.3), so an open source enters it as the
@@ -671,7 +673,7 @@ bool FunctionType::assignableFrom(Type *other) const {
     // that hands it on -- a named function's resources are inferred after the call site is checked
     // -- and the form a parameter of function type keeps.
     //
-    // A position that writes `uses S` asks for *at least* S (release principles 3.3: `uses S` is
+    // A position that writes `uses S` asks for *at least* S (principles 3.3: `uses S` is
     // the clause form that means at least; the other forms, `uses only [...]` and `pure`, are the
     // ones that bound the value from above). So it does not compare the source's set with S: the
     // call through the value is a call the position made, and the position's own clause is written

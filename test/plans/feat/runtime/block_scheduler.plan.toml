@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "runtime", "graph", "block", "scheduler"]
 desc = "A block's node answers the body's value when a scheduler runs the program it stands in: the entry's exit reads the block, the node's operator resolves through the executor manager by the node's URI, and the kernel runs the body's graph on the context the block was pinned to -- the value the entry writes to `-o` is 41 without the pass and 42 through the block, under `std::nvm` and `std::fvm`."
 
-# What the case measures: the value the entry program writes to `-o` (design principles 9.8: `main` is an
+# What the case measures: the value the entry program writes to `-o` (design principles 10.6: `main` is an
 # ordinary function whose value goes to the output, the exit code is only what `exit(code)` gives). The
 # source returns 41 and the block's body is `x + 1`; the readings are 41 and 42.
 [[tests]]

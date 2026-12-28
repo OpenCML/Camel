@@ -1,0 +1,69 @@
+# 模块、编译单位与模块缓存
+
+这一篇回答：模块在内核里是什么、导入怎样解析、内核与编译器怎样装载源码模块、编译单位产出什么、缓存怎样判定命中与失效。读者是改模块装载、导入解析、建图器单位边界或缓存格式的人。语言规则见 [`../modules/units.cn.md`](../design/modules/units.cn.md) 与 [`../modules/cache.cn.md`](../design/modules/cache.cn.md)。
+
+## 1. 职责
+
+一个文件是一个模块，导入不执行代码，依赖只有"模块 + 名字"（原则 14.1、14.2），所以编译单位可以是模块：编一个模块只依赖它自己与它导入的模块，一个库的编译结果被几个导入方共用没有可观察的差别（原则 14.3）。缓存要做到没变的东西不重编，且用不用缓存输出完全相同。
+
+## 2. 边界与接口
+
+- 模块对象：`src/kernel/include/camel/core/module/module.h#Module`、`src/kernel/include/camel/core/module/builtin.h#BuiltinModule`、`src/kernel/include/camel/core/module/userdef.h#UserDefinedModule`。
+- 导入：`src/kernel/include/camel/core/context/context.h#Context`（`importModule`、`moduleAtPath`、`resolveModulePath`）；模块根次序 `src/kernel/include/camel/utils/install_layout.h#buildModuleSearchPaths`；`.cmo` 装载 `src/kernel/include/camel/core/module/dynamic.h#loadCmoModule`。
+- 内核与编译器：`src/kernel/include/camel/core/module/source_loader.h#SourceModuleLoader`、`src/kernel/include/camel/core/module/compiler_service.h#CompilerService`；编译器一侧实现 `src/compile/src/module_source.cpp`。
+- 缓存：`src/compile/include/camel/compile/cache/` 下的 `unit_cache.h`（容器、键、记录、开关）、`unit_body.h`、`unit_body_load.h`、`unit_link.h`、`unit_interface.h`、`unit_origins.h`；挂接点 `src/compile/src/gir/builder_cache.cpp`（`Builder::readUnitFromTheCache`、`Builder::loadCachedUnitBodies`）；类型的稳定描述 `src/kernel/include/camel/core/type/stable.h`。命令行开关 `src/tools/camel-cli/cache_options.h`。
+
+## 3. 不变式
+
+1. 同一文件只装一次：`Context` 按规范化路径索引，正在编译的模块也在其中；互相导入的模块的声明在任何函数体被建之前就完整。
+2. 一次导入只试一个名字；名字对导入者不指任何东西时报"未找到"，不变成路径去搜。先在导入者自己的目录找，再按模块根次序找，所以一个库的导入无论被谁导入都解析到同一处。
+3. 找到文件却用不了（ABI 不符、缺符号）以那个原因结束，不退回同名的内建模块；只有没有文件时才查内建模块工厂表。静态部署只认已登记的模块。
+4. `import` 不执行代码，装载只登记声明。
+5. 内核不含解析器与编译器；有没有编译器只看 `CompilerService` 里有没有加载器，没有时 `UserDefinedModule` 报 `KernelHasNoCompiler`，不崩溃。
+6. 单位之间的引用一律写"模块 + 限定名 + 重载签名 + 实参"；编号（图、类型、名字、算子）只在单位内有效。
+7. 编译一个单位只读它导入的单位的接口；产出不取决于另外哪些单位编过，也与线程调度无关。
+8. 同键的泛型实例内容相同；装载时按键合并，内容不同则拒绝装载并点名键与两个单位。
+9. 用不用缓存，输出与诊断逐字节相同；读缓存不抛出，读不懂就是未命中；试装过不了是一次未命中，单位从源码编。
+10. 缓存只覆盖"源码到图"，键里除源码、导入单位的接口指纹、编译器构建指纹、图格式版本与影响前端的选项外没有别的。
+11. 写缓存只在未命中时、后台线程、先写临时文件再原子改名；写不进去（只读目录、磁盘满）静默放弃；有错误的单位不写。能进产出的东西是封闭的（[`../modules/units.cn.md`](../design/modules/units.cn.md) 3.1），写不下的是缺陷，在单位交出产出时报。
+12. 单位字节是规范形：读出再编一遍字节相同；读时先对照剩下的字节再用个数，截断或损坏的体被拒绝；类型一律按稳定描述写，不猜类型。
+
+用例表"改了什么必须失效、什么不得失效"与"冷、热、关缓存输出相同"守 9、10；`test/tools/unitcache` 核对容器读写。
+
+## 4. 模块与导入
+
+`Module` 有名字、路径、导出的实体、`load()`，以及对每个导入层（`ImportLayer`：`All`、`Named`、`Ambient`）的可见实体。`BuiltinModule` 是 C++ 模块基类，`load()` 登记执行器工厂与实现事实（见 [operators.cn.md](operators.cn.md)）。`UserDefinedModule` 是 Camel 写的模块，`CompileStage` 依次为 `None`、`AST`、`GCT`、`Declared`、`Done`；同一模块可作为库编译（给算子定义图与库函数用）或作为以某函数为入口的程序编译（给 Camel 写的遍用）。一个 C++ 模块是 `.cml` 声明加 `.cmo` 实现，同属一个模块名（原则 8.8）。
+
+`Context::importModule`：空名字是内建模块；相对写法按导入者自己的点分名字展开；路径依次在导入者目录、`-I` 根（命令行次序）、`CAMEL_PACKAGES`、标准库、可执行文件与安装根旁的 `stdlib` 中找；`.cmo` 经 `loadCmoModule` 核对 ABI 版本后创建（见 [values-memory.cn.md](values-memory.cn.md) 第 10 节），源文件交内核创建 `UserDefinedModule`。找不到的诊断列出搜过的每一处。
+
+**装载接口**：内核拥有 `UserDefinedModule`，读源码、建构造树、编进图是编译器的事，经 `SourceModuleLoader`：`attach` 给模块不透明的前端状态；声明与构造树阶段（读源码、建构造树、`declare`）；建图（入口程序、库、以某函数为入口的程序）；只读查询（导出函数、是否声明某函数、记号位置）；`encodeProgram` 把图写进运行时的程序，`definitionGraph` 取库函数的定义图。编译器连同遍声明的读取器作为 `CompilerService` 由 `camel_install_compiler` 发布，宿主经 `camel_install_compiler_provider` 交给内核，第一次需要编译 Camel 模块时才安装（见 [overview.cn.md](overview.cn.md)、[host-tools.cn.md](host-tools.cn.md)）。
+
+## 5. 编译单位
+
+编译单位是模块；互相导入的一组模块（导入图的一个强连通分量）一起编，算一个单位。产出：自己的顶层段、函数图与泛型实例；一份**接口**，含导出函数的签名（含推断的返回类型）、效应摘要、各声明函数的排布事实、传递用到的模块级值、泛型函数的函数体、资源声明与子句。**接口指纹**是接口内容的散列：库里函数体改了、接口没变，导入方的缓存与结果不受影响。
+
+一个单位一个建图器（`src/compile/src/gir/builder.h#Builder`），交出产出就丢掉；资源推断与捕获这类不动点按单位求，被导入的部分读接口里的摘要。有错误的单位没有产出，导入它的单位在 `import` 处报 `ImportedModuleHasErrors`，自己的其余部分照常检查。单位按导入的拓扑次序编，互不相干的单位可并行，编号在单位内分配。**泛型实例归请求它的单位**，键是"模板身份 + 类型实参 + 常量实参"；运行时才定类型的实例（宿主按实参调泛型 `export func`、泛型遍施于 `main`）也进全程序的实例表，现场建实例需要编译器在进程里。
+
+**装载与链接**，新编的与缓存来的走同一条路：按单位次序装载，被导入的先装；装一个单位是符号与类型驻留、按 URI 查算子并核对签名与语义键（对不上按失效处理）、常量解码、图放进图空间，与单位大小成线性，不解析不做类型检查；按键合并实例；建环境表（每个模块一张，不内联导入模块的表；直接调用写环境表键 `Builder::environmentKeysByGraph`，所以被调函数体换了图、调用方的图不动）；顶层图由各单位顶层段拼成，出口是对入口模块 `main` 的一次调用。一个进程里一个单位只编一次、只装一次，被所有用到它的函数值共享。
+
+**环境表**（`src/kernel/include/camel/runtime/env_table.h#EnvTable`）回答"图里写的这个名字，绑到哪张图"。函数值就是图、捕获的值与一张环境表，调用在链接时经表解析一次，此后走直接地址。
+
+- 键是模块、限定名、重载签名，泛型实例再加类型实参与常量实参；值是一张图。表里只有顶层函数与泛型实例。lambda、变换的产物、运行时造的图由持有者直接持有；顶层 `let` 走捕获端口；类型、标签、模板、算子属于模块接口。
+- 一个模块一张，造好就不变，由这个模块的函数值共用。它不抄导入模块的条目，只留一条到那张表的链接，查不到自己的条目时去问。
+- 换掉一个函数的实现得到一张新表，持旧表的函数值照旧执行旧图，调用它的图也不用改。这正是按单位编译与缓存能成立的原因：换一个函数体，不牵动调用方的图。
+- 运行时比较两个函数值（`Function::equals`）看三样：同一张图、捕获相等、这张图用到的名字绑得相同（`sameUsedBindings`）。只比图不够，同一张图配两张表是两个程序版本；要求整张表相同又太严，换掉一个它没用到的函数不该让它变成另一个值。这是实现内部的比较，语言里函数值不能比较。
+- 表与图一起在图空间里，由函数值、表、图之间的可达性决定去留（见 [values-memory.cn.md](values-memory.cn.md) 第 8 节）。
+
+## 6. 模块缓存
+
+**容器与键**：一个单位一份文件，在源文件旁 `__cmc__/<模块名>.cmc`；`--cache-dir` 时写到 `<目录>/<文件名>-<路径散列八位十六进制>.cmc`，也是先查的地方——根里没有这个单位的容器时再读源文件旁那份，只读不写，键照核，不符就从源码重编并写进根里（`--cache-root-only` 关掉这次回读，只认根）。互相导入的几个模块编成一个单位时，文件放在第一个成员旁，其余成员各放一个只写"属于哪个单位"的小条目。容器 `CAMELCMC`（`kFormatVersion`）含魔数与版本、文本头、记录、单位字节。头里的键 `UnitCacheKeys`：源文件路径、大小与修改时间（内容散列只在这些变了时才算）；`importsFingerprint`，即编译时读过的各单位的接口指纹，含排布事实，读过的比直接导入的多（对命名类型做运算读类型声明模块，实例化导入的模板读模板所在模块），C++ 模块按"模块名 + 路径"进键；`compilerFingerprint`（`build-info.json`：修订号、未提交改动、源码指纹、构建选项）；`graphFormatVersion` 与 `optionsHash`。记录 `UnitRecord` 含单位名、`interfaceFingerprint` 与 `declaredInterfaceFingerprint`（命中时与现从源码得出的声明接口比，一致才说明缓存对着这份声明编）、图个数、每个声明函数图的效应 `UnitGraphEffect`（命中时先于任何调用方函数体的建造套回声明，使调用方所见与冷编译相同）、泛型实例键、编译期警告。读 `readUnitCache` 的答案是 `UnitCacheOutcome`（`Hit`、`RecordOnly`、`Disabled`、`NoFile`、`Unreadable`、`BadMagic`、`BadVersion`、`KeyMismatch`、`KeyUnavailable`）；写 `writeUnitCache` 之前先问 `containerWouldBeReadBack`。
+
+**不缓存**：入口模块与入口所在的单位（`unitIsCacheable`）；`--no-cache` 同时关读与写，不设环境变量，在第一个模块装载之前取出；读源码的工具（`--verify-ops`、`inspect`）。
+
+**单位字节** `UnitBody`（`CAMELCMB`，`kBodyVersion`）：接口字节（`CAMELCMI`，导出函数图按"模块 + 限定名 + 签名"排成规范次序，其后是导出的泛型模板：名字、重载序号、声明签名、按名解析后的声明散列，以及它的名字够到的接口事实）、两段图（段 0 是单位声明的函数图，按声明次序；段 1 是单位建的泛型实例图，按实例键的次序，每张带实例键与它清单行打印的身份：模板基名与名字空间的各段、实例名与限定名、签名与封闭签名）、类型稳定表、算子 URI 表、源码位置表。图的编号只在本单位与它所在的段里有意义：图在本单位的下标是"段 + 段内序号"，段内从 0 连续编号，一个单位至多这两段。被调表与算子 URI 表把图系到程序上，都不写程序里的编号：被调表按名字调用写环境表键，引用本单位的图写它的段加段内序号，引用别的单位的图写那个单位的模块键加它声明图的序号（别的单位的实例经全程序实例表按名字引用，不进被调表，所以外部被调总在段 0），装载时 `resolveUnitBody` 对着已装载的单位表解析：声明图落到基号加序号，实例图落到实例表给它的程序图号；算子 URI 表按块里算子节点的引用次序写 URI，节点写该表的局部编号，读者对每项 `lookup` 成本程序的算子编号，未登记就拒绝，所以命中时按声明装好的记录读图，不依赖写下这一体时的进程编号。类型稳定表按内容描述类型（命名类型写"声明它的模块 + 限定名 + 类型实参"），读者对每项 `internStableType`，命名类型对着本程序里那个模块的声明解析，不在、对不上就拒绝；模块自己的类型由模块登记 `encode`/`decode`，没给出这两样的类型不能登记。位置表的文件写成模块身份而非主机路径，命中后诊断位置与冷编译相同。图写在图里的嵌套图（lambda、闭包体、分支臂、嵌套声明、函数体里建的泛型实例）随属主写进体：每张图记录带它写入的图的表（按源图写入的次序），嵌套图各有自己的块与被调表，可再带更深的嵌套图；编号按前序接在两段之后（属主是单位内图号，被调写段 2 加属主加序号）。嵌套图上捕的值不按名解析：持有它的 BIND 按捕获端口次序交值、记录别的不写，体在图的封闭类型（块 3.3）里带捕获的类型与次序；只有顶层图捕顶层值才按声明身份（模块身份加值的名字，`declarationIdentityText`）写捕获名，不写程序里显示的模块名（`lib::bias`）：两个同名模块各有一个 `bias` 时缓存体里是两个名字，读者按模块身份在程序单位里一次查表，报错仍显示模块名。嵌套图上捕的值仍不按名解析、仍写原名字。静态区里函数型常量（块 3.3 的 tag 7）写它按值引用的图与封闭类型，不按名。被调表按名调用所指的泛型实例若由别的单位请求，体也把它当本单位的实例图带上（实例表按键共享同一张图），只装本单位的程序里这个名字也能落地。图块版本 3.3。
+
+**命中**：建图器在每个单位被编出的那一处问缓存，一个程序自己编的程序（`compileAsProgram`）不读不写；先排除入口、有错误的、没有源码路径的、导入单位接口未算出的。键都对且体可装载（`unitBodyLoadable`）答 `Hit`，之后核对：体属于这个单位；记录里的两个指纹对得上；效应能套到声明上；**试装**（`trialLoadCachedBody`）在空程序里用真正的装载器把图块装一遍；源码位置能还原。都过了才采纳，函数体不再从源码建。真正装载在程序的图编码进运行时程序之后，`linkUnitBodyIntoProgram` 把图块装进程序、被调落到号、导出填成程序里的号，成功后记进 `LoadedUnits`；这一步仍被拒时诊断 `CacheBodyLoadFailed` 点名单位与原因，程序不交给运行。命中时警告原样重放（`warningsToReplay`）；`--time-phases` 为每个单位记一条 `cache.<word>`。标准库与前奏是普通单位，由安装步骤预生成缓存（见 [host-tools.cn.md](host-tools.cn.md)）。
+
+## 7. 与相邻组件
+
+[overview.cn.md](overview.cn.md)、[frontend.cn.md](frontend.cn.md)（建图器、泛型实例、按单位诊断）、[graph-store.cn.md](graph-store.cn.md)（冻结图块格式）、[operators.cn.md](operators.cn.md)、[values-memory.cn.md](values-memory.cn.md)、[host-tools.cn.md](host-tools.cn.md)；设计出处 [`../design-principles.cn.md`](../design-principles.cn.md) 第 8.8、14.1–14.3 节、[`../modules/units.cn.md`](../design/modules/units.cn.md)、[`../modules/cache.cn.md`](../design/modules/cache.cn.md)。

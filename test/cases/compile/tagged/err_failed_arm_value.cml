@@ -1,6 +1,6 @@
 /**
  * The failed arm takes an error value: a plain string is not one, so the arm does not join
- * with the arm that gives an `int` (design principles 3.9).
+ * with the arm that gives an `int` (design principles 3.6).
  */
 
 func check(x: int) => int! {

@@ -1,7 +1,7 @@
 /**
  * A counted `for` that collects one value per round into an array and returns it: `acc` starts
  * as `[]` and the body only appends, so the compiler gives the LOOP node a collection slot
- * (design principles 3.10, Builder::collectLoopAppends), and the loop's value carries the array
+ * (design principles 4.3, Builder::collectLoopAppends), and the loop's value carries the array
  * of the rounds beside the state the program reads.
  *
  * The rounds are the elements of the model input, so how many values the array holds is a fact
@@ -12,7 +12,7 @@ import { model, save } from onnx
 
 func build(x: f32[?]) => int[] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // `fold` is the shape for a final state and answers the initial one where the space is empty.
     return x->fold<func (acc, v) { acc->append<int(v * 10.0)> }, [] as int[]>
 }

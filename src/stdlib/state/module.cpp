@@ -10,7 +10,7 @@
  * a function written in Camel in state.cml, a `get` and a `set`.) The six are operators of this
  * module, so what each touches is declared
  * where the operator contract declares it
- * (`OperatorTable::declareResources`, principle 10.5) and not by a body the scheduler cannot see:
+ * (`OperatorTable::declareResources`, principle 8.8) and not by a body the scheduler cannot see:
  *
  *   ref                     allocates one handle (`state::Ref`), result fresh
  *   get(r)                  reads the resource the handle value names
@@ -65,7 +65,7 @@ namespace err = camel::core::error;
 /// box, whose content is traced and counted, and whose release walks the content's count down.
 ///
 /// The check below guards an invariant rather than diagnosing the program (design principles
-/// 3.9): the operand of a `state:` operator is a `Ref`, and only a `Ref` reaches this box; a null
+/// 3.6): the operand of a `state:` operator is a `Ref`, and only a `Ref` reaches this box; a null
 /// slot means the type-checked operand list and the runtime arguments parted company.
 RefBox &boxOf(ArgsView &norm, size_t index) {
     auto *box = norm.get<RefBox *>(index);
@@ -158,8 +158,8 @@ class StateModule final : public BuiltinModule {
         }
         ::camel::registrations::state::installExecutorFactories(context_);
         auto &table = OperatorTable::instance();
-        // `get` promises no write -- a read is a dependence, not an effect (design principles 3.3,
-        // `design-principles.cn.md` 161-163), and 760 says a read of a read-only resource does not
+        // `get` promises no write -- a read is a dependence, not an effect (design principles
+        // 3.3), and the same section says a read of a read-only resource does not
         // take purity away -- so declaring it pure is what the principle says. It is declared here
         // as **not** pure, and the reason is the edge rather than the promise: a read of a box must
         // stay where the program put it against the `set` that writes the same box, and
@@ -167,11 +167,11 @@ class StateModule final : public BuiltinModule {
         // A read marked pure while its dependence has no edge leaves the order of the read against
         // the write to the optimizer: `ref.one_box_two_names` then reads the value before the
         // write and `refwrite.shapes` / `ref.array_element` read the wrong one. The declaration is
-        // made again the moment a declaration lays the edge (design principles 166,
-        // `docs/design/effects/analysis.cn.md` 79: 顺序边按冲突生成); until then stating it would
-        // claim an order that nothing keeps. The others make the box a resource: `ref` allocates
-        // it, and `set` and the three atomic operations write it, so their traits say they have
-        // an effect.
+        // made again the moment a declaration lays the edge (design principles 3.3,
+        // `docs/design/evaluation/effect-facts.cn.md` 4: 顺序边按冲突生成); until then stating it
+        // would claim an order that nothing keeps. The others make the box a resource: `ref`
+        // allocates it, and `set` and the three atomic operations write it, so their traits say
+        // they have an effect.
         table.declare(
             "state",
             {{"ref", false},
@@ -180,7 +180,7 @@ class StateModule final : public BuiltinModule {
              {"fetch_add", false},
              {"set_if_null", false},
              {"compare_and_set", false}});
-        // What each touches, in the operator contract (principle 10.5): the handle the operand
+        // What each touches, in the operator contract (principle 8.8): the handle the operand
         // names. `ref` allocates one, and its result is fresh -- a new box is a new resource.
         {
             using camel::core::sem::AccessMode;

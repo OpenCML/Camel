@@ -109,7 +109,7 @@ const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const BASELINE_PATH = path.join(HERE, 'baseline.json')
 
 // The roots the ledger reads: the engine's and the libraries' source roots (scripts/lib/source-roots.mjs,
-// which follows the layout map in `docs/design/architecture/layout-map.cn.md`), and the names the
+// which follows the layout map in `docs/internals/overview.cn.md 4`), and the names the
 // same blocks had before the layout move.
 // The rest of `test/`, `docs/` and the library's own `.cml` are deliberately absent: the ledger page and this
 // checker talk about `GraphDraft` by name all day, and the engine's sources must not.

@@ -1,7 +1,7 @@
 /**
  * `#impl` takes exactly one kernel name: the form carries a one-item tuple of names, so an empty
  * argument list is reported with the count when the tag is read, before any kernel is looked up
- * (language reference 7.6; design principles 10.4).
+ * (docs/reference/tags.cn.md 1; design principles 8.8).
  */
 
 func add(a: int, b: int) => int {

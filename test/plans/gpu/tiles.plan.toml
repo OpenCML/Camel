@@ -1241,7 +1241,7 @@ timeout_ms = 30000
 # `grad`/`with_grad` are runtime operators: they build the derived graph while they run, after
 # every pass has finished, so a `#on(tiles::gpu(0))` scope that asks for a gradient would hold an operator no
 # pass sees and the device has no program for. The pipeline's `std::macro` expands them at compile
-# time (docs/design/gpu/README.cn.md 2.6), so the derived graph is in the graph `tiles::compile`
+# time (docs/design/targets/gpu/compile.cn.md 1), so the derived graph is in the graph `tiles::compile`
 # reads, and the cases below pin the expansion, the placement the derived graph inherits, the value
 # it must not change, and the refusal of a function only the run knows.
 
@@ -1269,7 +1269,7 @@ name = "grad_expand.expanded_values_are_identical"
 kind = "differential"
 case = "../../cases/gpu/nofallback/grad_expand.cml"
 # The same program with the expansion in the pipeline: `std::macro` is what expands a macro
-# operator (design principles 8), so `step`'s gradient is the derived graph built while compiling.
+# operator (design principles 9.8), so `step`'s gradient is the derived graph built while compiling.
 # The whole normalized stdout — both gradients, both distances and anything else the program
 # printed — must be what the run without the pass printed.
 args = ["--devices", "cpu", "${case}", "std::macro", "std::nvm"]

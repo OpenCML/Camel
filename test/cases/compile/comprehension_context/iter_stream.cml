@@ -1,6 +1,6 @@
 /**
  * A type says how a repetition walks it with `func operator for(v: V) => T..` (design principles
- * 4.3): the declaration lands in the operator group `__iter__`, and the answer is a stream whose
+ * 6.3): the declaration lands in the operator group `__iter__`, and the answer is a stream whose
  * rounds are pulled one element at a time. A space whose own operator answers a stream is therefore
  * stream shaped, and a repetition over it hands its rounds out as a stream unless its position asks
  * for an array: the EACH with no position (`a`) and both LOOPs (`s` without a state, `t` with one)

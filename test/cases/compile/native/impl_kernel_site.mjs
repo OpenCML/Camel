@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Where a `#impl` kernel can be declared (design principles 10.4: everything the language defines
+ * Where a `#impl` kernel can be declared (design principles 8.8: everything the language defines
  * itself is written in Camel, so a module's kernel and the Camel definition whose semantics it
  * implements belong to the module that owns the operator). The standard library's kernels go beside
  * the functions they implement, which is what this case pins down:

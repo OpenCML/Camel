@@ -14,7 +14,7 @@ namespace camel::parse {
 /**
  * Whether the entry function `main`, declared somewhere in the entry module `entryModule`,
  * declares a return type (`func main(): int`). A declared return type is the declaration asking
- * for the value `main` returns to be written out (design principles 9.8); a `main` that declares
+ * for the value `main` returns to be written out (design principles 10.6); a `main` that declares
  * none still ends with a value -- its body's -- but nothing writes it.
  *
  * `nullopt` when the tree holds no such declaration (`main` bound some other way): the value then

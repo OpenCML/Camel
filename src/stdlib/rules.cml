@@ -158,7 +158,7 @@ export rule float_add_neg_zero::<T>(x: T) when is_float::<T>() { x + -0.0 => x }
 /// `x + -0.0` is `x`, elementwise.
 export rule array_add_neg_zero::<T>(x: T[...]) when is_float::<T>() { x + -0.0 => x }
 
-// ---- Floats: the laws a numeric permission allows (design principles 7.2-7.4) ----
+// ---- Floats: the laws a numeric permission allows (design principles 8.2-8.4) ----
 //
 // A rule that changes the rounding path needs the permission for it, and the check compares its
 // two sides with the error bound of that permission. The conditions are functions of the matched
@@ -244,7 +244,7 @@ export rule float_combine_one_mixed::<T>(x: T, const c: T)
     when is_float::<T>() && combine_one_mixed_sign(c) { x * c + x => x * (c + 1.0) }
 
 // The array forms of the permissioned laws. A scalar beside an array takes the array's element
-// type (design principles 5.1), so a coefficient is declared `T` and the guards are the element
+// type (design principles 7.1), so a coefficient is declared `T` and the guards are the element
 // guards above at that instance.
 
 /// `x * c1 + x * c2` is `x * (c1 + c2)`, elementwise.

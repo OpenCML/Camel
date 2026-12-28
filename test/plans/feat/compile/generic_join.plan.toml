@@ -2,7 +2,7 @@ id = "compile.generic_join"
 order = 940
 tier = "fast"
 tags = ["feat", "compile", "generic", "struct"]
-desc = "Generic inference joins a named struct and an unnamed one with its fields to the named one, as the other joins do (design principles 5.2)"
+desc = "Generic inference joins a named struct and an unnamed one with its fields to the named one, as the other joins do (design principles 7.2)"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

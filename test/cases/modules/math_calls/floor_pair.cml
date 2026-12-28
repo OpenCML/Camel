@@ -1,5 +1,5 @@
 /**
- * The integer rules of design principles 5.1, written as a program writes them: `/` and `%`
+ * The integer rules of design principles 7.1, written as a program writes them: `/` and `%`
  * truncate towards zero and the remainder carries the dividend's sign, while `floor_div` and
  * `floor_mod` round towards negative infinity and their remainder carries the divisor's sign. The
  * two pairs agree when the operands have the same sign and differ otherwise, which is the whole

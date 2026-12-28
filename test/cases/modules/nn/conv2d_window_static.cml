@@ -11,7 +11,7 @@
  * writes fits the window back in, which is what `OH = (H + 2 * padding - KH) / stride + 1` says.
  *
  * The window used to be two trailing value arguments (`conv2d(x, w, b, 2, 0)`), which the shape of
- * the result then could not state: this case is the reading of the change (design principles 5.4,
+ * the result then could not state: this case is the reading of the change (design principles 7.4,
  * "the shape is computed in the type").
  */
 

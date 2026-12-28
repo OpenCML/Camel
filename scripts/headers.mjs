@@ -93,7 +93,7 @@ function canonicalLines(ext) {
 // ---- membership ------------------------------------------------------------------------------
 
 // Which directories hold the product's C/C++ and where the standard library's declarations lie is
-// a layout, not a path (docs/design/architecture/layout-map.cn.md): the map gives the product five
+// a layout, not a path (docs/internals/overview.cn.md): the map gives the product five
 // blocks -- `kernel`, `parse`, `compile`, `stdlib/<module>`, `tools` -- and, before the 2026-11-22
 // move, the same code stood under the four container directories `src/`, `include/`, `modules/` and
 // `stdlib/`. After it every block is under `src/`, so `src` is the one root that covers all five; the
@@ -818,7 +818,7 @@ const USAGE = `usage: node scripts/headers.mjs --check|--fix [--root DIR] [--dry
   --help      this text
 
 A member file is a hand-written source file: C/C++ in the product's blocks -- src/kernel/, src/parse/,
-src/compile/, src/stdlib/, tools/ and src/bindings/python/ in the layout docs/design/architecture/layout-map.cn.md gives
+src/compile/, src/stdlib/, tools/ and src/bindings/python/ in the layout docs/internals/overview.cn.md gives
 (kernel, parse, compile, src/stdlib/<module>, tools, plus the host binding), or src/, include/, modules/ and
 tools/ in the tree before that move -- and the standard library's .cml in whichever root the tree
 keeps it (src/stdlib/, or the flat stdlib/), plus .js/.mjs/.cjs/.ts/.tsx/.css/.py/.cmake scripts everywhere

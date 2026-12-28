@@ -107,7 +107,7 @@ TangentSpaceAnswer answerOf(const Type *primal) {
     }
     if (DerivativeRegistry::instance().isDiscrete(primal)) {
         // An integer or a boolean: the derivative is zero by definition and there is nothing to
-        // carry, so the value has no tangent space at all (design principles 9.9).
+        // carry, so the value has no tangent space at all (design principles 12.1).
         return {};
     }
     if (const TangentSpace *registered = DerivativeRegistry::instance().findTangentSpace(primal)) {

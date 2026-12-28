@@ -49,7 +49,7 @@ func export_step(m: Mlp, x: f32[...]) => void! sync {
 
 /// `noisy` has an effect, so the export is refused and the error value it gives
 /// is this function's result: nothing handles it, so it reaches the exit of
-/// `main` (design principles 3.9).
+/// `main` (design principles 3.6).
 func export_noisy(x: f32[...]) => void! sync {
     return model(noisy, x)->save<out: get_env('ONNX_OUT') ?? ''>
 }

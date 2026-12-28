@@ -3,7 +3,7 @@ order = 362
 tier = "slow"
 tags = ["feat", "linear", "fvm", "nvm", "differential"]
 
-# The differential plan of design principle 9.2 (default `std::fvm`,
+# The differential plan of design principle 10.2 (default `std::fvm`,
 # "the differential test"): `std::nvm` is the reference semantics, so one program is run on both
 # interpreters and the second is read against the first -- exit code, standard output and the
 # position of every diagnostic it reported, byte for byte. `linear.fvm_nvm_agree` does that on
@@ -74,7 +74,7 @@ tags = ["feat", "linear", "fvm", "nvm", "differential"]
 # about nothing. A twin whose reference never ran is reported as "reference back end did not run",
 # never as a match.
 #
-# **A red here is a defect, not a difference.** Design principle 9.2 and the rule
+# **A red here is a defect, not a difference.** Design principle 10.2 and the rule
 # (backlog): there is no class of legal fvm/nvm difference -- execution semantics are one,
 # nvm is the reference, so a case whose halves disagree is fvm's defect (or a case that pins nvm-only
 # non-semantic output, which is then written with `std::nvm` explicitly, not absorbed here).
@@ -172,7 +172,7 @@ case = "../../../cases/linear/nvm/var.cml"
 
 [[tests]]
 name = "linear.nvm.var_params"
-desc = "'var' parameters are passed by reference: what the callee assigns to one is what the caller reads from the variable it passed, after the call (docs/language/04_execution_model.md 4.4.2, docs/technical/18_sync_control_semantics.md)."
+desc = "'var' parameters are passed by reference: what the callee assigns to one is what the caller reads from the variable it passed, after the call (docs/reference/statements.cn.md 2, docs/reference/evaluation.cn.md 4)."
 case = "../../../cases/linear/nvm/var_params.cml"
 
 [[tests]]
@@ -194,7 +194,7 @@ case = "../../../cases/linear/byref/lambda_capture_write.cml"
 
 [[tests]]
 name = "linear.byref.order_before_after"
-desc = "'A(i); modify(i); B(i)' in a sync body (docs/language/04_execution_model.md 4.4): the compiler orders A -> modify -> B by the writing order of the body. A observes the old value of i, B the new one, and A has completed before modify starts."
+desc = "'A(i); modify(i); B(i)' in a sync body (docs/reference/evaluation.cn.md 4): the compiler orders A -> modify -> B by the writing order of the body. A observes the old value of i, B the new one, and A has completed before modify starts."
 case = "../../../cases/linear/byref/order_before_after.cml"
 
 [[tests]]
@@ -204,7 +204,7 @@ case = "../../../cases/linear/byref/order_direct_user.cml"
 
 [[tests]]
 name = "linear.byref.path_assigned_allocs"
-desc = "A path assignment on a 'var' array does not copy (design principles 3.5, 10.5). 'std::mem::blocks()' counts the numeric array blocks allocated, so the writes can be asked instead of argued: the array is 40 ints (320 bytes), past the 256 bytes an array may..."
+desc = "A path assignment on a 'var' array does not copy (design principles 3.5). 'std::mem::blocks()' counts the numeric array blocks allocated, so the writes can be asked instead of argued: the array is 40 ints (320 bytes), past the 256 bytes an array may..."
 case = "../../../cases/linear/byref/path_assigned_allocs.cml"
 
 [[tests]]
@@ -333,7 +333,7 @@ case = "../../../cases/linear/runtime/float_compare_branch.cml"
 
 [[tests]]
 name = "linear.runtime.order_edges"
-desc = "The graph's edges are data, sync and order (docs/design/effects/edges.cn.md; design principles 3.1). An order edge only orders: it does not make either end execute."
+desc = "The graph's edges are data, sync and order (docs/design/evaluation/evaluation.cn.md; design principles 3.1). An order edge only orders: it does not make either end execute."
 case = "../../../cases/linear/runtime/order_edges.cml"
 
 [[tests]]
@@ -368,7 +368,7 @@ case = "../../../cases/linear/runtime/var_between_statements.cml"
 
 [[tests]]
 name = "linear.runtime.var_read_before_write"
-desc = "A read of a 'var' takes the value of the write written before it, never the one a write written after it leaves there -- and that holds in a body that is not a 'sync' block (docs/design/ effects/edges.cn.md 5.6: every read is tied to the write the source..."
+desc = "A read of a 'var' takes the value of the write written before it, never the one a write written after it leaves there -- and that holds in a body that is not a 'sync' block (docs/design/graph-model/model.cn.md 5.2: every read is tied to the write the source..."
 case = "../../../cases/linear/runtime/var_read_before_write.cml"
 
 # --- linear/faults: 2 cases ---
@@ -380,7 +380,7 @@ case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
 
 [[tests]]
 name = "linear.faults.subscript_step"
-desc = "A subscript slice with a step other than 1 takes every step-th element. Until the strided views the result is a copy, but the elements are the same on every back end (design principles 5.4). A negative step runs backwards;"
+desc = "A subscript slice with a step other than 1 takes every step-th element. Until the strided views the result is a copy, but the elements are the same on every back end (design principles 7.4). A negative step runs backwards;"
 case = "../../../cases/linear/faults/subscript_step.cml"
 
 # --- linear/match: 3 cases ---
@@ -431,12 +431,12 @@ case = "../../../cases/linear/subscript/bytes_slice.cml"
 
 [[tests]]
 name = "linear.subscript.string_slice"
-desc = "A string slices like an array of rank 1, by code point (design principles 5.4, 11.1)."
+desc = "A string slices like an array of rank 1, by code point (design principles 7.4, 14.5)."
 case = "../../../cases/linear/subscript/string_slice.cml"
 
 [[tests]]
 name = "linear.subscript.take_rows"
-desc = "'t[idx]' with an int array takes the rows the indices name, in that order, along the first dimension (design principles 5.4)."
+desc = "'t[idx]' with an int array takes the rows the indices name, in that order, along the first dimension (design principles 7.4)."
 case = "../../../cases/linear/subscript/take_rows.cml"
 
 
@@ -459,12 +459,12 @@ case = "../../../cases/linear/loops/arm_loops_edges.cml"
 
 [[tests]]
 name = "loops.captures"
-desc = "The condition and the body read what they use where they are (design principles 3.10): the constants 'limit' (condition) and 'step', 'scale' (body) are evaluated in place and are not captures."
+desc = "The condition and the body read what they use where they are (design principles 4.3): the constants 'limit' (condition) and 'step', 'scale' (body) are evaluated in place and are not captures."
 case = "../../../cases/linear/loops/captures.cml"
 
 [[tests]]
 name = "loops.compiled"
-desc = "Loops of regions run by compiled code (docs/technical/39_loops.md, section 4): main calls these functions through the interpreter's direct call, which compiles each of them at its first call under 'std::jit hot_threshold=0'."
+desc = "Loops of regions run by compiled code (docs/internals/exec-relation.cn.md, section 5): main calls these functions through the interpreter's direct call, which compiles each of them at its first call under 'std::jit hot_threshold=0'."
 case = "../../../cases/linear/loops/compiled.cml"
 
 [[tests]]
@@ -474,7 +474,7 @@ case = "../../../cases/linear/loops/discrete_effectful_value.cml"
 
 [[tests]]
 name = "loops.discrete_loop_iterable"
-desc = "A 'loop' iterating over an 'int[]' computed from the differentiated parameter. The elements are discrete, so their derivative is zero by definition (design principles 9.9): the sum of the elements is a constant of the call, 6 at w = 2, and the gradient is 0..."
+desc = "A 'loop' iterating over an 'int[]' computed from the differentiated parameter. The elements are discrete, so their derivative is zero by definition (design principles 12.1): the sum of the elements is a constant of the call, 6 at w = 2, and the gradient is 0..."
 case = "../../../cases/linear/loops/discrete_loop_iterable.cml"
 
 [[tests]]
@@ -499,12 +499,12 @@ case = "../../../cases/linear/loops/effects.cml"
 
 [[tests]]
 name = "loops.grad_array_loop"
-desc = "Gradients of arrays through 'loop' (design principles 9.9, 3.10): - an array captured by a loop and read by index accumulates each round's element gradient (the reverse of the read is a scatter-add);"
+desc = "Gradients of arrays through 'loop' (design principles 12.1, 4.3): - an array captured by a loop and read by index accumulates each round's element gradient (the reverse of the read is a scatter-add);"
 case = "../../../cases/linear/loops/grad_array_loop.cml"
 
 [[tests]]
 name = "loops.grad_through_loop"
-desc = "Differentiating through a 'loop' (design principles 9.9): the forward loop keeps each round's residuals in its collection slots and the reverse pass is a loop of its own over them, so the gradient of f(x) = x⁴ at 2 is 4·x³ = 32."
+desc = "Differentiating through a 'loop' (design principles 12.1): the forward loop keeps each round's residuals in its collection slots and the reverse pass is a loop of its own over them, so the gradient of f(x) = x⁴ at 2 is 4·x³ = 32."
 case = "../../../cases/linear/loops/grad_through_loop.cml"
 
 [[tests]]
@@ -519,12 +519,12 @@ case = "../../../cases/linear/loops/iterate_empty.cml"
 
 [[tests]]
 name = "loops.iterate_map"
-desc = "'for' over a map takes its (key, value) pairs in key order (design principles 11.3), not in insertion order: the literal below is written out of order and the keys still come out ascending."
+desc = "'for' over a map takes its (key, value) pairs in key order (design principles 14.5), not in insertion order: the literal below is written out of order and the keys still come out ascending."
 case = "../../../cases/linear/loops/iterate_map.cml"
 
 [[tests]]
 name = "loops.iterate_string"
-desc = "'for' over a string takes its code points, each a one-character string, as 's[i]' gives them (design principles 11.1): an ASCII text and a text of multi-byte characters have one round per code point, the characters are the same values 's[i]' gives, an empty..."
+desc = "'for' over a string takes its code points, each a one-character string, as 's[i]' gives them (design principles 14.5): an ASCII text and a text of multi-byte characters have one round per code point, the characters are the same values 's[i]' gives, an empty..."
 case = "../../../cases/linear/loops/iterate_string.cml"
 
 [[tests]]
@@ -544,17 +544,17 @@ case = "../../../cases/linear/loops/loop_collect_multi.cml"
 
 [[tests]]
 name = "loops.open_rank_round_rank1"
-desc = "What a round of a 'for' hands over is the type its port declares (design principles 5.4, ArrayType::firstDimensionElement): the element itself for a rank-1 array, the row one dimension shorter above it, and the same open-rank array when the rank is open."
+desc = "What a round of a 'for' hands over is the type its port declares (design principles 7.4, ArrayType::firstDimensionElement): the element itself for a rank-1 array, the row one dimension shorter above it, and the same open-rank array when the rank is open."
 case = "../../../cases/linear/loops/open_rank_round_rank1.cml"
 
 [[tests]]
 name = "loops.open_rank_round_rank2"
-desc = "The same rule with a rank-2 value: 'x' is passed to a parameter of open rank ('f32[...]' is 'f32[...]'), so the round is declared as the open-rank array one dimension fewer (design principles 5.4);"
+desc = "The same rule with a rank-2 value: 'x' is passed to a parameter of open rank ('f32[...]' is 'f32[...]'), so the round is declared as the open-rank array one dimension fewer (design principles 7.4);"
 case = "../../../cases/linear/loops/open_rank_round_rank2.cml"
 
 [[tests]]
 name = "loops.outer_ref"
-desc = "A loop body reads a 'Ref' the loop did not make (design principles 3.10 with 10.5). The reference a counted value is born with comes back at its last use, and a loop's execution order is not linear: a round runs its range again."
+desc = "A loop body reads a 'Ref' the loop did not make (design principles 4.3 with 10.5). The reference a counted value is born with comes back at its last use, and a loop's execution order is not linear: a round runs its range again."
 case = "../../../cases/linear/loops/outer_ref.cml"
 
 [[tests]]
@@ -569,17 +569,17 @@ case = "../../../cases/linear/loops/fold_view.cml"
 
 [[tests]]
 name = "loops.shapes"
-desc = "The four shapes of the 'do' form (design principles 3.10): one state over an array, two states under a condition (the loop's value is their tuple), a struct as the state, and 'for ... while' with an 'if' as the body."
+desc = "The four shapes of the 'do' form (design principles 4.3): one state over an array, two states under a condition (the loop's value is their tuple), a struct as the state, and 'for ... while' with an 'if' as the body."
 case = "../../../cases/linear/loops/shapes.cml"
 
 [[tests]]
 name = "loops.state_in_place"
-desc = "item 4: the old value of a loop state is not visible once the next round begins, so a body that only ever appends to its state may write the state's array in place (design principles 10.5), the same criterion as 't = t->relu'."
+desc = "item 4: the old value of a loop state is not visible once the next round begins, so a body that only ever appends to its state may write the state's array in place (design principles 3.5), the same criterion as 't = t->relu'."
 case = "../../../cases/linear/loops/state_in_place.cml"
 
 [[tests]]
 name = "loops.state_in_place_block"
-desc = "The in-place append of a loop state does not depend on how the body is written (design principles 10.5): a body that is a block, binds names with 'let' and hands the next state back with 'return' appends to the state's own array exactly as the body that is..."
+desc = "The in-place append of a loop state does not depend on how the body is written (design principles 3.5): a body that is a block, binds names with 'let' and hands the next state back with 'return' appends to the state's own array exactly as the body that is..."
 case = "../../../cases/linear/loops/state_in_place_block.cml"
 
 [[tests]]
@@ -599,21 +599,21 @@ case = "../../../cases/linear/loops/tuple_destructure.cml"
 
 [[tests]]
 name = "loops.zero_leaf_state"
-desc = "A loop whose state is a struct with no leaves, the zero-leaf case of 'a struct's fields are the loop's state components' (design principles 3.10, the split of)."
+desc = "A loop whose state is a struct with no leaves, the zero-leaf case of 'a struct's fields are the loop's state components' (design principles 4.3, the split of)."
 case = "../../../cases/linear/loops/zero_leaf_state.cml"
 
 # --- macro: 1 case ---
 
 [[tests]]
 name = "macro.hof_calls"
-desc = "The higher-order array operators called by a macro function (std::macro): they are native operators that call their function through the function-call service, which the macro evaluator provides (docs/technical/06_runtime_and_execution.md, the native operator..."
+desc = "The higher-order array operators called by a macro function (std::macro): they are native operators that call their function through the function-call service, which the macro evaluator provides (docs/design/execution/execution.cn.md, the native operator..."
 case = "../../../cases/linear/hof_calls.cml"
 
 # --- parse/syntax: 1 case ---
 
 [[tests]]
 name = "parse.syntax.subscript_forms"
-desc = "Every form of a subscript (design principles 5.4): a slice with both bounds, with only one, with neither, with a step, an int-array index (the 'take' of the first dimension) and 'last(xs)'."
+desc = "Every form of a subscript (design principles 7.4): a slice with both bounds, with only one, with neither, with a step, an int-array index (the 'take' of the first dimension) and 'last(xs)'."
 case = "../../../cases/parse/syntax/subscript_forms.cml"
 
 # --- modules/tensor: 1 case ---

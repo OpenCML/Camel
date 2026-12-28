@@ -1,6 +1,6 @@
 /**
  * A rule that drops one factor (`x * 0 => 0`) must not drop a division that faults: the program
- * ran `a / b`, and a division by zero is part of what it does (design principles 3.4, 9.7).
+ * ran `a / b`, and a division by zero is part of what it does (design principles 3.4, 11.1).
  */
 
 func scaled(a: int, b: int) => int {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // A parameter written `float[]` reads exactly the array it states: it does not take a number,
-// because `T[]` is one dimension and a number has rank zero (design principles 5.4).
+// because `T[]` is one dimension and a number has rank zero (design principles 7.4).
 func first(t: float[]) => float {
     return t[0]
 }

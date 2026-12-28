@@ -1,6 +1,6 @@
 /**
  * An element of an element handed to a `var` parameter: `bump(m[i][j])` writes back into
- * `m[i][j]`, which rebinds the whole of `m` (docs/design-principles.cn.md 3.5, 198 and 210). The
+ * `m[i][j]`, which rebinds the whole of `m` (docs/design-principles.cn.md 3.5). The
  * other elements, and the other row, keep their values.
  */
 

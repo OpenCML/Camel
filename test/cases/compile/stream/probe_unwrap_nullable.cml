@@ -1,5 +1,5 @@
 // A pinned reading of the language, measured while choosing how a yielded element is delivered:
-// the postfix `!` is the take of design principles 3.9 -- `x!` takes the value out of a `T?` (the
+// the postfix `!` is the take of design principles 3.6 -- `x!` takes the value out of a `T?` (the
 // fault `NullValue` where it is null) -- so a value of a nullable type is unwrapped with it, and
 // `??` stays the form that gives a replacement. The reading here is the value that is there.
 

@@ -3,7 +3,7 @@
 
 /*
  * What a run did, per operator, per step and per device (`std::profile`, design
- * docs/design/gpu/README.cn.md 5.6).
+ * docs/design/targets/gpu/values.cn.md 8).
  *
  * The session is off unless the pipeline names `std::profile`: every hook below is one call
  * that reads a flag and returns, and the back ends pay it at the places where the answer is
@@ -115,8 +115,8 @@ void fusionGroup(
 
 /// The marks of one execution plan, when it is built: how many update nodes it decided reuse the
 /// storage of the value they are given (layer 1), how many it left to the array's own count
-/// (layer 2), and how many it decided copy (layer 3) (docs/design/arrays-memory/README.cn.md
-/// 4.3.1). Every plan of the run reports its own marks; a plan built and never run counts too.
+/// (layer 2), and how many it decided copy (layer 3) (docs/design/values/semantics.cn.md
+/// 2). Every plan of the run reports its own marks; a plan built and never run counts too.
 void planUpdateMarks(size_t reuseInput, size_t byArrayCount, size_t copy) noexcept;
 /// An update operator asked the array itself whether its storage may be written where it is
 /// (Array::canWriteInPlace) and this is the answer: true when the only reference to a block the

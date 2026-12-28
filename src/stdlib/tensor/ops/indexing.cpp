@@ -365,7 +365,7 @@ std::optional<IndexedInstance> takeIndexing(const InferContext &ctx) {
 
 /**
  * slice(t, axis, start, end, step = 1): the core's own slice node -- `:op/slice_sub`
- * -- the one node both `t[a:b:s]` and `slice(t, axis, a, b, s)` build (design principles 5.4),
+ * -- the one node both `t[a:b:s]` and `slice(t, axis, a, b, s)` build (design principles 7.4),
  * for any rank and any axis. The bounds are `int?`, so a bound the source left out is the null of
  * that type and a call that leaves the step out stands for 1, the value the kernel defaults it to
  * (sliceRange, src/kernel/builtin/operators/struct.cpp). A null bound is read here for the
@@ -425,7 +425,7 @@ std::optional<IndexedInstance> sliceIndexing(const InferContext &ctx) {
     const ExprId startUpper = backwards ? b.x().sub(nP, b.x().constant(1)) : nP;
     // The lower end of that interval: a position of the axis, except at the end of a backward walk,
     // where the walk stops on the position before the first element without taking it. A bound is
-    // the end of an integer sequence and not a position (design principles 5.4), so that -1 is
+    // the end of an integer sequence and not a position (design principles 7.4), so that -1 is
     // legal there and nowhere else -- `t[-1..2]` starts on a position the axis does not have.
     const ExprId endLower = backwards ? b.x().constant(-1) : zero;
 
@@ -644,7 +644,7 @@ std::optional<IndexedInstance> unsqueezeIndexing(const InferContext &ctx) {
 /// `::<T>(g: T[..], like: T[..])` (modules/tensor/ops/gradient_ops.cpp declares it, and the index
 /// declaration has to accept the same calls the signature does). A call whose two known element
 /// types differ is not a call the operator accepts, and a numeric conversion does not reach one
-/// (design principles 5.1). An element type that is not known on one side is not a disagreement.
+/// (design principles 7.1). An element type that is not known on one side is not a disagreement.
 bool sameElementType(const InferContext &ctx) {
     const auto lhs = ctx.facts(0).dtype;
     const auto rhs = ctx.facts(1).dtype;
@@ -862,13 +862,13 @@ std::optional<uint8_t> sumToLaw(std::optional<TypeCode> dtype) {
  * `[4, 4, 2, 4]` is the suffix reading's last axis and also axis 0, and the two sum different
  * numbers. The kernel refuses that ambiguity by name (`kernels/gradient.cpp#requireSuffixTarget`),
  * and a call the kernel rejects has no instance here either -- the same answer as a target longer
- * than the shape (design section 12: a rejected call is "no instance", not an instance that
- * faults). The judgement itself is `kernels/shape_rules.h`'s, so this declaration and the kernel
- * cannot drift apart.
+ * than the shape (docs/design/testing/checking.cn.md 4: a rejected call is "no instance", not an
+ * instance that faults). The judgement itself is `kernels/shape_rules.h`'s, so this declaration and
+ * the kernel cannot drift apart.
  *
  * Its arms are the float widths its kernel carries, f32 then f64, and each names the law at its
  * own position in that list; an integer or bool operand gets no instance, which is what the
- * kernel's refusal says (design principles 5.1: no conversion to reach an arm).
+ * kernel's refusal says (design principles 7.1: no conversion to reach an arm).
  */
 std::optional<IndexedInstance> sumToIndexing(const InferContext &ctx) {
     const auto g  = shapeOf(ctx, 0);
@@ -1015,7 +1015,7 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
 
         // sum and mean of everything: f32 elements are added in f64 and rounded into the
         // element type once; int64 and bool elements exactly in int64, wrapping (design
-        // principles 7.7), an int64 or bool sum answering that exact value and a mean of
+        // principles 8.7), an int64 or bool sum answering that exact value and a mean of
         // them dividing it in f64 before the one rounding to f32.
         t.emplace(
             "sum",
@@ -1062,7 +1062,7 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
                  extremumLaw("min_axis_i64", false, i64, LawEmpty::Fault),
                  extremumLaw("min_axis_bool", false, boolean, LawEmpty::Fault)}});
         // argmax and argmin over an axis: the position of the first extreme by IEEE maximum
-        // (minimum), the first NaN if any, +0 above -0 (design principles 7.7).
+        // (minimum), the first NaN if any, +0 above -0 (design principles 8.7).
         t.emplace(
             "argmax_axis",
             Indexing{
@@ -1080,13 +1080,13 @@ const std::unordered_map<std::string_view, Indexing> &indexings() {
         // sum_to is the gradient reduction of a broadcast, and it computes at the element type of
         // the tensors it is given: f32 accumulating from +0, and f64 accumulating from +0 as well.
         // An f64 gradient through a broadcast is an f64 result, so refusing it is a
-        // missing arm and not a rule -- design principles 5.1 forbids narrowing it to f32 to
+        // missing arm and not a rule -- design principles 7.1 forbids narrowing it to f32 to
         // make the call go through. An int64 or bool tensor is still refused by the kernel,
         // which says so at the call.
         t.emplace(
             "sum_to",
             Indexing{sumToIndexing, {sumLaw("sum_to_f32", f32, f32, f32), sumLaw("sum_to_f64", f64, f64, f64)}});
-        // matmul: the fused multiply-add chain in ascending k from +0 (design principles 7.1,
+        // matmul: the fused multiply-add chain in ascending k from +0 (design principles 8.1,
         // Q7); merging partial sums (with reassociate) is an addition, which commutes.
         t.emplace(
             "matmul",
@@ -1149,7 +1149,7 @@ std::optional<IndexedInstance> instantiate(const OpDef &def, const InferContext 
 
 void registerCoreSliceIndexing() {
     // The core's own slice node -- `:op/slice_sub`, the one node `t[a:b:s]` and
-    // `slice(t, axis, a, b, s)` both build (design principles 5.4) -- has a tensor's read, and
+    // `slice(t, axis, a, b, s)` both build (design principles 7.4) -- has a tensor's read, and
     // so does a tensor's shape; the declaration is written here, beside the other instantiation
     // functions of this module, and published in the core's table, where the core's own
     // declarations live (the shape builtin_semantics.cpp uses for the operators the core

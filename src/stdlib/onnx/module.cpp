@@ -74,7 +74,7 @@ TupleType *fallibleVoid() {
 
 // The names and the defaults of the `with` parameters are the declaration's
 // (`stdlib/onnx.cml`), which is the one source of the operator's signature (design principles
-// 6.4): a call names them, skips one that has a default, and the value it left out arrives here
+// 9.4): a call names them, skips one that has a default, and the value it left out arrives here
 // as that default -- an empty axis list, the target the model is checked against.
 // `example` is the argument of a one-parameter `fn`, or a tuple with one example per parameter.
 // A refusal to translate the function and a file that cannot be written are error values
@@ -708,7 +708,7 @@ OnnxModule::OnnxModule(context_ptr_t ctx) : BuiltinModule("onnx", ctx) {
     // No operator group: the signatures are the declarations in `stdlib/onnx.cml`, and the module
     // keeps the kernels, the executor and the purity. When a declaration is compiled it replaces
     // the group of this name, so a group here would be one signature in two places (design
-    // principles 6.4).
+    // principles 9.4).
     camel::onnx::passes::registerOnnxPasses();
 }
 
@@ -731,7 +731,7 @@ bool OnnxModule::load() {
     // reads the graph it is handed, and it writes nothing outside the program. `foldable = false`
     // because the call must run where the program writes it, though running it has no effect:
     // translating a function is where the lowering table is consulted, so an operator the table
-    // does not know is refused *there*, with the position of that call (design principles 3.9).
+    // does not know is refused *there*, with the position of that call (design principles 3.6).
     // A pass that evaluated it ahead of time would take that diagnostic away and hand the program
     // a value computed from a function it never ran -- and, for a function that cannot be
     // translated at all, would let the refusal become an error value that quietly leaves the

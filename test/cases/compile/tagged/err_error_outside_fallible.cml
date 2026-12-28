@@ -1,7 +1,7 @@
 /**
  * An error value is handed out by a function that declares `T!`: here the function returns
  * `int`, so the arm that hands the error out does not join with the arm that gives an `int`
- * (design principles 3.9).
+ * (design principles 3.6).
  */
 
 func check(x: int) => int {

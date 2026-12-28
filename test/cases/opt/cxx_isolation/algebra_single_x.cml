@@ -12,7 +12,7 @@
 //
 // The value is printed, so the rewritten value feeds an effect rather than anchoring its graph: a
 // graph's returned value is its exit, and a node that anchors the graph cannot be replaced
-// (docs/technical/45_graph_module.md).
+// (docs/internals/passes-rewrite.cn.md).
 
 func single_x(x: int) => int {
     return x * 3 + x * 4

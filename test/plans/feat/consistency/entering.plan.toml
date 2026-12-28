@@ -2,9 +2,9 @@ id = "consistency.entering"
 order = 357
 tier = "fast"
 tags = ["feat", "consistency", "compile", "nullable", "fallible"]
-desc = "A value enters a T? / T! position by itself where the target type is known (an argument, an annotated let, an array element, a branch arm, a return, and an assignment to a var of the form), never the other way; [] takes its element type from its position; a nullable right side of ?? (design principles 3.8)"
+desc = "A value enters a T? / T! position by itself where the target type is known (an argument, an annotated let, an array element, a branch arm, a return, and an assignment to a var of the form), never the other way; [] takes its element type from its position; a nullable right side of ?? (design principles 3.7)"
 
-# docs/technical/29_nullable_and_fallible_values.md section 4.2. Every behaviour test runs on
+# docs/design/evaluation/errors.cn.md section 2. Every behaviour test runs on
 # the four back ends, which must agree, and through the optimisation and inlining pipelines.
 
 [defaults]
@@ -81,7 +81,7 @@ golden = "golden/entering_positions.txt"
 
 # S1's mechanism as a reading rather than a claim: every control region the pass prints reports
 # `in-plan == members` -- the range of an arm is the members of its region
-# (docs/design/effects/edges.cn.md 5.2) -- and the plan lays out the graph's nodes less the two the root graph holds.
+# (docs/design/graph-model/model.cn.md 6) -- and the plan lays out the graph's nodes less the two the root graph holds.
 # Both are relations inside one reading (`cases/consistency/entering/check_plan_regions.mjs`), so a
 # change that computes a range from liveness instead of membership, or that narrows the seed, is red
 # here.
@@ -358,7 +358,7 @@ expect_exit = 0
 expect_stdout_starts_with = "7 -1\nnone b\n[] 0 [] [1, 2]\n"
 [[tests]]
 name = "entering.error_arm"
-desc = "An error value in a T! position is that position's failing arm (design principles 3.9): `return if c then error(...) else v` under a declared T! (the position's type reaches each arm), a `return error(...)` with no branch at all, and an error value bound in a declared T!; the kind and the message arrive in the failed arm of the call. Alike on the four back ends."
+desc = "An error value in a T! position is that position's failing arm (design principles 3.6): `return if c then error(...) else v` under a declared T! (the position's type reaches each arm), a `return error(...)` with no branch at all, and an error value bound in a declared T!; the kind and the message arrive in the failed arm of the call. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/entering/error_arm.cml"
 args = ["${case}", "${backend}"]

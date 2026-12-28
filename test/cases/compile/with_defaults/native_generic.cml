@@ -2,7 +2,7 @@
  * A native operator takes the names and the defaults of its parameters from its declaration, a
  * generic one too: `with_probe::<T>` is declared `with <base: int, step: int = 10, mode: int = 0>`,
  * so a call may leave `step` and `mode` out, give them by name, and skip `step` to give `mode`
- * (design principles 4.4, 6.4). The name is declared twice, for a value and for an array, and each
+ * (design principles 6.4, 9.4). The name is declared twice, for a value and for an array, and each
  * declaration gives the defaults it registers.
  */
 

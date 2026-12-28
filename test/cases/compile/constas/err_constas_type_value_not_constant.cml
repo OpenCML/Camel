@@ -1,5 +1,5 @@
 /// The value a use gives a `constas` parameter is a compile-time number, and a name the program
-/// computes at run time is not one (design principles 5.4, 5.6).
+/// computes at run time is not one (design principles 7.4, 7.6).
 type Buf<T, constas n: int> = T[n]
 
 func main() sync {

@@ -1,4 +1,4 @@
-// A loop whose head has no state (design principles 3.10): when the loop
+// A loop whose head has no state (design principles 4.3): when the loop
 // only walks a sequence for its effects, the state is left out -- `loop for x in xs do println(x)`
 // -- because nothing is carried from one round to the next, and there is no first value to write
 // either. The loop's own value is void, so it is written where a statement goes.

@@ -51,7 +51,7 @@ class SemanticRecorder {
     /// the graph `graph` the name stands for the node whose origin is `node`.
     /// `node` is invalid for a parameter or a captured name: those are ports of the graph,
     /// found by position (the names are in the graph's function type). A debugger reads the
-    /// value of a name from the slot of that node (docs/technical/35_debugger.md, 6.1).
+    /// value of a name from the slot of that node (docs/design/tooling/debugger.cn.md, 1).
     /// Optional: the default ignores the report.
     virtual void valueBound(
         origin_id_t decl, const std::string &name, GraphId graph, origin_id_t node, Type *type,
@@ -110,7 +110,7 @@ class SemanticRecorder {
     /// The call at `call`, whose callee expression is at `callee`, was resolved to a function
     /// of type `type`: the graph `graph` (invalid for an operator or a function value), or the
     /// operator `operatorUri`. `macro` is whether the callee is a macro function or a macro
-    /// operator (design principles 8): its call may be evaluated ahead of time by `std::macro`.
+    /// operator (design principles 9.8): its call may be evaluated ahead of time by `std::macro`.
     virtual void callResolved(
         origin_id_t call, origin_id_t callee, GraphId graph, const std::string &operatorUri,
         FunctionType *type, bool macro) = 0;

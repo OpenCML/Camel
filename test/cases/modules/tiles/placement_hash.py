@@ -1,4 +1,4 @@
-"""The hash proof of docs/design/gpu/plan.cn.md 4: two programs with the same nodes, graph
+"""The hash proof of docs/design/targets/gpu/compile.cn.md 7: two programs with the same nodes, graph
 names and edges, a block whose region says `gpu` in one and `cpu` in the other, must hash
 differently. `test::tags` prints the portable hash of every graph; this compares the two runs.
 

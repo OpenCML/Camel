@@ -2,7 +2,7 @@
  * A rule instance at `bf16` or `f16` is checked, not skipped.
  *
  * `is_float::<T>()` covers the two reduced-precision floating types (stdlib/types.cml; design
- * principles 7.3), so the maker builds one instance of every floating law per element type,
+ * principles 8.3), so the maker builds one instance of every floating law per element type,
  * `bf16` and `f16` included. Until this change, the check could make no *value* of either type:
  * every such instance was `sampled` with `evidence none` and the reason
  *

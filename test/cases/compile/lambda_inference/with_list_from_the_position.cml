@@ -1,5 +1,5 @@
 // A lambda takes the `with` list it does not write from the position it stands in, as it takes the
-// parameter types (design principles 5.9): `apply` expects `<w: float> (x: float) => float`, so a
+// parameter types (design principles 7.9): `apply` expects `<w: float> (x: float) => float`, so a
 // lambda written `(...xs) => ...` there is called with a `with` argument, and one written `(x) => ...`
 // takes its parameter type from the same place.
 //

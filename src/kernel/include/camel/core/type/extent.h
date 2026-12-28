@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Compile-time extents (design principles 5.4).
+ * Compile-time extents (design principles 7.4).
  *
  * A type may state its dimensions as expressions over names a signature binds:
  *
@@ -183,7 +183,7 @@ class ExtentForm {
 
 /// The dimension sequences bound to pack names (`T[..rest]`) at one call: name -> extents. The
 /// pack of a fixed-rank argument is its dimensions after the parameter's prefix; an empty
-/// sequence means the pack stood for no dimensions at all (design principles 5.4).
+/// sequence means the pack stood for no dimensions at all (design principles 7.4).
 using ExtentPacks = std::map<std::string, std::vector<ExtentForm>>;
 
 

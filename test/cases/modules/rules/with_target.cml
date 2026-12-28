@@ -1,5 +1,5 @@
 /**
- * The program the rules with `with` parameters are applied to (design principles 5.5). Two
+ * The program the rules with `with` parameters are applied to (design principles 7.5). Two
  * functions hold the shape the condition-carrying rule matches, so the report of a run says
  * whether the value the rule was bound to let it fire, and one holds the shape of the rule whose
  * parameter has a default.

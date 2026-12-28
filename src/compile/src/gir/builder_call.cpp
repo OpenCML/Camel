@@ -294,7 +294,7 @@ bool Builder::compileTimeRuleSetOf(
 
 // Whether an interval is written with an end left out: the `..` link of `a..b`, `a..`, `..b` or
 // `..`, whose missing end is the word the AST put in the tree with no type of its own (`a..`/`..b`/
-// `..` are values with one end, or both, left out; design principles 4.2). The place the word
+// `..` are values with one end, or both, left out; design principles 6.2). The place the word
 // stands in gives it `int?`, so it arrives as a `void` data node and nothing else marks it.
 bool Builder::isOpenIntervalExpr(const GCT::node_ptr_t &expr) {
     if (expr == nullptr || expr->type() != GCT::NodeKind::LINK || expr->size() != 3 ||
@@ -758,7 +758,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     }
     // A range with an end left out names no integers, and the prelude's two readers of a range's
     // ends are `to_array` and `len`: each of them is written over the value it reads, so the
-    // mistake is named at the call that reads one (design principles 4.2). The value itself is not
+    // mistake is named at the call that reads one (design principles 6.2). The value itself is not
     // refused: a subscript fills the missing end in from the array it slices, and counting until a
     // condition holds is a counting `while` loop.
     if (gct->size() == 2 && isOpenIntervalExpr(gct->at(1))) {
@@ -773,7 +773,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     }
     // `passes[1]`: an element of a container of generic function values, taken where the index
     // fixes the template. The read is not a call of the subscript operator: what it yields is the
-    // template's value, applied like any generic value (design principles 5.5; generics 5.4).
+    // template's value, applied like any generic value (design principles 7.5; generics 5.4).
     if (node_handle_t element = genericFunctionFromContainer(gct); element != nullptr) {
         LEAVE("LINK");
         return element;
@@ -804,7 +804,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     if (gct->size() >= 1 && gct->at(0)->type() == GCT::NodeKind::DREF &&
         gct->at(0)->name().find("::") != std::string::npos) {
         // `Shape::Circle(1.0)`: the variant is built from its fields, not called (design
-        // principles 5.3). A qualified name that is no variant is resolved as it was.
+        // principles 7.3). A qualified name that is no variant is resolved as it was.
         EnumType *enumType = nullptr;
         size_t tag         = 0;
         if (enumVariantOfName(gct->at(0)->name(), gct->at(0), enumType, tag)) {
@@ -814,7 +814,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
     }
     // `a..b` (gct.comp): the interval of two integers and no other construct (design principles
-    // 4.2). The type this position expects says nothing about its operands.
+    // 6.2). The type this position expects says nothing about its operands.
     if (gct->size() == 3 && gct->at(0)->type() == GCT::NodeKind::DREF &&
         gct->at(0)->name() == camel::core::kCompositionCall) {
         node_handle_t composed = buildComposition(gct, expectedResult, true);
@@ -822,21 +822,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return composed;
     }
     // `f <> g` (gct.compose): the composition and nothing else, so the interval reading is not
-    // offered here (design principles 4.2).
+    // offered here (design principles 6.2).
     if (gct->size() == 3 && gct->at(0)->type() == GCT::NodeKind::DREF &&
         gct->at(0)->name() == camel::core::kComposeCall) {
         node_handle_t composed = buildComposition(gct, expectedResult, false);
         LEAVE("LINK");
         return composed;
     }
-    // An expression of literals only is computed now, exactly (design principles 5.1):
+    // An expression of literals only is computed now, exactly (design principles 7.1):
     // `1 + 2`, `2 ^ 10`, `0.1 + 0.2 == 0.3`. Its value takes the type this position expects,
     // and the default type of its kind when nothing does.
     if (node_handle_t folded = foldLiteralCall(gct, expectedResult)) {
         LEAVE("LINK");
         return folded;
     }
-    // A call marked `static` is settled while the graph is built (design principles 6.5): the
+    // A call marked `static` is settled while the graph is built (design principles 9.7): the
     // input-known computation is done here and leaves a constant node, and a marked step that
     // cannot be done is reported here. What the build does not know stays code below, as does
     // an effect the call keeps.
@@ -846,7 +846,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             return folded;
         }
     }
-    // The body of a `static` call is built where the marked call stands (design principles 6.5):
+    // The body of a `static` call is built where the marked call stands (design principles 9.7):
     // a computation in it whose inputs the build knows is computed there too, and the rest stays
     // the code it was written as. Outside such a body the ordinary build is unchanged.
     if (staticExpansionCall() != nullptr && !GCT::Tree::of(gct)->isStaticCall(gct)) {
@@ -864,7 +864,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // the `Rule` its name gives (visitDRefNode).
     // A lambda written after `->` that leaves a parameter's type out (`v -> (x) => x + 1`) takes
     // the type from the receiver: the position of its parameter is that value (design
-    // principles 5.1, 5.9). A lambda called with parentheses, `((x) => x + 1)(2)`, is not in such a
+    // principles 7.1, 7.9). A lambda called with parentheses, `((x) => x + 1)(2)`, is not in such a
     // position. It is built after the arguments, which are typed without it.
     const bool lambdaCalleeAfterArguments =
         gct->at(0)->type() == GCT::NodeKind::FUNC && !gct->at(0)->decoratedBlock() &&
@@ -896,7 +896,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     oper_idx_ptr_t targetOperator   = nullptr;
     FunctionType *targetFuncType    = nullptr;
     // The function value a call through a value stands on, before the call node is made: a
-    // `static` call specializes its body (design principles 6.5).
+    // `static` call specializes its body (design principles 9.7).
     node_handle_t functionValueCallee = nullptr;
     std::vector<Argument> withInputs, normInputs;
     type_vec_t withInputTypes, normInputTypes;
@@ -944,7 +944,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
 
     // A parameter that hands back nothing (`with <f: (item: int) => void>`) drops what the body of
     // the function standing at it gives: that body's last statement is a value nothing takes
-    // (design principles 11.3). What says so is the parameter's type, not the place the argument
+    // (design principles 14.5). What says so is the parameter's type, not the place the argument
     // was written in: the element function of `foreach` reaches the operator that calls it through
     // the library's wrapper, where it is the wrapper's name and no longer the literal the program
     // wrote beside the wrapper's call, so the call of the wrapper is asked too. A body whose last
@@ -977,7 +977,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                   targetNode,
                   gct->at(0)->type() == GCT::NodeKind::WITH ? gct->at(0)->size() - 1 : 0);
     // The type of the position the call stands in, aligned with the callee's result type, solves
-    // the type variables that result mentions (design principles 5.1, 5.5).
+    // the type variables that result mentions (design principles 7.1, 7.5).
     // Every variable the result
     // mentions — not only one that appears in the result alone — is solved here, and a parameter
     // that mentions one of them is a position with an expected type like any other: the
@@ -1009,14 +1009,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // already does for the forms it rewrites. The assignment's own signature follows the
     // place's type, so the call gives the value no expected type of its own; here only a
     // function type is handed on, for a lambda's unwritten parameter types (design principles
-    // 5.9). Any other type leaves the value as it was.
+    // 7.9). Any other type leaves the value as it was.
     Type *assignedType = nullptr;
     // The declaration of a rest function, when this call names one: its arguments are expanded
     // into a body in place of the call, and no instance is made (inlineRestCall). A pack among the
     // `with` parameters is a pack like any other -- it stands for the `with` arguments given past
     // the fixed ones -- so a function that writes one is expanded the same way, and the body reads
     // the pack's own arguments as a compile-time tuple ( design
-    // principles 4.4, 5.6).
+    // principles 6.4, 7.6).
     generic_template_ptr_t restTemplate;
     if (auto generic = genericDrefs_.find(targetNode);
         generic != genericDrefs_.end() && generic->second.one() != nullptr &&
@@ -1032,7 +1032,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     const size_t restDeclaredCount =
         restTemplate != nullptr ? restTemplate->funcType->normTypesCount() : 0;
     // An ordinary argument may be written by name (`f(1, by: 2)`), and an ordinary parameter
-    // may have a default (design principles 4.4). The name selects the parameter the value is
+    // may have a default (design principles 6.4). The name selects the parameter the value is
     // given to, so the expected type is that parameter's, not the position's: the written
     // order is only the order the call was written in.
     const auto *argumentNames = GCT::Tree::of(gct)->argumentNamesOf(gct);
@@ -1070,7 +1070,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             wanted = assignedType;
         }
         // The type variables the position solved are in the parameter now (design principles
-        // 5.1, 5.5): a parameter that still mentions one gives its argument no expected type,
+        // 7.1, 7.5): a parameter that still mentions one gives its argument no expected type,
         // as it did.
         wanted = parameterInPosition(wanted);
         ExpectedValueScope argumentScope(
@@ -1152,7 +1152,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         targetNode    = valueNodeOf(lambdaRes);
     }
     // An ordinary argument may be written by name, and an ordinary parameter may have a
-    // default (design principles 4.4): the same binding as the `with` arguments,
+    // default (design principles 6.4): the same binding as the `with` arguments,
     // on the other parameter list. From here on an index into `normInputs` is an ordinary
     // parameter's index — the declaration's order, the one order everything below reads. A rest
     // call is expanded instead of bound: its parameters are read by position.
@@ -1173,7 +1173,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     if (isDrefNode(targetNode)) {
         // An operator that declares it takes the position of its call at this many arguments
         // (CallSpec::callSiteAtArity; `error(kind, message)`: an error value records where it
-        // was made, design principles 3.9) gets that position as one more, constant argument.
+        // was made, design principles 3.6) gets that position as one more, constant argument.
         const auto &drefTarget   = nodeGraphOf(targetNode)->drefTarget(targetNode);
         const auto takesCallSite = [&] {
             if (!std::holds_alternative<oper_group_ptr_t>(drefTarget)) {
@@ -1198,7 +1198,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (takesCallSite()) {
             // The position the value records is the whole call expression: `error(k, m)`, and
             // `x->error(m)` written as a pipeline, which is the same call (design principles
-            // 4.4, 3.9). The call node's own span is its argument list, so the callee and the
+            // 6.4, 3.6). The call node's own span is its argument list, so the callee and the
             // arguments together are the expression.
             const camel::source::origin_id_t where = expressionPositionOf(gct);
             node_handle_t location                 = currGraph_->addStaticDataNode(
@@ -1207,7 +1207,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             normInputs.push_back({location, gct, std::nullopt});
         }
     }
-    // The with-form of a slice operator (design principles 5.4): `xs->slice<axis, start, end>` and
+    // The with-form of a slice operator (design principles 7.4): `xs->slice<axis, start, end>` and
     // `<axis, start, end, step>` are the slice node the subscript and the function form build,
     // whose words after the value are the axis, the two bounds and the step. The with-arguments
     // become those ordinary words as they stand -- a with-argument the call left out is already the
@@ -1238,7 +1238,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
     }
     // `v = e` where `v` is a `T?` or a `T!`: the value enters the place's type as it enters a
-    // declaration's and a parameter's (design principles 3.8, one relation: entersImplicitly).
+    // declaration's and a parameter's (design principles 3.7, one relation: entersImplicitly).
     if (isAssignment && normInputs.size() == 2 && normInputTypes.size() == 2) {
         Type *place = normInputTypes[0];
         if (asTagged(place) != nullptr && !place->equals(normInputTypes[1]) &&
@@ -1259,7 +1259,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // same value to hand the cell here.
 
     // A `with` argument may be written by name, and a `with` parameter may have a default
-    // (design principles 4.4). The binding puts the arguments in the declaration's order and
+    // (design principles 6.4). The binding puts the arguments in the declaration's order and
     // fills the parameters the call leaves out, so that from here on an index into
     // `withInputs` is a `with` parameter's index. That is the one order everything below
     // reads: `parameterOf(i)` is the i-th `with` parameter, the deferred argument at `i` is
@@ -1329,8 +1329,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
             // The type of the position the call stands at is one more source for a variable the
             // arguments left open, but a position that takes the value by putting it into the
-            // form does not say which of the two forms the value has (design principles 3.8,
-            // 5.2, `determinedByPosition`). `let v: int? = [1, 2]->fold<(a: int, b: int):
+            // form does not say which of the two forms the value has (design principles 3.7,
+            // 7.2, `determinedByPosition`). `let v: int? = [1, 2]->fold<(a: int, b: int):
             // int => a + b, 0>` stands in an `int?` position and the reduction is an `int`, put
             // into the form there; reading the position as the result type made the deferred
             // initial value an `int?` too (`(a: int, b: int) => int, int?`), and the call was
@@ -1435,7 +1435,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     for (const Argument &input : withInputs) {
         withInputTypes.push_back(valueTypeOf(nodeTypeOf(input.node)));
     }
-    // A `with` parameter declared `var` takes the caller's variable too (design principles 4.4,
+    // A `with` parameter declared `var` takes the caller's variable too (design principles 6.4,
     // 3.5), and the reading above applies here as well: the cell is written through every
     // reference to it, and the declared parameter type is the type of what the callee may store.
     // A cell whose content the parameter cannot take is left alone: the ordinary report refuses
@@ -1524,7 +1524,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     continue;
                 }
                 if (genericDrefs_.contains(node)) {
-                    // The name of a generic function (design principles 5.5). A callee
+                    // The name of a generic function (design principles 7.5). A callee
                     // with one known signature says which function it expects; a generic
                     // callee solves for it with its other arguments (resolveGenericCall);
                     // an operator tries the instances its other arguments suggest
@@ -1599,15 +1599,15 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         settle(normInputs, normInputTypes, false);
     }
 
-    // Design principles 3.8: an argument enters a `T?` / `T!` parameter by itself, `null`
+    // Design principles 3.7: an argument enters a `T?` / `T!` parameter by itself, `null`
     // too, and `[]` takes the element type of its parameter. A callee is first tried with the
     // argument types as they are, so that among overloads an exact match wins (`f(5)` with
     // `f(x: int)` and `f(x: int?)`); then with every argument that enters its parameter
     // counted as having the parameter's type. The CASTs are added once the callee is known
     // (enterParameters below).
     // A third pass knows one entrance that is not in the type relation: an array in a stream
-    // position is the stream it is read as (design principles 5.4; design/release streams 3). It
-    // runs only when the first two passes find no candidate, so an array value still chooses an
+    // position is the stream it is read as (design principles 5.4; docs/reference/streams.cn.md 2).
+    // It runs only when the first two passes find no candidate, so an array value still chooses an
     // array overload before its stream reading is considered.
     // DESIGN-QUESTION(entering-operator-args): operators are not tried this way. Their
     // parameter types are computed from the arguments by C++ resolvers, so there is no
@@ -1652,7 +1652,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return entered;
     };
     // The argument types a candidate is read against: a headed block's own value states the type
-    // its position writes (design `docs/design/graph-editing/README.cn.md` 2, 15.1), so this
+    // its position writes (design `docs/design/graph-editing/edit.cn.md` 1), so this
     // argument is read as its parameter's own type -- a declaration, not a value entering the
     // type. Only the block's mark says so: every other argument is the type it was written
     // with, compared exactly as before, and the value is not converted (the call builder states
@@ -1714,7 +1714,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // The node a call links for one argument. A conversion that puts the value into its
     // parameter's form belongs on this node.
     const auto linkedNode = [](Argument &input) -> node_handle_t & { return input.node; };
-    // The dimension names a call binds (design principles 5.4), remembered for the shape check of
+    // The dimension names a call binds (design principles 7.4), remembered for the shape check of
     // the returned value below.
     ExtentValues dimValues;
     ExtentPacks dimPacks;
@@ -1795,7 +1795,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // The two static types do not contradict each other and are not the same type: what is
             // left is the shape of the value, which only the value answers. The argument goes
             // through the language's shape check -- the check `as` makes, as its own operator and
-            // not as a conversion the program wrote (design principles 5.4,
+            // not as a conversion the program wrote (design principles 7.4,
             // `Builder::refineExtentNodeOf`). This check is not a conversion either: it is its own
             // shape check, an operator that may fault, which is why a program
             // that declares `f32[n - w + 1]` and is called with `f32[6]` compiles and fails at the
@@ -1810,7 +1810,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 Type *param      = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
                 const bool isVar = with ? funcType->withIsVarAt(i) : funcType->normIsVarAt(i);
                 // A headed block's own value states the type its position writes (design
-                // `docs/design/graph-editing/README.cn.md` 2, 15.1): the block is where the
+                // `docs/design/graph-editing/edit.cn.md` 1): the block is where the
                 // declaration is written, and the commit is what keeps it. So the type is declared
                 // on that node and this one conversion is skipped -- the value is not converted
                 // into the type, and no other argument is matched any differently. The only thing
@@ -1892,7 +1892,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         targetFuncType = factoryType;
     };
 
-    // Design principles 5.7: an instance also uses the operators of the module that declares
+    // Design principles 7.7: an instance also uses the operators of the module that declares
     // the operand's type, so a module can offer its type and its operators together. The types
     // of the instance are concrete now, and the set is built from them, so an overload found
     // both there and through an import of this module stays one candidate.
@@ -1902,7 +1902,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         if (std::holds_alternative<oper_group_ptr_t>(drefTarget)) {
             const auto &ops = std::get<oper_group_ptr_t>(drefTarget);
             // The rules of that group are half of the name's overload set below (design
-            // principles 6.4), so the set is asked with them: the same question the group's own
+            // principles 9.4), so the set is asked with them: the same question the group's own
             // path asks, asked once, and a name gathered as a set beside a group is never judged
             // by its bodies alone.
             calleeGroup = ops;
@@ -1915,7 +1915,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
     }
 
-    // A call with an argument of type `never` never runs (design principles 3.9):
+    // A call with an argument of type `never` never runs (design principles 3.6):
     // an argument is evaluated before the call
     // it is written in, and this one never gives a value, so the call itself is typed `never` and
     // no overload is chosen for it. The reading stands before the resolution -- a set of
@@ -2402,7 +2402,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return inlineRestCall(restTemplate, withInputs, normInputs, gct, expectedResult);
     } else if (auto generic = genericDrefs_.find(targetNode); generic != genericDrefs_.end()) {
         // A call of a generic function: the checker selected the overload whose parameters take
-        // these arguments (design principles 4.4); its record is the choice, and this path only
+        // these arguments (design principles 6.4); its record is the choice, and this path only
         // reads that choice and builds the instance. A name with one generic function needs no
         // choice: the one declaration is used, and its binding reports how the arguments fail.
         // The builder no longer fits the candidates a second time.
@@ -2558,7 +2558,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         // An instance of a generic `#impl` function whose type an executor was found for: a
         // direct call is one OPER of the kernel, exactly as for a non-generic `#impl` function
-        // (design principles 10.4). The instance's body stays the
+        // (design principles 8.8). The instance's body stays the
         // semantics, and an instance whose type has no executor falls through to the call of
         // the body, which is what it runs.
         if (std::optional<ImplKernel> kernel = implKernelOfGraph(targetGraph);
@@ -2577,7 +2577,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 resolved.has_value()) {
                 // The implementation this call reaches says of itself that its result may change
                 // with the schedule (`#nondeterministic` on its declaration, design principles
-                // 10.5, contract 6). A call of it is a use of that permission, and the code that
+                // 8.8, contract 6). A call of it is a use of that permission, and the code that
                 // holds the call has to grant it: the tag grants to the code it marks (7.5). With
                 // the permission granted the call is what it always was -- the selection among
                 // implementations is not this check's business.
@@ -2601,7 +2601,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // The instance is one per `constas` value, and the extents those values fixed are in
             // its type already; the dimensions of the arguments are not (the instance is shared by
             // the calls that differ in them), so they are bound here and the result is refined
-            // below as it is for a function that is no instance (design principles 5.4).
+            // below as it is for a function that is no instance (design principles 7.4).
             for (const GenericInstance &instance : chosenTemplate->instances) {
                 if (instance.graph == targetGraph) {
                     dimValues = instance.extents;
@@ -2628,7 +2628,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         const auto &drefTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<graph_vec_ptr_t>(drefTarget)) {
             auto graphs = asCompileGraphVec(drefTarget);
-            // Overloads are tried in two passes (design principles 5.1): first with the
+            // Overloads are tried in two passes (design principles 7.1): first with the
             // argument types as they are -- a literal has not entered any parameter type yet
             // -- and then with every literal entering the type of the parameter it is given
             // to. Several candidates in the pass that is used is an ambiguity, never settled
@@ -2641,7 +2641,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             compile_graph_ptr_t chosenDecorated = nullptr;
             // Candidates that took the arguments but whose `when` condition is false: if no
             // other candidate applies, the call is reported as one whose conditions are unmet
-            // (design principles 4.4), not as an ordinary mismatch.
+            // (design principles 6.4), not as an ordinary mismatch.
             std::vector<std::pair<std::string, std::string>> unmetConditions;
             const auto signatureOf = [&](const compile_graph_ptr_t &g) -> FunctionType * {
                 if (auto it = decoratedOf_.find(g.get()); it != decoratedOf_.end()) {
@@ -2674,8 +2674,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 strutil::join(argumentTypeTexts, ", ", [](const std::string &s) { return s; });
             // A call that hands a pack among the `with` parameters an argument: every argument the
             // pack takes is of the type the declaration wrote for it (`with <..ws: int>`), the
-            // rule an ordinary parameter follows one type further out (design principles 4.4,
-            // 5.6). It is decided here, at the call, because the pack's element type is the
+            // rule an ordinary parameter follows one type further out (design principles 6.4,
+            // 7.6). It is decided here, at the call, because the pack's element type is the
             // declaration's and the arguments are the call's; what the body may do with the pack
             // is step 3 of the same work, and until then such a call is reported as one with no
             // matching function, the type notwithstanding.
@@ -2701,7 +2701,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             // A declaration takes every count of `with` arguments from its required ones to its
-            // full arity (design principles 4.4): the call is completed for each declaration with
+            // full arity (design principles 6.4): the call is completed for each declaration with
             // the defaults that declaration registers, and the arguments of the one chosen are
             // the completed ones.
             const std::vector<Argument> writtenWith = withInputs;
@@ -2787,7 +2787,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     // chooses between them. The signatures shown are the ones the call would
                     // be made with, decorated forms included.
                     // Overloads told apart by their conditions are listed each with the condition
-                    // it wrote (design principles 4.4).
+                    // it wrote (design principles 6.4).
                     const bool allConditioned =
                         std::all_of(fitted.begin(), fitted.end(), [&](const auto &g) {
                             return whenClauses_.contains(g.get());
@@ -2845,7 +2845,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 if (!unmetConditions.empty()) {
                     // Every candidate that took the arguments was made inapplicable by its
                     // condition. The report names each candidate and the condition it wrote
-                    // (design principles 4.4: the call-site error lists the unmet conditions).
+                    // (design principles 6.4: the call-site error lists the unmet conditions).
                     std::map<std::string, std::string> listed;
                     for (const auto &[name, text] : unmetConditions) {
                         listed.emplace(name, text);
@@ -2985,7 +2985,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (groupHasOperator(ops, constructed.ruleGenericMaker)) {
                 // The maker of a rule whose head declares type parameters: its sides are generic
                 // functions, which have no value, so it takes their templates and is called with
-                // the id they are registered under (design principles 5.5).
+                // the id they are registered under (design principles 7.5).
                 settleGenericRuleMaker(normInputs, normInputTypes, gct);
             }
             if (groupHasOperator(ops, constructed.ruleMaker)) {
@@ -3001,7 +3001,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // The maker of a fact whose head declares type parameters: the functions it is made
                 // of are generic, and this call is the instance of its query, so the type arguments
                 // they are made at are the ones that instance was resolved with (rewrite design
-                // 7.5; design principles 5.9).
+                // 7.5; design principles 7.9).
                 settleGenericFactMaker(normInputs, normInputTypes, gct);
             }
             // The overload set the DREF of this call stands for, when it has one beyond the
@@ -3023,7 +3023,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             const GCT::TypedTree::ResolutionRecord *groupResolution =
                 groupTyped != nullptr ? groupTyped->resolution.get() : nullptr;
             // `x == null` / `x != null` is the tag test of the value, not a comparison of two
-            // values (design principles 3.8): the checker's record names the test and the side
+            // values (design principles 3.7): the checker's record names the test and the side
             // the written operator negates it on, and the test is built from that. It is built
             // in a function of its own: this call is the recursive step of a nested expression,
             // so its frame is kept the size it was. A value whose type is never null has a fixed
@@ -3032,7 +3032,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 LEAVE("LINK");
                 return test;
             }
-            // Design principles 5.1: a literal operand takes the type of the other operand
+            // Design principles 7.1: a literal operand takes the type of the other operand
             // (`x * 2 + 1` with `x: f32`). Done before the resolvers see the arguments,
             // because a resolver matches types exactly. Only a binary arithmetic or
             // comparison operator relates its operands so: the operands of a tuple or an
@@ -3072,7 +3072,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
             // Candidates that took the arguments but whose own `when` condition is false: if no
             // other candidate applies, the call is reported as one whose conditions are unmet
-            // (design principles 4.4), not as an ordinary mismatch and never by writing order.
+            // (design principles 6.4), not as an ordinary mismatch and never by writing order.
             std::vector<std::pair<std::string, std::string>> unmetConditions;
             // The arguments as written, for the ambiguity report: the context arguments first,
             // then the ordinary ones (the same rendering an ordinary call's ambiguity uses).
@@ -3088,7 +3088,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 return strutil::join(written, ", ", [](const std::string &s) { return s; });
             };
             // Candidates whose own `when` holds for these arguments: one of them is the call,
-            // and more than one is a call with no answer (design principles 4.4:
+            // and more than one is a call with no answer (design principles 6.4:
             // "带 `when` 的候选都适用时，调用处报
             // 歧义，列出两条候选与各自成立的条件"). The declaration-time check asks about one type
             // at a time, so this is the first place the pair can be seen.
@@ -3096,7 +3096,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // `a op= b` is `a = a op b`: the plain operator is the value node, and the write
             // stores it, so a compound assignment is rewritten before the group is asked for an
             // overload of its own. Whether the store may update the place in memory is the memory
-            // planner's question, not a compound operator's (design principles 4.2). Rewriting
+            // planner's question, not a compound operator's (design principles 6.2). Rewriting
             // here, before the resolution, is what gives the compound assignment a value node of
             // the plain operator to hand out where a value is wanted; a compound the plain
             // operator does not define falls through and is reported by the group as written.
@@ -3330,12 +3330,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // implementation: what its declaration grants is used here, so it is asked here
                 // too. A non-generic function's direct call arrives by this path (the name is a
                 // DREF to the kernel group), and a generic instance by the one above; both are
-                // the same use of the permission (design principles 10.4, 10.5).
+                // the same use of the permission (design principles 8.8).
                 if (std::optional<ImplKernel> kernel = implKernelOfGroup(ops); kernel.has_value()) {
                     checkNondeterministicImplementation(*kernel, gct);
                 }
                 // The with arguments the rule took are the ones it completes (design principles
-                // 4.4: a parameter with a default may be left out).
+                // 6.4: a parameter with a default may be left out).
                 for (const auto &[ruleUri, rule] : ops->resolvers()) {
                     FunctionType *declared = rule->fixedSignature() != nullptr
                                                  ? rule->fixedSignature()
@@ -3353,7 +3353,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
 
                     // A `with` parameter the declaration marks `constas` selects the instance of
                     // the declaration, so what is written at its position has to be a value the
-                    // compiler works out before the program runs (design principles 5.4). A call of
+                    // compiler works out before the program runs (design principles 7.4). A call of
                     // a function value is held to that in `takeConstasValues`; a call of an
                     // operator reaches its rule through `resolveForCall` and does not pass that
                     // way, so the same refusal is made here -- one check, the one the operator path
@@ -3430,7 +3430,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 yieldToPipe(gct);
                 if (!unmetConditions.empty()) {
                     // Every candidate whose parameters took the arguments was made inapplicable
-                    // by its own `when` (design principles 4.4: a rule that does not apply is
+                    // by its own `when` (design principles 6.4: a rule that does not apply is
                     // not the call's overload, and the call goes on to the other candidates).
                     // The report names each declaration and the condition it wrote, so that a
                     // call that reaches no rule at all says which conditions it failed rather
@@ -3460,7 +3460,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // An argument that states no element type (`[]`, an array whose element type
                 // nobody wrote) is not a mismatch of types: the type variable of the parameter it
                 // stands at can be fixed by nothing, and the call is reported as the type argument
-                // it cannot infer (design principles 5.1, 5.2). The candidate that would have
+                // it cannot infer (design principles 7.1, 7.2). The candidate that would have
                 // taken the argument names the variable.
                 if (const std::string name =
                         unstatedBindingForCall(ops, resolutionInputs.explicitTypes, normInputTypes);
@@ -3586,7 +3586,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 // Where it was looked for, when that went beyond the lexical scope: an
                 // operator of the type's declaring module was searched for and not found
-                // (design principles 5.7), so the message names the modules involved.
+                // (design principles 7.7), so the message names the modules involved.
                 argTypesStr += operatorSearchScopeText(withInputTypes, normInputTypes);
                 // Every argument written in the parentheses of an operator that takes some of
                 // them in angle brackets (`split('a,b', ',')`, `put(m, k, v)`): if the call
@@ -3617,7 +3617,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 // The group, the rules it offers and the types the call wrote: a resolution that
                 // finds no rule is read from the log, where the room is, since the diagnostic
-                // carries the verdict alone (design principles 10.2).
+                // carries the verdict alone (design principles 14.2).
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "GIR Builder",
                     "operator '{}' matches none of its {} rule(s); the types the call wrote: {}",
@@ -3658,7 +3658,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             return calleeNameForMessage(p.first) + ": " + p.second->signature();
                         }) +
                     "\n";
-                // The overloads of the program are part of the set (design principles 10.2).
+                // The overloads of the program are part of the set (design principles 14.2).
                 if (auto overloads = operatorOverloads_.find(targetNode);
                     overloads != operatorOverloads_.end()) {
                     for (const auto &graph : overloads->second.graphs) {
@@ -3679,7 +3679,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
             targetOperator = *res;
             // `range(a, b, step)` is the integers `a`, `a + step`, ... below `b` (design
-            // principles 4.2), so
+            // principles 6.2), so
             // a step of 0 names no sequence at all: a fault when the step is known only at the
             // run, and the refusal here when it is a constant, where the step is written. A
             // constant step that is not 0 is left to the call: the array it builds is the value
@@ -3712,7 +3712,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             // A slice with a constant step of 0 takes no element at all: the same rule as the step
-            // of a range, refused where the step is written (design principles 5.4 for the
+            // of a range, refused where the step is written (design principles 7.4 for the
             // slice, 4.2 for the range). The two spellings of the node are one node -- the
             // subscript's
             // `__slice__` and the function form's `slice(t, axis, start, end, step)`, both
@@ -3750,12 +3750,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // A conversion of a constant argument (`int(1.0e30)`, `int('12abc')`) is an
             // ordinary call of the conversion operator: it is not refused here and is not
             // folded, and the standard fold pass warns about it and leaves it to run time
-            // (design/release/operators/integers, section 6).
+            // (docs/design/operators/integers, section 6).
             // The empty literal `[]` stated no element type where it was written, and the type
             // argument the call wrote is what fixes it now (`show::<f32>([])` has an `f32[]`
             // argument, not the `void[]` it was built as): it takes the type of the parameter it
             // stands at, the way it takes the type of any other position it stands in (design
-            // principles 3.8, 5.1). An argument already of the parameter's type is left as it is.
+            // principles 3.7, 7.1). An argument already of the parameter's type is left as it is.
             if (!resolutionInputs.explicitTypes.empty()) {
                 for (size_t i = 0; i < normInputs.size(); ++i) {
                     if (i >= targetOperator->funcType()->normTypesCount()) {
@@ -3779,14 +3779,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     // instantiates it where the rule runs, not here. The premise of this check --
                     // that the parameters are the concrete types the call's type arguments left --
                     // does not hold for such a signature, so an argument that does not compare with
-                    // it is not an argument that fits no parameter (design principles 4.4).
+                    // it is not an argument that fits no parameter (design principles 6.4).
                     if (containsTypeVar(targetOperator->funcType())) {
                         continue;
                     }
                     // The argument does not take the parameter the call's own type arguments leave
                     // it, and nothing has been reported for it: a call whose argument does not fit
                     // is a call with no instance, the same report an ordinary call gives (design
-                    // principles 4.4). Swallowing it here lets the call through with a value of a
+                    // principles 6.4). Swallowing it here lets the call through with a value of a
                     // type its parameters never accepted -- a draft of one function type committed
                     // as another, for one.
                     std::string overloadsStr = "\n    " + targetOperator->name() + ": " +
@@ -3803,7 +3803,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             // A parameter that hands back nothing drops the value the body of the function at it
-            // ends with (rejectValueDroppedByParameter; design principles 11.3).
+            // ends with (rejectValueDroppedByParameter; design principles 14.5).
             rejectValueDroppedByParameter(
                 argumentSignature != nullptr ? argumentSignature : targetFuncType,
                 withInputs);
@@ -3814,7 +3814,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // -- is what it says when the program writes the array itself. A range at a position
             // that states no array (`f(x: T)`) keeps its own type and is passed as the value it
             // is: a range enters an array position only where the expected type writes the array
-            // shape (design principles 5.4, ranges are values).
+            // shape (design principles 7.4, ranges are values).
             for (size_t i = 0; i < normInputs.size(); ++i) {
                 if (i >= targetOperator->funcType()->normTypesCount()) {
                     break;
@@ -3832,7 +3832,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             // A constant format string is checked against the arguments it formats now, not
-            // when the program runs (CallSpec::checkFormat; design principles 5.4).
+            // when the program runs (CallSpec::checkFormat; design principles 7.4).
             const auto *callSpec =
                 camel::core::OperatorTable::instance().callSpec(targetOperator->uri());
             if (callSpec != nullptr && callSpec->checkFormat) {
@@ -4019,7 +4019,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
             }
             // Entering is the step the **compiler** inserts to make two types meet, and it always
-            // succeeds (design principles 5.1, "entering is not a conversion"). A program that
+            // succeeds (design principles 7.1, "entering is not a conversion"). A program that
             // writes `enter::<T, U>(x)` itself can therefore only mean a step that cannot fail:
             // where the pair does need a conversion that may fail, that conversion is `cast` and
             // is the program's to write, so the call is a type error here and no node is built.
@@ -4192,13 +4192,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // A built-in operator reads the argument types its signature names (the arguments are not
     // converted on the way in). Three entrances are the exception, and all go through
     // `Builder::coerceTo`, the one place a value's type is made to fit a position. A struct value
-    // that enters a struct parameter is the first (design principles 5.2): an unnamed value is
+    // that enters a struct parameter is the first (design principles 7.2): an unnamed value is
     // copied into the named type, field by field and by name, so the operator reads the layout it
-    // was given. The second is the edge between `T` and `T[..]` (design principles 5.4): the slot
+    // was given. The second is the edge between `T` and `T[..]` (design principles 7.4): the slot
     // of the open rank holds a rank-zero array, and the value of the element type is wrapped into
     // one as it enters -- and read back out when an open-rank argument enters a parameter of the
     // element type. The third is a value that enters a `T?` / `T!` parameter (design principles
-    // 3.8): the operand is put into the form the parameter states, which is the type the group was
+    // 3.7): the operand is put into the form the parameter states, which is the type the group was
     // asked with when the operand is that form's payload (the resolver's form entrance). A call
     // argument is the one entrance that is not a position's own `coerceTo`, so without this the
     // callee would read a slot that holds the element as if it were an array, or a value where the
@@ -4255,7 +4255,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     }
     // A `static` call whose value the build does not know is the callee's body built at the call:
     // an argument the build does not know stays code, the parts it knows are computed, and the
-    // effects the callee has stay code too (design principles 6.5). A function value or a literal
+    // effects the callee has stay code too (design principles 9.7). A function value or a literal
     // specializes to the body it holds; a call of an operator (or of any declaration with no
     // body) has no body to expand and is computed or reported; a marked step that cannot be done
     // is reported here. The ordinary call stands where the call is a rule's right side (the
@@ -4559,7 +4559,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // The function still has one graph: what varies with the call is only the static type,
         // and the value is passed through the language's shape check to it (the same check `as`
         // makes, as its own operator and not as a conversion the program wrote; design principles
-        // 5.4, `Builder::refineExtentNodeOf`), so a body that breaks the relation is caught where
+        // 7.4, `Builder::refineExtentNodeOf`), so a body that breaks the relation is caught where
         // the call runs.
         Type *namedExit = targetFuncType->exitType();
         std::vector<ExtentForm> forms;
@@ -4596,7 +4596,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // body produced. Same location as the argument refinement above and the same reason:
             // the two types are the same type once the extents are read, and only the value can
             // say whether the body kept the relation, so the check is a run-time conversion here
-            // (design principles 5.4). Making it a compile-time type error instead is the rule's
+            // (design principles 7.4). Making it a compile-time type error instead is the rule's
             // other arm and it refuses `computed.cml`; the owner decides which arm holds.
             if (refined != nullptr && refined != namedExit && actualExit != nullptr &&
                 !refined->equals(actualExit) &&
@@ -4660,7 +4660,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         node_handle_t gate  = currGraph_->addGateNode(nodeTypeOf(value));
         linkNodes(LinkType::Norm, value, gate);
         // The write is what the gate waits on. In a `sync` block that wait is a chain link
-        // (docs/design/effects/edges.cn.md 5.3). Outside one there is no chain to be a link of,
+        // (docs/design/graph-model/model.cn.md 5.3). Outside one there is no chain to be a link of,
         // and the control edge the kind still gives is what makes the write run where the value it
         // wrote has no reader of its own.
         if (synced_) {

@@ -28,7 +28,7 @@ namespace camel::core::type {
 
 // ---- Key types ----
 
-// What may be a key (design principles 11.3). The reasons are part of the diagnostic.
+// What may be a key (design principles 14.5). The reasons are part of the diagnostic.
 std::string collectionKeyProblem(
     Type *type, camel::source::origin_id_t *fieldOrigin, std::string *fieldLabel) {
     if (type == nullptr) {
@@ -36,7 +36,7 @@ std::string collectionKeyProblem(
     }
     if (const EnumType *enumType = asEnumType(type); enumType != nullptr) {
         // An enum can be a key when every field of every variant is one (design principles
-        // 11.3): its order is the variants' declaration order, then field by field.
+        // 14.5): its order is the variants' declaration order, then field by field.
         for (const EnumVariant &variant : enumType->variants()) {
             for (size_t i = 0; i < variant.fieldTypes.size(); ++i) {
                 Type *field         = variant.fieldTypes[i];

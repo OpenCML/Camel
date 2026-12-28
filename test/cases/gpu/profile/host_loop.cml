@@ -10,7 +10,7 @@ import { sum, zeros } from tensor
 
 func loss(w: f32[...], x: f32[...]) => float {
     // A loop hands the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md:36`), so the loss read here is its last
+    // (`docs/reference/repetition.cn.md:36`), so the loss read here is its last
     // entry; `x` has four elements, so `->last` never meets an empty sequence. The old claim was
     // that the loop handed that last state as its value.
     return (loop s = 0.0 for v in x do s + float(sum(v * w + 0.5)))->last

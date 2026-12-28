@@ -91,7 +91,7 @@ int main(int argc, char *argv[]) {
 
     auto diagnostics = std::make_shared<Diagnostics>("camel-codegen", inputPath);
     auto parser      = std::make_shared<CamelParser>(diagnostics);
-    // The entry module is named by its file (design principles 10.2), as in the CLI. The
+    // The entry module is named by its file (design principles 14.2), as in the CLI. The
     // diagnostics above keep `camel-codegen`: that name is the tool reporting, not the module.
     auto mainModule  = std::make_shared<UserDefinedModule>(
         camel::utils::moduleNameOfFile(inputPath), inputPath, ctx, parser);

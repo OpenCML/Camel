@@ -1,7 +1,7 @@
 /**
  * A guarded ordinary function is not a candidate at a value position: its `when` is answered
  * where the function is instantiated, and an ordinary declaration has no instantiation point
- * (design principles 4.4). `pick` is declared once as a guarded `(x: int) => string` and once as
+ * (design principles 6.4). `pick` is declared once as a guarded `(x: int) => string` and once as
  * a plain `(x: string) => string`; the position asks for `(x: int) => string`, which no
  * declaration the checker selected has, and the builder reports the name: two functions of that
  * name, so no single function value.

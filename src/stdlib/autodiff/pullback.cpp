@@ -108,7 +108,7 @@ using type::TypeCode;
 /// program's -- so a refusal that meets one is naming a missing pass rather than a missing rule.
 /// The design asks for exactly that ordering: a scope's transforms are expanded by `std::macro`
 /// before `tiles::compile` runs, and `tiles::compile` is that expansion's consumer, not its author
-/// (`docs/design/gpu/README.cn.md` 2.6).
+/// (`docs/design/targets/gpu/compile.cn.md` 1).
 bool isDeviceBlockOfTilesCompile(std::string_view uri) {
     return uri == "tiles:upload_block" || uri == "tiles:download_block" ||
            uri == "tiles:exec_block" || uri == "tiles:retain_block";
@@ -228,7 +228,7 @@ std::optional<size_t> tangentPositionFor(Type *aggregate, size_t index, TangentA
         std::move(carried));
 }
 
-/// A gradient whose element type is not the differentiated value's (design principles 9.9). The
+/// A gradient whose element type is not the differentiated value's (design principles 12.1). The
 /// accumulator stores the node at the value's width, so a float64 gradient in an f32 parameter is
 /// read as 0.0 and a float32 one in a float parameter as a denormal: both are numbers that are not
 /// the derivative, and neither has a sign of it. Dropping the gradient is not an answer either --
@@ -247,7 +247,7 @@ std::optional<size_t> tangentPositionFor(Type *aggregate, size_t index, TangentA
 }
 
 /// A differentiable value passed through an operator's `with` parameter that the backward pass
-/// cannot carry (design principles 9.9). A `with` parameter is configuration by default (a flag,
+/// cannot carry (design principles 12.1). A `with` parameter is configuration by default (a flag,
 /// a mode, a bound), so no gradient flows through it; an operator that takes a *value* this way
 /// (`append`) says so by the value's type having a tangent, and its rule has to send the value its
 /// gradient. A missing rule, or a rule that adds nothing for that value, is the silent omission
@@ -640,10 +640,10 @@ bool hasOrdering(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
         const gc_node_ref_t current = work.back();
         work.pop_back();
         // The order is written in two kinds while the move onto the sync edge is in progress, and
-        // both are the wait a statement carries (docs/design/effects/edges.cn.md 1.5, 4.5). Reading
-        // only the control kind would answer "no order" for a statement its block's chain holds,
-        // and the GATE that keeps a gradient behind the function's own effects would not be built
-        // at all (below, where the gradient's result is waited on).
+        // both are the wait a statement carries (docs/design/evaluation/evaluation.cn.md 2).
+        // Reading only the control kind would answer "no order" for a statement its block's chain
+        // holds, and the GATE that keeps a gradient behind the function's own effects would not be
+        // built at all (below, where the gradient's result is waited on).
         if (draft.hasWaits(current)) {
             return true;
         }
@@ -792,7 +792,7 @@ std::string uniqueSuffix() {
 
 /// Which ports a plan makes room for: a gradient of an aggregate or array of such values, or of a
 /// type the derivative registry describes. An array's tangent is the array of its elements'
-/// tangents (design principles 9.9), so a loop carries an array's gradient in a tangent array; an
+/// tangents (design principles 12.1), so a loop carries an array's gradient in a tangent array; an
 /// array whose elements have no tangent has none, and a loop that iterates or captures one while
 /// it depends on a differentiated value is refused instead (see Backward::run).
 bool carriesGradient(Type *type) { return camel::core::carriesGradient(type); }
@@ -804,7 +804,7 @@ using TangentEligibility = bool (*)(Type *);
 bool hasTangentType(Type *type) { return machineryTangentTypeOf(type) != nullptr; }
 
 /// The slots of the pair a differentiated call's forward graph hands back: the value the call's
-/// users keep naming, and the closure the gradient runs (design principles 9.9). One name for a
+/// users keep naming, and the closure the gradient runs (design principles 12.1). One name for a
 /// contract every reader relies on: it takes the pair apart by these, so that a shape carrying
 /// more than the two -- a value the pullback's forward graph hands back for a tape -- makes the
 /// compiler find the readers that were left behind. `firstResidualSlot` is where such a slot would
@@ -846,7 +846,7 @@ struct PullbackPlan {
     }
 };
 
-/// `pure`: Concrete and touching nothing. The reverse half publishes it (design principles 9.9):
+/// `pure`: Concrete and touching nothing. The reverse half publishes it (design principles 12.1):
 /// the effect skeleton goes into the forward half, and the reverse half only
 /// computes the transposed rules over the values the forward recorded, so it has no skeleton of its
 /// own. A reverse half that did touch a resource would be refused where a graph's body is compared
@@ -958,7 +958,7 @@ struct RunRecord {
     std::vector<bool> matched;
 };
 
-/// The two graphs a differentiated loop body needs (design principles 9.9):
+/// The two graphs a differentiated loop body needs (design principles 12.1):
 ///
 ///   body.fwd  : the body's inputs => (the next state, each residual the body's pullback reads)
 ///   body.pb   : (the gradient of the next state, the residuals) => the tangents
@@ -1046,7 +1046,7 @@ struct LoopBodyPlan {
     std::vector<RunRecord> existingCollectionRuns;
     std::vector<Type *> tapeCollectionTypes;
     /// For each state with no tangent: whether the value the body gives it depends on an
-    /// active port. That is a gradient the loop would drop silently (design principles 9.9),
+    /// active port. That is a gradient the loop would drop silently (design principles 12.1),
     /// so the loop is refused when it is rewritten.
     std::vector<bool> stateNextTainted;
     bool roundCounter = false;
@@ -1233,7 +1233,7 @@ class ForwardRewrite {
     /// What `node` and the gates it passes through wait for, the gated value's own ordering
     /// included. A wait is read in either kind: a node of a `sync` block waits through the sync
     /// edge of the block's chain as well as through the control edge beside it
-    /// (docs/design/effects/edges.cn.md 1, 4.6).
+    /// (docs/design/evaluation/evaluation.cn.md 2).
     ///
     /// Which input a gate forwards is not decided here: `camel::runtime::forwardedInputOf`
     /// (camel/runtime/graph.h) answers it, and this walk asks it once per gate because the waits
@@ -1257,7 +1257,7 @@ class ForwardRewrite {
     /// A node that stands for another takes the chain place of the one it replaces as well: a
     /// statement of a `sync` block is written after the statement before it through the sync
     /// edge, and a clone or a direct call that keeps only the control edge beside it leaves the
-    /// block's chain broken (docs/design/effects/edges.cn.md 1, 4.6).
+    /// block's chain broken (docs/design/evaluation/evaluation.cn.md 2).
     void takeSyncPlace(gc_node_ref_t from, gc_node_ref_t to) const {
         draft().takeStatementPlace(from, to);
     }
@@ -1327,7 +1327,7 @@ class ForwardRewrite {
     /// of those values become calls of closures built here (see the definition).
     void followFunctionValues();
     /// Turns a direct call of an `#impl` function into a call of that function's semantic body
-    /// (design principles 10.4). The call is one OPER of the kernel, and the kernel is only the
+    /// (design principles 8.8). The call is one OPER of the kernel, and the kernel is only the
     /// execution; the meaning is the Camel body the tag kept, which names the kernel it
     /// implements. A kernel that is a real primitive operator (a core arithmetic operator, a
     /// tensor kernel) names no body and keeps the derivative rule of its own.
@@ -1369,7 +1369,7 @@ class ForwardRewrite {
     /// rewritten (`askLoopReaders`).
     void askLoopReaders();
     /// Gives a LOOP node collection slots for what its body's pullback reads, and records it as a
-    /// call site whose pullback is the synthesized reverse loop (design principles 3.10, 9.9).
+    /// call site whose pullback is the synthesized reverse loop (design principles 4.3, 12.1).
     void rewriteLoop(gc_node_ref_t loop);
     /// Gives an EACH whose body computes a tape and records the projection of its value as a
     /// call site whose pullback is the synthesized reverse EACH.
@@ -1491,7 +1491,7 @@ struct Refusal {
 ///
 /// In the tape mode the pullback takes the residuals as ordinary parameters instead of capturing
 /// them, and hands them back in the order it first read them: that is how a loop's body pullback
-/// runs over one round's collected values (design principles 9.9).
+/// runs over one round's collected values (design principles 12.1).
 class Backward final : public VjpBuilder {
   public:
     /// The graph the pass reads, and the one it writes.
@@ -1545,7 +1545,7 @@ class Backward final : public VjpBuilder {
     gc_node_ref_t userGradient(gc_node_ref_t primal);
 
     /// Whether `node` is a value that depends on a differentiated parameter but has no
-    /// gradient channel of its own (design principles 9.9). Such a value may be carried as an
+    /// gradient channel of its own (design principles 12.1). Such a value may be carried as an
     /// aggregate element and read later, but using it as data would drop the parameter's
     /// contribution silently, so the backward pass refuses that use (see run).
     bool tainted(gc_node_ref_t node) const { return tainted_.contains(node); }
@@ -1636,7 +1636,8 @@ class Backward final : public VjpBuilder {
     void mergeInto(
         Tangent &tangent, Type *primalType, Tangent &&other, gc_node_ref_t at = kInvalidNodeRef);
     /// Refuses a gradient whose element type is not the differentiated value's (design principles
-    /// 9.9). `at` is the forward node whose gradient it is, for a location when no rule is running.
+    /// 12.1). `at` is the forward node whose gradient it is, for a location when no rule is
+    /// running.
     void checkGradientType(Type *primalType, gc_node_ref_t gradient, gc_node_ref_t at);
     /// What produced `gradient` (an operator of the derivative rule, a constant, a rule call), for
     /// the message of checkGradientType.
@@ -1691,7 +1692,7 @@ class Backward final : public VjpBuilder {
     std::unordered_set<gc_node_ref_t> differentiated_;
     std::unordered_set<gc_node_ref_t> active_;
     /// Values that depend on a differentiated parameter but have no tangent of their own: the
-    /// contribution of that parameter cannot be carried through them (design principles 9.9).
+    /// contribution of that parameter cannot be carried through them (design principles 12.1).
     std::unordered_set<gc_node_ref_t> tainted_;
     mutable std::unordered_map<gc_node_ref_t, Tangent> gradients_;
     /// How many gradient contributions each primal value has received. A rule that is given an
@@ -1836,7 +1837,7 @@ class Engine {
     rt::GraphDraftGroup &group() { return group_; }
     /// Where the forward graph of the pullback `graph` holds the values that pullback captures, in
     /// the order the closure carries them (see pullbackCapturePorts_); null when no plan recorded
-    /// them. A tape that cannot carry the closure rebuilds it from these (design principles 9.9).
+    /// them. A tape that cannot carry the closure rebuilds it from these (design principles 12.1).
     const std::vector<size_t> *pullbackCapturePorts(rt::GraphId graph) const {
         const auto it = pullbackCapturePorts_.find(graph);
         return it == pullbackCapturePorts_.end() ? nullptr : &it->second;
@@ -1886,7 +1887,7 @@ class Engine {
     /// of its ports, or `kCapturedValue` for the function's own value. This is the order the
     /// closure the forward graph builds carries them in -- the order the pullback first read them
     /// -- and it is what a tape, which cannot carry that closure, has to supply again in the same
-    /// order (design principles 9.9). The pullback graph's own `closureType` is the
+    /// order (design principles 12.1). The pullback graph's own `closureType` is the
     /// types of the same slots, in the same order.
     std::unordered_map<rt::GraphId, std::vector<size_t>> pullbackCapturePorts_;
     std::map<std::pair<const rt::GraphTransaction *, gc_node_ref_t>, LoopBodyPlan> loopBodyPlans_;
@@ -2096,7 +2097,7 @@ bool ForwardRewrite::carriesFunctionValue(gc_node_ref_t call) const {
 
 /// The semantic bodies of the program's `#impl` functions, by the kernel URI a direct call of
 /// the function is compiled to. The body graph is kept in the program for exactly this
-/// (design principles 10.4: "the tag leaves expansion to autodiff, fusion, export and rules as
+/// (design principles 8.8: "the tag leaves expansion to autodiff, fusion, export and rules as
 /// they need it"), and it names its kernel, so a call site that only shows the kernel OPER can
 /// still reach the meaning. Two bodies may name one kernel; expandKernelBodies tells what is
 /// done then.
@@ -2149,7 +2150,7 @@ const std::unordered_set<std::string> &Engine::implBodyKernelUris() {
 }
 
 /// A direct call of an `#impl` function is one OPER of its kernel, and the kernel carries no
-/// meaning (design principles 10.4: the body is the semantics and the kernel is the execution).
+/// meaning (design principles 8.8: the body is the semantics and the kernel is the execution).
 /// This turns each such OPER into a direct call of the body, which the ordinary call machinery
 /// then differentiates like any other call of a Camel function; the kernel's registered
 /// derivative rule is never consulted for it. A kernel that is a real primitive operator
@@ -2175,7 +2176,7 @@ void ForwardRewrite::expandKernelBodies() {
             // Two `#impl` functions of the program name this one kernel, and a call site shows
             // only the kernel: which of their bodies the call means is not in the graph. Taking
             // one would be a semantic choice this pass may not make, and taking the kernel's
-            // own rule is what design principles 10.4 forbids. Stop and name both functions.
+            // own rule is what design principles 8.8 forbids. Stop and name both functions.
             std::string named;
             for (auto *implementing : found->second) {
                 named += named.empty() ? "" : ", ";
@@ -2207,7 +2208,7 @@ void ForwardRewrite::expandKernelBodies() {
                 std::format(
                     "the '{}' kernel of an '#impl' function is called with {} argument(s), but "
                     "the semantic body of that function has {} port(s): the kernel does not "
-                    "implement the body's signature (design principles 10.4){}",
+                    "implement the body's signature (design principles 8.8){}",
                     body->uri(),
                     withInputs.size() + normInputs.size(),
                     portTypes.size(),
@@ -2515,7 +2516,7 @@ void ForwardRewrite::split(
 // ---------------------------------------------------------------- the tape of a loop
 
 // A differentiated loop keeps its round-wise data in the loop's own collection slots (design
-// principles 3.10, 9.9): the forward loop collects, for each residual its body's pullback reads,
+// principles 4.3, 12.1): the forward loop collects, for each residual its body's pullback reads,
 // the value that pullback will read again in that round. The tape is therefore the collected
 // arrays themselves: the executor appends to them in place, no round copies an array, and
 // nothing is kept outside the loop's value. The reverse pass is one loop over those arrays, last
@@ -2880,7 +2881,7 @@ void buildReverseBody(
     if (loop.arrayTangent) {
         // The reverse of `for x in xs`: this round read element `ports.front()`, so the element
         // gradient body.pb sends back goes into the array's gradient at that index
-        // (design principles 9.9: the reverse of a read by index is a scatter-add).
+        // (design principles 12.1: the reverse of a read by index is a scatter-add).
         const gc_node_ref_t element = addAccs(
             transaction,
             loop.bodyTangentsType->typeAt(*loop.elementTangent),
@@ -2991,7 +2992,7 @@ void buildReverseClosure(
     // The state a reverse round starts from is the one the last round left, and the run holds the
     // state after each round: the program reads the run, not the states' own places of the value
     // tuple, so the last round's state is the last place of the run. `last`'s adjoint is a write
-    // of one place (design principles 9.9), so the reduction is a read of the run's cotangent at
+    // of one place (design principles 12.1), so the reduction is a read of the run's cotangent at
     // its last place -- `tangent/last_arr`, the tangent-space half of `append`'s reverse, which
     // reads one element of a cotangent array and faults where the array has none. A sum or a mean
     // here would send one round's gradient to every round.
@@ -3689,7 +3690,7 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     const LoopView view(draft(), loop);
     // A `for` over an array: when the array depends on a differentiated value, the loop's reverse
     // pass sends each round's element gradient back into an array gradient carried alongside the
-    // state gradients (the reverse of a read by index is a scatter-add, design principles 9.9).
+    // state gradients (the reverse of a read by index is a scatter-add, design principles 12.1).
     // The array is then one more site port, after the states, and the body pullback takes one
     // port more, after the captures and the states. An array that no port reaches (a literal) is
     // left out: nothing that can carry a gradient flows into it.
@@ -4660,7 +4661,7 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         // it on, and the value is held by none of the arm's own nodes, so `externalInputsOf` does
         // not name it. The arm's own result does: a value the arm hands out is one of the values
         // this pullback returns a tangent for, and without it that arm's tangent is a zero the
-        // caller never asked for (design principles 9.9: the derivative of handing a value out is
+        // caller never asked for (design principles 12.1: the derivative of handing a value out is
         // the identity, not nothing).
         const gc_node_ref_t armValue = i < armValues.size() ? armValues[i] : kInvalidNodeRef;
         if (armValue != kInvalidNodeRef && draft().alive(armValue) &&
@@ -4796,7 +4797,7 @@ gc_node_ref_t Backward::ref(gc_node_ref_t primal) {
     } else if (residualPorts_) {
         // The tape mode: the residual is a parameter of the pullback, in the order it is first
         // read, so a loop can hand each round's collected value to the same graph. A function
-        // value is not one of those values (design principles 9.9: the residuals are values, not
+        // value is not one of those values (design principles 12.1: the residuals are values, not
         // closures): a site's pullback is a known graph, so the pullback graph builds that
         // closure here out of the very values the tape does carry -- the call's arguments and the
         // call's value, in the order the pullback first read them -- and the reverse pass calls
@@ -4950,7 +4951,7 @@ void Backward::accumulateInto(
 
 /// The element type of a gradient has to be the element type of the value it is the gradient of:
 /// the accumulator stores the node where the value is read at its own width, so a gradient of
-/// another width is a wrong number with no sign of it (design principles 9.9). This is not the
+/// another width is a wrong number with no sign of it (design principles 12.1). This is not the
 /// place to decide that a gradient may be *dropped*: a rule that stops a gradient adds none at all
 /// (`noGradient`, for a discrete input), and what is missing is materialized as the zero of the
 /// right type -- not a converted gradient.
@@ -5017,7 +5018,7 @@ gc_node_ref_t Backward::add(Type *primalType, gc_node_ref_t lhs, gc_node_ref_t r
     if (space == nullptr || space->addUri.empty()) {
         if (const auto discrete = discreteZeroSlot(primalType)) {
             // Two zeros of a discrete value add to the zero of its own type (design principles
-            // 9.9): it carries no gradient, and the user's gradient keeps such a member in its
+            // 12.1): it carries no gradient, and the user's gradient keeps such a member in its
             // place, at its own type.
             return target().materializeStaticValue(*discrete, primalType);
         }
@@ -5250,7 +5251,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                uri == camel::core::uri::StructLenStr || uri == "tensor:numel";
     };
     // A discrete value: an integer or a boolean. Its derivative is zero by definition (design
-    // principles 9.9), so it is never tainted and never refused, whatever it was computed from.
+    // principles 12.1), so it is never tainted and never refused, whatever it was computed from.
     // The registry knows the module types too (an integer tensor is discrete by its element
     // type), so an argmax result or a comparison mask converted back to float is zero, not a
     // refusal.
@@ -5292,7 +5293,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
     };
     for (gc_node_ref_t node : order) {
         // A `for` over an array sends each round's element gradient back into the array's
-        // gradient by a scatter-add (design principles 9.9). When the array has no tangent, the
+        // gradient by a scatter-add (design principles 12.1). When the array has no tangent, the
         // element can have none either, so a differentiated value the array is computed from
         // would be dropped without a sign: refuse the loop here, naming the array and its
         // element type. An array of discrete elements is not tainted, so it is not refused (its
@@ -5335,7 +5336,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
                 // Refuse the loop by name until an array's tangent is the array itself.
                 else if (iterableType->code() == TypeCode::Array) {
                     // What a round gives is the array's element along its first dimension
-                    // (design principles 5.4): a slice one dimension shorter, not `elemType`,
+                    // (design principles 7.4): a slice one dimension shorter, not `elemType`,
                     // which is the scalar of a flat rank-2 array. A numeric array's slice is a row
                     // of the tensor, and the tensor's own scatter takes it back
                     // (`tensor:row_add_at`, `TangentSpace::scatterUri`). An array whose rounds are
@@ -5467,7 +5468,7 @@ void Backward::run(const std::vector<gc_node_ref_t> &order) {
             refuseActiveCollection(node, type);
             refuseActiveEnum(node, type);
             // A value that cannot carry a gradient but is computed from one is tainted: it may
-            // still be stored, but using it as data is the silent loss design principles 9.9
+            // still be stored, but using it as data is the silent loss design principles 12.1
             // forbids. An aggregate with a tangent is not tainted as a whole; its field read is.
             // A discrete value is not: its derivative is zero by definition (9.9), so an integer
             // or a boolean computed from a parameter -- a loop counter, a label cast back to
@@ -5752,7 +5753,7 @@ void Backward::visit(gc_node_ref_t node) {
             case camel::ops::OperShape::Entering:
                 // Two shapes, one tangent, and two labels rather than a family: `:op/cast` is the
                 // conversion the program writes and `:op/enter` the step the compiler inserts to
-                // make two types meet, and the record states them apart (design principles 5.1).
+                // make two types meet, and the record states them apart (design principles 7.1).
                 // Both hand the tangent on as the type the node states, which is what the pullback
                 // asks here; a refinement does not, and keeps the default path below.
                 visitForward(node, true);
@@ -5887,7 +5888,7 @@ void Backward::visitOper(gc_node_ref_t node) {
     // no gradient on and need no rule. A `with` input is configuration by default (a flag, a
     // mode, a bound), so no gradient flows through it; an operator may also take a *value* this
     // way (`append`), and such an input has a tangent type and is differentiable like an
-    // ordinary input (design principles 9.9). The activity analysis in run() already counts a
+    // ordinary input (design principles 12.1). The activity analysis in run() already counts a
     // with input as an input, so the gate must count the ones that carry a value too: looking at
     // the ordinary inputs alone is what dropped the value's gradient silently.
     struct ValueWith {
@@ -5912,7 +5913,7 @@ void Backward::visitOper(gc_node_ref_t node) {
         return;
     }
     // An OPER of a kernel that implements a Camel body: the body is the semantics (design
-    // principles 10.4), and ForwardRewrite::expandKernelBodies turns the call site into a call
+    // principles 8.8), and ForwardRewrite::expandKernelBodies turns the call site into a call
     // of that body before this pass runs. Reaching here therefore means the body was not
     // expanded for this call, and the kernel's registered rule is execution, not meaning: it is
     // not read, whether or not one is registered. Say what happened instead of differentiating
@@ -5923,7 +5924,7 @@ void Backward::visitOper(gc_node_ref_t node) {
             std::format(
                 "operator '{}' implements the Camel body of an '#impl' function, and the call of "
                 "that function was not expanded into the body before the reverse pass, so its "
-                "derivative is the body's and not the kernel's (design principles 10.4){}",
+                "derivative is the body's and not the kernel's (design principles 8.8){}",
                 uri,
                 whereIs(forward().nodeOrigin(node))));
     }
@@ -5938,8 +5939,8 @@ void Backward::visitOper(gc_node_ref_t node) {
         // A device block is the lowering's node: no rule will ever answer for one, and the reader
         // needs the pass that was missing instead of the rule that was not registered. The design
         // says the transform is expanded by `std::macro` before `tiles::compile` lowers the body
-        // (`docs/design/gpu/README.cn.md` 2.6), so a differentiated value that reaches one of these
-        // blocks came from a transform the pipeline had not expanded yet.
+        // (`docs/design/targets/gpu/compile.cn.md` 1), so a differentiated value that reaches one
+        // of these blocks came from a transform the pipeline had not expanded yet.
         if (isDeviceBlockOfTilesCompile(uri)) {
             failAt(
                 forward().nodeOrigin(node),
@@ -6065,7 +6066,7 @@ void Backward::visitFill(gc_node_ref_t node) {
     if (built->fillKind == rt::GCFillKind::Array) {
         // An array literal built from active values: the gradient of the array is the array of
         // its elements' gradients, so each element's gradient is read back out at its position
-        // (design principles 9.9). An array whose element type has no tangent never has a
+        // (design principles 12.1). An array whose element type has no tangent never has a
         // gradient here.
         Tangent moved = std::move(gradients_[node]);
         if (moved.value == kInvalidNodeRef) {
@@ -6771,7 +6772,7 @@ LoopBodyPlan Engine::buildLoopBody(
         // The run holds the state after each round, and the collection slot the builder made for it
         // is typed with that state. The round's own value can spell the same type anonymously -- a
         // struct literal appended into a named array is written `{ x, y }` -- and a name is part of
-        // a type (design principles 5.2), so the slot's element type is the one the run has:
+        // a type (design principles 7.2), so the slot's element type is the one the run has:
         // reading the round's value there would give the run a different type from the state's.
         Type *const elementType = c < view.collectionCount() ? view.collectionElemType(c)
                                                              : typeOf(transaction, collection);
@@ -6946,7 +6947,7 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
 
     // A function that declares its own derivative (`#vjp(rule)`) has one derivative wherever it is
     // differentiated: the rule is the function's local rule -- "hand the reverse pass to this
-    // function" (design principles 9.9) -- and the top-level transform is the position with no
+    // function" (design principles 12.1) -- and the top-level transform is the position with no
     // call above it. Taking the rule here, before the body is read at all, is what makes `grad(f)`
     // and a call of `f` answer the same number. Differentiating the body instead is what this used
     // to do, and a body derivative is a different number whenever the rule is a different one:
@@ -7023,7 +7024,7 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     // The seed is the differential of the value the program returns: one for a float. **A value
     // whose derivative is zero by definition takes no seed** -- a zero contributes nothing to the
     // accumulation, and the answer is the zero of the differentiated parameter either way (design
-    // principles 9.9: a number and a boolean are their own gradient, at zero). A seed of the
+    // principles 12.1: a number and a boolean are their own gradient, at zero). A seed of the
     // value's own type would be a cotangent the machinery would then have to carry through a graph
     // that keeps no arithmetic for it, which is the reverse half of the same law this transform's
     // gate now reads.
@@ -7093,14 +7094,14 @@ GCGraph *Engine::gradientFromRule(
             "a '#vjp' rule is not used by the has_aux form of grad/with_grad: the rule gives the "
             "gradient, and the auxiliary value this form also returns comes from the function's "
             "own result, so the two halves are joined here only for the forms without aux (design "
-            "principles 9.9: the rule is the derivative wherever the function is differentiated)");
+            "principles 12.1: the rule is the derivative wherever the function is differentiated)");
     }
     if (!function->closureNodes().empty()) {
         failAt(
             origin,
             "a '#vjp' rule is not used by the top-level grad of a function value that carries "
             "captured values: the rule is called with the arguments alone, and calling such a "
-            "function for `with_grad` needs its closure (design principles 9.9)");
+            "function for `with_grad` needs its closure (design principles 12.1)");
     }
     auto transaction      = rt::GraphTransaction::decode(inlining_.work(), function);
     auto &draft           = transaction->edit();
@@ -7311,7 +7312,7 @@ std::string differentiationRefusal(FunctionType *function, bool hasAux) {
     }
     if (valueType == nullptr ||
         (valueType->code() != TypeCode::Float64 && valueType->code() != TypeCode::Float32)) {
-        // **A discrete scalar's derivative is zero by definition** (design principles 9.9): a
+        // **A discrete scalar's derivative is zero by definition** (design principles 12.1): a
         // number and a boolean are their own gradient, at zero, so `grad` answers the zero of the
         // differentiated parameter's gradient and takes back the result's own type at zero. That is
         // the user's answer, and refusing it here was the machinery's narrower one -- which keeps
@@ -7406,12 +7407,13 @@ gradientSignature(FunctionType *function, bool withValue, bool hasAux) {
     signature.functionType = rewrittenFunctionType(withParams, normParams, result, function);
     // The gradient runs the transformed function, so what a call through the gradient touches is
     // what the transformed function's own clause says -- and the parameters are the same, in the
-    // same order, because the two loops above copy them one for one (design effects plan 2.2/2.3: a
-    // call site reads the clause of the callee's type, and a call through a function value has no
-    // other place to read it). Without this, a gradient's type said nothing, every call through one
-    // was recorded as touching anything unknown, and a graph holding one read as already beyond its
-    // own type -- `modules/transforms/jvp.cpp#liftSignature` carries the clause for the same
-    // reason, and two transforms answering this question differently is the defect, not a choice.
+    // same order, because the two loops above copy them one for one
+    // (docs/design/evaluation/resources.cn.md 4: a call site reads the clause of the callee's type,
+    // and a call through a function value has no other place to read it). Without this, a
+    // gradient's type said nothing, every call through one was recorded as touching anything
+    // unknown, and a graph holding one read as already beyond its own type --
+    // `modules/transforms/jvp.cpp#liftSignature` carries the clause for the same reason, and two
+    // transforms answering this question differently is the defect, not a choice.
     //
     // Where the gradient's result comes from and whether it allocates are facts of the gradient's
     // graph, not of this type, so the carried signature has only the clause's resource accesses. A

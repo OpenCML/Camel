@@ -5,7 +5,7 @@
  * The runtime array value.
  *
  * An array is an element type plus a shape, and two storage classes (design:
- * docs/design/arrays-memory/README.cn.md 3.1, 3.2):
+ * docs/design/values/memory.cn.md 1):
  *
  * - Slots: one 8-byte slot per element, able to hold a reference. This is the representation
  *   for element types that are not pure data (strings, nested arrays, closures, tagged forms).
@@ -26,9 +26,9 @@
  * (DLPack): both hand a pointer to code that may outlive the array, and the GC object may
  * move. Promotion copies once, after which the data address is stable.
  *
- * Arrays are immutable values (design principles 5.4): "modifying" an operation returns a new
+ * Arrays are immutable values (design principles 7.4): "modifying" an operation returns a new
  * value, except that an operation may update in place when nothing else can see the old value
- * (design principles 10.5). `reusableBlock` is the hook for that: it gives the operation the
+ * (design principles 3.5). `reusableBlock` is the hook for that: it gives the operation the
  * array's own block when the count is 1 and the shape matches, and a fresh one otherwise.
  */
 
@@ -342,7 +342,7 @@ class Array : public rtdata::Object {
         const std::source_location &site, camel::core::mm::IAllocator &allocator,
         const type::ArrayType *arrayType, size_t size, bool zeroInit = false);
 
-    /// A rank-zero array holding `value`: no dimensions, one element (design principles 5.4 -- a
+    /// A rank-zero array holding `value`: no dimensions, one element (design principles 7.4 -- a
     /// rank-zero array is the element itself, and the run's value of it is this one). `rank()` is
     /// 0, `numel()` and `size()` are 1, it prints as the element and compares by it. A value of
     /// this shape is what a `T[..]` slot holds when the program gives it the element: the compiler
@@ -410,9 +410,9 @@ class Array : public rtdata::Object {
     ///     adding a count of its own;
     ///   * a compact array with a block: the only reference to a Camel-owned block at offset 0,
     ///     and not a view. An imported (external) block is never writable (design principles
-    ///     11.3: another framework must not see the change);
+    ///     3.5: another framework must not see the change);
     ///   * a compact array whose data is inline: this object is the storage (design principles
-    ///     10.5: with a count of one the "returns a new value" operation happens in place, and
+    ///     3.5: with a count of one the "returns a new value" operation happens in place, and
     ///     that is a guarantee, not an optimisation);
     ///   * a slot array (elements that are references): this object's `FixedArray` is its own.
     ///
@@ -639,10 +639,10 @@ class Array : public rtdata::Object {
 
     /// The `index`-th element along the first dimension, as the value a reader of the type
     /// `ArrayType::firstDimensionElement()` gets: the element itself for a rank-1 array, and the
-    /// row — a view that shares this array's data — for a higher-rank one (design principles 5.4:
+    /// row — a view that shares this array's data — for a higher-rank one (design principles 7.4:
     /// `t[i]` takes the i-th along the first dimension, one row when it has more than one). This
     /// is the value a `for` over the array binds each round, for every array of every rank
-    /// (design principles 5.4). `index` must be below `size()`, the number of
+    /// (design principles 7.4). `index` must be below `size()`, the number of
     /// elements along the first dimension, which is what ends such a loop. A row of a slot array
     /// (an array of references with more than one dimension) is copied rather than viewed: an
     /// array is an immutable value, so the copy is the same value.
@@ -858,7 +858,7 @@ class Array : public rtdata::Object {
     /// A block the caller may write and adopt as this array's storage: this array's own
     /// block when it is compact, unique, and already the right size; a fresh block (copied
     /// from this array) otherwise. This is the hook for the in-place guarantee (design
-    /// principles 10.5): an operation that returns "a new array" writes into the returned
+    /// principles 3.5): an operation that returns "a new array" writes into the returned
     /// block. `newBytes` is the required data length.
     Block *reusableBlock(size_t newBytes);
     /// Makes this array block-backed and (re)points its data at `block`, releasing the old
@@ -897,7 +897,7 @@ class Array : public rtdata::Object {
     /// The content comparison of two arrays: the same shape, then element by element as the
     /// element type says. `equals` is this plus the identity short-cut; the whole comparison of
     /// two array values calls this one directly, because an array that holds a NaN does not
-    /// equal itself (design principles 4.2) even when both sides are the same object. `type` is
+    /// equal itself (design principles 6.2) even when both sides are the same object. `type` is
     /// the array's static type, or null when the value carries its element type instead.
     bool equalsContent(const Array *other, const type::Type *type, bool deep = false) const;
     rtdata::Object *

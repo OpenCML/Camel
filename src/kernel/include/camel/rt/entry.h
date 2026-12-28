@@ -3,7 +3,7 @@
 
 /*
  * The parameters of `main` in a program std::cpp writes. They are the inputs of the program and
- * are given on its command line as `camel` takes them (design principles 9.8, 10.6):
+ * are given on its command line as `camel` takes them (design principles 10.6, 13.2):
  *
  *     ./program --arg n=3 --arg name=hi
  *
@@ -43,7 +43,7 @@ namespace camel::rt {
 /// How the value of a parameter of `main` is read from its text. Each integer and float kind
 /// reads the text at the width the parameter is declared with: an `i32` is an int32 all the way
 /// (a text outside its range is refused with the range of `i32`, not read as an int64 and
-/// narrowed), and an `f32` is a float all the way (design principles 5.1).
+/// narrowed), and an `f32` is a float all the way (design principles 7.1).
 enum class EntryKind {
     Int,     // an `int`: an optional `+`, then the digits of an int64
     Int32,   // an `i32`: the same grammar, read as an int32
@@ -204,7 +204,7 @@ class EntryArguments {
     /// A complex number as `camel` reads one: the two parts are numbers (camel/utils/
     /// number_text.h splits the text; the parts are read by readNumber at the declared width).
     /// A text that is not written as a complex number is read as a real one, whose imaginary
-    /// part is zero: a literal takes its type from context (design principles 5.1), so `1.5` is
+    /// part is zero: a literal takes its type from context (design principles 7.1), so `1.5` is
     /// `1.5+0i`.
     template <std::floating_point T>
     static ReadStatus readComplex(const std::string &text, T &real, T &imaginary) {

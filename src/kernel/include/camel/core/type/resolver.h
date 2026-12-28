@@ -57,7 +57,7 @@ using static_args_t = std::span<const StaticArg>;
 /**
  * A result callback that also reads what the compiler knows about the call's constant arguments:
  * the path a rule whose result type depends on their values needs (`slice(t, axis, a, b)` states
- * the length it takes when the bounds are constants, design principles 5.4). A rule that declares
+ * the length it takes when the bounds are constants, design principles 7.4). A rule that declares
  * one answers from it whenever the caller has the statics -- `resolveWith`, which every call site
  * with constants reaches -- and keeps the plain callback above for a caller that has none.
  */
@@ -104,7 +104,7 @@ class FuncTypeResolver {
      * rule is then exactly that function type. nullptr for a rule that accepts a family of
      * types (its result is computed from the argument types). Whether an overload of the
      * program is "more specific" than a rule of an operator is decided from this declaration
-     * and nothing else (design principles 4.3, log 2.17).
+     * and nothing else (design principles 6.3, log 2.17).
      */
     virtual FunctionType *fixedSignature() const { return nullptr; }
 
@@ -421,7 +421,7 @@ class DynamicFuncTypeResolver : public FuncTypeResolver {
 
 /**
  * The rule of a body-less declaration: the signature written in a Camel module is the signature
- * the operator has (design principles 6.4, step 1). The declared type is the one
+ * the operator has (design principles 9.4, step 1). The declared type is the one
  * source of the parameters and the result, so the resolver accepts exactly what the declaration
  * says and nothing else:
  *
@@ -467,7 +467,7 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     std::optional<type_vec_t> typesFromExpected(Type *expectedResult) const;
 
     /// A stream in a value position is the declaration's own refusal (repetition 5,
-    /// docs/design/release/reference/repetition.cn.md:107): the parameter pattern is the position,
+    /// docs/reference/repetition.cn.md:107): the parameter pattern is the position,
     /// and only `T..` asks for a stream while `T`, `T[]` and every value type read a value. The
     /// rejection is named, so the call is told the repair the page writes (`->collect` or `loop`)
     /// and not only that no overload fitted.
@@ -547,7 +547,7 @@ class DeclaredFuncTypeResolver : public FuncTypeResolver {
     /// The stream that stands where this declaration reads a value, or null. The parameter
     /// pattern is the position: a stream parameter all along the way (`T..`) takes a stream, and
     /// every other type -- a bare type variable `T`, an array `T[]`, a value type -- reads a value
-    /// (repetition 5, docs/design/release/reference/repetition.cn.md:107).
+    /// (repetition 5, docs/reference/repetition.cn.md:107).
     Type *streamWhereAValueIsRead(const type_vec_t &with, const type_vec_t &norm) const;
 
     mutable FunctionType *funcType_ = nullptr;

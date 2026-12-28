@@ -77,7 +77,7 @@ runtime.
 - Every logged loss, the final loss and the reconstruction MSE: `1e-02` relative.  The measured
   differences are below 1e-6 because the model is small and both sides do the same Adam bias
   correction.
-- Not bit-identical: design principles 7 promises bit-for-bit equality only for the same
+- Not bit-identical: design principles 8 promises bit-for-bit equality only for the same
   algorithm on the same back end.
 
 `compare.py` exits non-zero when a bound is exceeded.
@@ -94,7 +94,7 @@ runtime.
 
 ### Differentiation spelling
 
-Design principles 9.9: `with <m: Vae>` is the final
+Design principles 12.1: `with <m: Vae>` is the final
 spelling, and `with_grad(loss)<m>(x, eps)` differentiates the first `with` parameter, returning
 a gradient of the same type as `m`; the other parameters are data.  The example binds
 `with_grad(loss)` outside the loop.

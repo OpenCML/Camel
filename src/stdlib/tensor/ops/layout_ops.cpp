@@ -321,7 +321,7 @@ slot_t concatStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx)
 // The slice has one owner: the core's own node `:op/slice_sub`, which answers `t[range(a, b, s)]`
 // and the function form `slice(t, axis, a, b, s)` alike, for any rank and any element type, with
 // one adjoint rule. This module's own slice kernel and type rule are gone with it (design
-// principles 5.4).
+// principles 7.4).
 
 // take(t, indices): rows along the first axis, in the order the indices give.
 slot_t takeKernel(ArgsView &, ArgsView &norm, context::Context &) {
@@ -386,7 +386,7 @@ std::optional<Type *> takeInfer(const InferContext &ctx) {
 }
 
 // `t[idx]` on a tensor: the rows the indices name, in that order, which is take (design
-// principles 5.4). Same kernel and shape rule as take; only the name a program writes differs.
+// principles 7.4). Same kernel and shape rule as take; only the name a program writes differs.
 slot_t subscriptTakeKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     return takeKernel(with, norm, ctx);
 }
@@ -430,7 +430,7 @@ std::optional<Type *> takeGradInfer(const InferContext &ctx) {
 // tangent space of a tensor states this as the operator that takes an element's tangent back into
 // a tangent of the whole value (`TangentSpace::scatterUri`), which is what a round of a loop over
 // the tensor needs: `for row in t` takes the row `index` of the first dimension (design principles
-// 5.4), so that round's gradient is a row gradient and it belongs at that row. `take_grad` is the
+// 7.4), so that round's gradient is a row gradient and it belongs at that row. `take_grad` is the
 // same scatter for a list of indices, built from zeros; a loop's rounds accumulate into one
 // gradient, so this one starts from the accumulator and takes a single index.
 slot_t rowAddAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
@@ -535,7 +535,7 @@ void reshapeLikeVjp(VjpBuilder &b, const VjpCall &call) {
             std::span<const vjp_node_t>(call.inputs.data(), 1));
         // The adjoint is shaped like the input, and `addTensorOperFor` is what says so: the node
         // takes the tangent type of `call.inputs[0]`, the value the gradient belongs to (design
-        // principles 9.9: a gradient has the element type and the shape of its value). `dy` is
+        // principles 12.1: a gradient has the element type and the shape of its value). `dy` is
         // shaped like the *output*, so a node declared from the inputs alone would be one shape
         // too far -- the same numbers, recorded under the reshape's result shape.
         b.accumulateGradient(
@@ -626,9 +626,9 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
     }
     if (call.inputs.size() > 2) {
         // The same take on the dimension the third word names (`m[.., idx]`, design principles
-        // 5.4). `tensor:take_grad` is the first dimension's scatter; the core's own scatter is the
+        // 7.4). `tensor:take_grad` is the first dimension's scatter; the core's own scatter is the
         // reverse of the read along any dimension (`:tangent/scatter_take_arr`, built from the
-        // zero array, design principles 9.9), and the core's rule for `:op/idx_take` builds
+        // zero array, design principles 12.1), and the core's rule for `:op/idx_take` builds
         // exactly this node, so the three-word call is answered with it and the axis has one
         // reading in every program.
         type::Type *const tangent = camel::core::machineryTangentTypeOf(b.nodeType(call.inputs[0]));
@@ -655,8 +655,8 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
 // pick_at(t, position, length): the element at `position` of a rank-1 tensor whose length `length`
 // states (`elementAtKernel` below). A read moves no element, so its adjoint is the read's own: the
 // cotangent of the element goes back to the position that was read, and every other position keeps
-// a zero (design principles 9.9: the reverse of a gather is a scatter-add). That is the adjoint the
-// core files for the same read under its own spelling
+// a zero (design principles 12.1: the reverse of a gather is a scatter-add). That is the adjoint
+// the core files for the same read under its own spelling
 // (`src/stdlib/autodiff/builtin_rules.cpp#idxArrayVjp`), and the position is the node's own
 // operand.
 //
@@ -692,7 +692,7 @@ void pickAtVjp(VjpBuilder &b, const VjpCall &call) {
 //
 // The length is not a convenience and not a hint: it is the operand that makes the read's pullback
 // writable at all. `xs[i]`'s transpose is a scatter into an array of zeros with `xs`'s length
-// (design principles 9.9), `T[]` carries no length in its type (5.4), and a transpose law may read
+// (design principles 12.1), `T[]` carries no length in its type (5.4), and a transpose law may read
 // only known operands -- the array itself is the operand the cotangent comes back through, so on
 // that side it has no value. So the linear half of the read states the length:
 // `rulesets.jvp`'s `jvp_idx_arr` passes `len(xs)`, a value the forward side computes, and
@@ -971,7 +971,7 @@ std::vector<OpDef> layoutOps() {
             .infer     = takeStatedInfer,
             .kernel    = &takeStatedKernel,
             .traits    = {}});
-    // The subscript forms of design principles 5.4: `t[a..b]` and `t[idx]` on a tensor. Both are
+    // The subscript forms of design principles 7.4: `t[a..b]` and `t[idx]` on a tensor. Both are
     // the core's own operators (`t[a..b]` is `:op/slice_sub`), so only the index form needs a
     // declaration of its own; a call that names the dimension it takes on (three words) is the
     // core's declaration's, and this one answers the first dimension's two-word call.
@@ -1038,7 +1038,7 @@ std::vector<OpDef> layoutOps() {
     // the position read out of the list.
     setVjp(defs, "pick_at", &pickAtVjp);
     // one_hot's input is discrete (an integer array or a rank-1 integer tensor): its derivative
-    // is zero by definition (design principles 9.9), and the float one-hot rows are locally
+    // is zero by definition (design principles 12.1), and the float one-hot rows are locally
     // constant in it. The rule is therefore empty: no gradient, no error, and no caller has to
     // write stop_gradient around a label. `classes` is an int parameter and takes no gradient
     // either. The rows' own gradient is used up here, as for every locally constant result.

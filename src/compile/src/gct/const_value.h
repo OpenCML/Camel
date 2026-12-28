@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The closed set of compile-time values (design principles 5.6: a type function's angle brackets
+ * The closed set of compile-time values (design principles 7.6: a type function's angle brackets
  * hold only types and compile-time values; a `constas` parameter and a rule's `with` argument take
  * only the same set). The set is the scalars -- `bool`, the integers and the floats of every
  * width, `string` -- and the tuples, structs, enums and fixed-length arrays built from them, and
@@ -163,7 +163,7 @@ inline std::string notConstValueReason(const ctype::Type *type) {
     return std::string(nonConstValueWords(type)) +
            " is not a compile-time value: a compile-time value is a bool, an integer, a float or "
            "a string, a tuple, struct, enum or fixed-length array built from those, or a function "
-           "the compiler knows (design principles 5.6)";
+           "the compiler knows (design principles 7.6)";
 }
 
 } // namespace camel::compile::gct

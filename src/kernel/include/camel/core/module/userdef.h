@@ -29,7 +29,7 @@ class UserDefinedModuleAccess;
 
 /// How far a module written in Camel is compiled. `Declared`: the program's graph builder
 /// knows its declarations and its exports are readable (the first of the three steps of
-/// loading, docs/design/graph-model/README.cn.md 3.9.4); `Done`: the program it belongs to is
+/// loading, docs/design/modules/units.cn.md 6); `Done`: the program it belongs to is
 /// built and linked. A module other than the entry module reaches `Done` when the entry
 /// module's program is built.
 enum class CompileStage { None, AST, GCT, Declared, Done };
@@ -40,7 +40,7 @@ enum class CompileStage { None, AST, GCT, Declared, Done };
 /// state is the opaque handle `frontEnd_` below, made and interpreted by the loader registered in
 /// `camel/core/module/source_loader.h`, and every step of loading goes through that loader. What
 /// the kernel keeps of its own is the stage the loading reached, the diagnostics, and the graph
-/// it hands out -- itself opaque (design principles 9: a pass sees graphs, not source).
+/// it hands out -- itself opaque (design principles 10: a pass sees graphs, not source).
 class UserDefinedModule : public Module {
     friend class detail::UserDefinedModuleAccess;
 
@@ -62,7 +62,7 @@ class UserDefinedModule : public Module {
     /// not replace it. Written only by the loader.
     bool buildingAProgramOfItsOwn_ = false;
     // A `.cml` found beside a `.cmo` of its name declares that C++ module's operators
-    // (design principles 6.4, step 1): its top-level functions have no body and
+    // (design principles 9.4, step 1): its top-level functions have no body and
     // `implementation_` is the C++ module, kept alive for its executors and operator traits.
     bool declarationModule_ = false;
     module_ptr_t implementation_;
@@ -128,8 +128,8 @@ class UserDefinedModule : public Module {
         Failed          ///< The module does not compile; its diagnostics say why.
     };
     /**
-     * Compiles the module as a library (docs/design/op-semantics, section 9): parsed, declared
-     * and built without a call of an entry function, so that it can be compiled after the
+     * Compiles the module as a library (docs/internals/operators.cn.md, section 4): parsed,
+     * declared and built without a call of an entry function, so that it can be compiled after the
      * program that uses it was built (the definition libraries of operators, and the functions
      * the graph module calls). It is built by the graph builder of its program: the modules
      * written in Camel it imports were declared there when its construction tree was built, and
@@ -149,7 +149,7 @@ class UserDefinedModule : public Module {
      * The program is the module, not the function: its root graph holds the top-level values of
      * the module and calls the function, so a module-level `let` -- a literal, an expression, or
      * the result of a function call -- is computed before the call, as a program computes its
-     * top-level values before `main` (design principles 10.1). Encoding the function's graph
+     * top-level values before `main` (design principles 14.1). Encoding the function's graph
      * alone, as a definition library does, leaves its capture ports unbound: nothing computes
      * the values they stand for.
      *
@@ -180,7 +180,7 @@ class UserDefinedModule : public Module {
      * whose type arguments those types fix (design principles 13.3 -- a host call has no
      * expression to write type arguments or an expected result in), with `instanceType` the
      * instance's concrete function type and `instanceKey` its key in the compile-time instance
-     * table (design principles 10.2; modules/units 104). Each candidate whose parameters take the
+     * table (design principles 14.3; modules/units 104). Each candidate whose parameters take the
      * types and whose `when` holds is asked; the one candidate that fits fixes the answer.
      *
      * A name that is no type-parameter generic function -- an ordinary function, or a

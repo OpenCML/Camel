@@ -1,5 +1,5 @@
 /**
- * A `Json!` that failed, matched (design principles 11.2): the arm that would look into the
+ * A `Json!` that failed, matched (design principles 14.5): the arm that would look into the
  * document belongs to the case the tag does not select, so `std::opt` may evaluate it early but
  * may not turn the absence of a document into a constant one. `kind` of the payload would then
  * read a document through a null pointer while the pass folds.

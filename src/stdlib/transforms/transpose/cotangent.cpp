@@ -34,7 +34,7 @@ using camel::runtime::gc_node_ref_t;
 namespace rt = camel::runtime;
 
 /// The addition a cotangent space sums with, asked of the derivative registry -- the one place a
-/// space is declared (`TangentSpace::addUri`, `camel/core/derivative.h`, design principles 9.9).
+/// space is declared (`TangentSpace::addUri`, `camel/core/derivative.h`, design principles 12.1).
 ///
 /// `:op/add_d` at `float` and `:op/add_f` at `f32` are that registry's answers, and so are
 /// `:tangent/add_arr` for an array whose elements the core holds one slot each and `tensor:add` for
@@ -81,7 +81,7 @@ std::string addUriFor(const camel::graph::GraphView *function, gc_node_ref_t ref
 /// has no cotangent" be said about a pair that has one. A judgement and its message drift apart
 /// exactly when they are written twice.
 ///
-/// The law (design principles 9.9): **every result type
+/// The law (design principles 12.1): **every result type
 /// a cotangent is answered for is accepted** -- a tuple or a struct when every member is, an array
 /// when its space registers an array addition (`:tangent/add_arr`, `tensor:add`), a float of any
 /// width when its space registers that width's addition (`:op/add_d`, `:op/add_f`), and a discrete
@@ -91,7 +91,7 @@ std::string addUriFor(const camel::graph::GraphView *function, gc_node_ref_t ref
 /// **A value with no tangent space contributes no cotangent: that is the zero, and adding a zero
 /// changes nothing.** So a result whose derivative is zero by definition still has a cotangent the
 /// caller passes -- the *user's*, the value's own type at zero (`gradientTypeOf`; a number and a
-/// boolean are their own gradient, design principles 9.9). The machinery's answer
+/// boolean are their own gradient, design principles 12.1). The machinery's answer
 /// (`tangentSpaceOf`) is narrower on purpose: no space is registered for `bool` because the
 /// machinery never adds one, and the walk's accumulation asks the machinery only for a value that
 /// holds a cotangent at all. Reading the machinery's silence as "no cotangent here" is what made
@@ -160,11 +160,11 @@ bool hasResultCotangent(const Type *result) { return resultCotangentRefusalImpl(
 /// the result's tangent space. A `float` result answers `float` and an `f32` result answers `f32`
 /// (`Tangent<f32>` is `f32`), which is the query and not a width written down here -- so widening
 /// what `transpose` accepts cannot leave a `float` where an `f32` is promised (design principles
-/// 9.9, and the drift `jvp`'s four sites were fixed for).
+/// 12.1, and the drift `jvp`'s four sites were fixed for).
 ///
 /// **A result the machinery keeps no space for still has a cotangent when the user's law answers
 /// one**: a discrete value's cotangent is its own type, at zero (`gradientTypeOf`, design
-/// principles 9.9), and the walk's accumulation contributes that zero without asking for an
+/// principles 12.1), and the walk's accumulation contributes that zero without asking for an
 /// addition. Answering it here is what keeps the parameter of the transposed function the type the
 /// gate admitted -- a `float` invented for a `bool` would be a cotangent of a type nothing
 /// promises.
@@ -269,7 +269,7 @@ LiftedParameters transposedPlacesOf(
 /// `float` zero is eight, and one read as the other is a reinterpretation of bits), or the space's
 /// own `zerosLikeUri` for a space whose zero is built from a value's shape (`:tangent/zeros_arr`
 /// for an array of values, `tensor:zeros_like` for a tensor). Both are the registry's answers, so
-/// no width and no operator name is written down here (design principles 9.9).
+/// no width and no operator name is written down here (design principles 12.1).
 ///
 /// `shapeFrom` is the value the shape is read from, and it has to be a node of **this** graph: a
 /// ref of the source graph written into a node of the new one reads whatever node sits at that

@@ -1,7 +1,7 @@
 /// `zip` has one name and two overloads in the prelude: the array form takes arrays
 /// `when ...is_array::<A>()`, and the stream form takes two streams. This program calls it with
 /// two streams, so the array form's condition is false for these arguments: a declaration whose
-/// `when` does not hold is not one of the call's overloads (design principles 4.4), and the call
+/// `when` does not hold is not one of the call's overloads (design principles 6.4), and the call
 /// gives the pairs of the two streams. The call is the one `zip`'s example writes.
 
 func main() sync {

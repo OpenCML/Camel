@@ -1,6 +1,6 @@
 /**
  * The index family on a value of two dimensions, read from the language surface: `xs[i, j]` is a
- * position on axis 1 and then a position on axis 0 (design principles 5.4), `xs[i][j]` is the same
+ * position on axis 1 and then a position on axis 0 (design principles 7.4), `xs[i][j]` is the same
  * two reads written as two subscripts, and each read's fault names the thing whose length it
  * counted -- "an array" for a value of one dimension (which is what the row a `xs[i, j]` takes
  * with its first word is), "the first dimension of the input array" for the row read of a deeper

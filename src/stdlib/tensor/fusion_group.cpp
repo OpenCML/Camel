@@ -8,12 +8,12 @@
  * affine transform `x @ w + b` -- with `relu` over it, when that is what the program wrote -- is
  * the other: `tensor::fuse` marks the pair (or the triple, `passes/fuse.cpp#markGroups`) and the
  * kernels at the end of this file run it. Both families keep the program's operators and mark the
- * nodes: no operator is added, renamed or removed (design principles 9.6).
+ * nodes: no operator is added, renamed or removed (design principles 10.5).
  *
  * The `tensor.fusion` groups a division's VJP emits.
  *
  * `divideVjp` builds `dlhs = divide(dy, rhs)`, `scaled = multiply(dlhs, y)`, `neg(scaled)` and
- * marks them with `tensor.fusion` (design principles 9.6). In a training step the head and the
+ * marks them with `tensor.fusion` (design principles 10.5). In a training step the head and the
  * middle are private to the chain -- only the next member reads them -- so a backend may compute
  * the tail's value in one pass and never store the two intermediates: three buffer reads, one
  * write, one launch, instead of three allocations and three passes.

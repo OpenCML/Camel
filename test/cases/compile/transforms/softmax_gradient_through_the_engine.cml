@@ -38,7 +38,7 @@
 import { grad } from autodiff
 import { softmax, sum } from tensor
 
-/// The differentiated value is the `with` parameter (design principles 9.9); the fixed weights make
+/// The differentiated value is the `with` parameter (design principles 12.1); the fixed weights make
 /// the loss depend on the whole row rather than on its sum.
 with <x: float[...]>
 func total() => float {

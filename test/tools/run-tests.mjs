@@ -3911,7 +3911,7 @@ const approx = (actual, expected, tolerance = 1e-9) =>
 // ---- the declared error bound, in ulps ----
 //
 // A transcendental function is not promised to answer the same bits on every device: design
-// principles 7.1 promises a written error bound instead, in ulps, declared one function at a time
+// principles 8.1 promises a written error bound instead, in ulps, declared one function at a time
 // (\`stdlib/math.cml\`: "an error of at most 2 ulp ... not the same bits on every device"). An
 // assertion on such a number therefore has to be an assertion about that bound -- a bit comparison
 // asserts something the language never promised, and registering it as a known failure would hide
@@ -4801,8 +4801,8 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // Assertions on diagnostics (name, code, line, column) read the one-line text format, so a
     // `camel` entry is asked for it on the command line. It is a switch and not an environment
     // variable because the format changes what a run prints and such a setting does not come from
-    // the environment (design principles 9.3;
-    // docs/technical/47_command_line_over_environment.md): the same command line gives the same
+    // the environment (design principles 10.3;
+    // docs/design/tooling/cli.cn.md 4): the same command line gives the same
     // result on every machine. An entry that asks for a format itself (`--diag-format text`, `-E
     // short`) keeps its own word, and a `tool` entry hands its arguments to another program, which
     // knows nothing of this option. Inserted after the compile-only trim above, so a compile-only
@@ -4826,8 +4826,8 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     //
     // It is the compiler's own `-t` and not a second setting: the flag already reaches every pool
     // through `EntryConfig::maxThreads` (the tensor module, the scheduler), and a variable read
-    // beside it would be the second source of truth for one number (design principles 9.3;
-    // docs/technical/47_command_line_over_environment.md). Written where the file is, so the file
+    // beside it would be the second source of truth for one number (design principles 10.3;
+    // docs/design/tooling/cli.cn.md 4). Written where the file is, so the file
     // and the pass words after it keep their order. An entry that names its own thread count keeps
     // it, and one that says `threads = "machine"` is asking about the default itself: it runs with
     // no `-t` at all, and its program reads the machine's count.

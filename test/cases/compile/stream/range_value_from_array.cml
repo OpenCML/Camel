@@ -1,4 +1,4 @@
-// A range is a value of its own type and an array is another value (design principles 5.4):
+// A range is a value of its own type and an array is another value (design principles 7.4):
 // nothing turns an array into a range, and there is no conversion between the two. `to_array` is
 // the one direction, and it is a call the program writes.
 

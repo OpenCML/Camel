@@ -6,7 +6,7 @@
  * read it.
  *
  * What a rule value is bound to is half of the key its instance is made under (design principles
- * 5.4, 5.5): the one declaration bound to 2 and to 3 is two instances, the two sites of `x * 2` are
+ * 7.4, 7.5): the one declaration bound to 2 and to 3 is two instances, the two sites of `x * 2` are
  * served by one, and the same rule bound to 0 is a third instance whose condition refuses. The
  * shape-carrying parameter types of the draft's `T[m, k]` come from the tensor module and are not
  * written here; what the case pins is the channel.

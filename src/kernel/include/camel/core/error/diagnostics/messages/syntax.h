@@ -33,19 +33,19 @@ enum class SyntaxDiag : uint32_t {
     LineStartsWithOperator    = 0x00000E,
     EmptyInterpolation        = 0x00000F,
     // A declaration's applicability condition belongs before the body it guards (design principles
-    //  4.4). A condition written after the body is not read as a condition, and saying so by name is
+    //  6.4). A condition written after the body is not read as a condition, and saying so by name is
     // what keeps the program from being told only that a token did not fit.
     AsRightSideIsType  = 0x000011,
     FuncTypeNeedsNames = 0x000014,
     WhenAfterBody      = 0x000010,
-    // A lambda's parameters are written in parentheses (design principles 5.9). An unparenthesised
+    // A lambda's parameters are written in parentheses (design principles 7.9). An unparenthesised
     // `x => e` is not a lambda at all -- inside a rule body the `=>` is the rule's own arrow -- so
     // naming the parentheses is what keeps the program from being told only that a token did not fit.
     LambdaParametersNeedParentheses = 0x000012,
 
     // 0x000015: empty. The number is not reused: the open forms `a..`, `..b` and `..` are a value of
     // the named type `Range`, whose two ends are `int?` fields, and those three forms are the value with
-    // an end left out (design principles 4.2), so there is no refusal for it to name.
+    // an end left out (design principles 6.2), so there is no refusal for it to name.
     NativeNeedsFrom              = 0x000016,
     OpenIntervalHasNoFinishedEnd = 0x000017,
     AssignmentInExpression       = 0x000018,

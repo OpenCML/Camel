@@ -85,7 +85,7 @@ context_ptr_t Context::handle() const {
 namespace {
 
 /// The exit code the entry graph leaves the process with. An exit code is an explicit effect:
-/// only `process::exit(code)` gives one (design principles 9.8), and that code is already in the
+/// only `process::exit(code)` gives one (design principles 10.6), and that code is already in the
 /// context when the graph returns without one. What the graph returns is the value of `main`,
 /// which is an ordinary function -- the program itself has no result -- so the returned value
 /// does not stand for a code, whatever its type. A `T!` result that *is* an error value is the
@@ -109,7 +109,7 @@ int deriveProcessExitCode(camel::runtime::GCGraph *graph, slot_t result, bool de
 //
 // One walk, used by the lookup and by the reason a `ModuleNotFound` carries: the same roots in the
 // same order, the same idea of what a module file is. Nothing here reads the environment or the
-// command line; the roots arrive as text (design principles 10.2).
+// command line; the roots arrive as text (design principles 14.2).
 
 bool isModuleName(const std::string &name) {
     if (name.empty())
@@ -166,7 +166,7 @@ std::vector<std::string> ModuleResolver::searchRoots(const std::string &importer
             out.push_back(key);
     };
     // The importing module's own directory comes first; the entry program's own directory is
-    // `entryDir_` and never a root for another module (design principles 10.2).
+    // `entryDir_` and never a root for another module (design principles 14.2).
     add(importerDir);
     for (const std::string &root : moduleRoots_)
         add(root);
@@ -842,7 +842,7 @@ Context::importModule(const std::string &rawModuleName, const module::Module *im
             .commit(rawModuleName, nameProblem + "\n");
     }
 
-    // Design principles 10.2: a module's import looks in its own directory first, then the module
+    // Design principles 14.2: a module's import looks in its own directory first, then the module
     // roots, then the standard library, and the entry program follows the same rule. The entry
     // directory is therefore its own directory and never a root for another module: a library's
     // import resolves to the same place whoever imports it. Without that, the standard
@@ -857,7 +857,7 @@ Context::importModule(const std::string &rawModuleName, const module::Module *im
                 EXEC_WHEN_DEBUG(
                     CAMEL_LOG_DEBUG_S("Context", "Module '{}' found in cache ({}).", name, path));
                 // Also a module being compiled right now: modules may import each other (design
-                // principles 10.1). Its declarations are complete before any function body of the
+                // principles 14.1). Its declarations are complete before any function body of the
                 // program is built.
                 return cached;
             }
@@ -1235,7 +1235,7 @@ std::vector<std::string> Context::getModuleNameCandidates(
 
     if (rawImportName[0] == '.') {
         // A relative import spelling is resolved against the importing module's own name, not
-        // against its directory (design principles 10.2: an import names a module, not a path).
+        // against its directory (design principles 14.2: an import names a module, not a path).
         // When the prefix drops more components than the name has, the spelling names nothing:
         // the import fails here, before any lookup, rather than becoming a path.
         std::string resolved = resolveRelativeModuleName(currentModule, rawImportName, problem);
@@ -1307,7 +1307,7 @@ void Context::setModuleSearchPaths(std::vector<std::string> roots) {
 std::pair<std::string, bool>
 Context::resolveModulePath(const std::string &moduleName, const std::string &importerDir) {
     // The one lookup: the importing module's own directory, then the module roots, in the order
-    // `ModuleResolver::searchRoots` gives (design principles 10.2). A hit is what the name stands
+    // `ModuleResolver::searchRoots` gives (design principles 14.2). A hit is what the name stands
     // for, and only `.cml` and `.cmo` name a module file.
     ModuleFile found = resolver_.resolve(moduleName, importerDir);
     return {found.path, found.isCmo};
@@ -1344,7 +1344,7 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
         if (!mod)
             return mod;
         // A `.cml` beside the `.cmo` is the declaration module of that module (design
-        // principles 6.4, step 1): the C++ module implements its operators, and
+        // principles 9.4, step 1): the C++ module implements its operators, and
         // the `.cml` is the single source of their signatures. It is not a shadow of the
         // `.cmo` — the `.cmo` is still what the lookup found and what the name stands for —
         // and it is not dead code.
@@ -1367,7 +1367,7 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
                 shared_from_this()));
             declared->setDeclarationModule(true);
             declared->setImplementation(mod);
-            // One module, not two (design principles 6.4): what the
+            // One module, not two (design principles 9.4): what the
             // C++ module exports — its types, its constants and the groups and tags it
             // declares — is what this module exports, and a `.cml` name is written into the
             // same tables. An importer of the name never learns there were two objects.
@@ -1378,7 +1378,7 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
     }
     // The file of the entry module (which is registered under no module name): the entry
     // itself, not a second copy of it. A module may import itself, to no effect (design
-    // principles 10.1), and another module may import the entry back.
+    // principles 14.1), and another module may import the entry back.
     if (mainModule_ && !mainModule_->path().empty()) {
         std::error_code ec;
         if (fs::equivalent(

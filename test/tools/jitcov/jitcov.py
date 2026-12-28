@@ -26,7 +26,7 @@ Reported per corpus and pipeline:
   bytecodes (of the std::fvm run) spent in those graphs;
 - the operators (OPER) of those graphs, by graphs and by weight.
 
-Without --corpus the default corpora are test/cases, examples, docs/tutorial/examples and
+Without --corpus the default corpora are test/cases, examples and
 benchmarks. A program that does not compile, needs input it does not get, or runs longer than
 the timeout yields no record for that run and is counted as such; faults and non-zero exits
 still yield records (the statistics are written however the run ends).
@@ -51,7 +51,6 @@ PIPELINES = {
 DEFAULT_CORPORA = [
     ('test/cases', 'test/cases/**/*.cml'),
     ('examples', 'examples/**/*.cml'),
-    ('tutorial', 'docs/tutorial/examples/**/*.cml'),
     ('benchmarks', 'benchmarks/**/*.cml'),
 ]
 

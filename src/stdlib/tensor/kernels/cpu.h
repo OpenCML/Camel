@@ -8,7 +8,7 @@
  *
  * `--tensor-isa generic` hides every feature, so the portable units run
  * on any processor. Tests use it to check that the GEMM gives the same bits
- * in every unit (design principles 7.1).
+ * in every unit (design principles 8.1).
  */
 
 #pragma once

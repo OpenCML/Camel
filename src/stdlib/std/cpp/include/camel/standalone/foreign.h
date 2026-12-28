@@ -8,7 +8,7 @@
  * A PyObject, a value of a type a module defines and the like are opaque in the language itself:
  * no Camel program opens one, so no representation of them on this side would be more than a
  * name. Such a value lives in the runtime and the program holds a handle to it
- * (docs/design/cpp-standalone/README.cn.md 9 and the type table). A tensor is not one of them: it
+ * (docs/design/targets/cpp.cn.md 8 and the type table). A tensor is not one of them: it
  * is a `T[..]`, the shaped array of array.h, and it crosses the bridge by conversion instead.
  *
  * The handle keeps the runtime object alive (the runtime's rooted handle is what the pointer

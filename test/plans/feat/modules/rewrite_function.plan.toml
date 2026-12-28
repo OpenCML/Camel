@@ -2,7 +2,7 @@ id = "modules.rewrite_function"
 order = 931
 tier = "fast"
 tags = ["feat", "modules", "rewrite"]
-desc = "The rewrite engines take a function and give a function of the same type (design principles 9.1): `f->rewrite<rules>`, `saturate`, `extract` with a cost written in Camel, `run`, and `check` over the types of a function; the report of a check is a struct."
+desc = "The rewrite engines take a function and give a function of the same type (design principles 10.1): `f->rewrite<rules>`, `saturate`, `extract` with a cost written in Camel, `run`, and `check` over the types of a function; the report of a check is a struct."
 
 [defaults]
 kind = "behavior"

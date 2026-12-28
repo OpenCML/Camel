@@ -1,4 +1,4 @@
-// Whether a run without `--devices` says what design principles 13.4 says it must say: when the
+// Whether a run without `--devices` says what design principles 13.7 says it must say: when the
 // machine has no device, the host runs the `#on(tiles::gpu(0))` scope and the run warns -- once for the process,
 // with the reason -- instead of falling back quietly. A `--devices cpu` run selected the host on
 // purpose, so it is not a fallback and says nothing.

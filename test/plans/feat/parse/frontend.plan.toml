@@ -6,7 +6,7 @@ desc = "The hand-written front end as a whole: the grammar in the language refer
 
 [[tests]]
 name = "grammar.reference_in_step"
-desc = "The productions written above the parser's functions, the grammar blocks of the language reference (both languages), the token table and the node kinds agree (scripts/check-grammar.mjs --check)."
+desc = "The productions written above the parser's functions, the grammar block of docs/reference/program.cn.md, the contextual keyword table of docs/reference/lexical.cn.md, the token table and the node kinds agree (scripts/check-grammar.mjs --check)."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-grammar.mjs"

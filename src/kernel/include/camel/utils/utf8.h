@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * UTF-8, in one place (design principles 11.1: a `string` is always valid UTF-8, and its
+ * UTF-8, in one place (design principles 14.5: a `string` is always valid UTF-8, and its
  * indices and length count code points).
  *
  * Header-only and standard-only, so that the runtime of the generated C++ programs
@@ -147,7 +147,7 @@ inline void encodeOne(uint32_t cp, std::string &out);
  * the other platforms it is 32 bits and holds the code point itself.
  *
  * A byte that is not valid UTF-8 becomes U+FFFD, the way a Windows conversion treats it, so
- * this never fails. A Camel `string` is valid by construction (design principles 11.1); the
+ * this never fails. A Camel `string` is valid by construction (design principles 14.5); the
  * replacement only concerns text the system handed back.
  */
 inline std::wstring toWide(std::string_view s) {

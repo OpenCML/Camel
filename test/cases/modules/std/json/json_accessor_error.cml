@@ -1,5 +1,5 @@
 /**
- * A Json accessor takes a `Json!` and passes its error on unchanged (design principles 11.2):
+ * A Json accessor takes a `Json!` and passes its error on unchanged (design principles 14.5):
  * the value it returns is a `Json?!` (or `int?!`, ...), fallible(nullable(T)): the error is the
  * outer layer, so `!!` settles it and `??` then takes the null off. A document nested deeper
  * than the limit is the error kind JsonTooDeep, with the line and column of the bracket that

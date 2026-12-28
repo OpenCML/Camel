@@ -1,5 +1,5 @@
 /**
- * math::max and math::min are IEEE 754-2019 maximum and minimum (design principles 7.7): a NaN
+ * math::max and math::min are IEEE 754-2019 maximum and minimum (design principles 8.7): a NaN
  * on either side gives NaN, and -0 is below +0 whichever side each zero is on.
  */
 
@@ -16,7 +16,7 @@ func main() sync {
     let pz = 0.0
     let nz = neg(0.0)
     // Infinity is reached at run time: `1.0e308 * 10.0` written with literals only is the
-    // exact 1e309, which no float type can hold (design principles 5.1), so it is an error.
+    // exact 1e309, which no float type can hold (design principles 7.1), so it is an error.
     let big = 1.0e308
     let nan = sub(big * 10.0, big * 10.0)
     println(max(pz, nz))

@@ -35,7 +35,7 @@ import { tree_map } from tree
 
 // The parameter tree the native optimizers take. `nn`'s computed signatures match the shapes the
 // native operators registered, and a flat struct of tensors is refused by every spelling I tried
-// (docs/technical/optim.md records the table); this is the shape
+// (docs/design/transforms/training.cn.md 4 records the table); this is the shape
 // test/cases/modules/nn/residual_mlp.cml trains with -- nested structs of tensors plus an `int`
 // leaf the optimizers leave alone -- so both implementations take it. Every tensor leaf writes its
 // element type, which is the element type both walks update at, and the values below are f32: both
@@ -103,7 +103,7 @@ func tensors_gradient_at(step: int) => Tensors {
 // `p * (1 - lr * decay)`, the parameter step of AdamW, written here from the two numbers rather
 // than taken from `optim`, so the property below is not a restatement of the module's expression.
 // The rate factor is rounded to f32 first, because a tensor operator takes the wider of its two
-// element types: a `float` factor would widen these f32 leaves to f64 (design principles 7.4).
+// element types: a `float` factor would widen these f32 leaves to f64 (design principles 8.4).
 func decayed(w: f32[?]) => f32[?] {
     return w * f32(1.0 - 0.01 * 0.1)
 }

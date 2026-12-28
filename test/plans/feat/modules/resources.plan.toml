@@ -2,7 +2,7 @@ id = "modules.resources"
 order = 373
 tier = "fast"
 tags = ["feat", "modules", "semantics", "resources"]
-desc = "The resources of operators (camel/core/resource_semantics.h, camel/runtime/resources.h; docs/design/op-semantics section 8): the declarations and their registration checks, mapped regions, and their resolution in a program: the accesses of each node, the footprint of each graph, and the pairs of nodes that must keep their order, kept apart from data dependence."
+desc = "The resources of operators (camel/core/resource_semantics.h, camel/runtime/resources.h; docs/design/operators/record.cn.md section 1): the declarations and their registration checks, mapped regions, and their resolution in a program: the accesses of each node, the footprint of each graph, and the pairs of nodes that must keep their order, kept apart from data dependence."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -10,7 +10,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "core"
-desc = "test::resources (test-only): one rejected declaration per rule of check 5 (an access of unknown class, an ambient resource without a name, a named variable, an ambient resource bound to an operand and a variable bound to none, an operator bound to a capture, a same result without its operand, a pure operator that writes something, and a pure operator that only reads is accepted (a read is a dependency, design principles 3.3), an effectful one that touches nothing, an external effect for a state-only operator, an ambient allocation, an access bound to the operand that carries a function operand), the two sources of a node's effect accepted together (an operator's own accesses and its function operand's, design principles 3.3), the refinement of an operator its traits count as external, the minor version a declaration of resources adds to an existing record; the bounds of mapped regions and which overlap. In the program: assignments write their cell, reads read it, a var parameter, a handle a closure captures and writes and a recursion (a fixpoint) carry the access to the caller's cell, an array sorted in place is *not* an object read and written -- the `rmw object (any)` the footprint used to carry was the front-end in-place rewrite's own detail, and in-place is unobservable (design principles 10.5), so a program written by value has no access to an array object in its footprint -- the generator, the console and the file system are ambient and external; pairs that conflict are ordered by data or by control edges, the arms of a branch are not a pair, and the program's output is unchanged. The closure's footprint is found by what it says rather than by its graph number, which counts the graphs every compiled module created before it."
+desc = "test::resources (test-only): one rejected declaration per rule of check 5 (an access of unknown class, an ambient resource without a name, a named variable, an ambient resource bound to an operand and a variable bound to none, an operator bound to a capture, a same result without its operand, a pure operator that writes something, and a pure operator that only reads is accepted (a read is a dependency, design principles 3.3), an effectful one that touches nothing, an external effect for a state-only operator, an ambient allocation, an access bound to the operand that carries a function operand), the two sources of a node's effect accepted together (an operator's own accesses and its function operand's, design principles 3.3), the refinement of an operator its traits count as external, the minor version a declaration of resources adds to an existing record; the bounds of mapped regions and which overlap. In the program: assignments write their cell, reads read it, a var parameter, a handle a closure captures and writes and a recursion (a fixpoint) carry the access to the caller's cell, an array sorted in place is *not* an object read and written -- in-place is unobservable (design principles 3.5), so a program written by value has no access to an array object in its footprint -- the generator, the console and the file system are ambient and external; pairs that conflict are ordered by data or by control edges, the arms of a branch are not a pair, and the program's output is unchanged. The closure's footprint is found by what it says rather than by its graph number, which counts the graphs every compiled module created before it."
 kind = "behavior"
 case = "../../../cases/modules/resources/effects.cml"
 args = ["${case}", "test::resources"]
@@ -75,7 +75,7 @@ for (const l of [
   // [3, 1, 2]` is a same-region local `var`, which is a name for the value it was given (design
   // principles 3.5) and not a cell, so nothing takes an array out of a cell here and
   // `Builder::inPlaceRebindingOf` (`src/compile/src/gir/builder_operator_writes.cpp`) declines for
-  // want of one. In-place is the execution plan's reuse decision (design principles 10.5, and
+  // want of one. In-place is the execution plan's reuse decision (design principles 3.5, and
   // an in-place call builds as a rebinding of that name), which is why
   // the same program's `sort(xs)` is asked about in
   // `array_sort_kernels.plan.toml#array_sort_kernels.paths` with `camel inspect --copies`. The pairs
@@ -96,7 +96,7 @@ for (const l of [
 // no access of its own.
 // The node a `var` argument's access is named by is the version the variable's nearest write made,
 // not the cell's first value: a read takes that version as a data edge (design principles 3.5;
-// docs/design/effects/edges.cn.md 5.6), so `bump` is handed node 9, the `:op/assn_l` that wrote the
+// docs/design/evaluation/state.cn.md 1), so `bump` is handed node 9, the `:op/assn_l` that wrote the
 // cell, rather than node 2, the `:var/new` the variable was made in. Both name the one cell -- `:op/assn`
 // gives the cell back as its own value -- so this is where the access is bound and not what it is.
 // The pair of that write and that read is `ordered by data` for the same reason: the data edge
@@ -112,7 +112,7 @@ for (const l of [
 // more than this.
 // The closure used to write `c`, a cell of the body that made it, and its footprint read `rmw
 // variable capture 0 whole; result fresh`. A closure captures the value a name had when it was
-// made and not the name (design principles 3.5, 197), so that write is `ClosureAssignsCapturedName`
+// made and not the name (design principles 3.5), so that write is `ClosureAssignsCapturedName`
 // (0x03000213) now, and the state the closure carries is a `Ref`: a handle is a value it may
 // capture, and writing the content the handle points at is a resource of the caller -- the reading
 // this footprint names now.

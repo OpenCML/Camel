@@ -2,7 +2,7 @@
  * `grad` of a function whose result is a discrete value answers the zero of the weight's gradient.
  *
  * `side` compares its `with` weight against its parameter and answers a `bool`, so its derivative
- * is zero everywhere it is defined (design principles 9.9). The point of the case is the *shape*,
+ * is zero everywhere it is defined (design principles 12.1). The point of the case is the *shape*,
  * not the number: the reverse pass takes the differential of a discrete result, which is the zero
  * -- so there is no seed to place -- and every contribution such a value can make is that zero,
  * which is what the weight's `float` gradient is.

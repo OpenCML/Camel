@@ -61,7 +61,7 @@ enum class SemanticDiag : uint32_t {
     ImportNameConflict = 0x000027,
     // An error: the construct it reports is not compiled, so a program that uses it must not
     // run. The declaration is reported rather than dropped while the rest of the program goes on.
-    // Generic functions and type functions (design principles 5.6).
+    // Generic functions and type functions (design principles 7.6).
     TypeVariableRedeclared         = 0x000051,
     TypeVariableNotBindable        = 0x000052,
     GenericArgumentsMismatch       = 0x000053,
@@ -73,11 +73,11 @@ enum class SemanticDiag : uint32_t {
     GenericFunctionContainerAccess = 0x000059,
     // Functions as values.
     FunctionNameAsValue = 0x000060,
-    // Nullable and fallible values (design principles 3.8;
-    // docs/technical/29_nullable_and_fallible_values.md).
+    // Nullable and fallible values (design principles 3.7;
+    // docs/design/evaluation/errors.cn.md 2).
     // 0x000070 and 0x000071 are retired: there is no `throw` statement, and an error value
     // handed to a function that declares a `T!` is the failed arm of that `T!` (design
-    // principles 3.9). The numbers are not reused.
+    // principles 3.6). The numbers are not reused.
     // 0x000074: empty. The number is not reused.
     TaggedTypeNesting     = 0x000072,
     TaggedValueNotOpened  = 0x000073,
@@ -85,7 +85,7 @@ enum class SemanticDiag : uint32_t {
     TaggedMatchCases      = 0x000076,
     // Reporting several errors (0x80 and up, clear of the blocks above).
     ImportedModuleHasErrors = 0x000080,
-    // Map and Set (design principles 11.3; docs/technical/31_map_and_set.md).
+    // Map and Set (design principles 14.5; docs/design/modules/stdlib.cn.md 3).
     CollectionKeyNotAllowed = 0x0000A0,
     DuplicateCollectionKey  = 0x0000A1,
     // Design principles log 2.10: 0xB0 and up.
@@ -96,7 +96,7 @@ enum class SemanticDiag : uint32_t {
     ComprehensionSourceRefused = 0x0000B4,
     // Design principles log 2.11: 0xC0 and up.
     LogicalOperandNotBool = 0x0000C0,
-    // Modules and namespaces (design principles 10.1, 10.2): 0xD0 and up.
+    // Modules and namespaces (design principles 14.1, 14.2): 0xD0 and up.
     ModuleValueCycle = 0x0000D1,
     // 0x0000D2 is retired: a function value holds the captures its graph had when it was made, and a
     // capture the graph takes later is added to the value at the link step; nothing refuses a capture
@@ -119,7 +119,7 @@ enum class SemanticDiag : uint32_t {
     OperatorOverloadConflict = 0x0000F3,
     // A call (of a function, an operator or a partial application used as a value) that
     // more than one overload takes: several candidates in the pass being used, never
-    // settled by declaration order (design principles 5.1). Renamed from
+    // settled by declaration order (design principles 7.1). Renamed from
     // AmbiguousOperatorCall when it became the report for every call; the code is unchanged.
     AmbiguousCall          = 0x0000F4,
     ModuleCacheBodyMissing = 0x0000F5,
@@ -128,7 +128,7 @@ enum class SemanticDiag : uint32_t {
     DeclaredTypeMismatch = 0x000110,
     ModuleTypeCycle      = 0x000111,
     InvalidAnnotation    = 0x000112,
-    // The structured loop (design principles 3.10): 0x120 and up.
+    // The structured loop (design principles 4.3): 0x120 and up.
     LoopBodyTypeMismatch    = 0x000121,
     LoopStateWithoutType    = 0x000122,
     LoopConditionNotBool    = 0x000123,
@@ -148,16 +148,16 @@ enum class SemanticDiag : uint32_t {
     FunctionTypeArgumentNotInferred = 0x0001F6,
     EnumFieldTypeMismatch           = 0x00013A,
     EnumConstructionMismatch        = 0x00013B,
-    // Named dimensions of type extents (design principles 5.4): 0x140 and up.
+    // Named dimensions of type extents (design principles 7.4): 0x140 and up.
     ConstasNotAllowed         = 0x000140,
     DimensionNameNotBound     = 0x000141,
     DimensionNameAlreadyBound = 0x000142,
     DimensionMismatch         = 0x000143,
     InvalidExtentExpression   = 0x000144,
     ExtentNotADimension       = 0x0001FF,
-    // Automatic differentiation (design principles 9.9): 0x150 and up.
+    // Automatic differentiation (design principles 12.1): 0x150 and up.
     NotDifferentiable = 0x000150,
-    // Tags (design principles 6.2): 0x160 and up.
+    // Tags (design principles 9.2): 0x160 and up.
     TagNotAtPosition                         = 0x000161,
     TagUndeclared                            = 0x000162,
     TagNameAsValue                           = 0x000203,
@@ -176,14 +176,14 @@ enum class SemanticDiag : uint32_t {
     TagFieldNameAmbiguous = 0x0001EA,
     /// A tag argument is a function, which a `static` head has no value for.
     TagFunctionArgumentNotReadable = 0x0001EB,
-    // Static expansion (design principles 5.5): 0x170 and up.
+    // Static expansion (design principles 7.5): 0x170 and up.
     StaticMatchNotExhaustive   = 0x000170,
     StaticMatchUnreachableCase = 0x000171,
     StaticTypeNotConcrete      = 0x000172,
     StaticMatchTooDeep         = 0x000173,
     GenericInstantiationCycle  = 0x000174,
     // A recursive generic call whose type argument is built out of the type the caller already
-    // instantiated (design principles 5.5): 'f::<T>(x: T)' calling 'f([x])' asks for one instance
+    // instantiated (design principles 7.5): 'f::<T>(x: T)' calling 'f([x])' asks for one instance
     // per level, and no level's key ever repeats. The count of open instances is not what bounds
     // this, so the call is refused where the growth first appears.
     GenericTypeArgumentGrows    = 0x0001EC,
@@ -224,7 +224,7 @@ enum class SemanticDiag : uint32_t {
     // element gives one thing -- and a head that names more than the element has parts is this.
     StaticHeadNameCount = 0x000000,
 
-    // Rest parameters (design principles 5.5, step 6): 0x18A and up.
+    // Rest parameters (design principles 7.5, step 6): 0x18A and up.
     /// A rest parameter is not the last of the ordinary parameters.
     RestParameterNotLast = 0x00018A,
     /// A type was written after `..`: a rest parameter is untyped.
@@ -242,7 +242,7 @@ enum class SemanticDiag : uint32_t {
     /// A rest parameter's build-time tuple was used where a runtime value is needed.
     StaticTupleEscapes = 0x00019C,
 
-    // `constas` value parameters (design principles 5.4): 0x191 and up. 0x18C stays free.
+    // `constas` value parameters (design principles 7.4): 0x191 and up. 0x18C stays free.
     /// A `constas` parameter writes no type.
     ConstasTypeRequired = 0x000193,
     /// The argument bound to a `constas` parameter is not a compile-time constant.
@@ -280,10 +280,10 @@ enum class SemanticDiag : uint32_t {
     /// A constant is larger than the printer's max_literal_bytes.
     CmlBigConstant = 0x0001A6,
 
-    // Array element types (design/arrays-memory, P4 "element type exact"). 0x1A7: empty. The
+    // Array element types (docs/design/values/arrays.cn.md, P4 "element type exact"). 0x1A7: empty. The
     // number is not reused.
 
-    // Applicability conditions (`when`, design principles 4.4). 0x1A8 and up.
+    // Applicability conditions (`when`, design principles 6.4). 0x1A8 and up.
     /// The condition's value is not a bool.
     WhenConditionNotBool = 0x0001A8,
     /// The condition is not a compile-time predicate the compiler can evaluate.
@@ -304,7 +304,7 @@ enum class SemanticDiag : uint32_t {
     /// engine's decision. The check is the block's effect type at the definition (graph-editing README 16.4).
     EffectInRuleAction = 0x0001AF,
 
-    // Defaults of `with` parameters and `with` arguments given by name (design principles 4.4).
+    // Defaults of `with` parameters and `with` arguments given by name (design principles 6.4).
     // 0x1B7 to 0x1BE; 0x1BF and up belong to `when` predicate lookup.
     /// A named `with` argument does not name a `with` parameter of the callee.
     WithArgumentUnknown = 0x0001B7,
@@ -325,7 +325,7 @@ enum class SemanticDiag : uint32_t {
     /// A `with` argument of the wrong type given to a pack that writes its element type.
     WithPackArgumentType = 0x00020A,
 
-    // Predicate lookup in a `when` condition (design principles 4.4, 10.2). 0x1BF and up.
+    // Predicate lookup in a `when` condition (design principles 6.4, 14.2). 0x1BF and up.
     /// A predicate another module declares, but this module does not import it.
     WhenPredicateNotImported = 0x0001BF,
     /// A name an import brings exists, but it is not a generic function answered at compile time.
@@ -334,7 +334,7 @@ enum class SemanticDiag : uint32_t {
     WhenPredicateAmbiguous = 0x0001C1,
 
     // Body-less declarations, the declarations of a C++ module's operators (design principles
-    //  6.4, step 1). 0x17B and up.
+    //  9.4, step 1). 0x17B and up.
     NativeDeclarationIncomplete = 0x00017B,
     NativeDeclarationNotLoaded  = 0x00017C,
     NativeValueNotLoaded        = 0x0001FB,
@@ -342,7 +342,7 @@ enum class SemanticDiag : uint32_t {
     // Body-less declarations: 0x17E and up.
     /// Two generic declarations of one name can take the same call (rule 2).
     NativeDeclarationOverlap = 0x000180,
-    // Same-named `#impl` declarations split by their conditions (design principles 4.4): two
+    // Same-named `#impl` declarations split by their conditions (design principles 6.4): two
     // same-named declarations whose `when` conditions are mutually exclusive are overloads and may
     // stand side by side; a type that satisfies both is this overlap. The conditions are asked about
     // every type the compiler registers, and a condition it cannot answer leaves the pair refused by
@@ -352,10 +352,10 @@ enum class SemanticDiag : uint32_t {
     NativeDeclarationForeignOperator = 0x000181,
 
     // A lambda's parameter that writes no type and that the function type of its position does
-    // not determine (design principles 5.9). 0x17E and up.
+    // not determine (design principles 7.9). 0x17E and up.
     LambdaParameterWithoutType = 0x00017E,
 
-    // `typeof` and the same-shape comprehension (design principles 5.6, generic-structure
+    // `typeof` and the same-shape comprehension (design principles 7.6, generic-structure
     // README R3). 0x1B3 and up.
     /// The expression after `typeof` has no value, so the type it stands for cannot be taken.
     TypeOfNotAValue = 0x0001B3,
@@ -367,7 +367,7 @@ enum class SemanticDiag : uint32_t {
     /// `T { static for n, F in fields U }` walks a type other than the shape `T`.
     SameShapeComprehensionMismatch = 0x0001B6,
 
-    // Type identity in `match type` (`case int`, `case T`; design principles 5.5). 0x1C2.
+    // Type identity in `match type` (`case int`, `case T`; design principles 7.5). 0x1C2.
     /// An identity pattern names a type that cannot select the subject: `void`, a `typeof`
     /// expression, an open type variable, a type written twice in one case, or a type that an
     /// earlier case already selects.
@@ -387,7 +387,7 @@ enum class SemanticDiag : uint32_t {
     FoldCallNotEvaluable = 0x0001C9,
 
     // Defaults of ordinary parameters and ordinary arguments given by name (design principles
-    //  4.4). 0x1CD and up, after the constant-folding codes. The `with`
+    //  6.4). 0x1CD and up, after the constant-folding codes. The `with`
     // parameter's forms are 0x1B7-0x1BE.
     /// A name in a call's argument list names no parameter of the callee.
     ParamArgumentUnknown = 0x0001CD,
@@ -398,7 +398,7 @@ enum class SemanticDiag : uint32_t {
     /// An ordinary argument is given by name where the callee's signature is not known.
     ParamArgumentCallee = 0x0001D0,
     /// A name is given at a call of several declarations, and the parameter at the position the name
-    /// means is not named the same way in every one of them (design principles 4.4): one named argument
+    /// means is not named the same way in every one of them (design principles 6.4): one named argument
     /// then means one parameter in one declaration and another in another, so no one parameter answers
     /// to the name. The rule is one rule for the two lists: a `with` argument is an argument here.
     OverloadParameterNames = 0x0001DF,
@@ -413,23 +413,23 @@ enum class SemanticDiag : uint32_t {
     /// An argument at a call has a type the parameter it fills does not take.
     ParamArgumentWrongType = 0x0001D6,
 
-    // Composition and the interval (`..`, design principles 4.2). 0x1D7 and up.
+    // Composition and the interval (`..`, design principles 6.2). 0x1D7 and up.
     /// Neither `..` nor `<>` takes these operands: the interval's two ends are integers and the composition's two operands are functions.
     CompOperandMismatch = 0x0001E1,
     /// The left operand of `<>` is a function that takes more or fewer than one parameter.
     CompOperandNotUnary = 0x0001E2,
-    /// An operand of `<>` is the name of a generic function, and nothing at this position says which instance it stands for. The refusal names the operand and both ways to settle it (design principles 5.5).
+    /// An operand of `<>` is the name of a generic function, and nothing at this position says which instance it stands for. The refusal names the operand and both ways to settle it (design principles 7.5).
     CompOperandGenericWithoutType = 0x0001E4,
     /// A range over two integers is one construct, `a..b`, with no call form of its own
-    /// (design principles 4.2).
-    /// `range(a, b, 0)` is no sequence at all: the step never moves (design principles 4.2,
+    /// (design principles 6.2).
+    /// `range(a, b, 0)` is no sequence at all: the step never moves (design principles 6.2,
     /// which makes a step of 0 a fault and a constant one a compile-time error).
     RangeStepZero = 0x0001E6,
-    /// A subscript slice with a constant step of 0 takes no element: `t[a:b:0]` (design principles 5.4;
+    /// A subscript slice with a constant step of 0 takes no element: `t[a:b:0]` (design principles 7.4;
     /// the step of a slice follows the same rule the step of a range does).
     SliceStepZero       = 0x0001E9,
     CalledFallibleValue = 0x000209,
-    // #impl(f) (design principles 10.4): the Camel body of the function is its semantics and the
+    // #impl(f) (design principles 8.8): the Camel body of the function is its semantics and the
     // body-less declaration f of the same module is the operator that runs it. The graph builder
     // resolves the tag when it declares the module, so no pass reads it and it names no reader.
     ImplOnBodylessDeclaration = 0x0001D8,
@@ -449,12 +449,12 @@ enum class SemanticDiag : uint32_t {
     StreamInContainer = 0x0001E3,
     StreamCaptured    = 0x0001FA,
     // A stream is read by the place that consumes it, one element at a time, and a value position reads a
-    // value: the design page says so by name (docs/design/release/reference/repetition.cn.md 5), including a
+    // value: the design page says so by name (docs/reference/repetition.cn.md 5), including a
     // type parameter and every value type, and names the repair -- `->collect` for the array, or a `loop`
     // that reads the stream. The container rule above is the same rule where the position is an element.
     StreamInValuePosition = 0x000242,
     NodeOfNotAParameter   = 0x0001DE,
-    // The element type of a value is in its type (design principles 5.1), so an array type writes one:
+    // The element type of a value is in its type (design principles 7.1), so an array type writes one:
     // a shape with no element type in front of it asks a question the type of a value answers. A
     // signature that takes any element type declares a type variable in its head and writes it in the
     // element type's place.
@@ -465,7 +465,7 @@ enum class SemanticDiag : uint32_t {
     // its condition are made at, so it is a value the compiler knows.
     RuleWithArgumentNotConstant = 0x0001F0,
 
-    // The resource clause's promise (design effects plan 4.3, step 5): the resources a body infers
+    // The resource clause's promise (docs/design/evaluation/resources.cn.md 4, step 5): the resources a body infers
     // have to be within what its signature promises. The resource group above is 0x1A0-0x1A4, and
     // 0x1A5-0x1A6 are `std::cml` and 0x1A7 is empty, so this one is appended at the end of the
     // semantic space instead of being placed next to a group that has no room left.
@@ -551,7 +551,7 @@ enum class SemanticDiag : uint32_t {
     ArrayLiteralSpreadElementType = 0x00023E,
     /// A spread written where a loop body's value goes, in a loop whose head declares a state: the round
     /// hands on the next state, and a state is one value, so there is no position a segment could stand in
-    /// (docs/design/release/structures/join.cn.md 2).
+    /// (docs/design/structures/join.cn.md 2).
     LoopStateBodySpread = 0x000240,
     /// A spread written where a round's value goes, whose operand is not a sequence this build can
     /// spread: an array, a stream, a string or a range is a run of elements, and any other value is
@@ -594,17 +594,17 @@ enum class SemanticDiag : uint32_t {
     MatchCaseAfterWildcard  = 0x100131,
     // `case _` after every variant is matched: the wildcard can never be taken.
     MatchWildcardRedundant = 0x100132,
-    // Tags (design principles 6.2): the tag is declared for no pass in the pipeline, so nothing
+    // Tags (design principles 9.2): the tag is declared for no pass in the pipeline, so nothing
     // reads what was written.
     // A dimension name is written once in a signature, so it relates nothing (design principles
-    // 5.4): write `?` if the size is not meant as a relation.
+    // 7.4): write `?` if the size is not meant as a relation.
     DimensionNameUsedOnce = 0x100161,
-    // Type variables (design principles 5.5). A head name written nowhere is a warning: the
+    // Type variables (design principles 7.5). A head name written nowhere is a warning: the
     // declaration is still well formed, it just declares a parameter nothing can fill.
     /// A type parameter is declared at the head of a declaration and written nowhere in its
     /// signature, so no argument could ever give it a type.
     TypeVariableUnused = 0x1001A5,
-    // `never` as an argument and `fail` as a statement (design principles 3.9). An argument of type
+    // `never` as an argument and `fail` as a statement (design principles 3.6). An argument of type
     // `never` never gives a value, and an argument is evaluated
     // before the call it is written in, so such a call never runs: its own type is `never` and no
     // overload is chosen for it. A `fail` written as a statement of its own is no effect, so it runs
@@ -626,7 +626,7 @@ enum class SemanticDiag : uint32_t {
     AtomicListedUntouched = 0x1001C4,
     // A wait nothing uses (design principles 3.3, "a wait is the clock's arrival"): a wait is used by
     // the value it gives, or by standing in a `sync` block, whose statements run after it. A wait that
-    // is neither is not executed (docs/language/04_execution_model.md, the bullets after the paragraph).
+    // is neither is not executed (docs/reference/evaluation.cn.md 4, the bullets after the paragraph).
     UnusedWait = 0x1001C5,
     /// A stream whose type carries resource writes consumed more than once: each consumption runs the stream, so its writes happen each time.
     StreamConsumedTwice = 0x1001C6,

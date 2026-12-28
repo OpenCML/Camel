@@ -292,7 +292,7 @@ std::string ArrayType::shapeText() const {
         if (!extents_.empty()) {
             text += ", ";
         }
-        // The trailing dimension pack of an open rank is written `...` (design principles 5.4):
+        // The trailing dimension pack of an open rank is written `...` (design principles 7.4):
         // the text a type prints is a spelling a program can write, so it carries the pack's
         // spelling and not the mark the stream type uses.
         text += "...";
@@ -339,7 +339,7 @@ ArrayType *ArrayType::withElementType(Type *elemType) const {
 
 Type *ArrayType::firstDimensionElement() const {
     // The axis 0 case of the one rule below: what `t[i]` takes for every rank (design principles
-    // 5.4), for every array: the rule lives here, in one place.
+    // 7.4), for every array: the rule lives here, in one place.
     return elementAlongAxis(0);
 }
 
@@ -381,7 +381,7 @@ Type *ArrayType::resolve(const type_vec_t &typeList) const {
             newElemType = joined;
         } else if (entersImplicitly(type, newElemType)) {
             // An element of the more specific type (an unnamed struct value beside a named
-            // one, design principles 5.2): the array is of the type it enters, and the value
+            // one, design principles 7.2): the array is of the type it enters, and the value
             // is converted where it is put into the array.
             newElemType = type;
         } else if (entersImplicitly(newElemType, type)) {
@@ -415,7 +415,7 @@ bool ArrayType::equals(Type *other) const { return typeEquals(this, other); }
 // Least common type at a branch join. A rank or pack difference leaves the rank unknown; a
 // common rank keeps the extents both sides state and makes the others unknown. The element type
 // follows the same rule: two numeric element types that have no common type have no common array
-// either, because the element type of a value is always in its type (design principles 5.1).
+// either, because the element type of a value is always in its type (design principles 7.1).
 Type *ArrayType::unify(Type *other) const {
     if (other == nullptr || other->code() != TypeCode::Array) {
         return nullptr;
@@ -451,9 +451,10 @@ Type *ArrayType::unify(Type *other) const {
 }
 
 // Whether the pair is an entering, by the structure of the two types and not by the conversion
-// table (design principles 5.1, "entering is not a conversion"). An array type states two forms a
+// table (design principles 7.1, "entering is not a conversion"). An array type states two forms a
 // value goes into without a check: the open rank's rank-zero slot, which holds the element as the
-// rank-zero array that *is* it (5.4), and its own shape, which an array this type holds already has.
+// rank-zero array that *is* it (5.4), and its own shape, which an array this type holds already
+// has.
 bool ArrayType::castEntersFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return false;
@@ -476,7 +477,7 @@ bool ArrayType::castEntersFrom(Type *sourceType) const {
     return assignableFrom(sourceType);
 }
 
-// Converting a value to its own type is legal and does nothing (design principles 5.1). From a
+// Converting a value to its own type is legal and does nothing (design principles 7.1). From a
 // less precise array type, what the two static types already contradict is refused now; what
 // the source leaves open is checked when the conversion runs (castSlotFrom): Unsafe.
 CastSafety ArrayType::castSafetyFrom(Type *sourceType) const {
@@ -543,7 +544,7 @@ CastSafety ArrayType::castSafetyFrom(Type *sourceType) const {
 // call folded into the constant it returns, or a constant re-inferred at its exact type, turns the
 // `f32[..]` the program wrote into `f32[2, 3]`, so the `as f32[3, 2]` beside it converts a shape
 // that cannot fit. That conversion is the program's own and it fails when the program runs, with
-// the diagnostic below, exactly as it does without any pass (design principles 3.9: a conversion
+// the diagnostic below, exactly as it does without any pass (design principles 3.6: a conversion
 // that can only fail is neither folded away nor turned into a compile-time refusal; 5.4: the
 // conversion is where a shape is checked). So the question here is not "would the builder have
 // admitted these two types?" -- it answers that for the types the program wrote, and refuses them
@@ -555,7 +556,7 @@ ArrayType::castSlotFrom(slot_t value, Type *sourceType, const std::source_locati
     if (safety == CastSafety::Safe) {
         if (sourceType->code() != TypeCode::Array) {
             // A value of the element type entering a slot of `T[..]` becomes the rank-zero array
-            // that holds it. Nothing about the value changes (design principles 5.4: a rank-zero
+            // that holds it. Nothing about the value changes (design principles 7.4: a rank-zero
             // array *is* the element -- the same value, the same printing, the same comparison),
             // but the run now has a value with a rank to read, which is what a slot of an open
             // rank needs. The compiler inserts this conversion where a value's type goes from `T`
@@ -569,7 +570,7 @@ ArrayType::castSlotFrom(slot_t value, Type *sourceType, const std::source_locati
     }
     // What every other answer needs is a value of a type a value can have: `Unsafe` is answered
     // only for an array source, and no compiled value has a type that still holds the `Ref`
-    // placeholder (design principles 5.1, 5.2). A source of another kind is one the builder
+    // placeholder (design principles 7.1, 7.2). A source of another kind is one the builder
     // refused while reading the program, and its slot is not one this check can read.
     GUARD(
         resolved() && sourceType->code() == TypeCode::Array &&
@@ -620,7 +621,7 @@ ArrayType::castSlotFrom(slot_t value, Type *sourceType, const std::source_locati
 
 // Arrays have no element mutation, so they accept arrays of assignable element types (a refined
 // module type where its general form is expected; a number of one type is never assignable to
-// another, design principles 5.1) whose shape this type permits.
+// another, design principles 7.1) whose shape this type permits.
 bool ArrayType::assignableFrom(Type *sourceType) const {
     if (this == sourceType) {
         return true;
@@ -630,7 +631,7 @@ bool ArrayType::assignableFrom(Type *sourceType) const {
     }
     if (sourceType->code() != TypeCode::Array) {
         // An open rank with no prefix takes rank zero too, and a rank-zero array is the element
-        // itself (design principles 5.4): a value of the element type is a value of `T[..]` --
+        // itself (design principles 7.4): a value of the element type is a value of `T[..]` --
         // the same value, not an array holding it. `T[]` does not take it: it states one
         // dimension, and the element type is rank zero, not rank one. Neither does an open rank
         // with a prefix (`T[3, ..]`), whose prefix states dimensions the value must have.
@@ -638,7 +639,7 @@ bool ArrayType::assignableFrom(Type *sourceType) const {
     }
     const auto *source = static_cast<const ArrayType *>(sourceType);
     // A type that still holds the `Ref` placeholder is not one a value can have (design
-    // principles 5.1: every value has a determined type, and no type is undetermined after
+    // principles 7.1: every value has a determined type, and no type is undetermined after
     // compilation). `resolved()` names that state, and `resolve` is what turns it into a type
     // from the computed elements of a literal. Nothing is assignable to it and it is assignable
     // to nothing, so the answer is `false` -- not a comparison of the placeholder with an element
@@ -697,7 +698,7 @@ Type *ArrayType::widened() const {
 
 Type *ArrayType::literalOperandType() const {
     // A literal beside a numeric array is an element of it (`x * 2.0` with `x: f32[3]` is the f32
-    // product), so it takes the element type (design principles 5.1). An array whose element type
+    // product), so it takes the element type (design principles 7.1). An array whose element type
     // nobody stated gives none, and a nested array is not one numeric array.
     const bool numeric = isNumericScalar(elemTypeCode_) || isComplex(elemTypeCode_);
     return numeric ? elemType_ : nullptr;

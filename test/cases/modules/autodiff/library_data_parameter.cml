@@ -1,7 +1,7 @@
 /**
  * A function with data parameters -- an integer array and an integer -- beside the weight it is
  * differentiated for, under the library against the engine. The gradient of a discrete parameter is
- * the zero of its own type (`Tangent<int>` is `int`, design principles 9.9), so the pullback keeps a
+ * the zero of its own type (`Tangent<int>` is `int`, design principles 12.1), so the pullback keeps a
  * member in its place; the half of the cut that takes tangents takes no argument for it, and the
  * transposition answers the zero without a port: an integer array's zero is `tensor:zeros_like` of the
  * value the cut carried for it. The array was taken for a value the transposed function was handed, so

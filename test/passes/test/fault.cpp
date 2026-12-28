@@ -159,7 +159,7 @@ const Function *OrderOnlyEffectTestPass::apply(const camel::runtime::Program *pr
             }
             // Every edge the effect stands on goes, both directions; what is left is one order
             // edge -- an edge that orders two nodes that both run and makes neither of them run
-            // (docs/design/effects/edges.cn.md 1.5). Nothing reads the effect, no chain holds it,
+            // (docs/design/evaluation/evaluation.cn.md 2). Nothing reads the effect, no chain holds it,
             // no result returns it: the commit must refuse it.
             for (camel::runtime::gc_node_ref_t pred : draft.normInputsOf(id)) {
                 draft.unlinkInput(DraftEdgeKind::Data, id, pred);
@@ -183,9 +183,9 @@ const Function *OrderOnlyEffectTestPass::apply(const camel::runtime::Program *pr
                 draft.unlinkInput(DraftEdgeKind::Sync, user, id);
             }
             // The effect keeps one edge and only one: an order edge out of it, to a node of its own
-            // region (an order edge that enters a region breaks edges.cn.md 4.6 first, and that
+            // region (an order edge that enters a region breaks docs/design/graph-model/model.cn.md 5.2 first, and that
             // refusal is not the one this instrument is for). Order is not a credential (3.1,
-            // edges.cn.md 1.5); it only keeps the node from being dropped as dead before the
+            // docs/design/evaluation/evaluation.cn.md 2); it only keeps the node from being dropped as dead before the
             // credential check sees it.
             camel::runtime::gc_node_ref_t other = camel::runtime::kInvalidNodeRef;
             for (camel::runtime::gc_node_ref_t candidate = 0; candidate < draft.nodeSlotCount();

@@ -20,7 +20,7 @@ namespace k = camel::tensor::kernels;
 namespace {
 
 /// `matmul` runs the canonical algorithm unless the node's `tensor.kernel` attribute (written by
-/// tensor::fuse, design principles 9.6/7.3) says it runs on the library GEMM. The operator is
+/// tensor::fuse, design principles 10.5/8.3) says it runs on the library GEMM. The operator is
 /// the same either way: the attribute is the implementation choice.
 slot_t matmulKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("matmul", [&] {
@@ -69,7 +69,7 @@ matmulStaticShape(const std::optional<StaticShape> &lhs, const std::optional<Sta
 
 /// A product of two arrays is computed in the one element type both of them state: an f64 array
 /// beside an f32 one matches no arm and is written with the conversion (refuseMixedElementTypes,
-/// design principles 5.1). The shape rule below is the one the kernel applies.
+/// design principles 7.1). The shape rule below is the one the kernel applies.
 std::optional<Type *> matmulInfer(const InferContext &ctx) {
     const TensorFacts a = ctx.facts(0), b = ctx.facts(1);
     refuseMixedElementTypes(a.dtype, b.dtype);
@@ -158,7 +158,7 @@ void linearVjp(VjpBuilder &b, const VjpCall &call) {
 }
 
 /// matmul_add / matmul_add_relu are gone with the fused operators they served: tensor::fuse
-/// keeps the program's operators and records the group on their nodes (design principles 9.6),
+/// keeps the program's operators and records the group on their nodes (design principles 10.5),
 /// so the composition's derivative rules are the matmul, add and relu rules the graph already
 /// has (see autodiff's fused_grad_check case).
 

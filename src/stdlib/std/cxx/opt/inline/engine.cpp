@@ -262,7 +262,7 @@ bool bodyNeedsOrder(
             break;
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
-            // A loop and an each are their regions (design principles 3.10):
+            // A loop and an each are their regions (design principles 4.3):
             // neither names a graph, so there is nothing here to walk. The nodes written inside a
             // round are nodes of this graph, and this walk has visited them already; reading an
             // `Each` as "a node with a body to order" would order a body that is already in hand.
@@ -573,7 +573,7 @@ RuntimeCallGraphSccInfo analyzeRuntimeCallGraphScc(
         }
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             // A FUNC node calls its callee the way a function called from a loop body calls the
-            // function the loop is in; the loop itself names no graph (design principles 3.10).
+            // function the loop is in; the loop itself names no graph (design principles 4.3).
             for (auto *callee :
                  {program.calleeOf(program.tableForGraph(*graph), *graph, it.ref())}) {
                 if (!callee) {
@@ -1359,7 +1359,7 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
             // call that names its callee and one the effect resolver has to read as "writes
             // everything", and a differentiated body's two calls both land in one region.
             //
-            // That they do not write is a rule and not an assumption (design principles 9.9): a
+            // That they do not write is a rule and not an assumption (design principles 12.1): a
             // reverse half only computes the transposed rules over the values its
             // forward recorded, and its type says so -- `modules/autodiff/pullback.cpp#pureClause`
             // publishes `pure` on every pullback and on the function value the forward hands out.

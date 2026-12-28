@@ -2,7 +2,7 @@
  * Whole-array comparison in the standalone C++: `==` is the content comparison, and where the two
  * arrays differ decides nothing.
  *
- * `a == b` on two arrays answers one bool, by content, element by element (design principles 4.2) --
+ * `a == b` on two arrays answers one bool, by content, element by element (design principles 6.2) --
  * it is `Array<T>::operator==` in the emitted program. `a != b` is `!(a == b)`, so the graph holds
  * the equality and a `not` on the bool. Neither form is elementwise: `a === b` is the tensor
  * module's comparison and answers `bool[...]`, which is a different operator with a different

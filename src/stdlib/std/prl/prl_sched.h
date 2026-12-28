@@ -159,7 +159,7 @@ namespace ctx = camel::core::context;
 // A full birth space only asks for a collection and lets the object be born old, so one runs only
 // where a thread polls a safepoint -- and graph work polls through this handshake, not straight
 // into the allocator, or the world is not stopped while it collects.
-// The part of a run that one fault ends (docs/technical/33_fault_isolation.md, 3.6). The run has
+// The part of a run that one fault ends (docs/design/evaluation/evaluation.cn.md, 6). The run has
 // a root domain; every fault-isolation node opens one for the call it makes. Tasks belong to
 // the domain of the thread that started them (ThreadState::faultDomain). A fault is carried
 // to the end of its domain as an exception; which of several concurrent faults that is, is
@@ -446,7 +446,7 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
         return thread.faultDomain ? *thread.faultDomain : rootDomain_;
     }
     // What a failure stops, for a fault that is isolated and for one that ends the run alike
-    // (design principles 3.6): tasks that have started run to their end (with everything
+    // (design principles 4.2): tasks that have started run to their end (with everything
     // they start), tasks that have not started do not start, and whoever started the flow
     // waits for all that started before the failure goes on. There is no preemption and no
     // flag polled by running code: a scope skips its remaining chains (FlowInstance::failed),
@@ -465,7 +465,7 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     // raises a fault with no node behind it (`requireHostElements("each")`), and that place is the
     // repetition's own. Nothing is recorded here: element functions that
     // run concurrently can fault together, and of their faults the one of the smallest
-    // element index is reported (design principles 3.6; the split range's join), by the outer index
+    // element index is reported (design principles 4.2; the split range's join), by the outer index
     // first for nested operators. The fault that arrives at the entry of the run is recorded
     // there; the one that arrives at a fault-isolation node becomes its error value.
     PrlOptions options_;
@@ -475,7 +475,7 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     // One rule decides both width and depth: a piece of work is handed to the pool when the thread
     // that would hand it out has a step of its own to run while the piece is out -- the caller does
     // not wait for it -- and a worker is free at that moment; otherwise it runs where it is (design
-    // principles 3.6, work-first). Nothing about the piece is read to answer it -- not how deep in
+    // principles 4.2, work-first). Nothing about the piece is read to answer it -- not how deep in
     // a recursion it sits, not where it was entered from, not how much the plan guessed it costs.
     //
     // The first half is the plan's own dependency and no other place asks it: a scope runs as a
@@ -555,6 +555,6 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     // exit turns a fault into the error of the value it hands on (`GraphExitBehavior::
     // FaultsBecomeErrors`, a `try` block's body) is one activation of a fault domain, and a fault
     // that arises in it -- its own work and everything it starts -- becomes that error value
-    // (design principles 3.9).
+    // (design principles 3.6).
     static bool opensFaultBoundary(const camel::runtime::GCGraph *callee);
 };

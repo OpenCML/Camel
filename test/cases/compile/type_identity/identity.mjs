@@ -1,5 +1,5 @@
 // One identity per type: `equals`, assignability and the canonical id agree, whichever way a type is
-// written (design principles 5.2: a type has a structure and no other identity).
+// written (design principles 7.2: a type has a structure and no other identity).
 //
 // Every spelling of the shared corpus must be assignable to itself (a call passes a value of the
 // type to a parameter of the type). Then a list of pairs says, for two spellings, whether they are
@@ -91,7 +91,7 @@ import { Graph, Node, NodeKind, TypeRef } from graph
 //
 // This read \`type_of(nodes(g)[0])\`: the first node \`nodes\` gave, which was the
 // node created first -- the graph's own parameter port. \`nodes\` answers the *canonical* order now
-// (design principles 9.5), and the first node of the canonical walk is the same node in two graphs
+// (design principles 10.4), and the first node of the canonical walk is the same node in two graphs
 // written alike, whatever the parameter types are, so the probe compared one type with itself and
 // every negative pair was reported as one type.
 //

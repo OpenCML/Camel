@@ -401,7 +401,7 @@ expect_stderr_contains = ["Attempted division by zero", "RuntimeDiag::DivisionBy
 [[tests]]
 name = "camel_passes.fold_fault.same_run"
 tier = "slow"
-desc = "The program with the fold runs to the same fault as without it, on the same exit code and the same stdout: an expression that can only fault is left as written, so the run reaches it exactly as it did before (design principles 3.9). The warning the fold adds is on stderr and is compared by `same_text`."
+desc = "The program with the fold runs to the same fault as without it, on the same exit code and the same stdout: an expression that can only fault is left as written, so the run reaches it exactly as it did before (design principles 3.6). The warning the fold adds is on stderr and is compared by `same_text`."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "opt::fold", "std::nvm"]

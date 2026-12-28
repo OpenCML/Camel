@@ -1,6 +1,6 @@
 /**
  * An extremum has no identity, so `max`, `min`, `argmax` and `argmin` of a tensor with no element
- * are a fault and not an answer (design principles 7.7), and the *kind* is the reading: it is
+ * are a fault and not an answer (design principles 8.7), and the *kind* is the reading: it is
  * `InvalidArgument`, and the message names the operator that was asked -- four messages, one kind,
  * because 7.7 says which operator has no identity, not "a reduction".
  *

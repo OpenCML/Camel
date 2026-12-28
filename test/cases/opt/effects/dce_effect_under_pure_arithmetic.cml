@@ -1,12 +1,12 @@
 /**
  * A passive observation runs when its input is already available and the region around it already
- * runs (design release principles 121; evaluation/resources 66-67): `debug::print(5) - 1` observes
+ * runs (design principles 3.1; docs/design/evaluation/resources.cn.md 3): `debug::print(5) - 1` observes
  * `5` in the block whether or not anything reads the result. `std::cxx::dce` may not drop the
  * observation together with the unread subtraction.
  *
  * The value that is thrown away is the one `debug::print` gives back; the observation is a write
  * the runtime reads as debug output but the model records as `observed`: it enters no resource set
- * and raises no fault (design release principles 121; evaluation/resources 66-67).
+ * and raises no fault (design principles 3.1; docs/design/evaluation/resources.cn.md 3).
  */
 
 import debug

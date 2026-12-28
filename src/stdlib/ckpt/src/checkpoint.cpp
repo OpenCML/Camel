@@ -300,7 +300,7 @@ slot_t rebuild(Type *type, const NativeNode &node) {
             camel::rt::detail::valueAllocator()));
 }
 
-// The kind of a failed file operation, the same three as `fs` (design principles 3.9): the path is
+// The kind of a failed file operation, the same three as `fs` (design principles 3.6): the path is
 // not there, the file system refused, or anything else. The location of an error value from a C++
 // kernel is the operator, since the kernel does not know the call site.
 std::string kindOf(const std::error_code &error) {

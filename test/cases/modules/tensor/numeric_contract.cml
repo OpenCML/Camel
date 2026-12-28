@@ -1,6 +1,6 @@
 /**
  * The special values of max, min and relu, and the canonical algorithms of matmul and softmax
- * (design principles 7.1: IEEE 754-2019 maximum/minimum, relu(x) = maximum(x, +0), matmul is
+ * (design principles 8.1: IEEE 754-2019 maximum/minimum, relu(x) = maximum(x, +0), matmul is
  * a fused multiply-add chain in ascending k, softmax agrees with its definition).
  */
 
@@ -50,7 +50,7 @@ func main() sync {
     'softmax equal={}'->format<sum(abs(softmax<1>(x) - defined))>->println
     // A NaN anywhere in the axis makes the whole axis NaN (how a NaN prints depends on its sign).
     // Counting the NaNs would go through `s != s`, a bool[]: bool is not numeric, so `sum` refuses
-    // it (design principles 5.4), and `cast` takes an array or a number[]. The axis itself is the
+    // it (design principles 7.4), and `cast` takes an array or a number[]. The axis itself is the
     // observable that says the same thing, so it is printed.
     let s = softmax<0>(pick([1.0, 0.0, 1.0], [1.0, 2.0, 3.0]))
     'softmax axis={}'->format<s>->println

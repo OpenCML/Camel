@@ -786,7 +786,7 @@ bool DebugCore::stepReached(const ShadowFrame &f, const Arrival &a) const {
         }
         return step_.into || depth < step_.depth || (depth == step_.depth && frame == step_.frame);
     case StepKind::Line:
-        // Design principles 12.1: the next line in execution order, not in the text.
+        // Design principles 15.1: the next line in execution order, not in the text.
         // A loop body's value is not a line of the body; its first line is entered where the
         // body starts, not where the value the body hands on is built.
         if (!located || (a.origin != 0 && f.info != nullptr &&
@@ -1670,7 +1670,7 @@ json DebugCore::handleJson(int reference) {
 bool DebugCore::resolveValueAt(
     ShadowFrame &f, const std::string &expression, ResolvedValue &out, std::string &why) {
     // name ( '::' name )* ( '.' member | '[' index ']' )*: a full name such as
-    // `lib::Config::limit` names a value of a module's top level (design principles 10.2).
+    // `lib::Config::limit` names a value of a module's top level (design principles 14.2).
     const auto isNameChar = [](char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
                c == '_';

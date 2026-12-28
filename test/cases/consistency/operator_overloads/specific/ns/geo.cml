@@ -1,4 +1,4 @@
-// An operator declared in a namespace block belongs to the module (design principles 4.3):
+// An operator declared in a namespace block belongs to the module (design principles 6.3):
 // importing the module brings it, as one declared at the top level.
 
 namespace Geo {

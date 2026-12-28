@@ -1,7 +1,7 @@
 /**
  * `argsort` over every key type: `bf16` and `f16` keys are ordered as the f32 they widen to, a
  * NaN comes after every number, and -0 is below +0, so that the order of two zeros does not
- * depend on where they stand (design principles 7.7).
+ * depend on where they stand (design principles 8.7).
  */
 
 import { argsort } from array

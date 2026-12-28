@@ -1,6 +1,6 @@
 /**
  * The default is a value of the parameter's type, as an argument at the call would be
- * (design principles 4.4).
+ * (design principles 6.4).
  */
 
 func f(a: int = 'x') => int {

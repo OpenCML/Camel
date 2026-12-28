@@ -1,6 +1,6 @@
 /**
  * A bf16 or an f16 writes the shortest digits that read back as the same element of its own type
- * (design principles 7.7, "reduced-precision-text"): `0.1 as bf16` prints `0.1`, where the f32 text
+ * (design principles 8.7, "reduced-precision-text"): `0.1 as bf16` prints `0.1`, where the f32 text
  * of the value it widens to would print `0.100097656`.
  *
  * The digits are found in camel/utils/number_text.h, `shortestHalfDigits`, and they must survive the

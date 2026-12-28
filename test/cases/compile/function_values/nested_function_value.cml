@@ -4,7 +4,7 @@
  * be made without them, and the function then read parameters nobody had set (a crash, progen
  * finding F25). In either order, in a nested function, at module level, and with a captured
  * variable: the function holds the value the name had where the function was written, so the
- * name is not assigned while the function can still be used (design principles 3.5, 197, 198).
+ * name is not assigned while the function can still be used (design principles 3.5).
  */
 
 let base = 100

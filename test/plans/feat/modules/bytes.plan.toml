@@ -23,7 +23,7 @@ timeout_ms = 10000
 
 # The fault the retired `str::from_bytes` raised for a number outside 0..255 is `bytes::from_array`'s
 # What changed is the other half of the pair: malformed UTF-8 used to be a fault
-# in `str::from_bytes`; `bytes::decode` returns it as an error value (design principles 3.9).
+# in `str::from_bytes`; `bytes::decode` returns it as an error value (design principles 3.6).
 
 [[tests]]
 name = "from_array_rejects_non_byte"

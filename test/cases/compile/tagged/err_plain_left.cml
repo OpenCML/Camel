@@ -1,6 +1,6 @@
 /**
  * `??` over a value that cannot be null is allowed, with a warning: its null case is never
- * taken (KnownNotNull, design principles 3.8), so the result is the value itself.
+ * taken (KnownNotNull, design principles 3.7), so the result is the value itself.
  */
 
 func main() sync {

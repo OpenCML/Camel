@@ -6,7 +6,7 @@
  *
  * A rule whose head declares type parameters (`rule add_zero::<T>(x: T) { x + 0 => x }`) has no
  * function values to put into a rule: its sides are generic functions, and a generic function is
- * instantiated where it is called, not given a value (design principles 5.5). Such a rule carries
+ * instantiated where it is called, not given a value (design principles 7.5). Such a rule carries
  * its templates instead, and the engine instantiates them where the rule matches: one instance per
  * type tuple, kept for the life of the context, so a second application at the same types reuses
  * the first.
@@ -54,8 +54,8 @@ namespace camel::compile::gir {
 
 /// The values a rule value was bound to, one per `with` parameter of the declaration, in the order
 /// the declaration writes them: what a rule that declares `with` parameters is specialised by. They
-/// are compile-time values, so they are part of the instance key, and the instance reads each from a
-/// static slot (design principles 5.4, 5.5).
+/// are compile-time values, so they are part of the instance key, and the instance reads each from
+/// a static slot (design principles 7.4, 7.5).
 using RuleWithArguments = std::vector<camel::core::data::data_ptr_t>;
 
 /// What came of instantiating one generic rule at one type tuple.

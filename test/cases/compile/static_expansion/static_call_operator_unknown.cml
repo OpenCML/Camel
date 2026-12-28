@@ -3,7 +3,7 @@
  * value the build does not know. `len` is a body-less declaration (what runs is its kernel), so
  * the marked call has to be computed at build time from the values it is given; the array `t`
  * is not one of them, and the step that cannot be done is a compile-time error where it stands
- * (design principles 6.5).
+ * (design principles 9.7).
  */
 
 func count(t: int[]) => int {

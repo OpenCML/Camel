@@ -4,7 +4,7 @@
  * library's `array_combine_mixed` was refused by) -- over the points the rule's
  * own licences claim, which is
  * the second half of that rule: `no_infs` and `no_nans` assume that no value is an infinity or
- * a NaN, the intermediate results of the two sides included (design principles 7.2), so a point
+ * a NaN, the intermediate results of the two sides included (design principles 8.2), so a point
  * where a step leaves the element type's range is outside the domain the rule claims and is not a
  * counterexample to it.
  *

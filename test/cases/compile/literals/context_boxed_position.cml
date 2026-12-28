@@ -1,7 +1,7 @@
 /**
  * a position that takes a value by putting it into the form (`T?`, `T!`) takes
  * the value itself and the payload put into the form, so it does not determine which of the two
- * the value is (design principles 3.8, 5.2, `entersImplicitly`). A call standing in such a
+ * the value is (design principles 3.7, 7.2, `entersImplicitly`). A call standing in such a
  * position has the type its own arguments give it, and the form is put on at the position:
  * `let v: int? = [1, 2]->fold<(a: int, b: int): int => a + b, 0>` is a reduction whose
  * accumulator is an `int`, as the written lambda and the initial value both say. Before this,

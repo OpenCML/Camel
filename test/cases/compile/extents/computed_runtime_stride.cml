@@ -1,6 +1,6 @@
 /// The stride of a convolution is a `constas` parameter, the one way a value enters an extent: a
 /// stride that is only known when the program runs is not a constant, and is refused where the call
-/// is written (design principles 5.4).
+/// is written (design principles 7.4).
 with <constas k: int, constas s: int, constas p: int>
 func conv_len(x: f32[n]) => f32[(n + 2 * p - k) / s + 1] {
     let m = (len(x) + 2 * p - k) / s + 1

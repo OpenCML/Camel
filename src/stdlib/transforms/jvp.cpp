@@ -122,7 +122,7 @@ bool carriesAPartialTangent(const camel::core::type::Type *type) {
 /// the tangent of a value is a value of its own type wherever `tangentSpaceOf` answers `Self`. Null
 /// when the value has no pair this transform can write.
 ///
-/// The question is `tangentSpaceOf`'s (design principles 9.9: what a value's tangent is belongs to
+/// The question is `tangentSpaceOf`'s (design principles 12.1: what a value's tangent is belongs to
 /// its type), and the answer is the value's own type -- so `jvp` of an `f32` function is pairs of
 /// `f32`, not of `float`. One member of the floating family written down as if it were the family
 /// is the mistake this avoids: the rule instance comes out as `mul_tangent<float>` around `f32`
@@ -230,7 +230,7 @@ camel::core::type::Type *emptyTupleType() { return camel::core::type::TupleType:
 /// `:tangent/zeros_arr`, which is a zero `zeroMade` holds and this function does not have to
 /// recognise by value). Naming only the widths that happened to be written down here is what made
 /// this question half a question: a `bf16` or `f16` constant's zero is the same fact as a `float`
-/// one's, and it fell through to `false` (design principles 9.9: the tangent space is settled type
+/// one's, and it fell through to `false` (design principles 12.1: the tangent space is settled type
 /// by type, so a type the registry answers for is not this transform's to re-list).
 ///
 /// A value a *program* computed is not one, even when it happens to be `0.0`. The distinction is
@@ -427,7 +427,7 @@ struct LiftState : WalkState {
     /// The semantic bodies of the program's `#impl` functions by the kernel they implement, read
     /// once
     /// (`implBodiesOf`): a call of such a function is one OPER of its kernel, and its derivative is
-    /// the body's (design principles 10.4).
+    /// the body's (design principles 8.8).
     std::unordered_map<std::string, std::vector<const camel::runtime::GCGraph *>> implByKernel;
     bool implBuilt = false;
 };
@@ -1403,7 +1403,7 @@ struct JvpLift {
     /// (`zeroTangentConstantOf`), a static array of zeros for an array of floating scalars, and a
     /// construction of the members' zeros for a value that has no tangent space of its own and a
     /// gradient of its own type all the same (`hasPartialTangent`) -- every member in its own
-    /// place, a discrete member's the zero of its own type (design principles 9.9). Null when this
+    /// place, a discrete member's the zero of its own type (design principles 12.1). Null when this
     /// transform cannot write the zero, which the caller reads as "this value has no zero here".
     gc_node_ref_t zeroConstantFor(Type *type, const ::Array *shapeOf = nullptr) {
         // A zero whose shape was read off one value is that value's zero and is not shared with
@@ -1572,7 +1572,7 @@ struct JvpLift {
         if (pairType == nullptr) {
             // The machinery's tangent space answers nothing for a value the **user's** law
             // still pairs: a `bool` or an `int` result keeps its own type, at zero (design
-            // principles 9.9), and its lift is `(value, zero)`. The law's answer is the one
+            // principles 12.1), and its lift is `(value, zero)`. The law's answer is the one
             // the lifted signature declares, so the pair is written from it -- a fill with
             // no type is a graph the encoder rejects far from here, and the exit would
             // disagree with the signature it was built to satisfy.
@@ -2980,7 +2980,7 @@ struct JvpLift {
         // A **call to a function of no ordinary parameters** is a constant of this lift, and it
         // is refused nowhere: the direction a caller seeds reaches a parameter, and this callee
         // has none to hand it, so nothing of its answer moves -- the answer and the answer's
-        // tangent are `(value, zero)`, the same reading design principles 9.9 gives a captured
+        // tangent are `(value, zero)`, the same reading design principles 12.1 gives a captured
         // value.
         //
         // Refusing it here would be refusing it one step later and with no cause:
@@ -3089,7 +3089,7 @@ struct JvpLift {
             return tangentOf[input];
         }
         // A discrete value is its own tangent space, and its cotangent is the zero of that
-        // type (design principles 9.9 and 7.18): the machinery keeps
+        // type (design principles 12.1): the machinery keeps
         // no place to accumulate in for such a value, which is its own choice, but the
         // answer it hands to a reader is a zero, not a refusal and not a value with no
         // data. Asked of every value: the empty tuple below is shared, and a value of a
@@ -3266,7 +3266,7 @@ std::optional<bool> JvpLift::liftPort(
     }
     // A `with` parameter of the body is the port made for it above: the caller's
     // captured value, read as the body read it. Its tangent is the zero of its own type
-    // -- a captured value does not move in forward mode (design principles 9.9's
+    // -- a captured value does not move in forward mode (design principles 12.1's
     // ruleset: `reinterpret<jvp>` lifts a captured value to a zero tangent) -- so a
     // primitive that reads it is handed that zero instead of being refused for an
     // operand that never arrived.
@@ -3289,7 +3289,7 @@ std::optional<bool> JvpLift::liftPort(
     // move -- but only for a capture the walk can turn (a tangent space, or an aggregate
     // of them): every capture has a direction slot (`liftedCaptureLayoutOf`), and a
     // discrete value's slot holds the zero of its own type, which is no tangent to hand a
-    // primitive (design principles 9.9's ruleset: `reinterpret<jvp>` lifts a captured
+    // primitive (design principles 12.1's ruleset: `reinterpret<jvp>` lifts a captured
     // value to a zero tangent).
     const auto captured = capturePortOf.find(ref);
     if (captured != capturePortOf.end()) {
@@ -3459,7 +3459,7 @@ std::optional<bool> JvpLift::liftFill(
     // tuple with 1 fields").
     //
     // The tangent is the Fill of the components' tangents: the tangent of a tuple is
-    // the tuple of the tangents of its parts (design principles 9.9), and that is the
+    // the tuple of the tangents of its parts (design principles 12.1), and that is the
     // same type exactly when every part is its own tangent space -- the only case in
     // which this transform writes a pair for the tuple at all. Every slot is listed in
     // it: a constant the value takes from the template has derivative *zero*, not the
@@ -3720,7 +3720,7 @@ std::optional<bool> JvpLift::liftFill(
         // array's are its elements, all at the element type -- both are `Self` only
         // when every component is, which is what `pairOf` answers, so the tangent is
         // one fill of the same shape over the components' tangents (design
-        // principles 9.9).
+        // principles 12.1).
         const auto *tuple = typeIsTuple ? static_cast<TupleType *>(node->dataType()) : nullptr;
         const auto *array = node->dataType() != nullptr &&
                                     node->dataType()->code() == camel::core::type::TypeCode::Array
@@ -3782,7 +3782,7 @@ std::optional<bool> JvpLift::liftAccs(
     // A projection out of an aggregate: `.0` of a tuple state, `.a` of a struct state.
     // Its value is the projection of the aggregate's value and its tangent is the
     // projection of the aggregate's tangent, at the same member -- the tangent of an
-    // aggregate is the aggregate of its members' tangents (design principles 9.9), so
+    // aggregate is the aggregate of its members' tangents (design principles 12.1), so
     // the j-th member's tangent is the j-th tangent. A tuple names its member by number
     // and a struct by key, and both are written as they are read: the draft has both
     // forms
@@ -5577,7 +5577,7 @@ std::optional<bool> JvpLift::liftCall(
             // callee value was read as: in lifted code a function value has one form, the lifted
             // closure, and its signature lifts every parameter and result (nested-transforms 2.5;
             // the lift of a function value, 2.4), and a value is read by its `Lift<F>` type
-            // (design principles 9.9). A lifted body that calls it asks this node's type for the
+            // (design principles 12.1). A lifted body that calls it asks this node's type for the
             // lift of its call (`liftCall`); a source-typed bind would ask for the first lift of
             // a closure that is already lifted -- the lift of the lift, which is one level short
             // of the arguments the call hands it.
@@ -5621,7 +5621,7 @@ std::optional<bool> JvpLift::liftLoop(
     // body reads through projections), and the region's result is the pair of the
     // body's new value and its tangent. The inputs and the region are wired after the
     // walk. The node names no graph: the rounds are the region (design
-    // principles 3.10).
+    // principles 4.3).
     //
     // A loop a producer gave collection slots has a value that is not the state alone:
     // it is `Tuple(state…, array…)` (`LoopView`), and only the state part is lifted.
@@ -6350,7 +6350,7 @@ std::optional<bool> JvpLift::liftOper(
     if (!camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
         // A discrete value -- a comparison's `bool`, a count's `int` -- has no tangent:
         // it is copied so the nodes that read it have their operand, and no rule is
-        // asked to produce a derivative for it (design principles 9.9: a discrete
+        // asked to produce a derivative for it (design principles 12.1: a discrete
         // value's derivative is zero by definition, and a zero nobody reads is not
         // worth a node). Whether a value has a tangent at all is `tangentSpaceOf`'s
         // answer, not a comparison with `float`: an array of floats is its own tangent
@@ -6425,7 +6425,7 @@ std::optional<bool> JvpLift::liftOper(
     for (gc_node_ref_t original : originals) {
         // An operand with no tangent space -- the `i` of `xs[i]`, a branch's condition
         // -- contributes no slot: the rule is handed the tangents of the operands that
-        // have one, in their own order (design principles 9.9, and the same "no slot"
+        // have one, in their own order (design principles 12.1, and the same "no slot"
         // the `Tangent<bool> = ()` reading uses -- a slot that does not exist, not a
         // zero that does).
         const rt::GCNode *input = nodeOf(function, original);
@@ -6762,7 +6762,7 @@ bool JvpLift::run() {
         // below reads "nothing to differentiate" and answers a zero contribution rather than a
         // `()`-typed node where a direction belongs.
         // The slot's type is the signature's -- the **user's** tangent (`gradientTypeOf`,
-        // principle 9.9), which is the parameter's own type for a discrete one. It is a port so
+        // principle 12.1), which is the parameter's own type for a discrete one. It is a port so
         // that the graph and the declared type line up position by position, and whether the
         // chain may *read* it is still the machinery's question (`tangentPorts` below keeps the
         // invalid ref when no direction can be handed in): a slot typed `()` where the
@@ -7874,7 +7874,7 @@ bool JvpLift::run() {
         // A **discrete** answer -- a comparison's `bool`, a count's `int` -- is the one shape
         // where the walk has no tangent to hand over and the answer is still the law's: the
         // user's rule gives such a value a gradient of its own type, at zero (design
-        // principles 9.9, `gradientTypeOf`), while the machinery's rule gives it no tangent
+        // principles 12.1, `gradientTypeOf`), while the machinery's rule gives it no tangent
         // space at all, which is why the walk copied it without one (a zero nobody read was
         // not worth a node). The pair the lifted signature promises is closed here with that
         // zero, written as the constant its own type states -- the same zero the reverse

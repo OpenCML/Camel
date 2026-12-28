@@ -7,7 +7,7 @@
 //   (b) the same implementation inside a program, scoped to one function
 //       `f->std::opt` then `->std::gir` / `->std::jgir<canonical: true>`
 //       (the shape `test/cases/compile/pass_call/jgir_canonical_from_a_call.cml` proves:
-//        a pass's name in a program and on a command line are one entry, design principles 9.1)
+//        a pass's name in a program and on a command line are one entry, design principles 10.1)
 //
 // The three rulers, and why three (the comparison is not one ruler on purpose):
 //   isomorphism  GIR DOT of both readings -> test/tools/gir-dot.mjs#compareGirDotIsomorphic

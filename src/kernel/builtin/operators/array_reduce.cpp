@@ -7,7 +7,7 @@
  * function beside it, which stays the semantics). A reduction sweeps every element in row-major
  * order and accumulates; a scalar binary combines two values -- they are different operations,
  * and the executor of a reduction belongs to the module that declares it (design principles
- * 10.4). The comparison and the summation are written once, in camel/core/math/minmax.h, which the
+ * 8.8). The comparison and the summation are written once, in camel/core/math/minmax.h, which the
  * tensor kernels read too.
  *
  * One executor per element type, and one body-less declaration per element type in
@@ -16,16 +16,16 @@
  * element types the reductions are adopted for (`i32`, `int`, `f32`, `float`). The element type is
  * therefore known where the executor is chosen, so this file never asks what an array's element
  * type is. An element type no declaration admits has no executor and keeps the Camel body, which
- * is the semantics (design principles 10.4; one operator, per-type executors).
+ * is the semantics (design principles 8.8; one operator, per-type executors).
  *
  * What each kernel computes is what the Camel function beside it says:
  *
  *   - `sum`: an integer element type accumulates in itself and wraps on overflow, as `+` does on
  *     it; a floating-point element type accumulates in f64 and is rounded once into the element
- *     type at the end (design principles 7.3). The sum of no element is 0;
+ *     type at the end (design principles 8.3). The sum of no element is 0;
  *   - `min` and `max`: the fold carries an element of T and combines it with
  *     `math::min`/`math::max`, which is IEEE 754-2019 minimum and maximum -- exactly associative
- *     and commutative (design principles 7.7) -- so the order does not change the bits and there
+ *     and commutative (design principles 8.7) -- so the order does not change the bits and there
  *     is nothing to round. The result is a `T`; a reduction over no element is a fault
  *     (`InvalidArgument`).
  */
@@ -72,7 +72,7 @@ template <typename T> T sumOf(Array *xs) {
 }
 
 /// The `min` (minimum = true) or `max` of the elements of an array of any rank. A reduction over
-/// no element is a fault (design principles 7.7), as the body of the Camel function says.
+/// no element is a fault (design principles 8.7), as the body of the Camel function says.
 template <typename T> slot_t minOrMaxOf(Array *xs, bool minimum) {
     const size_t n = xs->numel();
     if (n == 0) {

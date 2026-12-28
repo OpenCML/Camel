@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The deletion permission: whether a rule may drop a computation (design principles 9.7).
+// The deletion permission: whether a rule may drop a computation (design principles 11.1).
 
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/reachable.h"
@@ -38,7 +38,7 @@ namespace camel::runtime {
 /// a discarded binding running.
 ///
 /// One question here is not the caller's to answer: whether the computation is an external access
-/// or a write of a variable that outlives the running function (design principles 9.7). Those are
+/// or a write of a variable that outlives the running function (design principles 11.1). Those are
 /// kept by the region or the exit that holds them, and only the graph interface's dedicated
 /// effect-deleting operation removes one, so this engine refuses the discard instead of letting a
 /// guard decide it: `protect_order` reaches the order a computation carries and not them, and
@@ -99,7 +99,7 @@ std::optional<DraftWritings::DeletionRefusal> DraftWritings::deletionRefusal(gc_
         // `camel::runtime::deadWriteOnceUnread` -- `deadWrite` with the reads set aside, because
         // the reads this deletion takes away are what the rule is doing. It is asked on the draft,
         // from the same implementation the pass boundary's check and the generic rewrite's keeper
-        // answer from, so the three cannot disagree (design principles 9.7).
+        // answer from, so the three cannot disagree (design principles 11.1).
         bool effect = false;
         std::optional<DeletionRefusal::Fact> fact;
         const auto first = [&](DeletionRefusal::Fact f) {

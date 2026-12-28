@@ -1,7 +1,7 @@
 /**
  * The callee writes its `var` parameter three times; what comes back into the caller's path is the
  * parameter's final value, not the first write nor the value returned (docs/design-principles.cn.md
- * 3.5, 198: `f'` returns `y`'s final value besides its result).
+ * 3.5: `f'` returns `y`'s final value besides its result).
  */
 
 func settle(var x: int) => int {

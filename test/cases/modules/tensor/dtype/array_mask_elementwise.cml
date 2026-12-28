@@ -1,6 +1,6 @@
 /**
  * The mask an accuracy counts is an array, and it is read as the numbers it stands for once the
- * conversion is written (design principles 4.2 and 5.1).
+ * conversion is written (design principles 6.2 and 7.1).
  *
  * `===` compares elementwise, so `hits` is a `bool` array of the same shape as its operands. A mask
  * is not a number, so the ones and zeros are read by a conversion the program writes: `cast(hits,

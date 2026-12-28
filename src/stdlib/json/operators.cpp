@@ -42,13 +42,13 @@ using json = nlohmann::json;
 
 // How deeply a JSON text may nest. nlohmann's parser, its serializer and this module's
 // fromJson/toJson all walk a document with native recursion, so a text deeper than the native
-// stack allows would crash the process instead of failing (docs/design-principles.cn.md 7.7:
+// stack allows would crash the process instead of failing (docs/design-principles.cn.md 8.7:
 // a limit that a program can reach must be diagnosed). The limit is checked on the text before
 // parsing, so a document deeper than this is the error value JsonTooDeep, never a crash (design
-// principles 11.2: a document that is too deep is distinguished from text that is not JSON).
+// principles 14.5: a document that is too deep is distinguished from text that is not JSON).
 // The value is fixed and named here only (a limit is not
 // an environment-variable switch; it will become an optional parameter of `decode`, design
-// principles 11.2). It leaves room for the recursive walk on every scheduler's stack.
+// principles 14.5). It leaves room for the recursive walk on every scheduler's stack.
 // test/cases/modules/std/json/depth_limit.cml pins it: a document of 10001 levels is the error
 // and one of 10000 decodes, so raising this constant fails that case.
 constexpr size_t kJsonMaxDepth = 10000;
@@ -86,7 +86,7 @@ bool jsonTooDeep(std::string_view text, size_t limit, size_t &line, size_t &colu
             ++currentLine;
             currentColumn = 1;
         } else if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) {
-            // Columns count characters, not bytes (design principles 11.1: strings are UTF-8).
+            // Columns count characters, not bytes (design principles 14.5: strings are UTF-8).
             ++currentColumn;
         }
     }
@@ -474,7 +474,7 @@ slot_t __json_encode__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 // decode(text): a `Json!`. Text that is not JSON is an error value `JsonParseError`, and a
-// document nested deeper than the limit is `JsonTooDeep`, not a fault (design principles 11.2):
+// document nested deeper than the limit is `JsonTooDeep`, not a fault (design principles 14.5):
 // decoding is an operation declared to fail, like parse_int.
 slot_t __json_decode__(ArgsView &, ArgsView &norm, Context &) {
     static const TupleType *result = TupleType::fallible(JsonType::get());
@@ -536,7 +536,7 @@ slot_t __json_decode_as__(ArgsView &with, ArgsView &norm, Context &ctx) {
         // document -- the zero slot a binding of a `match` arm has when the tag selects another
         // case (see `__json_kind__`) -- has nothing to read. A program can write that value, so
         // what refuses it is a fault of the program and not the compiler's: `InvalidArgument`
-        // names the operator and the argument it cannot take (design principles 3.9, the same
+        // names the operator and the argument it cannot take (design principles 3.6, the same
         // item `tensor:dim` states). The sentence goes in the detail as well: a fold reports what
         // it caught through `what()`.
         const JsonValue *value = fromSlot<JsonValue *>(norm.slot(0));
@@ -587,7 +587,7 @@ namespace {
 /// The argument of an accessor, with the layers its static type declares taken off. An
 /// accessor takes a `Json`, a `Json?`, a `Json!`, or the `Json?!` of a document that failed or
 /// held a value; of a `Json!` it passes the error of the document on unchanged (design
-/// principles 11.2). The error is the outer layer, so it is checked before the null.
+/// principles 14.5). The error is the outer layer, so it is checked before the null.
 struct JsonAccessorArg {
     /// The Json being looked into; nullptr when the argument is null or has failed.
     const JsonValue *value = nullptr;
@@ -669,7 +669,7 @@ slot_t payloadIf(ArgsView &norm, JsonValue::Kind kind, Type *payloadType) {
 // that holds no document has no answer to give: the zero slot a binding of a `match` arm has when
 // the tag selects another case is a `Json` the program does not hold, and reading it through the
 // empty slot is a null read rather than a kind. It is a fault of the call, the way an operand the
-// operator cannot take is (design principles 3.9), and it names what it was given and what it
+// operator cannot take is (design principles 3.6), and it names what it was given and what it
 // takes -- the fold evaluates a constant expression where it is written, so the fault reaches the
 // user as the warning of a constant expression that can only fault, at the call, instead of
 // taking the process down.

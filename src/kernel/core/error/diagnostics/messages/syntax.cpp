@@ -138,7 +138,7 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             {
                 "AsRightSideIsType",
                 "The right side of '{0}' is a type; write the interval as '(a..b)'.",
-                "'T..' is the stream type (design principles 5.4): the elements of 'T' that arrive one after another. An interval is an expression, and it is written in parentheses: (1..5).",
+                "'T..' is the stream type (design principles 5.1): the elements of 'T' that arrive one after another. An interval is an expression, and it is written in parentheses: (1..5).",
             },
         },
         {
@@ -162,7 +162,7 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             {
                 "LambdaParametersNeedParentheses",
                 "A lambda is written 'func (x) {{ … }}': a name standing before a '=>' that fits nothing is not one.",
-                "A lambda is a function declaration without a name (design principles 4.4): 'func (x) {{ x * x }}' or 'func (x: int) => int {{ x }}'. 'x => e' is not a lambda in either spelling: inside a rule body the '=>' is the rule's own arrow (rule r(x: int) {{ x => x }}), so the two readings would collide and no unparenthesised spelling is added. What is written here is an expression followed by an arrow that fits nothing; if a rewrite was meant, it is declared with 'rule'.",
+                "A lambda is a function declaration without a name (design principles 6.4): 'func (x) {{ x * x }}' or 'func (x: int) => int {{ x }}'. 'x => e' is not a lambda in either spelling: inside a rule body the '=>' is the rule's own arrow (rule r(x: int) {{ x => x }}), so the two readings would collide and no unparenthesised spelling is added. What is written here is an expression followed by an arrow that fits nothing; if a rewrite was meant, it is declared with 'rule'.",
             },
         },
         {
@@ -170,7 +170,7 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             {
                 "NativeNeedsFrom",
                 "A declaration with no body names the implementation that computes it: write from 'module:name' after the signature.",
-                "A declaration with no Camel body -- written `native`, or written with no block -- has no semantics of its own: its meaning is the implementation the clause names, so `from 'module:name'` says where that implementation lives (design principles 6.4). A function that has a body writes none; a declaration with neither is refused here.",
+                "A declaration with no Camel body -- written `native`, or written with no block -- has no semantics of its own: its meaning is the implementation the clause names, so `from 'module:name'` says where that implementation lives (design principles 9.4). A function that has a body writes none; a declaration with neither is refused here.",
             },
         },
         {
@@ -178,7 +178,7 @@ const std::unordered_map<SyntaxDiag, DiagInfo> &getSyntaxDiagInfoMap() {
             {
                 "OpenIntervalHasNoFinishedEnd",
                 "This range leaves an end out, and '{0}' reads a range's ends: a value with no finished end names no integers.",
-                "A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 4.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.",
+                "A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 6.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.",
             },
         },
         {

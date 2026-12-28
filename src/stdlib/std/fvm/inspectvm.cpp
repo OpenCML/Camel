@@ -10,7 +10,7 @@
  * (FastVMSchedPass::callBorrowed, gotovm.cpp compiled by itself) has neither. A hook there costs
  * even when it is never taken: one call at the dispatch point, behind the inspection-mode
  * branch, moved the program counter of the loop from a register to the stack and made
- * call-bound programs 13-19% slower without a debugger (docs/technical/35_debugger.md, 9).
+ * call-bound programs 13-19% slower without a debugger (docs/design/tooling/debugger.cn.md, 1).
  * FastVMSchedPass::call chooses the loop per activation.
  */
 

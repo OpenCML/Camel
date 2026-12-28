@@ -2,7 +2,7 @@
  * The two rank-zero edges of an open rank, and which of them is which:
  *
  *   - a value of `T` handed to a `T[...]` position is the rank-zero array that *is* the element
- *     (design principles 5.4). Nothing can fail -- the array is made from the value -- so it is an
+ *     (design principles 7.4). Nothing can fail -- the array is made from the value -- so it is an
  *     **entering**, written as `:op/enter`.
  *   - a `T[...]` read as a `T` is the element only when the value has no dimension. The rank is the
  *     value's, so that step is a **shape check**, written as `:op/refine_extent`, and it may stop the

@@ -13,11 +13,11 @@
  *   - Sum and Mean of a floating element type (f32, f64, bf16, f16) accumulate in
  *     `double` from +0 in ascending order and round once, when the element is
  *     stored back into the result's element type. This is the rule of design
- *     principles 7.3 ("浮点数组的归约在 f64 中累加、舍入一次，返回元素类型"); `array::sum` in stdlib/array.cml
- *     follows it too, so the array path and this one agree bit for bit.
+ *     principles 8.3 ("浮点数组的归约在 f64 中累加、舍入一次，返回元素类型"); `array::sum` in
+ * stdlib/array.cml follows it too, so the array path and this one agree bit for bit.
  *   - Sum and Mean of an integer or bool element type have no float accumulator at
  *     all: they accumulate exactly in int64 (on uint64_t, where wrapping is
- *     defined) and convert once, as design principles 7.7 requires.
+ *     defined) and convert once, as design principles 8.7 requires.
  *   - Max, Min, ArgMax and ArgMin have no accumulator: they carry an element
  *     value, and IEEE 754-2019 maximum/minimum are exactly associative and
  *     commutative (7.7), so no order and no width can change a result.
@@ -64,14 +64,14 @@ reduceAxis(ReduceOp op, const Array *input, int64_t axis, bool keepDims, mm::IAl
 double sumAll(const Array *input);
 
 /// Sum of all elements of an int64 or bool tensor as the exact int64 accumulator, wrapping on
-/// overflow as integer arithmetic does (design principles 5.1, 7.7): what `sumAll` converts to
+/// overflow as integer arithmetic does (design principles 7.1, 8.7): what `sumAll` converts to
 /// double once, without that conversion.
 int64_t sumAllInt64(const Array *input);
 
 /// The whole-tensor `max` (op Max) or `min` (op Min) of a floating element type, as `sumAll`
 /// answers a floating sum: IEEE 754-2019 maximum/minimum carry an element and never round, so a
 /// double holds every float element type (f32, f64, bf16, f16) exactly. A NaN anywhere gives the
-/// canonical NaN and -0 is below +0 (design principles 7.7).
+/// canonical NaN and -0 is below +0 (design principles 8.7).
 double extremumAllFloat(ReduceOp op, const Array *input);
 
 /// The whole-tensor `max`/`min` of an int32, int64 or bool tensor: an element of the tensor as it
@@ -80,7 +80,7 @@ int64_t extremumAllInt(ReduceOp op, const Array *input);
 
 /// The row-major position of the whole-tensor `max`/`min` (op ArgMax/ArgMin), counted from the
 /// start of the stored order: the first NaN's position if there is one, +0 above -0, and the first
-/// position on a tie (design principles 7.7). An int64, the one width a position has.
+/// position on a tie (design principles 8.7). An int64, the one width a position has.
 int64_t argExtremumAll(ReduceOp op, const Array *input);
 
 /// Softmax along `axis` (float32 result).

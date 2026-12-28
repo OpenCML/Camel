@@ -1,5 +1,5 @@
 /**
- * The agreement case of `#impl` (design principles 10.4): one function `impl_agreement`, declared
+ * The agreement case of `#impl` (design principles 8.8): one function `impl_agreement`, declared
  * in `test_support`, whose Camel body `a + b` is the semantics and whose direct call is the kernel
  * `test_support:op/impl_agreement_add_l`. The same function is used in both paths of one program:
  *

@@ -135,7 +135,7 @@ slot_t faultToExitError(const core::error::Diagnostic &fault) {
     }
     // The error a `x!` raised as a fault records where it was made, and the error value this box
     // makes is that error: it keeps the place the error records rather than the `!` the fault was
-    // reported at (design principles 3.9). A fault that is its own error records the place it
+    // reported at (design principles 3.6). A fault that is its own error records the place it
     // was raised, which is its range.
     std::string location = fault.errorLocation;
     if (location.empty()) {

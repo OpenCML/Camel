@@ -1,6 +1,6 @@
 /**
  * Refused: `tensor::fuse safe_fp=true` records `tensor.kernel=canonical` on the product (design
- * principles 7.4: the canonical algorithm, bit for bit). An ONNX MatMul leaves the accumulation
+ * principles 8.4: the canonical algorithm, bit for bit). An ONNX MatMul leaves the accumulation
  * order to the target's kernel, so the model could not keep that promise. The export refuses at
  * the recorded attribute and writes no model, instead of dropping the choice.
  */

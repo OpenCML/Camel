@@ -11,7 +11,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "fusion_group.attributes"
-desc = "A division's VJP records its chain as one `tensor.fusion` group on the nodes (design principles 9.6). Three loss functions are differentiated. In the two whose numerator is data the divide's result is private: the three nodes carry `vjp_div_neg`. In the one whose numerator is a parameter the gradient struct reads the divide's result, so the chain's head is not private and the two private nodes carry `vjp_mul_neg` instead. The operators are still tensor:divide / tensor:multiply / tensor:neg: no operator was added or renamed. The forward graphs carry no attribute. The guard counts the groups, so it fails if none is marked."
+desc = "A division's VJP records its chain as one `tensor.fusion` group on the nodes (design principles 10.5). Three loss functions are differentiated. In the two whose numerator is data the divide's result is private: the three nodes carry `vjp_div_neg`. In the one whose numerator is a parameter the gradient struct reads the divide's result, so the chain's head is not private and the two private nodes carry `vjp_mul_neg` instead. The operators are still tensor:divide / tensor:multiply / tensor:neg: no operator was added or renamed. The forward graphs carry no attribute. The guard counts the groups, so it fails if none is marked."
 case = "../../../cases/modules/tensor/fusion_group.cml"
 args = ["${case}", "std::macro", "std::gir", "std::nop"]
 verify_script = '''
@@ -154,7 +154,7 @@ verify_script = '''
 [[tests]]
 name = "fusion_group.profile.shared.fallback"
 tier = "slow"
-desc = "The bytecode VM has no kernel for the group, so the same declared nodes run as the program says: the operator table shows the two divides, the multiply and the neg. That is the fallback a backend without the kernel takes (design principles 9.6). The case's own `profile shared` line is checked in every build; the operator table is the profile build's reading, and a release build records none, so there the entry asserts the line naming that they were not recorded."
+desc = "The bytecode VM has no kernel for the group, so the same declared nodes run as the program says: the operator table shows the two divides, the multiply and the neg. That is the fallback a backend without the kernel takes (design principles 10.5). The case's own `profile shared` line is checked in every build; the operator table is the profile build's reading, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 case = "../../../cases/modules/tensor/fusion_group_profile.cml"
 args = ["${case}", "--arg", "fused=0", "std::profile", "std::fvm"]
 verify_script = '''

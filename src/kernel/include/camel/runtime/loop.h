@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The LOOP node as its consumers see it (docs/design/op-semantics, section 11; the node card in
- * docs/design/graph-model 3.5). A loop is an expression with a state (design principles 3.10):
+ * The LOOP node as its consumers see it (docs/design/structures/repetition.cn.md, section 6; the
+ * node card in docs/design/graph-model/model.cn.md 4.1). A loop is an expression with a state
+ * (design principles 4.3):
  *
  *     loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? do b
  *
@@ -66,7 +67,8 @@ class GraphDraft;
 
 /// Where a loop's values sit: its k state values first, then its s collection slots. A loop's
 /// value and its body's per-round result put them in the same places, so both are answered here
-/// rather than by each reader adding the offset itself (docs/design/op-semantics, section 11).
+/// rather than by each reader adding the offset itself (docs/design/structures/repetition.cn.md,
+/// section 6).
 ///
 /// A plain value with no pointer in it: the executors and the plan keep a copy beside the numbers
 /// they already hold, so an answer is a copy of a record and never a call back into a graph.
@@ -81,7 +83,7 @@ struct LoopLayout {
     static constexpr std::size_t kMarkedCollections = 8;
     /// Which collection slots nothing reads: bit `c` is set when the program reads slot `c`'s value
     /// nowhere, so the rounds are not stored and the loop hands out the empty array it started the
-    /// slot with (design/release reference `repetition/values` 2.1: what nobody reads is not kept).
+    /// slot with (docs/reference/repetition.cn.md 2.1: what nobody reads is not kept).
     /// The plan decides it from the frozen graph, where every reader the program has is in it.
     /// Reading a *state* member says nothing about a collection slot, so it is not a reader of one.
     /// A slot read only at its end is not in this mask: it is read, so what it keeps is the
@@ -91,7 +93,7 @@ struct LoopLayout {
     /// reader of slot `c` asks the emptiness of the array or its last element and nothing else
     /// (`OperShape::LastElement` or `OperShape::Emptiness`). One cell then answers for every round
     /// -- the last round's value -- because the only questions left are "is it empty" and "what is
-    /// its last element" (`design/release reference repetition/values` 2.1).
+    /// its last element" (docs/reference/repetition.cn.md 2.1).
     /// A slot read with `OperShape::LengthOnly` is NOT marked here: its answer is the number of
     /// rounds the array holds, and one cell would answer 1; it is `lengthOnlyCollections` instead.
     /// A slot whose round hands out a run is not marked either (the body region's record says which
@@ -187,7 +189,7 @@ class LoopView {
     /// node the graph marks `constant` -- is evaluated where it is read, in place, so it is left
     /// out unless `constants` asks for it. A value that is merely loop-invariant (a parameter, a
     /// module value read through a capture port, a variable's cell) is not constant and stays an
-    /// input (design principles 3.10).
+    /// input (design principles 4.3).
     std::vector<gc_node_ref_t> externalInputs(bool constants = false) const;
 
     // ---- Correspondence between the node and the ports of its regions ----
@@ -262,17 +264,17 @@ slot_t loopStateValue(const LoopView &loop, slot_t value, size_t j);
 slot_t loopCollectedValue(const LoopView &loop, slot_t value, size_t c);
 
 /// Checks the LOOP node `node` of `graph` against its graphs and throws std::runtime_error with
-/// what is wrong (docs/design/graph-model I13; op-semantics I18, I19): the condition graph has
-/// the k state ports and returns bool; the body graph has (the element and) the k
-/// state ports and returns the state; both have the same capture ports, as many as the node has
-/// With inputs, of the same types; each first value can be assigned to its state; the element
-/// port has the iterated array's element type. I20 holds by construction (EffectSummary is
-/// computed from the nodes).
+/// what is wrong (docs/design/graph-model/model.cn.md I13; op-semantics I18, I19): the condition
+/// graph has the k state ports and returns bool; the body graph has (the element and) the k state
+/// ports and returns the state; both have the same capture ports, as many as the node has With
+/// inputs, of the same types; each first value can be assigned to its state; the element port has
+/// the iterated array's element type. I20 holds by construction (EffectSummary is computed from the
+/// nodes).
 void validateRuntimeLoopInterface(const Program &program, const GCGraph *graph, gc_node_ref_t node);
 
 /// Gives up the in-place write of a loop body's array state: every update in `body` (the nodes of
 /// its region `region`, when the body is one) that is the form a loop owns its state with (design
-/// principles 10.5: `:struct/append_arr_owned`, or the in-place form of an operator) becomes its
+/// principles 3.5: `:struct/append_arr_owned`, or the in-place form of an operator) becomes its
 /// copying form, and the count is returned.
 ///
 /// A party that needs the loop's tape (its collection slots) calls this first: an in-place loop

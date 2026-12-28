@@ -1,5 +1,5 @@
 /**
- * The postfix `!` (design principles 3.9) is read where the other postfix forms are: it touches the
+ * The postfix `!` (design principles 3.6) is read where the other postfix forms are: it touches the
  * value just before it, and it is a `!` with no space before it. A `!` that has its own token keeps
  * its own reading, so `a != b`, `a!!b` and `a!==b` are not touched by it. What a take means at run
  * time is measured by the cases of the feature plan; this file is the parser's shape for it.

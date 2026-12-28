@@ -7,7 +7,7 @@
  *
  *   Pass 'std::cxx::fold' failed with an internal error: Runtime graph 'main' breaks the
  *   branch-arm invariant: GATE 30 reads GATE 35, which lies in an arm of PICK 25 that may not be
- *   taken when GATE 30 runs (docs/technical/17_graph_rewrite_api_contracts.md, 4.1).
+ *   taken when GATE 30 runs (docs/design/graph-model/model.cn.md, 5.4).
  *
  * The loop's condition is written as a branch (`if false then false else n61`), so the arm the
  * pruning keeps holds a GATE forwarding `n61` -- the value of the inlined call, which carries the

@@ -1,5 +1,5 @@
 /**
- * A stream is a value (design principles 5.4): consuming it twice runs it twice, and each run reads
+ * A stream is a value (design principles 5.3): consuming it twice runs it twice, and each run reads
  * the elements from the start. The two `for`s here each sum one run of `count(3)`, so the second
  * run gives the same total as the first -- what one consumer read is not taken away from the next,
  * and the second read of the value begins at its first element again.

@@ -6,7 +6,7 @@ desc = "The graph-level collection slots of a LOOP node (camel/runtime/loop.h): 
 
 [[tests]]
 name = "loops.collect.shapes"
-desc = "The four sequence-valued shapes with two slots, and a For and a ForWhile that run no rounds: the program's loop value is the sequence of states after the rounds (design/release reference repetition 2.1 and 5), so a finite `for` over an array prints that array, and a while-only loop's value is a stream (design/release streams 1.1) whose two rows collect the stream in the program and print the collected array. The pass adds its two slots inside the LOOP node and the program reads the sequence member; where the program prints that sequence, the pass prints the two tapes after it, so a printed sequence row is followed by the first slot's tape (the next state) and the second slot's tape (the same value plus one for an int state). A loop whose sequence is not printed adds no rows; the tape slots of such loops are exercised by loops.collect.large (a hundred thousand rounds with the program's value still the sequence) and loops.collect.macro (a tape-carrying loop evaluated ahead of time)."
+desc = "The four sequence-valued shapes with two slots, and a For and a ForWhile that run no rounds: the program's loop value is the sequence of states after the rounds (docs/reference/repetition.cn.md 2.1 and 5), so a finite `for` over an array prints that array, and a while-only loop's value is a stream (docs/reference/repetition.cn.md 5) whose two rows collect the stream in the program and print the collected array. The pass adds its two slots inside the LOOP node and the program reads the sequence member; where the program prints that sequence, the pass prints the two tapes after it, so a printed sequence row is followed by the first slot's tape (the next state) and the second slot's tape (the same value plus one for an int state). A loop whose sequence is not printed adds no rows; the tape slots of such loops are exercised by loops.collect.large (a hundred thousand rounds with the program's value still the sequence) and loops.collect.macro (a tape-carrying loop evaluated ahead of time)."
 kind = "behavior"
 case = "../../../cases/linear/loops/collection.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]
@@ -47,7 +47,7 @@ timeout_ms = 20000
 [[tests]]
 name = "loops.collect.large"
 tier = "slow"
-desc = "A hundred thousand rounds over a finite range, with the two slots `test::loop_collect` adds after the sequence the loop already collects. The interval `for` hands out the array of the states its rounds leave (design/release `repetition` 3.3), so the last state and the length are read from that array (`->last`, `len`), and the loop's value the program reads stays that sequence when the pass adds its slots."
+desc = "A hundred thousand rounds over a finite range, with the two slots `test::loop_collect` adds after the sequence the loop already collects. The interval `for` hands out the array of the states its rounds leave (docs/reference/repetition.cn.md 3.3), so the last state and the length are read from that array (`->last`, `len`), and the loop's value the program reads stays that sequence when the pass adds its slots."
 kind = "behavior"
 case = "../../../cases/linear/loops/collection_large.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]

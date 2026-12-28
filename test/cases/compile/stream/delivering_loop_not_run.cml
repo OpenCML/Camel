@@ -1,5 +1,5 @@
 /**
- * A repetition whose value is a stream is a recipe (design/release streams 2.1, 2.4): meeting it
+ * A repetition whose value is a stream is a recipe (docs/internals/exec-relation.cn.md 9, 2.4): meeting it
  * runs no round, so the effect its body carries happens only where a consumer pulls. Nothing pulls
  * this one, and the program prints only what stands after it -- a `0 1 2` in the output would mean
  * the rounds ran where the repetition is written.

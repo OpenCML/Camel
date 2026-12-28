@@ -1,6 +1,6 @@
 /**
  * Two mixed subscripts of a rank-3 value, with the three kinds of written dimension among them
- * (design principles 5.4): `c[.., 1, 2..4]` writes one dimension whole, a position on the middle one
+ * (design principles 7.4): `c[.., 1, 2..4]` writes one dimension whole, a position on the middle one
  * and a range on the last, and `c[.., idx, 2..4]` takes the middle one with an integer array. Every
  * written dimension is one node of the core's, lowered from the last written one back, so the
  * range on axis 2 is read before the position and the integer array on axis 1 are: the result's

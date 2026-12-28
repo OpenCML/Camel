@@ -53,10 +53,10 @@ dependencyOrderOf(const camel::runtime::GCGraph &graph);
 /**
  * The same order the other way round: every node **before** the nodes that read it.
  *
- * A walk that hands values *back* against the edges -- the cotangent walk of `transpose/walk.cpp`, where
- * a node's answer is read by the nodes upstream of it -- needs a node visited before its readers,
- * which is the forward order reversed. That is all this is, so the two walks cannot drift apart and
- * there is one answer to "what order does this graph impose" in the tree instead of two.
+ * A walk that hands values *back* against the edges -- the cotangent walk of `transpose/walk.cpp`,
+ * where a node's answer is read by the nodes upstream of it -- needs a node visited before its
+ * readers, which is the forward order reversed. That is all this is, so the two walks cannot drift
+ * apart and there is one answer to "what order does this graph impose" in the tree instead of two.
  *
  * The tie rule follows from the reversal: the node the forward walk placed **last** comes first,
  * and on a graph whose ids are a topological order -- where the forward order is the id order -- it
@@ -67,7 +67,7 @@ dependencyOrderOf(const camel::runtime::GCGraph &graph);
  * A cycle in the value edges (not a shape this graph model describes: a loop's round feeds back
  * through its region, not through a node input) leaves the nodes the walk could not place at the
  * *front* here, in descending id. Nothing is dropped, and the contract that the edges are a DAG is
- * `docs/technical/17_graph_rewrite_api_contracts.md` 4.2.
+ * `docs/design/graph-model/model.cn.md` 5.2.
  */
 std::vector<camel::runtime::gc_node_ref_t>
 reverseDependencyOrderOf(const camel::runtime::GCGraph &graph);

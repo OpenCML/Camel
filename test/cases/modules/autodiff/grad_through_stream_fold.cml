@@ -11,7 +11,7 @@
  * back end.
  *
  * The incoming order of the statement that held the call belongs on the node that owns the body's
- * loop, not on a node inside the loop body (docs/design/effects/edges.cn.md 4.6 and 5.7).
+ * loop, not on a node inside the loop body (docs/design/graph-model/model.cn.md 5.2).
  */
 import { grad } from autodiff
 

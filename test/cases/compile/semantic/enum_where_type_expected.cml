@@ -1,5 +1,5 @@
 /**
- * An enum written where a type is expected. An enum is a named type (design principles 5.3):
+ * An enum written where a type is expected. An enum is a named type (design principles 7.3):
  * `type Shape = enum { ... }` declares it, and `Shape` is what is written where a value of it
  * is expected. The variants are written in the declaration and nowhere else.
  */

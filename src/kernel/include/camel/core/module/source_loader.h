@@ -8,7 +8,7 @@
  * loading reached, and the graph it hands out. Reading that module's source, building its
  * construction tree and compiling it into a program is the compiler's business, and the compiler
  * is a layer *above* the kernel: `kernel/` includes neither `parse/` nor `compile/` (design
- * principles 9: a pass sees graphs, and what it is handed is a graph).
+ * principles 10: a pass sees graphs, and what it is handed is a graph).
  *
  * So the kernel declares the steps and the compiler implements them, in one object registered
  * here when the library loads (`src/compile/src/module_source.cpp`). The kernel holds the slot and

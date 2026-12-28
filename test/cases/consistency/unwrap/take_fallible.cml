@@ -1,6 +1,6 @@
 /**
  * `x!` takes the value out of a `T!`, and the failure it carries becomes a fault (design
- * principles 3.9): the fault is the error's own -- the name it was made with and its message --
+ * principles 3.6): the fault is the error's own -- the name it was made with and its message --
  * and it is reported where the `!` stands. The take of the value that succeeds is the value.
  */
 

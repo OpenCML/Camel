@@ -39,7 +39,7 @@ Tensor concat(std::span<const Array *const> inputs, int64_t axis, mm::IAllocator
 
 /// Rows of `input` along its first axis, in the order `indices` gives: rank-1 `indices` select
 /// rows, and the result is [indices.size(), input.shape[1..]]. The rows are copied: an arbitrary
-/// row order is not a view of the input (design principles 5.4, 10.5).
+/// row order is not a view of the input (design principles 7.4, 3.5).
 Tensor take(const Array *input, std::span<const int64_t> indices, mm::IAllocator &allocator);
 
 /// The gradient of take: `dy` scattered back into the shape of `input`, summing where an index
@@ -52,7 +52,7 @@ Tensor takeGrad(
 /// `index` puts it, in the tensor's own shape and element type. This is `takeGrad` for a single
 /// index and an accumulator that is already a gradient, which is what a loop's rounds need: a
 /// round of `for row in t` takes the row `index` of the first dimension, so its gradient goes back
-/// to that row (design principles 5.4).
+/// to that row (design principles 7.4).
 Tensor rowAddAt(const Array *acc, int64_t index, const Array *row, mm::IAllocator &allocator);
 
 /// One-hot rows: a float32 tensor of shape [labels.size(), classes] with element

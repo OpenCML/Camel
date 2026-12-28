@@ -12,7 +12,7 @@
  * `rows * scale / 2` for a row of two weights: the scale is read off the weight (`4.9 / 127`), so the
  * bound is `0.0193` per element and `0.0386` per sum.
  *
- * `#[change_precision]` is the permission the rule asks for (design principles 7.2-7.3): quantization
+ * `#[change_precision]` is the permission the rule asks for (design principles 8.2-8.3): quantization
  * changes values on purpose, so a function written without that permission is never quantized --
  * which is what `test/cases/modules/rules/quant_int8_without_change_precision.cml` measures.
  */

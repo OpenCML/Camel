@@ -2,7 +2,7 @@ id = "consistency.unused_fallible"
 order = 364
 tier = "fast"
 tags = ["feat", "consistency", "compile", "fallible", "warnings"]
-desc = "A `T!` that nothing uses is a compile-time warning, in a sync block and outside one alike; `let _ = ...` drops it on purpose; a `main` without a declared return type ending in an error value is the same case (design principles 3.9)."
+desc = "A `T!` that nothing uses is a compile-time warning, in a sync block and outside one alike; `let _ = ...` drops it on purpose; a `main` without a declared return type ending in an error value is the same case (design principles 3.6)."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -72,7 +72,7 @@ expect_stderr_contains = ["name=SemanticDiag::UnusedFallibleValue"]
 [[tests]]
 name = "unused_fallible.if_arms"
 build = ["release"]
-desc = "The arm of an `if` without `else` whose `T!` nothing uses is warned about in every form: a narrowing `if`, a block arm, the end of a longer block; a value used by `!!` or dropped with `let _` is not (design principles 3.9)."
+desc = "The arm of an `if` without `else` whose `T!` nothing uses is warned about in every form: a narrowing `if`, a block arm, the end of a longer block; a value used by `!!` or dropped with `let _` is not (design principles 3.6)."
 kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/if_arms.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]

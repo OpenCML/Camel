@@ -211,7 +211,7 @@ func zeros_tree::<P>(t: P) {
 // element type, as the native `adam_state` builds a moment (lib/nn/optim.cpp, `zerosLeaf` reads
 // the value's element type). The moments have to come back at the leaf's own element type: a state
 // whose leaves changed type after one update could not be a loop state (the state's type is the
-// initial value's type, docs/language/06_expressions.md, "状态").
+// initial value's type, docs/reference/repetition.cn.md 2.1, "状态").
 func zero_leaf::<L>(x: L) {
     return match type L {
         case float => 0.0
@@ -237,7 +237,7 @@ func sgd_tree::<P, G>(p: P, g: G, rate: float) {
 // takes the same per-element-type writing through `sgd_value_leaf`, because the element type, not
 // the rank, is what decides it; a leaf of another element type is not converted, because a `float`
 // rate does not widen a tensor (`floatTensor` in the native path converted both the parameter and
-// the gradient to f32 first, which narrowed an f64 value; design principles 7.4: the element type
+// the gradient to f32 first, which narrowed an f64 value; design principles 8.4: the element type
 // is exact).
 func sgd_leaf::<P, G>(p: P, g: G, rate: float) {
     return match type P {
@@ -292,7 +292,7 @@ func decay_tree::<P>(p: P, rate_decay: float) {
 // (`param.mul_(1 - lr * weight_decay)`), at the leaf's own element type: a tensor leaf keeps the
 // element type its type writes, because the rate is a `float` and a `float` does not widen a
 // tensor, and the factors are rounded to the leaf's element type as the native kernel rounds its
-// rate (design principles 7.4). A number written as f32 is computed in double and rounded once, like
+// rate (design principles 8.4). A number written as f32 is computed in double and rounded once, like
 // every other f32 number here, and a tensor leaf of any other rank takes the same per-element-type
 // writing through `decay_value_leaf`, because the element type, not the rank, is what decides it.
 func decay_leaf::<L>(x: L, rate_decay: float) {
@@ -341,7 +341,7 @@ func adam_leaf::<P, G, M, V>(p: P, g: G, m: M, v: V, c: Rates) {
 // One tensor leaf of `adam`, one instance per element type: the element type of a leaf is part of
 // the leaf's type and is settled when the parameter tree is expanded by field, so which writing of
 // the formula the leaf takes is a compile-time fact, and no value is asked what it holds at run
-// time (design principles 5.10: Camel has no run-time type test). An f64 leaf keeps the double
+// time (design principles 7.10: Camel has no run-time type test). An f64 leaf keeps the double
 // result of `adam_wide`; every other floating leaf is computed in double and rounded once on the
 // store, which is the pass the fused kernel takes for an f32 leaf
 // (lib/tensor/kernels/update.h). A leaf of any other element type never reaches an optimizer --

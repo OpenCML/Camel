@@ -160,7 +160,7 @@ inline std::optional<LoopPairs> loopPairsOf(
         }
         // The two slots are the values and their tangents, and a tangent has the shape of the
         // value it differentiates: the slot the lift writes for the tangent is the value's own
-        // gradient type (design principles 9.9). For a value that is its own tangent space that is
+        // gradient type (design principles 12.1). For a value that is its own tangent space that is
         // the value's type, and for a value whose gradient keeps every member in its own place it
         // is that type too -- so the question is the law's answer about the value, not a
         // comparison with a floating scalar.

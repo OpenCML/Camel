@@ -20,7 +20,7 @@ using namespace camel::core::module;
 using namespace camel::core::type;
 
 // The operators of this module are declared in `stdlib/random.cml`, which also defines in Camel
-// everything built on them (design principles 6.4, 10.4). The C++ side keeps the kernels, the
+// everything built on them (design principles 9.4, 8.8). The C++ side keeps the kernels, the
 // executor, the operator traits and the resources. The module answers on `rand:`, not on its name,
 // so the declaration module reads `rand:` from `operatorProtocols()` (module.h).
 
@@ -48,7 +48,8 @@ bool RandomModule::load() {
             {"shuffle_f", true},
             {"shuffle_d", true},
         });
-    // What each touches (docs/design/op-semantics 8): the global stream, the resource `rng`.
+    // What each touches (docs/design/operators/record.cn.md 1): the global stream, the resource
+    // `rng`.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

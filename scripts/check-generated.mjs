@@ -112,7 +112,7 @@ const SHADOW_FILES = [
     'docs/reference/camel-for-ai.md',
     'docs/reference/camel-for-ai-diagnostics.md',
     'docs/reference/camel-for-ai-stdlib-signatures.md',
-    'docs/language/02_lexical.md',
+    'docs/reference/lexical.cn.md',
     'test/tools/camel-arg.mjs',
 ]
 

@@ -1,7 +1,7 @@
 // `relu`'s gradient through the library, with the shape written into the type.
 //
 // The open-rank twin is `relu_gradient_through_the_library.cml`, and both answer. What the two cases
-// separate is where the extents come from: a tangent's type states none (design principles 5.4), so
+// separate is where the extents come from: a tangent's type states none (design principles 7.4), so
 // the open-rank program states them beside the product (`mul_stated`) while this one writes them into
 // the declaration, `float[4]`, where `shapeCarrierOf` answers any law that asks for a carrier. Both
 // readings have to stay: a law that reads a tangent's shape is refused by name, and a case whose
@@ -28,7 +28,7 @@ import { grad } from autodiff
 import { relu, sum } from tensor
 import { vjp } from vjp
 
-/// The engine's route: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's route: the differentiated value is the `with` parameter (design principles 12.1).
 with <x: float[4]>
 func total_of_the_parameter() => float {
     return sum(relu(x))

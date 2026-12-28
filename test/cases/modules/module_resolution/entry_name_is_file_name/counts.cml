@@ -1,4 +1,4 @@
-/// A file is a module and the module's name is the file's name (design principles 10.2): the
+/// A file is a module and the module's name is the file's name (design principles 14.2): the
 /// entry file is `counts.cml`, so the entry module is `counts` and `counts::twice` names its own
 /// function, with no `module` declaration and no placeholder name.
 

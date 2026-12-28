@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The two reduced-precision floating types of the language (design principles 7.3):
+ * The two reduced-precision floating types of the language (design principles 8.3):
  *
  *   bf16  1 sign bit, 8 exponent bits (bias 127), 7 significand bits. It is the top half of an
  *         f32, so every bf16 value is an f32 value exactly: the range of f32 with an 8-bit
@@ -10,7 +10,7 @@
  *   f16   1 sign bit, 5 exponent bits (bias 15), 10 significand bits: IEEE 754-2019 binary16.
  *
  * Both are floating-point types of the language on the same footing as f32 and float (design
- * principles 7.3, "permissions govern what the compiler changes, not what the program writes"):
+ * principles 8.3, "permissions govern what the compiler changes, not what the program writes"):
  * each has literals, a written conversion (`bf16(x)`, `f16(x)`, `x as bf16`), scalar arithmetic
  * and comparison, and a place in an array. Every scalar operation is computed in f32 on values
  * widened to f32 and rounded once back into the element type, which is the one arithmetic path
@@ -171,7 +171,7 @@ struct BFloat16 {
     /// The value as any arithmetic type. A conversion function template, so the target type is
     /// deduced and the conversion stays explicit: `static_cast<int64_t>` and `static_cast<double>`
     /// are each one conversion, with no second one to make the overload set ambiguous, and no
-    /// implicit conversion exists in either direction (design principles 5.1).
+    /// implicit conversion exists in either direction (design principles 7.1).
     template <typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
     explicit operator T() const {
         return static_cast<T>(toFloat());
@@ -304,7 +304,7 @@ template <typename Half> inline bool halfOverflows(float value) {
 }
 
 /*
- * The text of a bf16 or an f16, and the one rule it follows. Design principles 7.7 says a float
+ * The text of a bf16 or an f16, and the one rule it follows. Design principles 8.7 says a float
  * becomes text as the shortest text that reads back as the same value
  * ("reduced-precision-text") says "the same value" is an element of the value's own type, so a
  * bf16 or an f16 is measured against its own rounding: `0.1 as bf16` prints `0.1`, where the text

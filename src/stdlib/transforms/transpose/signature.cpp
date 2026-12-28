@@ -75,9 +75,9 @@ FunctionType *transposeSignature(
     // What the cotangent of the result is: the result's *tangent space*, asked of the type. A
     // `float` answers `float` and an `f32` answers `f32`, so this is one law for both widths rather
     // than a `float` law that a narrow float has to be read into: `Tangent<f32>` is `f32`
-    // (design principles 9.9, `lib/types/types.cml#Tangent`), and the cotangent the caller passes, the
-    // cotangent the answer's slots hold and the cotangent every rule is instantiated at are that
-    // one type. A result whose cotangent this file has no arithmetic for is refused by
+    // (design principles 12.1, `lib/types/types.cml#Tangent`), and the cotangent the caller passes,
+    // the cotangent the answer's slots hold and the cotangent every rule is instantiated at are
+    // that one type. A result whose cotangent this file has no arithmetic for is refused by
     // `transpose/cotangent.cpp#hasResultCotangent` -- it is the same question
     // `#cotangentTypeOfResultType` answers there, asked once, before a signature is built from it.
     if (!hasResultCotangent(function->exitType())) {
@@ -161,7 +161,7 @@ FunctionType *transposeSignature(
                 continue;
             }
             // The member this parameter owns is the **user's** tangent of it (`gradientTypeOf`,
-            // principle 9.9), which is the type `Tangent<T>` names -- not the machinery's space,
+            // principle 12.1), which is the type `Tangent<T>` names -- not the machinery's space,
             // which a discrete value answers as "no place to accumulate in".
             if (camel::core::gradientTypeOf(function->normTypeAt(i)) == nullptr) {
                 return nullptr;
@@ -277,7 +277,7 @@ FunctionType *transposeSignature(
     // value is a value the call supplies, not a cotangent it answers for. `Transpose<F>` says the
     // answer is one cotangent per ordinary parameter, so a `with` parameter has no member there --
     // which is the same statement the forward transform makes when it gives a captured value the
-    // zero tangent (design principles 9.9).
+    // zero tangent (design principles 12.1).
     camel::core::type::param_vec_t withParams;
     for (size_t i = 0; i < function->withTypesCount(); ++i) {
         Type *withType = function->withTypeAt(i);

@@ -1,7 +1,7 @@
 /**
  * A conversion into bf16 or f16 that the program writes needs no numeric permission, and it
  * rounds once, to nearest, ties to even, through the normal and the overflow case (design
- * principles 7.2-7.3; the conversions of camel/core/rtdata/half.h). Every probe below is written
+ * principles 8.2-8.3; the conversions of camel/core/rtdata/half.h). Every probe below is written
  * with no tag at all, and each line is the little-endian bytes of the stored two-byte element, or
  * of the f32 the stored element widens to:
  *

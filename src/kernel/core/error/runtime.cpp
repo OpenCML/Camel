@@ -265,7 +265,7 @@ bool isIsolatableFault(RuntimeDiag diag) {
     case RuntimeDiag::DivisionByZero:
     case RuntimeDiag::IndexOutOfRange:
     // `fail('Kind', message)`: the program's own premise check, as isolatable as the faults of
-    // the operators it stands beside (design principles 3.9).
+    // the operators it stands beside (design principles 3.6).
     case RuntimeDiag::ProgramFault:
     case RuntimeDiag::SliceOutOfRange:
     case RuntimeDiag::ConversionOutOfRange:
@@ -282,7 +282,7 @@ bool isIsolatableFault(RuntimeDiag diag) {
         return true;
     // A limit of the running program is not a fault of its computation: a recursion that is too
     // deep ends the program at the position the fault carries, and no boundary it reached turns
-    // it into an error value (design principles 3.9).
+    // it into an error value (design principles 3.6).
     case RuntimeDiag::MaxRecursionDepthExceeded:
         return false;
     default:

@@ -57,7 +57,7 @@
 //
 // Where to use it: `agents/branching.md`'s merge order, at the point where the catalog's `--check`
 // is run on the merged tree -- merge, `--check`, then `--write` here when it names a collision,
-// then the gate. See section 6 of `docs/technical/30_diagnostics_reporting.md`.
+// then the gate. See section 5 of `docs/design/tooling/diagnostics.cn.md`.
 
 import fs from 'fs'
 import path from 'path'

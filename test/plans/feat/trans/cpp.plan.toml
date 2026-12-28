@@ -17,7 +17,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "complex_numbers"
-desc = "A complex number is translated as std::complex of its parts' width (c64 std::complex<float>, c128 std::complex<double>): `/` goes through rt::complexDiv (IEEE division of the parts, infinity or NaN for a complex zero rather than a fault, design principles 7.1), abs is rt::complexAbs (hypot), and `^` with an integer exponent is rt::pow. The program is built and run by agree_with_fvm."
+desc = "A complex number is translated as std::complex of its parts' width (c64 std::complex<float>, c128 std::complex<double>): `/` goes through rt::complexDiv (IEEE division of the parts, infinity or NaN for a complex zero rather than a fault, design principles 8.1), abs is rt::complexAbs (hypot), and `^` with an integer exponent is rt::pow. The program is built and run by agree_with_fvm."
 kind = "behavior"
 case = "../../../cases/trans/cpp/complex_scalar.cml"
 args = ["${case}", "std::cpp", "std::nop"]
@@ -142,7 +142,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "computed_top_level_after_devirtualize"
-# A value the top level computes before main starts (`let k = seven()`, design principles 10.1): with the
+# A value the top level computes before main starts (`let k = seven()`, design principles 14.1): with the
 # entry call indirect the root graph is emitted as `top_level`, which computes the value and calls main
 # with it; with the call direct (`std::cxx::devirtualize`) that value is the entry call's own normal input
 # rather than something the closure holds. The program prints `7`, as std::fvm prints.
@@ -159,7 +159,7 @@ timeout_ms = 10000
 [[tests]]
 name = "top_level_fault_after_devirtualize"
 # The same shape with a fault in it: `let BAD = 10 / ZERO` is computed before main prints anything
-# (design principles 10.1), the generated report is at 6:14 and the program exits 1 as std::fvm does, and
+# (design principles 14.1), the generated report is at 6:14 and the program exits 1 as std::fvm does, and
 # `not reached` prints in neither.
 desc = "A fault in a value the top level computes is the program's first statement, whether the entry call is indirect or direct: the writer translates the program, and the report at the division is the interpreter's."
 kind = "behavior"
@@ -690,7 +690,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "print_shape"
-desc = "Printing tells an element from an array of one: a value of no rank *is* the element (design principles 5.4), so a field of `f32[...]` holding one prints `1.5`, not `[1.5]`, while an array of one prints `[2.5]`. `shape` answers `[2]`, `append` states `[3, 4]`, and `'{:>6}'->format<x>` writes `   1.5` for the element and `[   1.5]` for the array; agree_with_fvm compares with std::fvm."
+desc = "Printing tells an element from an array of one: a value of no rank *is* the element (design principles 7.4), so a field of `f32[...]` holding one prints `1.5`, not `[1.5]`, while an array of one prints `[2.5]`. `shape` answers `[2]`, `append` states `[3, 4]`, and `'{:>6}'->format<x>` writes `   1.5` for the element and `[   1.5]` for the array; agree_with_fvm compares with std::fvm."
 kind = "behavior"
 case = "../../../cases/trans/cpp/print_shape.cml"
 args = ["${case}", "std::cpp", "std::nop"]

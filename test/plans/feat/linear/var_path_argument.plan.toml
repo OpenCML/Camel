@@ -3,7 +3,7 @@ order = 347
 tier = "fast"
 tags = ["feat", "linear", "var", "reference", "path"]
 
-# A `var` parameter is "passed in, passed back" (design principles 3.5, 198), and the argument may be
+# A `var` parameter is "passed in, passed back" (design principles 3.5), and the argument may be
 # a path that starts at a `var` name: `f(a[i])` writes back into `a[i]`. The write-back is the path
 # assignment `a[i] = <the parameter's final value>` made where the call stands, so it rebinds the whole
 # variable (3.5, 210) and keeps value semantics. Each case prints the value the call returns and then
@@ -86,7 +86,7 @@ expect_stdout_exact = "14\np.a=2\nq.a=12\n"
 
 [[tests]]
 name = "field_same_root"
-desc = "Two `var` arguments whose paths start at one name: `combine(p.a, p.b)` is two write-backs into `p`, so the call is refused by the name the paths start with (`VarArgumentSameRoot`, design principles 3.5, 198)."
+desc = "Two `var` arguments whose paths start at one name: `combine(p.a, p.b)` is two write-backs into `p`, so the call is refused by the name the paths start with (`VarArgumentSameRoot`, design principles 3.5)."
 case = "../../../cases/linear/byref/path_arg_field_same_root.cml"
 expect_exit = 1
 expect_stderr_contains = ["VarArgumentSameRoot", "writes back into 'p' twice"]

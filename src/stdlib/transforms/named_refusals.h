@@ -3,7 +3,7 @@
 
 /*
  * The shapes every transform refuses by name before its walk reaches an operator it has no rule
- * for: an `each arrived`, a `->first` read and a stream (design principles 9.9; 0.3.0 skeleton
+ * for: an `each arrived`, a `->first` read and a stream (design principles 12.1; 0.3.0 skeleton
  * section 7). One scan, one sentence per shape, shared by `jvp` and `vmap` -- `vjp` asks `jvp`, so
  * it is named by the same words -- so the three transforms cannot drift apart on what they call
  * these constructs or on the place they point at.

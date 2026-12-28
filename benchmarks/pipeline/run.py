@@ -307,7 +307,7 @@ def run_one(program: dict, pipeline_id: str, passes: List[str], repeat: int, set
     trace = f'std::profile effect_trace="{effects_path.as_posix()}" report=false'
     cmd_passes = [trace, *passes]
     if is_onnx:
-        # The model file is a parameter of the pass (design principles 9.3).
+        # The model file is a parameter of the pass (design principles 10.3).
         cmd_passes = [*passes[:-1], f'{pl.ONNX_TERMINAL} out="{(tmp / "pass.onnx").as_posix()}"']
 
     cmd = [settings.camel, "--output-format", "json", program["path"], *cmd_passes]

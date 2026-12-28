@@ -30,7 +30,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.quant_int8_needs_the_precision_permission"
-desc = "The same product written without `#[change_precision]`: the rule asks for that permission (design principles 7.2-7.3), so it does not fire, the two writings are equal, and the case is red -- which is what the case's own `fired` column is for: a rule that stopped applying would leave a diff of zero, and a diff of zero must not read as a quantization that happened."
+desc = "The same product written without `#[change_precision]`: the rule asks for that permission (design principles 8.2-8.3), so it does not fire, the two writings are equal, and the case is red -- which is what the case's own `fired` column is for: a rule that stopped applying would leave a diff of zero, and a diff of zero must not read as a quantization that happened."
 kind = "negative"
 case = "../../../cases/modules/rules/quant_int8_without_change_precision.cml"
 args = ["${case}", "--arg", "tol=0.05", "${backend}"]

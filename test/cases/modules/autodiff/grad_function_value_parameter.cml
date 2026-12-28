@@ -5,7 +5,7 @@ import { grad } from vjp
 // value is a lambda at the call site, so which function it calls is evident where it is
 // differentiated: the library's `grad` lifts the call (`jvp`, `split`, `transpose`) and answers the
 // gradient. A pullback that cannot follow the value refuses the call instead; that refusal is a
-// precondition of the engine and not a rule of the language (design principles 9.9).
+// precondition of the engine and not a rule of the language (design principles 12.1).
 //
 // The program is `p -> sum(f(f(p)) * p)` with `f = tanh`, whose gradient is
 // `f(f(p)) + f'(f(p)) * f'(p) * p` elementwise -- the three numbers the plan reads out.

@@ -1,7 +1,7 @@
 /**
  * A default is a constant of a type the declaration fixes: `T` is not known where the template
  * is registered, so a default of that type cannot be a compile-time constant (design principles
- * 4.4).
+ * 6.4).
  */
 
 with <v: T = 1>

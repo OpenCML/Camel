@@ -2,7 +2,7 @@
 // body, and a body that runs effects before it gives the next state.
 func sum(xs: int[]) => int {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // `xs` can be empty, so the empty sequence answers the initial state -- 0.
     let states = loop acc = 0 for x in xs do acc + x
     return if len(states) == 0 then 0 else states->last

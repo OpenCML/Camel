@@ -1,6 +1,6 @@
 /**
- * The modifier a resource declaration may carry after its name (design effects plan 3.1, design
- * principles 9.12 and 15.5): `unordered` says the effects on the resource keep no written order,
+ * The modifier a resource declaration may carry after its name (docs/design/evaluation/resources.cn.md 4, design
+ * principles 11.3 and 3.3): `unordered` says the effects on the resource keep no written order,
  * `readonly` says nothing ever writes it, so it conflicts with no access and orders none.
  *
  * `graph` and `spelling` are the two read-only resources the graph-editing design names: reading a

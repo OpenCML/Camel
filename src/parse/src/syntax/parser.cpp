@@ -497,7 +497,7 @@ void ParserImpl::parseStmt() {
         return parseRetStmt();
     case TK::KwFunc:
         // `func` followed by a parameter list is a lambda -- a value, not a declaration
-        // (design principles 4.4). Everything else after `func` is a declaration's head.
+        // (design principles 6.4). Everything else after `func` is a declaration's head.
         if (peek(1) == TK::LParen || peek(1) == TK::Lt || peek(1) == TK::LAngle) {
             return parseExpr();
         }
@@ -586,14 +586,14 @@ void ParserImpl::parseStmtBlock() {
 }
 
 /// eachAtomicBody : 'atomic' ('(' dataList ')')? blockBody
-/// The body of an `each` whose rounds are indivisible (design concurrency, layer 4). `atomic` is
-/// written here and nowhere else: it belongs to the rounds and not to a piece of a body, so a
-/// program that writes `atomic { ... }` as a statement has written something the language does not
-/// have, and the parser refuses it there (the statement dispatcher and `parseBlockExpr` do not name
-/// the word). The list names the resources the rounds lock; each entry is an expression, read where
-/// the block is built. It is one production and one function: the `each` expression's `do` branch
-/// asks whether the word is `atomic` and hands the whole body to this function, which is where the
-/// production is parsed.
+/// The body of an `each` whose rounds are indivisible (docs/design/evaluation/concurrency.cn.md 4).
+/// `atomic` is written here and nowhere else: it belongs to the rounds and not to a piece of a
+/// body, so a program that writes `atomic { ... }` as a statement has written something the
+/// language does not have, and the parser refuses it there (the statement dispatcher and
+/// `parseBlockExpr` do not name the word). The list names the resources the rounds lock; each entry
+/// is an expression, read where the block is built. It is one production and one function: the
+/// `each` expression's `do` branch asks whether the word is `atomic` and hands the whole body to
+/// this function, which is where the production is parsed.
 void ParserImpl::parseEachAtomicBody() {
     const size_t m = mark();
     eat(TK::KwAtomic);
@@ -662,7 +662,7 @@ void ParserImpl::parseModuleName() {
 }
 
 /// importDecl : 'import' (moduleName ('as' identDef)? | (importItem | bracedImports) 'from'
-/// moduleName) A name followed by `from` is the one name imported (design principles 10.2: `import
+/// moduleName) A name followed by `from` is the one name imported (design principles 14.2: `import
 /// a from m` is `import { a } from m`), otherwise the start of the module name; `import m as x`
 /// gives the module another name.
 void ParserImpl::parseImportDecl() {
@@ -796,7 +796,7 @@ void ParserImpl::parseNamespaceDeclRest(size_t m) {
 /// `@name` and `@name<args>` are decorators. A type decorator before a type declaration reads
 /// its angle-bracket arguments as types; a value decorator reads them as expressions.
 /// `@name(a, b)` is the removed spelling of the numeric-permission annotation (design principles
-/// 7.2 made permissions tags); it is parsed so that the AST builder can report it where it is
+/// 8.2 made permissions tags); it is parsed so that the AST builder can report it where it is
 /// written, and grants nothing.
 void ParserImpl::parseFuncAnno(bool typeTarget) {
     const size_t m = mark();
@@ -966,13 +966,13 @@ void ParserImpl::parseFrontMatter(bool typeTarget) {
 ///            'func' (identRef | operatorName) typeParams? parentParams ('=>' typeExpr)?
 ///            resourceClause? whenClause? nativeFrom? stmtBlock?
 ///
-/// The result type follows `=>` (design principles 4.4), the arrow a function type and a lambda
+/// The result type follows `=>` (design principles 6.4), the arrow a function type and a lambda
 /// write before theirs; `: 类型` is not a return type and is refused where a reader would look
 /// for one. Without a body the declaration stands for a C++ operator of the module the name is
-/// bound in (design principles 6.4): it has no block, and what it declares is its signature. The
+/// bound in (design principles 9.4): it has no block, and what it declares is its signature. The
 /// `uses`/`pure` clause after the result type says which resources a call touches (design
 /// effects plan 3.1). The optional `when` after it is the applicability condition (design
-/// principles 5.13).
+/// principles 6.4).
 ///
 /// `native` says the declaration has no Camel body: what it means is the implementation its
 /// `from` clause names, and the two are written together -- a declaration that writes `native`
@@ -988,7 +988,7 @@ void ParserImpl::parseFuncDecl() {
 
 /// nativeFrom : 'from' STRING
 /// The implementation a `native` declaration names, written after the signature (design
-/// principles 6.4): the operator of a C++ module, as `module:name`. The URI is a string literal
+/// principles 9.4): the operator of a C++ module, as `module:name`. The URI is a string literal
 /// and the declaration is a statement about it, not a use of a value, which is why it is read
 /// here and not as an expression.
 void ParserImpl::parseNativeFrom() {
@@ -1007,7 +1007,7 @@ void ParserImpl::parseNativeFrom() {
 /// tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions whenClause?
 ///         | 'export'? 'tag' identDef '=' bracketIdents
 ///
-/// A tag is a name in the namespace of functions and types (design principles 6.2): the
+/// A tag is a name in the namespace of functions and types (design principles 9.2): the
 /// positions after `on` say where it may be written, and the second form makes it the group of
 /// the tags in the list (`tag finite_math = [no_nans, no_infs]`). A tag declares no readers:
 /// whether a pass reads it is the pipeline's business, not the declaration's (there is no
@@ -1078,7 +1078,7 @@ void ParserImpl::parseTagPositions() {
 
 /// tagPositionName : IDENTIFIER
 /// The words a tag's `on` lists: `func`, `type`, `field`, `nodes`, `param` (design principles
-/// 6.2). The first three are keywords of the language, the last two are not; after `on` all
+/// 9.2). The first three are keywords of the language, the last two are not; after `on` all
 /// five are read as names, and one that is none of them is reported by the AST builder.
 void ParserImpl::parseTagPositionName() {
     static const std::array<std::string_view, 5> kPositions =
@@ -1097,9 +1097,8 @@ void ParserImpl::parseTagPositionName() {
     close(m, NK::IdentDef);
 }
 
-
 /// tagUse : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
-/// The `#` forms of design principles 6.2: `#name`, `#name(args)` and the group
+/// The `#` forms of design principles 9.2: `#name`, `#name(args)` and the group
 /// `#[a, b(v)]`. `#` is always a tag, never the start of a comment (2.1).
 void ParserImpl::parseTagUse() {
     const size_t m = mark();
@@ -1142,12 +1141,12 @@ void ParserImpl::parseTagRef() {
 
 /// whenClause : 'when' ('...' dataExpr | logicalOrExpr)
 /// The IDENTIFIER is the name `when`, read here only: a declaration's applicability condition,
-/// after its signature (design principles 4.4). It is evaluated when the declaration is
+/// after its signature (design principles 6.4). It is evaluated when the declaration is
 /// instantiated, not when it is parsed, and a false condition makes the declaration
 /// inapplicable rather than erroneous. It follows the return type and the resource clause and
 /// precedes the body, so a body-less native declaration may carry one too.
 /// A condition written `...pred::<A>()` holds for every member of the pack its body names (design
-/// principles 5.6): the `...` is read here and kept as the rest-value marker the grammar already
+/// principles 7.6): the `...` is read here and kept as the rest-value marker the grammar already
 /// has for `...e`, so the tree holds what was written and the reader of the condition decides
 /// what the marker means in that place.
 /// The `funcDecl` production above gains this clause between `resourceClause` and `stmtBlock`;
@@ -1156,7 +1155,7 @@ void ParserImpl::parseWhenClause() {
     const size_t m = mark();
     bump(); // `when`
     if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
-        // A pack predicate is written `...` (design principles 5.6); `...` is an interval, a
+        // A pack predicate is written `...` (design principles 7.6); `...` is an interval, a
         // composition or a stream type. The `...` is reported here, naming the spelling, and then
         // read on as the pack it was meant to be, so one mistake is one sentence.
         if (cur_ == TK::DotDot) {
@@ -1184,7 +1183,7 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
         parseAngledParams(true, true);
     }
     eat(TK::KwExport);
-    // `with <...> rule ...` (`rule tile_matmul(...)`, design principles 5.5): a rule writes the
+    // `with <...> rule ...` (`rule tile_matmul(...)`, design principles 7.5): a rule writes the
     // same `with` parameters, in the same place, so the declaration is a rule from here on and
     // the rest of it is read as one.
     if (atRuleDecl(0)) {
@@ -1207,7 +1206,7 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
         parseTypeParams();
     }
     parseParentParams(true, true);
-    // The result type is written `=> T` (design principles 4.4): the same
+    // The result type is written `=> T` (design principles 6.4): the same
     // arrow a function type and a lambda write before theirs, so a declaration reads like the
     // type of what it declares. A `:` here introduces no type: it is the older spelling, and a
     // declaration that writes it is refused at the `:`, which is the token the reader has to
@@ -1225,7 +1224,7 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
         parseWhenClause();
     }
     // A function written without a body is the declaration of an operator of a C++ module: the
-    // signature is the whole of it (design principles 6.4 step 1). A block is still what follows a
+    // signature is the whole of it (design principles 9.4 step 1). A block is still what follows a
     // signature in every other case, so the next token decides; `sync` belongs to the block and is
     // read with it (parseStmtBlock). Where the implementation lives comes after the signature read
     // whole, and a declaration that has no body of its own and leaves `from` out is refused where
@@ -1251,13 +1250,13 @@ void ParserImpl::parseFuncDeclRest(size_t m) {
 /// typeParams : '::' '<' ('...'? identDef) (',' '...'? identDef)* ','? '>'
 ///
 /// The type parameters of a generic declaration, written at its head right after the name
-/// (design principles 5.5): `func first::<T>(xs: T[]): T`. The spelling is the one a call site
+/// (design principles 7.5): `func first::<T>(xs: T[]): T`. The spelling is the one a call site
 /// uses for explicit type arguments (`first::<int>(xs)`), so whether a declaration is generic is
 /// visible in its head; without `::<...>` it is not generic. `rule` and `fact` declare theirs the
 /// same way. A dimension name still binds where a shape first writes it (5.4) and may be listed
 /// here too, which is why the list can name one.
 /// A parameter written with `...` is a pack and not one type (`func zip::<...A>`, design principles
-/// 5.6): a call binds it to one type per member. The `...` is not a token of the parameter's own
+/// 7.6): a call binds it to one type per member. The `...` is not a token of the parameter's own
 /// node, so the name node carries kPackName instead.
 void ParserImpl::parseTypeParams() {
     const size_t m = mark();
@@ -1271,7 +1270,7 @@ void ParserImpl::parseTypeParams() {
 
 /// funcTypeParams : '<' identDef (',' identDef)* ','? '>'
 ///
-/// The type parameters of a generic function type (design principles 5.5): `F` in
+/// The type parameters of a generic function type (design principles 7.5): `F` in
 /// `<F>(f: F) => F!`. A function type writes them without the `::` a declaration's head uses,
 /// because it is the type itself and not a name being declared. They are names: a function
 /// type's leading `...` is its with pack (`<...WithOf<F>>(...)`), which a parameter list of names
@@ -1290,7 +1289,7 @@ void ParserImpl::parseTypeParamsBody(size_t m, bool allowPacks) {
     {
         Scope scope(*this, false);
         // `::<` at the end of the text: the name is reported, not read. A pack is written `...`
-        // (design principles 5.6) and a `...` here is reported as that spelling, then read on as
+        // (design principles 7.6) and a `...` here is reported as that spelling, then read on as
         // the pack it was meant to be.
         bool pack = allowPacks && (cur_ == TK::DotDot || cur_ == TK::Ellipsis);
         if (pack) {
@@ -1349,7 +1348,7 @@ void ParserImpl::markNameAsPack(size_t mark) {
 ///
 /// The IDENTIFIER is the name `operator`; OPERATOR is any operator token, punctuation or the word
 /// `for`; the last form names a word operator (`edit`, `commit`). An operator overload (design
-/// principles 4.3): `func operator +(a: V, b: V): V`, `func operator for(r: Range): int..` for the
+/// principles 6.3): `func operator +(a: V, b: V): V`, `func operator for(r: Range): int..` for the
 /// operator a `for` loop calls, and `func operator edit::<T>(r: T&): T` for a word operator. The
 /// notation is provisional, and this production is the whole of it in the parser: `operator` is
 /// not a keyword (a function may still be called `operator`), it starts this form only right after
@@ -1381,7 +1380,7 @@ void ParserImpl::parseOperatorName() {
 ///          | 'let' '_' (':' typeList)? '=' dataList
 /// carrier  : identList | parentIdents
 /// After `export`, `let name: type` with no `=` is also a declaration: the value a C++ module
-/// registers under the name (design principles 6.4). Anywhere else the `=` is required.
+/// registers under the name (design principles 9.4). Anywhere else the `=` is required.
 /// A destructuring declaration binds the fields of a struct or the elements of an array, and
 /// neither is in the language: `let {x, y} = p` and `let [x, y] = xs` are syntax errors. A
 /// parenthesized carrier (`let (a, b) = t`) destructures a tuple, which the language has.
@@ -1391,7 +1390,7 @@ void ParserImpl::parseDataDecl(bool exported) {
     bump();
     switch (cur_) {
     case TK::Underscore: {
-        // `let _ = e`: the value of `e` is dropped on purpose (design principles 3.9). `_`
+        // `let _ = e`: the value of `e` is dropped on purpose (design principles 3.6). `_`
         // is not a name; it is taken in this one place, alone, and stands where the single
         // name of a declaration does, so the tree has the shape of `let x = e`.
         if (!isLet) {
@@ -1406,7 +1405,7 @@ void ParserImpl::parseDataDecl(bool exported) {
     } break;
     case TK::LParen:
         // `let (a, b) = t`: the carrier of a tuple destructuring, where `_` may stand for an
-        // element the declaration drops (design principles 3.9, as `let _ = e` does).
+        // element the declaration drops (design principles 3.6, as `let _ = e` does).
         parseBracketedIdents(TK::RParen, NK::ParentIdents, true);
         break;
     case TK::Identifier:
@@ -1428,7 +1427,7 @@ void ParserImpl::parseDataDecl(bool exported) {
     if (!eat(TK::Assign)) {
         if (exported && isLet && typed && !panic_) {
             // `export let inf: float`: a value the C++ module of the declaration supplies, as a
-            // function without a body stands for its operator (design principles 6.4).
+            // function without a body stands for its operator (design principles 9.4).
             return close(m, NK::DataDecl);
         }
         if (!typed && !panic_) {
@@ -1447,7 +1446,7 @@ void ParserImpl::parseDataDecl(bool exported) {
 ///            ('=' typeExpr)?
 ///
 /// A declaration without the right side names a type a C++ module provides (design principles
-/// 10.4): `export type Graph`, `export type Txn<F>`. `>=` closes the parameters and is the `=`.
+/// 8.8): `export type Graph`, `export type Txn<F>`. `>=` closes the parameters and is the `=`.
 /// A parameter is a type name or a compile-time value (see typeParam). A `&` on the name declares
 /// a named reference type: `type Counter& = int` (state in the program), `type Fd&` (state outside
 /// it), or `type Node& of P` (derived, owned by `P`); uses write the name alone.
@@ -1508,11 +1507,11 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
 
 /// typeParam : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
 ///
-/// A parameter of a type function (design principles 5.6), as a type name or as a compile-time
+/// A parameter of a type function (design principles 7.6), as a type name or as a compile-time
 /// value the right-hand side reads -- `type Buf<T, constas n: int> = T[n]` is `f32[4]` where a use
 /// writes `Buf<f32, const 4>`. The kind is written here, so a use gives a value where the
 /// declaration says the position takes one, and it writes that value as `const <expression>`. A
-/// value may write a default, the same rule as any other parameter (design principles 4.4), and a
+/// value may write a default, the same rule as any other parameter (design principles 6.4), and a
 /// parameter without a default may not follow one that has one. The type of a value parameter is
 /// required; leaving it out is parsed so that the semantic stage reports it rather than the parser
 /// refusing the text.
@@ -1536,12 +1535,12 @@ void ParserImpl::parseTypeParam() {
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents
 ///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
 ///
-/// A resource declaration (design effects plan 3.1, design principles 3.3): `resource fs` names
-/// an ambient resource of the module, `resource io = [console, fs]` a group of resources and other
-/// groups, and the words after a single name are the modifiers of the resource -- the table
-/// `kResourceModifierWords` (`parse/ast/resource_modifiers.h`) is the list of them, written out in
-/// this production because a production is a specification and has to name what it accepts -- which
-/// say which equalities an access to it satisfies (design principles 3.3,
+/// A resource declaration (docs/design/evaluation/resources.cn.md 4, design principles 3.3):
+/// `resource fs` names an ambient resource of the module, `resource io = [console, fs]` a group of
+/// resources and other groups, and the words after a single name are the modifiers of the resource
+/// -- the table `kResourceModifierWords` (`parse/ast/resource_modifiers.h`) is the list of them,
+/// written out in this production because a production is a specification and has to name what it
+/// accepts -- which say which equalities an access to it satisfies (design principles 3.3,
 /// "资源修饰词说明写满足哪些等式"). They are written in any order and may be combined; a
 /// combination that cannot hold of one resource is reported by the semantic layer at the
 /// declaration, not here, so the parser accepts the words and nothing more. `resource` and those
@@ -1667,7 +1666,7 @@ static TK openOf(TK closer) {
 /// lossless. A name that is not there is reported by `parseIdentDef` in the same way.
 ///
 /// `wildcards` is the one place a `_` may stand among the names: the carrier of a declaration that
-/// destructures a tuple (`let (x, _) = t`). `let _ = e` accepts it already (design principles 3.9:
+/// destructures a tuple (`let (x, _) = t`). `let _ = e` accepts it already (design principles 3.6:
 /// a value dropped on purpose), and a name list of one of those keeps the same shape -- the `_` is
 /// closed as an `IdentDef`, as it is there, so the tree reads the same.
 void ParserImpl::parseBracketedIdents(TK closer, NK kind, bool wildcards) {
@@ -1707,13 +1706,13 @@ void ParserImpl::parseBracketedIdents(TK closer, NK kind, bool wildcards) {
 ///              | '...' typeExpr
 ///              | 'constas' identDef (':' typeExpr ('=' dataExpr)?)?
 /// The first alternative is a rule's or a fact's parameter, where `const` says the left side
-/// matches a constant there (design principles 9.11); everywhere else a parameter writes `var`,
+/// matches a constant there (design principles 11.2); everywhere else a parameter writes `var`,
 /// `constas` or nothing, and `const` is not a word a parameter takes.
 /// A rest parameter is written untyped and last in a function declaration's parameter list
-/// (design principles 5.5). A `constas` parameter may stand at any position in that list -- the
+/// (design principles 7.5). A `constas` parameter may stand at any position in that list -- the
 /// ordinary one or the `with` one, which are an ordinary parameter and a context parameter of
 /// the same declaration -- and is a compile-time value, not a runtime parameter (design
-/// principles 4.4, 5.4); it may write a default there, as either kind of parameter may
+/// principles 6.4, 7.4); it may write a default there, as either kind of parameter may
 /// (`with <constas stride: int = 1>`, `f(x: int, constas n: int = 1)`). A type written after a
 /// rest parameter, or left out of a `constas` one, is parsed so that the semantic stage can
 /// report it; the parameter lists of a lambda, a function type and a rule take neither.
@@ -1736,7 +1735,7 @@ void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allow
         return;
     }
     if (allowRest && (cur_ == TK::DotDot || cur_ == TK::Ellipsis)) {
-        // A parameter pack is written `...` (design principles 5.6); `...` is an interval, a
+        // A parameter pack is written `...` (design principles 7.6); `...` is an interval, a
         // composition or a stream type. Reported here, naming the spelling, and read on as the
         // pack it was meant to be, so one mistake is one sentence.
         if (cur_ == TK::DotDot) {
@@ -1761,7 +1760,7 @@ void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allow
     }
     if (allowConstas && cur_ == TK::KwConstas) {
         // `constas n: int` binds a compile-time value in a function declaration (design
-        // principles 5.4). The type is required, but leaving it out is parsed as well, so that
+        // principles 7.4). The type is required, but leaving it out is parsed as well, so that
         // the semantic stage reports it with a diagnostic instead of a bare syntax error.
         bump();
         parseIdentDef();
@@ -1769,7 +1768,7 @@ void ParserImpl::parseKeyParamPair(bool allowRest, bool allowConstas, bool allow
             parseType();
             // A `constas` parameter may write a default (`with <constas stride: int = 1>`,
             // `f(x: int, constas n: int = 1)`): the value a call leaves out is the
-            // declaration's constant, as it is for any other parameter (design principles 4.4).
+            // declaration's constant, as it is for any other parameter (design principles 6.4).
             if (eat(TK::Assign)) {
                 parseExpr();
             }

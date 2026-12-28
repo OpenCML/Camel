@@ -1,4 +1,4 @@
-// The graph's edges are data, sync and order (docs/design/effects/edges.cn.md; design
+// The graph's edges are data, sync and order (docs/design/evaluation/evaluation.cn.md; design
 // principles 3.1). An order edge only orders: it does not make either end execute. What makes a
 // write of `println` run is the region it is written in, not a
 // later write on the same resource (formal F2, item 7).

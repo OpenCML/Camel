@@ -2,7 +2,7 @@
 //
 // This program used to read the gradient of `sum<-1, false>(x)` over a `[2, 3]` operand -- `-1` as
 // "the last axis", the row sum -- and the axis reductions refuse a negative axis now: an axis is a
-// position counted from 0, and the row of this operand is axis `1` (design principles 5.4). The
+// position counted from 0, and the row of this operand is axis `1` (design principles 7.4). The
 // reading that used to stand here is `stated_sum_axis_gradient.cml` (axis `0`, the column sum) with
 // its lanes read at the other axis: `sum<1, false>(x)` is `[6.0, 15.0]`, the same lanes the old
 // spelling meant.
@@ -15,7 +15,7 @@
 import { grad } from autodiff
 import { sum, take } from tensor
 
-/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 12.1).
 with <w: float[...]>
 func total() => float {
     let lane = sum<-1, false>(w)

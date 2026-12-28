@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Faults travelling on a frame (design principles 3.9).
+ * Faults travelling on a frame (design principles 3.6).
  *
  * A node that faults hands a fault on instead of a value. The frame keeps it, and a node that
  * reads a value through a data or sync edge from the faulting node does not run: its value is the
@@ -102,7 +102,7 @@ inline bool nodeBlockedByFaultFrom(
 }
 
 /// Whether `node` has no value because a node it depends on has no value. The edges that carry a
-/// fault are the data edges and the sync edges (principle 3.9); an order edge only orders nodes
+/// fault are the data edges and the sync edges (principle 3.6); an order edge only orders nodes
 /// that both run, and a control input is a chain wait a GATE carries. A GATE emits no instruction
 /// in a bytecode engine, so its own bit is not set; its value is blocked when the value it forwards
 /// or a wait it carries is. A statement that reads such a GATE then sees the block through it.
@@ -180,7 +180,7 @@ inline bool prepareFaultedBranch(
 /// and the commit are ordered by the draft they share, and an order edge carries no fault; a body
 /// that is skipped leaves the commit unblocked by data or sync edges. The commit is therefore
 /// blocked by the frame's own fault, whichever node raised it, so all of the body's changes are
-/// in or none are (design principles 3.9, graph-editing 2).
+/// in or none are (design principles 3.6, graph-editing 2).
 inline bool faultBlocksBlockCommit(
     const camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
     camel::runtime::gc_node_ref_t node) {

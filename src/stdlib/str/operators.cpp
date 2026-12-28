@@ -58,7 +58,7 @@ std::string textOf(ArgsView &args, size_t index) {
 
 // ---------------------------------------------------------------------------------------------
 // A string is valid UTF-8 and its indices and lengths count code points (design principles
-// 11.1). Text that is only ASCII, the common case, is indexed directly.
+// 14.5). Text that is only ASCII, the common case, is indexed directly.
 // ---------------------------------------------------------------------------------------------
 
 slot_t __str_split__(ArgsView &with, ArgsView &norm, Context &ctx) {

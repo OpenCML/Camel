@@ -7,7 +7,7 @@
  * @file program_index.h
  * @brief What the debugger knows about one compiled program, by source line and by graph.
  *
- * Two directions (docs/technical/35_debugger.md, sections 2, 3 and 6):
+ * Two directions (docs/design/tooling/debugger.cn.md, sections 1, 3 and 6):
  *  - from a source line to the nodes whose origin starts on it, in three states of the program
  *    (as built, before the passes, as it runs), which is what verifies a line breakpoint or
  *    says why it cannot be, and what explains a line a step went past (4.2);
@@ -16,7 +16,7 @@
  *    a function, a lambda, or a subgraph of a function (the arm of a branch) that the stack
  *    folds into the function's frame (5.4).
  *
- * Names are full names (design principles 10.2): `module::path::name`, without the module for
+ * Names are full names (design principles 14.2): `module::path::name`, without the module for
  * the entry module's own, as the graph builder names graphs.
  *
  * Names come from the builders through the recorder of the semantic query layer
@@ -98,7 +98,7 @@ struct NodeInfo {
     std::string label;
 };
 
-/// What a graph is to the user (docs/technical/35_debugger.md, 5.4).
+/// What a graph is to the user (docs/design/tooling/debugger.cn.md, 1).
 enum class GraphRole {
     Function, // a function of the source (or the entry graph)
     Lambda,   // a function value written in another function: a frame of its own
@@ -205,7 +205,8 @@ struct LineResolution {
 };
 
 /// A line whose code the graph builder left out of the graph because nothing uses its result
-/// (design principles 3.1): what a line step that goes past it says (35_debugger.md, 4.2).
+/// (design principles 3.1): what a line step that goes past it says
+/// (docs/design/tooling/debugger.cn.md, 1).
 struct DroppedLine {
     int file     = -1;
     int line     = 0;

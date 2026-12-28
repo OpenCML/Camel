@@ -1,5 +1,5 @@
 /// The reading `ShapeOf<string>` gave before a `match type` case could carry a guard, written out
-/// beside the reading it gives now so the two can be compared in one binary (design principles 5.5,
+/// beside the reading it gives now so the two can be compared in one binary (design principles 7.5,
 /// the rule: "`ShapeOf<string>` becomes a compile error instead of `int[0]`").
 ///
 /// `UnguardedShapeOf` is the standard library's `ShapeOf` with the guard of its last case taken

@@ -2,7 +2,7 @@
 /// the two spatial lengths `(h + 2 * p - k) / s + 1` and `(w + 2 * p - k) / s + 1`, where `h`, `w`,
 /// `k`, `c`, `b` and `o` are dimensions of the arguments and the stride `s` and the padding `p` are
 /// `constas` parameters of the call. Where the call is written the result has its static shape, so a position
-/// that states it is checked (design principles 5.4).
+/// that states it is checked (design principles 7.4).
 import { shape } from array
 import { zeros } from tensor
 

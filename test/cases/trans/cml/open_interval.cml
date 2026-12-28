@@ -1,6 +1,6 @@
 // The interval written with an end left out, printed back as the interval it is. `1..` leaves the
 // stop out, `..4` leaves the start out and `..` leaves both out: each is the library's `Range`
-// record with the field the left-out end stands in having no value (design principles 4.2), and
+// record with the field the left-out end stands in having no value (design principles 6.2), and
 // `std::cml` writes that value as the marks a program writes, not as a literal of three fields --
 // the round trip of a printed program stays a round trip.
 //

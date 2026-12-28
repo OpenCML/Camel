@@ -306,12 +306,12 @@ camel examples/case-study/train.cml edits::drop_print std::nvm
 Nothing is printed and the exit code is 0: the commit takes the rewritten graph, and the program
 then runs to its end with every print gone. The same on the other three back ends.
 
-**Accepted, and nothing in section 4 of `docs/technical/17_graph_rewrite_api_contracts.md` says it
+**Accepted, and nothing in the invariants of `docs/internals/passes-rewrite.cn.md` says it
 should not be.** The validator's clauses are about the shape of a graph that exists -- anchors,
 ports, adjacency, branches, gates, callees, arity (clauses 1-7, and the branch-arm invariant of
 4.1) -- and about the types on an edge (4.2). None of them asks whether the program still does what
 it was declared to do. "The effects of the program are contained in what it declares" is R3
-(`docs/design/effects/analysis.cn.md` 4.1), which is queued and not landed; until it is, a rewrite
+(`docs/design/evaluation/effect-facts.cn.md`, section 4), which is queued and not landed; until it is, a rewrite
 that drops an effect is accepted, silently, and this reading is the evidence.
 
 Stated plainly, because the paper needs the sentence: **today a pass may delete an external write
@@ -403,7 +403,7 @@ cut with `...` below; the tool prints them whole):
 
 Three readings, and only the first is what the paper says today:
 
-1. **Renamed: identical.** 29941 bytes, same sha256. Design principles 9.5, "the graph interface
+1. **Renamed: identical.** 29941 bytes, same sha256. Design principles 10.4, "the graph interface
    does not see spelling by default": a change of names changes nothing in the canonical document.
 2. **Swapped: not the same graph, and not meant to be.** Both documents hold 63 nodes and 93 edges.
    The two constants `[2, -1, 1, 3]` (the `y` array) and `[1, 0, 0, 1, 1, 1, 2, 1]` (the `X` array)

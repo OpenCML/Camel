@@ -202,7 +202,7 @@ MathModule::MathModule(context_ptr_t ctx) : BuiltinModule("math", ctx) {
     // result type C++ computed before (`sqrt`, `shl`, `shr`, written out per spelling). The C++
     // side keeps the kernels, the executor, the operator traits, the numeric
     // semantics and the values.
-    // The constants are values (design principles 10.1): `math::pi`, written without
+    // The constants are values (design principles 14.1): `math::pi`, written without
     // parentheses, is the constant itself where it is used. (They were functions of no
     // arguments, `pi()`, while a module could export nothing but functions and types.)
     exportValue(Reference("pi"), std::make_shared<DoubleData>(std::numbers::pi));
@@ -227,7 +227,7 @@ bool MathModule::load() {
             "math:" + name,
             {.pure = true, .elementwise = false});
     }
-    // Their numeric semantics (design principles 7.1): after the traits, which the table checks
+    // Their numeric semantics (design principles 8.1): after the traits, which the table checks
     // a declaration against.
     declareMathOperatorSemantics();
     camel::core::DerivativeRegistry::instance().setRule("math:sqrt", &sqrtVjp);

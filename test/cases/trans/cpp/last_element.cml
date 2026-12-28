@@ -1,5 +1,5 @@
 // `last(xs)` (:struct/last_arr): the last element, of an array of one element too. Of the empty
-// array it is the fault a read of the position -1 gives (design principles 5.4): an array with no
+// array it is the fault a read of the position -1 gives (design principles 7.4): an array with no
 // last element has no value to give.
 
 func main() sync {

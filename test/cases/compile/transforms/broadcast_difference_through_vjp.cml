@@ -12,7 +12,7 @@
 // **Why this case exists.** `jvp_subtract`'s tangent is written `subtract_stated(dx, dw, shape(x),
 // shape(w))` and not `dx - dw`: the reverse law has to reduce each cotangent to the shape of the
 // operand it answers for, and on the reverse side that operand is a **tangent** -- a `float[...]`,
-// which states no extents (design principles 5.4) -- so the two shapes travel as operands of the
+// which states no extents (design principles 7.4) -- so the two shapes travel as operands of the
 // value half, where both operands are values. The reading below is what says the two lists arrive:
 // `dL/dw` is two numbers, the sum of what `w` fed, and not the `[2, 2]` cotangent it arrived on.
 //

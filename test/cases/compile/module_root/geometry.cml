@@ -1,5 +1,5 @@
 /**
- * Helper module: exported values (design principles 10.1), one of them computed from another,
+ * Helper module: exported values (design principles 14.1), one of them computed from another,
  * and a function that reads them.
  */
 

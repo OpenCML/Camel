@@ -18,7 +18,7 @@ namespace camel::core::type {
 class ArrayType;
 
 /**
- * How an array's elements are stored (design: docs/design/arrays-memory/README.cn.md 3.1).
+ * How an array's elements are stored (design: docs/design/values/memory.cn.md 1).
  * This is the single source of the decision: the runtime array representation reads it, and no
  * call site chooses a layout by hand.
  *
@@ -40,7 +40,7 @@ ArrayStorage arrayStorageFor(const Type *elementType);
 size_t arrayElementSize(TypeCode code);
 
 /// True for the element type codes a numeric array accepts: the compact numeric scalars and the
-/// complex numbers (design principles 5.4).
+/// complex numbers (design principles 7.4).
 bool isNumericScalarTypeCode(TypeCode code);
 
 /**
@@ -56,7 +56,7 @@ bool sameExtentConstraint(const ExtentForm &a, const ExtentForm &b);
  * one representative of every shape that differs only in how its names are spelled (`[n, m]` and
  * `[a, b]`, and `[m, n]` too, are the same shape; `[n, n]` is not `[n, m]`, and `[n]` is not
  * `[n + 1]`). Extents are linear forms over names and their equality is decidable (design
- * principles 5.4): two shapes are one type exactly when their canonical forms are equal.
+ * principles 7.4): two shapes are one type exactly when their canonical forms are equal.
  */
 std::vector<ExtentForm> canonicalShape(std::span<const ExtentForm> forms);
 
@@ -78,7 +78,7 @@ class ArrayTypeFactory {
 };
 
 /**
- * Immutable ArrayType: an element type plus a shape (design principles 5.4).
+ * Immutable ArrayType: an element type plus a shape (design principles 7.4).
  *
  * The shape is a prefix of extents and, possibly, an open rank:
  *  - `T[]` and `T[?]` are the same type: one unknown extent, a fixed rank of one;
@@ -137,7 +137,7 @@ class ArrayType : public CompositeType {
 
     /// What a value of this type is at rank zero: the element type, for an open rank with no
     /// prefix (`T[..]` includes rank 0, and a rank-zero array is that element, design principles
-    /// 5.4). nullptr for every other shape -- `T[]` and `T[?]` state one dimension, and
+    /// 7.4). nullptr for every other shape -- `T[]` and `T[?]` state one dimension, and
     /// `T[3, ..]` needs at least the dimensions its prefix states. A rank-zero array is not a
     /// separate type (the design says so), so this is not a new type: it is the type the value of
     /// that rank has, and the type a value must have to enter `T[..]` at that rank.
@@ -150,16 +150,16 @@ class ArrayType : public CompositeType {
     ArrayType *withElementType(Type *elemType) const;
 
     /// The type of the elements this array gives along its first dimension (design principles
-    /// 5.4: `t[i]` takes the i-th along the first dimension, one row when it has more than one).
+    /// 7.4: `t[i]` takes the i-th along the first dimension, one row when it has more than one).
     /// One dimension fewer: the element itself for a rank-1 array, `T[d1, ...]` for `T[d0, d1,
     /// ...]`, the element type for a nested array (`T[]` of `T[][]`), and the same open-rank
     /// array when the rank is open. `for x in xs` takes these for every array of every rank, and
-    /// the core owns the rule (design principles 5.4): the builder states the element port with
+    /// the core owns the rule (design principles 7.4): the builder states the element port with
     /// it, the loop interface checks the port against it, and the executors take one of these a
     /// round.
     Type *firstDimensionElement() const;
 
-    /// The type of the elements this array gives along `axis` (design principles 5.4: a position
+    /// The type of the elements this array gives along `axis` (design principles 7.4: a position
     /// written on a dimension takes that dimension out of the result, for every rank and every
     /// dimension). One dimension fewer: `T[d0, ..., dk-1, dk+1, ...]` for an axis inside the
     /// stated extents, the element type when no dimension is left, and the same open-rank array
@@ -189,7 +189,7 @@ class ArrayType : public CompositeType {
     virtual CastSafety castSafetyFrom(Type *sourceType) const override;
     /// Whether a value of `sourceType` enters this array type, judged by the two types' structure:
     /// a value of the element type is the value of the open rank (the slot holds the rank-zero
-    /// array that *is* the element, design principles 5.4), and an array this type holds -- the
+    /// array that *is* the element, design principles 7.4), and an array this type holds -- the
     /// same element type, a rank the type states -- is the same value. Both steps move nothing and
     /// cannot fail. A shape this type states and the source leaves open is a conversion the program
     /// writes (`as`), not an entering, and `T[..]` read as `T` is a shape check
@@ -203,7 +203,7 @@ class ArrayType : public CompositeType {
     /// (they are `?`); what `var` bindings hold. A named pack is dropped.
     virtual Type *widened() const override;
     /// A literal beside a numeric array is an element of it (`x * 2.0` with `x: f32[3]`), so it
-    /// takes the array's element type (design principles 5.1). An array whose element type is a
+    /// takes the array's element type (design principles 7.1). An array whose element type is a
     /// name nobody gave yet gives none.
     virtual Type *literalOperandType() const override;
 
@@ -243,18 +243,18 @@ bool isNumericArrayType(const Type *type);
 
 /// True for the type of an array literal written with no element type at all (`[]`): its element
 /// type is `Void` — and nobody wrote one, so every position it stands in fixes it (design
-/// principles 5.1, 5.2).
+/// principles 7.1, 7.2).
 bool isUntypedArrayType(const Type *type);
 
 /// True for `Void` itself and for an array whose element type nobody wrote (`Void[]`, `Void[..]`
 /// and the further dimensions of one): what a type is left with where an element type is not
 /// stated. `Void` is the "no value" marker rather than an element type, so a type variable takes
 /// no such type: the empty literal `[]` is one, states no element type, and leaves the position it
-/// stands in to state one — and a generic parameter states none (design principles 5.1, 5.2).
+/// stands in to state one — and a generic parameter states none (design principles 7.1, 7.2).
 bool isElementTypeUnstated(const Type *type);
 
 /// Whether a value's type goes from `T` to `T[..]`, or back from `T[..]` to `T`: the two edges the
-/// run represents with a rank-zero array (design principles 5.4 -- a rank-zero array *is* the
+/// run represents with a rank-zero array (design principles 7.4 -- a rank-zero array *is* the
 /// element, so the conversion is invisible to the program: the same value, the same printing, the
 /// same comparison, and `numel` of it answers `1` while `shape` answers `[]`).
 ///

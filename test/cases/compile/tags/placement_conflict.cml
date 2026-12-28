@@ -1,5 +1,5 @@
 /// Two placements on one node give one attribute key two values: a conflict, not a
-/// choice left to declaration order (docs/design/gpu/README.cn.md 2.1).
+/// choice left to declaration order (docs/design/targets/gpu/placement.cn.md 2).
 
 import tiles
 

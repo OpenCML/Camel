@@ -96,7 +96,7 @@ const IMPORTS_NOTHING = path.join(REPO_ROOT, 'test', 'cases', 'runtime', 'import
 const PINNED_PHASES = ['parse', 'gct', 'declare']
 
 // The modules whose `.cml` beside a C++ `.cmo` declares the operators of that module (design
-// principles 6.4): their declarations are the work `declaration.cost` measures. Derived from the
+// principles 9.4): their declarations are the work `declaration.cost` measures. Derived from the
 // tree, so a new declaration module is counted without editing this tool.
 const DECLARATION_MODULES = declarationModules().map((module) => module.name)
 if (DECLARATION_MODULES.length === 0) {

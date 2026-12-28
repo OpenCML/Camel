@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The size of a value, by its kind (design section 1.5): the sweep, the profiler and everything
- * else asks here, and no value records its own size. The kind names the class, and the class's
- * `sizeof` is the fixed part of the answer; the rest is what that value's payload is made of,
- * read from the value's own fields (a string's length, an array's rank and the bytes it was born
- * with, a table's slot count). The allocator's own header still records the total today, so a
- * debug build compares the two answers at every read taken from a space that holds values, and
+ * The size of a value, by its kind (docs/internals/values-memory.cn.md 4): the sweep, the profiler
+ * and everything else asks here, and no value records its own size. The kind names the class, and
+ * the class's `sizeof` is the fixed part of the answer; the rest is what that value's payload is
+ * made of, read from the value's own fields (a string's length, an array's rank and the bytes it
+ * was born with, a table's slot count). The allocator's own header still records the total today,
+ * so a debug build compares the two answers at every read taken from a space that holds values, and
  * the release paths compare them in every build (mm/alloc/free_list.h).
  */
 

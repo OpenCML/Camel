@@ -325,7 +325,7 @@ def main():
     if decided is not True:
         failures.append(
             "renamed: renaming a local changed the graph the transform produced, and a name is for "
-            "a reader (design principles 9)"
+            "a reader (design principles 10)"
         )
     elif code != 0:
         failures.append(f"renamed: exit {code} for a `true` verdict")

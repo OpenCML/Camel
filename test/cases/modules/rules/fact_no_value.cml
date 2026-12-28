@@ -3,7 +3,7 @@
  *
  * `drop_by_one`'s condition asks `sub(x, node_of(c)) == 1`: the parts are the factor's node and
  * the coefficient's node, and a subtraction is not a product, so the query finds nothing. A
- * condition is the test of whether the rule applies here (design principles 4.4), so a query that
+ * condition is the test of whether the rule applies here (design principles 6.4), so a query that
  * finds nothing makes it false and the rule does not apply -- the product stays, and the pass goes
  * on to the next rule.
  *

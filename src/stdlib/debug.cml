@@ -14,9 +14,9 @@
  * The write names the resource `channel`, declared `observed`: only written, and in the semantics
  * the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
  * differential test compares nothing of it -- while in the build it is the output the debugger
- * asked for (docs/design/effects/README.cn.md, "调试观察"). The observation is passive: it runs
+ * asked for (docs/design/evaluation/resources.cn.md, "调试观察"). The observation is passive: it runs
  * only when the region it stands in already runs and its value inputs are already computed, and
- * it never makes a computation run (design release principles 121; evaluation/resources 66-67).
+ * it never makes a computation run (design principles 3.1; docs/design/evaluation/resources.cn.md 3).
  * A pass must not delete it or merge two of them into one.
  *
  * A failure to format the value changes no program result: one explanatory line is written to

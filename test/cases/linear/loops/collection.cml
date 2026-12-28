@@ -1,10 +1,10 @@
 // Collection slots have no source syntax (camel/runtime/loop.h, "Collection slots"): the
 // test-only pass `test::loop_collect` adds two slots inside each sequence-valued LOOP node. The
-// program's loop value is still the sequence of its states after the rounds (design/release
-// reference repetition 2.1 and 5), read from the sequence's member of the node; where the program
+// program's loop value is still the sequence of its states after the rounds (
+// docs/reference/repetition.cn.md 2.1 and 5), read from the sequence's member of the node; where the program
 // prints that sequence, the pass prints the two tapes after it, so each sequence row is followed
 // by the two tape rows. A `for` over an array prints the array of states, and a while-only loop's
-// value is a stream (design/release streams 1.1), so its two rows collect their stream in the
+// value is a stream (docs/reference/repetition.cn.md 5), so its two rows collect their stream in the
 // program. The four shapes, and the two ways a loop runs no rounds.
 func main() sync {
     println(loop acc = 0 for x in [1, 2, 3] do acc + x)

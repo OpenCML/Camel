@@ -1,7 +1,7 @@
 /**
  * A lambda whose parameter writes no type and whose position expects no function type is an
  * error at that parameter (SemanticDiag::LambdaParameterWithoutType), never a silent `any`
- * (design principles 5.9, 5.10). This one is bound by a `let` with no annotation.
+ * (design principles 7.9, 7.10). This one is bound by a `let` with no annotation.
  */
 
 func main() sync {

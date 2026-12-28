@@ -678,7 +678,7 @@ validateProgram(const Program &p, InputBindings bindings, std::vector<bool> *ext
             continue;
         }
         if (n.op == "sum_all" || n.op == "mean_all") {
-            // The annotation is the elements' type (design principles 7.3) and the kernel casts
+            // The annotation is the elements' type (design principles 8.3) and the kernel casts
             // its f64 accumulator into it once; the device has the two float widths only.
             require(
                 (n.dtype == DType::F32 || n.dtype == DType::F64) && n.shape.empty() &&

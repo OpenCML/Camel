@@ -14,7 +14,7 @@
  * loop's value and read after it, a second loop after it, the loop as a statement only (nothing takes
  * its value), the loop's value returned with no statement after it, and the same program inside a
  * `sync` function. There is no `break` to test -- the language has none, and a loop ends early
- * through the condition on its head (design principles 3.10).
+ * through the condition on its head (design principles 4.3).
  */
 func after_statement() => int {
     let n = (loop k = 0 while k < 2 do {

@@ -1,5 +1,5 @@
 /**
- * The bound of design principles 5.5, and nothing subtler: every arm of `churn` hands it a value
+ * The bound of design principles 7.5, and nothing subtler: every arm of `churn` hands it a value
  * of a different scalar type, so its instance keys are many and none of them is built out of
  * another -- no type argument grows along the call cycle, which is refused on its own
  * (GenericTypeArgumentGrows) -- and what stops the program is the count of instances of one

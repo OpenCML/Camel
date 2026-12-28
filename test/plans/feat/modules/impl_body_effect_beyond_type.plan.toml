@@ -7,7 +7,7 @@ One `#impl` body, twice: as a body that does more than the operator it implement
 one that does what it declares.
 
 A body written in Camel for a body-less declaration is that operator's semantics, and a direct call
-of the function is one OPER of the kernel (design principles 10.4), so the body is a graph no walk
+of the function is one OPER of the kernel (design principles 8.8), so the body is a graph no walk
 from the root reaches. That is why the judgement is not about reachability: what the body does is
 what every call of the operator does, and a caller that reads the declaration has to be able to
 trust it. `bodyWithinDeclaration` compares the footprint of the body with the resource spec of its

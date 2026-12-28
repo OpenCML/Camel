@@ -6,15 +6,15 @@
  *
  * A tensor is an array of one scalar element type: f32, f64, bf16, f16, i32, i64 or bool.
  * The element type a program writes is the one the tensor stores (design
- * principles 5.1, "no implicit conversions between numeric types";
- * design/arrays-memory plan 5.2, "element type exact"): `f64[..]` holds
+ * principles 7.1, "no implicit conversions between numeric types";
+ * docs/design/values/arrays.cn.md 1, "element type exact"): `f64[..]` holds
  * f64 and `i32[..]` holds i32. There is no storage dtype that a written
  * type is replaced with.
  *
  * bf16 and f16 are stored as two bytes (camel/core/rtdata/half.h) and are written only by a
  * conversion that rounds into them. A conversion the program writes (`cast`) is the precision it
  * asked for and needs no permission: `change_precision` governs a computation the compiler moves
- * to lower precision (design principles 7.2-7.3). Every kernel
+ * to lower precision (design principles 8.2-8.3). Every kernel
  * computes a bf16 or f16 element in f32 and rounds it once when it stores it: the same one
  * arithmetic path for every elementwise operator, stated in `elementwise.cpp` and pinned by the
  * dtype test plan.

@@ -35,7 +35,7 @@ extern std::string logLevelArg;
 namespace Diag {
 /// "text" (source excerpts), "short" (one line per diagnostic) or "json". Resolved after
 /// parsing from the option alone: `--diag-format <format>`, else "text". It is not read out of
-/// the environment (design principles 9.3), and every format is written to standard error.
+/// the environment (design principles 10.3), and every format is written to standard error.
 extern std::string format;
 /// --color auto|always|never (default auto: colours only on a terminal).
 extern std::string color;

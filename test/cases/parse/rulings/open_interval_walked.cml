@@ -2,7 +2,7 @@
  * A walk over a range counts the integers it has, and a range written with its stop left out has no
  * last integer: `loop s = 0 for x in 1.. do s + x` counts to an end that is not there, so it is
  * refused by name where the walk is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` (design
- * principles 4.2). The refusal is a compile-time one and not the runtime fault `RangeWithoutEnd`,
+ * principles 6.2). The refusal is a compile-time one and not the runtime fault `RangeWithoutEnd`,
  * because the head writes the range with its end left out and the compiler can see it (12-05: what
  * the compiler knows is a compile error, what only the run knows is a fault). The value `1..`
  * itself is not refused -- a subscript fills its end in from the array it slices -- and a head that

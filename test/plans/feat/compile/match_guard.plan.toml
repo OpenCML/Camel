@@ -77,7 +77,7 @@ expect_output_contains = ["Index 5 is out of range for an array of length 3"]
 
 [[tests]]
 name = "match_guard.literal_type"
-desc = "A pattern literal takes the type of the value it is matched against (design principles 5.1), guard or no guard: `case 3` on an `f32` is 3.0 and is taken for 3.0, `case 4 | 5` shares one guard across the alternatives, and a false guard drops that case as any other. Without the conversion the guarded case compared an `f32` with an `int` and the program did not compile at all."
+desc = "A pattern literal takes the type of the value it is matched against (design principles 7.1), guard or no guard: `case 3` on an `f32` is 3.0 and is taken for 3.0, `case 4 | 5` shares one guard across the alternatives, and a false guard drops that case as any other. Without the conversion the guarded case compared an `f32` with an `int` and the program did not compile at all."
 kind = "behavior"
 case = "../../../cases/compile/match_guard/literal_type.cml"
 args = ["${case}", "${backend}"]

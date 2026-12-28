@@ -2,7 +2,7 @@ id = "compile.equality"
 order = 333
 tier = "fast"
 tags = ["feat", "compile", "equality", "types"]
-desc = "`==` and `!=` by content on arrays, tuples and structs, and `contains` on strings (design principles 4.2): the four back ends, the optimisation pipelines, and what is refused at compile time"
+desc = "`==` and `!=` by content on arrays, tuples and structs, and `contains` on strings (design principles 6.2): the four back ends, the optimisation pipelines, and what is refused at compile time"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -88,7 +88,7 @@ expect_output_contains = ["err_types_differ.cml:2:23: [Error]: No matching funct
 
 [[tests]]
 name = "equality.null_test_never_null"
-desc = "A null test on a value that cannot be null is fixed, not open: `x` has type `int`, so `x == null` is always false, and the report says so -- naming the value, its type and the answer -- while the program still runs on the fixed answer. Design principles 3.8."
+desc = "A null test on a value that cannot be null is fixed, not open: `x` has type `int`, so `x == null` is always false, and the report says so -- naming the value, its type and the answer -- while the program still runs on the fixed answer. Design principles 3.7."
 kind = "negative"
 case = "../../../cases/compile/equality/null_test_never_null.cml"
 args = ["${case}"]

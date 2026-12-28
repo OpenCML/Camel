@@ -3,7 +3,7 @@
 Experimental bundled C++ module for compiling pure Camel tensor function graphs
 to NVIDIA CUDA kernels. It builds with Camel and is imported with `from tiles`.
 This is the first executable foundation of the
-[indexed computation proposal](../../../docs/design/indexed-computation/README.md),
+[indexed computation proposal](../../../docs/design/targets/gpu/indexed.cn.md),
 not an implementation of its complete language, scheduling, or optimization model.
 
 ```cml
@@ -56,7 +56,7 @@ A host observation of the whole state downloads its resident arrays together and
 original moment type and authoritative step.
 The census omits the internal host operations that unpack and rebuild the state.
 
-A `#on(tiles::gpu(0))` label asks for the device explicitly (design principles 13.4):
+A `#on(tiles::gpu(0))` label asks for the device explicitly (design principles 13.7):
 
 ```cml
 import { Tensor } from tensor
@@ -70,7 +70,7 @@ host) is chosen at run time with `--devices`. `tiles::compile` reads the label a
 every operator written in the scope — including the ones written in the functions it calls —
 must have a device program, and a scope the device cannot serve is a compile error, never a host
 run. A scope the pass cannot serve makes it fail, and its failure is an error value (design
-principles 9.1: a pass is `(f: F) => F!`): `GpuScopeUnsupported` names the scope, every operator
+principles 10.1: a pass is `(f: F) => F!`): `GpuScopeUnsupported` names the scope, every operator
 it cannot run and the reason each one gives — an operator no module lowers for the device at all,
 one the back end has a program for but not for this shape, or one whose module provides none. The
 value reaches the exit unhandled, so it is reported on standard error with a non-zero exit code,
@@ -81,7 +81,7 @@ run has no device to serve it): the miss is a scheduling decision, so it is a di
 fault, and no `#on(tiles::gpu(0))` scope is claimed — the graph may be one no tag covers. A `#on(host)` block inside
 the scope is the
 explicit host escape and stays the host's. Without `tiles::compile` in the pipeline nothing reads
-the label, and the compiler warns that the tag has no reader (design principles 9.4). Outside a
+the label, and the compiler warns that the tag has no reader (design principles 9.6). Outside a
 `#on(tiles::gpu(0))` scope, a node the device cannot take is left on the host: that host side is this operator's
 own contract (`run_preferred_resident`, the GPU design's §6 item 3), not a defect to remove.
 
@@ -268,7 +268,7 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   retained); `download` brings them back to the host. Leaves that are already
   ordinary values pass through, and both are the identity when the run has no device.
   Both are pure calculations: a move keeps the value and its type, and where a data block
-  lives is not observable (docs/design/release/targets/gpu/values.cn.md 3), so calls may be merged or
+  lives is not observable (docs/design/targets/gpu/values.cn.md 3), so calls may be merged or
   dropped like any other pure computation. Both transfers complete before returning;
   repeated downloads preserve the device value. Empty tensors are supported. Scalar
   transfers preserve f32, f64 and i64 bits.

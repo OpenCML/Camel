@@ -1,8 +1,8 @@
-// A struct as a loop's state, read one position at a time (design/release reference `repetition`
+// A struct as a loop's state, read one position at a time (docs/reference/repetition.cn.md
 // 2.1): the value is the sequence of the structs the rounds leave, in round order, with no initial
 // state -- four rounds are four structs; the `while` form hands it out as a stream, collected here
 // to read positions. The fields of a struct state are the loop's state components (design
-// principles 10.5), and each position must be that round's struct: the counter grows by one and
+// principles 3.5), and each position must be that round's struct: the counter grows by one and
 // the array by one element from position to position, and no position shows a later round's array.
 //
 // Hand-computed, starting from { xs: [0], n: 0 }, the body appending 7 and counting up:

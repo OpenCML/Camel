@@ -1,7 +1,7 @@
 // The gradient of a lane mean whose answer is the element itself.
 //
 // One axis, `keepdims = false`, on a rank-one operand: the mean of four values answers one value,
-// and a rank-zero answer *is* its element (design principles 5.4). So the cotangent the reverse law
+// and a rank-zero answer *is* its element (design principles 7.4). So the cotangent the reverse law
 // is handed has no shape -- and the law's port is `T[...]`, whose slot is an array.
 //
 // A mean of four elements divides by four, so every position gets a quarter:

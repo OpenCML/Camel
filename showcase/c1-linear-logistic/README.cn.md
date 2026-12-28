@@ -77,7 +77,7 @@ python showcase/c1-linear-logistic/compare.py --profile standard   # 写 RESULTS
 - 每一步的损失经过优化器放大：逻辑回归在 `lr = 0.05` 下，单步 1e-7 量级的差在几十步内
   可放大到 1e-2，因此记录步用 `2e-02` 相对（实测最坏 1.2e-02）；
 - 最终损失用 `1e-02` 相对，最终指标（MAE / 准确率）用 `1e-02` 绝对；
-- 两边不是逐位相等，也不可能：设计原则 7 只对同一后端的同一算法承诺逐位相等。
+- 两边不是逐位相等，也不可能：设计原则 8 只对同一后端的同一算法承诺逐位相等。
 
 `compare.py` 在任一界限被越过时以非零码退出，所以计划项失败就是真的数值不一致。
 
@@ -94,7 +94,7 @@ python showcase/c1-linear-logistic/compare.py --profile standard   # 写 RESULTS
 
 ### 求导的写法
 
-设计原则 9.9：权重是 `with` 参数，
+设计原则 12.1：权重是 `with` 参数，
 `with_grad(loss)<m>(x, y)` 对第一个 `with` 参数求导，返回与 `m` 同型的梯度；其余
 `with` 参数是常量，普通参数是数据。本示例把 `with_grad(loss)` 绑定在循环外，循环内
 带权重调用。

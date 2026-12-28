@@ -2,7 +2,7 @@ id = "modules.tensor.comparison"
 order = 364
 tier = "fast"
 tags = ["feat", "modules", "tensor", "comparison"]
-desc = "a === b is the elementwise comparison of two arrays and a == b is the whole one (design principles 4.2)"
+desc = "a === b is the elementwise comparison of two arrays and a == b is the whole one (design principles 6.2)"
 
 [[tests]]
 name = "tensor.comparison"

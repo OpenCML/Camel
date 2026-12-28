@@ -31,14 +31,14 @@ gc_node_ref_t bridgeMacroRewriteControl(
     auto &draft = transaction.edit();
     // The node a macro rewrote may be a statement of a `sync` block: the gate then takes its place
     // in the chain (takeStatementPlace, called by the caller), so a gate is needed even when
-    // nothing ordered the node (docs/design/effects/edges.cn.md 1.5). The chain itself answers
-    // whether the node has a place to hand over.
+    // nothing ordered the node (docs/design/evaluation/evaluation.cn.md 2). The chain itself
+    // answers whether the node has a place to hand over.
     const bool wasStatement = !draft.syncUsersOf(replacedNodeId).empty() ||
                               camel::runtime::isBlockValue(draft, replacedNodeId);
     // Something may also have ordered the replaced node: an effect written between two others on
     // one resource carries an order edge, and the edges move with the node (takeStatementPlace ->
     // replaceOrderEdgesAt). A materialized value is the work's result and not the work, so it is a
-    // node nothing orders and no order edge may sit on (design principles 4.6): the gate is what
+    // node nothing orders and no order edge may sit on (design principles 3.4): the gate is what
     // keeps the place the value may not take.
     const bool wasOrdered = draft.isOrdered(replacedNodeId);
     if (!wasStatement && !wasOrdered && draft.normUsersOf(replacedNodeId).empty() &&

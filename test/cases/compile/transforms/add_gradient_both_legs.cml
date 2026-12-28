@@ -25,7 +25,7 @@ import { abs, max } from math
 import { sum } from tensor
 import { vjp } from vjp
 
-/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 12.1).
 with <b: float[3]>
 func loss_with(x: float[3]) => float {
     let e = x + b

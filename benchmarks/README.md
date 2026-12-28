@@ -1,8 +1,8 @@
 # Camel Tensor Benchmarks
 
 Reference harness for comparing Camel against PyTorch, TensorFlow and ONNX Runtime
-on four small inference models (design record:
-`docs/technical/25_tensor_stack_and_onnx_export.md`, sections 1 and 5).
+on four small inference models (the export passes
+are described in `docs/design/targets/export.cn.md`).
 
 This file is the **contract** the Camel implementations (`<model>/model.cml`) and
 the Camel ONNX exporter must follow. The harness contributes no kernels; it only

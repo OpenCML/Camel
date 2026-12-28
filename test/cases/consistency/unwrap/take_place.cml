@@ -1,5 +1,5 @@
 /**
- * The take and `try` are inverses down to the place the error records (design principles 3.9):
+ * The take and `try` are inverses down to the place the error records (design principles 3.6):
  * an error value records where it was made; `x!` raises it as a fault at the `!` and carries that
  * place; the error value a block hands back records the place again, not the `!` where the fault
  * was reported. An error a built-in operator made records the operator's name, which no file

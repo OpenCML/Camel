@@ -23,7 +23,7 @@ enum class StreamAnswer : uint8_t { Element = 0, End = 1, Fault = 2, Pending = 3
 
 /// One consumption of a stream, and the state it keeps while it runs. A value is a recipe and
 /// nothing else: consuming it twice runs it twice, and a copy of the value starts nothing (design
-/// principles 5.4). The state of a consumption therefore lives here, in the activity, and it
+/// principles 5.3). The state of a consumption therefore lives here, in the activity, and it
 /// belongs to whoever opened it -- for a loop, that is the frame running the loop, and the plan
 /// holds the activity's index in the frame's table of open iterations, never a pointer
 /// (camel/runtime/exec_plan.h, `ExecLoop::cursorSlot`).

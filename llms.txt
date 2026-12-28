@@ -12,8 +12,8 @@
 
 ## More
 
-- [Language reference](docs/language/README.md): the language by topic, in depth, with examples and
-  their output (Chinese; English under `docs/language/en/`).
+- [Language reference](docs/reference/README.cn.md): the language by topic, in depth, with examples and
+  their diagnostics (Chinese).
 - [Design principles](docs/design-principles.cn.md): what the language is for and the trade-offs
   behind it. Normative: where it disagrees with any other document or with the implementation, it
   wins (Chinese).
@@ -22,4 +22,4 @@
 - [Diagnostics reference](docs/diagnostics.md): generated from the registry, every diagnostic with
   its code, message, help and a program that raises it.
 - [Command line](docs/cli.cn.md): how to run a program, choose passes and read the graph.
-- [Tutorial](docs/tutorial/tutorial.cn.md): from the first program onwards.
+- [Tutorial](docs/tutorial/README.cn.md): from the first program onwards (Chinese).

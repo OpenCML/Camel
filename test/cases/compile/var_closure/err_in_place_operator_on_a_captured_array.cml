@@ -2,7 +2,7 @@
  * `xs = xs->sort` inside a closure: the callee is an operator with an in-place form, and the
  * compiler rewrites the statement into the three in-place operations. The last of them writes a
  * name the closure holds the value of, so the program is refused by the capture rule (design
- * principles 3.5, 197) and not by the rule that answers a call with no overload.
+ * principles 3.5) and not by the rule that answers a call with no overload.
  *
  * The order matters: the rewrite is settled before the assignment is built, so a rewrite that
  * declines to run leaves the call as written and the report becomes `NoMatchingFunction` -- a

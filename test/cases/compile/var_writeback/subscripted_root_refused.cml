@@ -1,6 +1,6 @@
 // The name a `var` argument starts with is the write-back target, and a subscript's element is known
 // only at run time: `f(xs[0], xs[1])` writes back into `xs` twice, which the rule refuses by the name
-// (design principles 3.5, 198).
+// (design principles 3.5).
 
 func combine(var x: int, var y: int) => int {
     return x + y

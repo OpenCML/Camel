@@ -1,4 +1,4 @@
-// An error value in a T! position is that position's failing arm (design principles 3.9): the
+// An error value in a T! position is that position's failing arm (design principles 3.6): the
 // declared return type reaches every arm of the `if`, so a `T!` function may write
 // `return if c then error('Bad', 'c was true') else v`, and the kinds and messages of the error
 // value arrive in the failed arm of the call (the rule). Without a position

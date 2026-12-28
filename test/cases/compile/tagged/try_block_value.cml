@@ -1,5 +1,5 @@
 /**
- * `try { ... }` is a block expression (design principles 3.9): the block is its own graph, and the
+ * `try { ... }` is a block expression (design principles 3.6): the block is its own graph, and the
  * faults that arise in it become error values at its exit. So the value of the expression is the
  * block's value with `!` appended, and a block whose value already is `U!` keeps `U!` -- a boundary
  * adds no second `!`. The block is applied where it is written, so the names it uses from outside

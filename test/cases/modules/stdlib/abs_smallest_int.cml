@@ -11,7 +11,7 @@
  * four lines: the interpreters through the operator's kernel, and the program `std::cpp` writes
  * through `rt::intAbs` (the wrap, in the generated file).
  *
- * `main` declares no return type: design principles 9.8 makes what `main` returns an output effect
+ * `main` declares no return type: design principles 10.6 makes what `main` returns an output effect
  * of the driver, so a declared return type has the interpreters print one more line than the
  * standalone program compiles to, and the lines this case is about are the four it prints itself.
  */

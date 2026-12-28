@@ -101,7 +101,7 @@ Type *withoutResourceClause(Type *type) {
 } // namespace
 node_handle_t Builder::literalDataInType(const GCT::node_ptr_t &gct, Type *expected) {
     // A literal in a position takes the position's type while it is made (design principles
-    // 5.1): the value written is converted exactly, and a composite literal element by element.
+    // 7.1): the value written is converted exactly, and a composite literal element by element.
     // Making it in its own type first would leave that literal unused in the graph; every
     // other conversion of a value into its position is coerceTo (checkValue).
     if (gct == nullptr || gct->type() != GCT::NodeKind::DATA || expected == nullptr) {
@@ -118,7 +118,7 @@ node_handle_t Builder::literalDataInType(const GCT::node_ptr_t &gct, Type *expec
         return nullptr;
     }
     // `null` is the compile-time constant of the nullable type it stands in (design principles
-    // 4.4, 5.1): it is made in the position's type while it is made, so a position that requires a
+    // 6.4, 7.1): it is made in the position's type while it is made, so a position that requires a
     // constant -- a parameter default is the one that needs it today -- gets a value of the type,
     // not a cast of one (coerceTo registers the same constant for the positions that already hold
     // the literal's own node). Only a `T?` has a `null`: where no nullable type is expected the
@@ -182,7 +182,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
     if (isComposite(dataType)) {
         // An integer literal above INT64_MAX is kept as the u64 it is; with no position that
         // names a type holding it, the literal's own type is the default `int` (design
-        // principles 5.1), so an array of such literals outside a position asking for `u64`
+        // principles 7.1), so an array of such literals outside a position asking for `u64`
         // elements is reported at the element where it was written. A declaration or a
         // parameter of `u64[]` built the literal in that type in the GCT, and an argument or a
         // return stands in a position the GIR names.
@@ -226,7 +226,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             std::vector<std::string> refNames;
             for (const auto &ref : composedData->refs()) {
                 // An array literal keeps a generic function element as the template it is (design
-                // principles 5.5; generics 5.4); the other composite literals have no such list.
+                // principles 7.5; generics 5.4); the other composite literals have no such list.
                 const auto &refNode =
                     elementNodeOf(std::string(ref), gct, dataType->code() == TypeCode::Array);
                 refNames.push_back(std::string(ref));
@@ -236,7 +236,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             // A literal array whose elements are all generic function values is not a value with
             // elements at run time: what it holds is a compile-time list of templates, and which
             // template an element is must be known where a value is taken from it (design
-            // principles 5.5; generics 5.4). The literal's node is a constant the program never
+            // principles 7.5; generics 5.4). The literal's node is a constant the program never
             // reads as a value; a subscript whose index the program fixes takes a template out of
             // the list (`genericFunctionFromContainer`), and a static expansion walks it.
             const auto *writtenElements    = GCT::Tree::of(gct)->literalElementsOf(data);
@@ -298,7 +298,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             // element, even when one of its elements is computed: it is a FILL then, not one
             // constant, and the elements it wrote kept their default types before this
             // (`{ n: x, t: (1.0, 2.0) }` was a `(float, float)` field where the declaration says
-            // `(f32, f32)`; design principles 5.1). A position the literal does not fit leaves it
+            // `(f32, f32)`; design principles 7.1). A position the literal does not fit leaves it
             // the type its own elements give it, and the place it was written in reports the
             // mismatch, as it did.
             Type *position        = expectedValueType_;
@@ -319,7 +319,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             if (positioned == nullptr && dataType->code() == TypeCode::Array && !refTypes.empty()) {
                 // The element type of the literal: what its literal elements fixed (`[x, 5]` is
                 // an `int[]`), else what the computed elements join to (`[x, null]`, `[a, b]` with
-                // an `int` and an `int?`; design principles 3.8, 5.1). An element that is not of
+                // an `int` and an `int?`; design principles 3.7, 7.1). An element that is not of
                 // it enters it, or is reported: an `int` value is not a `float`. A literal whose
                 // element type the position names is built with it already (`let xs: float[] =
                 // [n, m]`), so a nested literal never reads the type of an outer position.
@@ -349,8 +349,8 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                     }
                     // A value the element type does not take as it stands: nothing is converted
                     // here beyond what entering the type means (`int` into `int?` is a cast, an
-                    // `int` into an `f32` is not a conversion at all -- design principles 3.8,
-                    // 5.1), and what does not fit is reported at the element itself, where the
+                    // `int` into an `f32` is not a conversion at all -- design principles 3.7,
+                    // 7.1), and what does not fit is reported at the element itself, where the
                     // literal wrote it, not at the name it is read from.
                     const GCT::Tree::LiteralElement *element = nullptr;
                     if (written != nullptr && i < holes.size() && holes[i] < written->size()) {
@@ -373,7 +373,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                            ? dataType
                            : tt::as_ptr<CompositeType>(dataType->clone())->resolve(refTypes));
             // A construction fixes the resources its open members carry from the values it is
-            // built from (design principles 5.1; release evaluation, resources in any position):
+            // built from (design principles 7.1; release evaluation, resources in any position):
             // `{ act: bump }` is a `Holder` whose `act` writes the handle `bump` writes, and the
             // later read of the field carries that resource with the value. The position states
             // the shape, not the callback the construction writes into it; the member types come
@@ -500,7 +500,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             }
             // The literal part of the array takes the element type the computed part gave the
             // array: a constant element written as an unnamed struct in another order is copied
-            // into the named type it enters (design principles 5.2), so every slot is of the
+            // into the named type it enters (design principles 7.2), so every slot is of the
             // array's element type.
             data_ptr_t literalData = positioned != nullptr ? positioned : data;
             if (positioned == nullptr && filledType->code() == TypeCode::Array &&
@@ -511,7 +511,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             }
             // The computed element enters the slot the position gives it, and where the two types
             // stand on the edge between `T` and `T[..]` the value is converted as it enters
-            // (design principles 5.4): the slot of an open rank holds a rank-zero array, and a
+            // (design principles 7.4): the slot of an open rank holds a rank-zero array, and a
             // FILL links its element nodes as they are. This is the last entrance that did not go
             // through `Builder::coerceTo` -- a call argument was the first -- so it is converted
             // here, by the same question and the same call, rather than left to be read as an
@@ -550,7 +550,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                     continue;
                 }
                 // A nested literal in the slot is the named type the position states (design
-                // principles 5.2), not the unnamed type its own fields give it: without this the
+                // principles 7.2), not the unnamed type its own fields give it: without this the
                 // fill put a `{ v: f32 }` where the field is `Inner`, and the read of the field
                 // read a value of another type. The copy is field by field, the same one a
                 // position makes for an unnamed struct value.
@@ -633,7 +633,7 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
 
     // An integer literal above INT64_MAX is kept as the u64 it is, so that a position naming a
     // type that holds it can take it. With no such position the literal's own type is the
-    // default type of an integer literal, `int` (design principles 5.1): it is reported here,
+    // default type of an integer literal, `int` (design principles 7.1): it is reported here,
     // at the literal, against the type its position names when that type is a numeric one, and
     // against `int` otherwise.
     if (dataType == TypeCode::UInt64) {
@@ -708,7 +708,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     const node_scope_ptr_t declScope = nodeScope_;
     // A cell whose value is written where the declaration stands: the child is the type the cell
     // holds (`typeof <the first write>`), not a value, so there is no initializer to evaluate
-    // here (design principles 5.4).
+    // here (design principles 7.4).
     const bool typedCell = gct->size() > 0 && gct->at(0)->type() == GCT::NodeKind::TYPE;
     node_handle_t node{};
     // A `var` declared with only its type has no value until the first write, and no cell on the
@@ -769,7 +769,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             if (genericDrefs_.contains(node)) {
                 // `let g = id`, `let p = choose<pick: false>`: the name is a generic function
                 // value, with its type parameters still open; a use of it applies them (design
-                // principles 5.5). Its `with` arguments, if any, stay on the value. A template
+                // principles 7.5). Its `with` arguments, if any, stay on the value. A template
                 // generic only over resources is the open instance, the function itself, which
                 // the binding holds as its value.
                 node = genericValueFor(node, nullptr, gct->at(0), true);
@@ -786,7 +786,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     if (isVar && node != nullptr && isGenericFunctionList(node)) {
         // A container of generic function values is the templates it is written with: a name that
         // can be written again could hold another template later, and which one an element is
-        // would no longer be known where it is applied (design principles 5.5; generics 5.4).
+        // would no longer be known where it is applied (design principles 7.5; generics 5.4).
         diags_->of(SemanticDiag::GenericFunctionContainerAccess)
             .atOrigin(gct->origin())
             .commit(
@@ -798,7 +798,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         }
         throw BuildAbortException();
     }
-    // Design principles 3.8: the empty literal `[]` takes its element type from where it
+    // Design principles 3.7: the empty literal `[]` takes its element type from where it
     // stands (an annotation, a parameter, the other arm of a branch, `as`). A name bound to
     // it without one has no element type; say so here, where the type can be written. (A
     // name the compiler made for an element of a literal starts with a digit.)
@@ -815,7 +815,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
     if (ident == GCT::kDiscardName) {
-        // `let _ = e` (design principles 3.9): the value is evaluated where the statement
+        // `let _ = e` (design principles 3.6): the value is evaluated where the statement
         // stands and dropped on purpose. No name is bound, so the statement can be repeated.
         if (node != nullptr) {
             discardedValues_.insert(node);
@@ -910,7 +910,7 @@ std::any Builder::visitDRefNode(const GCT::node_ptr_t &gct) {
     std::any resolved = resolveDRefNode(gct);
     // The name of a rule's binding function is not a function value: the rule is not a `Rule`
     // until its `with` parameters are bound, and the name is what binds them (design principles
-    // 5.5). So a use of it as a value is the call `name()`, whatever it was written beside: the
+    // 7.5). So a use of it as a value is the call `name()`, whatever it was written beside: the
     // angled values of `name<value>` are taken here too (`boundWithArgs_`). Where the name is the
     // callee of a call or of a binding, the visit is left alone: the call is made there, with the
     // arguments it has.
@@ -1049,12 +1049,12 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         return node;
     }
     // The name as written, and the name of the module it stands for when it is one (from the
-    // innermost namespace out; design principles 10.2, layers 1 and 2).
+    // innermost namespace out; design principles 14.2, layers 1 and 2).
     string written = gct->name();
     // A type variable of the instance being built, written as a function (`T(x)` in `sum::<T>`),
     // is the conversion of the type it is bound to: `f32(x)` where `T = f32`. One rule with the
     // names of the types themselves, so it converts an array elementwise where they do (design
-    // principles 5.1). A local name of that spelling shadows it.
+    // principles 7.1). A local name of that spelling shadows it.
     if (!nodeAt(moduleLevelName(written)).has_value()) {
         if (Type *bound = camel::core::type::findTypeBinding(typeBindings_, written)) {
             if (const char *conversion = camel::core::conversionNameOf(*bound)) {
@@ -1063,7 +1063,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         }
     }
     if (written.find("::") != std::string::npos) {
-        // `Shape::Empty`, a variant without fields: the value itself (design principles 5.3).
+        // `Shape::Empty`, a variant without fields: the value itself (design principles 7.3).
         EnumType *enumType = nullptr;
         size_t tag         = 0;
         if (enumVariantOfName(written, gct, enumType, tag)) {
@@ -1076,7 +1076,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     const string name = moduleLevelName(written);
     // The position the name is read in, kept before the flag is cleared: in the callee position
     // a call of an `#impl` function is a call of its kernel, anywhere else the name is the
-    // function value, which is the semantic body (design principles 10.4).
+    // function value, which is the semantic body (design principles 8.8).
     const bool calleePosition = std::exchange(genericCalleeAllowed_, false);
     refOrigin_                = gct->origin();
     if (camel::core::isOverloadableOperatorGroup(written)) {
@@ -1096,7 +1096,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             }
         }
         // An operator (`a + b` is `__add__(a, b)`): its overloads from every layer are one
-        // set (design principles 10.2), not those of the first layer that has the name.
+        // set (design principles 14.2), not those of the first layer that has the name.
         node_handle_t drefNode = operatorDrefOf(written, gct);
         if (tree->isBlockCommit(gct)) {
             // The construction, not the name: this call is the commit an edit block's lowering
@@ -1119,7 +1119,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         }
         if (isGenericFunctionList(node) && !readingGenericFunctionContainer_) {
             // A container of generic function values has no value of its own: a template is taken
-            // out of it where the index fixes which one (design principles 5.5; generics 5.4).
+            // out of it where the index fixes which one (design principles 7.5; generics 5.4).
             diags_->of(SemanticDiag::GenericFunctionContainerAccess)
                 .atOrigin(gct->origin())
                 .commit(
@@ -1131,7 +1131,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         if (!sameGraph(node, currGraph_)) {
             if (isGenericFunctionList(node)) {
                 // A container of generic function values is a list of templates the compiler
-                // knows, not a value a capture could hold (design principles 5.5; generics 5.4).
+                // knows, not a value a capture could hold (design principles 7.5; generics 5.4).
                 diags_->of(SemanticDiag::GenericFunctionContainerAccess)
                     .atOrigin(gct->origin())
                     .commit(
@@ -1183,14 +1183,14 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         return node;
     }
     // A name a body-less `from` declaration and a declaration with a body both write is one
-    // overload set (design principles 6.4): the rules of its operator group and the functions
+    // overload set (design principles 9.4): the rules of its operator group and the functions
     // its body declarations make are the candidates of one call. They were two pools, and the
     // lookup kept the one it found first -- a declaration with a body hid the operator group of
     // the same name, so a call only the declaration took found no function at all. The DREF is
     // the group, and what the program declares under the name is resolved beside it
     // (`operatorOverloads_`), which is how an operator of the program is resolved already.
     // A name a nested scope declares is that scope's before it is the module's or an import's
-    // (design principles 10.2: local, then own module, then imported by name, then what comes
+    // (design principles 14.2: local, then own module, then imported by name, then what comes
     // along unasked). The overload set is the answer the module and the imported layers give, so
     // it is asked only where no scope inside the module has the name: a function of a body named
     // like an operator (`func add`, returned by its name) is that function, not the operator.
@@ -1218,7 +1218,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     if (lookup.form == ValueLookup::Form::Generic) {
         // The name of a generic function stands for a template, which has no graph. Called,
         // the arguments choose the instance; anywhere else a function is expected the
-        // position does (design principles 5.5; genericValueFor), and until then the name
+        // position does (design principles 7.5; genericValueFor), and until then the name
         // is this marker node.
         node_handle_t drefNode = graph->addDrefNode(
             std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
@@ -1245,7 +1245,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         auto graphs = lookup.graphs;
         if (!graphs->empty()) {
             // An `#impl` function called directly is a call of its kernel (design principles
-            // 10.4): the operator path makes one OPER node, and the body stays the semantic
+            // 8.8): the operator path makes one OPER node, and the body stays the semantic
             // function for whatever asks to look inside. Anywhere but the callee position the
             // name is the function value, which is the body graph (a pass differentiating,
             // fusing or exporting sees the semantics, not the kernel).
@@ -1273,7 +1273,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // A body-less declaration of this module stands for the operator group it made, and a
         // name the C++ module it declares brings (its constants among them) is this module's own
         // too, looked up before what an import brings under the same name (design principles
-        // 10.1; rule 1: the `.cml` and the `.cmo` are one module).
+        // 14.1; rule 1: the `.cml` and the `.cmo` are one module).
         if (lookup.native.isOperGroup()) {
             node_handle_t drefNode{graph->addDrefNode(
                 std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
@@ -1284,7 +1284,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         }
         if (lookup.native.isValue()) {
             // A constant: the constant itself, as if it were written here as a literal
-            // (`math::pi` is where it is declared; design principles 10.1).
+            // (`math::pi` is where it is declared; design principles 14.1).
             const GCT::node_ptr_t literal = tree_->makeData(lookup.native.value());
             literal->setOrigin(gct->origin());
             node_handle_t node = visitDataNode(literal);
@@ -1318,7 +1318,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             // is the link `__assn_mat__(a, b)` (operator_names.h), and the built-in layer holds
             // one group per overloadable form, empty when no built-in type has that operator --
             // `@` is the tensor module's, so this module has none beside it (design principles
-            // 4.2: a compound assignment follows its plain operator, nothing else). Resolving the
+            // 6.2: a compound assignment follows its plain operator, nothing else). Resolving the
             // name to that group lets the operator answer for itself: no overload for these
             // operand types, naming the symbol the program wrote. Reported as an import instead,
             // it named a word no program can write and asked the reader to check an import it
@@ -1343,9 +1343,9 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         const auto &e = opt.value();
         // The layer's own name as one call's set: a module exports a body-less `from` declaration
         // of a name and a declaration of the same name with a body as ONE entity (design
-        // principles 6.4), and this call site used to take one half of it. The layers are not
+        // principles 9.4), so this call site takes both halves of it. The layers are not
         // merged: what a layer below declares under the same spelling is not a candidate beside
-        // this layer's name (10.2), and the built-in layer is one name of two places
+        // this layer's name (14.2), and the built-in layer is one name of two places
         // (`builtinLayerNamed`).
         //
         // The one exception 10.2 states one sentence later is an operator's overloads, which are
@@ -1366,7 +1366,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             oneLayer = overloadsOfLayer(e);
         }
         // An `#impl` function is not one of those halves, and the join is not for it. Its direct
-        // call is the kernel of the module that tagged it (design principles 10.4), and that is a
+        // call is the kernel of the module that tagged it (design principles 8.8), and that is a
         // property of the function rather than of a signature: a set resolves a call to the body
         // it carries, so putting this layer's body into the built-in layer's group would replace
         // the kernel the program named with the body it wrote beside it. The shape is
@@ -1395,7 +1395,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             return drefNode;
         }
         if (e.isValue()) {
-            // A constant a C++ module exports (`math::pi`; design principles 10.1): the
+            // A constant a C++ module exports (`math::pi`; design principles 14.1): the
             // constant itself, here, as the same value written as a literal would be. It has
             // no node on the root graph and needs no capture.
             const GCT::node_ptr_t literal = tree_->makeData(e.value());
@@ -1413,7 +1413,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         }
         if (camel::core::module::detail::EntityAccess::isNode(e)) {
             // A value exported by another module: a node of the root graph (design principles
-            // 10.1), used like a value of this module's top level: on the root graph itself,
+            // 14.1), used like a value of this module's top level: on the root graph itself,
             // through a capture port in a function.
             node_handle_t node = exportedValueNode(
                 *static_cast<ExportedValue *>(camel::core::module::detail::EntityAccess::node(e)));
@@ -1498,7 +1498,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         throw BuildAbortException();
     }
     // A name used as a value that is a tag. A tag keeps the name it is written with and does not
-    // enter the value namespace (design principles 6.2), so a
+    // enter the value namespace (design principles 9.2), so a
     // tag and a value of one name may coexist and the tag is reached only through `#`. Saying that
     // beats telling the writer to check that a name the program declares is declared.
     if (tagNamed(name).has_value()) {
@@ -1574,7 +1574,7 @@ bool Builder::valueNameExists(const std::string &written, const GCT::node_ptr_t 
         camel::compile::name::RowResult::Status::Held) {
         return true;
     }
-    // The last layer is also the prelude's own exports (`preludeEntity`, design principles 10.2),
+    // The last layer is also the prelude's own exports (`preludeEntity`, design principles 14.2),
     // which the two questions above do not reach: they ask what a module imports, not what the
     // built-in module's declaration file exports. A generic template's body is asked this question
     // at its declaration, before any instance is built, so without this the two readers of one
@@ -1587,7 +1587,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     ENTER("CAST");
     // A type written as `typeof e` (`let a: typeof(f()) = g()`, `x as typeof(f)`) is inferred
     // before anything is built with it, so that the expected type a literal takes is the inferred
-    // one, and so that `e` is not evaluated by being written there (design principles 5.4).
+    // one, and so that `e` is not evaluated by being written there (design principles 7.4).
     Type *written       = gct->targetType();
     const bool inferred = GCT::isTypeOfPlaceholder(written);
     if (inferred) {
@@ -1636,7 +1636,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             data_ptr_t converted;
             // A numeric literal takes the type the instantiation gives it, exactly (`let zero:
             // T = 0` with `T = float` is 0.0), including into a float from an integer (design
-            // principles 5.1).
+            // principles 7.1).
             const literal::Value *exact = literalValueOfGct(operand);
             if (exact != nullptr && targetType != nullptr &&
                 literal::kindEnters(*exact, targetType)) {
@@ -1659,7 +1659,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             return node;
         }
     }
-    // The declared type is a type expression like any other position (design principles 5.6): a
+    // The declared type is a type expression like any other position (design principles 7.6): a
     // `typeof` written in it is resolved here, without evaluating the expression it names. The
     // stage's record is the type as it wrote it where the body is written, so the type variables
     // and the named extents of the instance are replaced in it as in a type read from the tree
@@ -1675,7 +1675,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         static_cast<TypeFunctionType *>(targetType)->functionValue()) {
         // A generic function type (`type Pass = <F>(f: F) => F!`) is the type a generic
         // function name has as a value: the name keeps its type parameters, and the position
-        // gives only the type they must produce (design principles 5.5).
+        // gives only the type they must produce (design principles 7.5).
         node_handle_t node = valueNodeOf(visit(gct->at(0)));
         if (genericDrefs_.contains(node)) {
             node = genericValueFor(node, targetType, gct->at(0));
@@ -1802,7 +1802,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     GUARD(valueNode != nullptr, "Cast node value is null.");
     Type *sourceType = nodeTypeOf(valueNode);
     if (valueTypeOf(sourceType)->code() == TypeCode::Never) {
-        // A value of `never` never exists (design principles 3.9): the position takes the node as
+        // A value of `never` never exists (design principles 3.6): the position takes the node as
         // it stands, because there is nothing to convert -- and nothing that could fail to be
         // what the position asks for. A tagged position is no exception:
         // `never` is the bottom type and enters any
@@ -1812,7 +1812,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         return valueNode;
     }
     if (targetType->code() == TypeCode::Array && asTagged(targetType) == nullptr) {
-        // `T[..]` includes rank zero, which is the element itself (design principles 5.4): a value
+        // `T[..]` includes rank zero, which is the element itself (design principles 7.4): a value
         // of that element's type is the value the position names -- the same value, not an array
         // holding it. Nothing is converted, and the value keeps the element type: the type has no
         // separate rank-zero array, and a CAST node typed `T[..]` would say the value is an array
@@ -1827,9 +1827,9 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     if (gct->annotation() && asTagged(targetType) == nullptr) {
         // The type a declaration is written with (`let x: T = e`; GCT Builder::declaredValue):
         // `e` must already have it. A value of that very type passes as it is (converting a
-        // value to its own type does nothing, design principles 5.1); one of a type the
+        // value to its own type does nothing, design principles 7.1); one of a type the
         // declared type accepts is cast to it, so that the name has the declared type; any
-        // other is refused, as numbers are not converted implicitly (design principles 5.1).
+        // other is refused, as numbers are not converted implicitly (design principles 7.1).
         Type *have         = valueTypeOf(sourceType);
         Type *declaredType = targetType;
         // The components other than the resource clause are judged here. A written clause is
@@ -1866,7 +1866,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         }
         if (!comparedType->assignableFrom(have)) {
             // An unnamed struct value whose fields are the declared type's fields, by name
-            // but in another order, is copied into the declared type (design principles 5.2);
+            // but in another order, is copied into the declared type (design principles 7.2);
             // a value of another named type never is (`as` is written where it is made).
             bool converted = false;
             if (comparedType->code() == TypeCode::Struct && have->code() == TypeCode::Struct) {
@@ -1884,7 +1884,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             if (!converted) {
                 // The value may still be a literal the position converts element by element: a
                 // composite literal whose field is `T[..]` becomes the rank-zero value of the
-                // element there (design principles 5.4), and a position converts its literal in
+                // element there (design principles 7.4), and a position converts its literal in
                 // one place (`Builder::coerceTo`). Refusing here would refuse a value the
                 // declaration itself makes, so the position is asked first.
                 if (node_handle_t entered = coerceTo(valueNode, comparedType, gct->at(0));
@@ -1911,7 +1911,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     // Safe conversions always; an Unsafe one into a module type or an array, which then check the
     // value when the conversion runs (Type::castSlotFrom: an array checks its shape), or into a
     // scalar type by the reviewed conversion table (`T(x)` and `x as T` are one rule:
-    // design/release/operators/integers, section 4), which checks the value when it runs too.
+    // docs/design/operators/integers, section 4), which checks the value when it runs too.
     // A cast the table forbids (a number to a bool, a complex number by `as`) stays refused.
     //
     // `x as T[]` over a stream of `T` is the conversion that says the positions of the stream are
@@ -1930,7 +1930,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         }
     }
     // An explicit conversion to the type the value already has is the value itself (design
-    // principles 5.1): the written type gives the position its expected type and adds no node of
+    // principles 7.1): the written type gives the position its expected type and adds no node of
     // its own. In particular, `s as T[]` fixes the expected array type for the repetition written
     // there; it is not a conversion the repetition's delivery has to go through.
     if (targetType->equals(valueTypeOf(sourceType))) {
@@ -1944,7 +1944,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
            camel::core::type::isScalarConversionPair(targetType->code(), sourceType->code())))) {
         // An explicit `as` between struct types whose fields are the same by name but in
         // another order (or between two named types) is a copy, field by field (design
-        // principles 5.2). A shape that does not match at all stays refused.
+        // principles 7.2). A shape that does not match at all stays refused.
         if (targetType->code() == TypeCode::Struct && sourceType->code() == TypeCode::Struct) {
             if (node_handle_t copied =
                     convertStructValue(valueNode, tt::as_ptr<StructType>(targetType), gct);

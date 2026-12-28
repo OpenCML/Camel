@@ -153,7 +153,7 @@ function clip(text, limit = 160) {
 }
 
 // `debug::print` -- the observation the effects-and-order tutorial defines
-// (docs/design/release/tutorial/10_effects_and_order.cn.md, "观察数据流里的中间值") -- writes one
+// (docs/tutorial/10_effects_and_order.cn.md, "观察数据流里的中间值") -- writes one
 // line `[<place>] <text>` to standard error for each observation and hands its argument back; the
 // place is the call's own `file:line:column`, named by the file only. A case records in `stderr` the
 // text of each observation it makes. The observation's channel orders nothing, so the lines are

@@ -2,7 +2,7 @@ id = "runtime.exit_type"
 order = 382
 tier = "fast"
 tags = ["feat", "runtime", "seal", "exit-type"]
-desc = "The seal's judgement of the value a graph hands on: it is a value of the declared type, and that relation is the one a position holds a value to everywhere else -- assignability (design principles 5.1), not 'the same width' and not 'the same type name'."
+desc = "The seal's judgement of the value a graph hands on: it is a value of the declared type, and that relation is the one a position holds a value to everywhere else -- assignability (design principles 7.1), not 'the same width' and not 'the same type name'."
 
 # A graph's exit is a promise to its callers: the value it hands on is of the type the signature
 # declares, which is also the slot a back end writes it into. The two bad cases build the graph in an
@@ -25,7 +25,7 @@ expect_stdout_contains = ["[refused] GraphInvalid: Runtime graph 'target' breaks
 
 [[tests]]
 name = "runtime.exit_type.int_declared_float_returned"
-desc = "A function declared `: int` hands on a `float`: an edit block replaces the node computing the result (`n * 1`) with the float constant `2.5`. The types are the same width, but nothing converts between numbers (design principles 5.1), so the commit refuses the graph; the refusal is the block's value, a `GraphInvalid` naming the graph and both types; the program exits 0."
+desc = "A function declared `: int` hands on a `float`: an edit block replaces the node computing the result (`n * 1`) with the float constant `2.5`. The types are the same width, but nothing converts between numbers (design principles 7.1), so the commit refuses the graph; the refusal is the block's value, a `GraphInvalid` naming the graph and both types; the program exits 0."
 kind = "behavior"
 case = "../../../cases/runtime/exit_type/int_declared_float_returned.cml"
 expect_exit = 0
@@ -56,7 +56,7 @@ expect_stdout_contains = ["undeclared"]
 
 [[tests]]
 name = "runtime.exit_type.void_declared"
-desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 9.8: a program has no result through its `main`'s value)."
+desc = "A `main` declared `void` gives nothing: the graph has an exit and no value return node, which is a shape every back end must run (design principles 10.6: a program has no result through its `main`'s value)."
 case = "../../../cases/runtime/exit_type/void_declared.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]

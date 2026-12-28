@@ -224,7 +224,7 @@ the value `name` (type `Rule`): it is held in a variable, passed and returned li
 stored in a `Rule[]`, exported and imported. `consts` has bit i set when the parameter i is
 `const`.
 
-A rule that declares `with` parameters is a function of them instead (design principles 5.5):
+A rule that declares `with` parameters is a function of them instead (design principles 7.5):
 
     with <tile: int>
     rule tile_matmul(a: f32[m, k], b: f32[k, n]) when m % tile == 0 { ... }
@@ -239,7 +239,7 @@ and gives the `Rule`, and `tile_matmul` alone does too when every parameter has 
 */
 Value Builder::visitRuleDecl(cst::RuleDecl context) {
     ENTER("RuleDecl");
-    // A rule carries facts as tags, never a decorator (design principles 6.1, 6.2).
+    // A rule carries facts as tags, never a decorator (design principles 9.1, 9.2).
     for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
         rejectDecoratorOnDeclaration(
             funcAnno,
@@ -305,13 +305,13 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     const bool twoWay = body->has(TK::Equiv);
     const auto params = context->get<cst::ParentParams>();
     // The rule's `with` parameters, written before `export` as a function writes them (design
-    // principles 4.4, 5.5). They are the rule's own, so the left side, the right side and the
+    // principles 6.4, 7.5). They are the rule's own, so the left side, the right side and the
     // condition are all functions of them and read them by name, and the value the rule is
     // written as is a function of them too.
     const auto withParams = context->get<cst::AngledParams>();
     // The rule's applicability condition is part of its signature, so it is written between the
     // parameters and the body (`rule add_zero::<T>(x: T) when is_integer::<T>() { … }`, design
-    // principles 4.4). A trailing `when` is a syntax error and is
+    // principles 6.4). A trailing `when` is a syntax error and is
     // reported by name (`SyntaxDiag::WhenAfterBody`); its expression is still read here, so the
     // refusal that follows is about the placement and not about a missing condition.
     const auto whenClause = context->get<cst::WhenClause>();
@@ -418,10 +418,10 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // A `with` parameter of a rule is a compile-time value the rule is specialised by: every
     // function the declaration becomes -- the two sides and the condition -- takes it as a
     // `constas` parameter, so the instance an application makes reads it from a static slot and
-    // both sides may write it (design principles 5.4, 5.5). The grammar writes the type of a `with`
+    // both sides may write it (design principles 7.4, 7.5). The grammar writes the type of a `with`
     // parameter of a rule, and `constasParams` below reads every pair it writes: a pair without one
     // is the parser's to refuse, not this pass's.
-    // `#requires(...)`: the numeric permissions the rule needs (design principles 7.2). The
+    // `#requires(...)`: the numeric permissions the rule needs (design principles 8.2). The
     // arguments are the names of the standard permission tags, not values: a permission tag is
     // a compile-time fact, so the requirement is checked here, when the rule is compiled, and
     // an argument that names no permission is a located diagnostic rather than a silent pass.
@@ -523,7 +523,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // becomes: same names, same declared types, in the order they are written, ahead of the rule's
     // own parameters. A `constas` parameter is a compile-time value, so it is no port of a side:
     // the ports stay the rule's own parameters, and the value an application binds is read from the
-    // instance's static slot (design principles 5.4, 5.5).
+    // instance's static slot (design principles 7.4, 7.5).
     const auto constasParams = [&](node_ptr_t ownParams) {
         node_ptr_t list = createNodeAs<RepeatedLoad>("NamedPair");
         setNodeTokenRangeByContext(list, context);
@@ -592,7 +592,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // One side as a function of the rule's parameters: `func name__<side>(params) => expr`. A side
     // is read as a pattern the engine matches and rebuilds with, so its ports are the rule's own
     // parameters; a `with` parameter is a `constas` parameter of it, which the instance reads from
-    // a static slot, and either side may write it (design principles 5.5).
+    // a static slot, and either side may write it (design principles 7.5).
     //
     // An action block is not read as a pattern and not called with the values a match bound: the
     // engine hands it the nodes of the draft being rewritten. Its parameters are the rule's value
@@ -721,7 +721,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // A rule's parameter as the condition and the action block read it: the declaration's type is
     // the type of the value the node stands for, so the parameter is a node whose value type is
     // that type (`x: T` is `Node<T>`, `x: int` is `Node<int>`), and a parameter written without a
-    // type is a node whose value type the declaration does not state (design principles 5.9).
+    // type is a node whose value type the declaration does not state (design principles 7.9).
     const auto nodeParamType = [&](cst::KeyParamPair at) -> node_ptr_t {
         if (!at->type()) {
             node_ptr_t bare = createNodeAs<RefTypeLoad>(Reference("Node"));
@@ -801,7 +801,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         if (expr.is(NK::StmtBlock) || expr.is(NK::EditActionExpr)) {
             // A side written as a block is a `sync` block, so the statements the pattern reader
             // takes are the chain the engine reads its writing order from. The rule's semantics
-            // still orders accesses only where they conflict (principle 9.11); the chain is the
+            // still orders accesses only where they conflict (principle 11.2); the chain is the
             // reader's. A block of one expression has no earlier statement and still reads as the
             // expression rule it was. An action block is a `sync` block for the same reason: its
             // statements are the engine's operations, in the order they are written.
@@ -1014,7 +1014,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // `constas` parameter has no value either). The builder gives the maker the key of the module
     // that declares the rule, between `consts` and the sides, and the values bound to the `with`
     // parameters follow them, so the rule value is a `Rule` of the values it was bound to (design
-    // principles 5.4, 5.5).
+    // principles 7.4, 7.5).
     // A right side whose `static loop` takes its rounds from a rule parameter is a template as
     // well, even when the rule has no type or `with` parameters: its right side is a function of
     // the matched value, so the rule value is made by a maker that is given its module and the
@@ -1044,7 +1044,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     *call << reference(makerName) << args << createNodeAs<RepeatedLoad>("NamedData");
 
     if (withParams) {
-        // A rule with `with` parameters is a function of them (design principles 5.5):
+        // A rule with `with` parameters is a function of them (design principles 7.5):
         // `with <tile: int> func name(): Rule => __rule_generic('name', ..., name__lhs, name__rhs,
         // tile)`. `name<64>`, the spelling a function's partial application has, calls it and gives
         // the `Rule`; used as it is (`name`), the call is made with the defaults, so a rule whose
@@ -1190,7 +1190,7 @@ part of which fact this is: two queries at two types are two instances, computed
 */
 Value Builder::visitFactDecl(cst::FactDecl context) {
     ENTER("FactDecl");
-    // A fact carries facts as tags, never a decorator (design principles 6.1, 6.2).
+    // A fact carries facts as tags, never a decorator (design principles 9.1, 9.2).
     for (const auto &funcAnno : context->all<cst::FuncAnno>()) {
         rejectDecoratorOnDeclaration(
             funcAnno,
@@ -1457,7 +1457,7 @@ Value Builder::visitFactDecl(cst::FactDecl context) {
     // The head parameters: what the query is written on. A parameter's declared type is the type
     // of the value the node stands for, so the query's parameter is `Node<T>` -- a node whose
     // value type is `T` -- and `T` is inferred from a caller's node the way any generic call infers
-    // its type arguments (design principles 5.9). Parameters written without a type are nodes
+    // its type arguments (design principles 7.9). Parameters written without a type are nodes
     // whose value type the declaration does not state. The first one gives a `const` case the type
     // of its constant when the case writes none.
     const auto nodeOfType = [&](syn::Node valueType, cst::KeyParamPair at) -> node_ptr_t {

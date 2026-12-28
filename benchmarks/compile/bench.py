@@ -114,7 +114,7 @@ SLOW_CASE_MS, SLOW_CASE_ROUNDS = 5000.0, 2  # a run longer than this is repeated
 # carrying a third copy of it.
 #
 # Where the library is is a layout, not a path: the layout map
-# (`docs/design/architecture/layout-map.cn.md`, table B) put the core's files in `lib/std/` and
+# (`docs/internals/overview.cn.md`) put the core's files in `lib/std/` and
 # each module's declaration beside its C++, and the flat `stdlib/` is gone. `stdlib_declaration`
 # asks the tree which layout it has, so the benchmark reads the library it is run in.
 
@@ -298,7 +298,7 @@ def stdlib_declaration(name: str) -> Optional[Path]:
     name is that module's declaration module, and it is read by its name.
 
     This is what "library module" means here: a module is a file, and its name is its file's
-    (design principles 10.2), so the library's modules are the files the library has and no tuple
+    (design principles 14.2), so the library's modules are the files the library has and no tuple
     in this file names them. A migration that adds a declaration module (`graph` or `tensor`, for
     instance) changes the set with the source, and the benchmark reports the new module and its
     cost instead of failing on a list that was true last week.
@@ -851,7 +851,7 @@ def cmd_check(_args) -> int:
             problems.append("the Markdown report misses a section")
         # The option as a user writes it: bare (the report goes to stderr) and with a file,
         # in front of a program that then runs as without it. `main` here declares `=> int`, and
-        # a declared return type is the ask to write the value (design principles 9.8):
+        # a declared return type is the ask to write the value (design principles 10.6):
         # the driver writes `main`'s value at the boundary as one output effect, after the
         # program's own output. So the run gives two lines -- `25` from the program's `println`
         # and `0` from `main`'s `return 0` -- and the second one is that write, not a second

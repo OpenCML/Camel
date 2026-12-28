@@ -11,7 +11,7 @@
  * handle is good for as long as its block runs. The root queries take the block's `d` -- `nodes(d)`,
  * `graphs(d)`, `params(d)`, `exit(d)` -- and an edit names the nodes it changes and nothing else:
  * `replace(old, new)`, `erase(n)`. The draft is reached through the nodes, so a second argument
- * naming it is not needed and not offered (docs/design/graph-editing/README.cn.md 2, 4).
+ * naming it is not needed and not offered (docs/design/graph-editing/edit.cn.md 1, 4).
  *
  * A block is not needed to read facts. `size`, `recursive`, `effects` and `name` take a function
  * value and answer an ordinary value; those reads carry `uses graph`, `name` also `spelling`, and
@@ -30,19 +30,19 @@
  * libraries written in Camel (for example `array`); the imports are declared and built with it.
  */
 
-// The declarations of the operators of the C++ module `lib/graph` (design principles 6.4):
+// The declarations of the operators of the C++ module `lib/graph` (design principles 9.4):
 // the C++ side keeps the kernels, the executor and the handles. Every signature is stated, so the
 // module has no computed signatures and no `graph.cml` under `lib/graph/signatures/`: a function-valued
 // argument is `F` with `when is_function::<F>()`.
 //
 // `operator ==` is declared as the reserved group `__eq__`. `operator !=` cannot be declared
-// (design principles 4.3: an overload of `==` gives it, and `operator !=` is
+// (design principles 6.3: an overload of `==` gives it, and `operator !=` is
 // OperatorNotOverloadable), and a declared `==` is negated by the compiler -- the graph holds
 // this declaration and the negation -- so no entry in `__neq__` is needed for the handle types.
 
 import { is_function, is_ordered, is_same } from types
 
-/// The types of the module are provided by it (design principles 10.4); a handle names a thing
+/// The types of the module are provided by it (design principles 8.8); a handle names a thing
 /// inside the graphs of one function and compares with `==` and `!=`.
 export type Graph
 /// The draft an edit block opens on a function of type `F` (design 5, 6): the graphs of `f`, in a
@@ -62,17 +62,17 @@ export type Value = Node
 /// The bounds of a value as the range fact reads them: an interval of the node's value type.
 export type Interval<T> = { lo: T, hi: T }
 
-// ---- the two readonly resources (design principles 9.5, 9.12; design 15.5) ----
+// ---- the two readonly resources (design principles 10.4, 11.3; design 15.5) ----
 // Reading the graph a function is, and reading its spelling (a name, a source position, the number
 // it was created with), are accesses to a representation the program does not write: declared here
 // so that a clause names them with `uses graph` and `uses spelling`, inferred rather than written
 // at most call sites. A `readonly` resource is only ever read -- `uses var graph` is refused -- and
 // two accesses to it conflict with nothing and produce no order.
 
-/// The graph a function is, read (design principles 9.12).
+/// The graph a function is, read (design principles 11.3).
 export resource graph readonly
 
-/// The spelling of the program: names, source positions, creation numbers (design principles 9.5).
+/// The spelling of the program: names, source positions, creation numbers (design principles 10.4).
 export resource spelling readonly
 
 // ---- the graphs of a function ----
@@ -86,11 +86,11 @@ native func graph_of::<F>(f: F) => Graph when is_function::<F>() from 'graph:gra
 // ---- the draft and the root queries ----
 // The first argument of each query is the draft `d` a block binds, and is the same `Graph` a
 // function value's own graph is: a query reads whichever it is handed, and an edit changes the
-// copy the draft is. The names are the ones docs/design/graph-editing/README.cn.md 15.2 settled.
+// copy the draft is. The names are the ones docs/design/graph-editing/edit.cn.md 5 settled.
 
 /// The nodes of the graph in canonical order: the order the graph's own structure decides, from the
 /// exit and the regions' outer accesses along the data and sync edges in port order, with what the
-/// ports leave open arranged for the smallest numbering table (design principles 9.5, the same walk
+/// ports leave open arranged for the smallest numbering table (design principles 10.4, the same walk
 /// `same_graph` and the block naming use). Two programs that differ only in what the source spelled
 /// -- two statements swapped, a variable renamed -- give one order, so a pass may pair neighbours in
 /// it and get one answer for both. The places of removed nodes are skipped; a node nothing reaches
@@ -208,7 +208,7 @@ export native func may_be_recomputed(n: Node) => bool uses [n, graph] from 'grap
 /// write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
 /// from, and the rounds append to it in place). A pass may not put a constant in the place of such a
 /// call: a constant is one value every run of the graph shares, so the write that follows would
-/// carry one run's state into the next (design principles 11.3). This is not "the result
+/// carry one run's state into the next (design principles 14.5). This is not "the result
 /// allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
 /// two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
 /// operator by name.
@@ -274,7 +274,7 @@ export native func is_written_slot(n: Node) => bool uses [n, graph] from 'graph:
 export native func reads_written_slot(n: Node) => bool uses graph from 'graph:reads_written_slot'
 
 /// The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
-/// changes nothing else (docs/design/effects/edges.cn.md 4.6 and 5.3), so the value behind a gate
+/// changes nothing else (docs/design/graph-model/model.cn.md 5.2, 5.3), so the value behind a gate
 /// is what the gate's first ordinary input carries. A node that is no gate is its own value. The
 /// walk is the runtime's own (`camel::runtime::ungated`), so a pass that compares two writings of
 /// an expression compares the values and not the places they were written in.
@@ -376,7 +376,7 @@ export native func type_name(t: TypeRef) => string uses [t, graph] from 'graph:t
 /// graph runs is decided when the call runs. A call written by name answers through the function
 /// node it reads, and a call through a value through the function value the graph holds. So the
 /// call a program's graph makes answers the graph of the program's entry function, which is how a
-/// pass reaches the body it is there to rewrite without naming a graph (design principles 9.5).
+/// pass reaches the body it is there to rewrite without naming a graph (design principles 10.4).
 /// @example-fragment n is a node of the surrounding pass
 /// @example callee(n)
 export native func callee(n: Node) => Graph? uses [n, graph] from 'graph:callee'
@@ -441,11 +441,11 @@ export native func rule_of(g: Graph, name: string) => Graph? uses [g, graph] fro
 // ---- reading spelling ----
 // The reads of 15.2 whose answer is *spelling*: the name the source wrote for a graph, where a node
 // was written, the number a handle was created with. Each needs its declaration to write
-// `spelling` (design principles 9.5); a transform that would pick a function by its name takes the
+// `spelling` (design principles 10.4); a transform that would pick a function by its name takes the
 // function value instead.
 
 /// The name of the graph. This is *spelling*: it is the identifier the source wrote, so reading it
-/// needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
+/// needs a declaration that writes `spelling` in its clause (design principles 10.4). A transform
 /// that would pick a function by its name takes the function value instead, and the function
 /// value answers the name of its graph outside a block.
 /// @example-clause spelling
@@ -455,7 +455,7 @@ export native func name::<F>(f: F) => string spelling uses graph when is_functio
 
 /// The source origin id of the node, 0 when unknown. This is *spelling*: it is where the node was
 /// written, so reading it needs a declaration that writes `spelling` in its clause (design
-/// principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
+/// principles 10.4). Diagnostics and the debugger declare it; a transform does not read it.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { origin(nodes(d)[0]) }
 export native func origin(n: Node) => int spelling from 'graph:origin'
@@ -486,13 +486,13 @@ export native func region_parent(r: Region) => Region? uses [r, graph] from 'gra
 
 /// The node on one line: its id, kind, operator and type. The text is *spelling*: it shows the
 /// number the node was created with, so reading it needs a declaration that writes `spelling` in
-/// its clause (design principles 9.5). Diagnostics and the debugger declare it.
+/// its clause (design principles 10.4). Diagnostics and the debugger declare it.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { show(nodes(d)[0]) }    // the node's spelling
 export native func show(n: Node) => string spelling from 'graph:show'
 
 /// The canonical number of the node: its position in the order `nodes` gives, which the graph's own
-/// structure decides (design principles 9.5). Two programs that differ only in what the source
+/// structure decides (design principles 10.4). Two programs that differ only in what the source
 /// spelled -- the order two statements were written in, the names a variable was given -- number
 /// their nodes the same, so a pass may key a map by this number and compare two of them to ask which
 /// node comes first in the canonical order. A node of a draft has no canonical number at all, and
@@ -507,7 +507,7 @@ export native func id(h: Node) => int uses [h, graph] from 'graph:id'
 /// The number a graph, a node or an operator was created with inside its program: the GraphId, the
 /// NodeId or the OperId. It is stable for the program, and it is *spelling*: it says the order the
 /// program was written in, which a transform may not depend on. Reading it needs a declaration that
-/// writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
+/// writes `spelling` in its clause (design principles 10.4); to order two nodes, use `id`.
 /// @example-clause spelling
 /// @example view d = (func (x: int) => int { x + 1 }) { creation_id(nodes(d)[0]) }
 export native func creation_id(h: Graph) => int spelling from 'graph:creation_id'
@@ -580,14 +580,14 @@ export native func range(n: Node<Range>) => Interval<int> uses [n, graph] from '
 /// a port, an operator nobody priced) reads as the cheapest run, 1.0. This is the reading a cost
 /// function makes instead of comparing the operator's name: the number is the operator owner's
 /// statement, and every cost function that reads it agrees on which of two writings is dearer
-/// (design principles 9.11, "the cost of an extraction"). The engine sums these prices over the
+/// (design principles 11.2, "the cost of an extraction"). The engine sums these prices over the
 /// selected nodes, each once.
 /// @example-fragment n is a node of the surrounding pass
 /// @example relative_cost(n)
 export native func relative_cost(n: Node) => float uses [n, graph] from 'graph:relative_cost'
 
 // ---- the draft ----
-// The edits of the table of docs/design/graph-editing/README.cn.md 15.3, in its own spellings: the
+// The edits of the table of docs/design/graph-editing/edit.cn.md 3, in its own spellings: the
 // draft is not an argument. `open` hands the draft over as the `Graph` it is, an edit names the
 // nodes it changes, and every handle read through the draft names a node of the copy the edits go
 // to -- so a node is enough to say which draft, and `replace(old, new)` is the whole of it. A node
@@ -742,7 +742,7 @@ export native func fuse(consumer: Node) => Node? uses var consumer from 'graph:f
 /// statements about one thing -- this node, which the body computes with, and the entry of the
 /// function type a caller is told about -- and this operator writes the first alone: the second is
 /// the declaration, and the block head that carries a new signature is what writes it
-/// (docs/design/graph-editing/README.cn.md 8.4). Until that head exists the declaration is written
+/// (docs/design/graph-editing/edit.cn.md 1). Until that head exists the declaration is written
 /// by a caller that states the widened signature for itself, and a commit of a graph whose port list
 /// is one entry longer than its signature is refused, naming the port node.
 ///
@@ -781,7 +781,7 @@ export func operator commit::<F, G>(f: F, d: Draft<F>) => G when is_function::<F
 }
 
 // ---- comparison ----
-// `==` of the handle types (design principles 4.3): a library defines the operators of its own
+// `==` of the handle types (design principles 6.3): a library defines the operators of its own
 // types. Two handles are equal when they name the same thing of the same function.
 
 /// Whether two handles name the same thing of the same function: a `Graph`, a `Node`, a `Region`,

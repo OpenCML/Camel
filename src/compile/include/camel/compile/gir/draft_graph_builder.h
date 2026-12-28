@@ -381,7 +381,7 @@ class DraftGraphBuilder {
     /// whose declaration is not known: `isCopyNode` answers "not a copy", `constructionKindOf`
     /// answers "states no construction". A reader outside
     /// the builder's construction time does meet them, because what a pass hands on is an ordinary
-    /// graph (design principles 9.5: the source level's rules constrain building the graph, not
+    /// graph (design principles 10.4: the source level's rules constrain building the graph, not
     /// rewriting it), so a reader that made "no target" fatal would abort a legitimate graph. The
     /// pointer refers into the builder's table and lives while that entry does; absence is
     /// `nullptr`, never a null target.

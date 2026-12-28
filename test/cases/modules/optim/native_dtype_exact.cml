@@ -7,7 +7,7 @@
  * `sgd` step of it with a rate of 0.5 leaves `16777216.5`, a value no f32 can hold, in a leaf whose
  * bytes are the two f64 elements. The native path used to narrow every tensor leaf to f32
  * (`floatTensor` casts anything that is not f32, `newLike` allocates f32 -- modules/nn/optim.cpp)
- * and handed back an f32 array under a type that says f64; design principles 7.4 asks for the
+ * and handed back an f32 array under a type that says f64; design principles 8.4 asks for the
  * element type the program wrote, and a narrower computation would need the `change_precision`
  * permission (7.2-7.3) that no one wrote here.
  *
@@ -20,7 +20,7 @@
  * agreement the two sides could not have while one of them narrowed the leaf.
  *
  * The gradient comes from `with_grad`, which is what `nn`'s optimizers take (a tree that merely has
- * the same type is refused, docs/technical/optim.md), and its two leaves are checked first: a
+ * the same type is refused, docs/design/transforms/training.cn.md 4), and its two leaves are checked first: a
  * tangent has the element type of the parameter it belongs to.
  */
 

@@ -20,7 +20,7 @@
 import { grad } from autodiff
 import { relu, sum } from tensor
 
-/// The differentiated value is the `with` parameter (design principles 9.9): one array, masked.
+/// The differentiated value is the `with` parameter (design principles 12.1): one array, masked.
 with <w: float[]>
 func total() => float {
     return sum(relu(w))

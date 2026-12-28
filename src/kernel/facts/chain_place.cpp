@@ -273,8 +273,9 @@ bool is_chain_statement(
     switch (kindFactsOf(kind).carriesOrder) {
     case CarriesOrder::Always:
         // A GATE is where a sync block hands its value on and where the chain's wait reaches that
-        // value (edges.cn.md 5.3): the chain orders it though the gate computes nothing. A CALL is
-        // one too: the graph it runs is not known here, and nothing says it cannot fail.
+        // value (docs/design/graph-model/model.cn.md 5.3): the chain orders it though the gate
+        // computes nothing. A CALL is one too: the graph it runs is not known here, and nothing
+        // says it cannot fail.
         return true;
     case CarriesOrder::Callee:
         // A direct call: only a reader that holds the graph and the program can follow the callee
@@ -284,10 +285,11 @@ bool is_chain_statement(
         return true;
     case CarriesOrder::WithRegion:
         // A branch, a loop or an each is a statement when it carries something: it stands on the
-        // outside for what runs inside it (edges.cn.md 4.6). One that carries nothing is a value
-        // the model lets a pass arrange freely. An each says its rounds have no order among them,
-        // and that is no order *between rounds*: the repetition still runs where the program wrote
-        // it, so a round's write is a statement of the graph, not a value a pass may drop or move.
+        // outside for what runs inside it (docs/design/graph-model/model.cn.md 5.2). One that
+        // carries nothing is a value the model lets a pass arrange freely. An each says its rounds
+        // have no order among them, and that is no order *between rounds*: the repetition still
+        // runs where the program wrote it, so a round's write is a statement of the graph, not a
+        // value a pass may drop or move.
         return standsForRegion;
     case CarriesOrder::FactLayer: {
         // Two questions meet at an operator node, and the fact answers one of them: whether a pass

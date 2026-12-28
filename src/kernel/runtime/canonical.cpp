@@ -272,7 +272,7 @@ class CanonicalWalk {
         }
         // A closure value is a FILL of a function value (its first normal input) with the values
         // the function captured, linked as its with inputs in the order of the closure ports -- the
-        // order the source captured them in, which is spelling (design principles 9). They are a
+        // order the source captured them in, which is spelling (design principles 10). They are a
         // tie group, arranged like any other.
         const std::span<const gc_node_ref_t> withs = graph_.withInputsOf(ref);
         if (isClosureValue(ref) && withs.size() > 1) {
@@ -541,7 +541,7 @@ class CanonicalWalk {
     /// own table plus the numbers of the readers already numbered: it reads the decisions this walk
     /// has taken. The shape is the class `shapeLabels` gives the node, which reads no number at
     /// all. Both are functions of the graph, so the order they leave is the same for two writings
-    /// of one graph, which is the property the numbering must have (design principles 9.5). What
+    /// of one graph, which is the property the numbering must have (design principles 10.4). What
     /// the two cuts leave equal is a part the graph does not separate, and it is written back into
     /// `unresolved`: the walk has no criterion left for it, so it says so rather than presenting
     /// the order it met the nodes in as the graph's.
@@ -1132,11 +1132,12 @@ std::string CanonicalProgram::tiesText() const {
                    "it binds that a captured value is passed to)\n";
     }
     if (unresolved != 0) {
-        summary << "  " << unresolved << " group(s) hold a part no criterion of the graph "
+        summary << "  " << unresolved
+                << " group(s) hold a part no criterion of the graph "
                    "separated, wider than the enumeration limit allows: those nodes are not a "
                    "compared minimum either, and they are placed in the order the walk met them -- "
                    "the order the graph was built in, which the numbering is not supposed to read "
-                   "(design principles 9.5)\n";
+                   "(design principles 10.4)\n";
     }
     return summary.str() + os.str();
 }

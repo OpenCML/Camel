@@ -3,8 +3,8 @@
 
 /*
  * The four graph-space root scenarios of the root rule:
- * docs/design/release/graph-model/storage.cn.md §7;
- * docs/design/module-cache/environment-table.cn.md, the root section). Each pass builds the
+ * docs/design/graph-model/storage.cn.md §7;
+ * docs/design/graph-model/storage.cn.md 7, the root section). Each pass builds the
  * scenario over the case's `add` graph and the static slot that reads a function value naming it,
  * prints the graph the commit delivered and the graph the value names, collects the graph space,
  * and prints whether the graph and its table are still allocated and whether the live table still

@@ -1,4 +1,4 @@
-// A loop body reads a `Ref` the loop did not make (design principles 3.10 with 10.5).
+// A loop body reads a `Ref` the loop did not make (design principles 4.3 with 10.5).
 //
 // The reference a counted value is born with comes back at its last use, and a loop's execution
 // order is not linear: a round runs its range again. A value the round reads from outside the loop

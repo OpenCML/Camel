@@ -1,5 +1,5 @@
 /**
- * A fault belongs to a value and is raised where that value is wanted (design principles 3.9):
+ * A fault belongs to a value and is raised where that value is wanted (design principles 3.6):
  * the value of the right side of `??` is not wanted while the left side has one, so the `fail`
  * written there is not run at all and the program goes on.
  */

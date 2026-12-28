@@ -1,7 +1,7 @@
 /**
  * The `+` of a type of the program answers with another type: `a + b` is a `B`, not an `A`, so
  * `a = a + b` does not hold and `a += b` is not this type's compound assignment — the compound
- * assignment is reported, not the assignment hiding behind it (design principles 4.2).
+ * assignment is reported, not the assignment hiding behind it (design principles 6.2).
  */
 
 type A = { v: int }

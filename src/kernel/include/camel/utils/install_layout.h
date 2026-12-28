@@ -152,7 +152,7 @@ inline std::filesystem::path libraryDirectoryRaw() {
 struct ModuleSearchPathOptions {
     std::string stdlibOverride;
     /// Extra roots from `-I` / `--include`, in command-line order. They come first among the
-    /// module roots and precede every environment-provided root (design principles 10.2: a
+    /// module roots and precede every environment-provided root (design principles 14.2: a
     /// module's own directory, then the `-I` roots in the order given, then the standard
     /// library; `CAMEL_PACKAGES` adds roots of the same kind as `-I`, after them).
     std::vector<std::string> includeDirs;

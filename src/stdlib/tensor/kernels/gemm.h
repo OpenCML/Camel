@@ -6,7 +6,7 @@
  *
  * `sgemm` computes C = alpha * op(A) * op(B) + beta * C for row-major float
  * matrices, where op(X) is X or X^T. Each element of op(A) * op(B) is matmul's
- * canonical algorithm (design principles 7.1): a chain of fused multiply-adds
+ * canonical algorithm (design principles 8.1): a chain of fused multiply-adds
  * in ascending k from +0; alpha and beta are applied after the chain
  * (gemm_blocked.inl). It is the builtin backend: cache-blocked, packed,
  * register-tiled, parallel over tiles; the same bits on every processor.
@@ -22,7 +22,7 @@
  * Below 2^30 multiply-adds per call, sgemmLibrary uses the canonical kernel:
  * paired measurements put the library's advantage only above that size, and a
  * batched attention product must not pay a per-call overhead it cannot repay.
- * The operator stays `matmul` (design principles 9.6). `libraryGemmName()`
+ * The operator stays `matmul` (design principles 10.5). `libraryGemmName()`
  * reports what sgemmLibrary calls. The library runs one thread per call: a
  * product that is the whole work splits its output rows over the tensor pool
  * (rows only, so every output element's sum stays inside one call), and each

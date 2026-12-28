@@ -3,7 +3,7 @@
 
 /*
  * The data block: the core memory layer's general mechanism for pure data (design principles
- * 10.5; design: docs/design/arrays-memory/README.cn.md 3.2).
+ * 3.5; design: docs/design/values/memory.cn.md 2).
  *
  * A block is a leaf: it holds bytes that the type system has proved contain no reference to a
  * Camel object, so blocks cannot form cycles and can be handed to DLPack, Python or a native

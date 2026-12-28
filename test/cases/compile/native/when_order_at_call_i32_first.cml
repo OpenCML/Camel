@@ -1,6 +1,6 @@
 /**
  * Which arm of one name a call reaches is decided by the call's argument types and the arms' `when`,
- * never by the order the arms are written in (design principles 4.4: a `when` condition is
+ * never by the order the arms are written in (design principles 6.4: a `when` condition is
  * evaluated at instantiation; an arm whose condition does not hold does not apply, and overload
  * selection tries the other candidates of the same name; when none applies the call is reported at
  * the call, with the condition each candidate failed).

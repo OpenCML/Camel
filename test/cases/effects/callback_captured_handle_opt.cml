@@ -8,12 +8,12 @@ import state
  * parameter: the type the call site reads has to say that use in the parameter's position, because
  * a signature numbers its resources in the callee's own parameters (resource_semantics.h,
  * `ResourceSignature`). Left saying `uses capture 0`, it describes a capture the lowered function
- * no longer has, and the effect-containment check (docs/design/effects/analysis.cn.md 4.1: at each
+ * no longer has, and the effect-containment check (docs/design/evaluation/effect-facts.cn.md 4: at each
  * call site the footprint of the function called must not exceed what the type there declares)
  * refuses the program.
  *
  * A `var` does not show this: a cell of a variable is not something a `uses` clause can spell, so
- * that reading is declined rather than judged (design effects plan 5.1). A handle is what a clause
+ * that reading is declined rather than judged (docs/design/evaluation/state.cn.md 1). A handle is what a clause
  * names, which is why this case captures one.
  *
  * The closure writes the handle, so the write has to reach the value the caller still holds: the

@@ -1,6 +1,6 @@
 /**
  * `twice` on a `Pair<int>`: the overload is a generic operator template of `pair_models`, found
- * through the type's declaration and instantiated for this call (design principles 5.7).
+ * through the type's declaration and instantiated for this call (design principles 7.7).
  */
 import { twice } from pair_gen
 import { pair } from pair_models

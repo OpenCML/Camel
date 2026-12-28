@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Bytes: binary data (design principles 11.1; data block design 10.5).
+ * Bytes: binary data (design principles 14.5; data block design 10.5).
  *
  * Small values (under mm::kInlineBlockBytes) keep their bytes inline in the GC object and move
  * with it. Larger values live in a data block, which does not move, so a file read can fill it
@@ -72,7 +72,7 @@ class BytesObject final : public Object {
 // Returns the first malformed byte; a missing value means valid UTF-8.
 std::optional<size_t> invalidUtf8Offset(std::string_view bytes);
 // A string from text that came from outside (a stream, the environment, a command line): a
-// `string` is always valid UTF-8 (design principles 11.1), so malformed text is a fault here,
+// `string` is always valid UTF-8 (design principles 14.5), so malformed text is a fault here,
 // named after `source`.
 String *checkedString(std::string_view text, mm::IAllocator &allocator, std::string_view source);
 } // namespace camel::core::rtdata

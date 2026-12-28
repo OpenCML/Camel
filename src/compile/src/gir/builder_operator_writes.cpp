@@ -52,10 +52,10 @@ namespace camel::compile::gir {
 node_handle_t Builder::compoundAssignmentByRebinding(
     const std::string &group, const GCT::node_ptr_t &gct, const std::vector<Argument> &operands,
     const type_vec_t &normTypes) {
-    // `a op= b` is `a = a op b` (design principles 4.2): one rule for every type, whoever
+    // `a op= b` is `a = a op b` (design principles 6.2): one rule for every type, whoever
     // declared it — a number's built-in `+`, a `+` the tensor module declares for a numeric
     // array, an `operator +` of the program. What the compound assignment follows is that
-    // operator, so what is asked of it is what design principles 4.2 says: that `a op b` be
+    // operator, so what is asked of it is what design principles 6.2 says: that `a op b` be
     // defined for these operands, and that `a = a op b` be a legal assignment — the value the
     // operator gives fits `a`'s type where the assignment would put it (an addition broadcasts
     // `f32[]` and `f32[2]` to `f32[2]`, which a `var` holding `f32[]` takes). `int[]` has no
@@ -93,7 +93,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     const std::string right = bindTemporary(operands[1].node);
     // The place is read as it is written, by the link below: `a op= b` reads `a` with the read
     // `a = a op b` reads it with, built where that reading is built and settled by the same rule
-    // (design principles 2.1, 6.11: whether the read keeps the place's array for the store to
+    // (design principles 2.1, 3.5: whether the read keeps the place's array for the store to
     // write in place is the memory plan's question, Builder::markNonRetainingReads). The place is
     // written again rather than named from the operand the compound operator built, so that the
     // two spellings make their nodes in one order and write one graph; a place that is not a
@@ -326,7 +326,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     }
     // The value written: the right-hand side for `=`, and for a compound assignment the plain
     // operator over the place's value and the right-hand side (which is therefore read once,
-    // design principles 6.11). The right-hand side takes the type of the place, as it takes the
+    // design principles 3.5). The right-hand side takes the type of the place, as it takes the
     // type of the variable in `v = e`.
     std::string assigned;
     {

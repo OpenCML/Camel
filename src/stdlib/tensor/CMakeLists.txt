@@ -52,7 +52,7 @@ target_sources(tensor_cmo_objects PRIVATE registrations.gen.cpp)
 
 # Contraction (a * b + c into one fused multiply-add) is off in the whole project (top-level
 # CMakeLists.txt), the GEMM units included: matmul's canonical algorithm is a chain of fused
-# multiply-adds in ascending k (design principles 7.1), and gemm_blocked.inl writes each one
+# multiply-adds in ascending k (design principles 8.1), and gemm_blocked.inl writes each one
 # explicitly, so every unit computes the same bits, with or without FMA hardware.
 #
 # No unit of this module opts back in. The unary units (exp, tanh, sigmoid, gelu: bounded, not
@@ -62,7 +62,7 @@ target_sources(tensor_cmo_objects PRIVATE registrations.gen.cpp)
 # the Release build of the same source printed different digests, and the entries that pin them
 # could only agree with one of the two (`kernels` and `kernels_expanded` in
 # test/plans/feat/modules/definitions.plan.toml, `gelu_grad.bits` in
-# test/plans/feat/modules/tensor.plan.toml). Design principles 11.5 wants one source to print the
+# test/plans/feat/modules/tensor.plan.toml). Design principles 14.5 wants one source to print the
 # same bytes in both builds, so the opt-in is gone: a unit that wants a fused multiply-add writes
 # `std::fma` (gemm_blocked.inl does), and the fusion is then part of the source rather than of the
 # flags. The correctly rounded operators among the unary ones (neg, abs, sqrt, rsqrt, relu) contain

@@ -176,7 +176,7 @@ for (const line of [
 
 [[tests]]
 name = "argument_type"
-desc = "A real argument for an `int` parameter is a located kind mismatch (the declared kind is what an argument must be, design principles 6.2)."
+desc = "A real argument for an `int` parameter is a located kind mismatch (the declared kind is what an argument must be, design principles 9.2)."
 kind = "negative"
 case = "../../../cases/compile/tags/err_float.cml"
 args = ["${case}"]
@@ -212,7 +212,7 @@ expect_output_contains = ["The parameter 'xs' of the tag 'callback' is declared 
 
 [[tests]]
 name = "func_parameter"
-desc = "A tag parameter may carry a function (design principles 6.2): the parameter is a type parameter the declaration's condition selects with `is_function::<F>()`, the tag is written with the name of a function as its argument on a field and on a function, and the program runs as if the tags were not there."
+desc = "A tag parameter may carry a function (design principles 9.2): the parameter is a type parameter the declaration's condition selects with `is_function::<F>()`, the tag is written with the name of a function as its argument on a field and on a function, and the program runs as if the tags were not there."
 kind = "behavior"
 case = "../../../cases/compile/tags/func_param.cml"
 args = ["${case}"]
@@ -251,7 +251,7 @@ expect_stdout_exact = "5\n"
 
 [[tests]]
 name = "func_signature_mismatch"
-desc = "The reader of a tag with a concrete function type checks the argument's signature where the tag is pasted (design principles 6.2): a function of another signature is refused at the tag, and the diagnostic prints both signatures."
+desc = "The reader of a tag with a concrete function type checks the argument's signature where the tag is pasted (design principles 9.2): a function of another signature is refused at the tag, and the diagnostic prints both signatures."
 kind = "negative"
 case = "../../../cases/compile/tags/err_func_signature.cml"
 args = ["${case}"]
@@ -628,7 +628,7 @@ expect_output_contains = ["The tag 'vjp' cannot take 'nowhere' as an argument: i
 
 [[tests]]
 name = "tag_name_as_value"
-desc = "A tag name where a value belongs: a tag keeps its name and does not enter the value namespace (design principles 6.2), so the report names the tag instead of telling the writer the name is undeclared."
+desc = "A tag name where a value belongs: a tag keeps its name and does not enter the value namespace (design principles 9.2), so the report names the tag instead of telling the writer the name is undeclared."
 kind = "negative"
 case = "../../../cases/compile/tags/err_tag_as_value.cml"
 args = ["${case}"]

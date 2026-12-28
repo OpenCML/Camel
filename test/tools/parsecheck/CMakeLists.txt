@@ -1,5 +1,5 @@
 # camel-parsecheck: the corpus checks of the front end (see main.cpp and
-# docs/technical/34_handwritten_parser.md): the AST snapshot, the formatter property, the fuzzer
+# docs/internals/frontend.cn.md 4): the AST snapshot, the formatter property, the fuzzer
 # and the benchmark.
 #
 # The tool moved here (it lived in `test/tools/parsecheck/`), because its only readers are

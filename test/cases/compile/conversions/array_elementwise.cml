@@ -1,7 +1,7 @@
 /**
  * A type conversion applies to every element of an array, as the arithmetic around it does:
  * `f32(xs)`, `float(xs)` and `int(xs)` give an array of the same shape whose element type is the
- * conversion's own. No dtype string is written (design principles 5.1, 7). The scalar forms
+ * conversion's own. No dtype string is written (design principles 7.1, 8). The scalar forms
  * are unchanged, and a conversion of the elements of an array does not need the loop a program
  * would write for it.
  */

@@ -82,7 +82,7 @@ Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
         return value;
     }
     // This module's own functions: their graphs exist from the moment the module is declared, and
-    // the signature each carries is the one its declaration wrote (design principles 10.2, layers
+    // the signature each carries is the one its declaration wrote (design principles 14.2, layers
     // 1 and 2; a name this body binds was answered before this is asked).
     if (const ModuleUnit *unit = currentModuleUnit(); unit != nullptr) {
         if (auto graphs = unit->graphScope->get(moduleLevelName(written), false);
@@ -182,7 +182,7 @@ Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
     };
     const ModuleUnit *unit = currentModuleUnit();
     // This module's own functions, by the name the module declares them under (design principles
-    // 10.2, layers 1 and 2; a name this body binds was answered before this is asked).
+    // 14.2, layers 1 and 2; a name this body binds was answered before this is asked).
     if (unit != nullptr &&
         collectSignatures(
             unit->graphScope, unit->templateScope,

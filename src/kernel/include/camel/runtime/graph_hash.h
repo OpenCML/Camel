@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The portable content hash of a graph (docs/design/op-semantics 10.6): the key a cache of a
+ * The portable content hash of a graph (docs/internals/facts.cn.md 7): the key a cache of a
  * graph or of a fact about it uses. It is not a fact and has no store; a caller that keeps a
  * compiled graph across processes asks this layer for the graph it names.
  */

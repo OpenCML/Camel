@@ -47,8 +47,7 @@ import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 import { parseOptions } from './lib/args.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-// The blocks the layout map files the sources under (`docs/design/architecture/layout-map.cn.md`,
-// tables A and B): the four source roots and `tools/`, every one of them under `src/` since the
+// The blocks the layout map files the sources under (`docs/internals/overview.cn.md`): the four source roots and `tools/`, every one of them under `src/` since the
 // move. The flat `src/`, `include/`, `modules/` and `stdlib/` of the tree before the move
 // are gone, and naming them here would be a scan of nothing.
 //

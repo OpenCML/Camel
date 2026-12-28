@@ -1,5 +1,5 @@
 // An array in a stream position is that array as the stream the position reads (design principles
-// 5.4; design/release streams 3): the empty `[]` of a leaf and the flattening of a node's parts
+// 5.4; docs/reference/streams.cn.md 2): the empty `[]` of a leaf and the flattening of a node's parts
 // both stand where `int..` is expected, and no conversion is written. The match's arms are built
 // at the position the function's result declares, so the empty arm is a stream before the join.
 type Tree = enum {

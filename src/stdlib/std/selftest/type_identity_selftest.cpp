@@ -243,7 +243,7 @@ std::string debugRunTypeIdentitySelfTest() {
     };
 
     // an extent is a linear form over names, and its equality is decidable: the same form up to
-    // the names (design principles 5.4). Dimensions that relate differently are different types.
+    // the names (design principles 7.4). Dimensions that relate differently are different types.
     const auto n  = linearArray(f, {dim(0, {{"n", 1}})});
     const auto m  = linearArray(f, {dim(0, {{"m", 1}})});
     const auto n1 = linearArray(f, {dim(1, {{"n", 1}})});
@@ -302,7 +302,7 @@ std::string debugRunTypeIdentitySelfTest() {
         !sameCanonicalType(functionOf({i}, i, {i}, false), functionOf({i}, i, {i}, true)),
         "functions that differ in a recorded with parameter share a canonical id");
 
-    // the least common type of two branch arms (design principles 5.1, 5.4)
+    // the least common type of two branch arms (design principles 7.1, 7.4)
     expectJoin(
         TupleType::create(std::vector<Type *>{arrayOf(i, {2}), i}),
         TupleType::create(std::vector<Type *>{arrayOf(i, {3}), i}),
@@ -605,7 +605,7 @@ std::string debugRunTypeIdentitySelfTest() {
     }
 
     // A type function application keeps the compile-time values a use gives, and a value is part of
-    // what the application says (design principles 5.4, 5.6). A value is not a length, so a bool
+    // what the application says (design principles 7.4, 7.6). A value is not a length, so a bool
     // enters a type's identity here and nowhere else: `Tag<f32, true>` and `Tag<f32, false>` apply
     // one declaration to one type argument and differ only in the value, and they are two types.
     // Both directions are read below, because "not equal" alone would also be true of an

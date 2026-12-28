@@ -9,7 +9,7 @@ This is the single reading tool the construction spec asks for
 `prl_bench.py`, `run.sh`, `internal/tools/prl-timing.ps1` and `internal/tools/prl-window.ps1`
 each carried, and nothing here decides whether a number is good.
 
-The three quantities are the ones of docs/design/release/execution/scheduling.cn.md, quoted
+The three quantities are the ones of docs/design/execution/scheduling.cn.md, quoted
 rather than renamed:
 
     T_S   the fastest serial implementation, `std::fvm`, one thread
@@ -53,7 +53,7 @@ without a second run.
 `--camel-flag "--spaces block_mb=8192"` -- on every run, the equivalence check's `std::nvm`
 reference included, since they are options of the process. `--pass-param PASS:NAME=VALUE` writes a
 parameter right after the pass word it names, in every configuration and equivalence run that names
-that pass, e.g. `--pass-param std::prl:gc_stats=1` (design principles 9.3); a configuration without
+that pass, e.g. `--pass-param std::prl:gc_stats=1` (design principles 10.3); a configuration without
 that pass is left as it was, so a `std::prl` parameter never reaches a `std::fvm` leg. `--self-test`
 checks the command those options build and exits.
 

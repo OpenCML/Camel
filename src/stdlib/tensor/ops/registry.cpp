@@ -277,7 +277,7 @@ class OpDefResolver final : public FuncTypeResolver {
         const type_vec_t &norm, static_args_t normStatics,
         std::optional<TypeCode> element = std::nullopt) const {
         const StaticFacts facts(norm, normStatics);
-        // A call the program wrote: design principles 5.1's literal rule has run, so a scalar of
+        // A call the program wrote: design principles 7.1's literal rule has run, so a scalar of
         // another type than the element type is a value to report.
         return def_->infer(
             InferContext(norm, facts.constants, facts.partials, true).withCallElement(element));

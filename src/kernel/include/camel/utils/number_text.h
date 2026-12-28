@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Numbers and text, and numbers between types: the rules of design principles 5.1 ("数值"),
+ * Numbers and text, and numbers between types: the rules of design principles 7.1 ("数值"),
  * in one place so that every conversion function, every back end and every printer applies the
  * same ones.
  *
@@ -73,7 +73,7 @@ template <std::floating_point T> std::string_view floatRangeText() {
 /// The range of a bf16 or an f16, in the same words (`at most about 3.4e38 in magnitude` for
 /// bf16, the range of f32 with a shorter significand; `at most 65504 in magnitude` for f16).
 /// A reduced-precision type is a floating type with a range of its own, so a literal that does
-/// not fit it is reported with that range, not with f32's (design principles 7.3).
+/// not fit it is reported with that range, not with f32's (design principles 8.3).
 inline std::string_view halfRangeText(bool isBFloat16) {
     return isBFloat16 ? std::string_view("at most about 3.4e38 in magnitude")
                       : std::string_view("at most 65504 in magnitude");
@@ -87,7 +87,7 @@ template <std::floating_point T> std::string complexRangeText() {
 
 /// How a complex number is written, in the words an entry argument's refusal uses: the two
 /// parts and the sign of the imaginary one, an imaginary-only form, or a real number (which is
-/// its real part, design principles 5.1).
+/// its real part, design principles 7.1).
 inline constexpr std::string_view complexNumberTextHelp =
     "a complex number (write 1+2i, -2i, 0.5-0.25i or a real number such as 1.5)";
 
@@ -154,7 +154,7 @@ inline unsigned digitValue(char c) {
     return static_cast<unsigned>(c - 'A') + 10;
 }
 
-/// An optional sign, then the body of a number token (language reference 2.5.1, 2.5.2). A sign
+/// An optional sign, then the body of a number token (docs/reference/lexical.cn.md 5.2). A sign
 /// inside the body (a second leading sign, or an exponent without digits) is left to the form
 /// check.
 inline bool splitNumberSign(std::string_view &text, bool &negative) {
@@ -176,7 +176,7 @@ inline bool splitNumberSign(std::string_view &text, bool &negative) {
 /// A leading `0` is decimal here, not octal: `077` is the number 77. The source lexer
 /// refuses a leading-zero digit run before a number token reaches this function, so a literal
 /// cannot be written that way; an entry argument can, and so can the decimal text of a
-/// conversion function (data text, language reference 2.5.2). Octal in source is written
+/// conversion function (data text, docs/reference/lexical.cn.md 6). Octal in source is written
 /// `0o77`, which the source lexer and the entry reader accept; `parseWholeInteger` reads decimal
 /// digits only, so `int('0o77')` is not an integer text.
 struct IntegerParts {
@@ -265,13 +265,13 @@ inline bool realParts(std::string_view body, RealParts &parts) {
 }
 
 /// The value of `digits` in `radix`, read as T; the text is known to be an integer token. A
-/// magnitude the type cannot hold is OutOfRange, never wrapped around (design principles 5.1).
+/// magnitude the type cannot hold is OutOfRange, never wrapped around (design principles 7.1).
 template <std::integral T>
 NumberTextStatus integerValue(std::string_view digits, unsigned radix, bool negative, T &out) {
     // The largest magnitude the type holds, as an unsigned value: for a negative number the
     // magnitude may be one more (the minimum has no positive counterpart). An unsigned type
     // holds no negative value but zero: `-0` is zero and `-1` is out of range, not "not a
-    // number" (design/release/operators/integers, section 4).
+    // number" (docs/design/operators/integers, section 4).
     const uint64_t maximum = static_cast<uint64_t>(std::numeric_limits<T>::max());
     const uint64_t limit   = [&]() -> uint64_t {
         if constexpr (std::is_signed_v<T>) {
@@ -407,7 +407,7 @@ template <std::floating_point T> NumberTextStatus parseWholeFloat(std::string_vi
         return NumberTextStatus::Ok;
     }
     // The language writes a float as digits, an optional `.` followed by digits, and an optional
-    // exponent (language reference 2.5.2: there must be digits on both sides of the point).
+    // exponent (docs/reference/lexical.cn.md 6: there must be digits on both sides of the point).
     // from_chars and strtod also accept `.5` and `1.`; reject them here, so that a number text
     // has the language's grammar rather than the C library's.
     number_text_detail::RealParts parts;
@@ -514,15 +514,16 @@ template <std::floating_point T> inline bool scientificParsesBack(std::string_vi
 
 /// The shortest scientific text -- `[-]d[.ddd]e[+-]dd`, correctly rounded by `to_chars` -- whose
 /// digits read back under `roundsBack` as the value they came from, for a value that is an
-/// element of a type narrower than f32 (a bf16 or an f16; design principles 7.7). `value` is the exact f32 widening of the element, so
-/// its own digits are a fallback that always reads back, and the loop only takes fewer of them.
-/// `roundsBack(token)` says whether one candidate is the same element of the narrow type.
+/// element of a type narrower than f32 (a bf16 or an f16; design principles 8.7). `value` is the
+/// exact f32 widening of the element, so its own digits are a fallback that always reads back, and
+/// the loop only takes fewer of them. `roundsBack(token)` says whether one candidate is the same
+/// element of the narrow type.
 ///
 /// The answer is written into `storage` and read from there, and the view points into `storage` and
-/// never into this function's own `buffer`: the caller reads the text after this call returned, so a
-/// candidate handed back as a view of `buffer` is a view of a dead frame -- the digits then come out
-/// of whatever the frames in between left there, and a digit string read as empty lays out a text
-/// with no digits in it at all. That contract is ownership, not a reading of one build.
+/// never into this function's own `buffer`: the caller reads the text after this call returned, so
+/// a candidate handed back as a view of `buffer` is a view of a dead frame -- the digits then come
+/// out of whatever the frames in between left there, and a digit string read as empty lays out a
+/// text with no digits in it at all. That contract is ownership, not a reading of one build.
 template <typename RoundsBack>
 std::string_view shortestHalfDigits(float value, RoundsBack roundsBack, std::string &storage) {
     char buffer[64];
@@ -618,7 +619,7 @@ inline std::string layoutFloatText(std::string_view digits, int exponent, bool n
 }
 
 /// The text of a reduced-precision floating value, bf16 or f16: the same rule as for every other
-/// float -- the shortest digits that read back as the same value (design principles 7.7) -- with
+/// float -- the shortest digits that read back as the same value (design principles 8.7) -- with
 /// "the same value" an element of the value's own type. The element widens to f32 exactly, so the
 /// digits are searched against that f32 and each candidate is held to the store rounding of the
 /// type (round to nearest, ties to even: `roundsBack`); `0.1 as bf16` prints `0.1`, where the
@@ -660,7 +661,7 @@ std::string halfText(Half value, RoundsBack roundsBack) {
 }
 
 /// The text of a floating-point number: the shortest digits that read back as the same number
-/// (design principles 7.7), laid out so that the text is always recognisable as a float.
+/// (design principles 8.7), laid out so that the text is always recognisable as a float.
 ///
 ///   - a number whose decimal exponent is from -4 to 15 is written without an exponent, with
 ///     at least one digit after the point: `2.0`, `100000.0`, `0.1`, `0.0001`;
@@ -714,15 +715,15 @@ std::string floatText(T value) {
 
 /// The value to hand to a text formatter: a NaN becomes the standard quiet NaN, which has no
 /// sign bit set. A NaN's sign says nothing about a value, and text never shows it (`floatText`;
-/// the language reference, 2.5.2: "a NaN has no sign"). Every path that formats a number through
-/// a library (the interpreter hands floats to fmt) applies this first, so no path can write
+/// docs/design/operators/floating.cn.md 7: "a NaN has no sign"). Every path that formats a number
+/// through a library (the interpreter hands floats to fmt) applies this first, so no path can write
 /// `-nan`, with or without a format specification.
 template <std::floating_point T> T withoutNaNSign(T value) {
     return std::isnan(value) ? std::numeric_limits<T>::quiet_NaN() : value;
 }
 
 /// The text of one part of a complex number: a whole part is written as an integer (`3`, so
-/// that `3+4i` is the text of the value, as design principles 5.1 writes it), every other part
+/// that `3+4i` is the text of the value, as design principles 7.1 writes it), every other part
 /// by floatText. `-0` is written `0` as a part: the sign of a zero part is not shown.
 template <std::floating_point T> std::string complexPartText(T value) {
     if (std::isfinite(value) && value == std::trunc(value) && std::abs(value) < T(1e16)) {
@@ -766,7 +767,7 @@ struct ComplexTextParts {
 /// must end in `i`, and its imaginary part must not be empty (`1+` is not one). A sign that
 /// belongs to an exponent (`1e-3i`, `-1e-3i`) is not a separator. A text without `i` is not a
 /// complex text at all; a caller that accepts a real number as the real part (entry arguments:
-/// a literal takes its type from context, design principles 5.1) reads it as a number when this
+/// a literal takes its type from context, design principles 7.1) reads it as a number when this
 /// returns false.
 inline bool splitComplexText(std::string_view text, ComplexTextParts &out) {
     if (text.size() < 2 || text.back() != 'i') {

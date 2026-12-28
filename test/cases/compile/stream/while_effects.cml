@@ -1,7 +1,7 @@
 /**
  * When the condition of `for x in s while c` is asked, and how often: the condition is judged
  * first and the producer's round runs only where it holds, which is the array's order
- * (`docs/design/release/reference/repetition.cn.md:36`). The condition prints the state it is asked with, so every line
+ * (`docs/reference/repetition.cn.md:36`). The condition prints the state it is asked with, so every line
  * below is a count of evaluations and the value it saw, not a belief: four asks for a three-element
  * stream (`c 6` is the ask of the round that finds the end) and one for an empty one, exactly as
  * for an array.
@@ -21,19 +21,19 @@ func asked(acc: int) => bool sync {
 
 func drain(s: int..) => int {
     // The iterable is a stream, and the product hands the stream: the loop leaves the sequence of
-    // the states after its rounds (`docs/design/release/reference/repetition.cn.md:36`). A stream
+    // the states after its rounds (`docs/reference/repetition.cn.md:36`). A stream
     // that runs no round leaves the empty sequence, which has no last entry: `last_or` is the
     // reading written for it, and its answer for that case is the state the loop was written with
-    // (`docs/design/release/structures/delivery.cn.md:99`).
+    // (`docs/design/structures/delivery.cn.md:99`).
     let sums = loop acc = 0 for x in s while asked(acc) do acc + x
     return sums->last_or<0>
 }
 
 func drainArray(xs: int[]) => int {
     // The iterable is an array: the loop hands the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md:36`), and `xs` can be empty, which runs no
+    // (`docs/reference/repetition.cn.md:36`), and `xs` can be empty, which runs no
     // round. A value with no round answers the state the loop was written with
-    // (`docs/design/release/structures/delivery.cn.md:99`), so the empty case is written out and the
+    // (`docs/design/structures/delivery.cn.md:99`), so the empty case is written out and the
     // last entry answers otherwise. The old claim was that the loop handed that last state.
     let sums = loop acc = 0 for x in xs while asked(acc) do acc + x
     return if len(sums) == 0 then 0 else sums->last

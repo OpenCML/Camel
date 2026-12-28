@@ -11,7 +11,7 @@
  * other graph that calls this one, every reader that already holds the version, and the back end
  * that laid out its frame were all built for the type it has. Replacing a type therefore means
  * **building the graph again** -- the same nodes, the same edges, the same regions, and the new
- * types -- and publishing the result as a new version (design principles 2.1, 9.7). The old
+ * types -- and publishing the result as a new version (design principles 2.1, 11.1). The old
  * version keeps serving whoever holds it, which is exactly why this must not be an edit in place.
  *
  * What the rebuild is:

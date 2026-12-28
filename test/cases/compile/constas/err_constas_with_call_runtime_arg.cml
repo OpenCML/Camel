@@ -1,7 +1,7 @@
 /**
  * A `with <constas k: int>` argument is folded from a pure call only when the call's arguments
  * are compile-time constants. `half(m)` reads a local variable, so `scaled<half(m)>(4)` is
- * refused as `FoldCallArgumentNotConstant` (design principles 4.4, 5.4, 6.5).
+ * refused as `FoldCallArgumentNotConstant` (design principles 6.4, 7.4, 9.7).
  */
 func half(n: int) => int {
     return n / 2

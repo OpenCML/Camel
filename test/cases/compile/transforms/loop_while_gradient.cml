@@ -14,7 +14,7 @@ import { grad } from vjp
 with <x: float>
 func f() => float {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // (`docs/reference/repetition.cn.md` 36). The old claim here was the other one.
     // The condition can stop it before the first round, so an empty sequence answers the initial
     // state -- exactly the value the loop answered before.
     let states = loop s = x while s > 1.0 do s / 2.0 + 0.01 * x
@@ -23,7 +23,7 @@ func f() => float {
 
 func f_plain(x: float) => float {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // (`docs/reference/repetition.cn.md` 36). The old claim here was the other one.
     // The condition can stop it before the first round, so an empty sequence answers the initial
     // state -- exactly the value the loop answered before.
     let states = loop s = x while s > 1.0 do s / 2.0 + 0.01 * x

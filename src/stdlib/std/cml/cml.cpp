@@ -350,7 +350,7 @@ struct Expr {
     int precedence = 100;
 };
 
-/// The precedence of the interval `..` (design principles 4.2): tighter than every operator the
+/// The precedence of the interval `..` (design principles 6.2): tighter than every operator the
 /// printer writes except the postfix forms, so an operand that is an operator, a prefix or an
 /// `as` is parenthesised and a name, a literal or a postfix chain is not. Only the interval
 /// operator and the sequence of a fused loop are written with it.
@@ -371,7 +371,7 @@ std::string parenthesize(const Expr &value, int minimum) {
 
 /// A bound of the interval `a..b`: `parenthesize`, and a value whose text begins with a minus sign
 /// is parenthesised too. A negative constant is an atom to `parenthesize`, but the unary minus
-/// binds *looser* than `..` (design principles 4.2, the language reference's precedence table), so
+/// binds *looser* than `..` (design principles 6.2, the language reference's precedence table), so
 /// `-2..3` reads as `-(2..3)`: the compiler says so, `'-'` having no `int[]` reading. The interval
 /// is the one form the printer writes as the operand of an operator that binds tighter than a
 /// unary.
@@ -984,7 +984,7 @@ class CmlPrinter {
     }
 
     /// The prelude's `Range`, when `type` is it: the type of the interval `a..b` (design
-    /// principles 5.4), which is a named struct whose ends are `int?` and whose step is an `int`.
+    /// principles 7.4), which is a named struct whose ends are `int?` and whose step is an `int`.
     ///
     /// Two things follow, and both are about what the printed file needs. The name is in scope in
     /// every program without an import (the prelude's names are, which is why
@@ -1036,7 +1036,7 @@ class CmlPrinter {
         }
         case TypeCode::Tuple: {
             const auto *tuple = static_cast<const TupleType *>(type);
-            // `T?` is a type the language writes (design principles 3.9) and `type->toString()`
+            // `T?` is a type the language writes (design principles 3.6) and `type->toString()`
             // spells it, so a field or a value of a nullable type is a type this printer can name:
             // the range's two ends are `int?`, and a value of one has to be writeable where its
             // type is stated. The value's own text is the payload it holds (`constantText`), and
@@ -1045,7 +1045,7 @@ class CmlPrinter {
                 checkType(tuple->typeAt(0), "the payload of a nullable value");
                 return;
             }
-            // `T!` is written by the same sentence that writes `T?` (design principles 3.9, and
+            // `T!` is written by the same sentence that writes `T?` (design principles 3.6, and
             // `text.cpp#tupleParts` spells it `payload` + `!`), so a fallible type is a type the
             // printer can name for the same reason a nullable one is: the source states it where
             // the value's type is written (`func safe_div(a: int, b: int) => int!` is in the
@@ -1167,7 +1167,7 @@ class CmlPrinter {
 
     std::string annotationOf(const Type *type) {
         // The interval's spelling states its type: `1..5` is a `Range` because `..` is, so the
-        // declaration says the same thing by saying nothing (design principles 5.4).
+        // declaration says the same thing by saying nothing (design principles 7.4).
         if (isRangeType(type)) {
             return {};
         }
@@ -1963,7 +1963,7 @@ class CmlPrinter {
         }
         if (isRangeType(type)) {
             // The interval's spelling states its type: `1..5` is a `Range` because `..` is, so an
-            // unannotated `let` says the same thing by saying nothing (design principles 5.4).
+            // unannotated `let` says the same thing by saying nothing (design principles 7.4).
             return false;
         }
         if (type->code() == TypeCode::Array && isConstant(ref)) {
@@ -2244,7 +2244,7 @@ class CmlPrinter {
     /// an operator written with a sign has no name to bring in -- but the *module* still has to be
     /// imported, because the sign is bound to its operator by the module's declaration: without
     /// `import tensor`, `[7, 8, -9] / [1, 0, 2]` is `NoMatchingFunction`, since `/` has no rule for
-    /// `int[]` outside that module (design principles 5.1). So a module operator written with a
+    /// `int[]` outside that module (design principles 7.1). So a module operator written with a
     /// sign imports the module, and one written as a call imports only the name.
     void collectImports() {
         for (const auto *graph : graphs_) {
@@ -2773,10 +2773,10 @@ class CmlPrinter {
 
     /// The Atomic region that is the *whole* body of `region`, when there is one: every statement
     /// of the region stands in it and it stands in the region itself. `do atomic` is written after
-    /// the `do` of an each-family body (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH`
-    /// 的 体里), so the block is printed there and not as a statement inside another block, which
-    /// is a place the source could not have written it. A body a pass left with statements outside
-    /// the block is more than the block and keeps the statement form (`0`).
+    /// the `do` of an each-family body (docs/design/evaluation/concurrency.cn.md 4: `Atomic`
+    /// 区域只出现在 `EACH` 的 体里), so the block is printed there and not as a statement inside
+    /// another block, which is a place the source could not have written it. A body a pass left
+    /// with statements outside the block is more than the block and keeps the statement form (`0`).
     uint32_t atomicBodyOfRegion(uint32_t region, const std::vector<gc_node_ref_t> &order) const {
         if (region == 0) {
             return 0;
@@ -2883,7 +2883,7 @@ class CmlPrinter {
                 }
             } else if (ifWithoutElse(tail)) {
                 // A body whose last statement is an `if` with no `else`: the branch has no value
-                // (design principles 3.7), and printing nothing dropped the arm that runs —
+                // (design principles 4.1), and printing nothing dropped the arm that runs —
                 // `if debug then println('tail')` printed as an empty body
                 // (`consistency/if_without_else/statement.cml`).
                 emit(indent_ + expression(tail).text);
@@ -3023,7 +3023,7 @@ class CmlPrinter {
     }
 
     /// Whether the value this merge yields is an `if` with no `else`: an arm written and an empty
-    /// second arm, over a `void` join. Such an `if` has no value (design principles 3.7) and can
+    /// second arm, over a `void` join. Such an `if` has no value (design principles 4.1) and can
     /// only stand as a statement, so a region that ends in one says `if ... then ...` and never
     /// `return if ... then ...`: the front end answers that with `IfWithoutElseAsValue`
     /// (`consistency/if_without_else/statement.cml`, whose lambda body is exactly this statement,
@@ -3280,10 +3280,10 @@ class CmlPrinter {
     /// Whether the source wrote a `sync` block around this region's statements: the answer is
     /// decided by the sync edge. A `sync` block orders one statement after another, which is the
     /// sync edge the builder writes between the two (`syncInputsOf`,
-    /// docs/design/effects/edges.cn.md 1.5); a branch or loop links its region to the owner with a
-    /// control edge, so that edge says nothing here. A value handed on behind a gate to make a
-    /// write run waits through the control kind alone: that is no block's chain, and printing it as
-    /// one would make the block's reads settle as the reads of a chain
+    /// docs/design/evaluation/evaluation.cn.md 2); a branch or loop links its region to the owner
+    /// with a control edge, so that edge says nothing here. A value handed on behind a gate to make
+    /// a write run waits through the control kind alone: that is no block's chain, and printing it
+    /// as one would make the block's reads settle as the reads of a chain
     /// (Builder::markNonRetainingReads) and print a graph the source did not write.
     bool regionNeedsSync(uint32_t region) const {
         for (const gc_node_ref_t ref : topo_) {
@@ -3418,7 +3418,7 @@ class CmlPrinter {
                 return;
             }
             if (oper == camel::core::constructedOperators().fail) {
-                // `fail('Kind', message)` is a statement of the language (design principles 3.9),
+                // `fail('Kind', message)` is a statement of the language (design principles 3.6),
                 // and the fault it raises *is* its behaviour: a program printed without it goes on
                 // past the point where the source stops. That was the first case of the A7 defect
                 // (`println('before'); fail('NoPremise', '...'); println('after')` printed as
@@ -3819,7 +3819,7 @@ class CmlPrinter {
     // but different payloads, so the spelling must carry the operation. The declaration answers
     // which operation it is: a compound assignment's group is the one the language names the
     // compound form with (`__assn_add__`), the language fixes the plain operator it follows
-    // (`plainGroupOfCompoundAssignment`, design principles 4.2: `a += b` is `a = a + b`), and
+    // (`plainGroupOfCompoundAssignment`, design principles 6.2: `a += b` is `a = a + b`), and
     // `operatorSymbolOf` reads the sign a program writes for that group out of it
     // (`operator_names.h`). A write is that sign and the `=` it is. A group with no compound form
     // is the plain write (`__assn__`) or an owned one (`:op/assn_owned`), and both are `=`.
@@ -3959,7 +3959,7 @@ class CmlPrinter {
     Expr eachExpression(gc_node_ref_t ref) {
         const camel::runtime::GCEachBody each = graph_->eachBodyOf(ref);
         if (each.spaceForm != 0) {
-            // A range's space walks its integers and builds no array (design principles 4.2):
+            // A range's space walks its integers and builds no array (design principles 6.2):
             // the round reads the range's number, and this printer has no text for that read.
             fail(
                 ref,
@@ -4147,7 +4147,7 @@ class CmlPrinter {
             fail(ref, "a loop that collects values into arrays");
         }
         if (view.stateCount() == 0 && !view.iterable().has_value()) {
-            // A head with no state is written `loop for x in xs do ...` (design principles 3.10):
+            // A head with no state is written `loop for x in xs do ...` (design principles 4.3):
             // the sequence is what the head opens with, and a loop with neither a state nor one
             // has no source form (the front end refuses it as well).
             fail(ref, "a while loop without state");
@@ -4165,7 +4165,7 @@ class CmlPrinter {
         if (iterates) {
             const gc_node_ref_t sequence = *view.iterable();
             // A loop whose sequence is the interval `a..b` walks the interval's two bounds and no
-            // array exists (design principles 4.2: a `for` over an interval is fused): the source
+            // array exists (design principles 6.2: a `for` over an interval is fused): the source
             // form is the interval itself, not the pair of bounds, so the printed program compiles
             // back to the same graph.
             const bool interval =
@@ -4306,7 +4306,7 @@ class CmlPrinter {
 
         std::string text;
         // A lambda starts with `func` and writes its result type after the same arrow a
-        // declaration does (design principles 4.4): a `(` in data position is a tuple or a
+        // declaration does (design principles 6.4): a `(` in data position is a tuple or a
         // parenthesised expression, and `: T` is not a result type anywhere. A lambda printed
         // as a parenthesised list and a colon is a program the front end refuses.
         text += "func (";
@@ -4400,7 +4400,7 @@ class CmlPrinter {
         // a conversion between two named types (which the language only writes) stays.
         const camel::runtime::GCNode *source = graph_->node(inputs.front());
         const Type *from                     = source != nullptr ? source->dataType() : nullptr;
-        // A `T` and a `T[..]` are the same value (design principles 5.4): the run keeps the
+        // A `T` and a `T[..]` are the same value (design principles 7.4): the run keeps the
         // rank-zero array in the slot and the element in the type, and the conversion between
         // them is the compiler's, supplied by whatever position the value stands in. It is
         // not a program's `as` -- `as` between the two is `DynamicCastForbidden` -- so writing
@@ -4466,7 +4466,7 @@ class CmlPrinter {
         // Which of the two member reads this is says itself: the member argument is a string when
         // the field is named and a number when the place is. `:op/access_key` and `:op/access`
         // differ in that parameter's type and in nothing a reader would have to ask their URIs
-        // about, so the printer asks the argument (design principles 3.8).
+        // about, so the printer asks the argument (design principles 3.7).
         const camel::runtime::GCNode *memberNode = graph_->node(with.front());
         const bool byName = memberNode != nullptr && memberNode->dataType() != nullptr &&
                             memberNode->dataType()->code() == TypeCode::String;
@@ -4709,7 +4709,7 @@ class CmlPrinter {
             text += ")";
             return {text, 100};
         }
-        // The prelude's `Range` is the interval (design principles 4.2, 5.4), so a value of it is
+        // The prelude's `Range` is the interval (design principles 6.2, 7.4), so a value of it is
         // written back as the interval and not as a literal of three fields: `a..b`, or `a..`,
         // `..b` and `..` where an end has no value. Which end has none is read from the node. The
         // literal the tree holds where the separator has no operand is a `void` constant, and a
@@ -4810,7 +4810,7 @@ class CmlPrinter {
         case camel::ops::OperShape::Entering:
             // Two shapes, one printed form, and two labels rather than a family: `:op/cast` is the
             // conversion the program writes and `:op/enter` the step the compiler inserts to make
-            // two types meet (design principles 5.1), and both are printed by the same rule -- what
+            // two types meet (design principles 7.1), and both are printed by the same rule -- what
             // a position supplies is written as the conversion that position means, and
             // `castExpression` drops the ones a position supplies by itself (a rank-zero array, a
             // struct retype) and writes `as` for the rest. A refinement is not printed here: it
@@ -4821,7 +4821,7 @@ class CmlPrinter {
         }
         // A subscript: which form the node is (`Record::subscript`) -- a position read out of an
         // operand -- is the operator's record's answer, so this printer asks the form and never the
-        // letters of a URI (design principles 3.8, 5.4).
+        // letters of a URI (design principles 3.7, 7.4).
         if (camel::core::OperatorTable::instance().subscriptFormOf(oper) ==
             camel::ops::SubscriptForm::Index) {
             if (inputs.size() != 2 && inputs.size() != 3) {
@@ -4844,7 +4844,7 @@ class CmlPrinter {
             Expr base  = expression(inputs[0]);
             Expr index = expression(inputs[1]);
             // The position's own axis is the third word, and the dimensions before it are kept
-            // whole (design principles 5.4): the subscript writes them as `:` and the index on the
+            // whole (design principles 7.4): the subscript writes them as `:` and the index on the
             // axis it names, so `m[:, 0]` is the position 0 on axis 1 of `m`. A node that writes
             // no axis is the first dimension's, which is the plain `t[i]`.
             std::string axes;
@@ -4861,7 +4861,7 @@ class CmlPrinter {
         }
         // **This one question is asked by name, and here is why it has to be.** What is in question
         // is not what the operator does but how the language *writes* it: `a..b` is this call with
-        // a step of 1 (design principles 4.2, 5.4), and that spelling is a rule of the grammar
+        // a step of 1 (design principles 6.2, 7.4), and that spelling is a rule of the grammar
         // (`stdlib/prelude.cml` states it where `to_range` is declared), not a property the
         // operator's record could carry -- no reader but a printer has any use for it, and stating
         // it on the record would be the kernel holding a fact of one printer's business. The
@@ -4871,7 +4871,7 @@ class CmlPrinter {
         // record.
         if (uri == camel::core::uri::ToRange) {
             // The interval `a..b` is this call with its step of 1 written out (design principles
-            // 4.2, 5.4), so a step of one is written back as the interval it is: that keeps the
+            // 6.2, 7.4), so a step of one is written back as the interval it is: that keeps the
             // round trip a round trip. Any other step stays the call it is, under the name its
             // declaration gives it. An end is never left out here: the operator's three parameters
             // are `int`, and a value with an end missing is not this call at all -- the language
@@ -4902,7 +4902,7 @@ class CmlPrinter {
         if (camel::core::OperatorTable::instance().subscriptFormOf(oper) ==
             camel::ops::SubscriptForm::Range) {
             // `range(a, b, s)` is the range value with its step written out, the same value `a..b`
-            // is (design principles 4.2, 5.4), so it is printed as the call it is: `a..b` names no
+            // is (design principles 6.2, 7.4), so it is printed as the call it is: `a..b` names no
             // step, and printing a step of one `a..b` would print a program of another shape.
             if (inputs.size() == 3) {
                 return {
@@ -4969,7 +4969,7 @@ class CmlPrinter {
             // (`shl` is exported with no body, and `1->shl<4>` is what the source writes), so the
             // test is the export and not the body: "body-less" says where the implementation is,
             // "private" says whether a program may write the name, and they are different facts
-            // ( design principles 6.4).
+            // ( design principles 9.4).
             fail(
                 ref,
                 std::format(
@@ -4991,7 +4991,7 @@ class CmlPrinter {
             // What an operator node is written as comes from where the operator was declared,
             // not from a table here: the group it was registered in (`__add__`, `__neg__`,
             // `__idx__`) is the name the language writes for it, and `operatorSymbolOf` turns
-            // that name into the symbol a program writes (design principles 4.3). A group that
+            // that name into the symbol a program writes (design principles 6.3). A group that
             // is not an operator of the language (`tensor:sum`, `:io/println`) has no symbol,
             // and an operator nobody declared is in no group at all: both are refused by name
             // rather than given a spelling this printer would have had to guess.
@@ -5148,7 +5148,7 @@ class CmlPrinter {
     // the type arguments left to inference. They are written (`map::<int, int><f>(xs)`) only where
     // inference cannot reach the same instance -- and they are read out of the two *types*, the
     // instance graph's own function type and the declaration's, never out of the display name.
-    // The display name is a name for a reader (`docs/design/release/internals/frontend.cn.md`); its
+    // The display name is a name for a reader (`docs/internals/frontend.cn.md`); its
     // argument list is the compiler's text and keeps a template's own `T` in it even where the
     // instance holds `int` (`prelude::map<int, int, (item: T) => U pure>`), so reading types out of
     // it would be a second truth. What the graph does carry is the instance's substituted function
@@ -5511,7 +5511,7 @@ class CmlPrinter {
     std::string arrayText(
         const Array *value, const ArrayType *arrayType, size_t rank, size_t dim, size_t &next) {
         if (rank == 0) {
-            // A rank-zero array is the element itself (design principles 5.4).
+            // A rank-zero array is the element itself (design principles 7.4).
             return constantText(value->getSlot(0), arrayType->elemType());
         }
         const size_t length = static_cast<size_t>(value->dim(dim));
@@ -5591,7 +5591,7 @@ class CmlPrinter {
             const auto *tupleType = static_cast<const TupleType *>(type);
             // A `T?` holds either nothing or the `T` it was built from, and the language writes it
             // as `null` and as that value (`let x: int? = 1`): `(1,)` is a one-element tuple and
-            // not a `T?` (design principles 3.9). The position boxes what is written, which is the
+            // not a `T?` (design principles 3.6). The position boxes what is written, which is the
             // conversion the graph's own value carries.
             if (tupleType->isNullable()) {
                 if (value == nullptr) {
@@ -5731,7 +5731,7 @@ class CmlPrinter {
             signature += param + ": " + writtenTypeText(type->normTypeAt(i));
         }
         signature += ")";
-        // `main`'s value is a function's value either way (design principles 9.8): the declaration
+        // `main`'s value is a function's value either way (design principles 10.6): the declaration
         // decides only whether the driver writes it out, so a copy that declares one prints a line
         // the origin did not. `linear.cml`'s tail `println` returns its first argument, and the
         // printed program printed that value a second time (`feat/trans/cml`: `print_and_recompile`
@@ -5770,7 +5770,7 @@ class CmlPrinter {
     [[noreturn]] void fail(gc_node_ref_t ref, std::string reason) {
         const uint64_t origin =
             ref != camel::runtime::kInvalidNodeRef ? graph_->nodeOrigin(ref) : 0;
-        // The name a refusal says is the one a program can write (design principles 4.3): an
+        // The name a refusal says is the one a program can write (design principles 6.3): an
         // operator's graph is named by its reserved group, which no program spells, and the table
         // turns that into the sign the language does spell -- `prelude::__iter__` reads
         // `prelude::operator for`. A name that is not a group is left as it is.

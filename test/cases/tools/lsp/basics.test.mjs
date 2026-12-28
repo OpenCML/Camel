@@ -64,7 +64,7 @@ await withServer(async (ls) => {
 
     // A subscript is formatted by its own rule: a slice writes its two bounds around `..`
     // without spaces, `xs[a..2]`, however they were spaced in the source (design principles
-    // 5.4): `:` separates neither a slice's bounds nor anything else outside a type.
+    // 7.4): `:` separates neither a slice's bounds nor anything else outside a type.
     ls.change(uri, 'func part(xs: int[], a: int) => int[] {\nreturn xs[a .. 2]\n}\n', 5)
     edits = await ls.request('textDocument/formatting', {
         textDocument: { uri },

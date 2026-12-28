@@ -1,6 +1,6 @@
 /**
  * The fault of the smallest index among the elements of a map, when an earlier operator's
- * elements faulted too (design principles 3.6, 9.10).
+ * elements faulted too (design principles 4.2, 13.1).
  *
  * The first part lets elements 3, 7, 11 and 15 fault by dividing by zero and catches the fault:
  * the operator reports the smallest index it saw and the run goes on. The second part maps

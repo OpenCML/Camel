@@ -1,7 +1,7 @@
 /**
  * A fact whose head declares type parameters is asked for at a type: `literal_of::<int>(n)`. A
  * query is asked on a node, and a node says nothing about the type the fact is about -- it stands
- * for the value it is the node of, not for a value of a type (design principles 5.9) -- so
+ * for the value it is the node of, not for a value of a type (design principles 7.9) -- so
  * `literal_of(n)` fixes none of the fact's type arguments and the call is reported where it is
  * written, with the type arguments to write.
  */

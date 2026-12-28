@@ -46,7 +46,7 @@ class ParserImpl {
     static constexpr uint32_t kNone     = UINT32_MAX;
     static constexpr uint8_t kEmptyNode = 1; // NodeData::flags: the node has no token
     /// NodeData::flags: the name was written with a `...` before it, so it is a pack and not one
-    /// type (a type parameter of `::<...A>`, design principles 5.6).
+    /// type (a type parameter of `::<...A>`, design principles 7.6).
     static constexpr uint8_t kPackName = 2;
 
     // Layout context (see Scope). `nl_`: a line break before a token that could also start a
@@ -58,12 +58,12 @@ class ParserImpl {
     uint32_t spacedGt_ = kNone; // a `>` after a space read as a comparison inside angle_
     // The parameter list being parsed belongs to a lambda, where a parameter's type may be
     // left out: it comes from the function type of the position the lambda stands in (design
-    // principles 5.9). A function declaration's or a function type's parameters always write
+    // principles 7.9). A function declaration's or a function type's parameters always write
     // their types.
     bool lambdaParams_ = false;
     // The expression being parsed is one dimension of a subscript, where `..` is the slice's
     // separator and not the range operator: `t[a..b]` is a slice, not an index by a range value
-    // (design principles 4.2).
+    // (design principles 6.2).
     bool noRange_ = false;
     // The comma that follows a bare `uses` entry, while it is still the current token. A comma
     // there may belong to the enclosing list (`g(f: () => int uses fs, n: int)`); when no
@@ -113,7 +113,7 @@ class ParserImpl {
     };
     /// A type position named by the grammar: after `fields` and after `match type`
     /// the head `(` opens a tuple or a parenthesised type, never a parameter list, so `fields ()`
-    /// is the empty tuple type (design principles 5.6). The flag is read and
+    /// is the empty tuple type (design principles 7.6). The flag is read and
     /// cleared at the head of the type; a nested type keeps the function-type reading.
     bool typeHead_ = false;
     struct TypeHeadScope {
@@ -228,7 +228,7 @@ class ParserImpl {
     void parseFuncDecl();
     void parseFuncDeclRest(size_t m);
     /// The type parameters a generic declaration declares at its head, `::<T, ...A>` after its name
-    /// (design principles 5.5, 5.6): `func first::<T>(xs: T[]): T`, `rule sub_self::<T>(x: T) { ...
+    /// (design principles 7.5, 7.6): `func first::<T>(xs: T[]): T`, `rule sub_self::<T>(x: T) { ...
     /// }`. A parameter written with `...` is a pack (kPackName).
     void parseTypeParams();
     /// The type parameters of a generic function type, written `<F, G>` without the `::` a
@@ -252,7 +252,7 @@ class ParserImpl {
     void parseTagRef();
     /// tagPositions : tagPositionName (',' tagPositionName)* ','?
     void parseTagPositions();
-    /// A position name: `func`, `type`, `field`, `nodes`, `param` (design principles 6.2). The
+    /// A position name: `func`, `type`, `field`, `nodes`, `param` (design principles 9.2). The
     /// first three are keywords of the language; all five are names here only.
     void parseTagPositionName();
 
@@ -263,7 +263,7 @@ class ParserImpl {
     /// At the name `rule` (offset `n`) that starts a rule declaration.
     bool atRuleDecl(uint32_t n) const;
     /// At the name `native` (offset `n`) in front of `func`: the declaration has no Camel body
-    /// and names the implementation that computes it (design principles 6.4).
+    /// and names the implementation that computes it (design principles 9.4).
     bool atNativeDecl() const;
     /// nativeFrom : 'from' STRING -- where a `native` declaration's implementation lives.
     void parseNativeFrom();
@@ -291,23 +291,23 @@ class ParserImpl {
     void parseTypeDeclRest(size_t m);
     /// typeParam : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)?
     ///
-    /// A parameter of a type function (design principles 5.6), a type name or a compile-time value
-    /// the right-hand side reads, which may write a default (design principles 4.4).
+    /// A parameter of a type function (design principles 7.6), a type name or a compile-time value
+    /// the right-hand side reads, which may write a default (design principles 6.4).
     void parseTypeParam();
     /// At `resource` naming a resource declaration (offset `n`).
     bool atResourceDecl(uint32_t n) const;
     void parseResourceDecl();
     /// resourceClause : ('uses' usesEntry | 'uses' '[' usesEntry (',' usesEntry)* ']' | 'pure')+
-    /// The clause after a function's result type (design effects plan 3.1): the resources a call
-    /// touches. `uses` and `pure` are contextual keywords. A bare `uses` names one resource; two
-    /// or more are written as one bracket list.
+    /// The clause after a function's result type (docs/design/evaluation/resources.cn.md 4): the
+    /// resources a call touches. `uses` and `pure` are contextual keywords. A bare `uses` names one
+    /// resource; two or more are written as one bracket list.
     void parseResourceClause();
     /// usesEntry : 'var'? identRef
     /// One resource of the clause, and whether the entry writes it (design principles 3.3): an
     /// entry without `var` reads the resource, one with `var` writes it.
     void parseUsesEntry();
     /// whenClause : 'when' ('...' dataExpr | logicalOrExpr)
-    /// A declaration's applicability condition, after its signature (design principles 4.4). A
+    /// A declaration's applicability condition, after its signature (design principles 6.4). A
     /// condition written with `...` holds for every member of the pack its body names (5.6).
     void parseWhenClause();
     void parseRetStmt();
@@ -473,7 +473,7 @@ class ParserImpl {
     void parseKeyValuePair();
     void parsePairedValues(TK closer);
     /// `pairedValues`, and in a call's parentheses also a positional written after a named one,
-    /// kept apart so that the call can refuse it (design principles 4.4).
+    /// kept apart so that the call can refuse it (design principles 6.4).
     void parseArgumentValues(TK closer);
     void parseDataList(TK closer);
     void parseArguments(TK closer);

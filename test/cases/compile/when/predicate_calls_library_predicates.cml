@@ -1,5 +1,5 @@
 /**
- * A condition may call any pure compile-time function of the program (design principles 5.5), and
+ * A condition may call any pure compile-time function of the program (design principles 7.5), and
  * such a function may itself ask the library's predicates by name: `is_real` below is ordinary
  * Camel over `is_integer` and `is_float`, which the module imports. The function it conditions is
  * applicable at the types the predicate says, and nowhere else.

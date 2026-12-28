@@ -1,7 +1,7 @@
 /**
  * A lambda written in place after `->` leaves its parameter's type out: the parameter is the
  * receiver, so its type is the receiver's, or the value taken out of a `T?` or a `T!`
- * (design principles 5.1, 5.9).
+ * (design principles 7.1, 7.9).
  */
 type R = { n: int }
 

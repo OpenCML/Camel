@@ -25,7 +25,7 @@ func svm_train(
             let margins = (y_col * predictions)
             let active = ((1.0 - margins) > 0)
             // The mask selects which rows update: a bool array times a float one is a pair no
-            // operator computes in (design principles 5.1), so the selection is written with
+            // operator computes in (design principles 7.1), so the selection is written with
             // `where`.
             let grad = transpose(X_bias) @ where(active, (y_col * (-1.0)), 0.0)
             let reg = (weights * f32(lambda))

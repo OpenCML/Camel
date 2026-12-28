@@ -5,8 +5,8 @@
  * principles 3.3, 3.5).
  *
  * The state a closure may write is a handle: a closure captures a value, so it cannot assign a `var`
- * of the call that made it (design principles 3.5, 197), and a module's top level
- * holds no `var` at all (design principles 205). Both cells here are `Ref`s, and this case reads the
+ * of the call that made it (design principles 3.5), and a module's top level
+ * holds no `var` at all (design principles 14.1). Both cells here are `Ref`s, and this case reads the
  * same order for a handle the box of `main` owns and one a module `let` holds.
  *
  * The state is reached only through a parameter of function type that writes no resource clause:

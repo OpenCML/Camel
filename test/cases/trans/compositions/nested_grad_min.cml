@@ -15,7 +15,7 @@
 // The derivative keeps its weight in the `with` list now (`Gradient<F>`, `stdlib/types.cml`), so
 // the outer `grad` finds the parameter the inner one differentiated and the nest is the same
 // composition twice: `grad(f)` answers a function of a `with` value, and `grad` differentiates a
-// function's first `with` parameter (design principles 9.9). That writing typechecks and builds.
+// function's first `with` parameter (design principles 12.1). That writing typechecks and builds.
 //
 // The nest builds and both layers lift, so the wall is past them now. It has moved twice since this
 // file was written, so it is not relied on -- read on this tree, `std::nvm`:

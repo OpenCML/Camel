@@ -1,5 +1,5 @@
 // Two `var` arguments of one call with different names: two write-back targets, one value each, and
-// the call is accepted (design principles 3.5, 198).
+// the call is accepted (design principles 3.5).
 
 func combine(var x: int, var y: int) => int {
     return x + y

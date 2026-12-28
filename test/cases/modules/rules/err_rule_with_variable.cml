@@ -1,6 +1,6 @@
 /**
  * A rule's `with` value selects the instance its sides are made at, so it is a compile-time
- * value (design principles 5.4, 5.5). A local `let` is a runtime variable even when the builder
+ * value (design principles 7.4, 7.5). A local `let` is a runtime variable even when the builder
  * can fold its initializer; binding it to `add_tile` is refused as RuleWithArgumentNotConstant.
  */
 

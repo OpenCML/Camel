@@ -5,7 +5,7 @@
  * @file repl_debug.cpp
  * @brief Source-level debugging from the REPL of camel-db: breakpoints on lines and on
  *        functions, steps by line and by node, the stack, variables, and the `frames` switch
- *        (docs/technical/35_debugger.md, 7.4).
+ *        (docs/design/tooling/debugger.cn.md, 1).
  *
  * Each command is a command of the debug core of the foreground task, sent through the
  * gateway's command layer (the "debug" command, which echoes it and forwards it to the task:

@@ -169,7 +169,7 @@ class JitCompilePass final : public GraphIRPass {
             draft.setNormInputs(exec, arguments);
             draft.setWithInputs(exec, withInputs);
             // The edges of the replacement: one rule, shared with `tiles::compile`
-            // (docs/design/effects/edges.cn.md 4).
+            // (docs/design/evaluation/evaluation.cn.md 7).
             runtime::moveStatementPlaceOnto(txn, std::span<const gc_node_ref_t>(&call, 1), exec);
             runtime::replaceValueUsesOnto(txn, call, exec);
             draft.eraseNode(call);

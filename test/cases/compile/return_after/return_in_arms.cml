@@ -1,6 +1,6 @@
 /**
  * A `return` written in an arm of an `if` gives that arm's value, not the function's (design
- * principles 5.1, language reference 7.3): `return 7` in the `then` arm and `return 9` in the
+ * principles 7.1, docs/reference/statements.cn.md 5): `return 7` in the `then` arm and `return 9` in the
  * `else` arm make the branch a choice between 7 and 9, and neither is an error. Nothing follows
  * a `return` in these arms, so there is no statement the `return` leaves behind and no diagnostic.
  */

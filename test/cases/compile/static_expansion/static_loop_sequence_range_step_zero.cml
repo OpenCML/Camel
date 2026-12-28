@@ -1,5 +1,5 @@
 /**
- * `range(a, b, step)` is the integers `a`, `a + step`, ... below `b` (design principles 4.2), so
+ * `range(a, b, step)` is the integers `a`, `a + step`, ... below `b` (design principles 6.2), so
  * a step of 0 names no sequence at all. A constant step is known where it is written, so the
  * call is refused there, pointing at the step.
  */

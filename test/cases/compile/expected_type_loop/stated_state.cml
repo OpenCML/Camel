@@ -1,7 +1,7 @@
 /**
  * A loop's head may state the type of its states: `loop acc: int[] = []`. The type written is the
  * state's type -- the loop's value is the sequence of the rounds of that state, and the first value
- * and the body's next value are read against it (design principles 5.1). A state whose first value has no type of its own, the empty
+ * and the body's next value are read against it (design principles 7.1). A state whose first value has no type of its own, the empty
  * array and `null`, takes it from the head, so the loop stands where nothing tells it what type to
  * be; a state whose first value has one has to be held by the stated type.
  *

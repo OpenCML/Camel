@@ -1,6 +1,6 @@
 /**
  * A composite literal in the receiver of `->` takes the parameter's type, as it does when it is
- * written as the first ordinary argument (design principles 4.4, 5.1): `[1.0, 2.0]->total` with
+ * written as the first ordinary argument (design principles 6.4, 7.1): `[1.0, 2.0]->total` with
  * `total(xs: f32[])` is an `f32[]`, an integer element takes the element type, a struct and a
  * tuple receiver become the parameter's named type or tuple, and the elements are converted once
  * from the values as they were written.

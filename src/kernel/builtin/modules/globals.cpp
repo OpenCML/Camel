@@ -45,7 +45,7 @@ using namespace camel::core::type;
 
 namespace {
 // Both sides of `==` are one type; an unnamed struct value is the named type it has the fields
-// of, read as it is (design principles 5.2), so the two compare by their fields.
+// of, read as it is (design principles 7.2), so the two compare by their fields.
 bool sameOrEnteringStruct(Type *a, Type *b) {
     if (a->equals(b))
         return true;
@@ -88,7 +88,7 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
 }
 
 /**
- * The static checks of a subscript on an array (design principles 3.9 and 5.4; the "越界" rule of
+ * The static checks of a subscript on an array (design principles 3.6 and 7.4; the "越界" rule of
  * docs/design-principles.cn.md: where the compiler can know the length — a fixed-length type is
  * the case it names — an index or a slice bound outside it is a compile-time error, not a silent
  * truncation and not something left to the run). An array whose type states a constant extent for a
@@ -124,7 +124,7 @@ std::optional<int64_t> constantArg(static_args_t statics, size_t index) {
 /// tensor operator returns). What stays the core's is the program's own array of values: rank 1
 /// with no extent stated (`T[]`) -- the form the core's array operators build and take -- because
 /// the programs that subscript one without importing the tensor module must keep working (design
-/// principles 5.4: the same narrowing `t[idx]` already has on this line, where a rank-2 array is
+/// principles 7.4: the same narrowing `t[idx]` already has on this line, where a rank-2 array is
 /// refused by the core). An array literal's type now states its length (`[1, 2]` is `int[2]`); the
 /// core still reads it here and checks its constant positions.
 
@@ -147,7 +147,7 @@ std::optional<int64_t> staticAxisExtent(Type *type, int64_t axis) {
 
 /// The axis an index call names: the word it writes when it writes one, and 0 when it does not.
 /// 0 is the first dimension, which is what `t[i]` names and what a two-word call is (design
-/// principles 5.4). The word is the third one, so a call that writes it says which dimension it
+/// principles 7.4). The word is the third one, so a call that writes it says which dimension it
 /// takes the position on, and a negative one is refused where it is read (`rtdata/axis.h`).
 /// Nothing is answered for a word that is not a constant of the call, and the call's other words
 /// are read whether or not this one is.
@@ -178,7 +178,7 @@ std::optional<std::string> staticIndexRejection(const type_vec_t &norm, static_a
     return indexRefusal(*index, *axis, *extent);
 }
 
-/// The type `t[i]` gives (design principles 5.4): the value's type with the dimension the axis
+/// The type `t[i]` gives (design principles 7.4): the value's type with the dimension the axis
 /// names taken out -- the element type itself for a rank-1 value, and the array of the dimensions
 /// that are left, in the order they had, for a higher rank (ArrayType::elementAlongAxis). A
 /// position names no extent, so the axis contributes none to the result and every other dimension
@@ -187,7 +187,7 @@ std::optional<std::string> staticIndexRejection(const type_vec_t &norm, static_a
 /// extent unknown. A value whose element type nobody stated (its element is `Void`) has no element
 /// type to name what a subscript reads: declining here leaves the value to the module that owns
 /// numeric arrays, whose own overload of `t[idx]` reads the element at the element type the value
-/// itself carries (design principles 5.2).
+/// itself carries (design principles 7.2).
 std::optional<Type *> indexPositionResultType(const type_vec_t &norm, static_args_t statics) {
     if (norm.size() < 2 || norm.size() > 3 || norm[0] == nullptr || norm[1] == nullptr) {
         return std::nullopt;
@@ -207,7 +207,7 @@ std::optional<Type *> indexPositionResultType(const type_vec_t &norm, static_arg
         // An open rank states no dimension for a position to take out, so how many are left is not
         // the type's to say: the first dimension's position reads the numbers the value holds, and
         // is the element type itself -- what a value spelled `f32[..]` is read at, its element read
-        // (design principles 5.4) -- while a position on a later dimension leaves the open-rank
+        // (design principles 7.4) -- while a position on a later dimension leaves the open-rank
         // array of that element type, whose rank only the run knows.
         const std::optional<int64_t> axis = indexCallAxis(norm, statics);
         if (!axis) {
@@ -238,7 +238,7 @@ std::optional<Type *> indexPositionResultType(const type_vec_t &norm, static_arg
     return array->elementAlongAxis(*at);
 }
 
-/// The type `t[idx]` gives (design principles 5.4): the value's type with the dimension the axis
+/// The type `t[idx]` gives (design principles 7.4): the value's type with the dimension the axis
 /// names taken by the indices -- its length is the number of positions the index array names,
 /// which its own type states when it states one (`int[3]` names three, `int[]` a number nobody
 /// fixed) -- and every other dimension at the length the value states, in the order they had. The
@@ -575,7 +575,7 @@ bool isSliceBoundType(Type *type) {
 
 /// The result of the slice node a subscript lowers to: the kinds its five words must have, then the
 /// same type rule as the function form, with the one difference the subscript has. One rule for
-/// both `[]` forms, for every rank and every element type (design principles 5.4: the two
+/// both `[]` forms, for every rank and every element type (design principles 7.4: the two
 /// subscripts are answered by the core alone, and the module copy and the dispatch by "whose
 /// array is this" are
 /// the transition types' residue, deleted together with the module's own subscript kernel and type
@@ -628,7 +628,7 @@ FunctionType *sliceParameterTable() {
 }
 
 /// `slice(t, axis, start?, end?, step)` -- the function form of the same slice node the
-/// subscript lowers to, for every call (design principles 5.4). The two spellings are one
+/// subscript lowers to, for every call (design principles 7.4). The two spellings are one
 /// node with one parameter table, one adjoint rule and one wording for what is out of range; the
 /// function form writes the axis it names and both of its bounds, and a call that leaves the step
 /// out is read as step 1 -- the value the declaration defaults it to (sliceParameterTable).
@@ -731,7 +731,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // The rules of `float` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("float", {}),
         // bf16 and f16 are floating types a program writes and converts like f32 (design
-        // principles 7.3): `bf16(x)` and `f16(x)` take every numeric type and a text, and round
+        // principles 8.3): `bf16(x)` and `f16(x)` take every numeric type and a text, and round
         // to nearest with ties to even once. Writing the conversion is asking for that
         // precision, so no numeric permission is involved; `change_precision` governs a
         // computation the compiler moves to lower precision.
@@ -740,7 +740,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // The rules of `f16` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("f16", {}),
         // The six integer widths of release 0.3.0 are types a program writes and converts like
-        // i32 and int (design/release/operators/integers, sections 1 and 4). `i8` and `i16` are
+        // i32 and int (docs/design/operators/integers, sections 1 and 4). `i8` and `i16` are
         // signed, `u8`, `u16`, `u32` and `u64` unsigned; `int` is i64. Their rules are the
         // declarations of stdlib/prelude.cml.
         OperatorGroup::create("i8", {}),
@@ -758,7 +758,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             {
                 {
                     // Every other type: the text println writes for the value. A type rule,
-                    // not a parameter of type `any` (design principles 5.10): the operator
+                    // not a parameter of type `any` (design principles 7.10): the operator
                     // reads the argument with the static type it has at the call.
                     "std:op/atos",
                     DynamicFuncTypeResolver::create(
@@ -869,7 +869,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{0, {}}, {2, {false, false}}},
                         "(a: T, b: T) => bool, T an array, tuple or struct of comparable parts",
                         [](const type_vec_t &with, const type_vec_t &norm) -> optional<Type *> {
-                            // By content (design principles 4.2): both sides of one type,
+                            // By content (design principles 6.2): both sides of one type,
                             // an array, a tuple or a struct, every part of which is itself
                             // comparable (no function value). A primitive has its own rule, the
                             // prelude's declaration of `==` for it, which joins this group;
@@ -893,7 +893,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         OperatorGroup::create(
             "__neq__",
             {
-                // `!=` is built as the negation of `==` (design principles 4.2), and the operand
+                // `!=` is built as the negation of `==` (design principles 6.2), and the operand
                 // type decides which `==` that is: the built-in comparison of a primitive, the
                 // composite entry above for an array, a tuple or a struct compared by content, or
                 // a declared `==` when the program writes one for its own type. A type whose `==`
@@ -906,7 +906,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{0, {}}, {2, {false, false}}},
                         "(a: T, b: T) => bool, T an array, tuple or struct of comparable parts",
                         [](const type_vec_t &with, const type_vec_t &norm) -> optional<Type *> {
-                            // By content (design principles 4.2): both sides of one type,
+                            // By content (design principles 6.2): both sides of one type,
                             // an array, a tuple or a struct, every part of which is itself
                             // comparable (no function value). A primitive has its own entry above,
                             // so it is not this one's business; anything else has no overload,
@@ -927,7 +927,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         }),
                 },
             }),
-        // `===` and `!==` are the elementwise comparison (design principles 4.2), so they are
+        // `===` and `!==` are the elementwise comparison (design principles 6.2), so they are
         // not here: their groups are `__strict_eq__` and `__strict_neq__`, and the tensor module
         // adds the array entry to them. `==` and `!=` do not name them: the whole comparison is
         // the reduction of the elementwise one, and a program gets it from this group alone.
@@ -964,7 +964,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
             {
                 {
                     "std:op/idx_arr",
-                    // `t[i]` (design principles 5.4): the position the second word names on the
+                    // `t[i]` (design principles 7.4): the position the second word names on the
                     // dimension the third word names, 0 -- the first dimension -- when the call
                     // writes no third word. A position drops that dimension, so the result is
                     // the value's type one dimension fewer (indexPositionResultType).
@@ -999,7 +999,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                     "std:op/idx_take",
                     // `t[idx]` with an int array takes the positions the indices name, in that
                     // order, along the dimension the third word names, 0 -- the first dimension
-                    // -- when the call writes no third word (design principles 5.4; the `take`
+                    // -- when the call writes no third word (design principles 7.4; the `take`
                     // its function form names). Its length on that dimension is the length the
                     // index array's own type states (`int[3]` names three positions, `int[]` a
                     // number nobody fixed), and every other dimension keeps its own
@@ -1113,7 +1113,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // them
         // (`copy` / `:op/copy`) and what `--verify-ops` compares a declaration with.
         OperatorGroup::create("cast", {}),
-        // Entering (design principles 5.1, "entering is not a conversion"): declared in the same
+        // Entering (design principles 7.1, "entering is not a conversion"): declared in the same
         // form as a conversion, because it is the same kind of call -- the target type is the
         // call's own result type, so neither group needs a parameter the declaration does not
         // say. Its shape is its own and not the conversion's: `:op/enter` is registered with
@@ -1130,7 +1130,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // value different questions (a position, a name), and a graph that holds the URI has said
         // which it means without being asked the operand's type.
         OperatorGroup::create("access_key", {}),
-        // The elements a `for` takes from a string (design principles 11.1): its code points,
+        // The elements a `for` takes from a string (design principles 14.5): its code points,
         // each a one-character string. The loop builder converts a string to that array once,
         // before the first round; a program does not write `__iter__` itself. A map adds its
         // own overload (collection.cpp); the tensor module had one too, and it went with the P4
@@ -1160,7 +1160,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // The rules of `range` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("range", {}),
         // The rules of `to_range` are the declarations of stdlib/prelude.cml: the same interval as
-        // the `Range` record it is, which is the operator `..` lowers to (design principles 5.4).
+        // the `Range` record it is, which is the operator `..` lowers to (design principles 7.4).
         // A declaration of the prelude joins the group of its own name, so the group is here,
         // empty, and the declaration fills it.
         OperatorGroup::create("to_range", {}),
@@ -1190,7 +1190,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                     "std:op/slice_sub",
                     // `t[a..b]`, `t[range(a, b, s)]`, `t[..b]`, `t[a..]`, `t[..]`: the slice of the
                     // first
-                    // dimension a subscript writes (design principles 5.4). The call is the
+                    // dimension a subscript writes (design principles 7.4). The call is the
                     // slice node itself -- the value, the axis (0: a subscript slices the first
                     // dimension), the two bounds and the step. A bound the subscript left out is
                     // null (`t[a..]` leaves the end null, so the walk runs to the end; `xs[::-1]`
@@ -1274,7 +1274,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         OperatorGroup::create("contains", {}),
         // ======= Diagnostics =======
         // `std::mem::blocks()`: the block counters as a struct, readable between two
-        // operations (docs/design-principles 10.5; the allocation-count assertions). Declared
+        // operations (docs/design-principles 3.5; the allocation-count assertions). Declared
         // with effects below: the counters are not a function of the arguments.
         // The rules of `std::mem::blocks` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("std::mem::blocks", {}),
@@ -1327,7 +1327,7 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
     // rules belong to the C++ autodiff engine and are registered when that module is built.
     static std::once_flag tangentSpacesRegistered;
     std::call_once(tangentSpacesRegistered, [] { registerBuiltinTangentSpaces(); });
-    // The operators over Map and Set (design principles 11.3). Those named like a group of
+    // The operators over Map and Set (design principles 14.5). Those named like a group of
     // this module (`len`, `contains`, `__idx__`, `__eq__`, `__neq__`) are further overloads
     // of it: one group is exported per name, the existing overloads first. The groups are this
     // context's own: a group carries the signatures the declarations of this context wrote, so it
@@ -1356,7 +1356,7 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
     for (const auto &group : collectionGroups) {
         exportEntity(group->name(), group);
     }
-    // `===` and `!==` (design principles 4.2): their groups are exported here empty. On a scalar
+    // `===` and `!==` (design principles 6.2): their groups are exported here empty. On a scalar
     // `===` is `==`, so the prelude declares `__strict_eq__`'s scalar rules; on an array the
     // tensor module exports an elementwise entry of its own into these groups, and the
     // construction tree builds `!==` as `!(===)` (gct/builder.cpp). The pair stays because the
@@ -1364,11 +1364,11 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
     for (const char *strict : {"__strict_eq__", "__strict_neq__"}) {
         exportEntity(std::string(strict), OperatorGroup::create(std::string(strict), {}));
     }
-    // The operators over T? and T! (design principles 3.8).
+    // The operators over T? and T! (design principles 3.7).
     for (const auto &group : getTaggedOperatorGroups()) {
         exportEntity(group->name(), group);
     }
-    // The lowering targets of the enum (design principles 5.3).
+    // The lowering targets of the enum (design principles 7.3).
     for (const auto &group : getEnumOperatorGroups()) {
         exportEntity(group->name(), group);
     }

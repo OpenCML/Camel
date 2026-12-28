@@ -12,11 +12,11 @@
  * can call should not live in the engine that is being deleted, and this file is the engine.
  *
  * A custom derivative rule is a declaration tag, not an operator of this module
- * (design principles 6.2, 8): `#vjp(rule)` before a function declaration attaches the
+ * (design principles 9.2, 9.8): `#vjp(rule)` before a function declaration attaches the
  * rule's graph to the function's graph (see rules.h).
  *
  * grad and with_grad differentiate the **first with parameter** of f (design
- * principles 9.9): the weights are `with` parameters, the ordinary parameters are
+ * principles 12.1): the weights are `with` parameters, the ordinary parameters are
  * data, and the remaining `with` parameters are constants. They are macro operators:
  * with a static f, std::macro builds the gradient graph at compile time and later
  * passes see it as ordinary code; otherwise they build it when they run.

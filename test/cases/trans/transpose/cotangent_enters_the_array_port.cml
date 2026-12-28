@@ -18,7 +18,7 @@
  * **What this case holds is the operator, not the number.** The walk's step is written
  * `src/stdlib/transforms/transpose/walkmachinery.cpp#ruleCotangentOf` (the `handed` block): where a
  * value's type goes from `T` to `T[..]` the value is handed over through an **entering**, spelled
- * `:op/enter`. Design principles 5.1 makes entering not a conversion -- it always succeeds, it has
+ * `:op/enter`. Design principles 7.1 makes entering not a conversion -- it always succeeds, it has
  * its own operator, it goes through no conversion safety table -- and the same section says a `T`
  * read as `T[..]` is an entering, its rank coming from the value. `:op/cast` is what a *program* writes when it converts, and it is
  * `mayFault = true`, which this step cannot be: the step is taken only after

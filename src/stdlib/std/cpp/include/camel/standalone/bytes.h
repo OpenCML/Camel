@@ -31,7 +31,7 @@ namespace camel::standalone {
 using namespace camel::rt;
 
 /// `bytes:encode`: the UTF-8 bytes of the text. A string is always valid UTF-8 (design principles
-/// 11.1), so nothing can fail.
+/// 14.5), so nothing can fail.
 inline Array<uint8_t> bytesOfText(const Str &text) {
     const std::string_view view = text.view();
     Array<uint8_t> out;

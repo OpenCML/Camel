@@ -38,7 +38,7 @@ export native func ref::<T>(v: T) => T& from 'state:ref'
 
 /// The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
 /// fail: a reference is made by `ref(v)` alone, so the box always holds a value and the type system
-/// hands this operator a reference, never anything else (design principles 3.3, 3.9).
+/// hands this operator a reference, never anything else (design principles 3.3, 3.6).
 /// @example get(ref(3))    // 3
 export native func get::<T>(r: T&) => T uses r from 'state:get'
 

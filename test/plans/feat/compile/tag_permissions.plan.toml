@@ -221,7 +221,7 @@ expect_output_contains = ["nondeterministic_sub", "op/nondeterministic_sub_l", "
 
 [[tests]]
 name = "permissions.nondeterministic_granted"
-desc = "The same call inside a function tagged `#nondeterministic` is allowed and runs the implementation the declaration names: the kernel of `test_support` subtracts where the body adds, so the printed value is the kernel's (design principles 10.5, contract 6; 7.5)."
+desc = "The same call inside a function tagged `#nondeterministic` is allowed and runs the implementation the declaration names: the kernel of `test_support` subtracts where the body adds, so the printed value is the kernel's (design principles 8.8, contract 6; 7.5)."
 kind = "behavior"
 case = "../../../cases/compile/tags/nondeterministic_granted.cml"
 args = ["${case}"]

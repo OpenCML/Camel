@@ -1,6 +1,6 @@
 /**
  * A call of a pure function with constant arguments is a compile-time constant (design
- * principles 5.1, 6.5): `first_field` computes the first field name with `static for`, and its
+ * principles 7.1, 9.7): `first_field` computes the first field name with `static for`, and its
  * call is the key of a static access, where only a constant is allowed.
  */
 

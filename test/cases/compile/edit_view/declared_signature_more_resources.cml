@@ -1,11 +1,11 @@
-// Design `docs/design/graph-editing/README.cn.md` section 8, the declaration half read as a
+// Design `docs/design/graph-editing/edit.cn.md` section 4, the declaration half read as a
 // usability question rather than an identity one: the block declares `pure`, and the function it
 // opens writes `console`.
 //
 // The declaration the commit answers for is the type written outside the block, and the question it
 // asks of the published graph is whether a caller holding that declaration can use what the commit
 // produced -- not whether the two are one type. A body that writes `console` is not usable where the
-// declaration promises `pure` (design principles 5.2: more resources do not fit where fewer are
+// declaration promises `pure` (design principles 7.2: more resources do not fit where fewer are
 // promised), so the commit refuses, and its words name the resource the declaration does not cover:
 // the published graph touches `console`, which the declaration does not name.
 //
@@ -13,7 +13,7 @@
 // that writes nothing commits under a declaration that names a resource.
 //
 // The refusal is a value and not a fault: an `edit` block commits at the end of the block, and if a
-// step fails the whole draft is dropped and the block's value is an error (design principles 9.12),
+// step fails the whole draft is dropped and the block's value is an error (design principles 11.3),
 // so this program prints the error it answered for and exits 0. A publication that went through
 // would print `committed` and the call's number, which is what keeps this entry red if the refusal
 // goes away.

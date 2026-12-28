@@ -30,7 +30,7 @@ namespace camel::parse::ast {
 
 /// The arguments of a call or a binding, as they are written: the positional ones, the named
 /// ones, and the first positional one written after a named one (`f(a: 1, 2)`), which the call
-/// refuses where it is built (design principles 4.4). The parser keeps the two
+/// refuses where it is built (design principles 6.4). The parser keeps the two
 /// lists apart; the third field is the evidence that they were interleaved.
 struct ArgumentValues {
     node_ptr_t data                 = nullptr;
@@ -137,12 +137,12 @@ class Builder {
     /// belongs to reports `why`. The removed spellings keep their own explanation.
     bool rejectDecoratorOnDeclaration(syntax::cst::FuncAnno context, const std::string &why);
     /// Rejects the removed `@name(args)` spelling at the annotation, naming the tag form that
-    /// replaced it (design principles 7.2: a numeric permission is a tag).
+    /// replaced it (design principles 8.2: a numeric permission is a tag).
     bool rejectParenthesizedName(syntax::cst::FuncAnno context);
     /// Rejects the removed `@vjp<rule>` decorator at the annotation, naming the declaration tag
-    /// that replaced it (design principles 6.2, 8: a custom derivative rule is a tag).
+    /// that replaced it (design principles 9.2, 9.8: a custom derivative rule is a tag).
     bool rejectVjpAnnotation(syntax::cst::FuncAnno context);
-    /// Rejects the retired attribute-decorator spelling `@kernel` (design principles 6.2: the
+    /// Rejects the retired attribute-decorator spelling `@kernel` (design principles 9.2: the
     /// attribute is the tag `#kernel`; a decorator is a transformation and names a function).
     bool rejectRetiredAttribute(syntax::cst::FuncAnno context);
     /// A decorator (`@name`, `@name<args>`): the value that transforms a function or block.
@@ -152,7 +152,7 @@ class Builder {
     /// The permission groups the program declares (`tag fast = [reassociate, contract]`), by
     /// the name they are declared with, expanded to the permissions their members grant. A
     /// `#requires(fast)` written in the same program can name one of them (design principles
-    /// 7.2: a permission is a tag, and a group of permissions is a tag too). Built before the
+    /// 8.2: a permission is a tag, and a group of permissions is a tag too). Built before the
     /// declarations are visited, because a rule's requirement is read while it is parsed.
     void collectProgramPermissionGroups(syntax::cst::Program program);
     /// The permissions the program's group `name` grants; 0 when `name` is not a group of
@@ -175,7 +175,7 @@ class Builder {
     Value visitNamespaceDecl(syntax::cst::NamespaceDecl context);
     /// `topLevel`: a declaration of the module or of a namespace block, whose names take the
     /// path of the enclosing namespaces (`namespace Config { let limit = 10 }` declares
-    /// `Config::limit`, design principles 10.2); a local declaration does not.
+    /// `Config::limit`, design principles 14.2); a local declaration does not.
     Value visitDataDecl(syntax::cst::DataDecl context, bool topLevel = false);
     Value visitTypeDecl(syntax::cst::TypeDecl context);
     Value visitResourceDecl(syntax::cst::ResourceDecl context);

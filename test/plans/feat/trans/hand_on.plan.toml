@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "trans", "nop", "pipeline"]
 desc = "A translating pass prints or exports and hands the graph on; `std::nop` is how a pipeline prints and does not run"
 
-# Design principles §9.1: a translation pass prints or exports and hands the original graph down, so it can
+# Design principles §10.1: a translation pass prints or exports and hands the original graph down, so it can
 # be written anywhere in the pipeline; §9.2: the passes written run in order, and a graph still present at
 # the end goes to `std::run`. To look without running, write `std::nop` at the end: it answers with an
 # empty graph and produces no effect.
@@ -13,7 +13,7 @@ desc = "A translating pass prints or exports and hands the graph on; `std::nop` 
 # optimizer and does not run; `gir` alone prints and the fallback scheduling pass runs the program; `nop`
 # alone prints and runs nothing; `nop gir` never runs the graph after the empty one and the warning names
 # it. The case prints `ran` and returns 7; the returned value is the function's own and gives no exit code
-# (design principles 9.8), so the run ends 0 and the `ran` line is what says the program ran.
+# (design principles 10.6), so the run ends 0 and the `ran` line is what says the program ran.
 
 [defaults]
 kind = "behavior"
@@ -30,7 +30,7 @@ expect_stdout_starts_with = "digraph"
 
 [[tests]]
 name = "one_dump_runs_it"
-desc = "`std::gir` alone prints the graph and hands it on: nothing consumes it, so the default scheduling pass runs the program, which prints `ran`; the run ends 0, the returned 7 being the function's own value (design principles 9.8)."
+desc = "`std::gir` alone prints the graph and hands it on: nothing consumes it, so the default scheduling pass runs the program, which prints `ran`; the run ends 0, the returned 7 being the function's own value (design principles 10.6)."
 case = "../../../cases/trans/hand_on/hand_on.cml"
 args = ["${case}", "std::gir"]  # camel-pass-scan: keep -- this case pins that the program runs
 expect_stdout_matches = ["^ran$"]

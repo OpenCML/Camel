@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The declarations a module makes of its passes (design principles 9.3). A pass is a
+// The declarations a module makes of its passes (design principles 10.1). A pass is a
 // body-less function of the module's `.cml` file; the pipeline resolves a pass by the module it
 // belongs to and the name of that function, and looks up the kernel registered under the same
 // path. The core's declarations are `stdlib/std.cml`; a module's are its own `stdlib/<module>.cml`
@@ -43,7 +43,7 @@ struct PassDeclaration {
     /// declaration; the pipeline reads it here and does not read the condition again.
     bool appliesToRootFunction = true;
     /// The operator this declaration stands for, when it writes `from 'module:name'` (design
-    /// principles 6.2): the name the pipeline and a program write is not always the URI the
+    /// principles 9.2): the name the pipeline and a program write is not always the URI the
     /// operator table holds, and only the declaration says which URI that name stands for. Absent
     /// for a declaration with no `from`, which names its operator -- if it has one -- by its own
     /// `module:name`.

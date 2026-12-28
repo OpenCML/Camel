@@ -2,7 +2,7 @@ id = "consistency.new_values"
 order = 364
 tier = "fast"
 tags = ["feat", "consistency", "compile", "collections", "gc"]
-desc = "Library operators return new values and leave their arguments unchanged (design principles 11.3): `append`, `extend`, `apply`, `array`'s `sort`; the rebinding `acc = acc->append<v>` and its in-place implementation, under collection stress with both collectors; a pure operation whose result is unused is a compile-time error that gives the rebinding as the fix. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
+desc = "Library operators return new values and leave their arguments unchanged (design principles 14.5): `append`, `extend`, `apply`, `array`'s `sort`; the rebinding `acc = acc->append<v>` and its in-place implementation, under collection stress with both collectors; a pure operation whose result is unused is a compile-time error that gives the rebinding as the fix. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -174,7 +174,7 @@ expect_stdout_exact = "200010000\n"
 # was 3.2-3.6x -- under the 4x the margin rule asks for. 45 s is 4.8-5.4x those figures.
 timeout_ms = 45000
 
-# Removed with the capture ruling (design principles 3.5, 197): `new_values.peek_loop.graph` pinned
+# Removed with the capture ruling (design principles 3.5): `new_values.peek_loop.graph` pinned
 # the `:var/*` vocabulary of a rebound `var` cell (`:var/peek`, `:op/assn_owned`,
 # `:struct/append_arr_in_place`). A closure may not assign the name it captured, so the rebinding
 # lives in a loop body now and the name is the loop's carried state, which the graph renders another
@@ -251,7 +251,7 @@ expect_output_contains = ["dropped_foreach_lambda.cml:13:9"]
 
 [[tests]]
 name = "new_values.dropped_lambda_in_a_void_position"
-desc = "A lambda written at a parameter whose type writes a `void` exit gives a value nothing takes: its body's last statement `x * 10` is `SemanticDiag::UnusedPureResult` (code `0x030000F0`) where it is written -- at the statement, not at the call and not at the parameter -- because the position's exit is what makes the value dropped (design principles 11.3). It is the refusal half of a pair: the same valued signature standing where a `void` one is expected is `defun.widened_parameter.wrapped`, which is legal because that widening is a property of the value's type, while here the value is the last statement of a body written at a `void` position."
+desc = "A lambda written at a parameter whose type writes a `void` exit gives a value nothing takes: its body's last statement `x * 10` is `SemanticDiag::UnusedPureResult` (code `0x030000F0`) where it is written -- at the statement, not at the call and not at the parameter -- because the position's exit is what makes the value dropped (design principles 14.5). It is the refusal half of a pair: the same valued signature standing where a `void` one is expected is `defun.widened_parameter.wrapped`, which is legal because that widening is a property of the value's type, while here the value is the last statement of a body written at a `void` position."
 kind = "negative"
 case = "../../../cases/consistency/new_values/dropped_lambda_in_a_void_position.cml"
 args = ["${case}"]
@@ -288,7 +288,7 @@ expect_output_contains = ["'out = out->append<7>'"]
 
 [[tests]]
 name = "new_values.sort_rebinding"
-desc = "`xs = xs->sort` binds the variable to a sorted array and leaves every other holder of the old one as it was (design principles 11.3): a local, `sort(xs)`, merge_sort, a var parameter, a name a closure captures, floats. Alike on the four back ends."
+desc = "`xs = xs->sort` binds the variable to a sorted array and leaves every other holder of the old one as it was (design principles 14.5): a local, `sort(xs)`, merge_sort, a var parameter, a name a closure captures, floats. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -306,7 +306,7 @@ expect_output_not_contains = ["[Warn]"]
 # produced by `Builder::inPlaceRebindingOf`, a rewrite of the statement shape from when a `var` was a
 # cell; a same-region local `var` is the value it was given (design principles 3.5), so there is no
 # cell to take the array out of and no such marker is written any more. In-place is the execution
-# plan's reuse decision (design principles 10.5): at `sort(v)`, when that is the old `v`'s last use,
+# plan's reuse decision (design principles 3.5): at `sort(v)`, when that is the old `v`'s last use,
 # the plan takes the in-place form (`StorageReuse::Input`, `ByArrayCount` when it can only count),
 # and the front-end rewrite and `inPlaceCalls_` are to be deleted with it.
 # So this entry asks that decision instead of the marker, with `camel inspect --copies` (the same
@@ -334,7 +334,7 @@ expect_output_not_contains = ["[Warn]"]
 # value's last use must reuse its storage or that a handed-in value goes to the count when the
 # caller still holds it.
 
-# The same program read against the reuse criterion (design principles 10.5): every
+# The same program read against the reuse criterion (design principles 3.5): every
 # `v = v->append(x)` and `xs = sort(xs)` whose value nothing else reads is handed its storage, and
 # every one whose value another name still holds copies. The four in-place rows of `main` are the
 # first readings of the mechanism; the five copied ones are the second name (`before`, `kept`),
@@ -406,7 +406,7 @@ verify_script = """
     // there, so the update must copy.
     //
     // The two `xs` rebindings at the old value's last use reuse its storage -- proved (`in-place`)
-    // or counted (`by-count`), never copied (design principles 10.5). The `var` parameter's sort is
+    // or counted (`by-count`), never copied (design principles 3.5). The `var` parameter's sort is
     // counted (`by-count`): the update is the last use of the handed-in `var` in its graph, while
     // the caller still holds the array, so the plan leaves the decision to the array's own count
     // (the same verdict the `.copies` entry reads off the same run). The float `gs = gs->sort` is

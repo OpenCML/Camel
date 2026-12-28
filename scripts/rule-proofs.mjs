@@ -16,7 +16,7 @@
 //            the solver left open within the per-query budget.
 //
 // The proposition depends on the licence, because the licence is what the rewrite is allowed to
-// change (design principles 7.2: `reassociate` and `contract` are real equality on finite values
+// change (design principles 8.2: `reassociate` and `contract` are real equality on finite values
 // plus bit equality on the special values; `refine_accuracy` is an error bound). The licence is
 // therefore translated into premises, not into a sampling filter and not into a tolerance:
 //
@@ -147,7 +147,7 @@ function splitTopLevel(text, separator) {
 
 // The text between the parentheses of one declaration's parameter list. The slice that follows the
 // name's `(` runs to the body's `{`, so it also holds the closing `)` and the return type; a return
-// type is always written `=> type` (design principles 4.4), and
+// type is always written `=> type` (design principles 6.4), and
 // its type may hold a `)` of its own (`done: (q: F) => bool`), so the end of the list is found by
 // counting parentheses rather than by a pattern anchored at the end of the text.
 function parameterListText(text) {

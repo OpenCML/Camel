@@ -5,7 +5,7 @@
 // `transpose(split(jvp(f)))` -- and not from the C++ autodiff; the rulesets that composition needs
 // are the library's own imports, so this file imports `vjp` and nothing else.
 //
-// `grad` differentiates the first `with` parameter (design principles 9.9) and a reverse transform
+// `grad` differentiates the first `with` parameter (design principles 12.1) and a reverse transform
 // differentiates the ordinary ones, so the wrapper is reached through a `with` value: `f_at()` is
 // `f` at the number handed in, and its gradient is the slope above.
 //

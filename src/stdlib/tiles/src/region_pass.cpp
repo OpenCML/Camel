@@ -114,10 +114,10 @@ class RegionPass final : public RuntimeGraphRewritePass {
         const auto owner = runtime::frozenResourceOwner(*program);
         // A `#on(tiles::gpu(0))` scope's gradient is not expanded here: `grad` and `with_grad` are
         // macro operators, and the pass that builds their derived graph ahead of time is
-        // `std::macro` (design principles 8), which the pipeline writes before this one. This pass
-        // is a consumer of that work, never its author: a scope that still holds an unexpanded
+        // `std::macro` (design principles 9.8), which the pipeline writes before this one. This
+        // pass is a consumer of that work, never its author: a scope that still holds an unexpanded
         // macro operator is refused and the message names `std::macro`
-        // (docs/design/gpu/README.cn.md 2.6).
+        // (docs/design/targets/gpu/compile.cn.md 1).
         //
         // The placement decision this step pins: the report is the query's answer for every
         // graph, printed before any rewrite of this pass. It does not choose an executor; it
@@ -170,9 +170,9 @@ class RegionPass final : public RuntimeGraphRewritePass {
         if (refusal != NullSlot) {
             // A `#on(tiles::gpu(0))` scope holds an operator the device cannot run: the pass cannot
             // keep the scope's promise, so it fails, and its failure is an error value (design
-            // principles 9.1). The driver stops the pipeline at this pass and reports it the way an
-            // error value nobody handled is (3.9). The diagnostic is the other refusal, the missing
-            // `std::macro`: the graphs are left unrewritten in both cases.
+            // principles 10.1). The driver stops the pipeline at this pass and reports it the way
+            // an error value nobody handled is (3.9). The diagnostic is the other refusal, the
+            // missing `std::macro`: the graphs are left unrewritten in both cases.
             failWithErrorValue(refusal);
             return nullptr;
         }

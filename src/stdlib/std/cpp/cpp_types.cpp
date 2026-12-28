@@ -692,7 +692,7 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
     case TypeCode::Float64:
         return "double";
     // A reduced-precision number: sixteen bits of storage, computed on as f32 and rounded once on
-    // store (include/camel/rt/half.h, design principles 7.3).
+    // store (include/camel/rt/half.h, design principles 8.3).
     case TypeCode::BFloat16:
         return "rt::BF16";
     case TypeCode::Float16:
@@ -708,7 +708,7 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
         return "rt::Str";
     case TypeCode::Void:
         return "void";
-    // The bottom type `never` (design principles 3.9): the type nothing inhabits, which stands
+    // The bottom type `never` (design principles 3.6): the type nothing inhabits, which stands
     // where any type is wanted (camel/rt/core.h). A call that never returns is emitted as
     // one that returns it, so the value of a `fail` can be an arm, a `let`'s right or an argument.
     case TypeCode::Never:
@@ -765,7 +765,7 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
     } else if (tuple != nullptr || t->code() == TypeCode::Struct) {
         // A struct of the generated file, declared after the types of its members. Values with
         // the same layout have the same C++ representation: an anonymous struct value enters a
-        // named type of that layout without moving (design principles 5.2), so the two must be
+        // named type of that layout without moving (design principles 7.2), so the two must be
         // one C++ type, and a named type is another name for that type. The layout is the field
         // names and the C++ types of their values, in order (the declaration's order for a
         // named type, the written order for an anonymous one).
@@ -773,7 +773,7 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
         const auto *record = static_cast<const StructType *>(t);
         const size_t n     = isTuple ? tuple->size() : record->size();
         // A struct that holds a value of itself (`Node { children: Node[] }`, design principles
-        // 5.2) would walk its own members forever: its name is registered before the walk, as an
+        // 7.2) would walk its own members forever: its name is registered before the walk, as an
         // enum's is below, and the layout -- which only the walk can give -- is recorded once the
         // declaration is written. Such a type is the only claimant of that layout, so no other
         // type is made an alias of it.
@@ -1206,10 +1206,10 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
     } else if (t->code() == TypeCode::Stream) {
         // `T..` is a recipe and has no C++ spelling here: the function-value spelling it used to
         // have (`() => (T, T..)?`) was the second encoding, which `T..` no longer is
-        // (design/release streams 3). A stream is a value no source this pass writes can hold, so
-        // the program is refused where the construct that holds one is written, and the refusal
-        // says which type it was about: leaving the type unspelled would refuse the program far
-        // from the construct that asked for it.
+        // (docs/internals/exec-relation.cn.md 9). A stream is a value no source this pass writes
+        // can hold, so the program is refused where the construct that holds one is written, and
+        // the refusal says which type it was about: leaving the type unspelled would refuse the
+        // program far from the construct that asked for it.
         throw Refusal{
             nullptr,
             camel::runtime::kInvalidNodeRef,

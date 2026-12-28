@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * DLPack, zero-copy (design: docs/design/arrays-memory/README.cn.md 3.3).
+ * DLPack, zero-copy (design: docs/design/values/memory.cn.md 2).
  *
  * A Camel array is compact pure data behind a reference-counted data block, so a numeric array
  * can be handed to another DLPack consumer without a copy: the exported managed tensor holds a
@@ -78,7 +78,7 @@ DLManagedTensor *toDLPack(Array *tensor);
 /**
  * Exports a CPU tensor as a versioned managed tensor, read-only: the array is a value, and other
  * Camel values may share its block, so a consumer must not write through it (design principles
- * 11.3). The block is retained as in `toDLPack`.
+ * 14.5). The block is retained as in `toDLPack`.
  */
 DLManagedTensorVersioned *toDLPackVersioned(Array *tensor);
 

@@ -9,7 +9,7 @@
  * of it. `test::declared` has no list of its own: its parameters are the declaration `test.cml`
  * writes, which is why a case runs it with `-I .` and its own copy of that file.
  *
- * Everything else about them is the rule for every pass (design principles 9.3): the name is the
+ * Everything else about them is the rule for every pass (design principles 10.1): the name is the
  * path a pipeline writes, and the implementation is the function that answers it.
  *
  * They live in libcamel and not in `test.cmo` (where the other `test::` passes are), and the reason

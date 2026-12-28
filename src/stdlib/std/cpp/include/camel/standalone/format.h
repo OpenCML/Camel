@@ -83,9 +83,9 @@ inline void appendText(std::string &out, const Array<uint8_t> &xs) {
 
 /// `[a, b, c]`, and `[[1.0, 2.0], [3.0, 4.0]]` for a value that states a shape of several
 /// dimensions. A value whose shape is the zero-dimensional one is the element itself, so it prints
-/// as that element: `1.5`, not `[1.5]` (design principles 5.4, the interpreter's text).
+/// as that element: `1.5`, not `[1.5]` (design principles 7.4, the interpreter's text).
 ///
-/// A value of no rank *is* the element (design principles 5.4): the brackets are the shape's, and a
+/// A value of no rank *is* the element (design principles 7.4): the brackets are the shape's, and a
 /// position of type `f32[..]` holds such a value, so `println` of it writes the element and not an
 /// array of one. A value that carries a shape of one dimension is written as the whole literal --
 /// the bracket is the difference between an element and an array of one, and a reader who cannot
@@ -218,7 +218,7 @@ template <HalfValue Half> struct SpecPerElement<Half> : std::true_type {};
 
 /// The text of a numeric array with `spec` applied to each element -- `'{:.4f}'->format<xs>` is
 /// `[0.7692, 0.7808]`: the specification acts on every element on its own, while the brackets
-/// and the `, ` between elements are the array's own form (design principles 7.7).
+/// and the `, ` between elements are the array's own form (design principles 8.7).
 ///
 /// A value of no rank has no bracket to write (5.4): it *is* the element, so the specification acts
 /// on that element and the text is the element's -- `'{:>6}'->format<z.v>` of a `f32[..]` field is
@@ -326,7 +326,7 @@ First debugPrint(const Str &place, const First &first, const Rest &...rest) {
 
 /// `debug::print<pattern>(a, b, ...)`: the formatted text, then the same. A value the pattern
 /// cannot render writes one explanatory debug line and still returns the original value; no fault
-/// enters the program (design release principles 121; evaluation/resources 66-67).
+/// enters the program (design principles 3.1; docs/design/evaluation/resources.cn.md 3).
 template <typename First, typename... Rest>
 First debugPrintFormatted(
     const Str &place, const Str &pattern, const First &first, const Rest &...rest) {

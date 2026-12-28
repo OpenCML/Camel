@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The edge invariants of an encoded graph, checked at every commit (docs/design/graph-store 5.4).
- * The owner of these rules is the finished graph, executed by the seal check at commit, not the
- * draft's writers: a node still being built answers a different question.
+ * The edge invariants of an encoded graph, checked at every commit
+ * (docs/design/graph-model/storage.cn.md 4). The owner of these rules is the finished graph,
+ * executed by the seal check at commit, not the draft's writers: a node still being built answers a
+ * different question.
  *
  *  - no cycle: following the inputs of a node (value, `with` and control alike) never comes back
  *    to it. A graph calls itself through other graphs, never through an edge;
@@ -12,7 +13,7 @@
  *    The rules are the ones the compiler's own graphs satisfy, node kind by node kind (see
  *    checkNode); a rewrite that breaks one has built a graph that a back end would run on the
  *    wrong slot type;
- *  - a block's statements are one chain (docs/design/effects/edges.cn.md 5.3): each statement
+ *  - a block's statements are one chain (docs/design/graph-model/model.cn.md 5.3): each statement
  *    follows one other of its block and one statement follows it. A statement with two predecessors
  *    or with two statements after it is a chain that forks, which is no chain -- the layout walks
  *    one of them and the other is reached by nothing.
@@ -337,7 +338,7 @@ class EdgeChecker {
     /// caller reads off the signature, and the shape a back end trusts when it writes the result
     /// into the declared slot. "Of the type" is the relation a position holds a value to everywhere
     /// else -- `Type::assignableFrom`, the same judgement the builder makes at a `return` and at
-    /// every argument (design principles 5.1): equality for the numbers and the texts (nothing is
+    /// every argument (design principles 7.1): equality for the numbers and the texts (nothing is
     /// converted, so an `int` value under a `float` declaration is a mismatch and not a widening),
     /// `float[3]` where `float[]` is declared, `float[]` where `float[..]` is, and `T?` / `T!` only
     /// from themselves -- the boxed form, which is the shape a second writing of the exit leaves
@@ -352,7 +353,7 @@ class EdgeChecker {
     ///     difference the value's type shows -- and judging the pair would refuse it
     ///     (`test/cases/runtime/exit_type/legal_exits.cml`, `void_hands_on_its_value`).
     ///   * an undecided type (`Ref`, a type variable): an undecided type is not another type, and
-    ///     a committed graph holds none (design principles 5.1). `validateRuntimeGraphTypes` owns
+    ///     a committed graph holds none (design principles 7.1). `validateRuntimeGraphTypes` owns
     ///     that question; asking it a second time here would give it two answers.
     ///   * no declared exit type: the builder takes the exit type from the value the graph returns,
     ///     so there is no promise to break. Camel has no `any` to stand in for one (5.10) -- an
@@ -404,7 +405,7 @@ class EdgeChecker {
         // FaultsBecomeErrors) hands the caller its value boxed: the exit turns a fault that reached
         // it into the error of that value, so what it declares is the value's own type with the
         // boundary applied -- `T` gives `T!`, and a value that already is `U!` keeps it, because
-        // there is no `U!!` (design principles 3.9). The value node is the body's, and the exit is
+        // there is no `U!!` (design principles 3.6). The value node is the body's, and the exit is
         // what makes it the declared type.
         if (graph_.exitBehavior() == GraphExitBehavior::FaultsBecomeErrors &&
             declared->equals(camel::execute::faultIsolationResultType(actual))) {
@@ -424,7 +425,7 @@ class EdgeChecker {
 
     /// A type that is still being decided: a name whose target is not filled in, or a type
     /// variable. Neither is a type a value of another type could fail to be (design principles
-    /// 5.1: every type on a committed graph is determined), so a judge of assignability leaves
+    /// 7.1: every type on a committed graph is determined), so a judge of assignability leaves
     /// them alone rather than reading "not assignable" out of "not known yet".
     static bool isUndecidedType(const Type *type) {
         return type->code() == TypeCode::Ref || type->code() == TypeCode::TypeVar;
@@ -664,8 +665,8 @@ class EdgeChecker {
 
     /// The block a statement is written in: the innermost region that holds code of its own, with
     /// the region an inline splice gave the code it moved looked through -- that code is the code
-    /// of the block it was moved into (docs/design/effects/edges.cn.md 5.7), which is exactly what
-    /// `statementRegionOf` reads back in the fact layer (`facts/chain_place.cpp`, beside
+    /// of the block it was moved into (docs/design/evaluation/evaluation.cn.md 4), which is exactly
+    /// what `statementRegionOf` reads back in the fact layer (`facts/chain_place.cpp`, beside
     /// `sameSyncBlock`). Nothing else is looked through: a region that holds code of its own -- an
     /// arm, a part of a loop, a block written as a statement -- separates blocks, and its chain is
     /// its own.
@@ -755,7 +756,8 @@ class EdgeChecker {
             violations_.push_back(
                 std::format(
                     "graph '{}': sync chain forks at node {} (kind {}): statements {} follow it, "
-                    "and a block's statements are one chain (docs/design/effects/edges.cn.md 5.3)",
+                    "and a block's statements are one chain (docs/design/graph-model/model.cn.md "
+                    "5.3)",
                     graph_.name(),
                     pred,
                     static_cast<int>(graph_.node(pred)->kind),
@@ -763,7 +765,7 @@ class EdgeChecker {
         }
     }
 
-    /// The rule the design has the seal check enforce (docs/design/effects/edges.cn.md 4.6): an
+    /// The rule the design has the seal check enforce (docs/design/graph-model/model.cn.md 5.2): an
     /// order edge only orders, and only something that has an order can carry one.
     void checkOrderEdges() {
         if (!graph_.hasOrderEdges()) {
@@ -803,7 +805,7 @@ class EdgeChecker {
                         "enters region {}; an arm or a part of a loop runs as a whole, so the "
                         "order it "
                         "has with the code around it is written on the node that owns the region "
-                        "(docs/design/effects/edges.cn.md 4.6)",
+                        "(docs/design/graph-model/model.cn.md 5.2)",
                         region));
                 }
             }
@@ -815,10 +817,10 @@ class EdgeChecker {
     /// order edge orders two nodes that both run, and an arm or a part of a loop runs as a whole
     /// with the node that owns it: the order such a region has with the code around it is an order
     /// on the owner (the `PICK` or the `LOOP`), never one that reaches inside the region
-    /// (docs/design/effects/ edges.cn.md 4.6; the builder puts them there through
-    /// `GraphDraft::rehomeOrderEdges`). A region that only records where code came from -- an
-    /// inlined body, a tagged block -- is looked through: it holds no execution of its own
-    /// (section 5.8).
+    /// (docs/design/evaluation/resources.cn.md docs/design/graph-model/model.cn.md 5.2; the builder
+    /// puts them there through `GraphDraft::rehomeOrderEdges`). A region that only records where
+    /// code came from -- an inlined body, a tagged block -- is looked through: it holds no
+    /// execution of its own (section 5.8).
     uint32_t crossedControlRegion(gc_node_ref_t pred, gc_node_ref_t user) const {
         const std::vector<uint32_t> predChain = controlRegionChain(pred);
         const std::vector<uint32_t> userChain = controlRegionChain(user);
@@ -945,7 +947,8 @@ class EdgeChecker {
 
     /// The judgement the draft's check makes, on the frozen graph (camel/runtime/cycle.h): every
     /// edge kind takes part, the sync and order ones included. Each of them makes one node run
-    /// after another -- a sync edge is a real ordering (docs/design/effects/edges.cn.md, section 1)
+    /// after another -- a sync edge is a real ordering (docs/design/evaluation/evaluation.cn.md,
+    /// section 2)
     /// -- so a cycle of them is a graph no back end can run, and it is refused here rather than
     /// handed on.
     void findCycle() {
@@ -1220,7 +1223,7 @@ class EdgeChecker {
             // the failed form: the exit is where a fault that reached it becomes that form, so the
             // call is a `T!` where the signature the graph states names the `T` its body gives (a
             // `try` block's body graph; GraphExitBehavior::FaultsBecomeErrors, design principles
-            // 3.9). The two differ in exactly that shape -- this node is the fallible form of the
+            // 3.6). The two differ in exactly that shape -- this node is the fallible form of the
             // exit type -- and in nothing wider: a call whose value is neither the exit type nor
             // its failed form is still the graph's error, and one whose callee boxes nothing is
             // too.

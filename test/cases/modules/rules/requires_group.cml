@@ -1,6 +1,6 @@
 /**
- * A requirement may name a group of permissions the program declares (design principles 6.2,
- * 7.2): `tag fast = [reassociate, contract]` is a tag like any other, and `#requires(fast)` is
+ * A requirement may name a group of permissions the program declares (design principles 9.2,
+ * 8.2): `tag fast = [reassociate, contract]` is a tag like any other, and `#requires(fast)` is
  * the union of what its members grant. The rule is applied where the node grants any of them.
  */
 import { rewrite } from rewrite

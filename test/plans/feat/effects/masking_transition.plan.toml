@@ -18,7 +18,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "capture_local_var"
-desc = "A closure reads a `var` the body that made it owns, and both views of that body answer with the same reading: `total` is `none`, and the closure's own body is `none` as well; a closure captures the value the name had when it was made, not the name, so a captured value is not a cell (design principles 3.5, 197). `main` prints, and both views read it as `external; write ambient console`."
+desc = "A closure reads a `var` the body that made it owns, and both views of that body answer with the same reading: `total` is `none`, and the closure's own body is `none` as well; a closure captures the value the name had when it was made, not the name, so a captured value is not a cell (design principles 3.5). `main` prints, and both views read it as `external; write ambient console`."
 kind = "behavior"
 case = "../../../cases/effects/ok_capture_local_var.cml"
 args = ["${case}", "test::resource_views"]
@@ -45,7 +45,7 @@ assert(capture.length === 0, "a captured value is not a cell: " + JSON.stringify
 
 [[tests]]
 name = "capture_local_var_as_value"
-desc = "The same body read from its type: it fits a `pure` parameter, and both views still answer that nothing is reached -- `total` is `none` and the closure is `none`, because a captured value is not a cell (design principles 3.5, 197). The case reads one written cell, and the closure only reads the value it captured."
+desc = "The same body read from its type: it fits a `pure` parameter, and both views still answer that nothing is reached -- `total` is `none` and the closure is `none`, because a captured value is not a cell (design principles 3.5). The case reads one written cell, and the closure only reads the value it captured."
 kind = "behavior"
 case = "../../../cases/effects/ok_capture_local_var_as_value.cml"
 args = ["${case}", "test::resource_views"]
@@ -88,7 +88,7 @@ pinned('VIEW countdown frozen=none draft=none same=yes')
 pinned('VIEW random::rand frozen=external; rmw ambient rng draft=external; rmw ambient rng same=yes')
 pinned('VIEW main frozen=external; read ambient fs; rmw ambient rng; write ambient console draft=external; read ambient fs; rmw ambient rng; write ambient console same=yes')
 // The closure `inc` writes the content of the handle `r` it captured. A closure captures a value
-// and not a name (design principles 3.5, 197), so the state it carries is a `Ref`; both views name
+// and not a name (design principles 3.5), so the state it carries is a `Ref`; both views name
 // the handle and its type.
 const handle = lines.filter((l) => /^VIEW \S+ frozen=rmw handle state::Ref capture 0 whole draft=rmw handle state::Ref capture 0 whole same=yes$/.test(l))
 assert(handle.length === 1, "the closure's handle, asked through both views: " + JSON.stringify(handle))

@@ -1,6 +1,6 @@
 /**
  * A default is a value of its parameter's type, as an argument at the call would be: a string
- * default of an `int` parameter is WithDefaultWrongType (design principles 4.4).
+ * default of an `int` parameter is WithDefaultWrongType (design principles 6.4).
  */
 
 with <rounds: int = 'many'>

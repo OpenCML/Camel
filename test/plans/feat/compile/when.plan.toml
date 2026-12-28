@@ -2,7 +2,7 @@ id = "compile.when"
 order = 328
 tier = "fast"
 tags = ["feat", "compile", "generics", "overloads"]
-desc = "Applicability conditions: `when` after a function signature (design principles 4.4). The condition is a compile-time predicate over the declaration's type parameters and `with` parameters, evaluated at instantiation; a false condition makes the overload inapplicable, not erroneous, and the call site lists the unmet conditions."
+desc = "Applicability conditions: `when` after a function signature (design principles 6.4). The condition is a compile-time predicate over the declaration's type parameters and `with` parameters, evaluated at instantiation; a false condition makes the overload inapplicable, not erroneous, and the call site lists the unmet conditions."
 
 [[tests]]
 name = "when.applied"
@@ -378,7 +378,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "when.generic_overload_both_hold"
-desc = "Two generic functions of one name whose conditions both hold for one call (`T` is `i32`, `U` is `int`): the call has no answer, and the call site lists the two candidates with the condition each of them wrote (design principles 4.4: '带 `when` 的候选都适用时，调用处报歧义，列出两条候选与各自成立的条件'). The declaration-time separation check asks one registered type at a time, so it never sees the overlap."
+desc = "Two generic functions of one name whose conditions both hold for one call (`T` is `i32`, `U` is `int`): the call has no answer, and the call site lists the two candidates with the condition each of them wrote (design principles 6.4: '带 `when` 的候选都适用时，调用处报歧义，列出两条候选与各自成立的条件'). The declaration-time separation check asks one registered type at a time, so it never sees the overlap."
 kind = "negative"
 case = "../../../cases/compile/when/generic_overload_both_hold.cml"
 args = ["${case}"]
@@ -391,7 +391,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "when.generic_overload_none_apply"
-desc = "Two generic functions of one name whose conditions are both false for the call's type (`string`): no declaration is the call's overload, and the report names the conditions that were not met rather than a mismatch of types (design principles 4.4; '条件不满足与类型不匹配分开报')."
+desc = "Two generic functions of one name whose conditions are both false for the call's type (`string`): no declaration is the call's overload, and the report names the conditions that were not met rather than a mismatch of types (design principles 6.4; '条件不满足与类型不匹配分开报')."
 kind = "negative"
 case = "../../../cases/compile/when/generic_overload_none_apply.cml"
 args = ["${case}"]

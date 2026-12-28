@@ -1,6 +1,6 @@
 /**
  * A field handed to a `var` parameter: `p` is a `var`, so `p.a` is a path that starts at a name the
- * program may write, exactly as `p.a = 9` is (docs/design-principles.cn.md 3.5, 198 and 210). The
+ * program may write, exactly as `p.a = 9` is (docs/design-principles.cn.md 3.5). The
  * call writes the parameter's final value back into `p.a`; `p.b` is untouched.
  */
 

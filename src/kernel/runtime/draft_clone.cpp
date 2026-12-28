@@ -322,7 +322,7 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
     // The two orderings that are groups of a frozen node's inputs (GCGraph::orderInputsOf,
     // GCGraph::syncInputsOf) travel with the nodes they join: a clone is the same code, so the
     // statements of a copied block keep the chain they were written in
-    // (docs/design/effects/edges.cn.md 1.5).
+    // (docs/design/evaluation/evaluation.cn.md 2).
     const auto remappedPreds = [&](std::span<const gc_node_ref_t> sources) {
         std::vector<gc_node_ref_t> preds;
         preds.reserve(sources.size());
@@ -612,7 +612,7 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
             sourceView.inputs(sourceRef, camel::graph::PortGroup::Context),
             result.sourceToCloned));
         // The two orderings travel with the nodes they join: the copied statements keep the chain
-        // the source block wrote them in (docs/design/effects/edges.cn.md 1.5).
+        // the source block wrote them in (docs/design/evaluation/evaluation.cn.md 2).
         const std::vector<camel::graph::NodeRef> orderPreds =
             sourceView.predecessors(sourceRef, camel::graph::EdgeKind::Order);
         const std::vector<camel::graph::NodeRef> syncPreds =

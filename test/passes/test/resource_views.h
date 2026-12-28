@@ -3,7 +3,7 @@
 
 /*
  * TEST-ONLY: `test::resource_views` asks the runtime's one resource walk the same question of one
- * program through its two views (docs/design/effects/README.cn.md step 5; design principles 3.3).
+ * program through its two views (docs/design/evaluation/resources.cn.md; design principles 3.3).
  * For every graph the pass measures the frozen graph with `runtime::footprintOf` and the same
  * body decoded as a draft, then prints both readings and whether they are one answer:
  *

@@ -1,7 +1,7 @@
 /**
  * The same operator as `gen.cml` uses, but this module imports `models` itself (here only
  * for the type): the overload is found through the import and through the type's declaration.
- * It must stay one candidate, not two (design principles 5.7).
+ * It must stay one candidate, not two (design principles 7.7).
  */
 
 import { Box } from models

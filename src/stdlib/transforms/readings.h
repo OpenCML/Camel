@@ -21,7 +21,7 @@
  * rate would carry all of it while the program's own four numbers were lost in it.
  *
  * The environment is not a way to ask. A run's behaviour is decided by the program, the command
- * line and the build options (design principles 9.3), and `test/tools/check-env-switches.mjs`
+ * line and the build options (design principles 10.3), and `test/tools/check-env-switches.mjs`
  * refuses a switch that reads the environment without a ledger line. A pass parameter is too
  * narrow: two entries that pin a reading write `args = ["${case}"]` and name no pass at all (the
  * `std::nvm` fallback), so the parameter has nowhere to hang. The command line is what is left, and

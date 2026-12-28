@@ -4,7 +4,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND.
  * Author: Camel Contributors
  * Created: Oct. 15, 2026
- * Updated: Dec. 25, 2026
+ * Updated: Dec. 28, 2026
  * Supported by: National Key Research and Development Program of China
  */
 
@@ -911,7 +911,7 @@ int main() {
         schedule(scalar);
         validatePlan(scalar);
         rejects(scalar, [](auto &x) { x.storage.bytes[x.storage.slots[1]] = 4; }, "undersized/missing allocation");
-        // The annotation is the elements' own type (design principles 7.3), so an f32 scalar
+        // The annotation is the elements' own type (design principles 8.3), so an f32 scalar
         // reduction is now a valid plan: what the schedule still refuses is one that is not a
         // scalar at all.
         rejects(scalar, [](auto &x) { x.nodes[1].shape = {1}; }, "scalar reduction type");

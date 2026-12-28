@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # The spelling lane's acceptance: a transform can only depend on how the program was *written* if
-# its type declares the capability to read it (design principles 9.5, "the graph interface does not
+# its type declares the capability to read it (design principles 10.4, "the graph interface does not
 # see the spelling").
 id = "trans.spelling"
 order = 971
@@ -24,7 +24,7 @@ timeout_ms = 120000
 
 # The refusal, as a case of its own rather than a string the acceptance script compiles: a code
 # counts in `catalog.pinned_coverage` only when a case asserts *it*, and this is the case that
-# asserts `SpellingNotDeclared` (design principles 9.5). The message is read verbatim, and the
+# asserts `SpellingNotDeclared` (design principles 10.4). The message is read verbatim, and the
 # note names the first reading inside the body -- the place the writer has to fix.
 [[tests]]
 name = "spelling_not_declared"

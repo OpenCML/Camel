@@ -170,7 +170,7 @@ timeout_ms = 120000
 # The CC main case's forward half: a loss summed over a loop whose rounds the data decides. The
 # budget, not a length the program states, decides how many rounds run -- the same six rows ask for
 # two rounds under 0.5 and six under 100 -- and the loss of every round is collected into the array
-# the Loop hands out, which is the residual the reverse half will read (design principles 9.9).
+# the Loop hands out, which is the residual the reverse half will read (design principles 12.1).
 [[tests]]
 name = "loop_collect_forward_main.nvm"
 desc = "The main case's forward loop runs on the interpreter over two budgets and collects two different numbers of rounds: the same data asks for two rounds under a budget of 0.5 and six under 100, and the summed total is exact on both."

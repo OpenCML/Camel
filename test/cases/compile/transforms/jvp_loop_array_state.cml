@@ -6,7 +6,7 @@
 //   f'(s) * (1, 0) = (1, 10),   f'(s) * (0, 1) = (1, 11).
 //
 // The state is an array of floats, so the lifted pair is `(float[], float[])`: `pairTypeOf` carries
-// an array (an array of floats is its own tangent space, design principles 9.9), the body region's
+// an array (an array of floats is its own tangent space, design principles 12.1), the body region's
 // result is a FILL and its tangent is the same FILL over the members' tangents, and the round's
 // element `k` arrives through the iterable, which is copied as it stands rather than paired --
 // the rounds are the sequence the loop takes, not a value of the parameters.
@@ -20,7 +20,7 @@ import { jvp } from transforms
 
 func f(s: float[]) => float[] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // (`docs/reference/repetition.cn.md` 36). So this state is that sequence's last
     // entry, and the old claim here was the other one: the loop handed that state itself.
     // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
     return (loop x = s for k in [1.0, 10.0] do [x[1], x[0] + x[1] * k])->last

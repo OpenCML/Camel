@@ -299,7 +299,7 @@ RuleChoice chooseRuleAmong(
         // node of that operator however the node spelled its configuration -- and its right side
         // would then write the law's constant into the answer. For example `jvp_reshape`'s left
         // side is `reshape<[2, 2]>(x)`, a `reshape<[8, 2, 8]>` node matched it, and the tangent
-        // came out as `[2, 2]` -- `DimensionMismatch: [6] -> [2, 2]`. Design principles 9.9:
+        // came out as `[2, 2]` -- `DimensionMismatch: [6] -> [2, 2]`. Design principles 12.1:
         // the right derivative, or a refusal at compile time that names the operator; running and
         // answering a wrong value is not allowed.
         //

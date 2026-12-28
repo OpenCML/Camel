@@ -38,7 +38,7 @@ constexpr std::string_view kExpandName    = "$expand";
 constexpr std::string_view kLengthsTag    = "$lengths:";
 constexpr std::string_view kTypeApplyName = "$type_function";
 
-/// The fields of two struct types, in the order the two write them (design principles 5.6: `merge`
+/// The fields of two struct types, in the order the two write them (design principles 7.6: `merge`
 /// is a type function the library writes with `fields T` and `static for`; until that spelling
 /// lands, the same calculation is answered here). A field name both write is refused rather than
 /// silently taken from one side.
@@ -72,7 +72,7 @@ Type *mergeStructFields(std::span<Type *const> arguments, std::string &error) {
     return fields.build();
 }
 
-/// The fields of one struct type with the field at `position` left out (design principles 5.6:
+/// The fields of one struct type with the field at `position` left out (design principles 7.6:
 /// `omit`).
 Type *omitStructField(std::span<Type *const> arguments, int64_t position, std::string &error) {
     if (arguments.size() != 1 || arguments[0] == nullptr ||
@@ -98,7 +98,7 @@ Type *omitStructField(std::span<Type *const> arguments, int64_t position, std::s
     return fields.build();
 }
 
-/// The tangent space of a value, as the **user** reads it (design principles 9.9): a number and a
+/// The tangent space of a value, as the **user** reads it (design principles 12.1): a number and a
 /// boolean are their own tangent space, at the value zero -- their derivative is zero by definition
 /// and the gradient of such a parameter is the zero of that parameter's own type -- a tensor takes
 /// its own shape, and a tuple and a struct take each member's tangent in that member's own place.
@@ -337,7 +337,7 @@ Type *TypeCallType::evaluate(
         return makePack(std::vector<Type *>(members.begin() + 1, members.end()));
     }
     // A pack is a list of types, and taking it apart is the `match type` case the language writes
-    // (design principles 5.6: `case (W, ...Rest)` in a type position binds the member at the head
+    // (design principles 7.6: `case (W, ...Rest)` in a type position binds the member at the head
     // of the pack and the rest of it). No primitive of this file does it: a type function that
     // takes a pack apart is the case written in the standard library, so a program that writes the
     // pattern gets the same answer the library's name gives.
@@ -812,7 +812,7 @@ uint16_t typeShapeBits(const Type *type) {
     }
     // Nothing is added for a type that is neither a structure nor an ordinary tuple: being a leaf
     // is not a shape of the type, it is a tag a declaration states, and a case that names it asks
-    // the build (design principles 6.2). Bit 2 stays unused.
+    // the build (design principles 9.2). Bit 2 stays unused.
     return bits;
 }
 

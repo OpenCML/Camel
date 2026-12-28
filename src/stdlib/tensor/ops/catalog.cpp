@@ -21,9 +21,9 @@ namespace camel::tensor::ops {
 namespace {
 
 /**
- * What the operators that are not pure touch (docs/design/op-semantics 8): the module's
+ * What the operators that are not pure touch (docs/design/operators/record.cn.md 1): the module's
  * generator, the console, the file system, the size of its thread pool. And the operators
- * whose normative definition is written in Camel (docs/design/op-semantics 9): the functions
+ * whose normative definition is written in Camel (docs/internals/operators.cn.md 4): the functions
  * of stdlib/tensor_definitions.cml, compiled when a definition is first asked for. After the
  * operators' traits and semantics, which a declaration is checked against and adds to.
  */
@@ -143,7 +143,7 @@ void registerTensorOps() {
         registerTensorTangentSpace();
         // The core's `:op/idx_take` is differentiated by the core's own rule, registered with the
         // builtins when the context is built: this module publishes no rule for that URI, so one
-        // rule answers it whatever the load order (design principles 5.4).
+        // rule answers it whatever the load order (design principles 7.4).
         // `t[a:b:s]` and `slice(t, axis, a, b, s)` are one node of the core's, and the read it
         // declares is a tensor's: this module publishes that declaration (indexing.cpp).
         registerCoreSliceIndexing();

@@ -2,7 +2,7 @@ id = "compile.range_as_array"
 order = 500
 tier = "fast"
 tags = ["feat", "compile", "range", "array"]
-desc = "A range is a value of its own type and the array of its integers is what a position that expects one materializes (design principles 5.4): `let xs: int[] = 0..n`, a `return` under `int[]`, an argument for a parameter of `int[]`. The conversion is the library's one declaration (`to_array`), and no other position converts: an array of another element type and a scalar are still refused."
+desc = "A range is a value of its own type and the array of its integers is what a position that expects one materializes (design principles 7.4): `let xs: int[] = 0..n`, a `return` under `int[]`, an argument for a parameter of `int[]`. The conversion is the library's one declaration (`to_array`), and no other position converts: an array of another element type and a scalar are still refused."
 
 [[tests]]
 name = "range.as_array"
@@ -19,7 +19,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "err.range_as_float_array"
-desc = "`let fs: f32[] = 0 .. 3`: the conversion a range has is the array of its integers, and nothing converts integers to `f32` (design principles 5.1), so the declaration is refused as it was before."
+desc = "`let fs: f32[] = 0 .. 3`: the conversion a range has is the array of its integers, and nothing converts integers to `f32` (design principles 7.1), so the declaration is refused as it was before."
 kind = "negative"
 case = "../../../cases/compile/range_as_array/err_float_array.cml"
 args = ["${case}"]

@@ -1,6 +1,6 @@
 /**
  * Helper module: the bottom of the diamond, whose top-level value is computed from what the
- * module declares (design principles 10.1 and 205).
+ * module declares (design principles 14.1).
  */
 
 func compute() => int {

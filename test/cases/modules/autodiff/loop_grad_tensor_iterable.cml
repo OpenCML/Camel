@@ -1,6 +1,6 @@
 /**
  * Verifies the adjoint of a loop over a tensor's first axis, against finite differences: a numeric
- * array is a tensor, `for row in w` takes the row an index names (design principles 5.4),
+ * array is a tensor, `for row in w` takes the row an index names (design principles 7.4),
  * and the reverse pass scatters that round's row gradient back into the array's gradient at that
  * round's index -- the scatter-add the rule
  * asks for beside JAX's `scan`,

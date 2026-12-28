@@ -1,6 +1,6 @@
 /**
  * A path assignment: a `var` followed by fields and elements, in any combination, including a
- * compound assignment (docs/design-principles.cn.md 3.5, 6.11). The whole variable is rebound
+ * compound assignment (docs/design-principles.cn.md 3.5). The whole variable is rebound
  * to the value with one place changed.
  */
 

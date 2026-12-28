@@ -46,7 +46,7 @@ expect_stdout_exact = "total=1.0 grad_sum=6.0\ngather=1.0 grad_sum=6.0 row0=3.0 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# bf16 and f16 are stored element types of their own: two bytes; kernels compute in f32 and round once. A conversion the program writes needs no numeric permission (`change_precision` governs compiler-introduced lowering, design principles 7.2-7.3).
+# bf16 and f16 are stored element types of their own: two bytes; kernels compute in f32 and round once. A conversion the program writes needs no numeric permission (`change_precision` governs compiler-introduced lowering, design principles 8.2-8.3).
 
 [[tests]]
 name = "bf16_storage"
@@ -77,7 +77,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "bf16_cast_under_strict"
-desc = "`#strict` revokes every numeric permission (design principles 7.4) and the written bf16 conversion needs none (7.2-7.3), so a function marked `#[strict, change_precision]` that casts into bf16 is accepted and stores the same nearest bf16 0x3DCD ([205, 61]). The previous revision refused it, reading the conversion as a compiler-introduced precision change that `#strict` revokes."
+desc = "`#strict` revokes every numeric permission (design principles 8.4) and the written bf16 conversion needs none (7.2-7.3), so a function marked `#[strict, change_precision]` that casts into bf16 is accepted and stores the same nearest bf16 0x3DCD ([205, 61]). The previous revision refused it, reading the conversion as a compiler-introduced precision change that `#strict` revokes."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/bf16_cast_under_strict.cml"
 args = ["${case}", "${backend}"]
@@ -184,7 +184,7 @@ verify_script = '''
 
 [[tests]]
 name = "spatial_kernel_refuses_an_integer_tensor"
-desc = "The spatial kernels take f32 and f64 tensors and no other element type: an integer tensor is refused at the call with RuntimeDiag::OperandTypeUnsupported, naming the operator, the argument's element type and the supported set, and is never narrowed to f32 (design principles 5.1, 13.1)."
+desc = "The spatial kernels take f32 and f64 tensors and no other element type: an integer tensor is refused at the call with RuntimeDiag::OperandTypeUnsupported, naming the operator, the argument's element type and the supported set, and is never narrowed to f32 (design principles 7.1, 13.4)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/f32_only.cml"
 args = ["${case}"]
@@ -247,7 +247,7 @@ expect_stdout_exact = "bf16 values: 1.5 -1.5 1.5 1.0\nbf16 bytes: 8 [192, 63, 19
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# `load_npy` declares the element type of the file it reads (design principles 5.5):
+# `load_npy` declares the element type of the file it reads (design principles 7.5):
 # the call writes it, or the position the call stands in fixes it, and the file's own element type
 # has to be that one.
 
@@ -264,7 +264,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "npy_dtype_mismatch"
-desc = "An int64 `.npy` read as `load_npy::<f32>(p)` is a RuntimeDiag::RuntimeError at the call, at the position of the type argument the call writes (`npy_dtype_mismatch.cml:9:21`), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`) (design principles 5.1, 5.5)."
+desc = "An int64 `.npy` read as `load_npy::<f32>(p)` is a RuntimeDiag::RuntimeError at the call, at the position of the type argument the call writes (`npy_dtype_mismatch.cml:9:21`), naming the file's element type and the declared one (`the file holds i64 and the program declares f32`) (design principles 7.1, 7.5)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/npy_dtype_mismatch.cml"
 args = ["${case}"]
@@ -288,7 +288,7 @@ timeout_ms = 10000
 # A generic wrapper writes the P4 endpoint: `T[...]` is the numeric array type (`Tensor` is that
 # type, so the open-rank spelling and the alias are one type), and the element type travels on to
 # `load_npy::<T>` -- the calls print the file's own extent, so a wrapper that lost the element type
-# would fault on the int64 file instead (design principles 5.1, 5.2, 5.5).
+# would fault on the int64 file instead (design principles 7.1, 7.2, 7.5).
 
 [[tests]]
 name = "npy_generic_wrapper"
@@ -312,7 +312,7 @@ expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_output_contains = ["the file holds i64 and the program declares f32", "npy_generic_wrapper_mismatch.cml:9:20"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-# A scalar operand beside a reduced-precision tensor: the literal takes the element type the operator declares (design principles 5.1) and is read as the two-byte pattern of that type (camel/core/rtdata/half.h).
+# A scalar operand beside a reduced-precision tensor: the literal takes the element type the operator declares (design principles 7.1) and is read as the two-byte pattern of that type (camel/core/rtdata/half.h).
 [[tests]]
 name = "reduced_scalar_operand"
 desc = "A literal and an f32 value beside a `bf16[...]` or a `f16[...]` are read in the element type: `sum(b * 2.0)` is 20, `sum(b + 2.0)` is 18, `sum(h * 2.0)` is 20, `sum(where(b > 2.0, b, 0.0))` is 7, and a tensor on the right reads by the same rule (`sum(2.0 - b)` is -2). Read through a wider member of the storage, the products were 9.18e-40 and the sums 10."
@@ -326,7 +326,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "f64_variable_beside_f32_tensor"
-desc = "A value that carries an element type is that type: a float variable beside an f32 tensor is a mixed pair with no arm (design principles 5.1), refused rather than narrowed; only a literal takes its element type from context, which keeps `x * 0.5` with an f32 x a single-width call. The same holds for an f64 array whose extents no fact pins down."
+desc = "A value that carries an element type is that type: a float variable beside an f32 tensor is a mixed pair with no arm (design principles 7.1), refused rather than narrowed; only a literal takes its element type from context, which keeps `x * 0.5` with an f32 x a single-width call. The same holds for an f64 array whose extents no fact pins down."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/f64_variable_beside_f32_tensor.cml"
 args = ["${case}"]
@@ -337,7 +337,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "mixed_width_known_shapes"
-desc = "Two tensor operands of different element types are refused: the element type of each is the one its type carries, so `float[2] * f32[2]` matches no arm rather than being widened into one, and the report names the conversion to write (design principles 5.1)."
+desc = "Two tensor operands of different element types are refused: the element type of each is the one its type carries, so `float[2] * f32[2]` matches no arm rather than being widened into one, and the report names the conversion to write (design principles 7.1)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/mixed_width_known_shapes.cml"
 args = ["${case}"]
@@ -384,7 +384,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "mask_bool_times_f32"
-desc = "A mask is a bool array, and a bool is an element type like any other: `mask * x` is a mixed pair with no arm (design principles 5.1) and the call is refused, naming the conversion to write. The rule is the same for every pair of element types; this one is not about the two float widths."
+desc = "A mask is a bool array, and a bool is an element type like any other: `mask * x` is a mixed pair with no arm (design principles 7.1) and the call is refused, naming the conversion to write. The rule is the same for every pair of element types; this one is not about the two float widths."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/mask_bool_times_f32.cml"
 args = ["${case}"]
@@ -407,7 +407,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "int_beside_f32_tensor"
-desc = "An integer is an element type like any other on the array side: `i64[...] * f32[...]` states two of them and matches no arm (design principles 5.1), whatever the values would fit, and the report names the conversion to write."
+desc = "An integer is an element type like any other on the array side: `i64[...] * f32[...]` states two of them and matches no arm (design principles 7.1), whatever the values would fit, and the report names the conversion to write."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/int_beside_f32_tensor.cml"
 args = ["${case}"]
@@ -419,7 +419,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "int_written_conversion"
-desc = "The integer operand with its conversion written: `x * f32(k)` computes in the tensor's element type and answers the values the program asked for (design principles 5.1)."
+desc = "The integer operand with its conversion written: `x * f32(k)` computes in the tensor's element type and answers the values the program asked for (design principles 7.1)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/int_written_conversion.cml"
 args = ["${case}", "${run_nvm}"]
@@ -430,7 +430,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "compare_mixed_width"
-desc = "A comparison reads its two operands at one element type, the rule of the arithmetic around it (design principles 4.2 and 5.1): `f64[...] === f32[...]` matches no arm, so the elementwise comparison is refused rather than answered at a width the program did not write."
+desc = "A comparison reads its two operands at one element type, the rule of the arithmetic around it (design principles 6.2 and 7.1): `f64[...] === f32[...]` matches no arm, so the elementwise comparison is refused rather than answered at a width the program did not write."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/compare_mixed_width.cml"
 args = ["${case}"]
@@ -442,7 +442,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "matmul_mixed_width"
-desc = "A product is computed in the one element type its two arrays state, so `f64[...] @ f32[...]` is the mixed pair that matches no arm (design principles 5.1), the same answer the arithmetic gives; the shape rule is untouched by it."
+desc = "A product is computed in the one element type its two arrays state, so `f64[...] @ f32[...]` is the mixed pair that matches no arm (design principles 7.1), the same answer the arithmetic gives; the shape rule is untouched by it."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/matmul_mixed_width.cml"
 args = ["${case}"]
@@ -454,7 +454,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "linalg_written_conversion"
-desc = "The product and the linear layer with the conversion written: `f64(x) @ w` computes in f64 because that is what the program wrote, and a bias is passed at the tensor's own element type rather than beside it (design principles 5.1). Both answer the numbers the same call answered when the widths were silently widened."
+desc = "The product and the linear layer with the conversion written: `f64(x) @ w` computes in f64 because that is what the program wrote, and a bias is passed at the tensor's own element type rather than beside it (design principles 7.1). Both answer the numbers the same call answered when the widths were silently widened."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/linalg_written_conversion.cml"
 args = ["${case}", "${run_nvm}"]
@@ -465,7 +465,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_mask_elementwise"
-desc = "The mask an accuracy counts is an array: `===` compares elementwise, so its result is a `bool` array of the operands' shape (design principles 4.2); a mask is not a number, so the ones and zeros are read by a conversion the program writes. `float(hits)` and `where(hits, 1.0, 0.0)` read the same numbers: the nowhere-agreeing mask counts 0 and one agreeing at two of four positions counts 2 (0.5)."
+desc = "The mask an accuracy counts is an array: `===` compares elementwise, so its result is a `bool` array of the operands' shape (design principles 6.2); a mask is not a number, so the ones and zeros are read by a conversion the program writes. `float(hits)` and `where(hits, 1.0, 0.0)` read the same numbers: the nowhere-agreeing mask counts 0 and one agreeing at two of four positions counts 2 (0.5)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/dtype/array_mask_elementwise.cml"
 args = ["${case}", "${run_nvm}"]
@@ -476,7 +476,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "whole_value_equality"
-desc = "`==` on two arrays compares them by content and answers one `bool`, the elementwise comparison reduced (design principles 4.2), so its result is not an array: an array type is refused for it. The type written is `bool[]`, one dimension, which a `bool` is not; the open rank `bool[...]` would take it, because rank zero is the element itself (design principles 5.4)."
+desc = "`==` on two arrays compares them by content and answers one `bool`, the elementwise comparison reduced (design principles 6.2), so its result is not an array: an array type is refused for it. The type written is `bool[]`, one dimension, which a `bool` is not; the open rank `bool[...]` would take it, because rank zero is the element itself (design principles 7.4)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/dtype/whole_value_equality.cml"
 args = ["${case}"]

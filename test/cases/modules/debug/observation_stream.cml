@@ -4,7 +4,7 @@
  * reading is that the two positions taken from it are the only two observations, and that the
  * array of the same call still takes the value form and is written once, whole. The observations
  * are passive, so the array's observation is not ordered against the stream's elements (design
- * release principles 121; evaluation/resources 66-67).
+ * principles 3.1; docs/design/evaluation/resources.cn.md 3).
  */
 
 import debug

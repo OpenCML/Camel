@@ -1,7 +1,7 @@
 """Does a draft's node have an `id`? The acceptance of ② of the spelling handover.
 
 `id` is the node's *canonical number* -- its position in the order `nodes` gives, which the graph's
-structure decides (design principles 9.5). A draft is not a graph: it is the copy a transaction is
+structure decides (design principles 10.4). A draft is not a graph: it is the copy a transaction is
 editing, its nodes' places are the order they were made in, and the commit replaces that order with
 the canonical one. So a node of a draft has no canonical number, and the handover's ② left the
 reading answering the draft's position instead: a number of the right shape and the wrong value,

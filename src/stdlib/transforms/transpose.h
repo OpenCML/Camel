@@ -198,7 +198,7 @@ enum class TransposeRefusalCause {
     /// `y = x + b`, `pullback(1.0)` would answer `dL/db` as a
     /// `[[1, 2, 3], [4, 5, 6]]` tensor while the static type said `float[3]`, with exit 0 and no
     /// diagnostic -- a wrong number under a right type, which is the one reading the language
-    /// forbids (design principles 9.9: give the correct derivative or refuse by name).
+    /// forbids (design principles 12.1: give the correct derivative or refuse by name).
     ///
     /// It is **not** `CotangentPortMismatch`: that one compares the law's *input* port with the
     /// cotangent the walk hands it and is a compiler defect no program reaches; this one compares

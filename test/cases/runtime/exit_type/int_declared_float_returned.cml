@@ -1,6 +1,6 @@
 /**
  * A graph declares `int` and hands on a `float`, which is assignable to it by nothing at all
- * (design principles 5.1: the numbers are not converted, so this is never a widening).
+ * (design principles 7.1: the numbers are not converted, so this is never a widening).
  *
  * An `edit` block builds the bad graph: it finds the node that computes the result (`n * 1`) in
  * the draft and replaces it with the float constant `2.5`. Replacing the node a plain body hands

@@ -1,4 +1,4 @@
-// The gradient of an array (design principles 9.9): the tangent of `T[]` is the array of the
+// The gradient of an array (design principles 12.1): the tangent of `T[]` is the array of the
 // tangents of its elements, and the reverse of reading `xs[i]` is a scatter-add into that array.
 // So `xs[0] + xs[2]` gives [1, 0, 1], and a struct array sends each element's gradient back to
 // its place with the fields of the tangent struct. The array is the first `with` parameter.

@@ -1,6 +1,6 @@
 /**
  * The in-place rebinding of an array that a path assignment is lowered to, next to the one
- * `append` already uses (docs/design-principles.cn.md 3.5, 10.5): both are an update of the
+ * `append` already uses (docs/design-principles.cn.md 3.5): both are an update of the
  * array that the plan writes in place when nothing else holds the old version, which is how the
  * "not shared" criterion is asked. `std::jgir` of this program and of `element_assigned.cml` show the same
  * three nodes.

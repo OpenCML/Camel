@@ -1,5 +1,5 @@
 /**
- * Design principles 5.1: a literal takes its type from the context it is written in — the
+ * Design principles 7.1: a literal takes its type from the context it is written in — the
  * expected type, then the other operand of a binary operator, then its default type (int for an
  * integer, float for one with a decimal point or an exponent). An expression of literals only is
  * computed with its exact value, so `1 + 2` has no room to wrap and `0.1 + 0.2` is the double

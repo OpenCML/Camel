@@ -40,7 +40,7 @@ func main() sync {
     println(tangent_pair(9, 10.0))
     println(tangent_pair(13.0, 14.0))
     // The same tangent space, the same shape, a different identity: the tangent of a named struct
-    // is that struct itself (design principles 9.9, `derivative.cpp#computeTangent`), so it is not
+    // is that struct itself (design principles 12.1, `derivative.cpp#computeTangent`), so it is not
     // the anonymous struct with the same fields -- `is_same` asks identity, not shape.
     println(is_same::<Tangent<Pair<int, float>>, { first: int, second: float }>())
     println(tangent_signature(11, 12.0).second)

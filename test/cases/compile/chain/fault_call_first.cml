@@ -1,6 +1,6 @@
 /**
  * The second counterexample: the same shape again, and the callee reaches no resource and holds no
- * recursion -- but it divides, and an integer division by zero is a fault (design principles 3.9).
+ * recursion -- but it divides, and an integer division by zero is a fault (design principles 3.6).
  * A fault is observable, so the call keeps the place it is written in and stays on the block's
  * chain (3.4); the two writings of this block must not be one document.
  *

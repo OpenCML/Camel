@@ -1,6 +1,6 @@
 /**
  * The condition of a branch statement is a value like any other and does not decide whether the
- * branch is a statement (design principles 3.1, 3.7). Whether the value of the branch is wanted is
+ * branch is a statement (design principles 3.1, 4.1). Whether the value of the branch is wanted is
  * decided by the position the branch is written in, not by what it is being asked: a condition that
  * holds an operator or a call is still only the arm the branch picks.
  *

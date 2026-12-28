@@ -4,7 +4,7 @@
  * The native optimizer turns every tensor leaf into f32 before it updates it (`floatTensor` and
  * `newLike`, modules/nn/optim.cpp) and hands back an array that is f32 while the type of the tree
  * says f64; this module keeps the element type the program wrote, which is what design principles
- * 7.4 asks ("the element type is exact"). The two cannot agree on such a leaf, and this case
+ * 8.4 asks ("the element type is exact"). The two cannot agree on such a leaf, and this case
  * guards this side of it: `16777217.0` is exact in f64 and is `16777216.0` in f32, so one `sgd`
  * step of it with a rate of 0.5 is `16777216.5` here, a value no f32 can hold, in a leaf of 16
  * bytes. The native path is not run on this leaf: it would hand back an f32 array under an f64

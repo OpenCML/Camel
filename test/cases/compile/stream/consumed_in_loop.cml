@@ -1,6 +1,6 @@
 /**
  * A stream consumed in the body of a `while` is a value every round runs on its own (design
- * principles 5.4): each round's `for` starts the same value again from its first element, so both
+ * principles 5.3): each round's `for` starts the same value again from its first element, so both
  * rounds read all three elements of `count(3)` -- the sum is the same number twice, not one element
  * and then the one after it. A loop whose rounds must take the elements one at a time says so in
  * its own condition (`loop_state_consumes`).
@@ -13,7 +13,7 @@ func count(n: int) => int.. {
 
 func twice(s: int..) => int sync {
     // A loop hands the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md:36`), so the count read here is its last
+    // (`docs/reference/repetition.cn.md:36`), so the count read here is its last
     // entry; `acc = 0` with `while acc < 2` runs two rounds, so `->last` never meets an empty
     // sequence. The old claim was that the loop handed that state as its value.
     return (loop acc = 0 while acc < 2 do {

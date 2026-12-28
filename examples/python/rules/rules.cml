@@ -9,7 +9,7 @@
  *
  * The array entry point is what makes the crossing cheap: `net_totals` takes an `f32[]` that a
  * Python caller hands over as a DLPack capsule, so a NumPy array of a million baskets is passed
- * without being copied (docs/technical/57_python_bindings.md).
+ * without being copied (docs/internals/host-tools.cn.md).
  *
  * Run it:  python examples/python/rules/basket.py
  */

@@ -1,5 +1,5 @@
 // A struct field declared `f32[...]` filled from a literal: the field is a position with a type, so
-// the element written there is the rank-zero value the position promises (design principles 5.4) --
+// the element written there is the rank-zero value the position promises (design principles 7.4) --
 // the same value the computed side becomes (`rank_zero_field_slot.cml`), made at the data level
 // because there is nothing to compute.
 //

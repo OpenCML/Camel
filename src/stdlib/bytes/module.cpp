@@ -28,7 +28,7 @@ using namespace camel::core::rtdata;
 using namespace camel::core::error;
 namespace mm = camel::core::mm;
 slot_t encodeKernel(ArgsView &, ArgsView &norm, Context &) {
-    // A string is always valid UTF-8 (design principles 11.1), so encoding cannot fail.
+    // A string is always valid UTF-8 (design principles 14.5), so encoding cannot fail.
     auto *text                      = norm.get<::String *>(0);
     const std::string_view textView = text->view();
     if (textView.size() < mm::kInlineBlockBytes) {
@@ -117,7 +117,7 @@ class BytesModule final : public BuiltinModule {
   public:
     explicit BytesModule(context_ptr_t ctx) : BuiltinModule("bytes", std::move(ctx)) {
         // The signatures of the operators are written once, in the declaration module
-        // `stdlib/bytes.cml` (design principles 6.4). What is left here is
+        // `stdlib/bytes.cml` (design principles 9.4). What is left here is
         // what only C++ knows: the kernels below, the executor that runs them, and the operator
         // traits declared when the module loads.
     }

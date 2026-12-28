@@ -16,7 +16,7 @@ import { grad } from autodiff
 import { abs, sum, transpose } from tensor
 import { vjp } from vjp
 
-/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 12.1).
 /// The weight is written into the body rather than called, because a call the lift cannot transform
 /// stops it before the operator under measurement is reached -- measured: with `weight()` as a
 /// function, the engine leg printed its answer and the library leg stopped at `jvp has no forward

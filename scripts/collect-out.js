@@ -511,7 +511,7 @@ function stripInstallBuildRpath(outRoot) {
  * (`src/compile/src/cache/unit_cache.cpp#readUnitCache`). The standard library is installed once and
  * is not written to at run time, so its containers are made here by the compiler the install
  * carries, the way a Python install pre-compiles the library's `.pyc` files
- * (`docs/design/module-cache/README.cn.md`). One generated program imports every `.cml` the install
+ * (`docs/design/modules/cache.cn.md`). One generated program imports every `.cml` the install
  * declares -- the flat modules and the dotted `rulesets/` -- from a temporary directory and with no
  * cache root, so each container lands beside the installed source it describes; every copy of the
  * install (a tag mirror, a retained or fetched install) carries the containers with it, and the
@@ -656,7 +656,7 @@ function collect(config, tag) {
     ].find((dir) => fs.existsSync(dir))
     // The headers are not in one tree any more: the layout move took the top-level `include/` apart,
     // and which trees hold the public headers is decided by
-    // `docs/design/architecture/layout-map.cn.md`. An exported program needs the facade and the
+    // `docs/internals/overview.cn.md`. An exported program needs the facade and the
     // scalar headers of the kernel, the heap headers of the standard library and the kernel's
     // public headers they include.
     const includeSrcs = [

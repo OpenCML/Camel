@@ -1,5 +1,5 @@
 /**
- * `m[i, j]`: a position on every dimension of a rank-2 value (design principles 5.4). Each written
+ * `m[i, j]`: a position on every dimension of a rank-2 value (design principles 7.4). Each written
  * dimension is one node -- the position on axis 1 first, so the position on axis 0 still names axis
  * 0 -- and both dimensions are dropped, so the result is one element: an `f32`, which `element`'s
  * parameter states and the call needs no conversion for. Reading the positions in the other order,

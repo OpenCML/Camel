@@ -1,8 +1,8 @@
 // The pass this case takes is declared in `stdlib/tensor.cml`, and its kernel is that module's own
 // (`tensor:fuse`). A module that is not `std` exports its passes the same way `std` does: the
-// declaration is a function value a program may take and call (design principles 9.1/9.3), and the
+// declaration is a function value a program may take and call (design principles 10.1), and the
 // call runs the module's kernel. `tensor::fuse` writes the implementation choice of the tensor
-// operators as node attributes and changes no operator (design principles 9.3), so the program it
+// operators as node attributes and changes no operator (design principles 10.5), so the program it
 // hands back is the program it was given -- which is what the reading below says: the pass was taken
 // by its module and its name, the call went through, and the graph it answered is `f`'s.
 import tensor

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Custom derivative rules for user functions (design principles 6.2, 8).
+ * Custom derivative rules for user functions (design principles 9.2, 9.8).
  *
  *   #vjp(rule)
  *   func f(x1, ..., xn): y { ... }

@@ -85,7 +85,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_overloads.nvm"
-desc = "Generic functions of one name whose parameters differ in type are overloads (design principles 4.4): each call takes the one whose parameter accepts its argument, and instantiates its own type variables (nvm)"
+desc = "Generic functions of one name whose parameters differ in type are overloads (design principles 6.4): each call takes the one whose parameter accepts its argument, and instantiates its own type variables (nvm)"
 kind = "behavior"
 case = "../../../cases/compile/overloads/generic_overloads.cml"
 args = ["${case}", "${run_nvm}"]
@@ -179,7 +179,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "ambiguous_literal"
-desc = "A call whose numeric literal enters two parameter types is refused as ambiguous, not settled by declaration order (design principles 5.1); both candidates are listed and the help says to annotate the literal or add a cast."
+desc = "A call whose numeric literal enters two parameter types is refused as ambiguous, not settled by declaration order (design principles 7.1); both candidates are listed and the help says to annotate the literal or add a cast."
 kind = "negative"
 case = "../../../cases/compile/overloads/ambiguous_literal.cml"
 args = ["${case}"]

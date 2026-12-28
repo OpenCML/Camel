@@ -30,7 +30,7 @@
 import { grad } from autodiff
 import { sum, tanh } from tensor
 
-/// The differentiated value is the `with` parameter (design principles 9.9).
+/// The differentiated value is the `with` parameter (design principles 12.1).
 with <x: float[...]>
 func total() => float {
     return sum(tanh(x))

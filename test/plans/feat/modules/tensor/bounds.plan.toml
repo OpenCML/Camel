@@ -41,7 +41,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "index_negative"
-desc = "A constant negative index of a tensor whose extent is in its type is a compile-time rejection by the subscript operator, as one at or past the extent is: an index takes a position counted from 0, outside the extent on either side (design principles 3.9, 5.4)."
+desc = "A constant negative index of a tensor whose extent is in its type is a compile-time rejection by the subscript operator, as one at or past the extent is: an index takes a position counted from 0, outside the extent on either side (design principles 3.6, 7.4)."
 kind = "negative"
 case = "../../../../cases/modules/tensor/bounds/index_negative.cml"
 args = ["${case}", "${backend}"]
@@ -89,7 +89,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "slice_runtime"
-desc = "With an unknown extent, a slice bound outside the axis is a located run-time fault, SliceOutOfRange, as for an array (design principles 3.9). An end before the start is the empty range (3.9): slice(b, 0, 1, 0) is shape [0]."
+desc = "With an unknown extent, a slice bound outside the axis is a located run-time fault, SliceOutOfRange, as for an array (design principles 3.6). An end before the start is the empty range (3.9): slice(b, 0, 1, 0) is shape [0]."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/bounds/slice_runtime.cml"
 args = ["${case}"]

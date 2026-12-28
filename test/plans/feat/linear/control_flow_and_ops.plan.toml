@@ -139,7 +139,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "integer_wraparound"
-desc = "Integer arithmetic wraps around at the type's width (design principles 5.1): the sum, the difference, the product and the quotient are the two's-complement result of the operation, and the one quotient that does not fit -- the smallest integer divided by -1 -- comes back as the smallest integer. The four back ends run one program and print six values; the entry pins all six and requires the four to agree byte for byte. The arithmetic is written in the kernels as the unsigned operation and converted back to the same bits, so nothing here depends on what a build makes of a signed overflow."
+desc = "Integer arithmetic wraps around at the type's width (design principles 7.1): the sum, the difference, the product and the quotient are the two's-complement result of the operation, and the one quotient that does not fit -- the smallest integer divided by -1 -- comes back as the smallest integer. The four back ends run one program and print six values; the entry pins all six and requires the four to agree byte for byte. The arithmetic is written in the kernels as the unsigned operation and converted back to the same bits, so nothing here depends on what a build makes of a signed overflow."
 kind = "behavior"
 case = "../../../cases/linear/runtime/integer_wraparound.cml"
 backends = ["nvm", "fvm", "jit", "prl"]

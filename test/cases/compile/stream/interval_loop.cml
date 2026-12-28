@@ -1,11 +1,11 @@
-// `for i in 0..n` is fused by the compiler (design principles 4.2): the
+// `for i in 0..n` is fused by the compiler (design principles 6.2): the
 // loop takes the two bounds and walks the integers between them, so the array of the interval is
 // never built. Which rounds happen, when there is none, and what the end means are what the array
 // of the interval gave.
 
 func main() sync {
     // The rounds are a, a + 1, ..., b - 1. A loop hands the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md:36`), so the number read here is its last
+    // (`docs/reference/repetition.cn.md:36`), so the number read here is its last
     // entry; the rounds are five, so `->last` never meets an empty sequence. The old claim was that
     // the loop handed that last state as its value.
     println((loop acc = 0 for i in 0 .. 5 do acc * 10 + i)->last)
@@ -13,7 +13,7 @@ func main() sync {
     // An interval that ends where it starts runs no round, and so does one whose end is below its
     // start: b <= a is the empty interval, as `range(a, b)` was. No round leaves the sequence empty,
     // and a value with no round answers the state the loop was written with
-    // (`docs/design/release/structures/delivery.cn.md:99`), so the empty case is written out
+    // (`docs/design/structures/delivery.cn.md:99`), so the empty case is written out
     // and the last entry answers otherwise -- `->last` alone meets an empty sequence here.
     let stopped = loop n = 0 for i in 3 .. 3 do n + 1
     println(if len(stopped) == 0 then 0 else stopped->last)

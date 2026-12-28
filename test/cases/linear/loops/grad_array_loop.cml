@@ -1,4 +1,4 @@
-// Gradients of arrays through `loop` (design principles 9.9, 3.10):
+// Gradients of arrays through `loop` (design principles 12.1, 4.3):
 //   - an array captured by a loop and read by index accumulates each round's element gradient
 //     (the reverse of the read is a scatter-add);
 //   - an array loop state grows by `append`, and the reverse of one append is the gradient of
@@ -19,7 +19,7 @@ with <w: float>
 func state() => float {
     let empty: float[] = []
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The space is written out here and cannot be empty.
     let rounds = loop acc = empty for x in [1.0, 2.0, 3.0] do acc->append<x * w>
     let losses = rounds->last
@@ -30,7 +30,7 @@ with <w: float>
 func state_struct() => float {
     let empty: P[] = []
     // A loop's value is the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md` 36), so the array this case reads is
+    // (`docs/reference/repetition.cn.md` 36), so the array this case reads is
     // the last entry's.
     let rounds = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
     let ps = rounds->last

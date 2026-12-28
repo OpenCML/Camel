@@ -2,14 +2,14 @@
  * A comprehension at a position that expects an array type is the comprehension, not an empty
  * array of that type: `let xs: f32[] = [f32(i) for i in 0..n]` has its elements, as it does
  * without the annotation, in a `let`, a `var`, a struct field, an argument and a `return`
- * (design principles 5.1).
+ * (design principles 7.1).
  */
 
 type Box = { values: f32[], count: int }
 
 func total(xs: f32[]) => float {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // `xs` can be empty, so the empty sequence answers the initial state -- 0.0.
     let states = loop acc = 0.0 for x in xs do acc + float(x)
     return float(if len(states) == 0 then 0.0 else states->last)

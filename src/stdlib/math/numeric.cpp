@@ -5,7 +5,7 @@
  * The elementary functions, the constants, integer helpers and the bit operations of the
  * `math` module. All are primitives written in C++ and pure.
  *
- * Numeric types are not converted implicitly (design principles 5.1): a function over floats
+ * Numeric types are not converted implicitly (design principles 7.1): a function over floats
  * takes `f32` or `float` and returns the type it was given; a function of two arguments takes
  * two arguments of one type.
  *
@@ -82,7 +82,7 @@ CAMEL_MATH_FN2(hypot)
 
 // ---- min, max, sign: the four numeric types ----
 
-// min and max are IEEE 754-2019 minimum and maximum (design principles 7.7), as the tensor
+// min and max are IEEE 754-2019 minimum and maximum (design principles 8.7), as the tensor
 // operators are (modules/tensor/kernels/minmax.h) and as the bf16 and f16 overloads are
 // (operators.cpp): the shared comparison is minmax.h, so there is one statement of it.
 
@@ -215,7 +215,7 @@ CAMEL_MATH_NUMERIC(sign, signOf<T>(norm.get<T>(0)))
 #undef CAMEL_MATH_NUMERIC
 
 // The constants (`pi`, `e`, `inf`, `nan`) are values the module exports, not operators: see
-// MathModule::MathModule (design principles 10.1).
+// MathModule::MathModule (design principles 14.1).
 
 #define CAMEL_MATH_INTEGER(NAME, EXPR)                                                             \
     slot_t __math_##NAME##__(ArgsView &, ArgsView &norm, Context &) {                              \
@@ -323,7 +323,7 @@ CAMEL_MATH_SHIFT_ADDED(shl, true)
 CAMEL_MATH_SHIFT_ADDED(shr, false)
 #undef CAMEL_MATH_SHIFT_ADDED
 
-// `floor_div` and `floor_mod` (design principles 5.1): the quotient rounded towards negative
+// `floor_div` and `floor_mod` (design principles 7.1): the quotient rounded towards negative
 // infinity and the remainder that goes with it, so a negative numerator floors instead of
 // truncating -- `floor_div(-7, 2)` is -4, `floor_mod(-7, 2)` is 1. The language's `/` and `%`
 // truncate towards zero and leave the dividend's sign, which is the other pair; both are wanted,

@@ -1,6 +1,6 @@
 /**
  * `remat` is not a value in this tree: trading memory for recomputation is the label `#recompute` on
- * a declaration (design principles 9.9), and a label is not something a program can call. JAX spells
+ * a declaration (design principles 12.1), and a label is not something a program can call. JAX spells
  * the transform `jax.checkpoint`, whose other name is `jax.remat`; this tree writes the trade at the
  * declaration, so the call shape JAX writes is refused here and the diagnostic names the name.
  *

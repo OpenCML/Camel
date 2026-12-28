@@ -3,7 +3,7 @@
 
 /*
  * Literals take their type from their context, and what literals compute to is computed here
- * (design principles 5.1):
+ * (design principles 7.1):
  *
  *   - a literal keeps the exact value it was written as until the context says which type it
  *     has (the construction tree holds it, camel/compile/gct/tree.h; the node's exact value
@@ -19,7 +19,7 @@
  *     value cut to size;
  *   - an operand that is an array or a tensor gives its element type, so `t * 0.5` with a
  *     `int64[..]` asks for an integer `0.5` and is refused: the element type of the
- *     declaration, or of the instantiation the body is checked for (design principles 5.5), is
+ *     declaration, or of the instantiation the body is checked for (design principles 7.5), is
  *     the type every element of the result is computed in.
  *
  * What does NOT change: a value that already has a type never converts by itself. `n + 1.0`
@@ -83,7 +83,7 @@ node_handle_t Builder::literalInType(
             return nullptr;
         }
         // The literal as it is written — or the whole expression it was folded from, with the
-        // value it came to (design principles 5.1).
+        // value it came to (design principles 7.1).
         rejectLiteralValue(value, type, origin);
     }
     node_handle_t node = currGraph_->addStaticDataNode(*data);
@@ -123,7 +123,7 @@ node_handle_t Builder::foldLiteralCall(const GCT::node_ptr_t &gct, Type *expecte
     }
     const literal::Value &value = std::get<literal::Value>(*folded);
     // The expected type decides, and only then the type the checker recorded for the folded
-    // expression (design principles 5.1). A value the expected type cannot hold is an error at
+    // expression (design principles 7.1). A value the expected type cannot hold is an error at
     // the expression. No kind rejudgement here: a record the checker did not leave lets the
     // ordinary operator path handle the expression.
     Type *type =

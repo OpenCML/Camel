@@ -244,7 +244,7 @@ inline bool isElementPlace(const GCT::Node *node) {
 /// The name a place starts at: the DREF reached from `place` through fields (`v.f`, ACCS) and
 /// elements (`v[i]`, the subscript), or `place` itself when it is a name; nullptr when the place
 /// starts at anything else (`f().x`, `{ x: 1 }.x`). A path that starts at a `var` is what a write
-/// and a `var` argument may name (design principles 3.5 and 210).
+/// and a `var` argument may name (design principles 3.5).
 inline const GCT::Node *placeRootOf(const GCT::Node *place) {
     while (place != nullptr && place->type() != GCT::NodeKind::DREF) {
         const bool element = isElementPlace(place);
@@ -282,7 +282,7 @@ std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type);
 
 /// The exit type of a `try` block's body: the value such a block hands its caller is its body's
 /// with the fault boundary of its exit applied -- `T` gives `T!`, and a body that already gives
-/// `U!` keeps it, because there is no `U!!` (design principles 3.9). The boundary is a property of
+/// `U!` keeps it, because there is no `U!!` (design principles 3.6). The boundary is a property of
 /// the block's graph (GraphExitBehavior), so its type is written where the graph is built.
 inline Type *tryBlockExitType(Type *bodyResult) {
     GUARD(bodyResult != nullptr, "A block's body says what it gives.");
@@ -543,7 +543,7 @@ inline bool collectConversionGaps(
         // module type's: the relation lives in ArrayType::castSafetyFrom, which is Unsafe exactly
         // when the source leaves open what the target fixes (an unknown rank, extent or element
         // type) and the program writes `as` to have it checked when the conversion runs
-        // (design principles 5.4: an array whose shape is unknown entering a position that
+        // (design principles 7.4: an array whose shape is unknown entering a position that
         // declares one is converted explicitly; camel/core/type/composite/array.cpp). The gap is
         // the whole value: one `as` reaches it, whatever is left open inside it. Without this
         // branch a call like `f(t)` with `t: Tensor` and `b: f32[3]` was refused as
@@ -739,7 +739,7 @@ inline compile_graph_ptr_t createCompileGraph(
     if (funcType) {
         // A pack among the `with` parameters (`with <..ws>`) is not a port: a port is a value a
         // call passes, and a pack is the arguments a call writes beyond the fixed parameters,
-        // decided at the call (design principles 4.4, 5.6). Its slot stays in the signature,
+        // decided at the call (design principles 6.4, 7.6). Its slot stays in the signature,
         // which is what the name table below indexes with, and no port stands for it.
         const size_t withPorts = funcType->withTypesCount() - (funcType->hasWithRest() ? 1 : 0);
         for (size_t i = 0; i < withPorts; ++i) {
@@ -838,10 +838,10 @@ inline bool dataPathReaches(node_handle_t from, node_handle_t to) {
 
 /// Whether `node` owns a control region -- a `PICK`, a `LOOP` or an `EACH` whose arm or part is a
 /// region of this graph -- and so stands on the outside for what runs inside it
-/// (docs/design/effects/edges.cn.md 4.6): the region runs as a whole with its owner, so an order
-/// that would reach a node of the region is written on the owner instead. Such a node computes
-/// nothing itself, but an order edge on it says something, which is why it is not "a pure node
-/// nothing orders".
+/// (docs/design/graph-model/model.cn.md 5.2): the region runs as a whole with its owner, so an
+/// order that would reach a node of the region is written on the owner instead. Such a node
+/// computes nothing itself, but an order edge on it says something, which is why it is not "a pure
+/// node nothing orders".
 inline bool nodeStandsForItsRegion(node_handle_t node) {
     if (node == nullptr) {
         return false;
@@ -849,7 +849,7 @@ inline bool nodeStandsForItsRegion(node_handle_t node) {
     const runtime::GCNodeKind kind = nodeKindOf(node);
     // The kinds that own regions answer the same question: an each's rounds have no order among
     // them, and the region it stands for is still a statement of the graph, so the order that would
-    // reach a node of its body is written on the each (design principles 9.7: a pass never changes
+    // reach a node of its body is written on the each (design principles 11.1: a pass never changes
     // which effects run). The kind table says which kinds those are (`ownsControlRegions`).
     if (!runtime::ownsControlRegions(kind)) {
         return false;
@@ -863,7 +863,7 @@ inline bool nodeStandsForItsRegion(node_handle_t node) {
     return false;
 }
 
-/// Whether the model lets an order edge sit on this node (docs/design/effects/edges.cn.md 4.6):
+/// Whether the model lets an order edge sit on this node (docs/design/graph-model/model.cn.md 5.2):
 /// an order edge only orders, and its two ends are effects or nodes that may fault, so a node the
 /// model lets a pass arrange freely -- pure and unable to fault (design principles 3.4) -- carries
 /// none. This is a question about order edges and not the question "is this a statement of a
@@ -924,8 +924,9 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
         return !camel::facts::operatorArrangeable(id).all();
     }
     // A consumer of a resource-bearing stream is not freely arrangeable: pulling the stream is an
-    // access, and the pull has a place among the accesses of that resource (design/release
-    // streams 4). The body being pure does not change that, so the fact is not what decides here.
+    // access, and the pull has a place among the accesses of that resource (
+    // docs/reference/streams.cn.md 4). The body being pure does not change that, so the fact is not
+    // what decides here.
     if ((kind == runtime::GCNodeKind::Loop || kind == runtime::GCNodeKind::Each) &&
         iterableStreamTouchesResource(node)) {
         return true;
@@ -951,8 +952,8 @@ inline bool chainLinkSaysSomething(node_handle_t from, node_handle_t to) {
 /// the value, so the value is computed after it and a sync edge from the producer to the value
 /// would say nothing new. This is the one question the two ways of writing a body's value ask --
 /// the tail `return v` and a body whose last statement is `v` -- so that the two build one graph
-/// (docs/design/effects/edges.cn.md 5.3). Only the forward direction is asked: a value the producer
-/// *consumed* was computed before it, and an edge there would be a cycle.
+/// (docs/design/graph-model/model.cn.md 5.3). Only the forward direction is asked: a value the
+/// producer *consumed* was computed before it, and an edge there would be a cycle.
 inline bool valueReadsThrough(node_handle_t value, node_handle_t producer) {
     if (value == nullptr || producer == nullptr || nodeGraphOf(value) != nodeGraphOf(producer)) {
         return false;
@@ -965,7 +966,7 @@ inline bool valueReadsThrough(node_handle_t value, node_handle_t producer) {
 /// Whether the statement a sync chain ends with has to reach the value the graph hands on by a sync
 /// edge: only when the value does not already read it. A value that came out of that statement (the
 /// `v` of `v = 2; v`) is ordered after it by its own data edge, so it takes no edge and no GATE
-/// (docs/design/effects/edges.cn.md 5.3); every other value is
+/// (docs/design/graph-model/model.cn.md 5.3); every other value is
 /// reached from that statement by a sync edge, carried by a GATE whose data port reads the value --
 /// when the value *is* that statement the GATE is what keeps the edge, and the chain it ends, able
 /// to reach the graph's exit at all. The tail `return v`, a body whose last statement is `v` and a
@@ -975,7 +976,7 @@ inline bool valueNeedsSyncEdge(node_handle_t value, node_handle_t chainEnd) {
     return chainEnd != nullptr && !valueReadsThrough(value, chainEnd);
 }
 
-/// Whether `node` is the call `fail('Kind', message)` (design principles 3.9), the operator whose
+/// Whether `node` is the call `fail('Kind', message)` (design principles 3.6), the operator whose
 /// result is the bottom type `never`: the fault is raised where its value is wanted, and the call
 /// is no effect of its own. The builder reads the calls back by this to say what a `fail` written
 /// as a statement of its own means and which statements it leaves unreachable.
@@ -991,15 +992,15 @@ inline void writeSyncLink(node_handle_t from, node_handle_t to) {
     linkNodes(LinkType::Sync, from, to);
 }
 
-/// A wait that only orders (docs/design/effects/edges.cn.md 1): `to` runs after `from` when both
-/// run, and neither runs because of it. A read of a `var` is ordered after the write that
+/// A wait that only orders (docs/design/evaluation/evaluation.cn.md 2): `to` runs after `from` when
+/// both run, and neither runs because of it. A read of a `var` is ordered after the write that
 /// preceded it, and a node of a branch is ordered after the branch's own code, with this.
 inline void writeOrderLink(node_handle_t from, node_handle_t to) {
     linkNodes(LinkType::Order, from, to);
 }
 
 /// One link of a `sync` block's chain: a statement follows the one written before it by a sync
-/// edge, which carries "used" as well as the order (docs/design/effects/edges.cn.md 1). The
+/// edge, which carries "used" as well as the order (docs/design/evaluation/evaluation.cn.md 2). The
 /// caller has already decided the edge says something: this is the raw pair, and a chain that
 /// reaches a node the graph hands on asks it even when that node reads the tail (there the wait
 /// *is* the only thing that reaches the node).
@@ -1337,7 +1338,7 @@ inline std::vector<std::string> formatPlaceholders(std::string_view pattern) {
 // ---- Whether two same-named declarations of one signature are told apart by their conditions ----
 
 /// How the applicability conditions of two same-named declarations relate (design principles
-///  4.4): "同名声明按 `when` 互斥分臂就是重载"
+///  6.4): "同名声明按 `when` 互斥分臂就是重载"
 /// -- declarations split by mutually exclusive conditions ARE overloads, so a same-named set of
 /// them may stand side by side, one family of types each.
 enum class ConditionSeparation {
@@ -1346,7 +1347,7 @@ enum class ConditionSeparation {
     Disjoint,
     /// A registered type satisfies both (`overlappingType` names it): a call with arguments of
     /// that type would be decided by the order the declarations are written in, which no rule of
-    /// the language allows (design principles 4.3, 5.1).
+    /// the language allows (design principles 6.3, 7.1).
     Overlapping,
     /// A condition could not be answered for a registered type, or one of the two declarations
     /// writes no condition at all: nothing is known about the pair, and it is refused exactly as
@@ -1422,7 +1423,7 @@ using WhenConditionAsker =
     std::function<WhenResult(const camel::core::type::type_bindings_t &bindings)>;
 
 /// Whether the conditions `left` and `right` exclude each other over `registeredWhenTypes()`
-/// (design principles 4.4, 5.1). `overlappingType` is set
+/// (design principles 6.4, 7.1). `overlappingType` is set
 /// to the type that satisfies both when the answer is `Overlapping`.
 ///
 /// The conditions are asked about every registered type, with the type bound to the type
@@ -1479,7 +1480,7 @@ inline ConditionSeparation separateWhenConditions(
 }
 
 /// Whether a value's type goes from `T` to `T[..]`, or back from `T[..]` to `T`: the two edges the
-/// run represents with a rank-zero array (design principles 5.4 -- a rank-zero array *is* the
+/// run represents with a rank-zero array (design principles 7.4 -- a rank-zero array *is* the
 /// element, so the conversion is invisible to the program: the same value, the same printing, the
 /// same comparison). `Builder::coerceTo` is where the conversion is inserted, and a call argument
 /// -- the one entrance that is not some position's `coerceTo` -- asks this same question before it
@@ -1493,7 +1494,7 @@ inline ConditionSeparation separateWhenConditions(
 using camel::core::type::isRankZeroEdge;
 
 /// The element type a position of `T[..]` holds, or null when the position is not an open rank with
-/// no prefix. A rank-zero value is that element (design principles 5.4), which is what a literal in
+/// no prefix. A rank-zero value is that element (design principles 7.4), which is what a literal in
 /// such a position is too: `show(1.0)` with `v: f32[..]` is the element `1.0`.
 inline Type *rankZeroElementOf(Type *type) {
     if (type == nullptr || type->code() != TypeCode::Array) {
@@ -1503,7 +1504,7 @@ inline Type *rankZeroElementOf(Type *type) {
     return array != nullptr ? array->rankZeroType() : nullptr;
 }
 
-// The group whose result `a != b` negates (design principles 4.2, 4.3): `==`. `!=` is not
+// The group whose result `a != b` negates (design principles 6.2, 6.3): `==`. `!=` is not
 // overloaded itself -- an overload of `==` gives it -- so this is also the group the call
 // resolves in before the negation is built over its one result. Null for every other operator,
 // and for a call written by name. `!==` is not here: it is not an overloadable form, so no DREF
