@@ -164,7 +164,7 @@ tier = "slow"
 desc = "The rebinding loops through std::macro, std::opt, std::jit and std::cxx::inline, std::opt, std::prl."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_stdout = "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]\n"
+expect_stdout_exact = "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]\n"
 
 # Removed with the same ruling: `new_values.rebinding_loop.cpp` pinned what std::cpp writes for a
 # rebound `var` (`.set(rt::append(`, `.take(), `), and a loop state is written another way -- the

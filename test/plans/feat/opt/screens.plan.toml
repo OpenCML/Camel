@@ -3,6 +3,13 @@ order = 322
 tier = "fast"
 tags = ["feat", "opt", "generic", "screens"]
 
+# The generic passes' screens, checked. `std::opt check_screens=true` gives each graph that a
+# pass's screen (or its memo) promised to skip to the pass anyway, and fails the run if the pass
+# rewrites it ("<pass> rewrote graph '<name>', which its screen or memo had skipped."). Most
+# entries end in `std::nop`, so the program never runs and prints nothing: for them the exit
+# status is the assertion, and exit 0 says every screen held. An entry that runs a program pins
+# its output as usual.
+
 [defaults]
 kind = "behavior"
 timeout_ms = 60000
