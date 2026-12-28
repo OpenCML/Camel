@@ -258,7 +258,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_batches_the_product_of_two_arrays"
-desc = "`r * r` on a row, batched: `tensor:multiply` has no token a rule's left side could be written with, so its rule is filed under a call -- `mul_tensor` at two operands. The rule was reached (`asked=1 found=1 missing=0 rules=vmap_rule_mul_tensor`); `[[1, 2, 3], [4, 5, 6]]` squared is `[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]` both ways, a batch of one row `[[4.0, 9.0, 16.0]]`."
+desc = "`r * r` on a row, batched: its rule is filed under the call the law's left side is written with -- `multiply(x, w)` at two operands. The rule was reached (`asked=1 found=1 missing=0 rules=vmap_rule_mul_tensor`); `[[1, 2, 3], [4, 5, 6]]` squared is `[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]` both ways, a batch of one row `[[4.0, 9.0, 16.0]]`."
 kind = "behavior"
 case = "../../../cases/compile/rulesets/vmap_array_product.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -272,6 +272,29 @@ const values = input.normalized.stdout.split('\n').filter(line => line.startsWit
 assert(values.length === 4, `printed ${values.length} values: ${JSON.stringify(values)}`)
 assert(values[0] === values[1] && values[0] === '[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]', `rows: ${values[0]} vs ${values[1]}`)
 assert(values[2] === values[3] && values[2] === '[[4.0, 9.0, 16.0]]', `one row: ${values[2]} vs ${values[3]}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "vmap_batches_the_arithmetic_of_two_arrays"
+desc = "`r + r`, `c - r`, `r * r` and `c / r` on rows, batched: the tensor module's elementwise `add`, `subtract`, `multiply` and `divide` each have a rule in `rulesets.vmap` under the call the law is written with (`add(x, w)`, `subtract(x, w)`, `multiply(x, w)`, `divide(x, w)` at two operands), and each was reached (`rules=vmap_rule_add_tensor`, `rules=vmap_rule_sub_tensor`, `rules=vmap_rule_mul_tensor`, `rules=vmap_rule_div_tensor`, `elements=f32`); `[[1, 2, 3], [4, 5, 6]]` plus itself is `[[2, 4, 6], [8, 10, 12]]`, and with the two-row constant `c = [[10, 20, 30], [40, 50, 60]]` on the left `c - r` is `[[[9, 18, 27], [39, 48, 57]], [[6, 15, 24], [36, 45, 54]]]` and `c / r` is `[[[10, 10, 10], [40, 25, 20]], [[2.5, 4, 5], [10, 10, 10]]]`, each equal to the row-by-row `array.vmap`."
+kind = "behavior"
+case = "../../../cases/compile/rulesets/vmap_array_arithmetic.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_output_contains = ["rules=vmap_rule_add_tensor", "rules=vmap_rule_sub_tensor", "rules=vmap_rule_mul_tensor", "rules=vmap_rule_div_tensor", "elements=f32", "same=yes"]
+verify_script = """
+({ input, assert }) => {
+const values = input.normalized.stdout.split('\n').filter(line => line.startsWith('['))
+assert(values.length === 8, `printed ${values.length} values: ${JSON.stringify(values)}`)
+assert(values[0] === values[1] && values[0] === '[[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]]', `rows: ${values[0]} vs ${values[1]}`)
+assert(values[2] === values[3] && values[2] === '[[[9.0, 18.0, 27.0], [39.0, 48.0, 57.0]], [[6.0, 15.0, 24.0], [36.0, 45.0, 54.0]]]', `matrix sub: ${values[2]} vs ${values[3]}`)
+assert(values[4] === values[5] && values[4] === '[[1.0, 4.0, 9.0], [16.0, 25.0, 36.0]]', `product: ${values[4]} vs ${values[5]}`)
+assert(values[6] === values[7] && values[6] === '[[[10.0, 10.0, 10.0], [40.0, 25.0, 20.0]], [[2.5, 4.0, 5.0], [10.0, 10.0, 10.0]]]', `matrix div: ${values[6]} vs ${values[7]}`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -508,14 +531,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 [[tests]]
 name = "vmap_where_is_instantiated_on_the_value_arms"
-desc = "`where(cond, a, b)` batched: a constant mask `[true, false, true]` over `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` answers `[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]` and with a constant second arm `[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]`. The reading is `asked=1 found=1 missing=0 rules=vmap_rule_where elements=float` -- instantiated on the arms' element, not on the condition's `bool`."
+desc = "`where(cond, a, b)` batched: a constant mask `[true, false, true]` over `[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]` answers `[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]` and with a constant second arm `[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]`; a scalar arm `x = [1, 2, 3]` -- a batch of scalars `[n]` -- against the constant mask and arm of the row's shape `[1, 3]` is padded to `[n, 1]` and answers `[[1.0, 5.0, 1.0], [2.0, 5.0, 2.0], [3.0, 5.0, 3.0]]`, the row-wise answers under the batch's axis. The reading is `asked=1 found=1 missing=0 rules=vmap_rule_where elements=float` -- instantiated on the arms' element, not on the condition's `bool`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_where_condition.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_output_contains = ["[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]", "[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]", "[1.0, 20.0, 3.0]", "rules=vmap_rule_where elements=float"]
+expect_output_contains = ["[[1.0, 0.0, 3.0], [4.0, 0.0, 6.0]]", "[[1.0, 20.0, 3.0], [4.0, 20.0, 6.0]]", "[[1.0, 5.0, 1.0], [2.0, 5.0, 2.0], [3.0, 5.0, 3.0]]", "[1.0, 20.0, 3.0]", "rules=vmap_rule_where elements=float"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
@@ -526,7 +549,7 @@ tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_exact = "keys=178 looked=178 hit=25 six_eights=8 first=argmax/1 last=where/3\n"
+expect_stdout_exact = "keys=184 looked=184 hit=25 six_eights=8 first=add/2 last=where/3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 

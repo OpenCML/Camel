@@ -45,7 +45,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { argmax, argmin, concat, dim, matmul, max, mean, min, mul_stated, multiply, numel, permute, reshape, shape, sum, transpose, unsqueeze, where } from tensor
+import { add, add_stated, argmax, argmin, concat, dim, div_stated, divide, matmul, max, mean, min, mul_stated, multiply, numel, permute, reshape, shape, subtract, subtract_stated, sum, transpose, unsqueeze, where } from tensor
 
 // `tensor` is imported for its operators, not its names. A rule is written as the primitive's own
 // spelling (`x * w`), and it is instantiated at the type the primitive works on -- a row, `f32[3]`,
@@ -125,6 +125,28 @@ func batch_length::<T>(a: T[], b: T[]) => int {
         else if na == 1 then nb
         else if nb == 1 then na
         else fail('InvalidArgument', 'vmap: the two operands have batches of different lengths, {} and {}'->format<na, nb>)
+}
+
+/// A lifted operand of an elementwise tensor operation padded to `rank` axes with extents of one
+/// *between* its batch axis and its own axes: the batch axis stays first, the operand's own extents
+/// stay last, and the ones added stand where a lower-rank operand's axis is missing beside the other
+/// operand's. The operator's own broadcast lines extents up from the end, so the own extents meet
+/// the same axes of the other operand and the batch axes meet each other: a batch of scalars `[n]`
+/// at rank two is `[n, 1]`, and `[n, 1]` against a batch of three-element rows `[1, 3]` is `[n, 3]`,
+/// row `j` being the one value times row `j` of the batch, never one row wrapping the batch; a
+/// batch of rows `[n, 3]` at rank three is `[n, 1, 3]`, and against a batch of two-row matrices
+/// `[1, 2, 3]` it is `[n, 2, 3]`, batch `i` being row `i` combined with each row of the matrix. No
+/// axis is added in front of the batch or after the operand's own axes.
+func pad_batch_rank::<T>(a: T[...], rank: int) => T[...] {
+    let have: int[] = shape(a)
+    let added: int = rank - len(have)
+    let target = [
+        if i == 0 then have[0]
+        else if i <= added then 1
+        else have[i - added]
+        for i in 0 .. rank
+    ]
+    return reshape<target>(a)
 }
 
 /// `x + w` of one row, batched: the same addition, element by element.
@@ -275,57 +297,139 @@ export rule vmap_rule_f32(x: float) { f32(x) => func (bx: Lift<float>) {
     vmap_f32(bx)
 } }
 
-// ---- the product of two arrays ----
+// ---- the arithmetic of two arrays ----
 // The five keys above are the *scalar* arithmetic: `x * w` on two `f32` is `:op/mul_d`. On two
-// arrays the same spelling resolves to another primitive, `tensor:multiply`, and the two are one law
-// at two ranks -- the product, element by element -- but they are not one rule, because a rule is
-// instantiated at its primitive's *element* type (`ruleElementTypeOf`, lib/transforms/vmap.cpp):
-// `f32` here, the same `T` the scalar rule gets, while the two operators are different primitives and
-// a key holds one rule each.
+// arrays the same spellings resolve to other primitives -- `tensor:multiply`, `tensor:add`,
+// `tensor:subtract`, `tensor:divide` -- and each array spelling and its scalar one are one law at
+// two ranks, element by element, but they are not one rule, because a rule is instantiated at its
+// primitive's *element* type (`ruleElementTypeOf`, lib/transforms/vmap.cpp): `f32` here, the same
+// `T` the scalar rule gets, while the operators are different primitives and a key holds one rule
+// each.
 //
-// So the operand is written as the open rank `T[...]`: the batch of a row is that row's element type at
-// any rank, and the operator walks all of the ranks it is given. `mul_tensor(x, w)` is the same
-// product at whatever rank the row had, and its right side multiplies the whole batch at once -- the
-// primitive applied to the batch instead of to each row, which is the same operator and so the same
-// bits.
+// So the operand is written as the open rank `T[...]`: the batch of a row is that row's element type
+// at any rank, and the operator walks all of the ranks it is given. The batched body applies the
+// operator to the whole batch at once -- the primitive applied to the batch instead of to each row,
+// which is the same operator and so the same bits -- through the operator's own `_stated` form: an
+// infix `*` or `+` on two arrays is resolved to an overload by the operands' types, and the open
+// rank these bodies are written at is a rank no overload names; stating the extents takes nothing
+// from the value. A rule's left side is a key the index reads, never a call the compiler types, so
+// these bodies are checked when the documentation's examples are compiled and when a batched
+// program instantiates them.
 //
-// The left side is `multiply(x, w)`, the name the tensor module exports for the operator, so the key
-// is the operator's own name at the two operands the law takes. A call is a key like any other
-// (`f(a, b)` is `f` at two operands), and `tensor:multiply` is bound to this one where the operator is
-// declared: `src/stdlib/tensor/module.cpp`, `bindVmapRule` -- the batching table, which is what a
-// batching transform reads. An operator with no binding is an operator no rule is reachable for, and
-// the transform says so by name at the primitive. The right side names a *different* function than
-// the left side does, which the index requires: a name the left side binds is a pattern variable to
-// the right side, and this family's transform reads the callee's name and calls it with the batch --
-// it never binds the pattern.
+// The two operands of such an operation need not have one rank. A batch of scalars is `[n]` (its
+// only axis is the batch's), a batch of three-element rows is `[n, 3]`, a constant array lifts to a
+// batch of one row (`[1, 3]`), and a constant matrix to a batch of one matrix (`[1, 2, 3]`). The
+// operator's own broadcast lines extents up from the end, so lined up as they are the batch axis of
+// the lower-rank side would meet one of the other operand's own axes: `[n]` against `[1, 3]` lines
+// up as `[1, n]` against `[1, 3]`, which is one row wrapping the batch, and `[n, 3]` against
+// `[1, 2, 3]` lines up the batch's rows against the matrix's columns, or a `DimensionMismatch` when
+// the extents do not happen to agree. So the body first puts both operands at the higher rank, the
+// lower one padded with extents of one *between* its batch axis and its own axes
+// (`pad_batch_rank`): `[n]` becomes `[n, 1]` and `[n, 3]` becomes `[n, 1, 3]`. Then `[n, 1]`
+// against `[1, 3]` broadcasts to `[n, 3]`, row `j` being the constant row combined with row `j`,
+// and `[n, 1, 3]` against `[1, 2, 3]` to `[n, 2, 3]`, batch `i` being row `i` combined with each
+// row of the matrix. The batch axis stays first on both sides, and a batch of one row still meets a
+// full batch at the full length on either side by the operator's own broadcast.
+//
+// The left side is `multiply(x, w)` -- and `add(x, w)`, `subtract(x, w)`, `divide(x, w)` for the
+// other three -- the names the tensor module exports for the operators, so each key is the
+// operator's own name at the two operands the law takes. A call is a key like any other (`f(a, b)`
+// is `f` at two operands), and the rule is filed under the operator its head names
+// (`camel/core/forward.h#ruleKeyOf`), so no table beside the rules names it. The right side names a
+// *different* function than the left side does, which the index requires: a name the left side
+// binds is a pattern variable to the right side, and this family's transform reads the callee's
+// name and calls it with the batch -- it never binds the pattern.
 
-/// The product of two values of one type, at any rank: what `tensor:multiply` means, and the left side
-/// this rule is filed under.
-///
-/// The body is the operator's own product with the two operands' extents stated, and not the infix
-/// `x * w`: an infix `*` on two arrays is resolved to an overload by the operands' types, and the open
-/// rank a rule is written at is a rank no overload names. The two are the same kernel and the same
-/// bits -- stating the extents takes nothing from the value. Nothing calls this body: a rule's left
-/// side is a key the index reads, never a call the compiler types, so a body that cannot type-check is
-/// a defect that waits for the first reader who instantiates it.
-/// @example mul_tensor([1.0, 2.0] as f32[2], [3.0, 4.0] as f32[2])    // [3.0, 8.0]
-/// @example mul_tensor([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2], [[1.0, 10.0], [100.0, 1000.0]] as f32[2, 2])    // [[1.0, 20.0], [300.0, 4000.0]]
-func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_numeric::<T>() {
-    return mul_stated(x, w, shape(x), shape(w))
+/// The sum of two batches: the whole batch added at once, which for an elementwise sum is the batch
+/// of the row-by-row sums. Both operands are brought to one rank with the batch first, the lower one
+/// padded between its batch axis and its own axes (`pad_batch_rank`): a batch of scalars meets a
+/// batch of rows as one column per row (`[n, 1]` against `[1, 3]` is `[n, 3]`, row `j` being the
+/// constant row plus row `j`) and a batch of rows meets a batch of matrices as a column of rows
+/// (`[n, 1, 3]` against `[1, 2, 3]` is `[n, 2, 3]`). The parameters are the open rank for the
+/// reason `vmap_matmul` gives below: a lifted type does not name the element to a call's inference.
+/// @example vmap_add_tensor([1.0, 2.0, 3.0] as f32[3], [[10.0, 20.0, 30.0]] as f32[1, 3])    // [[11.0, 21.0, 31.0], [12.0, 22.0, 32.0], [13.0, 23.0, 33.0]]
+/// @example vmap_add_tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3], [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[1, 2, 3])    // [[[11.0, 22.0, 33.0], [41.0, 52.0, 63.0]], [[14.0, 25.0, 36.0], [44.0, 55.0, 66.0]]]
+func vmap_add_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric::<T>() {
+    let rank: int = if len(shape(a)) >= len(shape(b)) then len(shape(a)) else len(shape(b))
+    let ap = pad_batch_rank::<T>(a, rank)
+    let bp = pad_batch_rank::<T>(b, rank)
+    return add_stated(ap, bp, shape(ap), shape(bp))
 }
 
-/// The product of two batches: the whole batch multiplied at once, which for an elementwise product is
-/// the batch of the row-by-row products. The parameters are the open rank for the reason `vmap_matmul`
-/// gives below: a lifted type does not name the element to a call's inference.
+/// `x + w` on two arrays, batched: the sum of the two batches, which is the batch of the sums.
+/// The right side names `vmap_add_tensor` and the batching transform calls it with the two batches.
+export rule vmap_rule_add_tensor::<T>(x: T[...], w: T[...]) when is_numeric::<T>() { add(x, w) => func (bx: T[...], bw: T[...]) {
+    vmap_add_tensor(bx, bw)
+} }
+
+/// The difference of two batches: the whole batch subtracted at once, which for an elementwise
+/// difference is the batch of the row-by-row differences. Both operands are brought to one rank
+/// with the batch first, the lower one padded between its batch axis and its own axes
+/// (`pad_batch_rank`): a batch of scalars meets a batch of rows as one column per row (`[n, 1]`
+/// against `[1, 3]` is `[n, 3]`, row `j` being row `j` minus the constant row) and a batch of rows
+/// meets a batch of matrices as a column of rows (`[n, 1, 3]` against `[1, 2, 3]` is `[n, 2, 3]`).
+/// The parameters are the open rank for the reason `vmap_matmul` gives below: a lifted type does
+/// not name the element to a call's inference.
+/// @example vmap_sub_tensor([10.0, 20.0, 30.0] as f32[3], [[1.0, 2.0, 3.0]] as f32[1, 3])    // [[9.0, 8.0, 7.0], [19.0, 18.0, 17.0], [29.0, 28.0, 27.0]]
+func vmap_sub_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric::<T>() {
+    let rank: int = if len(shape(a)) >= len(shape(b)) then len(shape(a)) else len(shape(b))
+    let ap = pad_batch_rank::<T>(a, rank)
+    let bp = pad_batch_rank::<T>(b, rank)
+    return subtract_stated(ap, bp, shape(ap), shape(bp))
+}
+
+/// `x - w` on two arrays, batched: the difference of the two batches, which is the batch of the
+/// differences. The right side names `vmap_sub_tensor` and the batching transform calls it with the
+/// two batches.
+export rule vmap_rule_sub_tensor::<T>(x: T[...], w: T[...]) when is_numeric::<T>() { subtract(x, w) => func (bx: T[...], bw: T[...]) {
+    vmap_sub_tensor(bx, bw)
+} }
+
+/// The product of two batches: the whole batch multiplied at once, which for an elementwise product
+/// is the batch of the row-by-row products. Both operands are brought to one rank with the batch
+/// first, the lower one padded between its batch axis and its own axes (`pad_batch_rank`): a batch
+/// of scalars meets a batch of rows as one column per row (`[n, 1]` against `[1, 3]` is `[n, 3]`,
+/// row `j` being the constant row times row `j`) and a batch of rows meets a batch of matrices as a
+/// column of rows (`[n, 1, 3]` against `[1, 2, 3]` is `[n, 2, 3]`). The parameters are the open rank
+/// for the reason `vmap_matmul` gives below: a lifted type does not name the element to a call's
+/// inference.
 /// @example vmap_mul_tensor([[1.0, 2.0], [3.0, 4.0]] as f32[2, 2], [[10.0, 10.0], [10.0, 10.0]] as f32[2, 2])    // [[10.0, 20.0], [30.0, 40.0]]
+/// @example vmap_mul_tensor([2.0, 4.0, 5.0] as f32[3], [[1.0, 2.0, 3.0]] as f32[1, 3])    // [[2.0, 4.0, 6.0], [4.0, 8.0, 12.0], [5.0, 10.0, 15.0]]
+/// @example vmap_mul_tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3], [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[1, 2, 3])    // [[[10.0, 40.0, 90.0], [40.0, 100.0, 180.0]], [[40.0, 100.0, 180.0], [160.0, 250.0, 360.0]]]
 func vmap_mul_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric::<T>() {
-    return a * b
+    let rank: int = if len(shape(a)) >= len(shape(b)) then len(shape(a)) else len(shape(b))
+    let ap = pad_batch_rank::<T>(a, rank)
+    let bp = pad_batch_rank::<T>(b, rank)
+    return mul_stated(ap, bp, shape(ap), shape(bp))
 }
 
 /// `x * w` on two arrays, batched: the product of the two batches, which is the batch of the products.
 /// The right side names `vmap_mul_tensor` and the batching transform calls it with the two batches.
 export rule vmap_rule_mul_tensor::<T>(x: T[...], w: T[...]) when is_numeric::<T>() { multiply(x, w) => func (bx: T[...], bw: T[...]) {
     vmap_mul_tensor(bx, bw)
+} }
+
+/// The quotient of two batches: the whole batch divided at once, which for an elementwise quotient
+/// is the batch of the row-by-row quotients. Both operands are brought to one rank with the batch
+/// first, the lower one padded between its batch axis and its own axes (`pad_batch_rank`): a batch
+/// of scalars meets a batch of rows as one column per row (`[n, 1]` against `[1, 3]` is `[n, 3]`,
+/// row `j` being the constant row divided by row `j`'s element, or row `j`'s element divided by the
+/// constant row on the other side) and a batch of rows meets a batch of matrices as a column of
+/// rows (`[n, 1, 3]` against `[1, 2, 3]` is `[n, 2, 3]`). The parameters are the open rank for the
+/// reason `vmap_matmul` gives below: a lifted type does not name the element to a call's inference.
+/// @example vmap_div_tensor([[12.0, 24.0, 36.0]] as f32[1, 3], [3.0, 6.0, 12.0] as f32[3])    // [[4.0, 8.0, 12.0], [2.0, 4.0, 6.0], [1.0, 2.0, 3.0]]
+func vmap_div_tensor::<T>(a: T[...], b: T[...]) => T[...] when is_numeric::<T>() {
+    let rank: int = if len(shape(a)) >= len(shape(b)) then len(shape(a)) else len(shape(b))
+    let ap = pad_batch_rank::<T>(a, rank)
+    let bp = pad_batch_rank::<T>(b, rank)
+    return div_stated(ap, bp, shape(ap), shape(bp))
+}
+
+/// `x / w` on two arrays, batched: the quotient of the two batches, which is the batch of the
+/// quotients. The right side names `vmap_div_tensor` and the batching transform calls it with the
+/// two batches.
+export rule vmap_rule_div_tensor::<T>(x: T[...], w: T[...]) when is_numeric::<T>() { divide(x, w) => func (bx: T[...], bw: T[...]) {
+    vmap_div_tensor(bx, bw)
 } }
 
 // ---- the element of a row ----
@@ -767,16 +871,30 @@ export rule vmap_rule_dim::<T>(x: T[...], axis: int) when is_numeric::<T>() { di
 // operator over the batch, and it is instantiated on the element of the *arms* -- a condition is a
 // `bool` and the answer is the arms' element, so the transform reads the first port that is not a
 // condition to name the rule's `T`.
+//
+// The three operands need not have one rank, for the reason the arithmetic of two arrays records:
+// a condition of the row's shape beside a scalar arm is `[1, k]` against `[n]`. All three are
+// brought to the higher rank with the lower ones padded between their batch axis and their own axes
+// (`pad_batch_rank`), so the batch axis stays first for all three and `[n, 1]` against `[1, k]` is
+// `[n, k]`.
 
-/// `where(cond, a, b)` batched: the operator over the batch, all three operands one axis in front.
+/// `where(cond, a, b)` batched: the operator over the batch, all three operands one axis in front
+/// and at one rank, the lower ones padded between their batch axis and their own axes.
 /// @example vmap_where([[true, false, true]] as bool[1, 3], [[1.0, 2.0, 3.0]] as float[1, 3], [[4.0, 5.0, 6.0]] as float[1, 3])    // [[1.0, 5.0, 3.0]]
+/// @example vmap_where([[true, false, true]] as bool[1, 3], [1.0, 2.0, 3.0] as float[3], [[4.0, 5.0, 6.0]] as float[1, 3])    // [[1.0, 5.0, 1.0], [2.0, 5.0, 2.0], [3.0, 5.0, 3.0]]
 func vmap_where::<T>(cond: bool[...], a: T[...], b: T[...]) => T[...]
     when is_numeric::<T>() {
-    return where(cond, a, b)
+    let widest: int = if len(shape(cond)) >= len(shape(a)) then len(shape(cond)) else len(shape(a))
+    let rank: int = if widest >= len(shape(b)) then widest else len(shape(b))
+    return where(
+        pad_batch_rank::<bool>(cond, rank),
+        pad_batch_rank::<T>(a, rank),
+        pad_batch_rank::<T>(b, rank)
+    )
 }
 
 /// `where(cond, x, y)` batched: the condition is a batch of the row's shape too, so the operator
-/// takes all three as they are.
+/// takes all three at one rank (the lower ones padded between their batch axis and their own axes).
 export rule vmap_rule_where::<T>(cond: bool[...], a: T[...], b: T[...])
     when is_numeric::<T>() { where(cond, a, b) => func (bcond: Lift<bool[...]>, ba: Lift<T[...]>, bb: Lift<T[...]>) {
     vmap_where(bcond, ba, bb)

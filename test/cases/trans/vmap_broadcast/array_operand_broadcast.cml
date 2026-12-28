@@ -1,0 +1,92 @@
+/**
+ * The rule set's arithmetic of two arrays when the two operands have different row ranks: a batch
+ * of scalars `[n]` with a constant array lifted to one row `[1, k]`, a batch of rows `[n, k]` with a
+ * constant matrix lifted to one matrix `[1, m, k]`, and a scalar arm of `where` against a constant
+ * mask and arm. Both sides keep the batch axis first; the lower-rank side is padded with extents of
+ * one *between* its batch axis and its own axes (`pad_batch_rank`), and then the operator's own
+ * broadcast decides: `[n, 1]` against `[1, k]` is `[n, k]`, and `[n, 1, k]` against `[1, m, k]` is
+ * `[n, m, k]`. Lined up with no padding, `[n]` against `[1, k]` would be one row wrapping the batch,
+ * and `[n, k]` against `[1, m, k]` would be a `DimensionMismatch` whenever `n` is not `m`.
+ *
+ * Every batched answer is printed beside the same function mapped row by row (`row_vmap` of array),
+ * and the plan asserts the two are the same numbers: the padded answer is the row-by-row one. Each
+ * of add, sub, mul and div is written with the constant on the left and on the right, because sub
+ * and div do not commute, at `n = k = 3`, at `n = 2 < k`, and at `n = 4 > k`.
+ * The empty batch is read too: no rows meet one row to no rows, and no rows meet no rows to no
+ * rows, for the scalar and for the array rules.
+ */
+import rulesets.vmap
+import tensor
+import { where, zeros } from tensor
+import { vmap as row_vmap } from array
+import { vmap } from transforms
+
+func add_r(x: f32) => f32[3] { return x + [10.0, 20.0, 30.0] as f32[3] }
+func add_l(x: f32) => f32[3] { return [10.0, 20.0, 30.0] as f32[3] + x }
+func sub_r(x: f32) => f32[3] { return x - [1.0, 2.0, 3.0] as f32[3] }
+func sub_l(x: f32) => f32[3] { return [1.0, 2.0, 3.0] as f32[3] - x }
+func mul_r(x: f32) => f32[3] { return x * [1.0, 2.0, 3.0] as f32[3] }
+func mul_l(x: f32) => f32[3] { return [1.0, 2.0, 3.0] as f32[3] * x }
+func div_r(x: f32) => f32[3] { return x / [2.0, 4.0, 8.0] as f32[3] }
+func div_l(x: f32) => f32[3] { return [2.0, 4.0, 8.0] as f32[3] / x }
+
+func add_m(r: f32[3]) => f32[2, 3] { return r + [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] }
+func add_ml(r: f32[3]) => f32[2, 3] { return [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] + r }
+func sub_m(r: f32[3]) => f32[2, 3] { return r - [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] }
+func sub_ml(r: f32[3]) => f32[2, 3] { return [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] - r }
+func mul_m(r: f32[3]) => f32[2, 3] { return r * [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] }
+func mul_ml(r: f32[3]) => f32[2, 3] { return [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] * r }
+func div_m(r: f32[3]) => f32[2, 3] { return r / [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] }
+func div_ml(r: f32[3]) => f32[2, 3] { return [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3] / r }
+
+func twice(x: f32) => f32 { return x + x }
+func sq(r: f32[3]) => f32[3] { return r * r }
+func row_c(r: f32[3]) => f32[3] { return r * [1.0, 2.0, 3.0] as f32[3] }
+func choose(x: f32) => f32[3] { return where([true, false, true] as bool[3], x, [4.0, 5.0, 6.0] as f32[3]) }
+
+func main() sync {
+    let xs: f32[] = [2.0, 4.0, 5.0]
+    println(`add_r_equal ${vmap(add_r)(xs)} | ${row_vmap(add_r)(xs)}`)
+    println(`add_l_equal ${vmap(add_l)(xs)} | ${row_vmap(add_l)(xs)}`)
+    println(`sub_r_equal ${vmap(sub_r)(xs)} | ${row_vmap(sub_r)(xs)}`)
+    println(`sub_l_equal ${vmap(sub_l)(xs)} | ${row_vmap(sub_l)(xs)}`)
+    println(`mul_r_equal ${vmap(mul_r)(xs)} | ${row_vmap(mul_r)(xs)}`)
+    println(`mul_l_equal ${vmap(mul_l)(xs)} | ${row_vmap(mul_l)(xs)}`)
+    println(`div_r_equal ${vmap(div_r)(xs)} | ${row_vmap(div_r)(xs)}`)
+    println(`div_l_equal ${vmap(div_l)(xs)} | ${row_vmap(div_l)(xs)}`)
+    let short: f32[] = [2.0, 4.0]
+    println(`add_r_short ${vmap(add_r)(short)} | ${row_vmap(add_r)(short)}`)
+    println(`add_l_short ${vmap(add_l)(short)} | ${row_vmap(add_l)(short)}`)
+    println(`sub_r_short ${vmap(sub_r)(short)} | ${row_vmap(sub_r)(short)}`)
+    println(`sub_l_short ${vmap(sub_l)(short)} | ${row_vmap(sub_l)(short)}`)
+    println(`mul_r_short ${vmap(mul_r)(short)} | ${row_vmap(mul_r)(short)}`)
+    println(`mul_l_short ${vmap(mul_l)(short)} | ${row_vmap(mul_l)(short)}`)
+    println(`div_r_short ${vmap(div_r)(short)} | ${row_vmap(div_r)(short)}`)
+    println(`div_l_short ${vmap(div_l)(short)} | ${row_vmap(div_l)(short)}`)
+    let long: f32[] = [2.0, 4.0, 5.0, 8.0]
+    println(`add_r_long ${vmap(add_r)(long)} | ${row_vmap(add_r)(long)}`)
+    println(`add_l_long ${vmap(add_l)(long)} | ${row_vmap(add_l)(long)}`)
+    println(`sub_r_long ${vmap(sub_r)(long)} | ${row_vmap(sub_r)(long)}`)
+    println(`sub_l_long ${vmap(sub_l)(long)} | ${row_vmap(sub_l)(long)}`)
+    println(`mul_r_long ${vmap(mul_r)(long)} | ${row_vmap(mul_r)(long)}`)
+    println(`mul_l_long ${vmap(mul_l)(long)} | ${row_vmap(mul_l)(long)}`)
+    println(`div_r_long ${vmap(div_r)(long)} | ${row_vmap(div_r)(long)}`)
+    println(`div_l_long ${vmap(div_l)(long)} | ${row_vmap(div_l)(long)}`)
+    let rows: f32[2, 3] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+    println(`add_m ${vmap(add_m)(rows)} | ${row_vmap(add_m)(rows)}`)
+    println(`add_ml ${vmap(add_ml)(rows)} | ${row_vmap(add_ml)(rows)}`)
+    println(`sub_m ${vmap(sub_m)(rows)} | ${row_vmap(sub_m)(rows)}`)
+    println(`sub_ml ${vmap(sub_ml)(rows)} | ${row_vmap(sub_ml)(rows)}`)
+    println(`mul_m ${vmap(mul_m)(rows)} | ${row_vmap(mul_m)(rows)}`)
+    println(`mul_ml ${vmap(mul_ml)(rows)} | ${row_vmap(mul_ml)(rows)}`)
+    println(`div_m ${vmap(div_m)(rows)} | ${row_vmap(div_m)(rows)}`)
+    println(`div_ml ${vmap(div_ml)(rows)} | ${row_vmap(div_ml)(rows)}`)
+    let picks: f32[] = [1.0, 2.0, 3.0]
+    println(`choose ${vmap(choose)(picks)} | ${row_vmap(choose)(picks)}`)
+    let empty: f32[] = []
+    println(`empty_add_r ${vmap(add_r)(empty)} | ${row_vmap(add_r)(empty)}`)
+    println(`empty_twice ${vmap(twice)(empty)} | ${row_vmap(twice)(empty)}`)
+    let empty_rows: f32[0, 3] = zeros::<f32>([0, 3]) as f32[0, 3]
+    println(`empty_sq ${vmap(sq)(empty_rows)} | ${row_vmap(sq)(empty_rows)}`)
+    println(`empty_row_c ${vmap(row_c)(empty_rows)} | ${row_vmap(row_c)(empty_rows)}`)
+}
