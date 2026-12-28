@@ -7886,9 +7886,11 @@ if [ -n "`$build_here" ]; then
         sync_to="`$2"
         sync_id="`$3"
         came_in="`$sync_to.come-in"
-        remove_trees "`$came_in"
+        # What earlier runs wrote under test/results is read by no build and no plan, and a checkout
+        # holds tens of thousands of such files: it is neither copied nor left in the slot.
+        remove_trees "`$came_in" "`$sync_to/test/results"
         mkdir -p "`$came_in" || return 2
-        tar -C "`$sync_from" -cf - --exclude=./build --exclude=./out . | tar -C "`$came_in" -xf - || {
+        tar -C "`$sync_from" -cf - --exclude=./build --exclude=./out --exclude=./test/results . | tar -C "`$came_in" -xf - || {
             echo '[camel-remote] the slot tree could not be copied from the checkout; nothing was built or planned' >&2
             remove_trees "`$came_in"
             return 2
@@ -7991,7 +7993,7 @@ if [ -n "`$build_here" ]; then
     # from that count by an exclude -- it is simply not in the tree the count is taken in.
     slot_stamp="`$slot_tree.tree"
     slot_tar="$remoteScratch/slot-tree.tar"
-    if tree_fp=`$(bash "`$R/internal/tools/host-slots.sh" tree-fingerprint "`$R" "`$slot_tar" ./build ./out ./.git); then
+    if tree_fp=`$(bash "`$R/internal/tools/host-slots.sh" tree-fingerprint "`$R" "`$slot_tar" ./build ./out ./.git ./test/results); then
         stage_end fingerprint
         last_fp=`$(cat "`$slot_stamp" 2>/dev/null || echo none)
         if [ "`$tree_fp" != "`$last_fp" ]; then

@@ -128,6 +128,8 @@ printf 'object\n' > to/build/unit.o
 printf 'left by another tree\n' > 'to/src/gone with a space.cpp'
 mkdir -p to/old/deep; printf 'x\n' > to/old/deep/gone.h
 printf '#!/bin/sh\n' > from/src/tool.sh; chmod +x from/src/tool.sh
+mkdir -p from/test/results/log/old to/test/results/log/older
+printf 'x\n' > from/test/results/log/old/run.stdout; printf 'x\n' > to/test/results/log/older/run.stdout
 touch -d '2026-12-09 04:00:00' to/src/changed.cpp to/src/unchanged.cpp
 touch -d '2026-12-09 05:00:00' to/build/unit.o
 printf 'another tree\n' > to/build/.camel-slot-tree
@@ -136,6 +138,7 @@ printf 'generated\n' > to/build/build.ninja
 slot_tree_sync 'PWD/from' 'PWD/to' 'thistree'
 echo "SYNC_EXIT=$?"
 if [ -e 'PWD/to/src/gone with a space.cpp' ] || [ -e 'PWD/to/old' ]; then echo 'GONE=left'; else echo 'GONE=removed'; fi
+if [ -e 'PWD/to/test/results' ]; then echo 'RESULTS=some'; else echo 'RESULTS=none'; fi
 if [ -e 'PWD/to/build/unit.o' ]; then echo 'OBJECT=kept'; else echo 'OBJECT=removed'; fi
 if [ -x 'PWD/to/src/tool.sh' ]; then echo 'TOOL=runs'; else echo 'TOOL=does not run'; fi
 if ls -d 'PWD'/to.come-in* >/dev/null 2>&1; then echo 'LISTS=left'; else echo 'LISTS=gone'; fi
@@ -188,6 +191,7 @@ Check 'the copy runs and answers 0' ($text -match 'SYNC_EXIT=0') $text
 Check 'a changed source arrives newer than the object, so ninja compiles it' ($text -match 'CHANGED_NEWER=yes') $text
 Check 'an unchanged source keeps its time, so an unchanged tree stays incremental' ($text -match 'UNCHANGED_TOUCHED=no') $text
 Check 'a file only the slot had is removed, and the directory it was alone in' ($text -match 'GONE=removed') $text
+Check 'what earlier runs wrote is neither copied nor left in the slot' ($text -match 'RESULTS=none') $text
 Check 'the objects of the slot stay' ($text -match 'OBJECT=kept') $text
 Check 'a file that can be run arrives so' ($text -match 'TOOL=runs') $text
 Check 'nothing of the comparison is left beside the slot' ($text -match 'LISTS=gone') $text
