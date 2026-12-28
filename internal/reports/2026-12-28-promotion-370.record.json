@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 368,
-  "tip": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
+  "promotion": 370,
+  "tip": "991506e577033386377f26c03077f3d7b54e0d4b",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/cxx/opt/defun/defunctionalize.cpp (cxx), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/kernel/execute/entry_args.cpp (exec), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/fault_propagation.h (exec) and 53 more changed)",
-    "note": "1517 entries of the fast layer declare more than one back end (5079 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1517,
-    "copies": 5079,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/jit/src/compile_pass.cpp (jit), src/kernel/execute/camel_pass_applier.cpp (exec), src/kernel/execute/pass.cpp (exec) and 38 more changed)",
+    "note": "1519 entries of the fast layer declare more than one back end (5088 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1519,
+    "copies": 5088,
     "names": [
       "fvm",
       "inline_fvm",
@@ -83,6 +83,7 @@
       "test/plans/feat/compile/function_values.plan.toml",
       "test/plans/feat/compile/generic_function_values.plan.toml",
       "test/plans/feat/compile/generic_head.plan.toml",
+      "test/plans/feat/compile/generic_instance_key.plan.toml",
       "test/plans/feat/compile/generic_join.plan.toml",
       "test/plans/feat/compile/generics.plan.toml",
       "test/plans/feat/compile/generics_rank_zero.plan.toml",
@@ -116,8 +117,10 @@
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
+      "test/plans/feat/compile/module_cache_rule_declarations.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
+      "test/plans/feat/compile/module_cache_same_name.plan.toml",
       "test/plans/feat/compile/module_imports.plan.toml",
       "test/plans/feat/compile/module_load.plan.toml",
       "test/plans/feat/compile/module_operators.plan.toml",
@@ -549,29 +552,29 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 520,
-    "hash": "3352681ed30a991682401d22d22505c26205d9a553932bada36e8b5d43308dba"
+    "count": 523,
+    "hash": "52be6ecc102180fe7b5d517d164f6df51e30d57e431a5daff4d9ab728b99327b"
   },
   "jobs": 16,
-  "measured_at": "2026-12-27T21:05:52.187Z",
+  "measured_at": "2026-12-28T00:05:50.581Z",
   "readings": {
-    "total": 10213,
-    "pass": 10112,
-    "fail": 41,
-    "red": 41,
+    "total": 10228,
+    "pass": 10128,
+    "fail": 40,
+    "red": 40,
     "not_run": 0,
     "skip": 56,
     "known": 4,
     "host": "tangshan88",
     "known_names": [
-      "compositions compositions.grad_of_grad_quartic.fvm",
-      "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm"
+      "compositions compositions.grad_vmap_f.jit",
+      "compositions compositions.grad_vmap_f.nvm",
+      "compositions compositions.grad_vmap_f.prl"
     ]
   },
   "comparison": {
-    "against": "2026-12-28-promotion-367-reds.tsv",
+    "against": "2026-12-28-promotion-369-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -579,7 +582,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 5,
+    "vanished_reds": 0,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -589,7 +592,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-28-promotion-368-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-28-promotion-370-reds.tsv"
   },
   "gpu": {
     "read": false,
@@ -612,28 +615,24 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "compile.edit_view_ast/editview.check_view_head",
-    "modules.autodiff_library_reverse/autodiff.refuses_nested_grad"
-  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 1211
+    "seconds": 1004
   },
-  "red_table": "internal/reports/2026-12-28-promotion-368-reds.tsv",
-  "red_table_rows": 41,
-  "durations_file": "internal/reports/2026-12-28-promotion-368-durations.tsv",
-  "durations_on": "record/promotion-368-0b8ea8b29bc4",
-  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-368-reds.tsv",
-  "cards_read_at": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
+  "red_table": "internal/reports/2026-12-28-promotion-370-reds.tsv",
+  "red_table_rows": 40,
+  "durations_file": "internal/reports/2026-12-28-promotion-370-durations.tsv",
+  "durations_on": "record/promotion-370-991506e57703",
+  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-370-reds.tsv",
+  "cards_read_at": "991506e577033386377f26c03077f3d7b54e0d4b",
   "cards_at_publish": {
-    "read_at": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
+    "read_at": "991506e577033386377f26c03077f3d7b54e0d4b",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "cb42f6459a4a943799f62a64c1ce45c63cd5b768",
-  "pushed_develop_sha": "0b8ea8b29bc40db448277353b7f151cf0bcfb363",
+  "develop_before": "76cf91a11d9465abc4df0324c7d29541235d5c40",
+  "pushed_develop_sha": "991506e577033386377f26c03077f3d7b54e0d4b",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
