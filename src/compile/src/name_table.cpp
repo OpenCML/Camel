@@ -547,6 +547,7 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
             declaration->name      = child->name();
             declaration->module    = &module;
             declaration->node      = child;
+            declaration->ordinal   = static_cast<std::uint32_t>(names->declarations.size());
             declaration->defaults  = tree.parameterDefaultsOf(child);
             declaration->when      = tree.whenOf(child);
             Type *type             = child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
@@ -601,11 +602,51 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
                 declaration->name   = valueName;
                 declaration->module = &module;
                 declaration->node   = child;
+                declaration->ordinal = static_cast<std::uint32_t>(names->declarations.size());
                 Declaration *record = declaration.get();
                 names->declarations.push_back(std::move(declaration));
                 if (!names->values.contains(valueName)) {
                     names->values[valueName].push_back(record);
                 }
+            }
+        }
+    }
+    // A top-level function is two nodes: the DECL record the name table knows it by, and the FUNC
+    // node that defines it (its body). The graph builder registers a declaration's graph under
+    // the FUNC node, so the two are paired here -- by written name, declared signature and
+    // ordinal, the way a generic template is paired with its declaration -- and the declaration
+    // keeps the definition a selected declaration is reached by.
+    {
+        std::unordered_map<std::string, std::vector<const Declaration *>> declared;
+        std::unordered_map<std::string, size_t> defined;
+        for (const auto &entry : names->declarations) {
+            const Declaration *declaration = entry.get();
+            if (declaration == nullptr || declaration->kind != NameKind::Function ||
+                declaration->node == nullptr || declaration->node->type() != gct::NodeKind::DECL ||
+                declaration->signature == nullptr) {
+                continue;
+            }
+            declared[declaration->name + "\n" + declaration->signature->toString()].push_back(
+                declaration);
+        }
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
+                child->nativeDeclaration() || child->name().empty()) {
+                continue;
+            }
+            Type *type             = child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            FunctionType *funcType = asFunctionType(type);
+            if (funcType == nullptr || isGenericHere(type, child)) {
+                continue;
+            }
+            const auto found = declared.find(child->name() + "\n" + funcType->toString());
+            if (found == declared.end()) {
+                continue;
+            }
+            const size_t ordinal = defined[found->first]++;
+            if (ordinal < found->second.size()) {
+                const_cast<Declaration *>(found->second[ordinal])->definition = child;
             }
         }
     }
@@ -629,6 +670,7 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
                 declaration->pass          = fact.pass;
                 declaration->signature =
                     ProgramState::decodeCatalogueOperatorSignature(fact.signatureCell);
+                declaration->ordinal = static_cast<std::uint32_t>(names->declarations.size());
                 Declaration *record = declaration.get();
                 names->operators[fact.name].push_back(record);
                 names->declarations.push_back(std::move(declaration));
@@ -708,6 +750,7 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
                     }
                     if (sameSignature == ordinal) {
                         const_cast<Declaration *>(declaration)->templateDecl = tmpl.get();
+                        const_cast<Declaration *>(declaration)->definition   = child;
                         paired                                               = true;
                         camel::utils::phase::count("typecheck.templates.decl_paired", 1);
                         break;
