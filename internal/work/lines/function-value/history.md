@@ -488,3 +488,14 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T02:36+08:00 1092 绿闭卡；1091 绑定恢复（1091 卡曾误丢已恢复）；等 1091 读数
 - 1092 两个 selftest 构建机 exit 0（见 tools 段），卡已闭。**1091 绑定**：卡 1091 移卡时被我误删、已恢复并在尖 `5176cae1ee`；`oversight_bind` 重新绑 lane-moved-witness→defects/dev/lane/C-1216-1091 成功。等它用 test0 构建 1091 读数（冷热同形、TypeId/指针次序影响输出图审计清单、-Changed NEW 0、规则 29 零期望改动、guards/AST/traces、树净/枝尖/底/merge-tree）。
+
+## 2026-12-29T03:18+08:00 1093 交回（aa540948fc，底 9a401bead5；不换底，进批 6）
+- lane-nvm-residual：枝 `lane/C-1216-1093-env-table-index` @ **aa540948fc54d702cbc74032fb9ebff6419da159**（底 9a401bead5；16 文件 +119/−102；树净）。**-Changed fast**（Release，-Jobs 8，-ChangedBase 9a401bead5；provenance tip aa540948fc、binary built 02:38:07 sha256 174714886fdf，tree fn-values，tier fast）：`total 7540, pass 7475, fail 26, skip 39, skipped by build 35`；RUN_EXIT=1；`[NEW] 0 against promotion 379, 2 more owned by a standing card`；26 fail 全在 380 表（含 registry.no_env_switches、defun.family_shape.by_structure）→ 新增红 0。规则 29：无期望/说明改动。未改 .cml → AST 无需重录。
+- **改动**：env_table.h/cpp 新增 `EnvTableSet::tableOwning` 与 `graphTables_`（建集时由 entries 一次建索引、随 set 失效、只在 set 内、Program 不存）；program.cpp#Program::enclosingTable 改查索引，外层链只对无入口的图走、rootTable 兜底不变；hoist ~16 处（program.h dependencies/graphEdges、graph_hash.cpp ownContentHash、graph.cpp validateRuntimeGraphCalls、graph_edges.cpp EdgeChecker 每图一次、draft_session.cpp 三处、draft_inline.cpp onCallCycle、inline/engine.cpp 五处、defunctionalize.cpp 六处、fvm/compile.cpp 主循环、fvm/fastvm.cpp、jit/compile_pass.cpp 两处、macro/eval.cpp）。规则 30 锚点：索引唯一落点 EnvTableSet::tableOwning。
+- **A 类（三程序×5 中位，--time-phases，wall/cpu ms，1m load）**：1028 前(16f7ffe05e, load 82.42) p_empty 74.4/63.0、p_opt 1221.5/490.5(compile 451.1)、p_math 272.7/162.4；1028 后(300e313fb2, load 82.02) 95.3/66.8、678.9/462.7(427.2)、228.8/163.3；1093 后(aa540948fc, load 55.0) 83.3/61.9、685.0/473.4(435.8)、208.8/164.9。**三点 CPU 中位同落噪声带（±3–6%），未见可分辨差值**；前两安装已随 retained 轮换消失、只并列不可相减；1093 同底同载前后点未取（无父提交安装）。
+- 自查：guards 0 above baseline；traces 1 commit read、0 traces；doc-links exit 0；merge-tree 对现行尖 6b379c1d02 clean。
+- **处置**：按 D-1229-44 不换底、**进批 6**；A 类是否够格转决策者判。**1079① 从 9a401bead5 切枝做**。
+
+## 2026-12-29T03:21+08:00 D-1229-46：1093 收、进批 6、不再量；1078+1093 落地后做 module-cache 时间拆分与五程序冷热重测（CPU 与墙钟各一列）
+- 决策者：1093 收，进批 6，**不再量**。CPU 三档都在噪声里 → 他担心的变慢在这三个程序上没有出现；**索引仍要**——它让耗时不随标准库条目数增长；**墙钟只并列、不当结论**。
+- [module-cache]：**1078 与 1093 落地后**，就在那个尖上做**时间拆分与五程序冷热重测，CPU 与墙钟各报一列**。已转 lane-nvm-residual（先做 1079①，从 9a401bead5 切；落地后我发尖）。
