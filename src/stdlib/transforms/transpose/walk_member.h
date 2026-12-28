@@ -280,6 +280,12 @@ struct MemberWalk {
     bool nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeEach(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeCallFunc(gc_node_ref_t ref, NodeCase nodeCase, const camel::runtime::GCNode *node);
+    /// The transposed call of a closure (skeleton 6.1): the member of the code the captures lead
+    /// and the call site's `ClosureCallSite` stand for. One step for every shape of closure call --
+    /// a `Bind` callee, a by-name callee handed a `Bind`, a code called with its captures as
+    /// arguments -- so the rule is written once and every shape calls it.
+    bool
+    nodeClosureCall(const ClosureCallSite &call, gc_node_ref_t ref, std::string_view calleeName);
 };
 
 } // namespace camel::transforms

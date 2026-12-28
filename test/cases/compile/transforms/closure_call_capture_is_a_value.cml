@@ -1,0 +1,19 @@
+/**
+ * A capture the transposition reads as a value: `f() = h(x)` with `h(t) = t * f32(n)` holding the
+ * `int` `n` from the caller's frame, so the gradient of the first `with` value `x` is `f32(n) = 8.0`.
+ * The captured `n` has no tangent space, so the linear part of the captures is transposed as usual
+ * and the rest is a value (skeleton 2.5): the expanded code takes `n` as a value parameter and the
+ * transposed member reads it from the capture port.
+ */
+import { grad } from vjp
+
+with <x: f32, n: int>
+func f() => f32 {
+    let h = func (t: f32) { t * f32(n) }
+    return h(x)
+}
+
+func main() sync {
+    let dx = grad(f)<3.0, 8>()
+    'value dx={}' -> format<dx> -> println
+}

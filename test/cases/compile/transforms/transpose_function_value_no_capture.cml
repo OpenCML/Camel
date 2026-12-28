@@ -21,8 +21,10 @@
 // static function of the transposed graph with an empty closure. A callee value in the wrong place is a
 // CALL node without a callee, which is how this case failed while it was being fixed.
 //
-// The companion case adds the capture back; there the name is found too and the refusal moves on to
-// `reason=function-closure`. That pair is what says the capture is the remaining piece.
+// The companion case adds the capture back: its call now reaches the closure's code by the
+// closure-call rule (`skeleton.cn.md` 6.1) and refuses at `call-value-missing`, for the value of the
+// capture's source that the cotangent-only signature does not carry. That pair is what says the
+// closure-call rule is in place and what is left is the value the expanded member reads.
 import rulesets.transpose
 import { transpose } from transforms
 

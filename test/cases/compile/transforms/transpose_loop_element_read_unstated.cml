@@ -1,7 +1,9 @@
-// A loop whose body reads an element of an array whose type states no length. The body's own walk
-// stops at that read and says why -- the length is the declaration's to state -- and the loop's
-// refusal is that reason (`parameter-shape`, the parameter and its type). A loop that is refused
-// is not the problem here, and the refusal does not call it one.
+// A loop whose body reads an element of an array whose type states no length. The read's transpose
+// is `pick_at`'s law with the length `len(xs)`, a value the body reads: the body's walk asks for the
+// array's value as a port, and the loop's member takes it beside the cotangent. A bare `transpose`
+// promises the cotangent alone, so the refusal is at the call site -- the declaration is the repair
+// (`parameter-shape`, the parameter and its type, and the ports the member took) -- and the loop's
+// state, the sequence its rounds hand on, is not the problem.
 import rulesets.transpose
 import { transpose } from transforms
 

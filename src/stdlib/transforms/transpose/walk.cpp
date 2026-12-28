@@ -15,6 +15,7 @@
 #include "operand_direction.h"
 #include "rule_expand.h"
 #include "split.h"
+#include "transpose/closure_expand.h"
 #include "transpose/cotangent.h"
 #include "transpose/rules.h"
 #include "transpose/signature.h"
@@ -56,6 +57,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -145,8 +147,6 @@ const char *transposeRefusalWord(TransposeRefusalCause cause) {
         return "each-results";
     case TransposeRefusalCause::EachShape:
         return "each-shape";
-    case TransposeRefusalCause::ClosureCaptures:
-        return "closure-captures";
     }
     return nullptr;
 }
@@ -191,7 +191,8 @@ std::vector<gc_node_ref_t> cotangentWalkOrder(const camel::runtime::GCGraph *fun
 ///
 bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,
-    std::ostream &os, const std::vector<bool> &participates, std::vector<size_t> *needs) {
+    std::ostream &os, const std::vector<bool> &participates, std::vector<size_t> *needs,
+    bool builtForACallSite) {
     camel::runtime::GraphDraftGroup &group = state.group;
     if (state.program == nullptr || function == nullptr) {
         return false;
@@ -205,7 +206,8 @@ bool buildTransposeMember(
     // refusal is met inside a graph and the lambda is the one place that has it: the sentence keeps
     // saying "this function" only because the name never left the log before.
     WalkContext walkCtx{state, function, os};
-    walkCtx.member    = member;
+    walkCtx.member            = member;
+    walkCtx.builtForACallSite = builtForACallSite;
     const auto refuse = [&](TransposeRefusalCause cause,
                             std::optional<size_t> param = std::nullopt) -> void {
         refuseMember(walkCtx, cause, param);
@@ -230,6 +232,12 @@ bool buildTransposeMember(
     // must not be written into it is exactly what a failed attempt would leave behind. The probe's
     // log is an `ostringstream` too: a member that succeeds must not print the requests of its own
     // trial.
+    // One expansion cache for this build and every probe it runs (`closure_expand.h`): the graph a
+    // probe expands and the graph the build after it expands are then the same graph, so the
+    // `calleeNeeds` entry that names it is one entry.
+    if (!state.expansions) {
+        state.expansions = makeExpansionCache();
+    }
     if (!state.inProbe) {
         // One attempt answers only the asks it reaches before the first value it is not handed, and
         // that attempt stops where the port would be: the port has to exist before the walk that
@@ -243,14 +251,21 @@ bool buildTransposeMember(
             camel::runtime::GraphDraftGroup scratch(state.context, state.program);
             TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
             probe.origin                                = state.origin;
+            probe.expansions                            = state.expansions;
             probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
             // A probe is a scratch graph no source names, so its name comes from no source place.
             const GraphId probeMember =
                 scratch.reserve("transpose_probe", "transpose_probe", false);
             std::vector<size_t> asked;
-            (void)
-                buildTransposeMember(probe, function, probeMember, probeLog, participates, &asked);
+            (void)buildTransposeMember(
+                probe,
+                function,
+                probeMember,
+                probeLog,
+                participates,
+                &asked,
+                builtForACallSite);
             for (const size_t at : asked) {
                 if (std::find(found.begin(), found.end(), at) == found.end()) {
                     found.push_back(at);
@@ -291,13 +306,20 @@ bool buildTransposeMember(
             camel::runtime::GraphDraftGroup scratch(state.context, state.program);
             TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
             probe.origin                                = state.origin;
+            probe.expansions                            = state.expansions;
             probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
             const GraphId probeMember =
                 scratch.reserve("transpose_probe", "transpose_probe", false);
             std::vector<size_t> asked;
-            (void)
-                buildTransposeMember(probe, function, probeMember, probeLog, participates, &asked);
+            (void)buildTransposeMember(
+                probe,
+                function,
+                probeMember,
+                probeLog,
+                participates,
+                &asked,
+                builtForACallSite);
             for (const size_t at : asked) {
                 if (std::find(found.begin(), found.end(), at) == found.end()) {
                     found.push_back(at);
@@ -427,6 +449,36 @@ bool buildTransposeMember(
         }
         needs->push_back(*at);
         return true;
+    };
+    // The parameters whose own values a value is computed from. A value the walk cannot forward
+    // that no rule asked for -- a branch's condition (`len(xs) == 1` read off the array parameter
+    // `xs`) -- is a value the transposed member reads: when what it reads is a parameter of its
+    // own, the caller has the value and the signature gives it a port (design principles 9.9: "a
+    // value the transposition reads has a port"). Asking for each one behind the value lets the
+    // probe hand it a port, and the walk reaches the step again with the value in hand; a value
+    // no parameter hands (a tangent's own) is not asked for and stays refused where it was.
+    const std::function<bool(gc_node_ref_t)> askForParametersBehind =
+        [&](gc_node_ref_t value) -> bool {
+        bool learned = false;
+        std::vector<gc_node_ref_t> pending{value};
+        std::unordered_set<gc_node_ref_t> seen;
+        while (!pending.empty()) {
+            const gc_node_ref_t at = pending.back();
+            pending.pop_back();
+            if (at >= nodeCount || !seen.insert(at).second) {
+                continue;
+            }
+            if (askForParameterValue(at)) {
+                learned = true;
+            }
+            for (const gc_node_ref_t input : function->normInputsOf(at)) {
+                pending.push_back(input);
+            }
+            for (const gc_node_ref_t input : function->withInputsOf(at)) {
+                pending.push_back(input);
+            }
+        }
+        return learned;
     };
     gc_node_ref_t result = rt::kInvalidNodeRef;
     std::function<gc_node_ref_t(gc_node_ref_t)> knownValue;
@@ -1357,10 +1409,123 @@ bool buildTransposeMember(
         // The order both sweeps below walk the graph in -- the graph's, not the ids'
         // (`cotangentWalkOrder`) -- computed once for this member and shared with every arm.
         const std::vector<gc_node_ref_t> walkOrder = cotangentWalkOrder(function);
+        // The values an arm takes: a parameter (a stop), a residual projection, a constant, or a
+        // value the arm computes from those -- the shapes a cut half's arm has. A call's arguments
+        // ask this forward, and so does the oper branch's read of one element
+        // (`transposeLengthlessElementRead`); a shape none of them covers still stops the arm
+        // by name. `std::function` rather than `auto`: a value the arm computes is forwarded by
+        // rebuilding the operation from what its own inputs forward to, so the lambda answers
+        // itself -- the same shape `forward` has, and for the same reason. It is assigned before
+        // the arm walk runs, so a read that comes before any call reads it as well.
+        std::function<gc_node_ref_t(gc_node_ref_t)> forwardInArm;
+        forwardInArm = [&](gc_node_ref_t value) -> gc_node_ref_t {
+            const camel::runtime::GCNode *sourced = function->node(value);
+            if (sourced == nullptr) {
+                return rt::kInvalidNodeRef;
+            }
+            if (sourced->kind == rt::GCNodeKind::Port) {
+                // A capture the linear half declared is a port as well, and the graph
+                // being built already stands a port where it stands: `closurePortOf`,
+                // read first here for the same reason `forward()` reads it first. An
+                // arm of a cut half reads the values the cut carried -- `(x) => x*x`'s
+                // `x` is a residual, not a parameter -- so without this entry the arm's
+                // walk stops on the first parameter a callee's rule needs a value for:
+                // `arm-call region=1 callee=autodiff::mul_tangent<float>`, then
+                // `arm-stop ... arg=0`, then `skip=arm arm=0`.
+                if (const auto capture = closurePortOf.find(value);
+                    capture != closurePortOf.end()) {
+                    return capture->second;
+                }
+                // The port at position `i` of the original graph **is** parameter `i`,
+                // the same rule `forward()` reads: a graph has one port per parameter,
+                // in the order the parameters stand. The list to read it through is
+                // `portOfParam`, indexed by parameter; `paramPorts` holds one entry per
+                // *value* parameter only, so position `i` in it named the wrong
+                // parameter as soon as a value parameter stood before an answered one.
+                const auto ports = function->normPorts();
+                for (size_t i = 0; i < ports.size(); ++i) {
+                    if (ports[i] != value) {
+                        continue;
+                    }
+                    if (const gc_node_ref_t port =
+                            i < portOfParam.size() ? portOfParam[i] : rt::kInvalidNodeRef;
+                        port != rt::kInvalidNodeRef) {
+                        return port;
+                    }
+                    break;
+                }
+                // Not a parameter: a closure port of the half (a value the cut carried,
+                // the primal a rule reads) is a capture port of this member, and
+                // `forward` is the one entry that knows it.
+                return forward(value);
+            }
+            if (sourced->kind == rt::GCNodeKind::Data) {
+                return constantValue(value);
+            }
+            if (nodeOperatorOf(*function, value) == NodeOperator::Access) {
+                // A residual read: the forward copy answers it -- a member of the tape
+                // element, or of the tuple a parameter carries -- which is where a
+                // `split` half's per-round values are read from. Nothing else is read
+                // here: an `Accs` the forward walk cannot copy is a value this member
+                // has no other way to reach, and the arm stops by name (answering it
+                // from `paramPorts` would name a parameter as the holder of a value
+                // nobody had established it held).
+                return forward(value);
+            }
+            if (sourced->kind == rt::GCNodeKind::Oper) {
+                // A value the arm *computes* and hands to a call: `merged(x) = 2x + 5x`
+                // lifts to a sum whose rule binds the two summands, so the arm's
+                // `add_tangent(2x, 5x, dx, dc)` is passed two numbers that are not
+                // parameters -- and `add_tangent`'s transposed half still takes them as
+                // ports, because they are parameters it answers nothing for. The same
+                // move `forward()` makes for an operator answers it: the operation is
+                // rebuilt in the graph being built from the values its own inputs
+                // forward to, recursively, and nothing is invented -- an input the arm
+                // cannot forward stops the rebuild where it stops.
+                const auto *oper = function->nodeBodyAs<rt::GCOperBody>(value);
+                if (oper != nullptr) {
+                    std::vector<gc_node_ref_t> operands;
+                    bool allForwarded = true;
+                    for (gc_node_ref_t input : function->normInputsOf(value)) {
+                        const gc_node_ref_t copied = forwardInArm(input);
+                        if (copied == rt::kInvalidNodeRef) {
+                            allForwarded = false;
+                            break;
+                        }
+                        operands.push_back(copied);
+                    }
+                    // The operator's `<>` arguments are ports of the same node, after
+                    // the ordinary ones, and a rebuild that dropped them would build a
+                    // *different* operator: `softmax(x)` for `softmax<1>(x)`, a member
+                    // read with no member. The forward walk copies them for exactly
+                    // this reason, and an arm reads the same operators.
+                    std::vector<gc_node_ref_t> context;
+                    for (gc_node_ref_t input : function->withInputsOf(value)) {
+                        const gc_node_ref_t copied = forwardInArm(input);
+                        if (copied == rt::kInvalidNodeRef) {
+                            allForwarded = false;
+                            break;
+                        }
+                        context.push_back(copied);
+                    }
+                    if (allForwarded) {
+                        const gc_node_ref_t rebuilt =
+                            draft.addOperNode(sourced->dataType(), nullptr, oper->uri());
+                        if (!operands.empty()) {
+                            draft.setNormInputs(rebuilt, std::span<const gc_node_ref_t>(operands));
+                        }
+                        if (!context.empty()) {
+                            draft.setWithInputs(rebuilt, context);
+                        }
+                        return rebuilt;
+                    }
+                }
+            }
+            return rt::kInvalidNodeRef;
+        };
         // A branch is transposed the same way in a region as at the top of the graph, so the arm
         // that meets one calls the one place that reverses it. `std::function` and not `auto`
-        // because the writer of that place is defined after this arm -- the same seam
-        // `forwardInArm` uses, and for the same reason.
+        // because the writer of that place is defined after this arm.
         std::function<gc_node_ref_t(gc_node_ref_t, gc_node_ref_t, const ArmLevel &)>
             transposeBranchInRegion;
         const std::function<
@@ -1581,125 +1746,206 @@ bool buildTransposeMember(
                         return {};
                     }
                     const bool hasTangents = callLayout.has_value() && callLayout->hasTangents();
-                    // The values a call inside an arm takes: a parameter (a stop), a residual
-                    // projection, a constant, or a value the arm computes from those -- the shapes
-                    // a cut half's arm has. A shape none of them covers still stops the arm by
-                    // name. `std::function` rather than `auto`: a value the arm computes is
-                    // forwarded by rebuilding the operation from what its own inputs forward to, so
-                    // the lambda answers itself -- the same shape `forward` has, and for the same
-                    // reason.
-                    std::function<gc_node_ref_t(gc_node_ref_t)> forwardInArm;
-                    forwardInArm = [&](gc_node_ref_t value) -> gc_node_ref_t {
-                        const camel::runtime::GCNode *sourced = function->node(value);
-                        if (sourced == nullptr) {
-                            return rt::kInvalidNodeRef;
-                        }
-                        if (sourced->kind == rt::GCNodeKind::Port) {
-                            // A capture the linear half declared is a port as well, and the graph
-                            // being built already stands a port where it stands: `closurePortOf`,
-                            // read first here for the same reason `forward()` reads it first. An
-                            // arm of a cut half reads the values the cut carried -- `(x) => x*x`'s
-                            // `x` is a residual, not a parameter -- so without this entry the arm's
-                            // walk stops on the first parameter a callee's rule needs a value for:
-                            // `arm-call region=1 callee=autodiff::mul_tangent<float>`, then
-                            // `arm-stop ... arg=0`, then `skip=arm arm=0`.
-                            if (const auto capture = closurePortOf.find(value);
-                                capture != closurePortOf.end()) {
-                                return capture->second;
+                    if (node->kind == rt::GCNodeKind::Call) {
+                        // A call inside an arm whose callee is a closure value the body holds: the
+                        // `Bind` over a code and the values it captured (skeleton 6.1). The arm's
+                        // call is the call of the **expanded** code -- the captures leading -- the
+                        // same graph the main walk calls (`nodeClosureCall`), so it is transposed
+                        // the same way: the expanded member, called with the captures and the
+                        // arguments the arm forwards as values, the cotangent, and the answers back
+                        // on the sources the signature is about. A closed arm-call whose callee is a
+                        // Bind read as the generic `transpose(v)` operation would hand the code's
+                        // arguments a `transpose` of the closure value, which holds no place for a
+                        // capture's cotangent: refused by name, never read as one of the others.
+                        const auto armCallWiths = function->withInputsOf(ref);
+                        const gc_node_ref_t armCarrier =
+                            armCallWiths.empty() ? rt::kInvalidNodeRef : armCallWiths.front();
+                        const camel::runtime::GCNode *const armCarrierNode =
+                            armCarrier < function->nodeCount() ? function->node(armCarrier)
+                                                               : nullptr;
+                        if (armCarrier != rt::kInvalidNodeRef && armCarrierNode != nullptr &&
+                            armCarrierNode->kind == rt::GCNodeKind::Bind) {
+                            const auto boundInputs = function->withInputsOf(armCarrier);
+                            const std::vector<gc_node_ref_t> bound(
+                                boundInputs.begin(), boundInputs.end());
+                            const camel::runtime::GCGraph *const code =
+                                state.program != nullptr
+                                    ? state.program->calleeOf(
+                                          state.program->tableForGraph(*function), *function,
+                                          armCarrier)
+                                    : nullptr;
+                            std::string expansionWhy;
+                            const ClosureExpansion *const expansion =
+                                code != nullptr
+                                    ? expandedClosureCode(state, code, bound.size(), expansionWhy)
+                                    : nullptr;
+                            const auto stopArmClosure = [&](std::string_view why) {
+                                os << "TRANSPOSE function=" << function->name()
+                                   << " arm-stop region=" << oldRegion << " node=" << ref
+                                   << " callee=" << (code != nullptr ? code->name() : "<closure>")
+                                   << " kind=closure " << why << '\n';
+                                armsOk = false;
+                                return std::vector<gc_node_ref_t>{};
+                            };
+                            if (expansion == nullptr) {
+                                return stopArmClosure(
+                                    expansionWhy.empty() ? "why=no-code"
+                                                         : "why=" + expansionWhy);
                             }
-                            // The port at position `i` of the original graph **is** parameter `i`,
-                            // the same rule `forward()` reads: a graph has one port per parameter,
-                            // in the order the parameters stand. The list to read it through is
-                            // `portOfParam`, indexed by parameter; `paramPorts` holds one entry per
-                            // *value* parameter only, so position `i` in it named the wrong
-                            // parameter as soon as a value parameter stood before an answered one.
-                            const auto ports = function->normPorts();
-                            for (size_t i = 0; i < ports.size(); ++i) {
-                                if (ports[i] != value) {
+                            FunctionType *const codeType = expansion->graph->funcType();
+                            const size_t captures   = expansion->captures.size();
+                            const size_t codeParams =
+                                codeType != nullptr ? codeType->normTypesCount() : 0;
+                            const auto armArgs = function->normInputsOf(ref);
+                            if (codeType == nullptr || bound.size() != captures ||
+                                bound.size() + armArgs.size() != codeParams ||
+                                armCallWiths.size() != 1 + codeType->withTypesCount()) {
+                                return stopArmClosure("shape");
+                            }
+                            std::vector<gc_node_ref_t> closureArgs(bound.begin(), bound.end());
+                            closureArgs.insert(closureArgs.end(), armArgs.begin(), armArgs.end());
+                            const ParticipatingPlaces places = participatingPlacesOf(
+                                walkCtx, function, closureArgs, 0, codeType, codeParams,
+                                portParameter, paramCount);
+                            if (places.layoutMissing) {
+                                return stopArmClosure("layout");
+                            }
+                            const std::vector<bool> &closurePlaces = places.places;
+                            GraphId transposed                     = rt::kInvalidGraphId;
+                            const auto known =
+                                state.callees.find({expansion->graph, closurePlaces});
+                            if (known == state.callees.end()) {
+                                transposed = group.reserve(
+                                    "transpose_of_" + std::string(expansion->graph->name()),
+                                    "transpose_of_" + std::string(expansion->graph->name()),
+                                    expansion->graph->nameComesFromSource());
+                                state.callees.emplace(
+                                    TransposeState::MemberKey{expansion->graph, closurePlaces},
+                                    transposed);
+                                const rt::Program *const reading = state.program;
+                                state.program                    = expansion->program;
+                                const bool built                 = buildTransposeMember(
+                                    state,
+                                    expansion->graph,
+                                    transposed,
+                                    os,
+                                    closurePlaces,
+                                    nullptr,
+                                    true);
+                                state.program = reading;
+                                if (!built) {
+                                    const TransposeRefusal nested = state.refusal;
+                                    refuse(TransposeRefusalCause::CallNoTranspose);
+                                    state.refusal = nested;
+                                    return stopArmClosure("member");
+                                }
+                            } else {
+                                transposed = known->second;
+                            }
+                            std::vector<size_t> answersOf;
+                            FunctionType *const transposedType = transposeSignature(
+                                codeType,
+                                closurePlaces,
+                                &answersOf,
+                                &state.calleeNeeds[{expansion->graph, closurePlaces}],
+                                expansion->graph->lineage() != rt::kInvalidGraphId);
+                            if (transposedType == nullptr) {
+                                return stopArmClosure(
+                                    transposeRefusalWord(TransposeRefusalCause::Signature));
+                            }
+                            const size_t memberValues = transposedType->normTypesCount() - 1;
+                            const auto answered       = [&](size_t i) {
+                                return std::find(answersOf.begin(), answersOf.end(), i) !=
+                                       answersOf.end();
+                            };
+                            std::vector<gc_node_ref_t> arguments;
+                            // The values the member takes are the values the arm hands it; a
+                            // parameter's own value the arm cannot forward is asked for like the
+                            // straight-line call site asks (`askForParameterValue`): the probe
+                            // gives the member of this region of the function a capture port and
+                            // the arm is walked again with it in hand. A value that is nobody's
+                            // parameter keeps the stop by name.
+                            for (size_t i = 0; i < codeParams; ++i) {
+                                if (answered(i)) {
                                     continue;
                                 }
-                                if (const gc_node_ref_t port = i < portOfParam.size()
-                                                                   ? portOfParam[i]
-                                                                   : rt::kInvalidNodeRef;
-                                    port != rt::kInvalidNodeRef) {
-                                    return port;
+                                const gc_node_ref_t forwarded = forwardInArm(closureArgs[i]);
+                                if (forwarded == rt::kInvalidNodeRef) {
+                                    if (askForParameterValue(closureArgs[i])) {
+                                        return stopArmClosure("asked");
+                                    }
+                                    return stopArmClosure("argument");
                                 }
-                                break;
+                                arguments.push_back(forwarded);
                             }
-                            // Not a parameter: a closure port of the half (a value the cut carried,
-                            // the primal a rule reads) is a capture port of this member, and
-                            // `forward` is the one entry that knows it.
-                            return forward(value);
-                        }
-                        if (sourced->kind == rt::GCNodeKind::Data) {
-                            return constantValue(value);
-                        }
-                        if (nodeOperatorOf(*function, value) == NodeOperator::Access) {
-                            // A residual read: the forward copy answers it -- a member of the tape
-                            // element, or of the tuple a parameter carries -- which is where a
-                            // `split` half's per-round values are read from. Nothing else is read
-                            // here: an `Accs` the forward walk cannot copy is a value this member
-                            // has no other way to reach, and the arm stops by name (answering it
-                            // from `paramPorts` would name a parameter as the holder of a value
-                            // nobody had established it held).
-                            return forward(value);
-                        }
-                        if (sourced->kind == rt::GCNodeKind::Oper) {
-                            // A value the arm *computes* and hands to a call: `merged(x) = 2x + 5x`
-                            // lifts to a sum whose rule binds the two summands, so the arm's
-                            // `add_tangent(2x, 5x, dx, dc)` is passed two numbers that are not
-                            // parameters -- and `add_tangent`'s transposed half still takes them as
-                            // ports, because they are parameters it answers nothing for. The same
-                            // move `forward()` makes for an operator answers it: the operation is
-                            // rebuilt in the graph being built from the values its own inputs
-                            // forward to, recursively, and nothing is invented -- an input the arm
-                            // cannot forward stops the rebuild where it stops.
-                            const auto *oper = function->nodeBodyAs<rt::GCOperBody>(value);
-                            if (oper != nullptr) {
-                                std::vector<gc_node_ref_t> operands;
-                                bool allForwarded = true;
-                                for (gc_node_ref_t input : function->normInputsOf(value)) {
-                                    const gc_node_ref_t copied = forwardInArm(input);
-                                    if (copied == rt::kInvalidNodeRef) {
-                                        allForwarded = false;
-                                        break;
-                                    }
-                                    operands.push_back(copied);
+                            for (const size_t idx :
+                                 state.calleeNeeds[{expansion->graph, closurePlaces}]) {
+                                if (idx >= codeParams) {
+                                    return stopArmClosure("need");
                                 }
-                                // The operator's `<>` arguments are ports of the same node, after
-                                // the ordinary ones, and a rebuild that dropped them would build a
-                                // *different* operator: `softmax(x)` for `softmax<1>(x)`, a member
-                                // read with no member. The forward walk copies them for exactly
-                                // this reason, and an arm reads the same operators.
-                                std::vector<gc_node_ref_t> context;
-                                for (gc_node_ref_t input : function->withInputsOf(value)) {
-                                    const gc_node_ref_t copied = forwardInArm(input);
-                                    if (copied == rt::kInvalidNodeRef) {
-                                        allForwarded = false;
-                                        break;
+                                const gc_node_ref_t forwarded = forwardInArm(closureArgs[idx]);
+                                if (forwarded == rt::kInvalidNodeRef) {
+                                    if (askForParameterValue(closureArgs[idx])) {
+                                        return stopArmClosure("asked");
                                     }
-                                    context.push_back(copied);
+                                    return stopArmClosure("captured");
                                 }
-                                if (allForwarded) {
-                                    const gc_node_ref_t rebuilt = draft.addOperNode(
-                                        sourced->dataType(),
-                                        nullptr,
-                                        oper->uri());
-                                    if (!operands.empty()) {
-                                        draft.setNormInputs(
-                                            rebuilt,
-                                            std::span<const gc_node_ref_t>(operands));
-                                    }
-                                    if (!context.empty()) {
-                                        draft.setWithInputs(rebuilt, context);
-                                    }
-                                    return rebuilt;
-                                }
+                                arguments.push_back(forwarded);
                             }
+                            if (arguments.size() != memberValues) {
+                                return stopArmClosure("values");
+                            }
+                            if (armCallWiths.size() - 1 != transposedType->withTypesCount()) {
+                                return stopArmClosure("withs");
+                            }
+                            auto *const closureType =
+                                camel::core::type::TupleType::create(std::vector<Type *>{});
+                            const gc_node_ref_t calleeValue = group.materializeFunctionValue(
+                                walkCtx.member, transposed, transposedType, closureType);
+                            if (calleeValue == rt::kInvalidNodeRef) {
+                                return stopArmClosure("value");
+                            }
+                            std::vector<gc_node_ref_t> callWiths;
+                            callWiths.push_back(calleeValue);
+                            for (size_t i = 1; i < armCallWiths.size(); ++i) {
+                                const gc_node_ref_t forwarded = forwardInArm(armCallWiths[i]);
+                                if (forwarded == rt::kInvalidNodeRef) {
+                                    if (askForParameterValue(armCallWiths[i])) {
+                                        return stopArmClosure("asked");
+                                    }
+                                    return stopArmClosure("with");
+                                }
+                                callWiths.push_back(forwarded);
+                            }
+                            Type *const answerType = transposedType->exitType();
+                            std::vector<gc_node_ref_t> callArgs = arguments;
+                            callArgs.push_back(local[ref]);
+                            const gc_node_ref_t made = draft.addCallNode(answerType, rt::GCCallBody{});
+                            draft.setNormInputs(made, std::span<const gc_node_ref_t>(callArgs));
+                            draft.setWithInputs(made, std::span<const gc_node_ref_t>(callWiths));
+                            const auto *const answerTuple =
+                                answerType != nullptr
+                                    ? dynamic_cast<const camel::core::type::TupleType *>(answerType)
+                                    : nullptr;
+                            for (size_t k = 0; k < answersOf.size(); ++k) {
+                                if (answersOf[k] >= codeParams) {
+                                    continue;
+                                }
+                                const gc_node_ref_t target = closureArgs[answersOf[k]];
+                                if (isConstant(target)) {
+                                    continue;
+                                }
+                                if (answerTuple == nullptr) {
+                                    deliver(target, made, ref);
+                                    continue;
+                                }
+                                const gc_node_ref_t part = draft.addMemberReadNode(
+                                    answerTuple->typeAt(k), static_cast<uint32_t>(k));
+                                draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
+                                deliver(target, part, ref);
+                            }
+                            continue;
                         }
-                        return rt::kInvalidNodeRef;
-                    };
-                    if (node->kind == rt::GCNodeKind::Call) {
                         // A call of a function **value** inside an arm -- the linear half an arm of
                         // the forward half carried in its variant of the residual enum -- is the
                         // same move the main walk makes: the call of `v` becomes the call of
@@ -1918,7 +2164,9 @@ bool buildTransposeMember(
                                 calleeToTranspose,
                                 transposed,
                                 os,
-                                participates)) {
+                                participates,
+                                nullptr,
+                                true)) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
                                << " callee=" << calleeToTranspose->name() << '\n';
@@ -2522,6 +2770,32 @@ bool buildTransposeMember(
                     armsOk = false;
                     return {};
                 }
+                // A read of one element out of a rank-one array whose type states no length: the
+                // same reading the member walk calls (`transposeLengthlessElementRead`), with this
+                // arm's own forward, delivery and ask. An arm that has to ask for the array's value
+                // stops the way a call's ask does, so the probe retries with the port and this walk
+                // is handed it.
+                {
+                    const LengthlessReadAnswer reading = transposeLengthlessElementRead(
+                        walkCtx,
+                        ref,
+                        local[ref],
+                        forwardInArm,
+                        [&](gc_node_ref_t target, gc_node_ref_t node) {
+                            deliver(target, node, ref);
+                        },
+                        askForParameterValue,
+                        portParameter,
+                        false);
+                    if (reading == LengthlessReadAnswer::Answered) {
+                        continue;
+                    }
+                    if (reading == LengthlessReadAnswer::Asked ||
+                        reading == LengthlessReadAnswer::Refused) {
+                        armsOk = false;
+                        return {};
+                    }
+                }
                 std::string chosenRule;
                 std::string ruleWhy;
                 // The `<>` value the node carries at each of its ports, so a law whose left side
@@ -2735,7 +3009,12 @@ bool buildTransposeMember(
             }
             const gc_node_ref_t condition = forward(conditionInputs.front());
             if (condition == rt::kInvalidNodeRef) {
-                refuse(TransposeRefusalCause::Condition);
+                // A condition the walk cannot forward is a value the member reads. A parameter
+                // behind it takes a port (`askForParametersBehind`) and the probe asks for it;
+                // a condition that reads a value no parameter hands keeps its refusal.
+                if (!askForParametersBehind(conditionInputs.front())) {
+                    refuse(TransposeRefusalCause::Condition);
+                }
                 os << '\n';
                 branch.discard();
                 return rt::kInvalidNodeRef;
@@ -3430,7 +3709,7 @@ bool transposePairCall(
             "transpose_of_" + std::string(cut.backward->name()),
             cut.backward->nameComesFromSource());
         state.callees.emplace(TransposeState::MemberKey{cut.backward, {}}, member);
-        if (!buildTransposeMember(state, cut.backward, member, os, {})) {
+        if (!buildTransposeMember(state, cut.backward, member, os, {}, nullptr, true)) {
             return fail("the second half of the callee cannot be transposed");
         }
     }

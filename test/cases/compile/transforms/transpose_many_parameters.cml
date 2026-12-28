@@ -13,8 +13,9 @@
 // around by `lin`'s member, which has `3.0`/`2.0` (literals in the body) and has no value for
 // `dx`/`dw` (they are `lin`'s own parameters, and `lin`'s transposition answers their cotangents
 // instead of reading their values). The first such argument the walk reaches is `dw`, and that is
-// the port it cannot fill: `skip=call-value-missing param=3 node=4 arg=3` on `TRANSPOSE
-// function=mt`, with the closure's `skip=call-no-transpose ... callee=mt` above it.
+// the port the call cannot fill: `skip=call-value-missing param=3 node=4 arg=1` on the member of
+// `lin` itself (its lifted graph `__g_568__`), the callee's parameter at position 4 reading a
+// value this call does not carry; `mt`'s member and the law's stand above it, both built.
 //
 // This is the case's answer and not a missing piece: a function of four parameters **is** transposed
 // when nothing it answers a cotangent for is needed as a value -- `transpose_unread_parameters` reads
@@ -24,7 +25,7 @@
 // supports: the pullback of the whole rule with respect to the tangents themselves.
 //
 // The reading is the refusal's own words -- `skip=call-value-missing`, with the parameter and the
-// argument position (`param=3 arg=3`) -- and it is deliberately one level below the user-facing
+// argument position (`param=3 arg=1`) -- and it is deliberately one level below the user-facing
 // sentence, because that sentence ("transpose has no transpose for this function") says nothing
 // about *which* value is missing.
 import { mul_tangent } from laws

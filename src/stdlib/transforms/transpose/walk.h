@@ -30,6 +30,7 @@
 #include <functional>
 #include <iosfwd>
 #include <map>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -57,6 +58,8 @@ uint32_t executingRegionOf(const rt::GCGraph &graph, gc_node_ref_t ref);
 /// What the graphs of one transpose share: one group (a callee's transpose is another member of
 /// it, exactly as `jvp` lifts one graph per callee) and the callees already transposed, so that
 /// two calls of one function call one graph.
+struct ExpansionCache;
+
 struct TransposeState {
     camel::runtime::GraphDraftGroup &group;
     // program-holder-exempt: borrow-or-foreign-type -- the state borrows the program its pass
@@ -113,6 +116,35 @@ struct TransposeState {
     /// itself, `split_reverse.cpp#stagePullback`) has none, and the cut it builds reads the closure
     /// of the value its graph would be.
     const ::Function *origin = nullptr;
+    /// The closure-call expansions this transposition made (`transpose/closure_expand.h`), shared
+    /// with every probe it runs: the graph a probe expands and the graph the build after it expands
+    /// are then one graph, so the `calleeNeeds` entry naming it is one entry.
+    std::shared_ptr<ExpansionCache> expansions;
+};
+
+/// One call of a closure, as skeleton 6.1 reads it: the callee is its **code with the captures as
+/// leading parameters**, and the call site names the source value each parameter of that expanded
+/// graph stands for (`sources`) and the declared `with` arguments the call hands on
+/// (`withSources`). `nodeClosureCall` builds that graph's transposed member and writes the call
+/// here.
+struct ClosureCallSite {
+    /// The expanded graph (`expandedClosureCode` or `expandedCalleeOverBind`).
+    camel::runtime::GCGraph *code = nullptr;
+    /// The program that holds `code`; the walk reads the code's names there.
+    const camel::runtime::Program *program = nullptr;
+    /// How many leading parameters of `code` are captures.
+    size_t captures = 0;
+    /// One source value per parameter of `code`, in the order the signature names them: the
+    /// captures first, then the callee's own parameters.
+    std::vector<gc_node_ref_t> sources;
+    /// The call's declared `with` arguments, in the order the transposed call hands them on.
+    std::vector<gc_node_ref_t> withSources;
+    /// Which parameters of `code` the answer is about, as the call site computed them (one flag per
+    /// parameter); empty reads the whole signature the ordinary way.
+    std::vector<bool> participates;
+    /// True when the transposed call takes the member as a function value (`with` slot 0), false
+    /// when it calls the member by name (a `FUNC` node).
+    bool calleeValue = false;
 };
 
 /// One call of a callee that answers the pair (value, tangent), as a call site describes it to
@@ -284,6 +316,14 @@ struct WalkContext {
     /// `places` -- the law's reading of a lifted signature -- otherwise.
     const std::vector<bool> *participates = nullptr;
     const LiftedParameters *places        = nullptr;
+    /// Whether this member is built for a call inside a body: its caller holds the source call's
+    /// argument for every parameter and fills the value ports the body asks for
+    /// (`calleeNeeds`), so a value the body cannot forward from the member's own ports is asked
+    /// for and becomes a port of the member (design principles 9.9). The operator's own
+    /// transposition has its shape promised by its type and no caller to fill a value port, so
+    /// there a value is refused where it stands (`transpose_many_parameters.cml`: the pullback of
+    /// the whole rule with respect to the tangents themselves).
+    bool builtForACallSite = false;
     /// The tables the walk keeps about the member it is building. Borrowed: the walk sizes them.
     WalkBookkeeping book;
 };
@@ -428,6 +468,25 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
 /// arm's
 ///   own region.
 bool participatesInTheAnswer(const WalkContext &ctx, size_t at);
+
+/// Which of a call's callee's parameters the call hands in a tangent position, and whether the
+/// callee's own type is a lift (`Jvp<F>`, `JvpTangent<F, T>`) that says so. One reading for the
+/// callee called by name, for the closure call the transpose builds and for a call inside an arm:
+/// a code is called the way a function of the same type is, and a lifted code is read by its law
+/// (`lift.h`). `portParameter` is the parameter each port stands for (`()` has no port) and
+/// `paramCount` the member's own parameter count; `participatesInTheAnswer` names the places the
+/// call site's set answers for.
+struct ParticipatingPlaces {
+    std::vector<bool> places;
+    bool hasTangents   = false;
+    bool layoutMissing = false;
+};
+
+ParticipatingPlaces participatingPlacesOf(
+    const WalkContext &ctx, const camel::runtime::GCGraph *function,
+    std::span<const gc_node_ref_t> inputs, size_t argumentAt,
+    const camel::core::type::FunctionType *calleeType, size_t calleeParams,
+    const std::vector<size_t> &portParameter, size_t paramCount);
 
 bool isConstantNode(const WalkContext &ctx, gc_node_ref_t ref);
 
@@ -638,11 +697,47 @@ void refuseOperandCotangent(
     const std::function<bool(gc_node_ref_t)> &askForParameterValue,
     const std::vector<size_t> &portParameter);
 
+/// The answer of `transposeLengthlessElementRead`.
+enum class LengthlessReadAnswer {
+    /// The step is not the read of one element out of a rank-one array whose type states no length.
+    NotThisRead,
+    /// The read's cotangent was delivered to the array.
+    Answered,
+    /// The read is this one and the array's value was asked for: a probe round learns the port.
+    Asked,
+    /// The read is this one and the law's expansion was refused; the refusal is already written.
+    Refused,
+};
+
+/// The transpose of the read of one element (`:op/idx_arr` at two operands) out of a rank-one array
+/// whose type states no length. The read's own law takes the extents the type states (`idx_arr_t`),
+/// and `T[]` states none (design principles 5.4), so the transpose is the read the forward half
+/// writes for its tangent (`rulesets.jvp`'s `linear_read`: `pick_at(dxs, i, len(xs))`) at the
+/// length the forward array has -- the one number a rank-one shape is. The array's value is a value
+/// the transposition reads and therefore a port (design principles 9.9): `forward` answers it where
+/// the walk has it (a capture, a residual, a value it can rebuild forward) and the ask is made
+/// where it does not, so a call inside a body fills the port and the `transpose` operator's own
+/// call site reports the port its promise does not write (`entry.cpp`: `ParameterShape`, the
+/// declaration to state). One place makes the reading for both walks that meet the read -- the
+/// member walk's `nodeOper` and the arm walk's `runSeeded` -- because it is the same question about
+/// the same node; `forward`, `deliver`, `askForParameterValue` and `portParameter` are the
+/// caller's. A declaration that leaves the **rank** open (`T[..]`) or states a rank above one is
+/// not this case and is left to the read's own law.
+LengthlessReadAnswer transposeLengthlessElementRead(
+    WalkContext &ctx, gc_node_ref_t ref, gc_node_ref_t cotangent,
+    const std::function<gc_node_ref_t(gc_node_ref_t)> &forward,
+    const std::function<void(gc_node_ref_t, gc_node_ref_t)> &deliver,
+    const std::function<bool(gc_node_ref_t)> &askForParameterValue,
+    const std::vector<size_t> &portParameter, bool ranksNameNode);
+
 /// Builds the transposed member of one function into state's group and answers whether it did.
+/// `builtForACallSite` says whether a call site inside a body asked for this member and holds its
+/// arguments (and so fills the value ports its body asks for); the operator's own transposition
+/// (`buildTransposeGraph`) passes nothing.
 bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,
     std::ostream &os, const std::vector<bool> &participates = {},
-    std::vector<size_t> *needs = nullptr);
+    std::vector<size_t> *needs = nullptr, bool builtForACallSite = false);
 
 /// Builds the transposed member of a function that declares `#vjp(rule)` and is called with
 /// tangents: the member is the rule, called with the call's values and the cotangent, and it

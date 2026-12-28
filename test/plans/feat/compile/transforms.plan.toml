@@ -674,7 +674,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_no_tangent.function_value_without_a_capture"
-desc = "`double(x) = 2x` with `g(x) = let h = double; h(x)` -- a top-level function in a local -- answers 2 at cotangent 1 and 4 at cotangent 2, no `skip=`. `GCGraph::staticFunctionGraphOf` turns a function value into a graph id -- a DATA node of function type naming a static-reference graph -- refusing with a name . Beside `function_value_is_refused`, the capture case refuses at `function-closure`."
+desc = "`double(x) = 2x` with `g(x) = let h = double; h(x)` -- a top-level function in a local -- answers 2 at cotangent 1 and 4 at cotangent 2, no `skip=`. `GCGraph::staticFunctionGraphOf` turns a function value into a graph id -- a DATA node of function type naming a static-reference graph -- refusing with a name . Beside `function_value_is_refused`, the capture case is read by skeleton 6.1's closure-call rule (the closure's code with its captures as leading parameters) and refuses at `call-value-missing`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_function_value_no_capture.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
@@ -687,14 +687,15 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
 name = "transpose_no_tangent.function_value_is_refused"
-desc = "A function value in a differentiable graph, `g2(x) = let h = (y: float) => y*x; h(2)`, is REFUSED by name: it first prints 2.0, then `TRANSPOSE function=g skip=call-no-transpose node=4 callee=none value=3:0 with=2:4`. The call site cannot name it: `h` is a closure; `calleeIdOf` sees a `with` input. The capture would have to become a parameter of the transposed callee, which this transform lacks."
+desc = "A function value in a differentiable graph, `g2(x) = let h = (y: float) => y*x; h(2)`, is REFUSED by name, and the refusal is about a value the call does not carry: it first prints 2.0; skeleton 6.1's closure-call rule reads `h(2.0)` as the closure's code with the capture `x` as its leading parameter, so the walk builds the expanded member `__g_567____closure` (`type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t` -- capture value, parameter value, cotangent in; cotangents out), starts `g2`'s member (`type=(float, float) => (float,) nodes=4 arms=0 rhs=-`), and refuses at `ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float`: the expanded member reads the value of the capture's source `x`, `transpose(g2)`'s signature written from the function's type alone has no port for it, and the built callee's type has no parameter for that value."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_no_tangent_closure.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 1
-expect_output_contains = ["2.0", "reason=function-closure"]
+expect_output_contains = ["2.0", "ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float"]
+expect_output_not_contains = ["reason=function-closure", "callee=none", "skip=call-value-missing"]
 verify_script = """
 ({ input, assert }) => {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
@@ -703,12 +704,12 @@ const pin = (stream, line) => {
   assert(hits.length === 1, `expected exactly one line like '${line}', found ${hits.length}`)
   return hits[0]
 }
-const field = (text, name) => Number(text.split(name + '=')[1].split(/[ :,\]]/)[0])
-const line = pin(input.normalized.stderr, 'TRANSPOSE function=g2 skip=call-no-transpose node=<> callee=none value=<>:DATA with=<>:BIND reason=function-closure')
-const call = field(line, 'node')
-const argument = field(line, 'value')
-const closure = field(line, 'with')
-assert(call > argument && call > closure, `the call ${call} has to come after the nodes it reads (${argument}, ${closure})`)
+const lines = input.normalized.stderr.split('\n')
+const member = pin(input.normalized.stderr, 'TRANSPOSE function=__g_<>____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t')
+const caller = pin(input.normalized.stderr, 'TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-')
+const refusal = pin(input.normalized.stderr, 'TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float')
+assert(lines.indexOf(member) < lines.indexOf(caller), 'the expanded member is built before the member of the function that calls it')
+assert(lines.indexOf(caller) < lines.indexOf(refusal), 'the caller is built before it refuses at its unstated parameter')
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -738,7 +739,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 [[tests]]
 name = "transpose_no_tangent.a_refusal_is_a_diagnostic_not_the_programs_output"
-desc = "The channel a refusal is spoken on: the `g2(x)` shape of `function_value_is_refused`, asserted `expect_stdout_exact = 2.0` -- one program line, nothing from the transform -- with the reason on the diagnostic side (`TRANSPOSE function=g2 skip=call-no-transpose node=4 callee=none` and `reason=function-closure`). It also reaches the reader as `transpose has no transpose for this function`."
+desc = "The channel a refusal is spoken on: the `g2(x)` shape of `function_value_is_refused`, asserted `expect_stdout_starts_with = 2.0` -- one program line, nothing from the transform -- with the refusal on the diagnostic side: the expanded closure member is printed as `TRANSPOSE function=__g_567____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t`, `g2`'s member as `TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-`, and the refusal as `TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float` -- the expanded member reads the value of the capture's source `x`, and the operator's type has no port for it. It also reaches the reader as `transpose has no transpose for this function`."
 kind = "negative"
 case = "../../../cases/compile/transforms/a_refusal_keeps_stdout_to_the_program.cml"
 args = ["${case}", "${backend}"]
@@ -747,7 +748,8 @@ backends_agree = ["exit_code"]
 expect_exit = 1
 expect_stdout_starts_with = "2.0\n"
 expect_stdout_not_contains = ["TRANSPOSE function=", "REINTERP "]
-expect_stderr_contains = ["reason=function-closure"]
+expect_stderr_contains = ["ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float"]
+expect_output_not_contains = ["reason=function-closure", "callee=none", "skip=call-value-missing"]
 verify_script = """
 ({ input, assert }) => {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
@@ -756,12 +758,12 @@ const pin = (stream, line) => {
   assert(hits.length === 1, `expected exactly one line like '${line}', found ${hits.length}`)
   return hits[0]
 }
-const field = (text, name) => Number(text.split(name + '=')[1].split(/[ :,\]]/)[0])
-const line = pin(input.normalized.stderr, 'TRANSPOSE function=g2 skip=call-no-transpose node=<> callee=none value=<>:DATA with=<>:BIND reason=function-closure')
-const call = field(line, 'node')
-const argument = field(line, 'value')
-const closure = field(line, 'with')
-assert(call > argument && call > closure, `the call ${call} has to come after the nodes it reads (${argument}, ${closure})`)
+const lines = input.normalized.stderr.split('\n')
+const member = pin(input.normalized.stderr, 'TRANSPOSE function=__g_<>____closure graph=<> type=(float, float, float) => (float, float) nodes=3 arms=0 rhs=mul_t')
+const caller = pin(input.normalized.stderr, 'TRANSPOSE function=g2 graph=<> type=(float, float) => (float,) nodes=4 arms=0 rhs=-')
+const refusal = pin(input.normalized.stderr, 'TRANSPOSE function=g2 ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float')
+assert(lines.indexOf(member) < lines.indexOf(caller), 'the expanded member is built before the member of the function that calls it')
+assert(lines.indexOf(caller) < lines.indexOf(refusal), 'the caller is built before it refuses at its unstated parameter')
 }
 """
 expect_output_contains = ["transpose has no transpose for this function"]
@@ -809,44 +811,81 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose.call_of_a_body_closure.bare_name_is_refused_by_name"
-desc = "`f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(twice, 2.0)`: the callee is a body-assembled closure, refused by name -- `TRANSPOSE function=f skip=call-no-transpose node=5 callee=none value=3:0 with=2:4 reason=function-closure`. A function value written in the first argument position **as a name** stops the walk at the callee's own value."
+desc = "`f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(twice, 2.0)`: the callee is a body-assembled closure, and skeleton 6.1's closure-call rule reaches its code with the capture `x` as a leading parameter. The expanded code's transposed member is built, and its rule for `a(b) * x` reads the value of `a(b)` -- a call through the parameter `a` -- which the caller does not carry: `TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`, and the call is refused `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure` (`callee` is the closure's code, no longer `none`). `f(3.0)` still prints 12.0."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=call-no-transpose node=", "callee=none", "reason=function-closure", "transpose has no transpose for this function"]
+expect_output_contains = ["12.0", "skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0", "skip=call-no-transpose node=", "callee=__g_", "the rule's right side reads a value the transposed function is not handed", "transpose has no transpose for this function"]
+expect_output_not_contains = ["reason=function-closure", "callee=none"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "transpose.call_of_a_body_closure.call_argument_is_not_read_as_the_callee"
-desc = "`f(x) = let h = (y: float, z: float) => y * z * x; h(g(x), 1.0)`: paper answer 12 (`2x^2`), the reading is a named refusal -- `TRANSPOSE function=f skip=call-no-transpose node=5 callee=none value=3:10 with=2:4 reason=function-closure`. The CALL node's callee is a `with` input; `g` sits in an ordinary one. Taking `g` for the callee builds a CALL node without callee input (`PassInternalError`)."
+desc = "`f(x) = let h = (y: float, z: float) => y * z * x; h(g(x), 1.0)`: paper answer 12 (`2x^2`), the reading is a named refusal after the closure's code is reached by the closure-call rule -- the expanded member's rule for `y * z * x` reads the value of `y * z`, and `g(x)` is a call in an ordinary argument the caller does not carry: `TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`, then `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure`. `g` is not taken for the callee; `f(3.0)` prints 18.0."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_call_first_argument_is_a_call.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=call-no-transpose node=", "callee=none", "reason=function-closure", "transpose has no transpose for this function"]
-expect_output_not_contains = ["without callee input"]
+expect_output_contains = ["18.0", "skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0", "skip=call-no-transpose node=", "callee=__g_", "the rule's right side reads a value the transposed function is not handed", "transpose has no transpose for this function"]
+expect_output_not_contains = ["reason=function-closure", "callee=none", "without callee input"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "transpose.call_of_a_body_closure.function_value_argument_is_not_read_as_the_callee"
-desc = "The same walk, the argument carrying a **function value**: `f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(mk(x), 2.0)` with `mk(x) = (y) => x*y`. `mk` is not read out of the FUNC node in the first argument. The reading: `skip=call-no-transpose ... callee=none value=3:10 with=2:4 reason=function-closure`. The argument is an **operand**; the callee a `with` input."
+desc = "The same walk, the argument carrying a **function value**: `f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(mk(x), 2.0)` with `mk(x) = (y) => x*y`. `mk` is not read out of the FUNC node in the first argument: the closure-call rule reaches the closure's code with `x` leading, its member's rule for `a(b) * x` reads the value of `a(b)` (a call through the parameter `a`), and the call is refused `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_569____closure` after `TRANSPOSE function=__g_569____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 ...`. `f(3.0)` prints 18.0."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=call-no-transpose node=", "callee=none", "reason=function-closure", "transpose has no transpose for this function"]
-expect_output_not_contains = ["callee=mk", "TRANSPOSE function=mk "]
+expect_output_contains = ["18.0", "skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0", "skip=call-no-transpose node=", "callee=__g_", "transpose has no transpose for this function"]
+expect_output_not_contains = ["reason=function-closure", "callee=none", "callee=mk", "TRANSPOSE function=mk "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "transpose.call_of_a_closure.by_value"
+desc = "Skeleton 6.1's closure-call rule: `f() = h(x)` with `let h = func (t: f32) { t * k }`, the closure capturing `k` from the caller's frame. A call of a closure is a call of its code with the captures as leading arguments, so the transposed call takes `k` first and reads its value; the gradient of the first `with` value `x` is `k = 2.0`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/closure_call_capture_by_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["by_value dx=2.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "transpose.call_of_a_closure.capture_cotangent"
+desc = "Skeleton 6.1's closure-call rule, the capture's cotangent: `f() = h(x)` with `let h = func (t: f32) { t * k }` and the differentiated `with` value is `k` itself. The capture is a linear place of the call, so the transposed call answers its cotangent and the gradient of `k` at `k = 2.0, x = 3.0` is `x = 3.0`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/closure_call_capture_cotangent.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["cotangent dk=3.0"]
+timeout_ms = 30000
+
+[[tests]]
+name = "transpose.call_of_a_closure.capture_read_as_a_value"
+desc = "Skeleton 2.5's value half of the captures: `f() = h(x)` with `h(t) = t * f32(n)` holding the `int` `n`. The captured `n` has no tangent space, so the expanded code takes `n` as a value parameter and the transposed member reads it from the capture port; the gradient of the first `with` value `x` at `n = 8` is `f32(n) = 8.0`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/closure_call_capture_is_a_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["value dx=8.0"]
+timeout_ms = 30000
 
 [[tests]]
 name = "transpose.callee_is_a_returned_function.is_a_linearity_refusal"
@@ -862,14 +901,31 @@ expect_output_not_contains = ["callee=mk", "TRANSPOSE function=mk ", "skip=signa
 
 [[tests]]
 name = "transpose_many_parameters"
-desc = "The refusal is the answer: `mul_tangent(x, w, dx, dw) = dx*w + x*dw`; `mul_t`'s right side reads the operands, so its pullback needs `w`'s and `dx`'s values: operands a split carries, and tangents it cannot value. The call's argument has none. Refusal: `skip=call-value-missing param=3 node=4 arg=3` on `TRANSPOSE function=mt`, then `skip=call-no-transpose ... callee=mt`."
+desc = "The refusal is the answer: `mul_tangent(x, w, dx, dw) = dx*w + x*dw`; `mul_t`'s right side reads the operands, so its pullback needs `w`'s and `dx`'s values: operands a split carries, and tangents it cannot value. The call's argument has none. `mt`'s member and the law's are built; the refusal is the call's: `skip=call-value-missing param=3 node=4 arg=1` on the member of `lin` itself, the callee's parameter at position 4 reading a value this call does not carry."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_many_parameters.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["TRANSPOSE function=mt skip=call-value-missing param=3 node=", "arg=3", "skip=call-no-transpose node=", "callee=mt", "transpose has no transpose for this function"]
+expect_output_contains = ["the parameter at position 4 reads a value this call does not carry", "transpose has no transpose for this function"]
+expect_output_not_contains = ["skip=call-no-transpose", "callee=mt"]
+verify_script = """
+({ input, assert }) => {
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<>/g, '\\d+')
+const pin = (stream, line) => {
+  const hits = stream.split('\n').filter((l) => new RegExp('^' + esc(line) + '$').test(l))
+  assert(hits.length === 1, `expected exactly one line like '${line}', found ${hits.length}`)
+  return hits[0]
+}
+const lines = input.normalized.stderr.split('\n')
+const law = pin(input.normalized.stderr, 'TRANSPOSE function=laws::mul_tangent<float> graph=<> type=(float, float, float, float, float) => (float, float, float, float) nodes=7 arms=0 rhs=add_t,mul_t')
+const member = pin(input.normalized.stderr, 'TRANSPOSE function=mt graph=<> type=(float, float, float, float, float) => (float, float, float, float) nodes=5 arms=0 rhs=-')
+const refusal = pin(input.normalized.stderr, 'TRANSPOSE function=__g_<>__ skip=call-value-missing param=3 node=4 arg=1')
+assert(lines.indexOf(law) < lines.indexOf(member), 'the law member is built before the member that calls it')
+assert(lines.indexOf(member) < lines.indexOf(refusal), 'the member is built before the call that cannot carry the value')
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
@@ -2859,29 +2915,29 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_element_read_unstated"
-desc = "The transpose of `xs[1]` for `xs: float[]`, whose type states no length: the law of the read takes the extents the type states as its last port and there is none to hand it, so the refusal names the declaration (`parameter-shape`: the parameter `xs` and its type `float[]`) and not the law's type parameters. `float[3]` states the extents and answers `[0.0, 1.0, 0.0]`."
+desc = "The transpose of `xs[1]` for `xs: float[]`, whose type states no length: the read's reverse scatters into zeros of the forward array's length (`pick_at`'s law with `len(xs)`, the same read the forward half writes for its tangent), a value the transposition reads, so the member takes the array's value as a port beside the cotangent. A bare `transpose` promises the cotangent alone, so the refusal names the declaration (`parameter-shape`, the parameter `xs` and its type) and the ports the member took (`ports=2 promised=1`), not the law's type parameters. `float[3]` states the extents, needs no value port, and answers `[0.0, 1.0, 0.0]`."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_element_read_unstated.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=parameter-shape"]
-expect_output_not_contains = ["rule-ranks", "type parameter(s)"]
+expect_output_contains = ["ports=2 promised=1 cause=parameter-shape param=0 param-type=float[]"]
+expect_output_not_contains = ["skip=parameter-shape", "rule-ranks", "type parameter(s)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "transpose_loop_element_read_unstated"
-desc = "A loop whose body reads `xs[k]` of an array whose type states no length: the body's own walk stops at the read and says why, and the loop's refusal is that reason (`parameter-shape` for the parameter `xs`), not the loop's state. The reading line `why=the-body-of-the-loop-stopped` says the reason came from inside the body."
+desc = "A loop whose body reads `xs[k]` of an array whose type states no length: the read asks for the array's value as a port (`len(xs)` in `pick_at`'s law) and the loop's member takes it beside the cotangent, so the body's walk does not stop. A bare `transpose` promises the cotangent alone, so the refusal is the call site's (`parameter-shape` for the parameter `xs`, `ports=2 promised=1`), not the loop's state, and no `why=the-body-of-the-loop-stopped` line is reached."
 kind = "negative"
 case = "../../../cases/compile/transforms/transpose_loop_element_read_unstated.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
-expect_output_contains = ["skip=parameter-shape"]
-expect_output_not_contains = ["skip=state", "carries its state out of itself", "rule-ranks"]
+expect_output_contains = ["ports=2 promised=1 cause=parameter-shape param=0 param-type=float[]"]
+expect_output_not_contains = ["skip=parameter-shape", "skip=state", "carries its state out of itself", "rule-ranks", "why=the-body-of-the-loop-stopped"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
