@@ -6403,6 +6403,7 @@ ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 5829dccd4059e1ee ok test/cases/trans/macro/fault_independent_effects.cml
 6e6da989e25f7caa ok test/cases/trans/macro/function_arg.cml
 f9161c398618a4cd ok test/cases/trans/macro/function_constant.cml
+b2792b8d1e8a3801 ok test/cases/trans/macro/function_value_behind_a_projection.cml
 12f1188414caadc6 ok test/cases/trans/macro/functor.cml
 03fedd998f2ab537 ok test/cases/trans/macro/grad_wrapper_graph.cml
 b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
