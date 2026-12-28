@@ -1,15 +1,4 @@
 [[card]]
-id = "C-1216-883"
-do = "882 下一步（D-1227-156①）：带模板的单位（含 types）也要能从缓存读回——templates/generic 声明的记录与读回、跳过 parse/gct/declare、types 提前声明。"
-done = "带模板单位（含 types）读回与整源解析等价；-Changed -Build release NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
-after = ["C-1216-970"]
-
-[[card]]
-id = "C-1216-932"
-do = "932（D-1227-212）：热路径目录逐条 parse 仍慢。记录带事实、claim 语义不改：算子行带 encodeStableType 编码签名+资源事实，core tag 参数类型也进；热路径不把 465 条解码——每条规则装“去哪取”，首次问签名才解码，空程序一条不解。"
-done = "空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于关；点名前后逐项毫秒；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-937"
 do = "812 只把拒绝说清：带 lambda/闭包的单位仍不缓存（analysis、fs、optim、perf、re、statistics、rulesets.transpose、rulesets.vmap 八单位每次从源码编）。单位体带上声明图引用到的嵌套图，按单位内序号编号，读回与声明图一起重建；只收本单位内写的嵌套图，引别单位图仍按名拒；用户程序带 lambda 的模块同样受益，加一例。"
 done = "八单位冷热都命中；开关缓存产物逐字相同；报八单位热编译前后毫秒；module_cache_nested_graphs 期望由拒绝改为命中；规则 29/30；guards/AST/traces；树净 sha。"
@@ -18,11 +7,6 @@ done = "八单位冷热都命中；开关缓存产物逐字相同；报八单位
 id = "C-1216-968"
 do = "932 落后续：先答 p_multi 热跑 0 命中原因（没写出来/键对不上/被拒）并附每单位结局与理由原文；再交五程序热/关分段表（读源、解析、建树、名字表、声明检查、体检查、建图、读缓存、校验散列、解码、链接、登记规则与标签、顶层求值；现成分段计时、中位）；并答命中单位是否仍重解析源文件/重查声明。"
 done = "五程序分段表（热/关两列、中位）；问题答案与依据；若命中仍重解析/重检查，写出命中只装接口的改法清单（先报后改）。"
-
-[[card]]
-id = "C-1216-1023"
-do = "970 余两步：三 prelude 切并删 buildSlices/presetExports；四 规则单位（等 966 已落）；承接 970（步一已落、步二=1013）。"
-done = "五程序热/关列毫秒每步报；命中单位 parse/gct 零；接口名字表==源码名字表检查过全部标准库；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1024"
@@ -39,11 +23,6 @@ id = "C-1216-1045"
 do = "1016 笔二（承接 1016）：换底到含 1013 的尖；补 Builder::readCatalogueDeclarations 的 moduleIdentity 一行（builder_cache.cpp:2548）；unitcache.plan.toml 的 sha 以 run 真值为准；重跑 19 个 module-cache 计划+unitcache 检查并点名；规则 29/30。"
 done = "两同名模块各声明 rule 的用例冷热命中、规则头各归各家；19 计划+unitcache 绿点名；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-1013"]
-
-[[card]]
-id = "C-1216-1079"
-do = "1013 余三处收：①删 module_source.cpp 的 declarationChoiceText/dumpDeclarationChoices 与 CAMEL_TEST_DECLARATION_CHOICES，不新增环境变量；②记录事实未过检查单独计「记录被拒」单位与原因；③写清还有哪些单位离不开「行」读法及去掉条件，记进 1019 或 1023 done。"
-done = "三处收完；命中统计单列记录被拒；行读法余量写进 1019/1023 的 done；与量数同一车道一笔；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1081"
