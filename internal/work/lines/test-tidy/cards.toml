@@ -2,3 +2,8 @@
 id = "C-1216-1027"
 do = "test-tidy 下一项：字段不一致的 26 族逐族看——差异有理由的写进 desc，没理由的合并；让行名单照旧；不外扩到别的族。"
 done = "26 族逐族结论（写 desc / 合并 / 让行）+ 改动文件清单；--list-cases 前后对、-Changed NEW 0 对 373、规则 29 单列、guards/AST/traces、树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1032"
+do = "test-tidy 漂移：① compile.transforms 的 vjp_loop_gradient、vjp_const_function_answers_zero 慢层 [jit,prl] 名单较短（对齐 nvm/fvm 或写明依据）；② compile.draw_classes.rgir 少 DRAW rgir classes=（对齐）。"
+done = "两处对齐或写明依据；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
