@@ -745,3 +745,10 @@
 - **1072 换底交回**：`f2c4e6c41d`（33 笔，494 files 净 −18,398；rebase eb866255e7 后冲突只留折叠行、1028 的 own-table=1/文字保留；全树等价 0 差/plan-fields 0/normalizers PASS/moved 0/0/0；对 ec00d8099f merge-tree clean 树 44fe339c）→ 交 seat-2 快车道（fsh-dev 后）。
 - **974 换底交回**：`c08948aebc`（8 笔，原 10 空两笔 ce81035aa3/976f9a0e76；对 88f9d35faa merge-tree rc=0 树 2f6101b1fd；5 处冲突依据：func.h 随 1028 删 bindEnvTable/rebind、builder_cache 取 974 侧 environmentGraphsByKey、program.cpp 两笔取 1028 侧、definitions 整笔空）；-Changed -ChangedBase 1176b9fa94 重读在跑；交回含两问。
 - **1086 三例记录核对（lane-rule-engine-b）**：simplify 的 DREF Value 4 处 NoMatch（kind=DREF form=-1 bindings=0；报 GENERIC 参数不匹配，错误出 builder bindGenericAs with 个数比较）；let h=(x:int)=>int! = opt::inline → DREF NoMatch 报 GenericFunctionAsValue；opt::inline<growth_budget:0> 同形态 → 检查器没写对 → 要补 fitValue/fitPartial（f<by> 同一段）再让 bindGenericAs 照读记录、删 with 个数比较；排 1058 交回之后同车道；落点未到前可只读写好设计。
+
+## 2026-12-29T01:54+08:00 D-1229-31：.prl 也挂 1083；答案前 382/383 都不发；无 hold 开关（待 seat-2 确认）；382 publish exit 3
+- **D-1229-31（已回执 taken；以它为准，压 D-1229-30 的发布口径）**：①1091 排 1079 前，嫌疑定 1013 的 13c760ea65，先答效应真丢否（小程几分钟）；②答案前 **382 与 383 都不发布**——383 带 --publish 且 4 红已在 380 红表，会自己发；请 seat-2 用工具现成办法只判不发，没有就报决策者定、**不中途杀**；③`grad_vmap_f.prl` 也挂 **1083**（卡表改；1084 是「按名引用收尾」另一件事；「后面那张」=经由 map 捕获闭包求导的卡，等 1083 落再写）。答案「没真丢」就照常发。
+- **工具有无 hold**：`promote.mjs` usage 仅 start/status/cancel/publish/tag/run；`--publish` 起时写进 job，判词时自动发；`publish --job` 只供没带 --publish 的 job；无 hold/只判不发开关，唯一动作 cancel 会杀 run（未动）。已让 seat-2 再确认工具/配置面，无即原文报决策者。
+- **382 publish 被拒**（seat-2）：`promote: a promotion is running (20261228-174412-eb866255): node scripts/promote.mjs status 20261228-174412-eb866255` exit=3（383 持晋级锁；非 found a new red）；未改 pin、未手推、未动 382 记录。
+- **fsh-dev 落成** seat-2：落点 `df9f332de02`（父 ff2fdfa5ae + 2d9d0c812fbc，同树空合并、0 文件差；e2b611983d 在其内 rc=0）；工具自测 probe-environment/run-tests-diagnostic-file/run-tests-gate 3/3 过；first push 被拒因尖动（6 笔无编译输入）→ 重并推；1092 的构建机 selftest 仍待 lane-moved-witness（排在 1091 答案后）。
+- **1072** f2c4e6c41d 正由 seat-2 快车道合（现尖 df9f332de02）；**974** 交回后放行（seat-1 待令，pin c08948aebc，8 笔）。

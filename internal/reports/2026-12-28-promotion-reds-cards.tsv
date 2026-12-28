@@ -54,9 +54,9 @@ runtime.oper_shape	runtime.oper_shape.the_operator_and_the_kind_answer_one_shape
 tools.facts_compare	facts.arrangeable_fill_access	C-1216-1074
 compile.when	when.generic_overload_none_apply	C-1216-1077
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	C-1216-1078
-# New reds of promotion 380 at 16f7ffe05e0e (2026-12-29): defun.family_shape.by_structure is 1013-shape (C-1216-1091); registry.no_env_switches is 1079 (deletes the env switch 1013 added). grad_vmap_f.fvm/.prl were 30 s timeouts at 14%/19% CPU under host load 75-94 (unattributed by the tool): reported to the decision-maker as load-induced, not carded here.
+# New reds of promotion 380 at 16f7ffe05e0e (2026-12-29): defun.family_shape.by_structure is 1013-shape (C-1216-1091); registry.no_env_switches is 1079 (deletes the env switch 1013 added). grad_vmap_f.fvm/.prl were 30 s timeouts at 14%/19% CPU under host load 75-94 (unattributed by the tool); the decision-maker ruled them the same defect as the known .jit/.nvm and carded them below (D-1229-29/31).
 defun	defun.family_shape.by_structure	C-1216-1091
 modules.stdlib_registry	registry.no_env_switches	C-1216-1079
-# New reds of promotion 380 (2026-12-29, D-1229-29): grad_vmap_f.fvm/.prl are the same thing as the known .jit/.nvm (grad(vmap(f)) ends at the captured closure): fvm to C-1216-1083, prl to C-1216-1084.
+# New reds of promotion 380 (2026-12-29, D-1229-29/31): grad_vmap_f.fvm/.prl are the same thing as the known .jit/.nvm (grad(vmap(f)) ends at the captured closure): both to C-1216-1083; the card for derivatives through the closure a map captured is written by the decision-maker after 1083 lands.
 compositions	compositions.grad_vmap_f.fvm	C-1216-1083
-compositions	compositions.grad_vmap_f.prl	C-1216-1084
+compositions	compositions.grad_vmap_f.prl	C-1216-1083

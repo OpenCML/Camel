@@ -413,3 +413,6 @@
 - 新红 `defun.family_shape.by_structure` → **开 `C-1216-1091`**（module-cache；do 改口径：先读哪条断言不过/实际输出；嫌疑 1073 或闭包那几笔（1013 不排除）；若只是图上闭包数/间接调用数随建图变了说清为什么变，不直接改期望；派 lane-moved-witness 排在 1079 后）。
 - 卡表加两行 `compositions grad_vmap_f.fvm → C-1216-1083`、`compositions grad_vmap_f.prl → C-1216-1084`（与已册 .jit/.nvm 同一件事：grad(vmap(f)) 末尾停在被捕获的闭包）。
 - 1086 三例核对：simplify DREF 4 处 NoMatch、opt::inline 作值 GenericFunctionAsValue、growth_budget 同形态 → 检查器没写对，需补 fitValue/fitPartial 再删 bindGenericAs with 个数比较（lane-rule-engine-b，1058 交回后同车道）。
+
+## 2026-12-29T01:54+08:00 D-1229-31：1091 最前、嫌疑 13c760ea65；383 发布等 1091 第一问
+- 决策者：1091 排 1079 前；嫌疑已定 1013 的 13c760ea65（「由树给出的行」定接口时效应未推/未推回；units.cn.md 4.1）；先答「效应有没有真的丢」（函数值存写 console 函数、调两次结果不用过 std::opt 看打印次数；与另一处写 console 交错看次序；no-cache/冷/热 各贴输出）；真丢立刻报、383 不发布；不改用例期望。修法在产出处：记录路径与源码路径读同一处。1092（两个 selftest）排 1091 答案后；1079① 排后。
