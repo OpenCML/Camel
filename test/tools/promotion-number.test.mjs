@@ -135,6 +135,16 @@ try {
         answer.from.tags === 120 && answer.number === 121,
         `tags = ${answer.from.tags}, record branch promotion-130 is on the remote, number = ${answer.number}`,
     )
+    // A promotion judged and not published yet: no tag shows its number, and its job does.
+    const unpublished = nextPromotionNumber({ read, remote: 'origin', develop: 'develop', tables, jobs: 121 })
+    check(
+        'not-landed',
+        'the number of a promotion judged and not published is not taken again',
+        unpublished.number === 122 && unpublished.source === 'jobs',
+        `number = ${unpublished.number}, source = ${unpublished.source}`,
+    )
+    const published = nextPromotionNumber({ read, remote: 'origin', develop: 'develop', tables, jobs: 120 })
+    check('not-landed', 'a job that published adds nothing to its tag', published.number === 121 && published.source === 'tags')
     // The tag is what answers. Without it -- a checkout that never fetched the tags -- the reports
     // directory is the named last resort, and it is the only thing left.
     git(repo, ['tag', '-d', 'promotion/120'])
