@@ -3459,6 +3459,10 @@ function Sync-StagingIntegration {
     }
     $staging = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
     $stagingExit = $LASTEXITCODE
+    if ($stagingExit -ne 0 -and (Wait-CamelHost -SshExe $sshExe -SshHost $SshHost -Step 'the staging sync')) {
+        $staging = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
+        $stagingExit = $LASTEXITCODE
+    }
     if ($stagingExit -ne 0) {
         Write-Host "[camel-remote] the staging's integration could not be read: git ls-remote $SshHost`:$Bare failed (git exit $stagingExit)."
         foreach ($line in $staging) { if ("$line".Trim()) { Write-Host "[camel-remote]   $("$line".Trim())" } }
@@ -3491,6 +3495,7 @@ function Sync-StagingIntegration {
         $afterSha = ''
         for ($moveTry = 1; $moveTry -le 2; $moveTry++) {
             if ($moveTry -eq 2) {
+                if (-not (Wait-CamelHost -SshExe $sshExe -SshHost $SshHost -Step 'the staging sync')) { break }
                 Write-Host "[camel-remote] the update of refs/heads/integration in the staging did not finish; reading both tips again and trying once more."
                 $again = @(git -C $Path ls-remote origin refs/heads/integration 2>&1)
                 if ($LASTEXITCODE -eq 0 -and (Get-IntegrationSha $again)) { $truthSha = Get-IntegrationSha $again }
@@ -3515,7 +3520,7 @@ function Sync-StagingIntegration {
             if ($moveExit -eq 0) { break }
             # 255 is ssh's own exit: the connection ended, and the host may have moved the branch
             # before it did. The second try reads the tip first and is done when it is there.
-            if ($moveExit -ne 255 -and -not ("$($moved -join "`n")" -match 'failed to update ref|non-fast-forward|(fetch first)|rejected')) { break }
+            if ($moveExit -ne 255 -and -not ("$($moved -join "`n")" -match 'failed to update ref|non-fast-forward|(fetch first)|rejected|Could not read from remote repository')) { break }
         }
         if ($moveExit -eq 0 -and -not $afterSha) {
             $after = @(git -C $Path ls-remote "${SshHost}:$Bare" refs/heads/integration 2>&1)
@@ -4255,6 +4260,7 @@ $pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else {
                 Add-StagingPushPhase -Record $pushPhases -Phase 'retry' -Detail "exit=$pushExit"
                 Write-Host "[camel-remote] the push to $sshHost`:$bare failed (git exit $pushExit); trying it once more after 5 s. A receive-pack and the repository's own housekeeping take turns, so a push that lands in the window fails with nothing wrong with this tree."
                 Start-Sleep -Seconds 5
+                if (-not (Wait-CamelHost -SshExe $sshExe -SshHost $sshHost -Step 'the staging push')) { break }
             }
         }
         Stop-CamelWait $pushWait
@@ -8581,6 +8587,11 @@ exit `$code
     Add-PhaseMark 'prep'
     $scpWait = Start-CamelWait -What "the copy of the run's scratch directory to the host (scp)" -Where "$scratch -> ${sshHost}:$remoteScratch"
     $scpOutput = & $scpExe -q $script:CamelAliveOptions -r $scratch "${sshHost}:$remoteScratch" 2>&1
+    # A copy that broke off can have made the directory, and a second copy would land inside it.
+    if ($LASTEXITCODE -ne 0 -and (Wait-CamelHost -SshExe $sshExe -SshHost $sshHost -Step 'the copy of the run script')) {
+        & $sshExe $script:CamelAliveOptions $sshHost "rm -rf '$remoteScratch'" 2>&1 | Out-Null
+        $scpOutput = & $scpExe -q $script:CamelAliveOptions -r $scratch "${sshHost}:$remoteScratch" 2>&1
+    }
     Stop-CamelWait $scpWait
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[camel-remote] scp failed: $scpOutput"
