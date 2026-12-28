@@ -834,3 +834,9 @@
 
 ## 2026-12-29T03:16+08:00 分支判词（落后>100 的四条无人枝）：物证/存档，不合不删、不挡新车道
 - 面板提醒：1047-delete-two（落后 109）、1047-record-prep（落后 104）、883-template-units-readback（落后 215）、949-uncovered-zero（落后 109）。**判词：四条都是物证/存档枝**——1047-delete-two@214299afba、949-uncovered-zero@281b9e0dab、883 旧枝@5d96e04358（此前已判）；**1047-record-prep@4fcaa2b8ba**（unique 1 笔「compile: an ambiguous call lists the candidates the record names」，2 文件；其 9753fd48b9、47fd0735e0 已在 integration）是 1047 记录工作的旧prep，已被 1059/1058 记录工作接替、1047 第 4 步余下的活在 1097–1100。**不合、不 rebase、不删、不 force；不挡新车道。**（已记 release/defects history；面板会继续报，判词照旧。）
+
+## 2026-12-29T04:00+08:00 382 已发布（develop 5b17507d845b）；晋级 383 已起（钉批 7 落点 572c49a50a）
+- 晋级 382（job 20261228-191315-5b17507d，pin 5b17507d845b）：verdict `no new red`、已发布（elapsed 24m09s）；develop = **5b17507d845b733598fe16cdf5ad1cd2b00c9cca**；tag promotion/382；记录枝 `record/promotion-382-5b17507d845b` 由发布器合上 integration（45ae918336；两笔 records/durations）。
+- 决策者 D-1229-52（release）：批 6、批 7 都落了没看到下一趟晋级——**立即起，钉批 7 的落点 572c49a50a，--publish，不等批 8；以后每批落点当场起**（上一趟还在跑就排队，它一完就起最新的尖）。
+- 合并位 2 **03:58:23 起晋级 383**：`promote.mjs start --publish --tip 572c49a50a35fd2951ad6ba635fc9fcab38f73fc`（rc=0，工具选项名 `--tip`）；**pin 572c49a50a**（批 7 落点；parents 23bcb35e9a5a + d80755da9b）；**job 20261228-195822-572c49a5**；**run 20261229_035827_67848_3jwk**；`build slot 2`；elapsed 起点 03:58:23；起时尖 bda3c3e7d4（is-ancestor 572c49a5 rc=0；tool diff pin..tip = 0）；座位树 checkout 到尖、净；日志 `D:\Temp\merge-seat-2\promote-383-start.log`、`D:\Temp\camel-gate-state\promotion\20261228-195822-572c49a5\worker.log`。批 8 不等，照原节奏只读；判词/有红按规则 11 报。
+- **本批 8（1079①+1095，03:57:1x 起，日志 batchAN）在编**；**批 9 候 974（点名 23 计划跑中）、1050（修后重跑 -Changed）、1096（短报已绿、待提交+-Changed+合成 1050）、1082**。
