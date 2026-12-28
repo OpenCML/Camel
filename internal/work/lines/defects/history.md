@@ -2220,3 +2220,11 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **新发现要裁**：入口 encode 还有第二类按值→placeholder（role value=0，非 callee/static/rule）：根图对缓存命中单位**顶层函数声明的「子图归属」引用**（`subGraphs()` role 0）。`-Changed`（run `20261229_063324_40516_wa98`）159 红里 145 条全是它（73× `test_support::impl_ordinary`、64× `str::index_of`、8× `re::has_match`，`@stdlib#2` 缓存单位顶层函数占位声明），新加 `placeholdersHeldByValue` 自检抓出。不能简单按名：是声明归属（`GCGraph::subGraphs()` 只认 by-value role-0 entry），按名后 frozen `subGraphs()` 看不到；根草稿 `subGraphs()` 是提交保留声明所必需（draft_session.cpp:672-695 `collectDraftSubGraphs`）；同号换体，删 rebind 后 raw 指针须有人重指否则悬挂。即只算四类引用=0、算上 role-0 不为 0；现有设计无其按名表示，属占位空壳另卡或 1108 Q2 界线（顶层声明按名）。1108 未落。
 - **A/B/C 已问决策者**：A=1084 内窄的装体后挂钩（`loadCachedUnitBodies` 装完体后只把根/各图 refs 里 role-0 声明归属指向占位号的指针重指到同号已装体；非旧 rebind；`rebindProgramGraphRefs` 仍 0；guard 四类=0、role-0 单独计数交回归空壳/1108）；B=guard 只查三类、role-0 等 1108 卡（1084 不能先落）；C=role-0 也按名（改 `subGraphs()`/克隆侧，大改超卡面）。**默认=A 已放行**（10 分钟无回生效；DM 改判即回退那一层）：按 A 继续、`heldByValue` Release unused 清掉、`runBind`/`closureCodeOf` 两处照修、读数对 387 表、145 条 role-0 按类如实写交回。
 - **主检出 `D:\Projects\Camel`**：clean、develop、699ed45053 落后 62 笔 → `git merge --ff-only origin/develop` 到 **`08cda82550`**（387）。
+
+## 2026-12-29T07:07+08:00 关卡 C-1216-1107（1dca866d56）：defun 输出图 enum/wrapper 命名与顺序改按程序序（GraphId）：enum 按图现序、wrappers 按 wrapEdges 首现序、accepted 保留拓扑约束；wrap_order.cml 与 defun-output-order.test.mjs 钉住、ast_hashes 更新；-Changed 对 384 NEW 0；落点 1dca866d56（批 13）。
+
+## 2026-12-29T07:07+08:00 关卡 C-1216-1113（1dca866d56）：EachKeyed 死拒例与 skeleton §5/§7 对齐：按裁删死拒例（cause、句、each.cpp:307、walk.cpp:141 两处代码、计划头行），文档改实情（带键 each 结果按类型拒、报错点名值/类型）；牵连列清；-Changed 对 383 NEW 0；落点 1dca866d56（批 13）。
+
+## 2026-12-29T07:12+08:00 1107、1113 卡关（批 13 落点 1dca866d56eed91258c7b5cc607645601c92f57b）
+- **C-1216-1107 关**：advance（lane-moved-witness）：defun 输出图 enum/wrapper 命名与顺序按程序序（GraphId）——enum 按图现序、wrappers 按 wrapEdges 首现序、accepted 保留拓扑约束；`wrap_order.cml` 与 `defun-output-order.test.mjs` 钉住、ast_hashes 更新；-Changed 对 384 NEW 0；落点 1dca866d56（批 13）。
+- **C-1216-1113 关**：lane-kernel-tidy：EachKeyed 死拒例与 skeleton §5/§7 对齐——按裁删死拒例（cause、句、each.cpp:307、walk.cpp:141 两处代码、计划头行），文档改实情（带键 each 结果按映射/映射无切空间按类型拒、报错点名值/类型）；牵连列清；-Changed 对 383 NEW 0；落点 1dca866d56（批 13）。
