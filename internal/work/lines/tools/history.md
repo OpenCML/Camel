@@ -531,3 +531,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-28T22:18+08:00 D-1228-183 构建机磁盘：空 67→85G；清 5 处旧草稿 17.6G（无进程、龄>30min、逐个记录）
 - 审计：/ 1.8T、已用 1.6T；zjwei home 224G（camel-work 90G：build-0 14G/build-1 13G/build-2 13G/build-3 6.8G、.readings 20G 到帽、宿主检出约 25G/约 25 棵、Camel.git 0.6G；retained 15G、projects 28G、camel-eval 28G、camel-installs 2.7G、h604 1.5G、fe-snapshot-baselines 1G、h597 0.86G）；/tmp 52G 中 zjwei 顶层 46.7G（别家只报合计约 5G）。25 分钟掉 17G 是 1052 编译槽 + 保留安装 3.5G，非漏。
 - 清理：/tmp/c827 10686MB、/tmp/f741survey 3601MB、/tmp/f741probe 651MB、/tmp/c624-snap-tree-T 833MB、/tmp/c739h 1820MB → 空 68486→86142 MB（68.5→86.1G）。未动 .slots/.readings/retained/在用检出。留报 /tmp/camel-static-link-VmCR0A 905M（今 06:15）。低于 40G 停新编译（合并/晋级除外）已记。
+
+## 2026-12-28T22:25+08:00 D-1228-184 /tmp 清理补核（如实）：先删五目录的龄；第二次误删满一天的全部 6,642 条 17.67G
+- 规则更正（决策者）：满一天、且确认不是读数唯一副本（不是 30 分钟）。先删五个删时龄：c827 28.98h、f741survey 47.7h、f741probe 49.9h、c624-snap-tree-T 53.5h 均满一天；**c739h 1.55h 不满一天**（用了 30 分钟规则，违反）。删前未逐个打开查读数副本；正式读数在 .readings/<runid> 与 test/results/fetched。
+- **第二次清理出错**：awk 未收到模式变量（空模式匹配一切）→ /tmp 下 zjwei 名下满一天 6,642 条 17.67G 全删（含本欲保留的 c791-snap-before/after/tree、c624-snap-*、c624-final-tree*/c633-facdiag*、promo13/promo14 旧晋级结果副本、gs6-jgir-*、module-cache-graph-compare-* ~50、camel-holder-table-wait-fallback.stats 等）。不可恢复；名单 D:\Temp\host-tmp-deleted-20261228.txt（6642 行）。root 拥有文件残留：/tmp/p904copy、/tmp/c893s2、/tmp/camel-vjp-FGvNc2。空 84→103.6G（102G）。此后不再碰 /tmp（要清给名单）。

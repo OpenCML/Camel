@@ -1074,3 +1074,10 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - **379 new red ×2**：untime.oper_shape.the_operator_and_the_kind_answer_one_shape（two_forms_one_shape.cml，exit 0 期望得 1；用例 f104541d60b 在 0182 批）→ C-1216-1073；	ools.facts_compare facts.arrangeable_fill_access（arrangeable_fill_access.cml，exit 0 期望得 1；534ee298d97 在 0182 批）→ C-1216-1074；两行已写 2026-12-28-promotion-reds-cards.tsv。379 停 records、未发布；380 钉 1052 落点。
 - **974（lane-graph-fuse）交回**：尖 0885fefc89（base 8c60021806，10 笔，树净）；全量 -Changed -Tier fast -Backends all run 20261228_214955_23012_hk80 total 5227/pass 5199/fail 9/skip 19/skipped-by-build 16、[NEW] 0 vs 378、9 红逐名在 377/378 表；点名复读 256/256 全绿；四处根因、规则 29、guards 0、merge-tree rc=0、range-diff 10/10 等。**不收在 8c60021806 入批**：等 1052 落点 rebase 一次（10 笔不压）→ 新底同参重录 + 点名复读 → 交回入下一批。
 - **912**：7026 父 06b4c055fe run 20261228_214547_66184_166k 30/30 绿（exit 0、binary 0b22a55b86d3）；已 detach 到子 7026e52abf 跑目标（旧底重编 900+ 对象）。7026 红→判 7026 面；两者都绿再补 e9fc。
+
+## 2026-12-28T22:25+08:00 912 二分结论 7026e52abf；974/1051 交回收下等换底；1070/922 等落点；1073/1074 卡面更正
+- **912**：引入提交 = 7026e52abf「runtime: list a program for queries only when it is complete」（12-25 16:38，随 721  873432632 入）；父  6b4c055fe 30/30 绿（run 20261228_214547_66184_166k、binary 0b22a55b86d3）、子 7026e52abf 9/30 红（run 20261228_220414_57240_mn1a、binary f31efe43e7a1，失败项与原底逐项相同）；980ad/cab 绿故不补 e9fc。机制：orEachProgram/programOf 原走 programs_（含 transform group 的 reserved 程序），之后只走 published；同时才加 
+oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1052 落点换底重测目标 + guards/AST/traces + merge-tree → 交回。
+- **974**：0885fefc89 交回（全量 -Changed 5227/5199/9/skip 19/skipped 16、[NEW] 0 vs 378、9 红全在表、点名复读 256/256）；不在 8c60021806 入批，等落点 rebase（10 笔不压）→ 新底重录 + 点名复读 → 交回入下一批。
+- **1051（lane-rule-engine-b）**：尖 d84a011893+ee29c2e5b0（基 8c60021806，10 文件 +297/−3，树净、merge-tree rc=0）；目标 12/12 四后端 PASS（iller_reused_old_pc=1 rebuilt=1）；阴性对照 4/4 红（ebuilt=0、一次 MAIN）；-Changed 7699/7634/25/skip 40/skipped 35、[NEW] 0 vs 378、25 红逐名在 376 表；宿主安装被阴性对照弄脏（dirty:2）需重建；等落点换底 → 重建 → 新底 -Changed + 点名 + 检查 → 交回入下一批。
+- **1073/1074**：卡面更正为「378 时绿（用例与计划自 378 前未变）；查 378→379 间哪笔代码改动/哪两支交互把它弄红并修」——非期望不合、非用例相碰（378→379 代码回退）；docs cb12d20fbc。
