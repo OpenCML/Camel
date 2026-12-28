@@ -508,3 +508,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 8 笔自有提交：4 笔内容已 cherry-pick 在 integration（`d5b5bc9732`→1061 `d27c6b6ea7`、`abf89742dc`→1057 `d3eeecd952`、`6289f82cb0`→1055 `dd3719e762`、`c2efd6e345`→1054 `7a7c1171c4`）；**未落 4 笔**：`aceca5afcb` docs 重组（275 文件 +1459/−41092，全 docs/）、`60a2686d1a` 全仓引用改写（2820 文件 +7962/−11499；test=1839 src=685 docs=210 scripts=31；`graph_facts.plan.toml` 8 行、`vjp-parity-exemptions.tsv` 6 行）、`e95e642cb7` comments（34 文件）、`a1db112c8f` test plans（`graph_pass_function.plan.toml` 1 行）；`git cherry`：7 `+`、`d5b5bc` `-`。
 - **决定**：整枝合不做（重叠 4 笔+冲突）；**开 1065**（tools）派 **lane-p6-audit**（等 1052 落点空档）把未落 4 笔 cherry-pick 到届时尖、解冲突（1048 331 行版+套 `60a2686d1a` 引用改法）、跑读数，**随下一个编译批（B 之后）落**；已报决策者（加塞，规则 5：10 分钟无回按默认开工）。
 - 378 晋级（20:36:24，pin `f62b2529219d`）未受影响。
+
+## 2026-12-28T20:45+08:00 不做 C-1216-1065：D-1228-174：不开；fsh-dev 剩余几笔全在 1052 里，决策者把 integration 合进 fsh-dev 后自然无差
+
+## 2026-12-28T20:48+08:00 D-1228-174：1065 撤单关掉；fsh-dev 由决策者合尖后自然消差；lane-p6-audit 回 1060
+- 决策者：**不同意开 1065**——fsh-dev 剩下没合的几笔（文档切换两笔、注释引用、`graph_facts` 引用）全在 1052 里，再摘一遍是 2992 文件做两遍且与 1052 冲突；照原定：1052 落地 → 他把 integration 合进 fsh-dev、冲突取尖那边、推好告知 → fsh-dev 与尖无差、提醒自消；此前 fsh-dev 提醒一律不处理不报。**1065 已 --drop 关**；lane-p6-audit 回 1060（等 1052 落点→fetch+rebase→`-Generate`/`-Changed`+`-Check gate-static,ast-hashes`→交回）。
