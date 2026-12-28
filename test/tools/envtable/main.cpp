@@ -1402,12 +1402,15 @@ bool encodeGraphBytes(
     return true;
 }
 
-/// The content check of a by-value rewrite: a constant of `target` is changed and the commit is
-/// read for which graphs got new versions. The graph that holds a function value of `target` is
-/// the caller a new target drags along; the graphs that call `target` by name and an unrelated
-/// graph are the same objects with the same block bytes. The entry program's root is a new
-/// version too: it holds the entry function value, whose table the commit rebinds into the new
-/// program.
+/// The content check of a rewrite of a graph one function calls by name and another holds as a
+/// function value: a constant of `target` is changed and the commit is read for which graphs got
+/// new versions. The graph that holds a function value of `target` is the caller a new target
+/// drags along -- the value is written by name, so the holder's reference table names the graph
+/// by its key and the holder reaches it as a value-holding reference; the graphs that call
+/// `target` by name and an unrelated graph are the same objects with the same block bytes. The
+/// entry program's root is a new version too: it declares `target` as one of its nested graphs,
+/// so the commit encodes a new root that names the new target, and the root holds the entry
+/// function value whose table the commit rebinds into the new program.
 /// The graphs the old program keeps are the graphs the new one keeps (`Program::keptGraphs`): a
 /// compiled program also holds table entries that nothing reaches, and a commit hands on what the
 /// program keeps, not those entries.
@@ -1582,6 +1585,10 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
     check(
         newValue != nullptr && newValue->graph() == newTarget,
         "the new holder's function value names the new target graph");
+    check(
+        newValue != nullptr && newValue->nameSym() != camel::core::kEmptySym &&
+            next->calleeOfName(next->enclosingTable(*newHolder), newValue->nameSym()) == newTarget,
+        "the new holder's function value is written by name and the new program resolves its key to the new target graph");
     std::string namedAfter;
     std::string otherAfter;
     const bool encodedAfter =

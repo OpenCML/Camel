@@ -2498,7 +2498,8 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
 }
 
 void collectStaticGraphRefsRecursive(
-    const Program &program, std::vector<GraphId> &refs, slot_t slot, Type *type,
+    const Program &program, std::vector<GraphId> &refs,
+    std::vector<std::pair<GraphId, camel::core::SymId>> &namedValues, slot_t slot, Type *type,
     std::unordered_set<const Object *> &visited);
 
 GCGraphDebugRecord *
@@ -3293,15 +3294,18 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
         }
     }
     // A graph refers to other graphs only through its reference table (design 3.7, I12): the
-    // graphs the function constants of its static area point to are entries of it too.
+    // graphs the function constants of its static area point to are entries of it too -- a
+    // by-value entry holding the graph, or a by-name entry holding the key the graph resolves to.
     if (const TupleType *types = graph->staticDataType()) {
         const auto slots = graph->staticSlots();
         std::vector<GraphId> referenced;
+        std::vector<std::pair<GraphId, camel::core::SymId>> namedValues;
         std::unordered_set<const Object *> visited;
         for (size_t i = 1; i < slots.size() && i < types->size(); ++i) {
             collectStaticGraphRefsRecursive(
                 program,
                 referenced,
+                namedValues,
                 slots[i],
                 types->typeAt(i),
                 visited);
@@ -3319,6 +3323,44 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
                         "its reference table.",
                         graph->name(),
                         named ? named->name() : std::format("#{}", toValue(ref))));
+            }
+        }
+        for (const auto &[targetId, name] : namedValues) {
+            const auto names = graph->refNames();
+            bool listed      = false;
+            for (size_t i = 0; i < names.size(); ++i) {
+                if (names[i] == name && (graph->refRoles(i) & kGraphRefStatic) != 0) {
+                    listed = true;
+                    break;
+                }
+            }
+            if (!listed) {
+                const auto *named = program.graph(targetId);
+                throw std::runtime_error(
+                    std::format(
+                        "Runtime graph '{}' has a function constant written by name '{}', which "
+                        "is not a by-name static reference of its reference table.",
+                        graph->name(),
+                        camel::core::symbolText(name)));
+            }
+            // The key has to mean the graph the value names: a program with its tables resolves
+            // the entry, and a key that resolves to nothing (or to another graph) is a stale
+            // reference, not a name that can be guessed.
+            if (program.envTables() != nullptr) {
+                GCGraph *resolved = program.calleeOfName(program.enclosingTable(graph), name);
+                if (resolved == nullptr || resolved->id() != targetId) {
+                    const auto *expected = program.graph(targetId);
+                    throw std::runtime_error(
+                        std::format(
+                            "Runtime graph '{}' has a function constant written by name '{}': the "
+                            "key resolves to {}, and the value names graph '{}'.",
+                            graph->name(),
+                            camel::core::symbolText(name),
+                            resolved != nullptr ? std::format("'{}'", resolved->name())
+                                                : std::string("nothing"),
+                            expected != nullptr ? expected->name()
+                                                : std::format("#{}", toValue(targetId))));
+                }
             }
         }
     }
@@ -3825,8 +3867,17 @@ GCStaticFunctionAnswer GCGraph::staticFunctionGraphOf(gc_node_ref_t ref) const {
     // It has to be a graph this one records as a static reference. A function value that names some
     // other graph is a value from another program: following it would run a graph this one does not
     // call, which is what a caller holding a stale value would be asking for. The value names one
-    // graph version, so the entry that names it is the entry that holds that very graph.
+    // graph version, so the entry that names it is the entry that holds that very graph; a value
+    // written by name names it by its environment-table key, and the entry for it is the by-name
+    // static reference with that key.
+    const camel::core::SymId name = value->nameSym();
     for (size_t r = 0; r < refCount_; ++r) {
+        if (name != camel::core::kEmptySym) {
+            if (refNames_[r] == name && (refRoles_[r] & kGraphRefStatic) != 0) {
+                return {.graph = callee};
+            }
+            continue;
+        }
         if (refs_[r] == callee) {
             if ((refRoles_[r] & kGraphRefStatic) != 0) {
                 return {.graph = callee};
@@ -4619,7 +4670,8 @@ void GCGraph::updateRefs(
 }
 
 void collectStaticGraphRefsRecursive(
-    const Program &program, std::vector<GraphId> &refs, slot_t slot, Type *type,
+    const Program &program, std::vector<GraphId> &refs,
+    std::vector<std::pair<GraphId, camel::core::SymId>> &namedValues, slot_t slot, Type *type,
     std::unordered_set<const Object *> &visited) {
     if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
         return;
@@ -4647,9 +4699,22 @@ void collectStaticGraphRefsRecursive(
         // A value of another program -- a pass keeps a value the caller handed it, a transform
         // builds a graph of its own while the program is compiled -- is not a reference of this
         // program: a call through it enters the graph in the program the value belongs to, so
-        // this table does not carry the id and not carrying it is not a missing entry.
+        // this table does not carry the id and not carrying it is not a missing entry. A value
+        // written by name names its graph through a by-name static entry: it is recorded with the
+        // key it names, not as a by-value reference the table has no entry for.
         if (valueBelongsToProgram(program, *funcObj)) {
-            pushUnique(refs, named.id);
+            if (const camel::core::SymId name = funcObj->nameSym();
+                name != camel::core::kEmptySym) {
+                const auto known =
+                    std::find_if(namedValues.begin(), namedValues.end(), [&](const auto &entry) {
+                        return entry.first == named.id && entry.second == name;
+                    });
+                if (known == namedValues.end()) {
+                    namedValues.emplace_back(named.id, name);
+                }
+            } else {
+                pushUnique(refs, named.id);
+            }
         }
 
         if (::Tuple *closure = funcObj->tuple()) {
@@ -4661,6 +4726,7 @@ void collectStaticGraphRefsRecursive(
                 collectStaticGraphRefsRecursive(
                     program,
                     refs,
+                    namedValues,
                     closure->get<slot_t>(i),
                     closureType->typeAt(i),
                     visited);
@@ -4677,6 +4743,7 @@ void collectStaticGraphRefsRecursive(
             collectStaticGraphRefsRecursive(
                 program,
                 refs,
+                namedValues,
                 tuple->get<slot_t>(i),
                 tupleType->typeAt(i),
                 visited);
@@ -4692,6 +4759,7 @@ void collectStaticGraphRefsRecursive(
             collectStaticGraphRefsRecursive(
                 program,
                 refs,
+                namedValues,
                 array->get<slot_t>(i),
                 arrayType->elemType(),
                 visited);
@@ -4707,6 +4775,7 @@ void collectStaticGraphRefsRecursive(
             collectStaticGraphRefsRecursive(
                 program,
                 refs,
+                namedValues,
                 st->get<slot_t>(i),
                 structType->typeAt(i),
                 visited);
@@ -4719,7 +4788,13 @@ void collectStaticGraphRefsRecursive(
                 fromSlot<camel::core::rtdata::Table *>(slot),
                 coll,
                 [&](slot_t inner, Type *innerType) {
-                    collectStaticGraphRefsRecursive(program, refs, inner, innerType, visited);
+                    collectStaticGraphRefsRecursive(
+                        program,
+                        refs,
+                        namedValues,
+                        inner,
+                        innerType,
+                        visited);
                 });
         }
         break;

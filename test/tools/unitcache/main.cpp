@@ -1114,15 +1114,18 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
 }
 
-/// Static function constants: a function value in a graph's static area is written as the index of
-/// the graph's reference entry that holds the graph it names, then an empty closure marker
-/// (graph_block.h, "The static area", version 3.3). The check compiles a unit whose exported
-/// function passes a declared function as a value, freezes that function's block and reads it
-/// back: an encoder that does not say what function values are refuses the slot; a load builds the
-/// value over the graph its reference entry names, with an empty closure; a target the program
-/// does not hold yet defers the load, binds nothing and loads once the target is bound; a block
-/// that names its graph by name, names a reference or closure type outside the tables, or was
-/// written by version 3.2 is refused.
+/// Static function constants: a function value in a graph's static area that names a top-level
+/// function or generic instance is written by its environment-table key -- the index of the
+/// graph's by-name static reference entry, then an empty closure marker (graph_block.h, "The static
+/// area", version 3.4). The check compiles a unit whose exported function passes a declared
+/// function as a value, freezes that function's block and reads it back: the source graph's value
+/// names the declared function by its environment-table key and the graph's reference table holds
+/// one by-name static entry for it; an encoder that does not say what function values are refuses
+/// the slot; a load builds the value over the graph the key resolves to, with an empty closure; a
+/// key the resolver does not know, or whose graph the target program does not hold, is refused
+/// naming the key; a value whose key waits for the target program's graphs is left empty and
+/// filled once the program holds its graph and a table; a block that names a reference or closure
+/// type outside the tables, or was written by version 3.2, is refused.
 void checkFunctionConstants(const std::filesystem::path &root) {
     std::cout << "== static function constants\n";
     camel::ScopedRuntime runtime;
@@ -1192,10 +1195,57 @@ void checkFunctionConstants(const std::filesystem::path &root) {
     };
     camel::runtime::GCGraph *inc  = findGraph("::u_inc");
     camel::runtime::GCGraph *quad = findGraph("::u_quad");
+    // The function-typed static slot of a graph and the value in it (null while the slot is empty).
+    const auto functionSlotOf = [](const camel::runtime::GCGraph *graph,
+                                   ::Function **value) -> std::size_t {
+        *value                                          = nullptr;
+        const camel::core::type::TupleType *staticType = graph->staticDataType();
+        const auto staticSlots                          = graph->staticSlots();
+        std::size_t slot                                = staticSlots.size();
+        for (std::size_t i = 0;
+             staticType != nullptr && i < staticSlots.size() && i < staticType->size();
+             ++i) {
+            const camel::core::type::Type *slotType = staticType->typeAt(i);
+            if (slotType == nullptr || slotType->code() != camel::core::type::TypeCode::Function) {
+                continue;
+            }
+            slot = i;
+            if (staticSlots[i] != 0) {
+                *value = camel::core::rtdata::fromSlot<::Function *>(staticSlots[i]);
+            }
+        }
+        return slot;
+    };
+    ::Function *sourceValue = nullptr;
+    if (quad != nullptr) {
+        functionSlotOf(quad, &sourceValue);
+    }
+    const camel::core::SymId valueName =
+        sourceValue != nullptr ? sourceValue->nameSym() : camel::core::kEmptySym;
+    std::size_t staticRef       = quad != nullptr ? quad->refs().size() : 0;
+    std::size_t namedStaticRefs = 0;
+    bool byValueTarget          = false;
+    for (std::size_t r = 0; quad != nullptr && r < quad->refs().size(); ++r) {
+        if (quad->isNamedRef(r)) {
+            if ((quad->refRoles(r) & camel::runtime::kGraphRefStatic) != 0) {
+                ++namedStaticRefs;
+                if (quad->refName(r) == valueName) {
+                    staticRef = r;
+                }
+            }
+            continue;
+        }
+        if (quad->refs()[r] == inc) {
+            byValueTarget = true;
+        }
+    }
     check(
-        inc != nullptr && quad != nullptr,
-        "the fixture's function graph holds a function value naming a declared function graph");
-    if (inc == nullptr || quad == nullptr || source->root() == nullptr) {
+        inc != nullptr && quad != nullptr && sourceValue != nullptr &&
+            sourceValue->targetKind() == ::FunctionTargetKind::Graph && sourceValue->graph() == inc &&
+            valueName != camel::core::kEmptySym && staticRef < quad->refs().size() &&
+            namedStaticRefs == 1 && !byValueTarget,
+        "the fixture's function graph holds a function value written by its environment-table key");
+    if (inc == nullptr || quad == nullptr || sourceValue == nullptr || source->root() == nullptr) {
         return;
     }
 
@@ -1219,7 +1269,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
     encodeContext.functionConstant =
         [](camel::core::rtdata::Object *object, const camel::core::type::Type *type,
            const camel::runtime::GCGraph *&target, const camel::core::type::TupleType *&closure,
-           std::string &detail) -> bool {
+           camel::core::SymId &name, std::string &detail) -> bool {
         (void)type;
         if (object == nullptr || object->kind() != camel::core::rtdata::ValueKind::Function) {
             detail = "the fixture holds a value that is not a runtime function value";
@@ -1232,6 +1282,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
         }
         target  = func->graph();
         closure = func->closureType();
+        name    = func->nameSym();
         return target != nullptr;
     };
     const camel::runtime::GraphBlockEncoding written =
@@ -1270,18 +1321,6 @@ void checkFunctionConstants(const std::filesystem::path &root) {
                                    : camel::runtime::GraphId{
                                          static_cast<std::uint32_t>(2 + r)});
     }
-    check(
-        refs.size() == 3 && refs[2] == camel::runtime::GraphId{1},
-        "the function value names the reference entry whose graph is its target");
-
-    camel::runtime::Program &program = *context->reserveProgram();
-    const camel::runtime::GraphId blockId{10};
-    camel::runtime::GraphBlockLoadContext loadContext;
-    loadContext.program    = &program;
-    loadContext.id         = blockId;
-    loadContext.refs       = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
-    loadContext.unitRoot   = camel::runtime::GraphId{4};
-    loadContext.typeTable  = std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
     std::vector<camel::core::SymId> refNames(refs.size(), camel::core::kEmptySym);
     for (std::size_t r = 0; r < quad->refs().size(); ++r) {
         if (quad->isNamedRef(r)) {
@@ -1289,69 +1328,141 @@ void checkFunctionConstants(const std::filesystem::path &root) {
                 camel::core::internSymbol(std::string(camel::core::symbolText(quad->refName(r))));
         }
     }
-    loadContext.refNames = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
+    check(
+        staticRef < refs.size() &&
+            !camel::runtime::isValid(refs[staticRef]) && refNames[staticRef] != camel::core::kEmptySym &&
+            camel::core::symbolText(refNames[staticRef]) == camel::core::symbolText(valueName),
+        "the function value's block reference is the graph's by-name static reference entry");
+
+    camel::runtime::Program &program = *context->reserveProgram();
+    const camel::runtime::GraphId blockId{10};
+    camel::runtime::GraphBlockLoadContext loadContext;
+    loadContext.program    = &program;
+    loadContext.id         = blockId;
+    loadContext.refs       = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
+    loadContext.refNames   = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
+    loadContext.unitRoot   = camel::runtime::GraphId{4};
+    loadContext.typeTable  = std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
     // A bare block is loaded into a program that holds no tables: its function value is made with
-    // the one table this load names. A block loaded into a program whose tables are built later
-    // leaves the value empty and fills it with `fillGraphBlockFunctionValues` after the tables.
+    // the one table this load names. A value whose key resolves to a graph the program holds is
+    // made at the load; a key that names no held graph yet leaves the slot empty and waits for
+    // `fillGraphBlockFunctionValues` once the program holds both the graph and a table.
     camel::runtime::EnvTableSetBuilder tableBuilder;
     tableBuilder.addModule("unitfn");
     camel::runtime::EnvTableSet *tableSet = tableBuilder.build();
     check(
         tableSet != nullptr && tableSet->table("unitfn") != nullptr,
         "the bare block's function value has a table to carry");
-    loadContext.functionTable = tableSet != nullptr ? tableSet->table("unitfn") : nullptr;
+    const camel::runtime::EnvTable *unitfnTable =
+        tableSet != nullptr ? tableSet->table("unitfn") : nullptr;
+    loadContext.functionTable = unitfnTable;
 
-    {
-        const camel::runtime::GraphBlockLoad unbound =
-            camel::runtime::loadGraphBlock(block, loadContext);
-        check(
-            !unbound.loaded && !unbound.deferred &&
-                unbound.detail.find("does not hold yet") != std::string::npos,
-            "a load without a deferral refuses a function value whose target is not bound yet");
-        std::cout << "     the undeflected load said: " << unbound.detail << '\n';
-    }
-    {
-        int deferred = 0;
-        loadContext.deferFunctionTarget = [&deferred]() { ++deferred; };
-        const camel::runtime::GraphBlockLoad answer =
-            camel::runtime::loadGraphBlock(block, loadContext);
-        check(
-            !answer.loaded && answer.deferred && deferred == 1 && program.graph(blockId) == nullptr,
-            "a function value whose target is not bound defers the load and binds nothing");
-    }
-
-    program.bind(camel::runtime::GraphId{1}, inc);
-    camel::runtime::GCGraph *loaded = nullptr;
-    {
-        int deferred = 0;
-        loadContext.deferFunctionTarget = [&deferred]() { ++deferred; };
-        const camel::runtime::GraphBlockLoad answer =
-            camel::runtime::loadGraphBlock(block, loadContext);
-        check(
-            answer.loaded && !answer.deferred && deferred == 0 && answer.graph != nullptr,
-            "the deferred block loads once its target graph is bound");
-        loaded = answer.graph;
-    }
-    if (loaded != nullptr) {
-        const camel::core::type::TupleType *staticType = loaded->staticDataType();
-        const auto staticSlots                          = loaded->staticSlots();
-        ::Function *value                               = nullptr;
-        for (std::size_t i = 0; staticType != nullptr && i < staticSlots.size(); ++i) {
-            const camel::core::type::Type *slotType = staticType->typeAt(i);
-            if (slotType == nullptr || slotType->code() != camel::core::type::TypeCode::Function ||
-                staticSlots[i] == 0) {
-                continue;
-            }
-            value = camel::core::rtdata::fromSlot<::Function *>(staticSlots[i]);
+    // The resolver the check uses: the value's key names graph 1 and waits while the program does
+    // not hold graph 1 yet; it knows no other key.
+    const std::function<camel::runtime::GraphNameTarget(camel::core::SymId)> valueResolver =
+        [&program, valueName](camel::core::SymId name) -> camel::runtime::GraphNameTarget {
+        camel::runtime::GraphNameTarget target;
+        if (name != valueName) {
+            return target;
         }
+        target.known = true;
+        if (program.graph(camel::runtime::GraphId{1}) == nullptr) {
+            target.pending = true;
+            return target;
+        }
+        target.graph = camel::runtime::GraphId{1};
+        return target;
+    };
+    loadContext.resolveFunctionName = valueResolver;
+    // A key the resolver does not know is refused by the load, naming the key. The resolvers below
+    // know the fixture's declared function by its name and no other key.
+    const camel::core::SymId unknownName = camel::core::internSymbol("unitfn_lib::u_not_there");
+    {
+        std::vector<camel::core::SymId> names = refNames;
+        names[staticRef]                      = unknownName;
+        loadContext.refNames = std::span<const camel::core::SymId>(names.data(), names.size());
+        const camel::runtime::GraphBlockLoad refused =
+            camel::runtime::loadGraphBlock(block, loadContext);
         check(
-            value != nullptr && value->targetKind() == ::FunctionTargetKind::Graph &&
-                value->graph() == inc && value->closureType() != nullptr &&
-                value->closureType()->size() == 0,
-            "the block reads back a function value that names the reference's graph and an empty "
-            "closure");
+            !refused.loaded && !refused.deferred &&
+                refused.detail.find("does not resolve") != std::string::npos &&
+                refused.detail.find("unitfn_lib::u_not_there") != std::string::npos,
+            "a by-name function value whose key the resolver does not know is refused naming the "
+            "key");
+        std::cout << "     the unknown key said: " << refused.detail << '\n';
+        loadContext.refNames = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
     }
-    program.bind(blockId, nullptr);
+    // A key the resolver knows but the target program holds no graph for is refused by the load.
+    {
+        loadContext.resolveFunctionName =
+            [](camel::core::SymId) -> camel::runtime::GraphNameTarget {
+            camel::runtime::GraphNameTarget target;
+            target.known = true;
+            target.graph = camel::runtime::GraphId{5};
+            return target;
+        };
+        const camel::runtime::GraphBlockLoad refused =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        check(
+            !refused.loaded && !refused.deferred &&
+                refused.detail.find("whose graph the target program does not hold") !=
+                    std::string::npos,
+            "a by-name function value whose graph the target program does not hold is refused");
+        std::cout << "     the unheld graph said: " << refused.detail << '\n';
+    }
+    // The check's own resolver again: the value's key names graph 1, and waits while the program
+    // does not hold graph 1 yet.
+    loadContext.resolveFunctionName = valueResolver;
+    // A key whose graph the program does not hold yet leaves the slot empty and waits: the load
+    // hands the value to `fillGraphBlockFunctionValues`, which resolves the key again.
+    {
+        const camel::runtime::GraphBlockLoad waiting =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        ::Function *value = nullptr;
+        check(
+            waiting.loaded && !waiting.deferred && waiting.graph != nullptr &&
+                waiting.deferredFunctionValues.size() == 1 &&
+                functionSlotOf(waiting.graph, &value) < waiting.graph->staticSlots().size() &&
+                value == nullptr,
+            "a by-name function value whose graph is not held yet waits empty for its fill");
+        std::cout << "     the waiting load said: "
+                  << (waiting.detail.empty() ? "loaded" : waiting.detail) << '\n';
+        if (waiting.loaded && waiting.graph != nullptr) {
+            program.bind(camel::runtime::GraphId{1}, inc);
+            const std::string detail = camel::runtime::fillGraphBlockFunctionValues(
+                program, waiting.deferredFunctionValues, unitfnTable);
+            functionSlotOf(waiting.graph, &value);
+            check(
+                detail.empty() && value != nullptr &&
+                    value->targetKind() == ::FunctionTargetKind::Graph && value->graph() == inc &&
+                    value->nameSym() == valueName && value->closureType() != nullptr &&
+                    value->closureType()->size() == 0,
+                "the fill makes the function value over the graph its key resolves to and an empty "
+                "closure");
+            if (!detail.empty()) {
+                std::cout << "     the fill said: " << detail << '\n';
+            }
+            program.bind(blockId, nullptr);
+            program.bind(camel::runtime::GraphId{1}, nullptr);
+        }
+    }
+    // Once the program holds the graph, a load makes the value itself.
+    program.bind(camel::runtime::GraphId{1}, inc);
+    {
+        const camel::runtime::GraphBlockLoad answer =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        ::Function *value = nullptr;
+        check(
+            answer.loaded && answer.graph != nullptr && answer.deferredFunctionValues.empty() &&
+                functionSlotOf(answer.graph, &value) < answer.graph->staticSlots().size() &&
+                value != nullptr && value->targetKind() == ::FunctionTargetKind::Graph &&
+                value->graph() == inc && value->nameSym() == valueName &&
+                value->closureType() != nullptr && value->closureType()->size() == 0,
+            "a by-name function value whose graph the program holds is made at the load");
+        std::cout << "     the resolved load said: "
+                  << (answer.detail.empty() ? "loaded" : answer.detail) << '\n';
+        program.bind(blockId, nullptr);
+    }
 
     // The tag's two words sit at the end of the static section: the graph's last static slot is
     // the function value, so the closure type is the static section's final word and the reference
@@ -1404,21 +1515,16 @@ void checkFunctionConstants(const std::filesystem::path &root) {
         std::cout << "     the reference outside the table said: " << outside.detail << '\n';
     }
     {
-        std::vector<camel::runtime::GraphId> namedRefs = refs;
-        namedRefs[2]                                   = camel::runtime::kInvalidGraphId;
-        loadContext.refs                               = std::span<const camel::runtime::GraphId>(
-            namedRefs.data(), namedRefs.size());
         std::vector<camel::core::SymId> names = refNames;
-        names[2] = camel::core::internSymbol("unitfn_lib::u_inc");
-        loadContext.refNames =
-            std::span<const camel::core::SymId>(names.data(), names.size());
+        names[staticRef]                      = camel::core::kEmptySym;
+        loadContext.refNames = std::span<const camel::core::SymId>(names.data(), names.size());
         const camel::runtime::GraphBlockLoad refused =
             camel::runtime::loadGraphBlock(block, loadContext);
         check(
-            !refused.loaded && refused.detail.find("names its graph by name") != std::string::npos,
-            "a function value that names its graph by name is refused by a load");
-        std::cout << "     the by-name variant said: " << refused.detail << '\n';
-        loadContext.refs     = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
+            !refused.loaded && !refused.deferred &&
+                refused.detail.find("invalid graph reference without a name") != std::string::npos,
+            "a by-name block whose load gives its reference no name is refused");
+        std::cout << "     the unnamed reference said: " << refused.detail << '\n';
         loadContext.refNames = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
     }
     {
@@ -1429,7 +1535,7 @@ void checkFunctionConstants(const std::filesystem::path &root) {
             camel::runtime::loadGraphBlock(oldVersion, loadContext);
         check(
             !refused.loaded &&
-                refused.detail.find("block version 3.2; this build reads 3.3") != std::string::npos,
+                refused.detail.find("block version 3.2; this build reads 3.4") != std::string::npos,
             "a block written by the version before the function value is refused as another "
             "version");
         std::cout << "     the version-3.2 block said: " << refused.detail << '\n';

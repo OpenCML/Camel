@@ -151,7 +151,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
     std::span<const std::uint32_t> originIds,
     std::span<const UnitBodyInstancePlacement> instancePlacements,
     std::span<const std::uint32_t> nestedGraphNumbers,
-    const camel::runtime::EnvTable *functionTable) {
+    const camel::runtime::EnvTable *functionTable,
+    std::function<std::optional<std::uint32_t>(std::string_view)> envNameNumber) {
     if (body.unit.empty()) {
         return refuse("the body names no unit");
     }
@@ -337,7 +338,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
         true,
         instancePlacements,
         nestedGraphNumbers,
-        functionTable);
+        functionTable,
+        std::move(envNameNumber));
     if (!load.loaded) {
         return refuse(std::move(load.detail));
     }

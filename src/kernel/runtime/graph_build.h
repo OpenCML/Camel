@@ -317,6 +317,20 @@ struct GCGraphBuildAccess {
     /// counts into the pool and taken the pool's own for the rest. Until then the graph gives no
     /// count back, so a commit refused before that leaves the counts with the draft.
     static void poolOwnsStaticCounts(GCGraph *graph) { graph->poolOwnsCounts_ = true; }
+
+    /// Stores a value the load made after the graph was bound (a deferred function constant) into
+    /// static slot `index` and makes the graph's pool the holder of the value's one count: the
+    /// value was just made with its creator's count and the slot takes that count, as the load's
+    /// own rebuild does. The pool gives the count back when the graph goes; the bit is set for a
+    /// graph whose load held no top-level object constant and so had not owned counts before.
+    static void setStaticSlot(GCGraph *graph, size_t index, slot_t value) {
+        if (graph == nullptr || graph->staticArea() == nullptr ||
+            graph->staticDataType() == nullptr) {
+            return;
+        }
+        graph->staticArea()->set<slot_t>(index, value, graph->staticDataType());
+        graph->poolOwnsCounts_ = true;
+    }
 };
 /// The shape and the bytes of the frozen payload of `draft`. A caller that builds a graph from
 /// part of a draft's nodes names them in `live` (sorted draft ids): the nodes the draft holds

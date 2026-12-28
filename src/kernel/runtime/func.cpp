@@ -115,35 +115,37 @@ void Function::visitRefs(const RefVisitor &visit, const type::Type *type) {
 Function *Function::create(
     camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
-    const std::source_location &site) {
-    return createAt(site, graph, tupleType, allocator, envTable);
+    camel::core::SymId name, const std::source_location &site) {
+    return createAt(site, graph, tupleType, allocator, envTable, name);
 }
 
 Function *Function::createAt(
     const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
-    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+    camel::core::SymId name) {
     GUARD(
         envTable != nullptr,
         "Internal error: a function value is made over a graph without the table of the graph "
         "that holds it; every function value is born carrying its table");
-    return createImpl(site, graph, tupleType, allocator, envTable);
+    return createImpl(site, graph, tupleType, allocator, envTable, name);
 }
 
 Function *Function::createConstant(
     camel::runtime::GCGraph *graph, const type::Type *tupleType,
     camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
-    const std::source_location &site) {
-    return createConstantAt(site, graph, tupleType, allocator, envTable);
+    camel::core::SymId name, const std::source_location &site) {
+    return createConstantAt(site, graph, tupleType, allocator, envTable, name);
 }
 
 Function *Function::createConstantAt(
     const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
-    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+    camel::core::SymId name) {
     GUARD(
         envTable != nullptr,
         "Internal error: a constant function value is made over a graph without the table of the "
         "graph that holds it; every function value is born carrying its table");
-    return createImpl(site, graph, tupleType, allocator, envTable);
+    return createImpl(site, graph, tupleType, allocator, envTable, name);
 }
 
 Function *Function::createOver(
@@ -206,7 +208,8 @@ Function *Function::createOver(
 
 Function *Function::createImpl(
     const std::source_location &site, camel::runtime::GCGraph *graph, const type::Type *tupleType,
-    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+    camel::core::SymId name) {
     GUARD(
         graph != nullptr,
         "Runtime Function graph cannot be null: a function value must hold the graph it is of");
@@ -225,6 +228,9 @@ Function *Function::createImpl(
     // graph's by-name callees resolve in (its program's root table for the root graph), and the
     // pair (graph, table) is what the program manager answers for later.
     target.graph.envTable = envTable;
+    // A function constant of the static area that was written by name keeps the name it was made
+    // under; a value made by value names none.
+    target.graph.name = name;
     return camel::rt::makeSizedAt<Function>(
         site,
         sizeof(Function) + sizeof(FunctionTarget) + Tuple::allocSize(tt->size()),
