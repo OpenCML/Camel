@@ -310,7 +310,7 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 } // namespace
 
-FastVMSchedPass::~FastVMSchedPass() = default;
+FastVMSchedPass::~FastVMSchedPass() { releasePcOriginsImage(); }
 
 size_t FastVMSchedPass::bytecodeCount() const {
     return hostImage_ != nullptr ? hostImage_->codeCount() : bytecodes_.size();
@@ -767,12 +767,48 @@ void FastVMSchedPass::dropJitEntry(camel::runtime::FastVmCodeEntry &entry) {
     std::atomic_ref<uintptr_t>(entry.flags).store(0, std::memory_order_release);
 }
 
+void FastVMSchedPass::openPcOriginsImage() {
+    if (&bytecodes_ != &ownBytecodes_) {
+        return; // a host's image publishes its own rows
+    }
+    releasePcOriginsImage();
+    camel::source::source_context_ptr_t source =
+        context_ ? context_->sourceContext() : camel::source::source_context_ptr_t{};
+    if (!source) {
+        return;
+    }
+    pcOriginsSource_ = source;
+    pcOriginsImage_  = source->debugMap().openCodeImage();
+}
+
+void FastVMSchedPass::releasePcOriginsImage() {
+    if (pcOriginsImage_ == camel::source::kInvalidCodeImageId) {
+        return;
+    }
+    if (auto source = pcOriginsSource_.lock()) {
+        source->debugMap().releaseCodeImage(pcOriginsImage_);
+    }
+    pcOriginsImage_ = camel::source::kInvalidCodeImageId;
+    pcOriginsSource_.reset();
+}
+
 void FastVMSchedPass::precompile(
     const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot) {
     GUARD(runtimeRoot != nullptr, "Runtime root graph is null.");
     const camel::profile::PhaseScope timed("fvm:bytecode");
-    auto linked =
-        compileAndLink(context_, program, runtimeRoot, compileStrategyNamed(config_.passName));
+    // The pass's bytecode vector is replaced by this run's compile below, so the rows of the image
+    // it was are dropped now and a fresh image is opened for the rows this compile publishes. The
+    // release comes first: a fresh image could lay its first range where the old one had a range,
+    // and the old image's rows must not answer for it while they are still held. Entries an
+    // earlier image left in version state carry their own image's id, so the leases they release
+    // here reach no row of the new image.
+    openPcOriginsImage();
+    auto linked = compileAndLink(
+        context_,
+        program,
+        runtimeRoot,
+        compileStrategyNamed(config_.passName),
+        pcOriginsImage_);
     codeSpace_  = std::make_shared<CodeSpace>();
     bytecodes_  = std::move(linked.codes);
     bytecodes_.reserve(bytecodes_.size() + std::max(kLateBytecodeReserve, bytecodes_.size() * 4));
@@ -817,6 +853,21 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
     }
     camel::runtime::FastVmCodeEntry &entry = state.active();
     entry.codeLease                        = std::make_shared<CodeLease>(codeSpace_, start, length);
+    // The range's rows go with the range: while the version holds the range its pcs are answered
+    // from this image's rows, and when the version is freed the rows are dropped so a reuse of
+    // the range by another version of the graph does not read them. The image is kept by id and
+    // the debug map by weak view: the hook runs after its image may have been released (the pass
+    // replaced its bytecode), and an id that is gone releases nothing.
+    if (pcOriginsImage_ != camel::source::kInvalidCodeImageId) {
+        const camel::source::code_image_id_t image               = pcOriginsImage_;
+        const camel::runtime::GraphId graphId                    = graph->id();
+        const std::weak_ptr<camel::source::SourceContext> source = pcOriginsSource_;
+        entry.codeLease->onRelease.push_back([source, image, graphId, start] {
+            if (auto liveSource = source.lock()) {
+                liveSource->debugMap().releasePcOrigins(image, graphId, start);
+            }
+        });
+    }
 #if ENABLE_FASTVM_JIT
     // An entry that already has its JIT code (a second lease of the same graph and program) keeps
     // the entry cleared with the new lease.
@@ -859,7 +910,7 @@ void FastVMSchedPass::compileLate(
             compileStrategyNamed(config_.passName),
             knownForProgram,
             at,
-            /*registerOrigins=*/false);
+            /*image=*/camel::source::kInvalidCodeImageId);
         if (const auto start = codeSpace_->allocate(probe.codes.size())) {
             at    = *start;
             inGap = true;
@@ -871,7 +922,8 @@ void FastVMSchedPass::compileLate(
         graph,
         compileStrategyNamed(config_.passName),
         knownForProgram,
-        at);
+        at,
+        pcOriginsImage_);
     if (inGap) {
         std::copy(linked.codes.begin(), linked.codes.end(), bytecodes_.begin() + at);
     } else if (bytecodes_.size() + linked.codes.size() > bytecodes_.capacity()) {
@@ -1353,6 +1405,12 @@ slot_t FastVMSchedPass::invoke(
     std::span<const slot_t> withArguments, std::span<const slot_t> closure) {
     GUARD(program != nullptr, "FastVM invoke needs the program the graph belongs to.");
     GUARD(graph != nullptr, "FastVM invoke needs a graph.");
+    // A pass that compiles on its first call without a run through `apply` (a test pass does) has
+    // opened no image yet, and the graph is compiled into the pass's own vector on its first call.
+    // Open it here then.
+    if (pcOriginsImage_ == camel::source::kInvalidCodeImageId && &bytecodes_ == &ownBytecodes_) {
+        openPcOriginsImage();
+    }
     // The run the values live in. `apply` opens this same scope around a whole program, and a call
     // made from inside that run -- an operator that asks the scheduler for a graph, the way `jit:exec`
     // does once per `#jit` call -- is already in it: opening a second run scans every graph of the
@@ -2180,11 +2238,11 @@ void FastVMSchedPass::attachJitEntry(camel::runtime::GCGraph *graph, JitEntryFn 
         return;
     }
     const std::weak_ptr<JitGraphCache> cache = jitCache_;
-    lease->onRelease                         = [cache, fn] {
+    lease->onRelease.push_back([cache, fn] {
         if (const auto alive = cache.lock()) {
             alive->forget(fn);
         }
-    };
+    });
 }
 
 JitEntryFn FastVMSchedPass::jitFnOf(camel::runtime::GCGraph *graph) const {

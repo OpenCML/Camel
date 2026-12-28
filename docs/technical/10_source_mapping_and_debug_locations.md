@@ -61,7 +61,7 @@
 
 - `GraphId -> OriginId`
 - `node entity id -> OriginId`
-- `bytecode pc -> OriginId`
+- `code image id -> (GraphId, range) -> bytecode pc -> OriginId`（行按代码映像分组：映像释放整组删，版本归还的区间删该范围的行；查询先定映像再查行，该映像在这一 pc 没有行就答没有，不落到旧映像）
 
 这样 debugger 和 runtime 可以先定位到执行实体，再反查 `OriginId -> primarySpan -> line/column`。
 
@@ -150,7 +150,7 @@
 
 当前做法是：
 
-- FastVM 编译 bytecode 时，把 `node 实体 id -> OriginId` 转成 `pc -> OriginId`
+- FastVM 编译 bytecode 时，把 `node 实体 id -> OriginId` 转成 `pc -> OriginId`，按代码映像发布（`DebugMap::setPcOrigins`）：每条区间带范围，映像和版本区间释放时删行，只有转储、不执行的编译不登记行
 - FastVM / NodeVM 执行时，把当前 `pc` 或 node 实体 id 写入 `SourceContext.currentRuntimeOrigin`
 - `DiagnosticBuilder::commit(...)` 若没有显式 `.at(...)`，会回退使用当前 runtime origin
 

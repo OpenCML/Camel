@@ -1194,20 +1194,21 @@ bytecode_vec_t compile(
 
 LinkedBytecodeResult compileAndLink(
     context_ptr_t ctx, const camel::runtime::Program &program, camel::runtime::GCGraph *entry,
-    const CompileStrategy &opt) {
+    const CompileStrategy &opt, camel::source::code_image_id_t image) {
     return compileAndLinkFrom(
         std::move(ctx),
         program,
         entry,
         opt,
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
-        0);
+        0,
+        image);
 }
 
 LinkedBytecodeResult compileAndLinkFrom(
     context_ptr_t ctx, const camel::runtime::Program &program, camel::runtime::GCGraph *entry,
     const CompileStrategy &opt, const KnownEntryPc &known, size_t baseOffset,
-    bool registerOrigins) {
+    camel::source::code_image_id_t image) {
     std::vector<camel::runtime::GCGraph *> uniqueGraphs =
         camel::runtime::collectReachableGraphs(program, entry);
     reverse(uniqueGraphs.begin(), uniqueGraphs.end());
@@ -1218,13 +1219,13 @@ LinkedBytecodeResult compileAndLinkFrom(
         opt,
         known,
         baseOffset,
-        registerOrigins);
+        image);
 }
 
 LinkedBytecodeResult compileAndLinkGraphs(
     context_ptr_t ctx, const camel::runtime::Program &program,
     std::span<camel::runtime::GCGraph *const> uniqueGraphs, const CompileStrategy &opt,
-    const KnownEntryPc &known, size_t baseOffset, bool registerOrigins) {
+    const KnownEntryPc &known, size_t baseOffset, camel::source::code_image_id_t image) {
     bytecode_vec_t linked;
     std::vector<BytecodeIndex> graphs;
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap;
@@ -1289,16 +1290,21 @@ LinkedBytecodeResult compileAndLinkGraphs(
         }
 
         linked.insert(linked.end(), codes.begin(), codes.end());
-        if (auto sourceContext = registerOrigins && ctx ? ctx->sourceContext() : nullptr) {
-            // The graph's table, addressed by the pc the image gives it: `start` is where this
-            // graph's first instruction sits, so the row a frame's pc asks for is the one the
-            // compiler emitted for that instruction.
+        if (auto sourceContext = image != camel::source::kInvalidCodeImageId && ctx
+                                     ? ctx->sourceContext()
+                                     : nullptr) {
+            // The rows of the graph's range in the image this compile lays out: `start` is where
+            // this graph's first instruction sits and `codes.size()` is how far the range runs, so
+            // the row a frame's pc asks for is the one the compiler emitted for that instruction.
+            // The range is registered whole, empty rows or not (DebugMap::setPcOrigins): a pc in
+            // it is answered from this image and not from a row an earlier image left there.
             std::unordered_map<size_t, camel::source::origin_id_t> pcOrigins;
             pcOrigins.reserve(localPcOrigins.size());
             for (const auto &[localPc, origin] : localPcOrigins) {
                 pcOrigins.emplace(start + localPc, origin);
             }
-            sourceContext->debugMap().setPcOrigins(runtimeGraph->id(), std::move(pcOrigins));
+            sourceContext->debugMap()
+                .setPcOrigins(image, runtimeGraph->id(), start, codes.size(), std::move(pcOrigins));
         }
     }
 

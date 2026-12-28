@@ -55,6 +55,17 @@ void fastVmSafepointSlowPath() {
     camel::core::mm::autoSpace().safepoint("fastvm call boundary");
 }
 
+FastVMHostImage::~FastVMHostImage() {
+    if (pcOriginsImage_ == camel::source::kInvalidCodeImageId) {
+        return;
+    }
+    if (auto source = pcOriginsSource_.lock()) {
+        source->debugMap().releaseCodeImage(pcOriginsImage_);
+    }
+    pcOriginsImage_ = camel::source::kInvalidCodeImageId;
+    pcOriginsSource_.reset();
+}
+
 void FastVMHostImage::build(
     const ctx::context_ptr_t &context, const camel::runtime::Program &program,
     std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs, bool emitWaits) {
@@ -68,6 +79,15 @@ void FastVMHostImage::build(
         }
         return;
     }
+    // The rows of the ranges the compile lays out are published under an image of the debug map
+    // opened here. The image is released with the host image; appendGraph() publishes under the
+    // same image, and no range of a host image is reclaimed while the image stands.
+    if (context) {
+        if (auto source = context->sourceContext()) {
+            pcOriginsSource_ = source;
+            pcOriginsImage_  = source->debugMap().openCodeImage();
+        }
+    }
     // The one request that asks for the chain instructions: this compile is done for the parallel
     // scheduler, whose idle threads are the only ones that can take a chain. std::fvm and std::jit
     // ask through compileStrategyNamed and leave the question alone.
@@ -80,7 +100,8 @@ void FastVMHostImage::build(
         graphs,
         request,
         [](camel::runtime::GCGraph *) { return std::optional<size_t>{}; },
-        0);
+        0,
+        pcOriginsImage_);
     codes_   = std::move(linked.codes);
     graphs_  = std::move(linked.graphs);
     entries_ = std::move(linked.offsetMap);
@@ -246,7 +267,8 @@ size_t FastVMHostImage::appendGraph(
         [this, &program](camel::runtime::GCGraph *candidate) {
             return entryOf(candidate, &program);
         },
-        base);
+        base,
+        pcOriginsImage_);
     const auto graphEntry = linked.offsetMap.find(graph);
     if (graphEntry == linked.offsetMap.end()) {
         throwRuntimeFault(
