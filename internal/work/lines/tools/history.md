@@ -491,3 +491,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **fsh-dev 两提醒判定（D-163/164）**：1052 落后由决策者先把 integration 合进 fsh-dev（冲突取尖）推好，再告合并位合一次（树与尖同、不白编）；此前不合不动；工具改 d5b5bc9732 不等它。**883 merge-stalled 判**：卡 after=970、探针 `5d96e04358`、落后 110——等 970、非停摆，不合不删。
 - **1060 两条裁定（D-165，都在 1060 做完不留红；等 1052 落后换底再交、compile 批）**：甲 tensor 按定义表给名字导出——检查器认不全：`scripts/stdlib-declarations.mjs` 认出 `X->name` 取名记 loopVariable，同核「外面先问 `isDeclaredOperator(同一名字)`」与「名字都在 tensor 计算签名记录里」两件，缺一仍报错；加两条自测（有跳过判断通过、无则报错）；不改 tensor 源码、不抄字面量。乙 para 空模块——整删模块不给空模块开关：src/stdlib/para.cml、src/stdlib/para/、cmake/layout-blocks.cmake 行、scripts/stdlib-reference.mjs para 行并重生成 docs/stdlib-reference.md、src/stdlib/tiles/README.md 提及、test/plan-selection.json 与 selection/coverage-table.json 行、resources/names.cml、interface_rows_all.cml、registry_all.cml import 与期望、module_cache_interface_rows 计划与 module-cache-graph-compare 自测名单、ast_hashes 行；`test/plans/feat/para` 不动。
 - **1060 漏迁四处**（lane-p6-audit 已交 6df8f448b2 + 5ef6b06a0e，本批只记）：nn 循环优化器组字面名、tensor `fuse` 补进 kDeclaredOperators、transforms 删导出循环+工厂、jit 去 passes_only；local checks 6→2；gate 读数在跑。
+
+## 2026-12-28T19:56+08:00 1061 快车道在跑；check-tail「基红」更正为跑法差异
+- **1061**：seat-2 19:52 起快车道合并（`lane/C-1216-1061-remote-startup-wait@944bffdafc`），等落点；落点后补「合后第一趟真运行」最小运行读数。
+- **1048 落点** `90441281a9`（seat-2 快车道 exit 0，staging 镜像随之到 90441281a9；1039 exit 8 镜像债清）。
+- **check-tail「基上 67/1 红」更正**：是跑法差异不是基红——`pwsh -NoProfile -File` 下 PS7 `ConvertFrom-Json` 把整数读回成 Int64、`-is [int]` 不成立（67/1）；**Windows PowerShell 5.1**（`powershell -NoProfile -ExecutionPolicy Bypass -File`，即 `scripts/lib/self-tests.mjs` 在 win32 走的一支）exit 0、67/0。`merge-batch` 自测门走后者、绿；不拦、不改测试。两处复现记录 `D:\Temp\merge-seat-2\checktail-base*.log`。

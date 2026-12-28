@@ -1014,3 +1014,6 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 ## 2026-12-28T13:42+08:00 1039 落 53c08095ae0（卡关）；red-tests 余卡盘点
 - 1039 关（commit 53c08095ae0，在尖；见 tools/history 13:42 条）。1039 命中「枝已合入、卡开」已清。
 - 余卡盘点（lane-reds-448）：679（Tiles LOOP 体/臂成段；原派 frontend-typing 后转 887，卡开无人）、908（G5 fold 重载匹配）、910（G13/G14 jgir loop_body 区域 2 vs 1、sync_block 图序）、912（G16 debugger vjp_div_neg 融合组）、922（agree_with_fvm 21 条归因）——**都只是未派/等空车道，无技术挡**。910 由 lane-reds-448 接（枝 `lane/C-1216-910-jgir-loop-parts` 从 abdd7cfc6d 起、已 bind）：先复现两条再对 94cd2facb3/b5e30f72d5/06bba0bfa97 二分，修法或期望依据；679/908/912/922 记排班，等 1048/949/1038/1028 交回落点腾位后派。
+
+## 2026-12-28T19:56+08:00 912 派 lane-moved-witness
+- **912** 派 lane-moved-witness（958 挂起后；枝 `lane/C-1216-912-g16-debugger-fusion` 从 `90441281a9`；G16 debugger vjp_div_neg 融合组停点不报，dap_fusion_group 30 项 9 败；候选 e9fc2badd3 12-25 loop 流微分/融合组读法；点名复现、二分到引入提交，判 VJP 标签还是 debugger 读法；修法或期望依据；点名前后读数）。red-tests 在做：910（lane-reds-448）、912（moved-witness）、922（fact-layer）。
