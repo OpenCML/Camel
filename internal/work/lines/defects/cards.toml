@@ -69,3 +69,8 @@ done = "grad_vmap_f 四后端转绿（vmap_grad_f 归 998）；线性函数 tran
 id = "C-1216-1001"
 do = "带捕获 lambda 当实参进 fold/map/用户 HOF，捕获路丢、四后端 grad 给 0（错答案）：按『函数值=代码+捕获』，转置带函数实参的调用时其捕获即本次调用输入、余切一路交回（不按 fold/map 名补）；今日修不到先单独落点名拒绝堵静默 0（修好同笔撤），回报写明走哪条；369/368 不再取。"
 done = "fold、map、用户高阶函数各一（捕获两量一例、lambda 套 lambda 一例）四后端 grad 对有限差分或点名拒；库版 vjp 与 jvp 同例读数（对则进两边都跑的计划）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1008"
+do = "jvp 对预置 map/fold 传带捕获 lambda 内部图不变量错（jvp_of_prelude::map/fold 收到提升后闭包当 with 参数、期望 (item:float)=>float）；jvp lift 把提升后闭包传给未提升的 with 端口；定位修、不按名补；读数 jvp(map_n)/jvp(fold_n) 对有限差分。"
+done = "jvp 对预置 map/fold+捕获闭包四后端与有限差分对（或点亮名拒）；用户 HOF jvp 对例进两边都跑的计划；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
