@@ -1560,6 +1560,7 @@ fe6f62b407da881f ok test/cases/compile/match_guard/literal_type.cml
 8d1c7d4b44d1c000 ok test/cases/compile/match_guard/tagged_missing_null.cml
 b0ca8ffdc7e02f23 ok test/cases/compile/match_type/array_dims.cml
 0c5260e3108dbe23 ok test/cases/compile/match_type/array_shape.cml
+2134132d3b7ae0ca ok test/cases/compile/match_type/array_through_open_element.cml
 f2263b7045a379a8 ok test/cases/compile/match_type/err_unreachable_array.cml
 a19988dd4884d51f ok test/cases/compile/match_type_guard/err_shape_of_string.cml
 e47df02a3b765d28 ok test/cases/compile/match_type_guard/guard_cache.cml
