@@ -15,13 +15,16 @@ desc = "The references the execution plan says come back, printed (test::plan_re
 # or `feat/opt` would move those plans' summaries, and "the table was added and no reading moved" is
 # exactly what is being claimed. A reading added on top is this file's job.
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
+args = ["${case}", "test::plan_refs"]
+expect_exit = 0
+
 [[tests]]
 name = "plan_refs.counted_box"
 desc = "The counted-box program, read through `test::plan_refs` twice in one pipeline: every graph balances (`produced + copies + incoming = give-backs + handoffs + kept`), every reference that comes back belongs to a value the table counts, the two prints are the same bytes, and the program still prints what it printed."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 args = ["${case}", "test::plan_refs", "test::plan_refs"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout
@@ -81,10 +84,7 @@ verify_script = '''
 [[tests]]
 name = "plan_refs.closure_holder"
 desc = "One reference held by a closure and by the call that made it: the table names the value the closure carries and says where its reference comes back, which is the shape the plan has to describe before any count can follow the holders. A capture is a use at the BIND that builds the closure: the closure holds its own count on what it carries, so the producer's reference comes back there and the value stays live through the closure's use."
-kind = "behavior"
 case = "../../../cases/consistency/values/ref_one_cell_two_holders.cml"
-args = ["${case}", "test::plan_refs"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout
@@ -132,10 +132,6 @@ verify_script = '''
 [[tests]]
 name = "plan_refs.last_use_column"
 desc = "Route 4's column, pinned: for a value the plan counts, the position after which it is never read again. The `burn` graph of the counted-box case makes a box at position 1 and reads it at position 2, so the column answers 2 and the entry that hands the producing reference back sits there; a counted value `main` makes and nothing reads answers `none`, which is an answer: its reference comes back at its own position. The count reaches the values whose types it owns, so `main`'s column names the arrays the loop builds as well as the box, while a scalar answer has no row and no column; the entries printed beside the table must balance row by row (`produced + incoming + retains == give-backs + handoffs + kept`)."
-kind = "behavior"
-case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
-args = ["${case}", "test::plan_refs"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout

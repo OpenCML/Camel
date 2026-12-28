@@ -26,106 +26,59 @@ tags = ["feat", "tools", "module-cache", "cache"]
 # The fixture and its expected counts live in `test/tools/envtable/main.cpp`; the check writes only
 # inside its scratch directory and prints counts and stable names, never a path, address or hash.
 
-[[tests]]
-name = "1a.table_membership"
-desc = "The tables of a cold load and a cache-hit load: the five fixture modules each have one table and fourteen entries in all, and the loaded ambient prelude and types modules have their tables too; purelib's table holds both overloads of `add` under one qualified name with different signatures and graphs, and its non-exported `hidden`; lib's table holds its three functions and two instances each of `scale` (differing type argument) and `keep` (same type argument, different constant argument), all under their template's name and table; a declared function nothing calls is a plain entry whose graph the program holds and names -- a unit's output is all its declared function graphs; no template declaration, top-level value or type is an entry and no instance is in a requester's table; the same tables come back from a load that takes the function-only module's body from its cache, and a builder refuses an undeclared module, a duplicate entry key, a missing graph, a module declared twice and an unknown import while allowing a self-import and a valid entry."
+[defaults]
 kind = "behavior"
 tool = "camel-envtable"
 case = "../../../tools/envtable/main.cpp"
-args = ["--membership"]
 expect_exit = 0
-expect_stdout_contains = ["envtable membership: ok tables=5 rows=14", "the program carries an environment table set", "the five fixture modules each have a table", "the ambient prelude and types modules have their tables", "the five fixture tables hold fourteen entries", "the two overloads of add are two entries in purelib's table", "the two overloads have different signatures", "a non-exported function is in its module's table", "a declared function nothing calls is a plain table entry", "scale has two instances in its template's table", "the two scale instances differ by their type argument", "keep has two instances in its template's table", "the two keep instances differ by their constant argument", "a plain key is the manifest byte order with empty argument lists", "an instance key is the manifest byte order with its arguments and kind", "a template declaration is not an entry; only its instances are", "an instance is in the table of its template's module, not a requester's", "a top-level value or a type is not a table entry", "the function-only module left a container beside its source", "the cache-hit load gives the same tables as the cold load", "the cache-hit load keeps purelib's three function entries", "an entry for an undeclared module is refused", "a duplicate entry key is refused", "a module declared twice is refused", "an import to an undeclared module is refused", "a module's self-import is allowed and links nothing", "a valid entry builds a table that finds its own key", "a different overload ordinal is a different key", "a different module identity is a different key", "same-signature overloads are two entries, not a duplicate"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "1a.table_membership"
+desc = "The tables of a cold load and a cache-hit load: the five fixture modules each have one table and fourteen entries in all, and the loaded ambient prelude and types modules have their tables too; purelib's table holds both overloads of `add` under one qualified name with different signatures and graphs, and its non-exported `hidden`; lib's table holds its three functions and two instances each of `scale` (differing type argument) and `keep` (same type argument, different constant argument), all under their template's name and table; a declared function nothing calls is a plain entry whose graph the program holds and names -- a unit's output is all its declared function graphs; no template declaration, top-level value or type is an entry and no instance is in a requester's table; the same tables come back from a load that takes the function-only module's body from its cache, and a builder refuses an undeclared module, a duplicate entry key, a missing graph, a module declared twice and an unknown import while allowing a self-import and a valid entry."
+args = ["--membership"]
+expect_stdout_contains = ["envtable membership: ok tables=5 rows=14", "the program carries an environment table set", "the five fixture modules each have a table", "the ambient prelude and types modules have their tables", "the five fixture tables hold fourteen entries", "the two overloads of add are two entries in purelib's table", "the two overloads have different signatures", "a non-exported function is in its module's table", "a declared function nothing calls is a plain table entry", "scale has two instances in its template's table", "the two scale instances differ by their type argument", "keep has two instances in its template's table", "the two keep instances differ by their constant argument", "a plain key is the manifest byte order with empty argument lists", "an instance key is the manifest byte order with its arguments and kind", "a template declaration is not an entry; only its instances are", "an instance is in the table of its template's module, not a requester's", "a top-level value or a type is not a table entry", "the function-only module left a container beside its source", "the cache-hit load gives the same tables as the cold load", "the cache-hit load keeps purelib's three function entries", "an entry for an undeclared module is refused", "a duplicate entry key is refused", "a module declared twice is refused", "an import to an undeclared module is refused", "a module's self-import is allowed and links nothing", "a valid entry builds a table that finds its own key", "a different overload ordinal is a different key", "a different module identity is a different key", "same-signature overloads are two entries, not a duplicate"]
 
 [[tests]]
 name = "1a.import_reads_target_table"
 desc = "An import link reaches the target module's table in the same set and copies nothing: main's table links the modules whose plain and instance entries it names and the ambient modules whose names it uses, other's table links its one imported module, and the modules with no imports have no links; an entry is found in its own table and not in the importer's, the importer reads the target's own entry through the link for a plain function, an instance of another module's template and a second requester's function, an instance stays in its template's table, links are sorted with one target per module, and an unknown key is answered by no table."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--imports"]
-expect_exit = 0
 expect_stdout_contains = ["envtable imports: ok tables=5 rows=14", "main's table links the modules whose entries it names", "main links only the modules it imports, its named targets and the ambient modules", "other's table links its one imported module", "purelib's table links nothing", "lib's table links nothing", "the type-only module's table links nothing", "import links are sorted by target module key", "a table links a target module at most once", "an import link names another table in the same set", "an import link points at the table of the module it names", "the importer's own table does not hold the target's entry", "the importer reads the target table's entry through its import link", "the importer reads a second target module's entry through its import link", "the requester reads an instance from its template's table through its import link", "an instance requested by the importer stays in its template's table", "the importer reads a second requester's function through its import link", "a target table does not answer an unknown key", "an importer does not answer an unknown key"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "1a.table_build_adds_no_graph"
 desc = "A table names only graphs the load already built: every entry's graph is one the program holds at its id and has a name, the entries name distinct graphs and there are as many entries as named graphs, the program's root is not an entry, a lookup adds neither a graph nor a node, and building a table set over an existing graph adds no graph or node to the program while a lookup and the fresh set leave the load's tables unchanged."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--no-graph"]
-expect_exit = 0
 expect_stdout_contains = ["envtable no-graph: ok tables=5 rows=14", "the program has graphs and nodes to read", "every table entry names a graph the program already has", "the table entries name distinct graphs", "the number of distinct graphs named by entries is the number of entries", "a table lookup adds no graph and no node", "a table set can be built over a graph the program already has", "building a table set adds no graph to the program", "the lookup and the fresh table set do not change the load's tables"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "1b.callee_ref_name"
 desc = "A direct call of a top-level function is a reference by name in the graph's reference table: the graph carries the environment-table entry's encoded key, the FUNC node has no callee graph id and resolves through the program's table to that entry's graph, and the graph leaves no by-value callee entry for it. A lambda or function value is still held and called by value. A program compiled with fresh graph ids has no environment tables and keeps its direct calls by value, so a definition or transform program never writes a name it cannot resolve."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--callee-refs"]
-expect_exit = 0
 expect_stdout_contains = ["envtable callee-refs: ok", "the fixture has the hidden function and the entry function", "a direct call to an environment-table entry is written by name", "a by-name direct call carries no graph id", "the graph's reference table carries the direct call by name", "the named direct call leaves no by-value callee entry", "the program resolves the named call to the table entry's graph", "the program resolves the named call by name to the table entry's graph", "the entry function's direct calls are written by name", "a lambda or function value is still held by value"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "1b.table_call_resolves"
 desc = "Every named direct call of the fixture's function graphs resolves through the program's environment tables to the graph its key names: the callee is the entry the key finds, the resolved graph belongs to the table its entry names, every calling graph belongs to a module table of its own, and the entry module's named call resolves to an imported module's entry."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--table-calls"]
-expect_exit = 0
 expect_stdout_contains = ["envtable table-calls: ok", "the entry module's main function has a table entry", "the fixture graphs hold named direct calls", "every named direct call resolves through the program's tables", "every named direct call resolves to the entry its key names", "every resolved callee belongs to the table its entry names", "every calling graph belongs to a module table", "the entry module's named call resolves to an imported module's entry"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "1b.function_table_pointer"
 desc = "A function value names the graph of its module's environment-table entry and the table its by-name callees resolve in: a value made with the program's table for its graph carries that module's table, and a value made with a table of its own keeps that table."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--function-tables"]
-expect_exit = 0
 expect_stdout_contains = ["envtable function-tables: ok", "the fixture has a function entry to make a value of", "a function value made for an entry names that entry's graph", "a function value made with the program's table for its graph finds the module's table", "a function value's own table is the table it was made with", "a function value with its own table still names the entry's graph"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "1b.rebind_direct_call"
 desc = "Changing a table function's graph gives the new program version a new graph and a new table, while the caller graph that calls it by name is taken over unchanged: the new program resolves the unchanged caller's call to the new graph, the old program and the old graph's table still resolve it to the old graph, old function values keep the old graph and old table, and new function values of the same entry name the new graph and new table."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--rebind"]
-expect_exit = 0
 expect_stdout_contains = ["envtable rebind: ok", "the fixture has a function entry to rebind", "another module function calls the entry by name", "before the change the caller's named call resolves to the old graph", "an old function value names the old graph and the old table", "the called function's constant is found in its static slots", "the commit produces a new program version", "the changed function is a new graph in the new program's table", "the caller graph is taken over unchanged, not re-encoded", "the new program resolves the unchanged caller's named call to the new graph", "the new program's named lookup answers the new graph", "the old program still resolves the caller's named call to the old graph", "the new program's table is a new table", "the old program keeps its table and the caller has a table in the new program", "a new function value names the new graph and the new table", "the old function value still names the old graph and the old table"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "1c.value_rewrite_two_graphs"
 desc = "Rewriting a graph that one function calls by name and another holds as a function value gives new versions to the rewritten graph, the graph that holds it by value, and the entry program's root (which holds the entry function value, whose program binding names the new program); the by-name caller, the entry function and an unrelated graph stay the same objects, their block bytes are identical before and after the commit, the old program and its function value keep the old graph, the new holder's function value names the new graph, the new program keeps the same set of graph ids, and it resolves the unchanged by-name caller to the new graph."
-kind = "behavior"
-tool = "camel-envtable"
-case = "../../../tools/envtable/main.cpp"
 args = ["--value-rewrite"]
-expect_exit = 0
 expect_stdout_contains = ["envtable value-rewrite: ok", "the value fixture's tables name target, other, named, by_value and main", "the named caller calls target by name and the program resolves it to the old graph", "by_value is the only graph that holds target by value", "the value holder's function constant names the old target graph", "the named caller and the unrelated graph freeze into graph blocks before the commit", "the rewritten function's constant is found in its static slots", "the commit produces a new program version", "the rewritten target is a new graph version", "the graph that holds target by value gets a new version", "the entry root graph gets a new version for its entry function value", "the by-name caller is taken over unchanged, same graph object", "the entry function is taken over unchanged, same graph object", "the unrelated graph is taken over unchanged", "the new program keeps the same set of graph ids", "only the rewritten graph, its by-value holder and the entry root get new versions", "the old function value still names the old target graph", "the new program resolves the unchanged by-name caller to the new graph", "the old program keeps its target and its resolution of the named call", "the new holder's function value names the new target graph", "the named caller's graph bytes are identical before and after the commit", "the unrelated graph's bytes are identical before and after the commit"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000

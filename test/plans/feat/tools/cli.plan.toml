@@ -10,79 +10,49 @@ desc = "Every camel command that compiles or loads the program reports the diagn
 # the fixed paths and pin the ones that were already right, all through one shared decision
 # (tools/camel-cli/module_failures.h).
 
-[[tests]]
-name = "cli.inspect_gct_reports_a_failed_build"
-tier = "slow"
-desc = "`inspect --gct` exits 1 and reports the diagnostics, with no construction tree, when the tree itself could not be built (an import of a missing module, a declaration module that exists and fails to load); a healthy program, a library, and errors found only after the tree is built (a semantic error, a later type error) still dump it, and a combined `--gct --gir` dump prints neither."
+[defaults]
 kind = "behavior"
 tool = "node"
-case = "../../../cases/tools/inspect/gct_failure.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "cli.inspect_gct_reports_a_failed_build"
+tier = "slow"
+desc = "`inspect --gct` exits 1 and reports the diagnostics, with no construction tree, when the tree itself could not be built (an import of a missing module, a declaration module that exists and fails to load); a healthy program, a library, and errors found only after the tree is built (a semantic error, a later type error) still dump it, and a combined `--gct --gir` dump prints neither."
+case = "../../../cases/tools/inspect/gct_failure.mjs"
 
 [[tests]]
 name = "cli.failed_program_paths"
 tier = "slow"
 desc = "run, check and --timeit all exit 1 on a semantic error, a missing import, an import that does not compile and a declaration module that fails to load; a failed --timeit run names the iteration and prints the diagnostics but no elapsed time and no summary, and an unknown pass is a failed iteration too."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/cli/failed_program_paths.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "cli.version_stamp"
 desc = "`camel --version` prints the footprint the build recorded in out/<tag>/build-info.json, in the pinned stamp's shape (the source fingerprint's first 12 hex digits, plus an optional git-describe suffix), and with the build type that install was configured with."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/cli/version_stamp.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
 [[tests]]
 name = "cli.arg_domains_match_the_cli"
 desc = "The value domains the runner refuses a plan for (`--gc-check`, `--gc-stress`, `--gc`) are read out of tools/camel-cli/config.cpp and src/core/mm/mm.cpp, and both sides still say the same thing: a value listed here that the CLI dropped, and a value the CLI gained that is not here (which would refuse a legal plan), are both failures."
-kind = "behavior"
-tool = "node"
 case = "../../../tools/cli-arg-domains.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
 
 [[tests]]
 name = "cli.plan_arg_domain_refused"
 desc = "A plan naming a run option value the CLI does not take (`--gc-check verify=1`) is refused at load with a [PLAN ERROR] naming plan:line, the test and the legal values, and the run starts nothing; a legal compound value (`alloc=3,safepoint=1`, `verify=both`, `--gc large_budget_mb=4`) and a pass parameter (`std::opt safe_fp=true`) are still accepted."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/cli/arg_domain_refused.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 # Slow layer: over the 2 s the fast layer allows -- 11.86 s of
 # child wall clock.
 tier = "slow"
 [[tests]]
 name = "cli.plan_stdout_matches"
 desc = "`expect_stdout_matches` reads the output line by line and any line matching passes: an unanchored pattern is a substring of a line and an anchored one is the whole line; a legal pattern that matches nothing is red with the pattern, that it is legal, and the head of the output; a pattern that does not compile, an empty pattern and a second stdout assertion beside it are plan errors that name `plan:line` and start nothing."
-kind = "behavior"
-tool = "node"
 case = "../../../cases/tools/cli/stdout_matches.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["PASS"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 180000
 # Slow layer: over the 2 s the fast layer allows -- 10.81 s of
 # child wall clock.

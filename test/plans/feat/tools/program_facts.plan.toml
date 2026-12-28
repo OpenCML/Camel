@@ -9,14 +9,17 @@ tags = ["feat", "tools", "facts", "kernel"]
 # call sites that pass it, a call's result the join of the exits of the functions it may run, and
 # a function value that leaves the program makes the callers of what it names unknown.
 
+[defaults]
+kind = "behavior"
+args = ["inspect", "--facts", "${case}"]
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "program_facts.known_targets"
 desc = "The value facts and the call facts of a program whose indirect calls are all known: a parameter receives two function constants, a branch returns one of them, a call through the result calls both. `core.targets` answers every function-typed node (the sets of two are the union of the singles) and `core.calls` counts the call sites each function receives, with the entry graph an unknown-caller entry and the function main called once from it. A function's return value reaching its own exit is not an escape: only the program's exit is."
-kind = "behavior"
 case = "../../../cases/tools/facts/functions_and_values.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -76,16 +79,12 @@ assert(mainJoined && [...mainJoined].every(x => pickJoined.has(x)),
   'the function value main binds through the call is not the union of the returned alternatives')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.escaping_value"
 desc = "A function value the program hands back to its caller leaves the analyzed scope: the function it names has one visible call site and still has an unknown caller, so its call facts say exact=no, and the call result in the entry graph carries the returned function's targets. The two targets facts of main (the constant and the gate over it) agree, and the entry graph's call result has the same target set."
-kind = "behavior"
 case = "../../../cases/tools/facts/escaping_function_value.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -121,16 +120,13 @@ assert(rootSets.some(set => set.size === 1 && ![...set].every(x => mainSets[0].h
   'the entry graph does not name main itself as a target')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.kind_by_name_targets"
 desc = "camel inspect --fact core.targets prints only the targets facts of the program and no call facts, so one program kind can be read without the other."
-kind = "behavior"
 case = "../../../cases/tools/facts/functions_and_values.cml"
 args = ["inspect", "--fact", "core.targets", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -140,16 +136,13 @@ assert(facts.every(f => f.kind === 'core.targets' && f.library === 'facts'),
 assert(!facts.some(f => f.kind === 'core.calls'), 'the call facts were printed when only core.targets was asked for')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.kind_by_name_calls"
 desc = "camel inspect --fact core.calls prints only the call facts of the program and no targets facts, so one program kind can be read without the other."
-kind = "behavior"
 case = "../../../cases/tools/facts/functions_and_values.cml"
 args = ["inspect", "--fact", "core.calls", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -159,16 +152,13 @@ assert(facts.every(f => f.kind === 'core.calls' && f.library === 'facts'),
 assert(!facts.some(f => f.kind === 'core.targets'), 'the targets facts were printed when only core.calls was asked for')
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.kind_by_name_moved"
 desc = "camel inspect --fact core.shape prints the shape facts and nothing else: a kind that moves per graph is isolated like any other kind, and asking it by name does not print the program kinds or the other moved kinds."
-kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["inspect", "--fact", "core.shape", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -176,15 +166,11 @@ assert(facts.length > 0, 'no shape fact at all')
 assert(facts.every(f => f.kind === 'core.shape'), `another kind was printed: ${[...new Set(facts.map(f => f.kind))].join(' ')}`)
 }
 """
-timeout_ms = 20000
 [[tests]]
 name = "program_facts.constant_value"
 desc = "The value facts of values that are constants: a call result carries the constant its callee exits with (`produce`, `value_of`, `consume`), a parameter takes the join of its actuals (`value_of` has 7, `mixed` has none because its two call sites disagree), a branch over two equal literals carries 5 through its gate, and an operator result is unknown: `doubled` has its parameter at 9 and no fact on `a + a`. No constant is folded across an operator."
-kind = "behavior"
 case = "../../../cases/tools/facts/value_facts.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -205,16 +191,12 @@ assert(values('choose_const').includes('5'), `choose_const gate: ${values('choos
 assert(values('main').includes('5'), `main call result through the gate: ${values('main')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.shape_value"
 desc = "The value facts of values that are shapes: a parameter and a call result take the join of the actuals and the callee exits (`keep_shape`, `pass_shape`, `either_shape`, `pass_either`), the join keeps the larger extent (`grow` at [2, 4]) and turns a rank disagreement into the top (`rank_mix`), and a branch result read through the gate keeps [2, 3] rather than its open type."
-kind = "behavior"
 case = "../../../cases/tools/facts/value_facts.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -237,16 +219,12 @@ assert(values('rank_mix').includes('? [rank ?]'), `rank_mix: ${values('rank_mix'
 assert(values('main').includes('f32 [2, 3]'), `main call results: ${values('main')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_value"
 desc = "Range facts of constants, integer and float arithmetic, negation, abs, a branch, and calls: each operator the operator table marks transfers its operand ranges. A constant divisor narrows the quotient (`8 / 2` gives `[4, 4]`); a function whose values are all bool has no range fact. Division whose divisor includes zero is the top, read in `range_integer_ops`."
-kind = "behavior"
 case = "../../../cases/tools/facts/range_values.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -265,16 +243,13 @@ assert(values('quotient').includes('[4, 4]'), `quotient: ${values('quotient')}`)
 assert(values('only_bool').length === 0, `only_bool: ${values('only_bool')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_kind_by_name"
 desc = "camel inspect --fact core.range prints the range facts and nothing else: the new kind is isolated like every other kind, and every row names the facts library."
-kind = "behavior"
 case = "../../../cases/tools/facts/range_values.cml"
 args = ["inspect", "--fact", "core.range", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -283,16 +258,13 @@ assert(facts.every(f => f.kind === 'core.range' && f.library === 'facts'),
   `a kind was asked for by name and another was printed: ${[...new Set(facts.map(f => f.kind))].join(' ')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_widen"
 desc = "A parameter called from two outside sites takes the hull of their two points ([3, 5]), and a call of that function reads its callee's joined range in both sites; a parameter called from one site keeps its point ([7, 7]). No value of the program is the top, so two call sites join and widen nothing."
-kind = "behavior"
 case = "../../../cases/tools/facts/range_widen.cml"
 args = ["inspect", "--fact", "core.range", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -309,16 +281,12 @@ assert(main.includes('[3, 5]') && main.includes('[7, 7]'),
 assert(main.every(v => v !== 'all'), `a direct call result reached the top: ${main}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_integer_ops"
 desc = "Range facts for the integer operations the operator table declares: truncating and floor division and remainder, min/max, bitwise and shift operations, and scalar numeric conversions. Constant operands keep their exact value, a divisor range that includes zero is the top, and a conversion that leaves its target's domain is the top."
-kind = "behavior"
 case = "../../../cases/tools/facts/range_integer_ops.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -343,16 +311,12 @@ assert(values('truncate').includes('[2, 2]'), `truncate: ${values('truncate')}`)
 assert(values('absolute').includes('[7, 7]'), `absolute: ${values('absolute')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_narrowing"
 desc = "A loop state is joined from its initial value and its body's next value, and the body's state port is narrowed by the loop's ordering condition: `i < 10` gives the head [0, 9] and the loop value [0, 10], `i > 0` gives the head [1, 10]. The loop node anchors that state range even when it delivers the states as a stream or a sequence. A branch arm is narrowed under the comparison that selects it. A condition that is not an ordering comparison of the state, or an ordering comparison of another value, narrows nothing and the loop reaches the top. The last element of a collecting loop keeps the loop's state range: a collecting `for` loop hands out its collection through a member read, and `last_arr` reads the loop's range through it; the plain loop's call result is `[0, 0]` and the guarded loop's is `[0, 10]`. A `while` loop's `(loop…)->last`, which reads a stream through `EACH[collect]`, stays at the top; a non-last read of the same loop's sequence and `last` of an ordinary array literal also stay at the top, so `main` still contains `all` while it contains `[0, 10]`."
-kind = "behavior"
 case = "../../../cases/tools/facts/range_narrowing.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -398,16 +362,13 @@ assert(values('main').includes('all'), `a while or non-last call should stay the
 assert(values('main').includes('[0, 10]'), `a collecting loop's last call should be narrowed: ${values('main')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_value_elements"
 desc = "A counted interval loop gives its element the interval [from, to): `for i in 0 .. 5` makes `i * 2` span [0, 8], and when the upper bound is a parameter called with 5 and 7 the same loop spans [0, 12]. A Range value's fact is the integer interval its elements occupy, ignored step included: `2 .. 7` gives [2, 6], `range(2, 8, 2)` spans [2, 7] as a sound bound over 2, 4 and 6, `range(5, 0, -1)` gives [1, 5], and an empty range is the empty fact. A Range returned by a call and a Range passed to a parameter take the fact through the call structure."
-kind = "behavior"
 case = "../../../cases/tools/facts/range_elements.cml"
 args = ["inspect", "--fact", "core.range", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -430,16 +391,12 @@ assert(values('take_range').includes('[1, 3]'), `the Range parameter joins its a
 assert(values('pass_range').includes('[1, 3]'), `pass_range passes 1 .. 4: ${values('pass_range')}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.member_targets"
 desc = "A function that builds and returns a tuple of functions: a member read of its answer holds the functions its place holds, a tuple parameter receives the places its actuals hold, and a call through a member read runs those functions. A place the branches disagree on holds both, and the call structure counts the sites of the functions that place holds."
-kind = "behavior"
 case = "../../../cases/tools/facts/member_functions.cml"
-args = ["inspect", "--facts", "${case}"]
 
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
@@ -502,4 +459,3 @@ assert(count('pair', firstValue) === 3 && count('pair', secondValue) === 3,
   `pair: ${firstValue} x${count('pair', firstValue)}, ${secondValue} x${count('pair', secondValue)}: ${values('pair')}`)
 }
 """
-timeout_ms = 20000

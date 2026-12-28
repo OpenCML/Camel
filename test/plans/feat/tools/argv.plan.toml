@@ -17,43 +17,33 @@ desc = "An option this tree does not know, a missing install and an empty select
 # again. Exit codes are asserted as they already are (`1`, `2`, `2`): this change moves no code the
 # gate reads.
 
-[[tests]]
-name = "argv.unknown"
-desc = "An option no tree has (`--list-cases-v0`, where a caller newer than the tree is the only way to send one) is refused by name, with the argv the tree does know and the commit it is, and the output carries neither the missing-install sentence nor the empty-selection one, nor 'refused this selection'."
+[defaults]
 kind = "behavior"
 tool = "node"
 case = "../../../cases/tools/argv/argv.mjs"
-args = ["${case}", "--unknown"]
 expect_exit = 0
-expect_stdout_contains = ["PASS argv.unknown"]
 normalizers = ["strip_ansi", "normalize_newlines"]
-# Three subprocesses at most, each exiting before it reads a plan.
 timeout_ms = 120000
+
+[[tests]]
+name = "argv.unknown"
+desc = "An option no tree has (`--list-cases-v0`, where a caller newer than the tree is the only way to send one) is refused by name, with the argv the tree does know and the commit it is, and the output carries neither the missing-install sentence nor the empty-selection one, nor 'refused this selection'."
+args = ["${case}", "--unknown"]
+expect_stdout_contains = ["PASS argv.unknown"]
+# Three subprocesses at most, each exiting before it reads a plan.
 
 [[tests]]
 name = "argv.preflight"
 desc = "A valid argv and an install that is not there still says 'no Release binary at ...', and never 'unknown option': a missing build is not a caller from the future."
-kind = "behavior"
-tool = "node"
-case = "../../../cases/tools/argv/argv.mjs"
 args = ["${case}", "--preflight"]
-expect_exit = 0
 expect_stdout_contains = ["PASS argv.preflight"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 [[tests]]
 name = "argv.empty"
 tier = "slow"
 desc = "A deliberately empty selection still says that nothing was started and nothing was measured, and that the plan tree was not widened to fill it -- not 'unknown option', not 'no Release binary'."
-kind = "behavior"
-tool = "node"
-case = "../../../cases/tools/argv/argv.mjs"
 args = ["${case}", "--empty"]
-expect_exit = 0
 expect_stdout_contains = ["PASS argv.empty"]
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 120000
 
 # The end-to-end one: the three above check the parts, this one checks the sentence a gate prints.
 # It runs `scripts/old-tree-probe.mjs --check`, which assembles a tree from this checkout whose
@@ -63,13 +53,8 @@ timeout_ms = 120000
 name = "argv.gate"
 tier = "slow"
 desc = "The old-tree probe: a tree whose runner predates --list-cases, asked for its cases by this checkout's selection-cases.mjs, answers with the version mismatch itself -- the runner does not know the word, nothing was selected and this is not an empty selection -- and neither 'refused this selection' nor 'the cases this change selects could not be computed' appears. It proves itself on this tree first, so a probe that can only go red cannot pass for one that works."
-kind = "behavior"
-tool = "node"
-case = "../../../cases/tools/argv/argv.mjs"
 args = ["${case}", "--gate"]
-expect_exit = 0
 expect_stdout_contains = ["PASS argv.gate"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 # Copies `test/tools` (2 MB) and makes one commit, twice (this tree and the old half): seconds.
 timeout_ms = 180000
 
@@ -81,11 +66,6 @@ timeout_ms = 180000
 name = "argv.exits"
 tier = "slow"
 desc = "scripts/old-tree-probe.mjs answers four ways: 0 PASS (the pit is there and the chain behaves), 1 FAIL (the pit is there and the chain misbehaves), 2 for a ref that cannot be read, and 2 for a checkout that is not a green starting point -- and the two 2s say different things."
-kind = "behavior"
-tool = "node"
-case = "../../../cases/tools/argv/argv.mjs"
 args = ["${case}", "--exits"]
-expect_exit = 0
 expect_stdout_contains = ["PASS argv.exits", "[EXITS] self refused: exit 2", "[EXITS] red: exit 1"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 180000
