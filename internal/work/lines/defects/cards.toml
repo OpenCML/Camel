@@ -21,11 +21,6 @@ done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（�
 after = ["C-1216-1000"]
 
 [[card]]
-id = "C-1216-1031"
-do = "9 条 slow 红已点名归 1000（375 尖全绿）：在 1000 枝上修这 9 条（5 条 fast 例 + compositions.hessian ×4 slow）到对 374 表 NEW 0。"
-done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1068"
 do = "deep_enum_chain 变慢（约 85×）：① 构建机同二进制量 n=1/10/20/100 万（线性或平方；注明本地 429.7 构建类型）② 平方则 callgrind/perf 前几函数、四后端各 20 万 ③ 对照 loop…while…else 无流同 n；修在产出处；查每日慢层该条近况与用时、早超时未登记则补；修好前 agree 记 not a program。"
 done = "100 万节点回到个位数秒；用例与预算不动；四后端 20 万对照；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -44,3 +39,13 @@ done = "冷热同形、family_shape 转绿；效应并集只由程序决定；�
 id = "C-1216-1101"
 do = "974 同类隐患：src/stdlib/tiles/src/shape_metadata.cpp:34 everyDirectCall 用 graph->staticGraphRefs()（by-value 视图）判「是否被当函数值持有」，by-name 静态引用会漏；需 program-aware 的 static 视图（或复用 reachable 按名解析）。先只读确认漏判例再修。"
 done = "tiles everyDirectCall 对 by-name 静态引用不漏判（program-aware 静态视图或复用 reachable）；一例钉住；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1102"
+do = "D-1229-47 步 1（独立一笔）：forwardInArm 并入 forward；forward 带「所在区域」参数、缓存按区域分（臂内值臂内重算、外层值外层取）；删 forwardInArm；看 grad_vmap_f 四后端是否得 2、4、6；停点换了就报停在哪个节点、什么值。"
+done = "forwardInArm 删净；forward 带区域参数、缓存按区域；grad_vmap_f 四后端得 2/4/6（或停点节点与值）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；-Changed NEW 0 对 380 表。"
+
+[[card]]
+id = "C-1216-1103"
+do = "D-1229-47 步 2：臂内各支改调 members/ 顶层同一份（nodeClosureCall、FILL、算子、调用），区域只给种子与停点，删 runSeeded 自写各支；先交两边差异清单（哪支只有一边有、规则不同的以 skeleton 为准、拿不准列给决策者）；1031 的 9 条慢红并入本卡。"
+done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已交；grad_vmap_f 与 compositions.hessian 四后端转绿、摘 known_fail；transpose 目录净行数为负；转置期望不变；1031 9 条慢红转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
