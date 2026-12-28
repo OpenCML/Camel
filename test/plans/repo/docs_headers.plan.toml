@@ -29,53 +29,40 @@ desc = "Every hand-written source file carries the two-line header of docs/desig
 # canonical `.h`, so the case checks a tree with a member file rather than the empty tree the guard
 # refuses.
 
-[[tests]]
-name = "docs.headers.canonical"
-desc = "Every member file of the tree carries the two-line header: --check exits 0 and names the count per kind; it writes nothing, so --fix has nothing to do on the same tree."
+[defaults]
 kind = "behavior"
 tool = "node"
 case = "../../../scripts/headers.mjs"
-args = ["${case}", "--check"]
 expect_exit = 0
-expect_stdout_contains = ["every one of", "carries the two-line header"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+[[tests]]
+name = "docs.headers.canonical"
+desc = "Every member file of the tree carries the two-line header: --check exits 0 and names the count per kind; it writes nothing, so --fix has nothing to do on the same tree."
+args = ["${case}", "--check"]
+expect_stdout_contains = ["every one of", "carries the two-line header"]
 
 [[tests]]
 name = "docs.headers.report"
 desc = "The guard is red for each way a header can be wrong: missing, a year in a header line, an element that came back, no blank line after the header, the old block form, and an extension no rule covers; a canonical file in the same tree is not reported."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/headers.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_headers/fixture"]
 expect_exit = 1
 expect_stdout_contains = ["missing_header.h: missing the two-line header", "year_in_header.h: header line 1 is", "a header line carries a year", "author_came_back.h: line 4", "came back", "no_blank_line.h: the header is not followed by a blank line", "legacy_block.h: legacy header", "tool.rs: undecided", "5 of 6 member files"]
 expect_stdout_not_contains = ["good.h:"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "docs.headers.data_out"
 desc = "A .out file is data, not source: the rule is its suffix, so it is skipped wherever it stands instead of being reported as undecided. The fixture holds one canonical .h beside one .out, so the scope is a tree with a member file; --check exits 0 and names the one member."
-kind = "behavior"
-tool = "node"
-case = "../../../scripts/headers.mjs"
 args = ["${case}", "--check", "--root", "test/plans/repo/docs_headers/out-fixture"]
-expect_exit = 0
 expect_stdout_contains = ["every one of 1 member files"]
 expect_stdout_not_contains = ["undecided", "run.out"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "headerweight.draft_graph_builder"
 tier = "fast"
 desc = "draft_graph_builder.h: the source files whose own #include names it, and the TUs whose include tree reaches it."
-kind = "behavior"
-tool = "node"
 case = "../../tools/header-weight.mjs"
 args = ["${case}", "src/compile/include/camel/compile/gir/draft_graph_builder.h"]
-expect_exit = 0
 expect_stdout_contains = ["direct:", "total:"]
-normalizers = ["normalize_newlines"]
 timeout_ms = 120000
