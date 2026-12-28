@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The walk every `reinterp<H>` shares (design 4.1, `docs/design/program-transforms/README.cn.md`).
+ * The walk the batching transform's host uses (`VmapHost`, vmap.cpp) and the `WalkState` the
+ * `reinterp<H>` walks share (design 4.1, `docs/design/program-transforms/README.cn.md`).
  *
  * A reinterpretation copies a function's graph node by node and replaces what a rule set has an
  * answer for. What is the same under every rule set is written once here: the order the body is
@@ -15,6 +16,16 @@
  * `Lift` is the two chains of one value: `chain` is the lifted value (for `vmap` the batch, for
  * `jvp` the copy of the value) and `side` the rule's own second chain (for `jvp` the tangent; none
  * for `vmap`). A host that has no second chain leaves `side` invalid.
+ *
+ * The forward transform's walk is its own (`jvp.cpp`, `LiftState`) and its capture path
+ * (`LiftState::liftedCapturedFunction`, `liftedBindOf`) is kept apart from `liftedClosureCode`
+ * here. A forward lift carries a direction half beside every value and every capture, moves the
+ * `with` positions, and splits a closure by which half holds it -- shapes one `Lift` with one
+ * `side` chain has no place for -- and the forward walk reads them at every node. What the two
+ * share is what can be shared without those halves: `WalkState`'s program lookups and its
+ * `closureCalleeOnce` cache of a lifted code graph, and the closure rule itself (skeleton 6.1):
+ * a closure's code lifts as a graph of its own, its captures lift as the rule set lifts them, and
+ * the value a body makes is the lifted code bound to the lifted captures.
  */
 
 #pragma once
@@ -329,12 +340,17 @@ class WalkHost {
 };
 
 /// The walk of one member: `source` lifted into `member`, whose signature is `signature`.
+/// `program` is the program the body's callees and function values are read from; a body a
+/// transform made at run time names its graphs in the program that transform built, not in the
+/// program the walk started in, so a walk of its code carries that program. Null is the build's
+/// own (`state.program`).
 class ReinterpWalk {
   public:
     ReinterpWalk(
         WalkState &state, WalkHost &host, const camel::runtime::GCGraph &source,
         camel::runtime::GraphId member, camel::core::type::FunctionType *signature,
-        const ::Tuple *captured);
+        const ::Tuple *captured, const camel::runtime::Program *program = nullptr,
+        bool capturePorts = false);
 
     /// False, with `state().stop` filled, when the walk stops.
     bool run();
@@ -354,9 +370,22 @@ class ReinterpWalk {
 
     /// The lifted graph of a function of the program, made once per (graph, captured values): the
     /// callee table every member shares. A graph that captured nothing is one lifted graph.
+    /// `program` is the program the lifted body's own callees and function values are read from
+    /// (null: this walk's).
     std::optional<camel::runtime::GraphId> liftedFunction(
         const camel::runtime::GCGraph &graph, camel::runtime::GraphId graphId,
-        const ::Tuple *captured, camel::core::type::FunctionType *&signature, std::string &why);
+        const ::Tuple *captured, camel::core::type::FunctionType *&signature, std::string &why,
+        const camel::runtime::Program *program = nullptr);
+
+    /// The lifted graph of a closure's code graph the body made (a `Bind` node, skeleton 6.1): the
+    /// code lifted, its capture ports the lifted closure's, one member per code graph whose lifted
+    /// captures the caller binds (`addBindNode`). `program` is the program the code graph is read
+    /// from (null: this walk's). The forward transform reads the same rule in its own walk
+    /// (`jvp.cpp#liftedCapturedFunction`); the file comment says why the two are apart.
+    std::optional<camel::runtime::GraphId> liftedClosureCode(
+        const camel::runtime::GCGraph &code, camel::runtime::GraphId codeId,
+        camel::core::type::FunctionType *&signature, std::string &why,
+        const camel::runtime::Program *program = nullptr);
 
   private:
     struct Impl;
@@ -366,6 +395,12 @@ class ReinterpWalk {
     camel::runtime::GraphId member_;
     camel::core::type::FunctionType *signature_;
     const ::Tuple *captured_;
+    /// The program this walk's body is read from: the build's, or the program a captured function
+    /// value names when its code is lifted (see the constructor).
+    const camel::runtime::Program *program_;
+    /// The source is a closure's code graph: its capture ports are lifted as the lifted closure's
+    /// ports, typed by the lift, instead of being read as constants of the closure a value carries.
+    bool capturePorts_;
     std::vector<Lift> lift_;
     // the draft of the member, set by `run`
     std::unique_ptr<WalkDraft> draft_;

@@ -3014,15 +3014,15 @@ expect_stdout_exact = "4.0\n10.0\n20.0\n"
 timeout_ms = 20000
 
 [[tests]]
-name = "vmap_closure_over_a_batch_is_refused"
-desc = "A closure built in the body over a value that is a batch is refused where it is written, by name (`construct=a closure`): its captures would be ports of the batched function, built over the batch, and a capture read as a constant would answer the batch as one row for every row."
+name = "vmap_closure_over_a_batch_is_lifted"
+desc = "A closure built in the body over a value that is a batch lifts by the closure rule (skeleton 6.1): the code graph is batched as `reinterp<vmap>` of that graph and the captures lift like tuple members, so `y * x + k` at y = 2.0, k = 3.0 and x = [1, 2, 3] answers [5, 7, 9] rather than reading x as one row for every row."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vmap_closure_over_a_batch.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
+args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 1
-expect_refusal = ["vmap cause=body function=scaled_by_itself construct=\"a closure\""]
+expect_exit = 0
+expect_stdout_exact = "[5.0, 7.0, 9.0]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

@@ -12,7 +12,6 @@
 
 #include "vmap_operator.h"
 
-#include "closure_table.h"
 #include "lift.h"
 #include "readings.h"
 #include "refusal_text.h"
@@ -77,7 +76,8 @@ FunctionType *vmapOperatorSignature(FunctionType *function) {
 }
 
 /// vmap: (f: (f32) => f32) => (f32[]) => f32[]. The lifted function takes the batch of rows and
-/// answers the batch of results, which is `Lift<T> = RowsOf<T>` in and out.
+/// answers the batch of results: `Lift<T>` is `RowsOf<T>` in and out, except that a function value
+/// lifts to its lifted self (`vmap.cpp#liftedTypeOf`), not to one row holding a function.
 class VmapResolver final : public FuncTypeResolver {
   public:
     std::optional<FunctionType *> resolve(
@@ -176,14 +176,17 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
               << " found=" << built.found << '\n';
     // The batched graph captures nothing: every capture of the source is a constant of it, so the
     // value made of it carries an empty closure -- a tuple of a layout the graph does not read
-    // would be a capture the value claims and nothing binds. The value keeps the source value's
-    // module names, in the environment-table set of the program its graph was built in: that set
-    // holds the table of the source module, and a value that carried a table of another program
-    // would make the node VM resolve its calls through a table the graph's program does not hold.
-    const camel::runtime::EnvTable *table = closureTableFor(
-        built.program,
-        function,
-        "the vmap value has no module table in the program it was made in");
+    // would be a capture the value claims and nothing binds. The value's table is the one that
+    // records the batched graph in the program that holds it: every graph the group made or took
+    // in is recorded in the program's root table (`GraphDraftGroup::encode`), which is the table a
+    // group's own function values carry. The source value's module table is not that table when a
+    // closure written in one module is held in another module's graph: its first member's table
+    // (`vjp::seed_of`'s, in the batched lift of a gradient) is then a module the program never
+    // records the batched graphs in, and a call of the value cannot reach the lifted callees
+    // recorded beside it (`Program::holdClosureOf`).
+    const camel::runtime::EnvTable *table =
+        built.program != nullptr ? built.program->recordedTable(built.graph) : nullptr;
+    GUARD(table != nullptr, "the vmap value has no module table in the program it was made in");
     auto *result = ::Function::create(
         built.graph,
         camel::core::type::TupleType::create(std::vector<Type *>{}),

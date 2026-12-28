@@ -1,0 +1,21 @@
+/**
+ * A closure the batched body makes over two captures of different kinds: `x`, the batch's
+ * parameter, and `offset`, a value that does not vary with the batch. The batch lifts by rows and
+ * the offset lifts to a one-row batch that the arithmetic broadcasts: f(y) = y * x + offset at
+ * y = 3.0, offset = 2.0 and x = [1, 2, 3] answers [5, 8, 11].
+ */
+
+import rulesets.vmap
+import { vmap } from transforms
+
+func shifted(x: f32) => f32 {
+    let offset: f32 = 2.0
+    let f = func (y: f32) { x * y + offset }
+    return f(3.0)
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let ys = vmap(shifted)(xs)
+    println(`a_batch_and_a_flat_capture ${ys[0]} ${ys[1]} ${ys[2]}`)
+}
