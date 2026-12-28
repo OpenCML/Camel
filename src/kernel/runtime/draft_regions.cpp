@@ -262,6 +262,12 @@ void GraphDraft::dissolveRegionsOf(gc_node_ref_t id) {
         regions_[r].kind   = GCRegionKind::Dead;
         regions_[r].owner  = kInvalidNodeRef;
         regions_[r].result = kInvalidNodeRef;
+        // A dead region publishes no form ports: the block format holds every form port to be a
+        // node of the graph, and its readers read a dead region as having none. The ports of a
+        // region that ends with its owner would otherwise still name the nodes the erase takes
+        // with it.
+        regions_[r].portBegin = 0;
+        regions_[r].portCount = 0;
         ++mutations_;
     }
     touchRefs();
@@ -273,18 +279,27 @@ void GraphDraft::retireRegion(uint32_t id, bool keepRegion) {
     const uint32_t around = regions_[id].parent;
     noteOriginalRegions();
     for (uint32_t r = 1; r < regions_.size(); ++r) {
-        if (regions_[r].kind == GCRegionKind::Dead || !regionWithin(r, id) ||
-            (keepRegion && r == id)) {
+        if (!regionWithin(r, id) || (keepRegion && r == id)) {
             continue;
         }
-        for (DraftNode *held : nodesById_) {
-            if (held && held->header.region == r) {
-                setNodeRegion(held->header.selfId, around);
+        if (regions_[r].kind != GCRegionKind::Dead) {
+            for (DraftNode *held : nodesById_) {
+                if (held && held->header.region == r) {
+                    setNodeRegion(held->header.selfId, around);
+                }
             }
+            regions_[r].kind   = GCRegionKind::Dead;
+            regions_[r].owner  = kInvalidNodeRef;
+            regions_[r].result = kInvalidNodeRef;
         }
-        regions_[r].kind   = GCRegionKind::Dead;
-        regions_[r].owner  = kInvalidNodeRef;
-        regions_[r].result = kInvalidNodeRef;
+        // A retired region publishes no form ports, whether it ends here or had already ended
+        // inside the region being retired. Its ports named nodes that go with it (the EACH arms a
+        // comprehension lowers away erase their port nodes), and every reader already treats a
+        // dead region as having none (block_form, the canonical dump, the GIR dump): a port left
+        // on the record would reach the frozen graph as "none" and make the block writer refuse
+        // the whole graph for a form port that is not a node of it.
+        regions_[r].portBegin = 0;
+        regions_[r].portCount = 0;
     }
     touchRefs();
 }

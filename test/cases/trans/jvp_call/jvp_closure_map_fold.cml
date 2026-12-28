@@ -1,0 +1,118 @@
+/**
+ * `jvp` of a function that hands a function value to `map`, `fold` or a user higher-order
+ * function.
+ *
+ * A function value is its code and its captures. In lifted code a function value has one form,
+ * its lifted self (`(value, direction) => (value, direction)` for a closure), and a lifted callee
+ * takes it in the same form where it takes the function as a `with` argument: `map` and `fold`
+ * call the value they are handed inside their own loop or each body, and a user higher-order
+ * function calls it through its own `with` parameter. The closure below captures the differentiated
+ * parameter `w`, so its lifted self carries the direction of `w`; a named function and a lambda
+ * with no capture are the same case with nothing to carry.
+ *
+ * Each tangent is read against central finite differences on `w` (h = 1e-4, float64):
+ *   map_capture: sum(y*w for y in 1..5) = 15w              -> 15 at w = 1
+ *   map_named:   sum(y*2 for y in 1..5) = 30               -> 0
+ *   fold_capture: 0 + sum(y*w) = 15w                       -> 15
+ *   fold_named:  0 + sum(y) = 15                           -> 0
+ *   map_two:     a = 2w, b = 3w; sum(y*a + b) = 45w        -> 45
+ *   map_nested:  inner(v) = v*w + u*w, outer(u) = inner(u);
+ *                sum(y*w + outer(y)) = sum(3yw) = 45w      -> 45
+ *   hof_with_arg: apply_with<func (acc, y) => acc + y*w>(xs) = 15w -> 15
+ *
+ * `apply_with` takes the function value as its own `with` argument, so the row reads the same
+ * lifted self on a user function as on the prelude's `map` and `fold`.
+ */
+import rulesets.jvp
+import { jvp } from transforms
+import { abs } from math
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+func double(y: float) => float {
+    return y * 2.0
+}
+
+func add(acc: float, y: float) => float {
+    return acc + y
+}
+
+with <f: (acc: float, y: float) => float>
+func apply_with(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do f(s, x))->last
+}
+
+func map_capture(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let ys = xs->map<func (y: float) => float { y * w }>
+    return sumArray(ys)
+}
+
+func map_named(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let ys = xs->map<double>
+    return sumArray(ys) + w
+}
+
+func fold_capture(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return xs->fold<func (acc: float, y: float) => float { acc + y * w }, 0.0>
+}
+
+func fold_named(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return xs->fold<add, 0.0> + w
+}
+
+func map_two(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let a = w * 2.0
+    let b = w * 3.0
+    let ys = xs->map<func (y: float) => float { y * a + b }>
+    return sumArray(ys)
+}
+
+func map_nested(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let outer = func (u: float) => float {
+        let inner = func (v: float) => float { v * w + u * w }
+        return inner(u)
+    }
+    let ys = xs->map<func (y: float) => float { y * w + outer(y) }>
+    return sumArray(ys)
+}
+
+func hof_with_arg(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return apply_with<func (acc: float, y: float) => float { acc + y * w }>(xs)
+}
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001
+}
+
+func main() sync {
+    let (v1, t1) = jvp(map_capture)(1.0, 1.0)
+    let d1 = (map_capture(1.0001) - map_capture(0.9999)) / 0.0002
+    println('map_capture value ', v1, ' tangent ', t1, ' fd ', d1, ' ok ', close(t1, d1))
+    let (v2, t2) = jvp(map_named)(1.0, 1.0)
+    let d2 = (map_named(1.0001) - map_named(0.9999)) / 0.0002
+    println('map_named value ', v2, ' tangent ', t2, ' fd ', d2, ' ok ', close(t2, d2))
+    let (v3, t3) = jvp(fold_capture)(1.0, 1.0)
+    let d3 = (fold_capture(1.0001) - fold_capture(0.9999)) / 0.0002
+    println('fold_capture value ', v3, ' tangent ', t3, ' fd ', d3, ' ok ', close(t3, d3))
+    let (v4, t4) = jvp(fold_named)(1.0, 1.0)
+    let d4 = (fold_named(1.0001) - fold_named(0.9999)) / 0.0002
+    println('fold_named value ', v4, ' tangent ', t4, ' fd ', d4, ' ok ', close(t4, d4))
+    let (v5, t5) = jvp(map_two)(1.0, 1.0)
+    let d5 = (map_two(1.0001) - map_two(0.9999)) / 0.0002
+    println('map_two value ', v5, ' tangent ', t5, ' fd ', d5, ' ok ', close(t5, d5))
+    let (v6, t6) = jvp(map_nested)(1.0, 1.0)
+    let d6 = (map_nested(1.0001) - map_nested(0.9999)) / 0.0002
+    println('map_nested value ', v6, ' tangent ', t6, ' fd ', d6, ' ok ', close(t6, d6))
+    let (v8, t8) = jvp(hof_with_arg)(1.0, 1.0)
+    let d8 = (hof_with_arg(1.0001) - hof_with_arg(0.9999)) / 0.0002
+    println('hof_with_arg value ', v8, ' tangent ', t8, ' fd ', d8, ' ok ', close(t8, d8))
+}

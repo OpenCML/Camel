@@ -1,0 +1,20 @@
+# A function value handed to `map`, `fold` or a user higher-order function as a `with` argument,
+# under `jvp`: in lifted code the closure's lifted self is the one form a function value has, and
+# the lifted callee's place for it is that same lifted self
+# (`src/stdlib/transforms/jvp.cpp#JvpLift::withPlaceIsLifted`). A named function and a lambda with
+# no capture take the same path with nothing to carry. Each tangent is read against central finite
+# differences on the differentiated parameter and the row runs on all four backends.
+
+[[tests]]
+name = "jvp_closure_call.map_and_fold_with_a_closure"
+tier = "fast"
+desc = "A capturing lambda, a named function, two captures and a lambda inside a lambda are handed to `map` and `fold`, and a closure is handed to a user higher-order function's own `with` parameter, while the differentiated parameter is the capture: each lifted callee calls the function value it was handed, its tangent is the lifted closure's direction, and every row agrees with central finite differences (h = 1e-4, float64) on the four backends."
+kind = "behavior"
+case = "../../../cases/trans/jvp_call/jvp_closure_map_fold.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "map_capture value  15.0  tangent  15.0  fd  15.000000000000568  ok  true\nmap_named value  31.0  tangent  1.0  fd  0.9999999999976694  ok  true\nfold_capture value  15.0  tangent  15.0  fd  15.000000000000568  ok  true\nfold_named value  16.0  tangent  1.0  fd  0.9999999999976694  ok  true\nmap_two value  45.0  tangent  45.0  fd  45.00000000007276  ok  true\nmap_nested value  45.0  tangent  45.0  fd  45.00000000007276  ok  true\nhof_with_arg value  15.0  tangent  15.0  fd  15.000000000000568  ok  true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000

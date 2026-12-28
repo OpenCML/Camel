@@ -21,8 +21,10 @@
 
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/stable.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/graph_block.h"
 #include "runtime/graph_build.h"
 
 #include <exception>
@@ -740,6 +742,52 @@ const Function *RegionsTestPass::apply(const camel::runtime::Program *program, s
         os << " said=\"" << refusal.substr(0, 140) << "\"";
     }
     os << "\n";
+
+    // A region that is retired publishes no form ports. The region table the block format writes
+    // holds every form port to be a node of the graph, and the readers (block_form, the canonical
+    // dump, the GIR dump) already read a dead region as having none. A port node erased with the
+    // region would otherwise freeze as "none" and make the writer refuse the whole graph for a form
+    // port that is not a node of it -- the shape an array comprehension leaves behind when it
+    // lowers its EACH arms away into the loop that collects them.
+    RuntimeGraphDraftSession ending(context_, last);
+    auto &endingDraft = ending.edit(const_cast<GCGraph *>(last->graph(largest->id()))).edit();
+    const uint32_t dead        = endingDraft.addRegion(GCRegionKind::Block, 0);
+    const gc_node_ref_t portAt = endingDraft.addGateNode(camel::core::type::Type::Float32());
+    endingDraft.setRegionPorts(dead, std::span<const gc_node_ref_t>(&portAt, 1));
+    endingDraft.eraseNode(portAt);
+    endingDraft.retireRegion(dead, false);
+    const Program *published = ending.commit();
+    const GCGraph *frozen    = published != nullptr ? published->graph(largest->id()) : nullptr;
+    const GCRegion *record   = frozen != nullptr ? frozen->region(dead) : nullptr;
+    const bool noPorts =
+        record != nullptr && record->kind == GCRegionKind::Dead && record->portCount == 0 &&
+        frozen->regionPorts(dead).empty();
+    // The graph the writer encodes is the frozen one: a dead region that still named a port would
+    // be refused here as "a region's form port is not a node of the graph" and take the whole unit
+    // with it. The block's type table is the bare one the encoder fills while it writes.
+    camel::core::type::StableTypeTableWriter typeWriter;
+    std::vector<GCGraph *> unitGraphs;
+    if (published != nullptr) {
+        for (auto *graph : published->graphs()) {
+            unitGraphs.push_back(graph);
+        }
+    }
+    camel::runtime::GraphBlockEncodeContext encode;
+    encode.unitGraphs =
+        std::span<const GCGraph *const>(unitGraphs.data(), unitGraphs.size());
+    encode.unitRoot   = published != nullptr ? published->root() : nullptr;
+    encode.typeTable  = &typeWriter;
+    const camel::runtime::GraphBlockEncoding encoded =
+        frozen != nullptr ? camel::runtime::encodeGraphBlock(*frozen, encode)
+                          : camel::runtime::GraphBlockEncoding{};
+    os << "REGIONS retired_ports=" << (noPorts ? 1 : 0) << " encodes="
+       << (encoded.encoded ? 1 : 0);
+    if (!encoded.encoded && !encoded.detail.empty()) {
+        os << " said=\"" << encoded.detail.substr(0, 140) << "\"";
+    }
+    os << "\n";
+    // The pin's program is its own: the pass hands on `last`, the program the readings above are
+    // about, so a pass after this one reads the graph it would have read without the pin.
     return passResultFunction(last);
 }
 

@@ -1,0 +1,18 @@
+id = "compile.module_cache_region_ports"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A unit whose function graphs hold array comprehensions is written and read back: a local library with range, filtered, stream, nested and generic-collect comprehensions compiles cold and writes a container, hits warm with no compile, prints the same bytes cache-off, cold and warm, and the graphs the read-back constructed carry the descriptor the source build gave them."
+
+build = ["release"]
+
+[[tests]]
+name = "region_ports.readback"
+desc = "a local library whose exported functions use array comprehensions is compiled cold and written, read back warm from its container, answers the same with the cache off, prints the same bytes in all three runs, and reconstructs graphs with the same bytes, references, static slots, nodes, words and edges; the container the warm run read is the bytes the cold run wrote"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-region-ports.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "the cold run compiles the library and writes it with its comprehensions", "the warm run takes the library from the cache and prints the same answer", "the graphs the read-back constructed hold the descriptor the source build gave them"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

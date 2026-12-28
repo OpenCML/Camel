@@ -4222,6 +4222,10 @@ b2c7457c93fe186e ok test/cases/modules/autodiff/discrete_zero_refuse.cml
 8bd185494764567d no test/cases/modules/autodiff/err_vjp_annotation.cml
 ca888c4de4e9e5a8 ok test/cases/modules/autodiff/f64_broadcast_grad.cml
 e709ecb0350fa638 ok test/cases/modules/autodiff/f64_matmul_grad_width.cml
+0a6acc5b610fa4f3 ok test/cases/modules/autodiff/filtered_each_refused_array.cml
+7f71f8d4e548d699 ok test/cases/modules/autodiff/filtered_each_refused_arrived.cml
+ee13b5422d573a44 ok test/cases/modules/autodiff/filtered_each_refused_param.cml
+dbc4527f86dda7dc ok test/cases/modules/autodiff/filtered_each_refused_stream.cml
 c958b65fa8df265e ok test/cases/modules/autodiff/flat_element_pullback.cml
 36bbed34be79adf7 ok test/cases/modules/autodiff/fused_grad_check.cml
 650917e14f77e740 ok test/cases/modules/autodiff/gather_discrete_index_zero.cml
@@ -5803,7 +5807,7 @@ ec55f101023f9e5c ok test/cases/opt/defun/effect_place_after_inline_plain.cml
 8f31e3ed9dbe49ea ok test/cases/opt/defun/fold_and_dispatch.cml
 6b13d0d4519cd2f9 ok test/cases/opt/defun/higher_order.cml
 a8576aebb5fe9952 ok test/cases/opt/defun/native_map.cml
-6b0662e3f239d41b ok test/cases/opt/defun/nested_signature.cml
+5a6e2548bfa25dc4 ok test/cases/opt/defun/nested_signature.cml
 6a8399d3166389d3 ok test/cases/opt/defun/stream_pull.cml
 a282d99e9886461e ok test/cases/opt/defun/struct_field_entry.cml
 e2c29afdbe982f80 ok test/cases/opt/defun/struct_field_entry_anon.cml
@@ -6371,6 +6375,7 @@ f22d1b95242947dc ok test/cases/trans/cpp/exec/tail_calls.cml
 191f020db998cba4 ok test/cases/trans/effect_trace/macro_effect.cml
 c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 b8822ae2906cf0d5 ok test/cases/trans/hand_on/nop_params.cml
+c133dbbcded7e0bb ok test/cases/trans/jvp_call/jvp_closure_map_fold.cml
 c7b6da7262984ae6 ok test/cases/trans/macro/basic.cml
 d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
 e44d53cf02a0d732 ok test/cases/trans/macro/branch_head_captured_array.cml

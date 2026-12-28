@@ -1,0 +1,20 @@
+/**
+ * A filtered `each` whose body hands the element itself back, over an array that carries a
+ * gradient, is refused by name at the EACH: the array's cotangent cannot be the space's own
+ * cotangent because a dropped round leaves no position in the result for the space's element.
+ * The element array is built from the differentiated `w` at w = 2, so the array and not just the
+ * filter constant carries a gradient; the refusal is the same one a computing body over such a
+ * space gets, and it happens before any value is printed.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func loss() => float {
+    let s = [w, w * 2.0, w * 4.0]
+    return (each for x in s if x > 6.0 do x)->last
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>()
+    println('loss {} grad {}'->format<v, g>)
+}
