@@ -131,8 +131,9 @@ loopFilterPorts(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop
 /// region is the region between the test and the body, its ports first in it, and the body
 /// straight after. A repetition that collects with no state is answered with these rows as well:
 /// its value is the array the rounds fill, so the body's result is a value the rows install and the
-/// space, the filter and a condition are the same as a plain repetition's. The rest of the
-/// repetitions are refused by name until their rows are written.
+/// space, the filter and a condition are the same as a plain repetition's. A repetition that
+/// collects with a state is the collecting table's to answer: only its order and space are checked
+/// here. The rest of the repetitions are refused by name until their rows are written.
 const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop) {
     const size_t count = plan.topo.size();
     if (loop.hasCond && loop.collectionCount == 0) {
@@ -141,7 +142,7 @@ const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const E
     if (!loop.iterates) {
         return "loop-plain-nonfor";
     }
-    if (loop.stateCount > 1) {
+    if (loop.stateCount > 1 && loop.collectionCount == 0) {
         return "loop-plain-states";
     }
     if (loop.bodyPortCount != 0) {
@@ -169,13 +170,15 @@ const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const E
         valueIsCounted(graph.view(), loop.bodyResultNode)) {
         return "loop-plain-bodyvalue";
     }
-    if (graph.view().regionParameters(loop.bodyRegion).size() > (loop.stateCount == 1 ? 2u : 1u)) {
+    if (loop.collectionCount == 0 &&
+        graph.view().regionParameters(loop.bodyRegion).size() > (loop.stateCount == 1 ? 2u : 1u)) {
         return "loop-plain-bodyports";
     }
-    if (loop.hasFilter) {
+    if (loop.hasFilter && (loop.collectionCount == 0 || loop.stateCount <= 1)) {
         // A filter's region stands between the test and the body, with the same ports the body
         // has (the element, then the state value) first in it and at least one node after them:
-        // the filter's own nodes run on the round's paths and read its ports there.
+        // the filter's own nodes run on the round's paths and read its ports there. A collecting
+        // repetition with a state answers its filter's ports and order in its own table.
         const std::vector<gc_node_ref_t> filterPorts = loopFilterPorts(graph, plan, loop);
         if (filterPorts.size() != (loop.stateCount == 1 ? 2u : 1u)) {
             return "loop-plain-filterports";
@@ -202,20 +205,19 @@ const char *loopPlainRefusal(const GCGraph &graph, const ExecPlan &plan, const E
     }
     return nullptr;
 }
-/// A repetition that collects with a state: the body's result is the tuple (next state, the values
-/// of this round) and each collection array is the repetition's own frame-tail slot. The table
-/// writes its rows when the state is one value, the space is counted (an array or a stream, not a
-/// space of several sequences), the body is straight at the top level, and the body's result is
-/// the construction of exactly those members. A condition is answered where the condition's region
+/// A repetition that collects with a state: the body's result is the tuple (next states..., the
+/// values of this round) and each collection array is the repetition's own frame-tail slot. The
+/// table writes its rows when the space is counted (an array or a stream, not a space of several
+/// sequences), the body is straight at the top level, and the body's result is the construction of
+/// exactly those members; the state is one value, or -- when the loop's value wraps its state -- k
+/// values the state slot holds as one tuple. A condition is answered where the condition's region
 /// stands before the test, and a filter where its region stands between the test and the body with
-/// the body's ports first in it: the round's head hands the state to the condition and copies it
-/// for the filter, and a round either one refuses writes nothing. Anything else is refused by
-/// name, so the reading says which shape the graphs wait for.
+/// the body's ports first in it: the round's head hands the state to the condition and copies each
+/// value of the state -- a tuple's values one by one -- for the filter, and a round either one
+/// refuses writes nothing. Anything else is refused by name, so the reading says which shape the
+/// graphs wait for.
 const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop) {
     const size_t count = plan.topo.size();
-    if (loop.stateCount > 1) {
-        return "loop-collect-states";
-    }
     if (!loop.iterates) {
         return "loop-collect-nonfor";
     }
@@ -243,7 +245,7 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
     if (loop.bodyPortCount != 0) {
         return "loop-collect-bodyports";
     }
-    if (graph.view().regionParameters(loop.bodyRegion).size() != 2) {
+    if (graph.view().regionParameters(loop.bodyRegion).size() != 1u + loop.stateCount) {
         return "loop-collect-bodyports";
     }
     if (loop.collectionSlotList.size() != loop.collectionCount || loop.stateSlot <= 0 ||
@@ -252,29 +254,34 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
     }
     if (loop.hasFilter) {
         // A filter's region stands between the test and the body -- after the condition when the
-        // loop has one -- with the body's ports first in it (the element, then the state value)
+        // loop has one -- with the body's ports first in it (the element, then the k state values)
         // and at least one node after them. The filter's nodes run on the round's paths and read
         // its ports there; the state the filter reads is a copy that comes back before its last
         // node has run, so a round the filter refuses leaves the state where it was and collects
-        // nothing.
+        // nothing. A state of several values is one tuple between rounds; the filter reads a copy
+        // of each member and the test hands the state to the body after it.
         const std::vector<gc_node_ref_t> filterPorts = loopFilterPorts(graph, plan, loop);
-        if (filterPorts.size() != 2) {
+        if (filterPorts.size() != 1u + loop.stateCount) {
             return "loop-collect-filterports";
         }
         if (loop.condEnd <= loop.testAt || loop.condEnd >= loop.position) {
             return "loop-collect-filterorder";
         }
         const gc_node_ref_t filterElement = filterPorts.front();
-        const gc_node_ref_t filterState   = filterPorts[1];
         const uint32_t elementPos         = filterElement < plan.topoIndexByRef.size()
                                                 ? plan.topoIndexByRef[filterElement]
                                                 : 0xFFFFFFFFu;
-        const uint32_t statePos           = filterState < plan.topoIndexByRef.size()
-                                                ? plan.topoIndexByRef[filterState]
-                                                : 0xFFFFFFFFu;
-        if (elementPos != loop.testAt || statePos != loop.testAt + 1 ||
-            loop.condEnd < loop.testAt + 3) {
+        if (elementPos != loop.testAt || loop.condEnd < loop.testAt + 2 + loop.stateCount) {
             return "loop-collect-filterorder";
+        }
+        for (size_t j = 0; j < loop.stateCount; ++j) {
+            const gc_node_ref_t filterState = filterPorts[1 + j];
+            const uint32_t statePos         = filterState < plan.topoIndexByRef.size()
+                                                  ? plan.topoIndexByRef[filterState]
+                                                  : 0xFFFFFFFFu;
+            if (statePos != loop.testAt + 1 + j) {
+                return "loop-collect-filterorder";
+            }
         }
     }
     return nullptr;
@@ -404,11 +411,12 @@ const char *slotRowsRefusalOf(
         // A repetition's rows: the plain one is answered for now -- a `for` whose body gives
         // nothing, with at most one state value, a condition or a filter where the filter's region
         // stands between the test and the body, standing at the top level -- and a collecting one
-        // with no state is answered with those rows. The name is the shape of the first one the
-        // table does not answer, in the order, so the reading says which shape the graphs wait
-        // for: a repetition whose rounds join (`each-*`), one that keeps a record, a keyed one,
-        // one whose state is kept per component, one that delivers, one that collects with a
-        // state, and a plain one the table cannot write yet.
+        // is answered with its own rows, with or without a state of one or more values. The name
+        // is the shape of the first one the table does not answer, in the order, so the reading
+        // says which shape the graphs wait for: a repetition whose rounds join (`each-*`), one
+        // that keeps a record, a keyed one, one whose state is kept per component, one that
+        // delivers, one that collects in a shape its rows do not write, and a plain one the table
+        // cannot write yet.
         for (const ExecLoop &loop : plan.loops) {
             if (loop.join != ExecLoop::Join::Loop) {
                 if (loop.delivers) {
@@ -2118,23 +2126,41 @@ void planSlotRows(
                     }
                 }
             } else if (loop.collectionCount != 0) {
-                // A repetition that collects: the body's result is the tuple (next state, the
+                // A repetition that collects: the body's result is the tuple (next states..., the
                 // values this round collects) and every collection array is one of the
-                // repetition's own frame-tail slots. The state is one value in the state slot
-                // between rounds: the entry puts the first state there and makes a fresh array in
-                // each collection slot, the round's head moves the state to the body's state port
-                // and the round's end unpacks the body's result into that port and the arrays'
-                // elements and moves the next state back. The path that leaves makes the
-                // repetition's value -- the state and the arrays together -- in the state slot,
-                // and moves the state and the arrays into its members.
+                // repetition's own frame-tail slots. The state is one value, or the tuple of k
+                // values the loop's value wraps, in the state slot between rounds: the entry puts
+                // the first state there (for a tuple, makes it there with the k first values in
+                // it) and makes a fresh array in each collection slot, the round's head moves the
+                // one value to the body's state port -- or unpacks the tuple into the k state
+                // ports -- and the round's end unpacks the body's result into the state ports and
+                // the arrays' elements and moves the next state back (for a tuple, makes it again
+                // in the state slot). The path that leaves makes the repetition's value -- the
+                // state and the arrays together -- in the state slot, and moves the state and the
+                // arrays into its members.
                 const auto refuse = [&](const char *why) {
                     plan.slotRowRefusal = why;
                     plan.slotRows.clear();
                     plan.slotRowOffsets.assign(count + 2, 0);
                 };
-                const gc_node_ref_t statePort = ports.size() >= 2 ? ports[1] : kInvalidNodeRef;
-                const gc_node_ref_t initial =
-                    norm.size() >= 2 ? valueBehindGates(graph, norm[1]) : kInvalidNodeRef;
+                const size_t stateCount = loop.stateCount;
+                const bool stateTupled  = stateCount > 1;
+                // The body's ports are the element and then the k state values.
+                std::vector<gc_node_ref_t> statePort(stateCount, kInvalidNodeRef);
+                std::vector<gc_node_ref_t> initial(stateCount, kInvalidNodeRef);
+                if (ports.size() != 1u + stateCount) {
+                    refuse("loop-collect-slots");
+                    return;
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    statePort[j] = ports[1 + j];
+                    initial[j]   = norm.size() >= 2 + j ? valueBehindGates(graph, norm[1 + j])
+                                                        : kInvalidNodeRef;
+                    if (statePort[j] >= nodeCount || initial[j] >= nodeCount) {
+                        refuse("loop-collect-slots");
+                        return;
+                    }
+                }
                 const uint32_t resultPos = loop.bodyResultNode < plan.topoIndexByRef.size()
                                                ? plan.topoIndexByRef[loop.bodyResultNode]
                                                : UINT32_MAX;
@@ -2148,14 +2174,13 @@ void planSlotRows(
                     nodeOperatorOf(graph, loop.bodyResultNode) == NodeOperator::Fill) {
                     fill = runtime::fillPayloadOf(graph, loop.bodyResultNode);
                 }
-                if (ports.size() != 2 || initial >= nodeCount || statePort >= nodeCount ||
-                    loop.stateSlot <= 0 || loop.bodyResultSlot <= 0) {
+                if (loop.stateSlot <= 0 || loop.bodyResultSlot <= 0) {
                     refuse("loop-collect-slots");
                     return;
                 }
                 if (resultPos <= testPos || resultPos >= loop.position || !resultMade ||
                     !fill.has_value() || fill->fillKind != runtime::GCFillKind::Tuple ||
-                    fill->size() != 1 + loop.collectionCount ||
+                    fill->size() != stateCount + loop.collectionCount ||
                     !usesOf[loop.bodyResultNode].empty()) {
                     refuse("loop-collect-result");
                     return;
@@ -2170,45 +2195,83 @@ void planSlotRows(
                     refuse("loop-collect-result");
                     return;
                 }
-                const bool stateCounted = valueIsCounted(graph.view(), statePort);
-                const gc_data_idx_t statePortSlot =
-                    statePort < plan.dataIndexByRef.size() ? plan.dataIndexByRef[statePort] : 0;
-                const gc_data_idx_t stateSlot = loop.stateSlot;
-                if (stateCounted && (statePortSlot <= 0 || statePortSlot == stateSlot)) {
-                    refuse("loop-collect-slots");
-                    return;
-                }
-                // The entry: the first state into the state slot and a fresh array into each
-                // collection slot, at the repetition's entry so every round starts from what they
-                // leave.
-                const uint32_t initPos = initial < plan.topoIndexByRef.size()
-                                             ? plan.topoIndexByRef[initial]
-                                             : UINT32_MAX;
-                if (!valueIsCounted(graph.view(), initial)) {
-                    // A state the count does not own is a plain value: no row for it.
-                } else if (graph.view().constantOf(initial).has_value()) {
-                    if (stateCounted) {
-                        copiesAt[loop.begin].push_back(
-                            Row{.kind = Kind::Copy,
-                                .from = holderRef(Holder::Constant, static_cast<uint32_t>(initial)),
-                                .to   = slotRef(stateSlot),
-                                .scope = entryScope});
+                // Which state values the count owns: one the count does not own is a plain value
+                // and has no row. A state tuple is a value of its own (the plan counts tuples), so
+                // a loop with k values keeps rows for the tuple even when all its values are plain.
+                std::vector<uint8_t> counted(stateCount, 0);
+                std::vector<gc_data_idx_t> statePortSlot(stateCount, 0);
+                for (size_t j = 0; j < stateCount; ++j) {
+                    counted[j]       = valueIsCounted(graph.view(), statePort[j]) ? 1 : 0;
+                    statePortSlot[j] = statePort[j] < plan.dataIndexByRef.size()
+                                           ? plan.dataIndexByRef[statePort[j]]
+                                           : 0;
+                    if (counted[j] &&
+                        (statePortSlot[j] <= 0 || statePortSlot[j] == loop.stateSlot)) {
+                        refuse("loop-collect-slots");
+                        return;
                     }
-                } else {
+                }
+                const bool stateCounted       = stateTupled || counted[0] != 0;
+                const gc_data_idx_t stateSlot = loop.stateSlot;
+                // Where the j-th state value goes: the state slot holds one value, or a tuple
+                // whose member j holds it.
+                const auto stateWhere = [&](size_t j) -> ExecPlan::SlotRef {
+                    return stateTupled ? holderRef(Holder::Aggregate, static_cast<uint32_t>(j))
+                                       : slotRef(stateSlot);
+                };
+                // The entry: the first state into the state slot (a tuple made there with the k
+                // first values in its members) and a fresh array into each collection slot, at the
+                // repetition's entry so every round starts from what they leave.
+                if (stateTupled) {
+                    makesAt[loop.begin].push_back(
+                        Row{.kind = Kind::Make, .to = slotRef(stateSlot), .scope = entryScope});
+                }
+                // A first value two state members share -- the head's state and a `var` the body
+                // writes, both starting from the same value -- is made once and reaches the earlier
+                // member by copy and the last by move.
+                std::vector<uint8_t> initLeft(nodeCount, 0);
+                std::vector<uint8_t> initTaken(nodeCount, 0);
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (counted[j]) {
+                        ++initLeft[initial[j]];
+                    }
+                }
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (!counted[j]) {
+                        // A state the count does not own is a plain value: no row for it.
+                        continue;
+                    }
+                    const gc_node_ref_t init       = initial[j];
+                    const ExecPlan::SlotRef target = stateWhere(j);
+                    const bool lastUse             = --initLeft[init] == 0;
+                    if (graph.view().constantOf(init).has_value()) {
+                        copiesAt[loop.begin].push_back(
+                            Row{.kind  = Kind::Copy,
+                                .from  = holderRef(Holder::Constant, static_cast<uint32_t>(init)),
+                                .to    = target,
+                                .scope = entryScope});
+                        continue;
+                    }
+                    const uint32_t initPos =
+                        init < plan.topoIndexByRef.size() ? plan.topoIndexByRef[init] : UINT32_MAX;
                     const gc_data_idx_t initSlot =
-                        initial < plan.dataIndexByRef.size() ? plan.dataIndexByRef[initial] : 0;
-                    const bool initIncoming  = arrivesFull[initial] != 0;
-                    const bool initMade      = !carried[initial].empty() &&
-                                               carried[initial].front() == initial && !initIncoming;
-                    const bool outerHeldInit = !usesOf[initial].empty();
-                    const bool initIsSpace   = loop.iterableSlot > 0 && initial == iterableNode;
-                    if (!stateCounted || initSlot <= 0 || initial == plan.tailValueRef ||
+                        init < plan.dataIndexByRef.size() ? plan.dataIndexByRef[init] : 0;
+                    const bool initIncoming = arrivesFull[init] != 0;
+                    const bool initMade =
+                        !carried[init].empty() && carried[init].front() == init && !initIncoming;
+                    const bool outerHeldInit = !usesOf[init].empty();
+                    const bool initIsSpace   = loop.iterableSlot > 0 && init == iterableNode;
+                    if (initSlot <= 0 || init == plan.tailValueRef ||
                         (!initIncoming && !initMade) || initPos == UINT32_MAX ||
                         initPos >= loop.begin || (initIsSpace && (outerHeldInit || initIncoming)) ||
-                        (initMade && !outerHeldInit && initPos < ownStart)) {
+                        (initMade && !outerHeldInit && initPos < ownStart) ||
+                        (stateTupled && initSlot == stateSlot)) {
                         refuse("loop-collect-entry");
                         return;
                     }
+                    const bool sameSlot  = !stateTupled && initSlot == stateSlot;
+                    const bool firstInit = initTaken[init] == 0;
+                    initTaken[init]      = 1;
                     if (outerHeldInit) {
                         // The body reads the first value, or the first value is the frame's own
                         // (a formal, a declared `with` port or a capture) and the walk places it
@@ -2217,37 +2280,59 @@ void planSlotRows(
                         copiesAt[loop.begin].push_back(
                             Row{.kind = Kind::Copy,
                                 .from = holderRef(Holder::Capture, static_cast<uint32_t>(initSlot)),
-                                .to   = slotRef(stateSlot),
+                                .to   = target,
                                 .scope = entryScope});
                     } else if (initIncoming) {
                         // The first value arrives full with the frame and the repetition is its
-                        // only use: the entry hands its reference to the state slot, so the slot
-                        // it arrived in is empty from there on, and the walk keeps no place for
-                        // the reads, moves or drops of a value the entry consumed.
-                        if (initSlot != stateSlot) {
-                            movesAt[loop.begin].push_back(
-                                Row{.kind  = Kind::Move,
-                                    .from  = slotRef(initSlot),
-                                    .to    = slotRef(stateSlot),
-                                    .scope = entryScope});
+                        // only use: the entry hands its reference to the state, so the slot it
+                        // arrived in is empty from there on, and the walk keeps no place for the
+                        // reads, moves or drops of a value the entry consumed.
+                        if (!sameSlot) {
+                            if (lastUse) {
+                                movesAt[loop.begin].push_back(
+                                    Row{.kind  = Kind::Move,
+                                        .from  = slotRef(initSlot),
+                                        .to    = target,
+                                        .scope = entryScope});
+                            } else {
+                                copiesAt[loop.begin].push_back(
+                                    Row{.kind  = Kind::Copy,
+                                        .from  = slotRef(initSlot),
+                                        .to    = target,
+                                        .scope = entryScope});
+                            }
                         }
-                        loopPortMark[initial] = 1;
-                        loopOwnedValues.push_back(initial);
+                        if (firstInit) {
+                            loopPortMark[init] = 1;
+                            loopOwnedValues.push_back(init);
+                        }
                     } else {
-                        // The entry hands the value its only use has over to the state slot, so
-                        // the slot the value was made in is empty from there on and has nothing
-                        // to give back on the path that leaves.
-                        makesAt[initPos].push_back(
-                            Row{.kind = Kind::Make, .to = slotRef(initSlot)});
-                        if (initSlot != stateSlot) {
-                            movesAt[loop.begin].push_back(
-                                Row{.kind  = Kind::Move,
-                                    .from  = slotRef(initSlot),
-                                    .to    = slotRef(stateSlot),
-                                    .scope = entryScope});
+                        // The entry hands the value its uses have over to the state, so the slot
+                        // the value was made in is empty from there on and has nothing to give
+                        // back on the path that leaves.
+                        if (firstInit) {
+                            makesAt[initPos].push_back(
+                                Row{.kind = Kind::Make, .to = slotRef(initSlot)});
                         }
-                        loopPortMark[initial] = 1;
-                        loopOwnedValues.push_back(initial);
+                        if (!sameSlot) {
+                            if (lastUse) {
+                                movesAt[loop.begin].push_back(
+                                    Row{.kind  = Kind::Move,
+                                        .from  = slotRef(initSlot),
+                                        .to    = target,
+                                        .scope = entryScope});
+                            } else {
+                                copiesAt[loop.begin].push_back(
+                                    Row{.kind  = Kind::Copy,
+                                        .from  = slotRef(initSlot),
+                                        .to    = target,
+                                        .scope = entryScope});
+                            }
+                        }
+                        if (firstInit) {
+                            loopPortMark[init] = 1;
+                            loopOwnedValues.push_back(init);
+                        }
                     }
                 }
                 for (size_t c = 0; c < loop.collectionCount; ++c) {
@@ -2256,108 +2341,180 @@ void planSlotRows(
                             .to    = slotRef(loop.collectionSlotList[c]),
                             .scope = entryScope});
                 }
-                if (stateCounted && loop.hasCond) {
-                    const gc_data_idx_t condSlot = loop.slots[loop.stateCount];
-                    gc_node_ref_t condPort       = kInvalidNodeRef;
-                    for (uint32_t pos = loop.begin; pos < loop.testAt; ++pos) {
-                        const gc_node_ref_t at = plan.topo[pos];
-                        if (at < nodeCount && at < plan.dataIndexByRef.size() &&
-                            plan.dataIndexByRef[at] == condSlot &&
-                            graph.view().kindOf(at) == camel::graph::NodeKind::Port) {
-                            condPort = at;
-                            break;
+                if (loop.hasCond) {
+                    // The condition's ports: the k state values, after the k first values in the
+                    // table. The round's head unpacks the state tuple into them, or moves the one
+                    // state value into its port; the condition reads them and copies where it
+                    // installs, and the test hands each of them on to the body's port. The state
+                    // the filter reads is the condition's copy of it: the test puts the state back
+                    // in the state slot and the condition's port is empty from there on.
+                    std::vector<gc_node_ref_t> condPort(stateCount, kInvalidNodeRef);
+                    std::vector<gc_data_idx_t> condSlot(stateCount, 0);
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        condSlot[j] = loop.slots[stateCount + j];
+                        for (uint32_t pos = loop.begin; pos < loop.testAt; ++pos) {
+                            const gc_node_ref_t at = plan.topo[pos];
+                            if (at < nodeCount && at < plan.dataIndexByRef.size() &&
+                                plan.dataIndexByRef[at] == condSlot[j] &&
+                                graph.view().kindOf(at) == camel::graph::NodeKind::Port) {
+                                condPort[j] = at;
+                                break;
+                            }
+                        }
+                        if (condPort[j] == kInvalidNodeRef || condSlot[j] <= 0 ||
+                            condSlot[j] == stateSlot || condSlot[j] == statePortSlot[j]) {
+                            refuse("loop-collect-slots");
+                            return;
                         }
                     }
-                    if (condPort == kInvalidNodeRef || condSlot <= 0 || condSlot == stateSlot ||
-                        condSlot == statePortSlot) {
-                        refuse("loop-collect-slots");
-                        return;
-                    }
-                    {
-                        std::vector<Use> condUses;
-                        bool condUsesOk = true;
-                        scanStatePort(condPort, loop.begin + 1, loop.testAt, condUses, condUsesOk);
-                        if (condUsesOk) {
-                            for (const Use &use : condUses) {
-                                usesOf[condPort].push_back(use);
+                    if (stateCounted) {
+                        if (stateTupled) {
+                            const uint32_t portsAt =
+                                static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                            uint32_t portCount = 0;
+                            for (size_t j = 0; j < stateCount; ++j) {
+                                if (counted[j]) {
+                                    plan.slotRowUnpackPorts.push_back(slotRef(condSlot[j]));
+                                    ++portCount;
+                                }
+                            }
+                            unpacksAt[loop.begin].push_back(
+                                Row{.kind         = Kind::Unpack,
+                                    .from         = slotRef(stateSlot),
+                                    .portsOffset  = portsAt,
+                                    .portCount    = portCount,
+                                    .unpackCopies = false,
+                                    .scope        = roundScope});
+                        } else {
+                            movesAt[loop.begin].push_back(
+                                Row{.kind  = Kind::Move,
+                                    .from  = slotRef(stateSlot),
+                                    .to    = slotRef(condSlot[0]),
+                                    .scope = roundScope});
+                        }
+                        for (size_t j = 0; j < stateCount; ++j) {
+                            if (!counted[j]) {
+                                continue;
+                            }
+                            {
+                                std::vector<Use> condUses;
+                                bool condUsesOk = true;
+                                scanStatePort(
+                                    condPort[j],
+                                    loop.begin + 1,
+                                    loop.testAt,
+                                    condUses,
+                                    condUsesOk);
+                                if (condUsesOk) {
+                                    for (const Use &use : condUses) {
+                                        usesOf[condPort[j]].push_back(use);
+                                    }
+                                }
+                            }
+                            for (const Use &use : usesOf[condPort[j]]) {
+                                if (use.release || use.position <= loop.begin ||
+                                    use.position >= loop.testAt) {
+                                    continue;
+                                }
+                                if (use.install) {
+                                    copiesAt[use.position].push_back(
+                                        Row{.kind  = Kind::Copy,
+                                            .from  = slotRef(condSlot[j]),
+                                            .to    = use.target,
+                                            .scope = roundScope});
+                                } else {
+                                    readsAt[use.position].push_back(
+                                        Row{.kind  = Kind::Read,
+                                            .from  = slotRef(condSlot[j]),
+                                            .scope = roundScope});
+                                }
+                            }
+                            loopPortMark[condPort[j]] = 1;
+                            loopOwnedValues.push_back(condPort[j]);
+                        }
+                        if (loop.hasFilter) {
+                            // The state leaves the condition's port for the state slot, and the
+                            // condition's port is empty from there on. The filter's copy of it is
+                            // taken from the same port. A state tuple stays open instead: its
+                            // condition's ports carry the values to the filter's copies and the
+                            // filter's end hands each of them to the body's port.
+                            if (stateCount == 1) {
+                                for (size_t j = 0; j < stateCount; ++j) {
+                                    if (!counted[j]) {
+                                        continue;
+                                    }
+                                    copiesAt[loop.testAt].push_back(
+                                        Row{.kind  = Kind::Copy,
+                                            .from  = slotRef(condSlot[j]),
+                                            .to    = stateWhere(j),
+                                            .scope = roundScope});
+                                    dropsAt[loop.testAt].push_back(
+                                        Row{.kind  = Kind::Drop,
+                                            .from  = slotRef(condSlot[j]),
+                                            .scope = roundScope});
+                                }
+                            }
+                        } else {
+                            for (size_t j = 0; j < stateCount; ++j) {
+                                if (!counted[j]) {
+                                    continue;
+                                }
+                                movesAt[loop.testAt].push_back(
+                                    Row{.kind  = Kind::Move,
+                                        .from  = slotRef(condSlot[j]),
+                                        .to    = slotRef(statePortSlot[j]),
+                                        .scope = roundScope});
                             }
                         }
                     }
-                    movesAt[loop.begin].push_back(
-                        Row{.kind  = Kind::Move,
-                            .from  = slotRef(stateSlot),
-                            .to    = slotRef(condSlot),
-                            .scope = roundScope});
-                    for (const Use &use : usesOf[condPort]) {
-                        if (use.release || use.position <= loop.begin ||
-                            use.position >= loop.testAt) {
-                            continue;
-                        }
-                        if (use.install) {
-                            copiesAt[use.position].push_back(
-                                Row{.kind  = Kind::Copy,
-                                    .from  = slotRef(condSlot),
-                                    .to    = use.target,
-                                    .scope = roundScope});
-                        } else {
-                            readsAt[use.position].push_back(
-                                Row{.kind  = Kind::Read,
-                                    .from  = slotRef(condSlot),
-                                    .scope = roundScope});
-                        }
-                    }
-                    if (loop.hasFilter) {
-                        // The filter reads the state at the test: the state leaves the
-                        // condition's port for the state slot, and the condition's port is empty
-                        // from there on. The filter's copy of it is taken from the same port.
-                        copiesAt[loop.testAt].push_back(
-                            Row{.kind  = Kind::Copy,
-                                .from  = slotRef(condSlot),
-                                .to    = slotRef(stateSlot),
-                                .scope = roundScope});
-                        dropsAt[loop.testAt].push_back(
-                            Row{.kind  = Kind::Drop,
-                                .from  = slotRef(condSlot),
-                                .scope = roundScope});
-                    } else {
-                        movesAt[loop.testAt].push_back(
-                            Row{.kind  = Kind::Move,
-                                .from  = slotRef(condSlot),
-                                .to    = slotRef(statePortSlot),
-                                .scope = roundScope});
-                    }
-                    loopPortMark[condPort] = 1;
-                    loopOwnedValues.push_back(condPort);
                 }
                 if (stateCounted && loop.hasFilter) {
                     // The state the filter reads: every round copies it out of where the round
-                    // holds it (the condition's port when there is one, the state slot otherwise)
-                    // into the filter's own state port. The filter's nodes read and copy that copy
-                    // and give it back before the filter's last node has run, so a round the
-                    // filter refuses leaves the state and the collections as they were and the
-                    // next round starts from them. The kept round hands the state on to the body's
-                    // port where the filter's value comes out.
+                    // holds it (the condition's port when there is one, the state slot otherwise;
+                    // a tuple state with no condition is unloaded into the filter's ports) into
+                    // the filter's own state ports, one per value. The filter's nodes read
+                    // and copy the copies and give them back before the filter's last node has
+                    // run, so a round the filter refuses leaves the state and the collections as
+                    // they were and the next round starts from them. The kept round hands the
+                    // state on to the body's ports where the filter's value comes out.
                     const std::vector<gc_node_ref_t> filterPorts =
                         loopFilterPorts(graph, plan, loop);
-                    const gc_node_ref_t filterState =
-                        filterPorts.size() >= 2 ? filterPorts[1] : kInvalidNodeRef;
-                    if (filterState != kInvalidNodeRef &&
-                        valueIsCounted(graph.view(), filterState)) {
+                    // A state of several values with no condition is the tuple the round holds
+                    // whole: the filter's ports each take a reference of their own out of it (the
+                    // tuple stays full for the body), and one unpack gives them all. With a
+                    // condition its ports hold the round's state and a single value has the state
+                    // slot for itself, so each filter port copies its value from there.
+                    const bool unloadState = !loop.hasCond && stateCount > 1;
+                    std::vector<gc_data_idx_t> filterStateSlots(stateCount, 0);
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        if (!counted[j]) {
+                            continue;
+                        }
+                        const gc_node_ref_t filterState =
+                            filterPorts.size() > 1 + j ? filterPorts[1 + j] : kInvalidNodeRef;
+                        if (filterState == kInvalidNodeRef ||
+                            !valueIsCounted(graph.view(), filterState)) {
+                            continue;
+                        }
                         const gc_data_idx_t filterStateSlot =
                             filterState < plan.dataIndexByRef.size()
                                 ? plan.dataIndexByRef[filterState]
                                 : 0;
-                        const gc_data_idx_t filterSource =
-                            loop.hasCond ? loop.slots[loop.stateCount] : stateSlot;
-                        if (filterStateSlot <= 0 || filterStateSlot == stateSlot) {
+                        if (filterStateSlot <= 0 || filterStateSlot == stateSlot ||
+                            (stateCount > 1 && filterStateSlot == statePortSlot[j])) {
                             refuse("loop-collect-filterports");
                             return;
                         }
-                        copiesAt[testPos].push_back(
-                            Row{.kind  = Kind::Copy,
-                                .from  = slotRef(filterSource),
-                                .to    = slotRef(filterStateSlot),
-                                .scope = roundScope});
+                        filterStateSlots[j] = filterStateSlot;
+                        if (!unloadState) {
+                            const gc_data_idx_t filterSource =
+                                loop.hasCond ? loop.slots[stateCount + j] : stateSlot;
+                            copiesAt[testPos].push_back(
+                                Row{.kind  = Kind::Copy,
+                                    .from  = slotRef(filterSource),
+                                    .to    = slotRef(filterStateSlot),
+                                    .scope = roundScope});
+                        }
                         std::vector<Use> filterUses;
                         bool filterUsesOk = true;
                         scanStatePort(
@@ -2387,52 +2544,129 @@ void planSlotRows(
                         loopPortMark[filterState] = 1;
                         loopOwnedValues.push_back(filterState);
                     }
-                    if (stateSlot != statePortSlot) {
+                    if (unloadState) {
+                        const uint32_t portsAt =
+                            static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                        uint32_t portCount = 0;
+                        for (size_t j = 0; j < stateCount; ++j) {
+                            if (filterStateSlots[j] != 0) {
+                                plan.slotRowUnpackPorts.push_back(slotRef(filterStateSlots[j]));
+                                ++portCount;
+                            }
+                        }
+                        unpacksAt[testPos].push_back(
+                            Row{.kind         = Kind::Unpack,
+                                .from         = slotRef(stateSlot),
+                                .portsOffset  = portsAt,
+                                .portCount    = portCount,
+                                .unpackCopies = true,
+                                .scope        = roundScope});
+                    }
+                    if (stateCount > 1) {
+                        if (loop.hasCond) {
+                            for (size_t j = 0; j < stateCount; ++j) {
+                                if (!counted[j]) {
+                                    continue;
+                                }
+                                movesAt[loop.condEnd].push_back(
+                                    Row{.kind  = Kind::Move,
+                                        .from  = slotRef(loop.slots[stateCount + j]),
+                                        .to    = slotRef(statePortSlot[j]),
+                                        .scope = roundScope});
+                            }
+                        } else {
+                            const uint32_t portsAt =
+                                static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                            uint32_t portCount = 0;
+                            for (size_t j = 0; j < stateCount; ++j) {
+                                if (counted[j]) {
+                                    plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot[j]));
+                                    ++portCount;
+                                }
+                            }
+                            unpacksAt[loop.condEnd].push_back(
+                                Row{.kind         = Kind::Unpack,
+                                    .from         = slotRef(stateSlot),
+                                    .portsOffset  = portsAt,
+                                    .portCount    = portCount,
+                                    .unpackCopies = false,
+                                    .scope        = roundScope});
+                        }
+                    } else if (stateSlot != statePortSlot[0]) {
                         movesAt[loop.condEnd].push_back(
                             Row{.kind  = Kind::Move,
                                 .from  = slotRef(stateSlot),
-                                .to    = slotRef(statePortSlot),
+                                .to    = slotRef(statePortSlot[0]),
                                 .scope = roundScope});
                     }
-                } else if (!loop.hasCond && stateCounted && stateSlot != statePortSlot) {
-                    movesAt[testPos].push_back(
-                        Row{.kind  = Kind::Move,
-                            .from  = slotRef(stateSlot),
-                            .to    = slotRef(statePortSlot),
-                            .scope = roundScope});
+                } else if (!loop.hasCond && stateCounted) {
+                    if (stateTupled) {
+                        // The round's head: the state tuple is unpacked into the body's state
+                        // ports, each value taking the port the body reads.
+                        const uint32_t portsAt =
+                            static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                        uint32_t portCount = 0;
+                        for (size_t j = 0; j < stateCount; ++j) {
+                            if (counted[j]) {
+                                plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot[j]));
+                                ++portCount;
+                            }
+                        }
+                        unpacksAt[testPos].push_back(
+                            Row{.kind         = Kind::Unpack,
+                                .from         = slotRef(stateSlot),
+                                .portsOffset  = portsAt,
+                                .portCount    = portCount,
+                                .unpackCopies = false,
+                                .scope        = roundScope});
+                    } else if (stateSlot != statePortSlot[0]) {
+                        movesAt[testPos].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(stateSlot),
+                                .to    = slotRef(statePortSlot[0]),
+                                .scope = roundScope});
+                    }
                 }
-                if (stateCounted) {
-                    // The body's state port: the walk places its uses under the round's scope with
-                    // the branch rules of §4; a port nothing reads comes back at the test (at the
-                    // body's start when the test stands before a filter). Its uses are the body's
-                    // own operands and the branch arms that hand the state on as their result; a
-                    // call or a `with` argument that passes the state on is not answered here.
+                {
+                    // The body's state ports: the walk places each port's uses under the round's
+                    // scope with the branch rules of §4; a port nothing reads comes back at the
+                    // test (at the body's start when the test stands before a filter). Its uses
+                    // are the body's own operands and the branch arms that hand the state on as
+                    // their result; a call or a `with` argument that passes the state on is not
+                    // answered here.
                     const uint32_t bodyFrom = loop.hasFilter ? loop.condEnd + 1 : loop.testAt + 1;
-                    std::vector<Use> bodyUses;
-                    bool bodyUsesOk = true;
-                    scanStatePort(statePort, bodyFrom, loop.position, bodyUses, bodyUsesOk);
-                    if (!bodyUsesOk) {
-                        refuse("loop-collect-state-use");
-                        return;
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        if (!counted[j]) {
+                            continue;
+                        }
+                        std::vector<Use> bodyUses;
+                        bool bodyUsesOk = true;
+                        scanStatePort(statePort[j], bodyFrom, loop.position, bodyUses, bodyUsesOk);
+                        if (!bodyUsesOk) {
+                            refuse("loop-collect-state-use");
+                            return;
+                        }
+                        scanArmInstalls(statePort[j], bodyFrom, loop.position, bodyUses);
+                        for (const Use &use : bodyUses) {
+                            usesOf[statePort[j]].push_back(use);
+                        }
+                        portPlaces.push_back(
+                            PortPlace{
+                                .value     = statePort[j],
+                                .slot      = statePortSlot[j],
+                                .from      = bodyFrom,
+                                .to        = loop.position,
+                                .dropAt    = loop.hasFilter ? loop.condEnd : loop.testAt,
+                                .dropScope = roundScope,
+                                .usedScope = roundScope,
+                            });
                     }
-                    scanArmInstalls(statePort, bodyFrom, loop.position, bodyUses);
-                    for (const Use &use : bodyUses) {
-                        usesOf[statePort].push_back(use);
-                    }
-                    portPlaces.push_back(
-                        PortPlace{
-                            .value     = statePort,
-                            .slot      = statePortSlot,
-                            .from      = bodyFrom,
-                            .to        = loop.position,
-                            .dropAt    = loop.hasFilter ? loop.condEnd : loop.testAt,
-                            .dropScope = roundScope,
-                            .usedScope = roundScope,
-                        });
                 }
-                // The round's end: the body's result is the tuple (next state, v_0 .. v_{s-1});
-                // one unpack hands the next state back to the state port and installs each v into
-                // its array's elements, and the next state then moves into the state slot.
+                // The round's end: the body's result is the tuple (next states..., v_0 .. v_{s-1});
+                // one unpack hands the next states back to the state ports and installs each v
+                // into its array's elements, and the next state then moves into the state slot --
+                // for a state tuple the tuple is made again there and the next values move into
+                // its members.
                 makesAt[resultPos].push_back(
                     Row{.kind  = Kind::Make,
                         .to    = slotRef(loop.bodyResultSlot),
@@ -2440,9 +2674,11 @@ void planSlotRows(
                 {
                     const uint32_t portsAt = static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
                     uint32_t portCount     = 0;
-                    if (stateCounted) {
-                        plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot));
-                        ++portCount;
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        if (counted[j]) {
+                            plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot[j]));
+                            ++portCount;
+                        }
                     }
                     for (size_t c = 0; c < loop.collectionCount; ++c) {
                         plan.slotRowUnpackPorts.push_back(holderRef(
@@ -2457,38 +2693,78 @@ void planSlotRows(
                             .portCount    = portCount,
                             .unpackCopies = false,
                             .scope        = roundScope});
-                    if (stateCounted && stateSlot != statePortSlot) {
-                        movesAt[loop.position].push_back(
-                            Row{.kind  = Kind::Move,
-                                .from  = slotRef(statePortSlot),
-                                .to    = slotRef(stateSlot),
-                                .scope = roundScope});
+                    if (stateCounted) {
+                        if (stateTupled) {
+                            makesAt[loop.position].push_back(
+                                Row{.kind  = Kind::Make,
+                                    .to    = slotRef(stateSlot),
+                                    .scope = roundScope});
+                            for (size_t j = 0; j < stateCount; ++j) {
+                                if (counted[j]) {
+                                    movesAt[loop.position].push_back(
+                                        Row{.kind  = Kind::Move,
+                                            .from  = slotRef(statePortSlot[j]),
+                                            .to    = stateWhere(j),
+                                            .scope = roundScope});
+                                }
+                            }
+                        } else if (stateSlot != statePortSlot[0]) {
+                            movesAt[loop.position].push_back(
+                                Row{.kind  = Kind::Move,
+                                    .from  = slotRef(statePortSlot[0]),
+                                    .to    = slotRef(stateSlot),
+                                    .scope = roundScope});
+                        }
                     }
                 }
-                // The path that leaves: the state leaves its slot for a port, the state slot
-                // makes the repetition's value out of the state and the arrays, and the state and
-                // each array move into its member.
+                // The path that leaves: the state leaves its slot for the state ports (a state
+                // tuple is unpacked into them), the state slot makes the repetition's value out of
+                // the state and the arrays, and the state and each array move into its member.
                 if (stateCounted) {
-                    movesAt[testPos].push_back(
-                        Row{.kind  = Kind::Move,
-                            .from  = slotRef(stateSlot),
-                            .to    = slotRef(statePortSlot),
-                            .scope = exitScope});
+                    if (stateTupled) {
+                        const uint32_t portsAt =
+                            static_cast<uint32_t>(plan.slotRowUnpackPorts.size());
+                        uint32_t portCount = 0;
+                        for (size_t j = 0; j < stateCount; ++j) {
+                            if (counted[j]) {
+                                plan.slotRowUnpackPorts.push_back(slotRef(statePortSlot[j]));
+                                ++portCount;
+                            }
+                        }
+                        unpacksAt[testPos].push_back(
+                            Row{.kind         = Kind::Unpack,
+                                .from         = slotRef(stateSlot),
+                                .portsOffset  = portsAt,
+                                .portCount    = portCount,
+                                .unpackCopies = false,
+                                .scope        = exitScope});
+                    } else {
+                        movesAt[testPos].push_back(
+                            Row{.kind  = Kind::Move,
+                                .from  = slotRef(stateSlot),
+                                .to    = slotRef(statePortSlot[0]),
+                                .scope = exitScope});
+                    }
                 }
                 makesAt[testPos].push_back(
                     Row{.kind = Kind::Make, .to = slotRef(stateSlot), .scope = exitScope});
                 if (stateCounted) {
-                    movesAt[loop.position].push_back(
-                        Row{.kind  = Kind::Move,
-                            .from  = slotRef(statePortSlot),
-                            .to    = holderRef(Holder::Aggregate, 0),
-                            .scope = exitScope});
+                    for (size_t j = 0; j < stateCount; ++j) {
+                        if (counted[j]) {
+                            movesAt[loop.position].push_back(
+                                Row{.kind  = Kind::Move,
+                                    .from  = slotRef(statePortSlot[j]),
+                                    .to    = holderRef(Holder::Aggregate, static_cast<uint32_t>(j)),
+                                    .scope = exitScope});
+                        }
+                    }
                 }
                 for (size_t c = 0; c < loop.collectionCount; ++c) {
                     movesAt[loop.position].push_back(
-                        Row{.kind  = Kind::Move,
-                            .from  = slotRef(loop.collectionSlotList[c]),
-                            .to    = holderRef(Holder::Aggregate, static_cast<uint32_t>(1 + c)),
+                        Row{.kind = Kind::Move,
+                            .from = slotRef(loop.collectionSlotList[c]),
+                            .to =
+                                holderRef(Holder::Aggregate, static_cast<uint32_t>(stateCount + c)),
                             .scope = exitScope});
                 }
                 if (usesOf[loopNode].empty()) {
@@ -2499,9 +2775,11 @@ void planSlotRows(
                 } else {
                     arrivesFull[loopNode] = 1;
                 }
-                if (stateCounted) {
-                    loopPortMark[statePort] = 1;
-                    loopOwnedValues.push_back(statePort);
+                for (size_t j = 0; j < stateCount; ++j) {
+                    if (counted[j]) {
+                        loopPortMark[statePort[j]] = 1;
+                        loopOwnedValues.push_back(statePort[j]);
+                    }
                 }
                 loopPortMark[loop.bodyResultNode] = 1;
                 loopOwnedValues.push_back(loop.bodyResultNode);
@@ -3050,8 +3328,23 @@ void planSlotRows(
         if (bodyHere) {
             for (const Use &use : list) {
                 if (use.position == position && use.bodyScope != 0) {
-                    dropsAt[use.bodyDropAt].push_back(
-                        Row{.kind = Kind::Drop, .from = slotRef(slot), .scope = use.bodyDropScope});
+                    // The path that leaves the repetition is one path: every arm whose last use
+                    // reaches it gives the value back at the same place, so the frame gives it
+                    // back once.
+                    bool recorded = false;
+                    for (const Row &row : dropsAt[use.bodyDropAt]) {
+                        if (row.kind == Kind::Drop && row.from.kind == Holder::FrameSlot &&
+                            row.from.index == slot && row.scope == use.bodyDropScope) {
+                            recorded = true;
+                            break;
+                        }
+                    }
+                    if (!recorded) {
+                        dropsAt[use.bodyDropAt].push_back(
+                            Row{.kind  = Kind::Drop,
+                                .from  = slotRef(slot),
+                                .scope = use.bodyDropScope});
+                    }
                     break;
                 }
             }
@@ -3324,7 +3617,32 @@ void planSlotRows(
                 // node before the head.
                 const bool fullAtHead = !headTakes && producePos[value] != UINT32_MAX &&
                                         producePos[value] <= branch.head;
-                if (fullAtHead) {
+                // A value the round of a repetition keeps full across its rounds is not the arm's
+                // to give back: the path that leaves the repetition returns it, so the arm that
+                // does not use it reads nothing and drops nothing. Only a repetition the branch
+                // stands inside of keeps a value for it: a value read inside a repetition the
+                // branch is not inside of has given its reference back before the arms meet.
+                bool keptAcrossRounds = false;
+                for (const Use &use : list) {
+                    if (use.bodyScope == 0) {
+                        continue;
+                    }
+                    for (size_t other = 0; other < plan.loops.size(); ++other) {
+                        const ExecLoop &around = plan.loops[other];
+                        if (use.bodyDropAt == around.position && around.begin <= branch.head &&
+                            branch.merge <= around.position &&
+                            use.bodyScope ==
+                                1u + static_cast<uint32_t>(plan.branchArmEntries.size()) +
+                                    3u * static_cast<uint32_t>(other) + 1u) {
+                            keptAcrossRounds = true;
+                            break;
+                        }
+                    }
+                    if (keptAcrossRounds) {
+                        break;
+                    }
+                }
+                if (fullAtHead && !keptAcrossRounds) {
                     // The arm neither uses the value nor is it needed after the branch: it comes
                     // back where the arm head is.
                     dropsAt[branch.head].push_back(
