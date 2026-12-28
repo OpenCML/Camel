@@ -37,7 +37,9 @@ std::string Builder::captureNameOf(node_handle_t origin, const std::string &fall
         return fallback;
     }
     // A value of the current module is shown as the module writes it; one of another module
-    // with its module's name, the way it is named from outside (design principles 10.2).
+    // with its module's name, the way it is named from outside (design principles 10.2). This is
+    // the displayed name; a cache body writes the value's declaration identity
+    // (`declarationIdentityText`) instead, which tells two modules of one name apart.
     const TopLevelValue &value = it->second;
     if (module_ && value.module == module_.get()) {
         return value.name;

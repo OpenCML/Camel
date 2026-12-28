@@ -1,0 +1,14 @@
+/**
+ * This unit rewrites its `lib`'s redex with its `lib`'s rule: the rule is named `add_zero` of
+ * module `lib`, and so is the other module's. The rule's condition calls `guard` of the same
+ * module, which the rule instance must find in that module's cached body, not in the other
+ * `lib`'s.
+ */
+
+import { rewrite } from rewrite
+import lib
+
+export func rewrite_add(x: int) => int {
+    let r = lib::redex_add->rewrite<[lib::add_zero]> !! lib::redex_add
+    return r(x)
+}

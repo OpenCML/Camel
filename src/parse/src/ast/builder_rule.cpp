@@ -261,8 +261,11 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // The head of the rule's left side, read here, where the left side is still syntax: at the
     // stage a module's declarations are read a rule's `__lhs` has no body, so nothing later can
     // read the head from the graphs. A module is a rule set by what it declares: the module that
-    // writes a rule is one, whatever it is called, and here it is named explicitly by the
-    // diagnostics the module is being read with -- the name the compiler files its heads under.
+    // writes a rule is one, whatever it is called, and here it is named explicitly by the module
+    // identity the diagnostics of the module being read carry (`Context::moduleIdentity`) -- the
+    // key the compiler files its heads under, the same key a unit's record rows carry. A parse
+    // that was not made from a module has no identity there and falls back to the name it was
+    // given (no compiler reader asks the pool under that name).
     if (diags_ != nullptr && sides[0]) {
         std::string shape;
         uint32_t arity        = 0;
@@ -288,7 +291,7 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // is what only the declaration's syntax can answer -- the head, the callee, the names each
         // side binds, and whether it binds one the right side also writes.
         camel::core::collectRuleHead(
-            diags_->moduleName(),
+            diags_->moduleIdentity().empty() ? diags_->moduleName() : diags_->moduleIdentity(),
             std::move(head),
             name,
             std::move(rhsCallee),

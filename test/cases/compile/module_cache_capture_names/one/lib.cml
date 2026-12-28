@@ -1,0 +1,6 @@
+/**
+ * This module is named `lib` where its importer imports it as `lib`. It exports the top-level value
+ * `bias` under the same name as the other module named `lib`, with another value: 3.
+ */
+
+export let bias = 3

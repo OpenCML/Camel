@@ -1,0 +1,11 @@
+/**
+ * Two modules named `lib` export their same-named top-level value `bias`, 3 and 7, and the one
+ * cached unit `one` captures both. A warm run must take that unit from the cache and print the
+ * same bytes the cache-off run prints.
+ */
+
+import one.one
+
+func main() sync {
+    one::run()
+}

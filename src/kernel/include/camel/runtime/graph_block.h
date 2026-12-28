@@ -95,6 +95,7 @@
 #include "camel/core/type/base.h"
 #include "camel/runtime/graph.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -158,6 +159,12 @@ struct GraphBlockEncodeContext {
         camel::core::rtdata::Object *value, const camel::core::type::Type *type,
         const GCGraph *&target, const camel::core::type::TupleType *&closure, std::string &detail)>
         functionConstant;
+    /// What the block writes for each capture name, by the graph's capture ordinal: the capture's
+    /// name as text, or empty to keep the name the graph itself carries. The block stores a capture
+    /// name as text and leaves what the name means to the caller; a unit body uses this to write a
+    /// capture's declaration identity instead of the name a program shows.
+    std::function<std::string(const GCGraph &graph, std::size_t capture, std::string_view name)>
+        captureText;
 };
 
 /// A block, or the reason one cannot be written.

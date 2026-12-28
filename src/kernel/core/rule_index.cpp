@@ -18,7 +18,8 @@ namespace {
 std::mutex registryMutex;
 
 // What the reader collected for a module, before the module is built: one entry per `rule`
-// declaration, keyed by the module that declares it.
+// declaration, keyed by the declaring module's identity (`Context::moduleIdentity`), not its short
+// name: two modules called `lib` in one program are two entries, each holding its own heads.
 std::map<std::string, std::vector<RuleObject>> collected;
 
 // The index a ruleset module answers questions from: family -> ("head@arity" -> the rules filed
@@ -60,16 +61,9 @@ bool sameParameterTypes(const RuleObject &left, const RuleObject &right) {
 } // namespace
 
 void collectRuleHead(
-    const std::string &module,
-    std::string head,
-    std::string rule,
-    std::string rhsCallee,
-    std::string shape,
-    std::string variables,
-    std::string outerUses,
-    uint32_t arity,
-    uint32_t tokenStart,
-    uint32_t tokenEnd) {
+    const std::string &moduleKey, std::string head, std::string rule, std::string rhsCallee,
+    std::string shape, std::string variables, std::string outerUses, uint32_t arity,
+    uint32_t tokenStart, uint32_t tokenEnd) {
     RuleObject object;
     object.name           = std::move(rule);
     object.head           = std::move(head);
@@ -81,17 +75,17 @@ void collectRuleHead(
     object.tokenStart     = tokenStart;
     object.tokenEnd       = tokenEnd;
     std::lock_guard<std::mutex> lock(registryMutex);
-    collected[module].push_back(std::move(object));
+    collected[moduleKey].push_back(std::move(object));
 }
 
-std::vector<RuleObject> ruleHeads(const std::string &module) {
+std::vector<RuleObject> ruleHeads(const std::string &moduleKey) {
     std::lock_guard<std::mutex> lock(registryMutex);
     // Read, not emptied: a module built a second time in one process -- a pass's program, a library
     // beside a program -- asks once more and must be handed the rules it collected, or it would
     // file nothing and read as a ruleset whose every law is missing. `indexRule` answers the empty
     // string for a name it already holds, so the second filing leaves the index as the first one
     // wrote it. What the pool costs is one `RuleObject` per rule of a module this process read.
-    const auto at = collected.find(module);
+    const auto at = collected.find(moduleKey);
     if (at == collected.end()) {
         return {};
     }

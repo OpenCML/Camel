@@ -1,0 +1,14 @@
+/**
+ * This unit reads both modules named `lib`: `lib::bias` is its own import's value (3), and the
+ * `bias_plus` instance of `x.x` that it builds reads the `lib` that `x.x` imports (7). Its cache
+ * body therefore captures two values shown as `lib::bias` from two modules of one name.
+ */
+
+import lib
+import x.x as x
+
+export func run() => int {
+    println(lib::bias)
+    println(x::bias_plus(0))
+    return 0
+}

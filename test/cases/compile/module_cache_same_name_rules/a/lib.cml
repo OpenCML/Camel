@@ -1,0 +1,21 @@
+/**
+ * A module named `lib` reaches a generic rule whose condition calls a function of its own module.
+ * This one's guard accepts an `int`, so its rule fires on an `int` redex and adds 10. The other
+ * module named `lib` is `b/lib.cml`: same module name, same rule name, another guard and another
+ * answer.
+ */
+
+import { Node, type_of, type_name } from graph
+
+export func guard(n: Node) => bool {
+    return match type_of(n) {
+        case null => true
+        case t => type_name(t) == 'int'
+    }
+}
+
+export rule add_zero::<T>(x: T) when guard(x) { x + 0 => x + 10 }
+
+export func redex_add(x: int) => int {
+    return x + 0
+}

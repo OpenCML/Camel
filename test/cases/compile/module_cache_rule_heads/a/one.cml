@@ -1,0 +1,5 @@
+import lib
+
+export func report_a() => int {
+    return lib::fa_own(20)
+}

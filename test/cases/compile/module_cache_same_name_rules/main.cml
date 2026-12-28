@@ -1,0 +1,14 @@
+/**
+ * Two modules named `lib` each declare a generic rule named `add_zero`, and each rule's condition
+ * calls `guard` of its own module. The program rewrites once through each module's rule. The cache
+ * off, the cold run and the warm run must print the same two answers: 17 from the `lib` whose guard
+ * accepts an `int`, and 7 from the `lib` whose guard rejects it.
+ */
+
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    println(one_a::rewrite_add(7))
+    println(one_b::rewrite_add(7))
+}

@@ -63,9 +63,9 @@ name = "compositions.grad_vjp_g_linear"
 tier = "slow"
 desc = "`grad` of the pullback read at cotangent 1, first order: g(v) = sum(v*v), v = [1, 2, 3, 4], so `sum(vjp(g)(w).1(1.0).0)` is `2*sum(w)` and its gradient is [2, 2, 2, 2]."
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "the cut's forward half for a call through a function member of a lifted answer (`src/stdlib/transforms/split_internal.h`, the call shaped by `src/stdlib/transforms/split.cpp#liftedMemberCallAt`)"
-known_fail_reason = "the outer `jvp` now lifts through `array::flatten<f32>` (`jvp_elements` in `src/stdlib/rulesets/jvp.cml` answers the `elements(xs)` call of `some_elements`) and reaches the pullback the `vjp` body builds; the `split` of that function's forward half refuses the cut of a call through a function member of a lifted answer (the reading names `jvp_of___g_798____first_with_as_param`, cause `forward`, at `vjp.cml:192`), the same wall the split forward-cut group's nested cases meet."
-known_fail_msg = "the tangents of the captures the answer's closure closes over have not crossed the cut yet"
+known_fail_owner = "the split's tangent for a call through a function member of a lifted answer whose lifted code the cut cannot read at the call (`src/stdlib/transforms/split.cpp`, `unreadableMemberAnswerOf`, the backward half's tangent read)"
+known_fail_reason = "the cut's backward half reads the tangent of the call through the member read off a lifted answer, and the member's lifted code is not readable where the call stands: the value half answers that member as the un-lifted function, closed over its value captures, so `jvp` of it gives those captures zero directions and the linear half would miss the directions they move in. The split refuses that construct by name before either half runs; the wall the forward half would meet behind it -- `jvp` has no rule for `tensor:pick_at` -- is not reached yet."
+known_fail_msg = "transforms: split does not build this function (the tangent of a call through a function member of a lifted answer whose lifted code the cut cannot read at the call would miss the directions the member's captures move in"
 known_fail_ends_when = { prints = "2.0" }
 kind = "behavior"
 case = "../../../cases/trans/compositions/grad_vjp_g_linear.cml"
@@ -74,6 +74,20 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 verify_script_path = "./verify/gradient_values.mjs"
+timeout_ms = 30000
+
+[[tests]]
+name = "compositions.grad_vjp_g_cube_scalar"
+tier = "slow"
+desc = "`grad` of the pullback read at cotangent 1 with a scalar g, first order: g(v) = v*v*v, so `vjp(g)(w).1(1.0).0` is `3*w*w` and its gradient is `6*w`: 12 at w = 2 and -6 at w = -1. The cut meets a call through a function member of a lifted answer whose lifted code it cannot read at the call (a `Lift<F>` capture port): the value half holds the un-lifted function, closed over its value captures, so `jvp` of it gives those captures zero directions and the tangent would miss the directions they move in. Refused by name on all four back ends, before any number is printed."
+kind = "negative"
+case = "../../../cases/trans/compositions/grad_vjp_g_cube_scalar.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_output_contains = ["transforms: split does not build this function (the tangent of a call through a function member of a lifted answer whose lifted code the cut cannot read at the call would miss the directions the member's captures move in", "gives those captures zero directions", "the lifted closure whose `split` would carry the directions to the linear half is not at hand where the call stands"]
+expect_output_not_contains = ["12.0", "-6.0"]
 timeout_ms = 30000
 
 [[tests]]

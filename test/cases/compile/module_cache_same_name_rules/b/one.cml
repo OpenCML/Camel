@@ -1,0 +1,12 @@
+/**
+ * The other unit: it imports the other `lib` and rewrites through the other `add_zero`. Its guard
+ * rejects the redex, so the answer stays the redex's own value.
+ */
+
+import { rewrite } from rewrite
+import lib
+
+export func rewrite_add(x: int) => int {
+    let r = lib::redex_add->rewrite<[lib::add_zero]> !! lib::redex_add
+    return r(x)
+}

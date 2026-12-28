@@ -108,8 +108,12 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// captured values in capture-port order and records nothing else, so the body carries their
 /// types and their order in the graph's closure type and resolves no nested capture by name. Only
 /// a capture of a top-level value by a top-level graph is named, by the module and the name the
-/// manifest gives it.
-inline constexpr std::uint32_t kBodyVersion = 14;
+/// manifest gives it. Version 15 names such a capture by the value's declaration identity
+/// (`declarationIdentityText`: the module's identity and the value's name,
+/// `@entry/one/lib.cml::bias`) instead of the name a program shows (`lib::bias`), so two modules of
+/// one name are two values and a reader resolves the name with one lookup by module identity; a
+/// version 14 body names them by the shown module name and is refused.
+inline constexpr std::uint32_t kBodyVersion = 15;
 
 /// How deep one graph may write graphs inside graphs: a unit whose nesting goes deeper is refused
 /// and compiles from source. The limit bounds the reader's recursion over the record; it is not a
