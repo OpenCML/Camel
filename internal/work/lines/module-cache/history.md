@@ -319,3 +319,8 @@
 
 ## 2026-12-28T12:11+08:00 883 按四问判：after=970 挂起（枝上只 1 笔只读 probe）；不排批不删枝
 - 提醒"883 最后提交后已等 12 小时"：卡 C-1216-883 `after = ["C-1216-970"]`（D-1228-45：883 并入 970 第二步，两车道同改 builder_cache.cpp/unit_interface 必打架；970 步二=1013 在办）。四问：① 不是交付（枝 `lane/C-1216-883-template-units-readback` 仅 1 笔只读 probe `5d96e04358`：builder_cache.cpp 23 行 + test/tools/module-cache-graph-compare.test.mjs 20 行，"看哪些单位吃读回"，无读数）；② 今天尖上不成立（依赖 970 步二 declareUnitBeforeParse 单一路径）；③ 卡面（带模板单位读回、跳过 parse/gct/declare）仍要这形态，812 旧枝判词也写明 883 后 rebase 重做；④ 无可排批读数 → 不排批、不删枝、不换底；1013 落点后 883 换底重做并带正式读数。
+
+## 2026-12-28T12:20+08:00 1016 内容已在尖（c16b5ea1e6/9ba438fc9b）；1045 等 1013；1043 依赖 1010（先 1010 后 1043）
+- **1016**：lane-p6-audit 核 `c103b3b4ad`：① 规则头池按模块身份 ② 捕获名按声明身份 + kBodyVersion 14→15 ③ P64 占位图/名字表按身份 **都已在 `c16b5ea1e6`（batch at `f13fbff89994`，含 1016+946）/`9ba438fc9b`（Merge lane/C-1216-1016-rule-head-pool-module；笔 19af1e4374/7b85d3d607/74289ac509/e188480280）落进集成**；现尖 `f9409b0287` builder_cache.cpp `setModuleIdentity` 0 处、`readCatalogueDeclarations` :2130。读数：现尖复跑 19 module-cache 计划 + tools.unitcache + 两同名模块各声明 rule 的用例 → 绿即交回（0 笔枝、"基上已成立"）→ 关 C-1216-1016（commit c16b5ea1e6/9ba438fc9b）；不进队列。
+- **1045** 卡面 `after = ["C-1216-1013"]`：等 1013（枝 943e791fe4，debug-assertions 在办）落点后另起枝 `lane/C-1216-1045-…` 换底、补 `readCatalogueDeclarations` 的 moduleIdentity 一行、19 计划+unitcache sha 重录；现尖不抢先补。
+- **1043**（lane-fmt）：枝 `lane/C-1216-1043-attr-key-identity@f19225bd5b`（src 66dde30235 + 测试 f19225bd5b）起于 **1010 枝尖 74a564f998**、依赖 1010 的 TagId/身份键，1010 未落 → 终读以 `-ChangedBase 74a564f998` 旧底做（BUILD_SECONDS=0.0 非真编译、无 build slot returned 行；D-158 验证行已由 1047 run 取）、交回注明依赖 1010；**队列顺序：1010 先于 1043**，1043 等 1010 落点后换底复验再入；AST 3 行 stale→重录 3 added/3 removed 6566 行，换底后只读验绿。merge-tree 对 d3ee 干净（41574517）。
