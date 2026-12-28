@@ -4220,6 +4220,7 @@ e709ecb0350fa638 ok test/cases/modules/autodiff/f64_matmul_grad_width.cml
 c958b65fa8df265e ok test/cases/modules/autodiff/flat_element_pullback.cml
 36bbed34be79adf7 ok test/cases/modules/autodiff/fused_grad_check.cml
 650917e14f77e740 ok test/cases/modules/autodiff/gather_discrete_index_zero.cml
+5660333c6b028910 ok test/cases/modules/autodiff/grad_capture_through_calls.cml
 4b8128a10c66b7e4 ok test/cases/modules/autodiff/grad_captured_var_written.cml
 2edc8d07260b2eb1 ok test/cases/modules/autodiff/grad_closure.cml
 815737b44633770a ok test/cases/modules/autodiff/grad_data_input.cml
@@ -4278,6 +4279,7 @@ e0e491e513562000 ok test/cases/modules/autodiff/library_batch_norm_train_both_le
 57062e79467ed240 ok test/cases/modules/autodiff/library_branch_residual.cml
 b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
 6ca180e9cc8da1b8 ok test/cases/modules/autodiff/library_broadcast_like.cml
+f69e9b578a9d9266 ok test/cases/modules/autodiff/library_capture_higher_order.cml
 8964dc6ffbfea382 ok test/cases/modules/autodiff/library_captured_var_written.cml
 3cde3b1980c9910a ok test/cases/modules/autodiff/library_captured_vars_three.cml
 599158afcc282251 ok test/cases/modules/autodiff/library_concat_both_legs.cml

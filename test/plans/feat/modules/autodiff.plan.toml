@@ -3478,3 +3478,19 @@ expect_exit = 0
 expect_stdout_contains = ["[grad] 3.0 3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+
+# The captures of a function value passed as an argument are inputs of the call that invokes it
+# inside a loop or an each body, and their cotangents come back to them. Each gradient is read
+# against central finite differences.
+[[tests]]
+name = "grad_capture_through_calls"
+desc = "Gradients through the captures of a closure passed as an argument: fold over an array, fold over a loop's delivered stream, a while loop, an each body, map and a user higher-order function each call a closure capturing the differentiated parameter; one lambda captures two derived values and one lambda nests in another. Every gradient is read against central finite differences on all four backends."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/grad_capture_through_calls.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "fold plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nstream_fold plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nwhile plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\neach plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nmap plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nhof plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\ntwo plain  45.0  grad  45.0  fd  45.00000000007276  ok  true\nnested plain  30.0  grad  30.0  fd  30.000000000001137  ok  true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
