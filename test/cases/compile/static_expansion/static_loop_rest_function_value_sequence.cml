@@ -7,7 +7,7 @@
  */
 
 func sum(t: (int, int, int), ...xs) => int {
-    return static loop acc = 0 for i in indices xs do acc + t.[i]
+    return (static loop acc = 0 for i in indices xs do acc + t.[i])->last_or<0>
 }
 
 func main() sync {

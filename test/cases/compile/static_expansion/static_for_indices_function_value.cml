@@ -9,6 +9,6 @@ func main() sync {
     let seq = func (n: int) => int[3] {
         return [n, n + 1, n + 2]
     }
-    let total = static loop acc = 0 for i in indices seq(0) do acc + t.[i]
+    let total = (static loop acc = 0 for i in indices seq(0) do acc + t.[i])->last_or<0>
     println(total)
 }

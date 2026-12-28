@@ -74,3 +74,24 @@ case = "../../../cases/compile/match_type_guard/value_argument_guard.cml"
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_stdout_exact = "true\ntrue\ntrue\ntrue\n4 7\n"
+
+[[tests]]
+name = "match_type.guarded_arm_type"
+desc = "A value-level `match type` with a guarded case gives its value a type: the checker reads the guard as it reads a `when` condition and records the arm it selects, so `typeof` and the type of an omitted result are that arm's type -- `mark::<int>()` is an `int`, `mark::<string>()` a `string` -- and the field walk that compares the tuple of the marks against the all-`int` shape answers `true` for a struct of numbers and `false` when a field is a string."
+kind = "behavior"
+case = "../../../cases/compile/match_type_guard/guarded_arm_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true true\ntrue false\nfalse\n"
+[[tests]]
+name = "match_type.guarded_arm_foreign"
+desc = "A generic function's guarded `match type` case is found in the module that wrote it: `is_plain` (types.cml) walks the fields with `case _ when is_plain::<F>() => 0` and `case _ => ''`, and a program that asks it about a struct gets `true` for a struct of pure data, `false` for one with a string and `true` for an `int`, though the instance of the walk is built while this module is being compiled."
+kind = "behavior"
+case = "../../../cases/compile/match_type_guard/guarded_arm_foreign.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true\nfalse\ntrue\n"

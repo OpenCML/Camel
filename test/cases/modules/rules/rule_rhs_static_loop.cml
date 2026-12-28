@@ -14,12 +14,12 @@ import { Run, run, rewrite, why_not } from rewrite
 rule unroll_runtime(x: int) {
     x + 0 => {
         let n = x + 1
-        static loop acc = 0 for i in 0 .. n do acc + i
+        (static loop acc = 0 for i in 0 .. n do acc + i)->last_or<0>
     }
 }
 
 rule unroll_const(x: int) {
-    x * 1 => static loop acc = 0 for i in 0 .. 3 do acc + x
+    x * 1 => (static loop acc = 0 for i in 0 .. 3 do acc + x)->last_or<0>
 }
 
 func target(a: int) => int {

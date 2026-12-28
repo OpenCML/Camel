@@ -7,7 +7,7 @@
 import { range as ints } from static_loop_sequence_range_module
 
 func total() => int {
-    return static loop acc = 0 for i in ints(0, 3, 1) do acc + i
+    return (static loop acc = 0 for i in ints(0, 3, 1) do acc + i)->last_or<0>
 }
 
 func main() sync {

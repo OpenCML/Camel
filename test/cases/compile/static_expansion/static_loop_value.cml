@@ -1,0 +1,38 @@
+/**
+ * A `static loop` hands out the same sequence as a `loop` that runs the same rounds: the state
+ * after each round in round order, the initial value not among them, no round an empty sequence,
+ * and a tuple for each round when there are several states (design principles 4.3; the reference,
+ * types 8.2). The sequence of a static fold is a value like any other, so both folds answer equal
+ * values here: four rounds of one state, none at all, and three rounds of two states.
+ */
+
+func sums() => int[] {
+    return loop acc = 5 for i in 0 .. 4 do acc + i + 1
+}
+
+func sums_static() => int[] {
+    return static loop acc = 5 for i in 0 .. 4 do acc + i + 1
+}
+
+func none() => int[] {
+    return loop acc = 7 for i in 0 .. 0 do acc + 1
+}
+
+func none_static() => int[] {
+    return static loop acc = 7 for i in 0 .. 0 do acc + 1
+}
+
+func pairs() => (int, int)[] {
+    return loop total = 0, last = 0 for i in 0 .. 3 do (total + i, i)
+}
+
+func pairs_static() => (int, int)[] {
+    return static loop total = 0, last = 0 for i in 0 .. 3 do (total + i, i)
+}
+
+func main() sync {
+    println(sums() == sums_static(), none() == none_static(), pairs() == pairs_static())
+    println(len(sums_static()), len(none_static()), len(pairs_static()))
+    println(sums_static()[0], sums_static()[3])
+    println(pairs_static()[2])
+}

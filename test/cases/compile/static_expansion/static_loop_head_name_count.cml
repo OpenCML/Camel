@@ -8,7 +8,7 @@
 type Box = { low: int, high: int }
 
 func bad(b: Box) => int {
-    return static loop acc = 0 for n, F, tags, extra in fields Box do acc + 1
+    return (static loop acc = 0 for n, F, tags, extra in fields Box do acc + 1)->last_or<0>
 }
 
 func main() {

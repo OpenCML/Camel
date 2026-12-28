@@ -1,0 +1,48 @@
+/**
+ * A value-level `match type` with a guarded case has a type like any other: the checker reads the
+ * guard the way it reads a declaration's `when`, takes the case whose pattern selects the subject
+ * and whose guard holds, and records the arm's type, so `typeof` of the match answers `int` for a
+ * number and `string` for a type the guard refuses (design principles 7.5).
+ *
+ * The walk of a struct's fields is the shape the library's `is_plain::<T>()` uses: each round
+ * marks its field with the type of the answer (an `int` when the guard holds, a `string` when it
+ * falls through), and the tuple of marks is the all-`int` shape of the fields exactly when every
+ * field is a number. Everything here is written in this module, so the arm the checker selects is
+ * the one the module's own functions answer.
+ */
+
+import { is_same } from types
+
+func is_number::<T>() => bool {
+    return match type T {
+        case int | i32 | float | f32 | c64 | c128 => true
+        case _ => false
+    }
+}
+
+// The guarded `match type` of the walk: `0` (an `int`) when the guard holds, `''` (a `string`)
+// when it falls through to the unguarded case.
+func mark::<T>() {
+    return match type T {
+        case _ when is_number::<T>() => 0
+        case _ => ''
+    }
+}
+
+func every_field_number::<T>() => bool {
+    let marks = (static for n, F in fields T do mark::<F>())
+    let all_number = (static for n, _ in fields T do 0)
+    return is_same::<typeof marks, typeof all_number>()
+}
+
+type Point = { x: int, y: f32 }
+type Named = { name: string, n: int }
+type Nested = { inner: (int, string), flag: bool }
+
+func main() sync {
+    let i = mark::<int>()
+    let s = mark::<string>()
+    println(is_same::<typeof i, int>(), is_same::<typeof s, string>())
+    println(every_field_number::<Point>(), every_field_number::<Named>())
+    println(every_field_number::<Nested>())
+}

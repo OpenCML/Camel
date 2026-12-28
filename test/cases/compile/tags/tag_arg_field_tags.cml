@@ -12,11 +12,11 @@ type Site = {
 }
 
 func place_index(s: Site) => int {
-    return static loop acc = 0 for n, F, tags in fields Site do acc + tags.where.p.index
+    return (static loop acc = 0 for n, F, tags in fields Site do acc + tags.where.p.index)->last_or<0>
 }
 
 func pair_sum(s: Site) => int {
-    return static loop acc = 0 for n, F, tags in fields Site do acc + tags.pair.p.0 + tags.pair.p.1
+    return (static loop acc = 0 for n, F, tags in fields Site do acc + tags.pair.p.0 + tags.pair.p.1)->last_or<0>
 }
 
 func main() sync {

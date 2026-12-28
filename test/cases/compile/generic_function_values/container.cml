@@ -36,7 +36,7 @@ func main() sync {
     static for i in indices passes do {
         println(passes[i](i))
     }
-    println(static loop total: int = 0 for i in indices passes do total + passes[i](i))
+    println((static loop total: int = 0 for i in indices passes do total + passes[i](i))->last_or<0>)
     let ops = [plus, minus]
     println(ops[0](10))
     println(ops[1](10))

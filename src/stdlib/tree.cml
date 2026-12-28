@@ -69,7 +69,7 @@ with <f: (acc: R, leaf: A) => R>
 export func tree_fold::<T, R, A>(t: T, init: R) => R {
     return match type T {
         case #leaf => f(init, t)
-        case struct | tuple => static loop a = init for n, _ in fields T do tree_fold<f>(t.[n], a)
+        case struct | tuple => (static loop a = init for n, _ in fields T do tree_fold<f>(t.[n], a))->last_or<init>
         case _ => f(init, t)
     }
 }

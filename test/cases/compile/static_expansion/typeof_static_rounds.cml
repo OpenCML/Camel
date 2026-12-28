@@ -28,30 +28,30 @@ type Box = {
 
 /// The rest body is expanded for each call: `ts` has the call's pack type.
 func sum_tags(...ts) => int {
-    return static loop acc = 0 for x in ts do acc + tag::<typeof(x)>()
+    return (static loop acc = 0 for x in ts do acc + tag::<typeof(x)>())->last_or<0>
 }
 
 /// A nested static loop: the inner count and the inner body's `typeof(x)` both follow the outer
 /// round's type.
 func field_tags(...ts) => int {
-    return static loop acc = 0 for x in ts do
-        static loop c = 0 for n, F in fields typeof(x) do c + tag::<typeof(x)>()
+    return (static loop acc = 0 for x in ts do
+        (static loop c = 0 for n, F in fields typeof(x) do c + tag::<typeof(x)>())->last_or<0>)->last_or<0>
 }
 
 /// A rest call inside a static loop is expanded once per round; each call has its own pack.
 func round_tags(...ts) => int {
-    return static loop acc = 0 for x in ts do acc + sum_tags(x)
+    return (static loop acc = 0 for x in ts do acc + sum_tags(x))->last_or<0>
 }
 
 /// `0..2` is two `int` rounds.
 func range_tags() => int {
-    return static loop acc = 0 for i in 0..2 do acc + tag::<typeof(i)>()
+    return (static loop acc = 0 for i in 0..2 do acc + tag::<typeof(i)>())->last_or<0>
 }
 
 /// `indices` walks the positions; each position is an `int`.
 func indices_tags() => int {
     let t = (1, 'a')
-    return static loop acc = 0 for j in indices t do acc + tag::<typeof(j)>()
+    return (static loop acc = 0 for j in indices t do acc + tag::<typeof(j)>())->last_or<0>
 }
 
 /// Each call stands in a pure function: what is read here is the type each `typeof` was answered

@@ -1,10 +1,12 @@
 /**
- * The graph of a `static loop`. is the hand-written unfolded fold: one ACCS per
- * field in declaration order, one addition per round, and no SLOOP, LOOP, SFOR or SACC node.
+ * The graph of a `static loop` is the hand-written unfolded fold: one ACCS per field in
+ * declaration order, one addition per round, and no SLOOP, LOOP, SFOR or SACC node. Taking the
+ * sequence's last state with `->last_or<0>` connects the last round's state directly where the
+ * call stood: the sequence itself and the unused rounds' states are not left in the graph.
  */
 
 func loopSum(t: { a: int, b: int, c: int }) => int {
-    return static loop acc = 0 for n, F in fields { a: int, b: int, c: int } do acc + t.[n]
+    return (static loop acc = 0 for n, F in fields { a: int, b: int, c: int } do acc + t.[n])->last_or<0>
 }
 
 func unrolled(t: { a: int, b: int, c: int }) => int {

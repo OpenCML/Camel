@@ -8,7 +8,7 @@ func sum(t: (int, int, int)) => int {
     let seq = func (n: int) => int[] {
         return [0, 1, 2]
     }
-    return static loop acc = 0 for x in seq(3) do acc + t.[x]
+    return (static loop acc = 0 for x in seq(3) do acc + t.[x])->last_or<0>
 }
 
 func main() sync {

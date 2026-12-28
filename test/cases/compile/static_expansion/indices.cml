@@ -6,7 +6,7 @@
  */
 
 func sum(t: (int, int, int)) => int {
-    return static loop acc = 0 for j in indices t do acc + t.[j]
+    return (static loop acc = 0 for j in indices t do acc + t.[j])->last_or<0>
 }
 
 func positions(t: (int, string)) => (int, int) {
@@ -14,16 +14,16 @@ func positions(t: (int, string)) => (int, int) {
 }
 
 func count::<T>(t: T) => int {
-    return static loop acc = 0 for j in indices t do acc + 1
+    return (static loop acc = 0 for j in indices t do acc + 1)->last_or<0>
 }
 
 func empty(t: ()) => int {
-    return static loop acc = 7 for j in indices t do acc + 1
+    return (static loop acc = 7 for j in indices t do acc + 1)->last_or<7>
 }
 
 /* `j` takes part in the arithmetic, not only as the key. */
 func weighted(t: (int, int, int)) => int {
-    return static loop acc = 0 for j in indices t do acc + t.[j] * (j + 1)
+    return (static loop acc = 0 for j in indices t do acc + t.[j] * (j + 1))->last_or<0>
 }
 
 /* An `indices` generator inside a `fields` body: the inner tuple is a local value. */
@@ -32,7 +32,7 @@ func nested(t: { p: (int, int) }) => int {
     sync {
         static for n, F in fields { p: (int, int) } do {
             let sub = t.[n]
-            sum = sum + (static loop acc = 0 for j in indices sub do acc + sub.[j])
+            sum = sum + ((static loop acc = 0 for j in indices sub do acc + sub.[j])->last_or<0>)
         }
     }
     return sum

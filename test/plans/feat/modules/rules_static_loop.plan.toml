@@ -27,6 +27,52 @@ args = ["${case}", "static_loop_bound::apply_generic", "${backend}"]
 expect_stdout_exact = "6\n"
 
 [[tests]]
+name = "rules_static_loop.right_side_last_or_unrolls_to_the_state"
+desc = "A rule right side that takes a `static loop`'s sequence for its last state (`->last_or`) leaves the last round's state where the call stood: the rewritten `target` is the graph of the hand-written `((0 + a) + a) + a`, with no sequence array, no SLOOP and no `last_or` call."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_loop_bound.cml"
+args = ["${case}", "static_loop_bound::apply_mono", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.split(String.fromCharCode(10))
+const attribute = (text, key) => {
+  const at = text.indexOf(key + '="')
+  if (at < 0) return null
+  const from = at + key.length + 2
+  return text.slice(from, text.indexOf('"', from))
+}
+const shapeOf = (name) => {
+  const at = lines.findIndex((line) => line.includes(`label="${name}"`))
+  assert(at > 0, `the graph of ${name} is missing`)
+  const indent = lines[at - 1].slice(0, lines[at - 1].indexOf(lines[at - 1].trim()))
+  const end = lines.findIndex((line, i) => i > at && line === indent + "}")
+  assert(end > at, `the graph of ${name} has no end`)
+  const shape = []
+  for (const line of lines.slice(at, end)) {
+    const label = attribute(line, 'label')
+    const type = attribute(line, 'type')
+    if (label === null || type === null) continue
+    shape.push(`${line.includes('->') ? 'edge' : 'node'} ${label.replace(name, 'unrolled')} ${type}`)
+  }
+  return shape
+}
+const target = shapeOf("target")
+const unfolded = shapeOf("unfolded")
+assert(target.length > 0, "the rewritten target graph has no nodes")
+assert(target.join(String.fromCharCode(10)) === unfolded.join(String.fromCharCode(10)),
+  `the rewritten target is not the hand-written fold: ${target.join(String.fromCharCode(10))} --- ${unfolded.join(String.fromCharCode(10))}`)
+const left = lines.filter((line) => /type="(SLOOP|LOOP|SFOR|SACC|PICK|CASE)"/.test(line))
+assert(left.length === 0, `a static or branch node was left in the graph: ${left[0]}`)
+const call = lines.filter((line) => line.includes("last_or"))
+assert(call.length === 0, `the last_or call was left in the graph: ${call[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
 name = "rules_static_loop.runtime_value_abandons"
 desc = "A right-side loop whose rounds come from a run-time value cannot be unrolled: the application is abandoned, the program keeps `a + a` (`4` at `a = 2`), and `why_not` names the matched value that is not a constant."
 case = "../../../cases/modules/rules/static_loop_unbound.cml"

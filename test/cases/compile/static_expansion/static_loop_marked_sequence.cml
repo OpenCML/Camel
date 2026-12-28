@@ -9,7 +9,7 @@ func seq(n: int) => int[] {
 }
 
 func sum(t: (int, int, int, int, int, int)) => int {
-    return static loop acc = 0 for x in static seq(3) do acc + t.[x]
+    return (static loop acc = 0 for x in static seq(3) do acc + t.[x])->last_or<0>
 }
 
 func main() sync {

@@ -1,30 +1,31 @@
 /**
  * `static loop acc = 0 for n, F in fields T do body`. the fields of T are
  * walked at instantiation and the body advances the state once per field. The loop leaves no
- * loop node and its value is the last state. The trip count is the arity of T, so a `T` that
- * comes from an enclosing generic gives a count known only at instantiation.
+ * loop node and its value is the sequence of the states after its rounds; `->last_or` takes that
+ * sequence for its last state where the state alone is wanted. The trip count is the arity of T, so
+ * a `T` that comes from an enclosing generic gives a count known only at instantiation.
  */
 
 func sumOf::<T>(t: T) => int {
-    return static loop acc = 0 for n, F in fields T do acc + t.[n]
+    return (static loop acc = 0 for n, F in fields T do acc + t.[n])->last_or<0>
 }
 
 func totalAndMax(t: { a: int, b: int, c: int }) => (int, int) {
-    return static loop total = 0, best = 0 for n, F in fields { a: int, b: int, c: int } do {
+    return (static loop total = 0, best = 0 for n, F in fields { a: int, b: int, c: int } do {
         let v: F = t.[n]
         (total + v, if best < v then v else best)
-    }
+    })->last_or<(0, 0)>
 }
 
 func emptyStruct(t: {}) => int {
-    return static loop acc = 7 for n, F in fields {} do acc + 1
+    return (static loop acc = 7 for n, F in fields {} do acc + 1)->last_or<7>
 }
 
 func tupleFold(t: (int, int, int)) => int {
-    return static loop acc = 0 for n, F in fields (int, int, int) do {
+    return (static loop acc = 0 for n, F in fields (int, int, int) do {
         let v: F = t.[n]
         acc + v
-    }
+    })->last_or<0>
 }
 
 func nested(t: { p: { x: int, y: int } }) => int {
@@ -32,7 +33,7 @@ func nested(t: { p: { x: int, y: int } }) => int {
     sync {
         static for n, F in fields { p: { x: int, y: int } } do {
             let sub = t.[n]
-            sum = sum + (static loop acc = 0 for m, G in fields F do acc + sub.[m])
+            sum = sum + ((static loop acc = 0 for m, G in fields F do acc + sub.[m])->last_or<0>)
         }
     }
     return sum
