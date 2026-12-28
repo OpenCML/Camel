@@ -186,7 +186,7 @@ tier = "slow"
 
 [[tests]]
 name = "every_expect_program_five_times"
-desc = "Every program the expect list names (177 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
+desc = "Every program the expect list names (192 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
 tool = "python"
 case = "../../../tools/cppexec/narrow_repeat.py"
 args = ["${case}", "--expect=test/tools/cppexec/expect.txt", "--runs=5"]
@@ -637,6 +637,33 @@ desc = "A `loop` whose space is a tuple of sequences with a stream among them op
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Stream<int64_t>::Activity"]
 expect_output_not_contains = ["TranslationRefused", "tuple space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_ending_and_join_translate"
+desc = "A stream's terminal is a value kept beside the stream and handed out with the record of a consumption's rounds: a delivering `loop` ends with the states it leaves, an `each` over a stream with its space's terminal, and a state read after a delivering loop reads the terminal record the ending operator makes. Two streams joined by `followed_by` or by an array literal with a stream spread are one recipe: the emitter walks the join's segments in their order, each segment's result opened as an activity or walked as an array, and the terminal the previous segment ended with is what the next segment's terminal gate reads; a stream segment hands its own terminal on. The translation spells the stream's activity and the ending type, writes `rt::Ending::of` for the ends that state a value, and the terminal gate carries the fault its type states."
+case = "../../../cases/compile/stream/followed_by.cml"
+expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Ending::of(", "rt::Ending &", "a JOIN terminal gate expects a value the previous segment did not end with"]
+expect_output_not_contains = ["TranslationRefused", "std::cpp has no spelling for a stream type"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_ending_record_translates"
+desc = "The ending record a state read after a delivering loop reads: the terminal the loop leaves beside the number of elements the consumption delivered. The translation calls the ending operator with the record's and its terminal's C++ types and with the empty-tuple terminal's own read, so the record's fields are the loop's terminal and its round count; a loop with no rounds still ends through the same record."
+case = "../../../cases/compile/stream/ending_rounds.cml"
+expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::ending<", "rt::Ending::of("]
+expect_output_not_contains = ["TranslationRefused", "std::cpp has no spelling for a stream type"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_join_literal_translates"
+desc = "An array literal with a stream spread is a JOIN: the emitter walks its segments in order, written runs as arrays and spread streams as activities, and hands out their elements one after another; the literal's terminal is the empty tuple. The translation holds each segment's array and activity and no refusal names the literal or its spread."
+case = "../../../cases/compile/stream/spread_literal_join.cml"
+expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Stream<int64_t>::Activity", "rt::Ending &"]
+expect_output_not_contains = ["TranslationRefused", "std::cpp has no spelling for a stream type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

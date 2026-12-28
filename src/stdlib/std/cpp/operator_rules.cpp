@@ -904,6 +904,38 @@ Rules buildRules() {
         },
         false,
     };
+    // The ending of a stream (`->ending`, std:op/ending; __ending__ in
+    // src/kernel/builtin/operators/stream.cpp): one consumption drained to its end, answering the
+    // record (terminal, rounds) -- the terminal the stream ends with and the number of elements
+    // this consumption delivered (docs/reference/streams.cn.md 3.7; camel/standalone/stream.h,
+    // rt::ending). A terminal type that states `()` ends with `()`, whether or not the producer
+    // left one; a type that states a terminal and a stream that ends without it faults at the
+    // read. The record's type is what the read states, so the fault and the empty tuple are
+    // decided by it, as the operator decides them by its result type.
+    r[std::string(camel::core::kEndingOperatorUri)] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            const auto *stream = c.normCount() == 1 ? asStreamType(c.normType(0)) : nullptr;
+            const auto *record = dynamic_cast<const TupleType *>(c.resultType());
+            if (stream == nullptr || record == nullptr || record->size() != 2 ||
+                record->typeAt(0) == nullptr || record->typeAt(1) == nullptr ||
+                record->typeAt(1)->code() != TypeCode::Int64) {
+                return std::nullopt;
+            }
+            const Type *terminal     = record->typeAt(0);
+            const bool emptyTerminal = terminal->code() == TypeCode::Tuple &&
+                                       static_cast<const TupleType *>(terminal)->size() == 0;
+            return std::format(
+                "rt::ending<{}, {}>({}, {}, {})",
+                c.cppType(record),
+                c.cppType(terminal),
+                c.operand(0),
+                c.site(
+                    RuntimeDiag::RuntimeError,
+                    {"the stream ended without the terminal its type states"}),
+                emptyTerminal ? "true" : "false");
+        },
+        false,
+    };
     // The reductions and layouts of a module that name their element type in the operator
     // (`array:sum_d`, ...; src/kernel/builtin/operators/array_reduce.cpp): one line per element
     // type, because the executor takes exactly one and the name is what picked it. Rank 1 only, as

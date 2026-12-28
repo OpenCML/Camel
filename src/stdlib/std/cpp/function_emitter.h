@@ -187,6 +187,13 @@ class FunctionEmitter {
     /// what the rounds give, or the first round's result that is a value.
     void lowerEach(
         Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out);
+    /// A JOIN (`followed_by`, an array literal with a spread): its segments in the order they
+    /// run, each spreading its own result -- a stream through an activity, an array by its first
+    /// dimension, a single value once -- with the terminal a segment ended with handed to the next
+    /// through the port gate the builder put in it, and the stream's own terminal left where its
+    /// recipe ends (`stream.h`; docs/reference/streams.cn.md 3.7).
+    void lowerJoin(
+        Frame &frame, gc_node_ref_t join, const std::vector<gc_node_ref_t> &order, Block &out);
     /// What walking a space opens: the array the rounds read (an interval is written out as the
     /// array of its integers) or the stream value they open, the index of the next round, and --
     /// when the space is a stream -- the activity that pulls it. A space written as a tuple holding

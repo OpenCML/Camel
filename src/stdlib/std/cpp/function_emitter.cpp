@@ -43,6 +43,15 @@ bool isAnonymousGraphName(const camel::runtime::GCGraph *graph) {
 
 std::string typeName(const Type *type) { return type ? type->toString() : "an unknown type"; }
 
+/// Whether `type` is the empty tuple `()`: the terminal type a stream over a sequence states, and
+/// the terminal an EACH over a counted space and a JOIN over arrays and values state. A stream
+/// whose type states one ends with `()` whether or not its producer left a terminal (`stream.h`,
+/// `rt::ending`).
+bool isEmptyTupleType(const Type *type) {
+    return type != nullptr && type->code() == camel::core::type::TypeCode::Tuple &&
+           static_cast<const camel::core::type::TupleType *>(type)->size() == 0;
+}
+
 /// The text of a string constant of the program (a DATA node), or nothing when the node is not one:
 /// the writer reads it where a rule cannot, as `fail`'s kind and a field name read here.
 std::optional<std::string> stringConstantOf(const GCGraph *graph, gc_node_ref_t ref) {
@@ -754,6 +763,21 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         ownedByLoops.insert(frame.graph->view().inputs(each, PortGroup::Context).back());
     }
+    // The same for a JOIN: the nodes of its segments and the port gates a segment hands its
+    // terminal through are lowered with it, in the order the segments run (`lowerJoin`).
+    for (gc_node_ref_t join : order) {
+        if (frame.graph->view().kindOf(join) != camel::graph::NodeKind::Join) {
+            continue;
+        }
+        const camel::runtime::ControlRegions regions(*frame.graph);
+        for (uint32_t segment : frame.graph->view().regionsOwnedBy(join)) {
+            for (gc_node_ref_t n : order) {
+                if (regions.within(regions.controlOf(n), segment)) {
+                    ownedByLoops.insert(n);
+                }
+            }
+        }
+    }
     const auto graphPlan = frame.graph->execPlan();
     for (size_t i = 0; i < order.size(); ++i) {
         const gc_node_ref_t ref = order[i];
@@ -800,6 +824,10 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Each) {
             lowerEach(frame, ref, order, out);
+            continue;
+        }
+        if (frame.graph->view().kindOf(ref) == camel::graph::NodeKind::Join) {
+            lowerJoin(frame, ref, order, out);
             continue;
         }
         const bool isTailResult = ref == result && tail.kind != Tail::Kind::Discard &&
@@ -1997,10 +2025,78 @@ void FunctionEmitter::lowerEach(
     const bool streamSpace = !iteration.activity.empty();
     const std::string elementCpp =
         producesAStream ? cppType(g, each, streamValue->elemType()) : std::string();
-    // A round of a recipe that has nothing more to hand out answers an empty element; a round of
-    // a consumer leaves the loop.
+    // The terminal the recipe leaves where its run ends (`stream.h`; docs/reference/streams.cn.md
+    // 3.7): the space's own, as the builder states it (builder_control.cpp, terminalOfSpace) -- a
+    // stream space's terminal, the tuple of a tuple space's components' terminals with `()` for a
+    // counted component, and `()` for a counted space. A type that states `()` ends with `()`
+    // whether or not the producer left one; a type that states no terminal writes none, and a
+    // reader whose type states one where the run left none faults at the read (`rt::ending`).
+    const Type *endingType = producesAStream ? streamValue->terminalType() : nullptr;
+    const std::string endingName =
+        producesAStream ? locals_.unique(std::format("v{}_ending", nextValue_++)) : std::string();
+    std::string endingWrite;
+    if (producesAStream && endingType != nullptr) {
+        const std::string endingCpp = cppType(g, each, endingType);
+        if (iteration.tuple) {
+            const auto *spaceTuple = static_cast<const camel::core::type::TupleType *>(spaceType);
+            const std::string terminal = locals_.unique(std::format("v{}_terminal", nextValue_++));
+            const std::string complete = locals_.unique(std::format("v{}_ended", nextValue_++));
+            endingWrite = std::format("{} {}{{}}; bool {} = true;", endingCpp, terminal, complete);
+            size_t c    = 0;
+            for (size_t i = 0; i < spaceTuple->size(); ++i) {
+                const Type *field       = spaceTuple->typeAt(i);
+                const std::string &name = program_.values.fieldName(endingType, i);
+                const auto *fieldStream = field != nullptr ? asStreamType(field) : nullptr;
+                // A counted component hands the empty tuple (`terminalOfSpace`).
+                const Type *fieldTerminal  = fieldStream != nullptr
+                                                 ? fieldStream->terminalType()
+                                                 : camel::core::type::TupleType::create();
+                const std::string fieldCpp = cppType(g, each, fieldTerminal);
+                if (fieldStream == nullptr) {
+                    endingWrite += std::format(" {}.{} = {}{{}};", terminal, name, fieldCpp);
+                    continue;
+                }
+                const std::string &act = iteration.components[c++].activity;
+                if (isEmptyTupleType(fieldTerminal)) {
+                    endingWrite += std::format(" {}.{} = {}{{}};", terminal, name, fieldCpp);
+                } else {
+                    endingWrite += std::format(
+                        " if ({}.terminal().has()) {{ {}.{} = {}.terminal().take<{}>(); }} else {{ "
+                        "{} = false; }}",
+                        act,
+                        terminal,
+                        name,
+                        act,
+                        fieldCpp,
+                        complete);
+                }
+            }
+            endingWrite += std::format(
+                " if ({}) {{ {} = rt::Ending::of({}); }}",
+                complete,
+                endingName,
+                terminal);
+        } else if (streamSpace) {
+            if (isEmptyTupleType(endingType)) {
+                endingWrite = std::format("{} = rt::Ending::of({}{{}});", endingName, endingCpp);
+            } else {
+                endingWrite = std::format(
+                    "if ({}.terminal().has()) {{ {} = rt::Ending::of({}.terminal().take<{}>()); }}",
+                    iteration.activity,
+                    endingName,
+                    iteration.activity,
+                    endingCpp);
+            }
+        } else if (isEmptyTupleType(endingType)) {
+            // A counted space ends with the empty tuple.
+            endingWrite = std::format("{} = rt::Ending::of({}{{}});", endingName, endingCpp);
+        }
+    }
+    // A round of a recipe that has nothing more to hand out leaves the space's terminal and
+    // answers an empty element; a round of a consumer leaves the loop.
     const std::string emptyAnswer =
-        producesAStream ? std::format("return rt::Opt<{}>{{}};", elementCpp) : "break;";
+        producesAStream ? endingWrite + std::format(" return rt::Opt<{}>{{}};", elementCpp)
+                        : std::string("break;");
 
     // What the rounds build up: the array of their results (a recipe answers one element per pull
     // and keeps no array).
@@ -2089,16 +2185,21 @@ void FunctionEmitter::lowerEach(
         round.push_back(Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, result)));
         Block recipe;
         recipe.push_back(Stmt::loop(std::move(round)));
-        recipe.push_back(Stmt::line(std::format("return rt::Opt<{}>{{}};", elementCpp)));
+        recipe.push_back(
+            Stmt::line(endingWrite + std::format(" return rt::Opt<{}>{{}};", elementCpp)));
         const std::string producer = locals_.unique(std::format("v{}_recipe", nextValue_++));
         out.push_back(
             Stmt::lambda(
-                std::format("auto {} = [=]() mutable -> rt::Opt<{}>", producer, elementCpp),
+                std::format(
+                    "auto {} = [=](rt::Ending &{}) mutable -> rt::Opt<{}>",
+                    producer,
+                    endingName,
+                    elementCpp),
                 std::move(recipe)));
         const std::string stream = locals_.unique(std::format("v{}_stream", nextValue_++));
+        const std::string streamCpp = cppType(g, each, valueType);
         out.push_back(
-            Stmt::line(
-                std::format("rt::Stream<{}> {}(std::move({}));", elementCpp, stream, producer)));
+            Stmt::line(std::format("{} {}(std::move({}));", streamCpp, stream, producer)));
         frame.values[each] = CppValue{stream, false};
     } else {
         round.push_back(Stmt::line(std::format("{}.push({});", value, result)));
@@ -2106,6 +2207,294 @@ void FunctionEmitter::lowerEach(
         frame.values[each] = CppValue{value, false};
     }
     frame.consumed.insert(each);
+}
+
+// A JOIN (docs/reference/streams.cn.md 3.7; docs/design/targets/cpp.cn.md 5): several segments run
+// one after the other, making one stream. A segment whose result is a stream hands its elements out
+// one per pull from an activity the join opens when it reaches the segment; one whose result is an
+// array hands out its first dimension's items; one whose result is a single value hands that value
+// out once. The terminal a segment ended with is what the next segment reads through the port gate
+// the builder put in that segment (`followed_by`: builder_call.cpp), filled before the next
+// segment's nodes run: the previous segment's terminal, the empty tuple where the mark's type
+// states one, and a fault where the previous segment ended with none and the mark's type states a
+// value, as the interpreter's JOIN faults (nodevm.cpp, JoinWalkActivity). The stream the join is
+// ends with the terminal its type states: the last segment's own when the type names one, and `()`
+// when it names the empty tuple -- a literal JOIN's type names `()` even where its last piece is a
+// stream, and the translation follows the type.
+void FunctionEmitter::lowerJoin(
+    Frame &frame, gc_node_ref_t join, const std::vector<gc_node_ref_t> &order, Block &out) {
+    auto *g              = frame.graph;
+    const auto owned     = g->view().regionsOwnedBy(join);
+    const auto *joinType = asStreamType(g->node(join)->dataType());
+    if (owned.empty() || joinType == nullptr || joinType->elemType() == nullptr) {
+        refuse(g, join, std::format("a JOIN of {} is malformed", describeFunction(g)));
+    }
+    const camel::runtime::ControlRegions regions(*g);
+    const std::string elementCpp = cppType(g, join, joinType->elemType());
+    const std::string streamCpp  = cppType(g, join, joinType);
+    const Type *joinTerminal     = joinType->terminalType();
+    const std::string endingName = locals_.unique(std::format("v{}_ending", nextValue_++));
+
+    struct Segment {
+        uint32_t region      = 0;
+        gc_node_ref_t result = kInvalidNodeRef;
+        std::vector<gc_node_ref_t> nodes;
+        std::vector<gc_node_ref_t> ports; // terminal gates the next segment reads
+        bool stream = false;
+        bool array  = false;
+        std::string elemCpp; // the element type of a stream segment, or the row/item of an array
+        std::string activity;
+        std::string items;
+        std::string position;
+    };
+    std::vector<Segment> segments(owned.size());
+    for (size_t k = 0; k < owned.size(); ++k) {
+        Segment &segment                        = segments[k];
+        segment.region                          = owned[k];
+        const camel::graph::RegionRecord record = g->view().region(segment.region);
+        segment.result                          = record.result;
+        if (segment.result == kInvalidNodeRef) {
+            refuse(g, join, std::format("a JOIN segment of {} has no result", describeFunction(g)));
+        }
+        // The terminal port gate of a segment is the gate with no input of its own that stands in
+        // that segment's region (exec_plan.cpp, joinTerminals); a gate with no input of a nested
+        // JOIN stands in that join's region and is read by it, not by this one.
+        for (gc_node_ref_t n : order) {
+            if (frame.consumed.contains(n) ||
+                !regions.within(regions.controlOf(n), segment.region)) {
+                continue;
+            }
+            if (g->view().kindOf(n) == camel::graph::NodeKind::Gate &&
+                g->view().inputs(n, PortGroup::Normal).empty() &&
+                g->view().inputs(n, PortGroup::Context).empty() &&
+                regions.controlOf(n) == segment.region) {
+                segment.ports.push_back(n);
+                frame.consumed.insert(n);
+                continue;
+            }
+            segment.nodes.push_back(n);
+        }
+        const Type *resultType = g->node(segment.result)->dataType();
+        const bool spread      = record.exit == camel::graph::RegionExit::Spread;
+        const auto *streamType = asStreamType(resultType);
+        segment.stream         = spread && streamType != nullptr;
+        segment.array          = spread && asArrayType(resultType) != nullptr;
+        if (spread && !segment.stream && !segment.array) {
+            refuse(
+                g,
+                join,
+                std::format(
+                    "a JOIN segment of {} hands out a value that is neither a stream nor an array",
+                    describeFunction(g)));
+        }
+        if (segment.stream) {
+            segment.elemCpp  = cppType(g, join, streamType->elemType());
+            segment.activity = locals_.unique(std::format("v{}_source", nextValue_++));
+            out.push_back(Stmt::line(std::format("{}::Activity {};", streamCpp, segment.activity)));
+        }
+        if (segment.array) {
+            // A segment that hands out an array's items or rows delivers the join's own element:
+            // the item or row of what it hands out is the element the joined stream states.
+            segment.elemCpp  = elementCpp;
+            segment.items    = locals_.unique(std::format("v{}_items", nextValue_++));
+            segment.position = locals_.unique(std::format("v{}_at", nextValue_++));
+            out.push_back(
+                Stmt::line(std::format("{} {};", cppType(g, join, resultType), segment.items)));
+            out.push_back(Stmt::line(std::format("std::size_t {} = 0;", segment.position)));
+        }
+    }
+    // What a pull keeps between pulls: the segment it reached, whether that segment was started
+    // (its nodes run, its source is open), the terminal the segment that just ended left, and the
+    // terminal ports of the gates the next segment reads.
+    const std::string segmentVar = locals_.unique(std::format("v{}_segment", nextValue_++));
+    const std::string startedVar = locals_.unique(std::format("v{}_started", nextValue_++));
+    const std::string leadVar    = locals_.unique(std::format("v{}_ended", nextValue_++));
+    out.push_back(Stmt::line(std::format("std::size_t {} = 0;", segmentVar)));
+    out.push_back(Stmt::line(std::format("bool {} = false;", startedVar)));
+    out.push_back(Stmt::line(std::format("rt::Ending {};", leadVar)));
+    for (const Segment &segment : segments) {
+        for (gc_node_ref_t gate : segment.ports) {
+            const std::string portVar = locals_.unique(std::format("v{}_port", nextValue_++));
+            out.push_back(
+                Stmt::line(
+                    std::format("{} {};", cppType(g, gate, g->node(gate)->dataType()), portVar)));
+            frame.values[gate] = CppValue{portVar, false};
+        }
+    }
+
+    Block loopBody;
+    // The end: the last segment has ended; the join leaves the terminal its type states and
+    // answers nothing.
+    {
+        Block end;
+        if (joinTerminal != nullptr) {
+            const std::string joinTermCpp = cppType(g, join, joinTerminal);
+            if (isEmptyTupleType(joinTerminal)) {
+                end.push_back(
+                    Stmt::line(
+                        std::format("{} = rt::Ending::of({}{{}});", endingName, joinTermCpp)));
+            } else {
+                end.push_back(
+                    Stmt::line(
+                        std::format(
+                            "if ({}.has()) {{ {} = rt::Ending::of({}.take<{}>()); }}",
+                            leadVar,
+                            endingName,
+                            leadVar,
+                            joinTermCpp)));
+            }
+        }
+        end.push_back(Stmt::line(std::format("return rt::Opt<{}>{{}};", elementCpp)));
+        Stmt atEnd;
+        atEnd.kind = Stmt::Kind::Branch;
+        atEnd.arms.push_back(
+            {std::format("{} >= {}", segmentVar, segments.size()), std::move(end)});
+        loopBody.push_back(std::move(atEnd));
+    }
+    for (size_t k = 0; k < segments.size(); ++k) {
+        const Segment &segment = segments[k];
+        Block begin;
+        // The port gates of this segment's predecessor are filled before the segment's nodes
+        // run: the terminal the previous segment ended with, or the empty tuple where the port's
+        // type states one. The port's type stating a value the previous segment did not end
+        // with is a fault at the join (nodevm.cpp, writeJoinTerminals).
+        if (k > 0) {
+            for (gc_node_ref_t gate : segments[k - 1].ports) {
+                const Type *portType      = g->node(gate)->dataType();
+                const std::string portVar = valueOf(frame, gate).text;
+                const std::string portCpp = cppType(g, gate, portType);
+                Block got;
+                got.push_back(
+                    Stmt::line(std::format("{} = {}.take<{}>();", portVar, leadVar, portCpp)));
+                Block none;
+                if (isEmptyTupleType(portType)) {
+                    none.push_back(Stmt::line(std::format("{} = {}{{}};", portVar, portCpp)));
+                } else {
+                    none.push_back(
+                        Stmt::line(
+                            std::format(
+                                "rt::fault({});",
+                                program_.sites.siteFor(
+                                    g,
+                                    join,
+                                    RuntimeDiag::RuntimeError,
+                                    {"a JOIN terminal gate expects a value the previous segment "
+                                     "did not end with"}))));
+                }
+                Stmt link;
+                link.kind = Stmt::Kind::Branch;
+                link.arms.push_back({std::format("{}.has()", leadVar), std::move(got)});
+                link.arms.push_back({std::string(), std::move(none)});
+                begin.push_back(std::move(link));
+            }
+        }
+        // What this segment ends with starts out none: only a stream segment that ends sets it.
+        begin.push_back(Stmt::line(std::format("{} = rt::Ending();", leadVar)));
+        Block nodes = lowerSequence(frame, segment.nodes, segment.result, Tail{});
+        begin.insert(begin.end(), nodes.begin(), nodes.end());
+        const std::string result = withoutParentheses(valueOf(frame, segment.result).text);
+
+        Block run;
+        if (segment.stream) {
+            begin.push_back(Stmt::line(std::format("{} = {}.open();", segment.activity, result)));
+            begin.push_back(Stmt::line(std::format("{} = true;", startedVar)));
+            Stmt started;
+            started.kind = Stmt::Kind::Branch;
+            started.arms.push_back({std::format("!{}", startedVar), std::move(begin)});
+            run.push_back(std::move(started));
+            const std::string option = locals_.unique(std::format("v{}_option", nextValue_++));
+            run.push_back(
+                Stmt::line(
+                    std::format(
+                        "rt::Opt<{}> {} = {}.next();",
+                        segment.elemCpp,
+                        option,
+                        segment.activity)));
+            Block spent;
+            spent.push_back(
+                Stmt::line(std::format("{} = {}.terminal();", leadVar, segment.activity)));
+            spent.push_back(Stmt::line(std::format("{} = {};", segmentVar, k + 1)));
+            spent.push_back(Stmt::line(std::format("{} = false;", startedVar)));
+            spent.push_back(Stmt::line("continue;"));
+            Stmt delivery;
+            delivery.kind = Stmt::Kind::Branch;
+            delivery.arms.push_back({std::format("{}.isNull()", option), std::move(spent)});
+            run.push_back(std::move(delivery));
+            run.push_back(
+                Stmt::line(std::format("return rt::Opt<{}>({}.value());", elementCpp, option)));
+        } else if (segment.array) {
+            const auto *iterated = asArrayType(g->node(segment.result)->dataType());
+            const bool rows = iterated != nullptr && !iterated->anyRank() && iterated->rank() >= 2;
+            begin.push_back(Stmt::line(std::format("{} = {};", segment.items, result)));
+            begin.push_back(Stmt::line(std::format("{} = 0;", segment.position)));
+            begin.push_back(Stmt::line(std::format("{} = true;", startedVar)));
+            Stmt started;
+            started.kind = Stmt::Kind::Branch;
+            started.arms.push_back({std::format("!{}", startedVar), std::move(begin)});
+            run.push_back(std::move(started));
+            Block spent;
+            spent.push_back(Stmt::line(std::format("{} = {};", segmentVar, k + 1)));
+            spent.push_back(Stmt::line(std::format("{} = false;", startedVar)));
+            spent.push_back(Stmt::line("continue;"));
+            Stmt delivery;
+            delivery.kind = Stmt::Kind::Branch;
+            delivery.arms.push_back(
+                {std::format(
+                     "{} >= {}{}",
+                     segment.position,
+                     segment.items,
+                     rows ? ".extent(0)" : ".size()"),
+                 std::move(spent)});
+            run.push_back(std::move(delivery));
+            const std::string item = locals_.unique(std::format("v{}_item", nextValue_++));
+            run.push_back(
+                Stmt::line(
+                    std::format(
+                        "const {} {} = {};",
+                        segment.elemCpp,
+                        item,
+                        rows
+                            ? std::format(
+                                  "rt::atRow({}, {}, {})",
+                                  segment.items,
+                                  segment.position,
+                                  program_.sites.siteFor(g, join, RuntimeDiag::IndexOutOfRange, {}))
+                            : std::format("{}[{}]", segment.items, segment.position))));
+            run.push_back(Stmt::line(std::format("++{};", segment.position)));
+            run.push_back(Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, item)));
+        } else {
+            // One value, handed out once: the next pull goes on to the segment after it.
+            begin.push_back(Stmt::line(std::format("{} = {};", segmentVar, k + 1)));
+            begin.push_back(Stmt::line(std::format("{} = false;", startedVar)));
+            begin.push_back(Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, result)));
+            Stmt once;
+            once.kind = Stmt::Kind::Branch;
+            once.arms.push_back({std::format("!{}", startedVar), std::move(begin)});
+            run.push_back(std::move(once));
+        }
+        Stmt reached;
+        reached.kind = Stmt::Kind::Branch;
+        reached.arms.push_back({std::format("{} == {}", segmentVar, k), std::move(run)});
+        loopBody.push_back(std::move(reached));
+    }
+    for (const Segment &segment : segments) {
+        for (gc_node_ref_t n : segment.nodes) {
+            frame.consumed.insert(n);
+        }
+    }
+    const std::string recipe = locals_.unique(std::format("v{}_recipe", nextValue_++));
+    const std::string stream = locals_.unique(std::format("v{}_stream", nextValue_++));
+    out.push_back(
+        Stmt::lambda(
+            std::format(
+                "auto {} = [=](rt::Ending &{}) mutable -> rt::Opt<{}>",
+                recipe,
+                endingName,
+                elementCpp),
+            Block{Stmt::loop(std::move(loopBody))}));
+    out.push_back(Stmt::line(std::format("{} {}(std::move({}));", streamCpp, stream, recipe)));
+    frame.values[join] = CppValue{stream, false};
+    frame.consumed.insert(join);
 }
 
 // The iterables this lowering walks are the array, the interval and the stream (`T..`): a `for`
@@ -2179,20 +2568,46 @@ void FunctionEmitter::lowerLoop(
     // them; its condition takes the state alone.
     const size_t elementPorts = iterates ? (pulledTuple ? 1 + streamPorts : 1) : 0;
     std::vector<std::string> state;
+    std::vector<const Type *> stateTypes;
     for (size_t j = 0; j < k; ++j) {
         const gc_node_ref_t port = g->view().regionParameters(parts[1])[elementPorts + j];
+        const Type *portType     = g->node(port)->dataType();
         const std::string name   = locals_.unique(std::format("v{}_state", nextValue_++));
         out.push_back(
             Stmt::line(
                 std::format(
                     "{} {} = {};",
-                    cppType(g, port, g->node(port)->dataType()),
+                    cppType(g, port, portType),
                     name,
                     withoutParentheses(valueOf(frame, norm[normPrefix + j]).text))));
         state.push_back(name);
+        stateTypes.push_back(portType);
         frame.values[port] = CppValue{name, false};
         if (hasCond) {
             frame.values[g->view().regionParameters(parts[0])[j]] = CppValue{name, false};
+        }
+    }
+    // The terminal the recipe leaves where its run ends (`stream.h`; docs/reference/streams.cn.md
+    // 3.7): the states the loop ends with, which is the terminal its stream's type states. It is
+    // written where a pull answers nothing -- the condition that fails and the space that is spent
+    // both leave it -- so a reader of the ending reads the last state the rounds left. A type that
+    // states no terminal writes none.
+    const Type *endingType = producesAStream ? streamValue->terminalType() : nullptr;
+    const std::string endingName =
+        producesAStream ? locals_.unique(std::format("v{}_ending", nextValue_++)) : std::string();
+    std::string endingWrite;
+    if (producesAStream && endingType != nullptr) {
+        // The terminal is the whole state: the one state itself, or the tuple of all of them.
+        if (k == 1 && stateTypes.front()->mangle() == endingType->mangle()) {
+            endingWrite = std::format("{} = rt::Ending::of({});", endingName, state[0]);
+        } else {
+            const std::string endingCpp = cppType(g, loop, endingType);
+            std::string list;
+            for (size_t j = 0; j < k; ++j) {
+                list += (j ? ", " : "") + state[j];
+            }
+            endingWrite =
+                std::format("{} = rt::Ending::of({}{{{}}});", endingName, endingCpp, list);
         }
     }
     // What each collection slot has to keep, as the plan states it: a slot nobody reads keeps no
@@ -2321,10 +2736,11 @@ void FunctionEmitter::lowerLoop(
 
     Block round;
     // What a round does when it has nothing to hand out or its condition does not hold: a
-    // consumer's round leaves the loop; a recipe's round answers an empty element, so the activity
-    // is spent.
-    const std::string stop = producesAStream ? std::format("return rt::Opt<{}>{{}};", elementCpp)
-                                             : std::string("break;");
+    // consumer's round leaves the loop; a recipe's round leaves the terminal the rounds ended with
+    // and answers an empty element, so the activity is spent.
+    const std::string stop = producesAStream
+                                 ? endingWrite + std::format(" return rt::Opt<{}>{{}};", elementCpp)
+                                 : std::string("break;");
     if (hasCond) {
         Block cond = lowerSequence(frame, condNodes, condResult, Tail{});
         round.insert(round.end(), cond.begin(), cond.end());
@@ -2421,29 +2837,59 @@ void FunctionEmitter::lowerLoop(
     }
     if (producesAStream) {
         // The recipe: each pull runs the condition and the space once and one round of the body,
-        // and answers the round's new state, the element the loop hands out. Nothing is kept from
+        // and answers the element the stream's type states: the states the head declares, which
+        // are the first of its states (`builder_control.cpp`, the stream's position type). A name
+        // the body writes is carried state and no part of the element; the whole state is the
+        // element only where the type states it, as a tuple of every state. Nothing is kept from
         // one pull to the next but the values captured here and the activity the recipe opened.
-        if (k == 1) {
-            round.push_back(
-                Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, state[0])));
+        const Type *elementType = streamValue->elemType();
+        std::string element;
+        if (elementType != nullptr && !stateTypes.empty() &&
+            elementType->mangle() == stateTypes.front()->mangle()) {
+            element = state[0];
         } else {
+            const auto *partsOfElement =
+                dynamic_cast<const camel::core::type::TupleType *>(elementType);
+            size_t count = 0;
+            if (partsOfElement != nullptr && !partsOfElement->isNullable() &&
+                !partsOfElement->isFallible() && !partsOfElement->isCell() &&
+                partsOfElement->size() >= 1 && partsOfElement->size() <= k) {
+                bool fits = true;
+                for (size_t j = 0; j < partsOfElement->size(); ++j) {
+                    fits = fits && stateTypes[j] != nullptr &&
+                           stateTypes[j]->mangle() == partsOfElement->typeAt(j)->mangle();
+                }
+                count = fits ? partsOfElement->size() : 0;
+            }
+            if (count == 0) {
+                refuse(
+                    g,
+                    loop,
+                    std::format(
+                        "{} has a repetition that delivers a stream of a value its states do not "
+                        "spell",
+                        describeFunction(g)));
+            }
             std::string list;
-            for (size_t j = 0; j < k; ++j) {
+            for (size_t j = 0; j < count; ++j) {
                 list += (j ? ", " : "") + state[j];
             }
-            round.push_back(
-                Stmt::line(
-                    std::format("return rt::Opt<{}>({}{{{}}});", elementCpp, elementCpp, list)));
+            element = std::format("{}{{{}}}", elementCpp, list);
         }
+        round.push_back(Stmt::line(std::format("return rt::Opt<{}>({});", elementCpp, element)));
         const std::string producer = locals_.unique(std::format("v{}_recipe", nextValue_++));
         out.push_back(
             Stmt::lambda(
-                std::format("auto {} = [=]() mutable -> rt::Opt<{}>", producer, elementCpp),
+                std::format(
+                    "auto {} = [=](rt::Ending &{}) mutable -> rt::Opt<{}>",
+                    producer,
+                    endingName,
+                    elementCpp),
                 std::move(round)));
-        const std::string stream = locals_.unique(std::format("v{}_stream", nextValue_++));
+        const std::string stream    = locals_.unique(std::format("v{}_stream", nextValue_++));
+        const std::string streamCpp = cppType(g, loop, loopValueType);
         out.push_back(
-            Stmt::line(
-                std::format("rt::Stream<{}> {}(std::move({}));", elementCpp, stream, producer)));
+            Stmt::line(std::format("{} {}(std::move({}));", streamCpp, stream, producer)));
         frame.values[loop] = CppValue{stream, false};
         frame.consumed.insert(loop);
         return;

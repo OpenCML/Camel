@@ -2459,6 +2459,7 @@ c90cd9046c60a9ed ok test/cases/compile/stream/comp_operand_not_unary.cml
 c11d0cc6f6739bc0 ok test/cases/compile/stream/comprehension_over_interval.cml
 cc5353e232761e5d ok test/cases/compile/stream/consumed_in_loop.cml
 f7c31154224b57ee ok test/cases/compile/stream/consumed_twice.cml
+9f856b827efbbb27 ok test/cases/compile/stream/delivering_loop_declared_states.cml
 b2714a10766aeca2 ok test/cases/compile/stream/delivering_loop_not_run.cml
 0ef3ccc9ee9408fd ok test/cases/compile/stream/delivering_loop_positions.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
@@ -2519,6 +2520,7 @@ a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6b765b1a5ff8cac2 ok test/cases/compile/stream/resource_join_arms.cml
 937c23cf01fc52f2 ok test/cases/compile/stream/shared_detach.cml
 88a7477a50d104a4 ok test/cases/compile/stream/shared_map_pair.cml
+4530a35e45f1c07e ok test/cases/compile/stream/spread_literal_join.cml
 c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
 5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
