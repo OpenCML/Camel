@@ -317,107 +317,15 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         context_ == nullptr) {
         return facts;
     }
-    // A unit declared from its record's catalogue keeps the rows the record states: they are the
-    // declarations themselves, and a unit declared from its record's facts has no declaration text
-    // its tree could be read from. The settled interface names the same rows; only a top-level
-    // value's row carries facts its body settles (the type its initializer gives it and the
-    // inferred fact a caller reads), and those are read from the value the unit built.
+    // A unit declared from its record's catalogue keeps the rows the record states as its
+    // declaration surface: they are the declarations themselves, and a unit declared from its
+    // record's facts has no declaration text its tree could be read from. The interface the
+    // declarations settle to is not these rows: a row names the type it states by its entry in
+    // the unit's type table, and the entries the settled signatures have are the ones the rows
+    // the tree gives name, the same rows a unit declared from its source writes.
     if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
-        stored != nullptr) {
+        stored != nullptr && !settled) {
         facts.rows = *stored;
-        if (!settled) {
-            return facts;
-        }
-        const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
-        if (names == nullptr || unit.nodeScope == nullptr) {
-            return facts;
-        }
-        std::set<std::string> reached;
-        templateInterfaceFacts(unit, &reached);
-        for (std::string &row : facts.rows) {
-            std::string rowNames;
-            std::string kind;
-            std::string textHash;
-            bool load = false;
-            for (std::size_t begin = 0; begin < row.size();) {
-                std::size_t end = row.find(' ', begin);
-                if (end == std::string::npos) {
-                    end = row.size();
-                }
-                const std::string_view field(row.data() + begin, end - begin);
-                if (field.starts_with("names=")) {
-                    rowNames.assign(field.substr(6));
-                } else if (field.starts_with("kind=")) {
-                    kind.assign(field.substr(5));
-                } else if (field.starts_with("text=")) {
-                    textHash.assign(field.substr(5));
-                } else if (field.starts_with("load=")) {
-                    load = field.substr(5) == "1";
-                }
-                begin = end + 1;
-            }
-            if (kind != "value" || rowNames.empty() || textHash.empty()) {
-                continue;
-            }
-            std::vector<std::string> namesList;
-            for (std::size_t begin = 0; begin <= rowNames.size();) {
-                std::size_t end = rowNames.find(',', begin);
-                if (end == std::string::npos) {
-                    end = rowNames.size();
-                }
-                namesList.push_back(rowNames.substr(begin, end - begin));
-                begin = end + 1;
-            }
-            bool built    = true;
-            bool constant = false;
-            std::vector<std::string> types;
-            for (const std::string &name : namesList) {
-                const auto at = unit.values.find(name);
-                if (at == unit.values.end() || at->second == nullptr) {
-                    built = false;
-                    break;
-                }
-                const std::optional<node_handle_t> bound = unit.nodeScope->get(name, false);
-                if (!bound.has_value() || at->second->state != BuildState::Built) {
-                    built = false;
-                    break;
-                }
-                camel::core::type::Type *type = camel::core::type::valueTypeOf(nodeTypeOf(*bound));
-                std::string encoded;
-                std::string typeDetail;
-                if (type == nullptr ||
-                    !camel::core::type::encodeStableType(type, encoded, typeDetail)) {
-                    built = false;
-                    break;
-                }
-                if (constantOfNode(*bound) != nullptr) {
-                    constant = true;
-                }
-                types.push_back(name + ":" + hexOfBytes(encoded));
-            }
-            if (!built) {
-                continue;
-            }
-            bool callerVisible = load;
-            for (const std::string &name : namesList) {
-                callerVisible = callerVisible || names->isExported(name) ||
-                                reached.contains(name) || reached.contains(leafOf(name));
-            }
-            const std::string typeText = joinLines(types, ";");
-            const std::string hash =
-                (constant && callerVisible) ? textHash : camel::utils::sha256Hex(typeText);
-            const std::string field = " hash=";
-            const std::size_t at    = row.find(field);
-            if (at != std::string::npos) {
-                const std::size_t begin = at + field.size();
-                const std::size_t end   = row.find(' ', begin);
-                row.replace(begin, (end == std::string::npos ? row.size() : end) - begin, hash);
-            }
-            if (callerVisible) {
-                facts.inferred.push_back(
-                    "value " + rowKey(rowNames, kind, textHash) + " types=" + typeText);
-            }
-        }
         return facts;
     }
     const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
@@ -1097,6 +1005,27 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         stored != program_->catalogueNativeOperators_.end()) {
         for (const auto &fact : stored->second) {
             facts.rows.push_back(fact.row);
+        }
+    }
+    // The record's rows the tree did not give: the tags and resources it states as facts and the
+    // declarations that are facts of the record alone. The rows the tree gave name the types the
+    // unit settled to; a row only the record states is kept as the record wrote it.
+    if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
+        stored != nullptr) {
+        std::set<std::string> keys;
+        for (const std::string &row : facts.rows) {
+            const std::string key = keyOfRow(row);
+            if (!key.empty()) {
+                keys.insert(key);
+            }
+        }
+        for (const std::string &row : *stored) {
+            const std::string key = keyOfRow(row);
+            if (key.empty() || keys.contains(key)) {
+                continue;
+            }
+            keys.insert(key);
+            facts.rows.push_back(row);
         }
     }
     return facts;
