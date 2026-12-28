@@ -5803,7 +5803,7 @@ ec55f101023f9e5c ok test/cases/opt/defun/effect_place_after_inline_plain.cml
 8f31e3ed9dbe49ea ok test/cases/opt/defun/fold_and_dispatch.cml
 6b13d0d4519cd2f9 ok test/cases/opt/defun/higher_order.cml
 a8576aebb5fe9952 ok test/cases/opt/defun/native_map.cml
-6b0662e3f239d41b ok test/cases/opt/defun/nested_signature.cml
+5a6e2548bfa25dc4 ok test/cases/opt/defun/nested_signature.cml
 6a8399d3166389d3 ok test/cases/opt/defun/stream_pull.cml
 a282d99e9886461e ok test/cases/opt/defun/struct_field_entry.cml
 e2c29afdbe982f80 ok test/cases/opt/defun/struct_field_entry_anon.cml

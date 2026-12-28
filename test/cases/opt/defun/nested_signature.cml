@@ -1,11 +1,17 @@
 /**
- * Three families, one nested in the next, lowered in one rewrite.
+ * Two families, one nested in the next, lowered in one rewrite.
  *
  * `twice` takes a value of `(f: (x: int) => int, x: int) => int`, which itself takes a value of
  * `(x: int) => int`: the two inner types are written inside the outer's signature, one level in the
- * other. All three are families with values of their own, so all three become enums -- and the
- * signature of a function of the outer type has to say the inner enums where it wrote their function
- * types, or the call it makes would hand a tag to something that still expects a function.
+ * other. Both inner types are families with values the program builds, so both become enums -- and
+ * the signature of `twice`, written in the outer function type, has to say the middle enum where it
+ * wrote the middle function type, or the call it makes would hand a tag to something that still
+ * expects a function.
+ *
+ * The outer function type is no family: the only value written for it, `k = twice`, is folded away
+ * before the freeze (the call through `k` becomes a direct call of `twice`), so no node of the
+ * graph reads it and its dead constant is not counted. A family is lowered only when the program
+ * builds a value of it.
  *
  * The signature is rewritten in the same pass that declares the enums, not in a second one: a family
  * is lowered with every family its signature holds, and a family that holds one left as written is

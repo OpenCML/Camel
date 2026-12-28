@@ -216,21 +216,15 @@ void collectCompileStaticGraphRefsRecursive(
     }
 }
 
-/// The graphs a compile graph refers to statically: the graphs of Function values held in the
-/// static slots its own live nodes read -- the ones that are graphs of this program, and only
-/// those. A slot no live node of this graph reads is not a reference of this graph: the module
-/// root's static slots also hold the values the spliced unit top graphs read (a function value a
-/// top node passed on), and a commit re-encodes the root from the slots its own nodes use, so
-/// reading every slot here would make the root name graphs a commit drops
-/// (`src/kernel/runtime/draft_session.cpp#collectDraftStaticGraphRefs`). Sizing and emission
-/// must agree on this list.
-std::vector<graph_ptr_t>
-staticGraphRefsOf(const graph_ptr_t &source, std::span<const draft_node_ref_t> liveNodes) {
-    std::vector<graph_ptr_t> refs;
-    std::unordered_set<const Object *> visited;
-    const auto staticTypes = source->view().staticSlotTypes();
-    const auto staticSlots = source->view().staticSlots();
-    std::vector<bool> live(staticSlots.size(), false);
+/// Which static slots the listed live nodes of a compile graph read: `live[i]` holds when some node
+/// of `liveNodes` names static slot i (a node whose dataIndex is the negative slot number). A slot
+/// no listed node reads holds no value in the runtime graph and names no graph: the reference table
+/// and the emitted static area are both made from this one table, so what is emitted and what is
+/// listed agree. The commit side of the same rule is the draft's own live slots
+/// (`src/kernel/runtime/draft_session.cpp#liveStaticSlots`), over the nodes a commit emits.
+std::vector<bool>
+liveStaticSlotTable(const graph_ptr_t &source, std::span<const draft_node_ref_t> liveNodes) {
+    std::vector<bool> live(source->view().staticSlots().size(), false);
     for (const draft_node_ref_t sourceId : liveNodes) {
         const auto *header = source->view().header(sourceId);
         if (header == nullptr || header->dataIndex >= 0) {
@@ -241,6 +235,24 @@ staticGraphRefsOf(const graph_ptr_t &source, std::span<const draft_node_ref_t> l
             live[slot] = true;
         }
     }
+    return live;
+}
+
+/// The graphs a compile graph refers to statically: the graphs of Function values held in the
+/// static slots its own live nodes read -- the ones that are graphs of this program, and only
+/// those. `live` is the table `liveStaticSlotTable` made from the same live nodes the static area
+/// is emitted for; a slot no live node of this graph reads is not a reference of this graph: the
+/// module root's static slots also hold the values the spliced unit top graphs read (a function
+/// value a top node passed on), and a commit re-encodes the root from the slots its own nodes use,
+/// so reading every slot here would make the root name graphs a commit drops
+/// (`src/kernel/runtime/draft_session.cpp#collectDraftStaticGraphRefs`). Sizing and emission
+/// must agree on this list.
+std::vector<graph_ptr_t>
+staticGraphRefsOf(const graph_ptr_t &source, const std::vector<bool> &live) {
+    std::vector<graph_ptr_t> refs;
+    std::unordered_set<const Object *> visited;
+    const auto staticTypes = source->view().staticSlotTypes();
+    const auto staticSlots = source->view().staticSlots();
     for (size_t i = 1; i < staticSlots.size() && i < staticTypes.size(); ++i) {
         if (!live[i]) {
             continue;
@@ -258,6 +270,10 @@ struct PreparedGraph {
     /// that its entry, exit, output, return, ports and closure nodes reach. The runtime graph is
     /// built from these and nothing is copied into a draft of its own.
     std::vector<draft_node_ref_t> liveNodes;
+    /// The static slots those live nodes read; the static area and the reference table are both
+    /// built from it (`liveStaticSlotTable`). A slot outside it keeps its place and type and holds
+    /// no value.
+    std::vector<bool> liveStaticSlots;
     std::vector<slot_t> staticSlots;
     GCGraphPayloadShape payloadShape;
     /// The graph's reference table, built once before allocation and used for the payload too.
@@ -689,6 +705,21 @@ class EncodeSession {
                         sourceId));
             }
         }
+        // The static area holds the values the live nodes read, as a commit keeps the slots its
+        // nodes read (`src/kernel/runtime/draft_session.cpp#liveStaticSlots`): a slot no live node
+        // reads keeps its place and its type and its value is not written. The draft keeps the
+        // value (a rewrite need not have erased the node that held it), and a value no emitted
+        // node reads would name a graph the reference table does not list -- a reference is only
+        // listed for a slot some live node reads. Nulling the value here, before the value is
+        // deferred to the tables, keeps the dead constant out of the runtime graph; the same table
+        // is what staticGraphRefsOf lists the references from.
+        prepared.liveStaticSlots = liveStaticSlotTable(graph, prepared.liveNodes);
+        for (size_t i = 1; i < prepared.staticSlots.size() && i < prepared.liveStaticSlots.size();
+             ++i) {
+            if (!prepared.liveStaticSlots[i]) {
+                prepared.staticSlots[i] = NullSlot;
+            }
+        }
         // The record of each operator's call, from the inputs this graph has now. A pass
         // output is the compiler's own product -- the rewrites a pass makes go through the same
         // editing API a program's edit does -- so the compiler blesses the record here, at the
@@ -713,9 +744,8 @@ class EncodeSession {
             }
             const auto &deps                          = prepared.source->dependencyGraphs();
             const auto &subs                          = prepared.source->subGraphs();
-            const std::vector<graph_ptr_t> staticRefs = staticGraphRefsOf(
-                prepared.source,
-                std::span<const draft_node_ref_t>{prepared.liveNodes});
+            const std::vector<graph_ptr_t> staticRefs =
+                staticGraphRefsOf(prepared.source, prepared.liveStaticSlots);
             const std::vector<graph_ptr_t> ruleRefs   = prepared.source->ruleGraphs();
             std::vector<camel::runtime::GraphId> depPtrs;
             depPtrs.reserve(deps.size());
@@ -1188,6 +1218,12 @@ class EncodeSession {
                 continue;
             }
             if (shouldTraverse) {
+                // A slot no live node reads holds no value (above): nothing to carry over or to
+                // defer, and the type stays the one the compile graph gives it, as a commit keeps
+                // the type of a dead slot.
+                if (prepared.staticSlots[i] == NullSlot) {
+                    continue;
+                }
                 if (deferFunctionStatics_ && staticTypeMayNameFunctions(slotType)) {
                     // The value's table is the table of the graph that holds its graph, and for
                     // the entry program those tables are built after the cache bodies are loaded.
