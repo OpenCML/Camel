@@ -739,7 +739,7 @@
 - **1072 冲突**：对届尖 merge-tree rc=1，`test/plans/feat/runtime/held_function_values.plan.toml` 1 处（1028 的 b72444ea97 改 desc/期望 own-table=1 vs 1072 的 defaults 折叠）→ 令 lane-moved-witness rebase 届时尖解（保两者）；seat-2 停手未推。**974 冲突**：对 1176b9fa94 rc=1，5 处（builder_cache.cpp×2、func.h、definitions.cpp、program.cpp）→ 令 lane-graph-fuse 换底解后重读（-ChangedBase 1176b9fa94）+ 两问；1085 plan-slots 随后。
 - **删枝**：`lane/C-1216-1028-s6-remaining` @ dbe74538bb（lane-nvm-residual 确认不再做、已由 d4bd01ddc2/1025 3f5c2e825e 覆盖）已 `git branch -D`（记本段；物证 883 枝 5d96e04358 不删）。
 
-## 2026-12-29T01:56+08:00 D-1229-29 落实：1079① 即做、grad_vmap_f 挂 1083/1084、1091 改口径重派、382 读数试 publish、1072 换底 f2c4e6c41d、974 换底 c08948aebc、fsh-dev 快车道起
+## 2026-12-29T01:52+08:00 D-1229-29 落实：1079① 即做、grad_vmap_f 挂 1083/1084、1091 改口径重派、382 读数试 publish、1072 换底 f2c4e6c41d、974 换底 c08948aebc、fsh-dev 快车道起
 - **D-1229-29（已回执 taken）**：①`registry.no_env_switches`：`module_source.cpp` 导出 `CAMEL_TEST_DECLARATION_CHOICES`（1013 的 b6c1fe2378）照 **1079 删整段导出**、不往名单添；**1079 的①现在就单独做一小笔、不等量时间结果**（②③留卡后做）；原「三条读路径同声明」改由现有冷热对照用例看输出（动测试按规则 29 单列）。已派 lane-moved-witness（新枝从届尖，-Changed fast 看 `registry.no_env_switches` 转绿）。②`grad_vmap_f.fvm/.prl` 与在册 `.jit/.nvm` 同一件事（grad(vmap(f)) 末尾停在被捕获的闭包）→ 卡表加行：`.fvm → C-1216-1083`、`.prl → C-1216-1084`（我按「1083 与它后面那张」=1084 落；若「后面那张」另指，待决策者纠正）。③`defun.family_shape.by_structure`（1091，module-cache）：卡 do 改为「先读读数哪条断言不过/实际输出；嫌疑 1073 或闭包那几笔（1013 不排除）；若只是图上闭包数/间接调用数随建图变了，说清为什么变，不直接改期望」；派 lane-moved-witness（排在 1079 后）。④**382 发布**：令 seat-2 试 `promote.mjs publish --job 20261228-170317-16f7ffe0`（用 382 读数、不重测）；卡表读自 measured tip 16f7ffe05e 的树（两行 01:48 才进 integration）或 383 持锁 → 若器拒则**不绕**、原文报决策者；**383 照跑**（pin eb866255e7 含 1028，4 条红在 380 红表已红不算 new）。⑤缓存/车道/残留：照决策者 D-1229-28（不改缓存、不减车道、scope_stage2 不碰）。
 - **fsh-dev 快车道已起**（seat-2：`e2b611983d`，对 `ec00d8099f` merge-tree rc=0 树 5cf37a66，2 files 8+/2− run-tests.mjs 6+/2−、probe-environment.test.mjs +4；fastlane-48-fshdev.log）；落点后 lane-moved-witness 跑 `selftest/run.mjs` 与 `selftest/gpu-lock/check.mjs`（卡 1092）。
 - **1072 换底交回**：`f2c4e6c41d`（33 笔，494 files 净 −18,398；rebase eb866255e7 后冲突只留折叠行、1028 的 own-table=1/文字保留；全树等价 0 差/plan-fields 0/normalizers PASS/moved 0/0/0；对 ec00d8099f merge-tree clean 树 44fe339c）→ 交 seat-2 快车道（fsh-dev 后）。
@@ -753,7 +753,7 @@
 - **fsh-dev 落成** seat-2：落点 `df9f332de02`（父 ff2fdfa5ae + 2d9d0c812fbc，同树空合并、0 文件差；e2b611983d 在其内 rc=0）；工具自测 probe-environment/run-tests-diagnostic-file/run-tests-gate 3/3 过；first push 被拒因尖动（6 笔无编译输入）→ 重并推；1092 的构建机 selftest 仍待 lane-moved-witness（排在 1091 答案后）。
 - **1072** f2c4e6c41d 正由 seat-2 快车道合（现尖 df9f332de02）；**974** 交回后放行（seat-1 待令，pin c08948aebc，8 笔）。
 
-## 2026-12-29T02:00+08:00 1072 落 55ec83ee34；1091 答案「没真丢」→ 383 照常发；1072 后在跑/待交
+## 2026-12-29T01:55+08:00 1072 落 55ec83ee34；1091 答案「没真丢」→ 383 照常发；1072 后在跑/待交
 - **1072 落 `55ec83ee34`**（`Merge lane/C-1216-1072-repeated-defaults into integration`；尖后我文档批 `323e709774`）；fsh-dev 落 `df9f332de02`（空合并、内容先由 ff2fdfa5ae 到）。
 - **1091 第一问：效应没真丢**（热缓存只丢 calls=0 函数值类型的 `uses var console` 事实；两调用探针三跑全对）→ **已告 seat-2 让 383 照常发**（不拦不 cancel；382 不必再 publish，383 pin eb866255e7 ≥ 16f7ffe05e 含 1028）。
 - **1086 设计问已报决策者**（lane-rule-engine-b：simplify 的 strict 是默认 with；只补记录+删 with 个数比较，实例图仍带 strict 端口；问是否「默认 with 也补全进值」；默认按此，等他答）。
