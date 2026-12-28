@@ -160,16 +160,19 @@ class TransposeResolver final : public FuncTypeResolver {
 /// (`FreedGraphWatch`), which drops the entries that named it as the source or as the member.
 ///
 /// The member was made in the program `buildTransposeGraph` returned, and that program is the one
-/// that holds it and the tables it resolves names in. A transpose group is an uncommitted program,
-/// so `programOf(member)` does not answer it; the entry keeps the program it was made in instead
-/// (the member graph is held by that program, so the pointer is read only while the entry's graph
-/// is alive). A graph later carried into a committed program is still named by the entry's program
-/// until this entry is dropped, and its member is the same graph version.
+/// that holds it and the table it resolves names in. The entry keeps that table (the table of the
+/// source's module in the program the member was made in), not the program: it is the table a
+/// value over the member carries, and the value made on a memo hit is made over it. The member
+/// graph and its table live in the graph space, and the entry is dropped when the graph is freed
+/// (`FreedGraphWatch`). A graph later carried into a committed program is still named by the
+/// entry's table until this entry is dropped, and its member is the same graph version.
 struct TransposeMemo {
     struct Entry {
         camel::runtime::GCGraph *member = nullptr;
         camel::runtime::GraphId id      = camel::runtime::kInvalidGraphId;
-        const camel::runtime::Program *program = nullptr;
+        /// The table a value over the member resolves its names in: the table of the source's
+        /// module in the program the member was made in.
+        const camel::runtime::EnvTable *table = nullptr;
         /// What the walk printed when it built the member: the reading describes *this* member,
         /// and a caller that asked about the same version is handed it again.
         std::string reading;
@@ -203,20 +206,13 @@ TransposeMemo &transposeMemoOf(Context &ctx) {
     return *static_cast<TransposeMemo *>(slot.get());
 }
 
-/// The function value of the member `graph` of `program`, closed over `source`'s closure -- the
-/// residuals its `lin` carries. The walk's own answer and the stored one are made here, so the two
-/// cannot differ in what a call site receives. The member keeps the module names of the source
-/// value, in the environment-table set of the program that holds its graph.
+/// The function value of the member `graph`, closed over `source`'s closure -- the residuals its
+/// `lin` carries. The walk's own answer and the stored one are made here, so the two cannot differ
+/// in what a call site receives. The member keeps the module names of the source value, in the
+/// table the member was made in.
 slot_t transposeMemberValue(
-    ::Function *source, const camel::runtime::Program *program, camel::runtime::GCGraph *graph) {
-    auto *result = ::Function::create(
-        graph,
-        source->tupleType(),
-        mm::autoSpace(),
-        closureTableFor(
-            program,
-            source,
-            "the transposed value has no module table in the program it was made in"));
+    ::Function *source, const camel::runtime::EnvTable *table, camel::runtime::GCGraph *graph) {
+    auto *result = ::Function::create(graph, source->tupleType(), mm::autoSpace(), table);
     if (::Tuple *closure = source->tuple()) {
         for (size_t i = 0; i < closure->size(); ++i) {
             result->tuple()->set<slot_t>(i, closure->get<slot_t>(i), source->tupleType());
@@ -242,10 +238,8 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
         memo.dropFreed();
         if (const auto known = memo.bySource.find(function->graph());
             known != memo.bySource.end()) {
-            if (const camel::runtime::Program *program = known->second.program) {
-                readings() << known->second.reading;
-                return transposeMemberValue(function, program, known->second.member);
-            }
+            readings() << known->second.reading;
+            return transposeMemberValue(function, known->second.table, known->second.member);
         }
     }
     // The reading log is what a reader greps and what the plan's cases assert, so it is copied out
@@ -400,16 +394,17 @@ transposeFunction(::Function *function, Context &ctx, const camel::core::RuleFam
                     "backward half's closure");
         }
     }
-    const slot_t value = transposeMemberValue(function, built.program, built.graph);
+    const camel::runtime::EnvTable *const table = closureTableFor(
+        built.program.get(),
+        function,
+        "the transposed value has no module table in the program it was made in");
+    const slot_t value = transposeMemberValue(function, table, built.graph);
     // The member is now this graph version's answer, so the calls after this one name it instead
     // of walking the body again, for as long as a value reaches the member.
     {
         std::lock_guard lock(memo.mutex);
-        memo.bySource[function->graph()] = TransposeMemo::Entry{
-            built.graph,
-            built.graph->id(),
-            built.program.get(),
-            walked + op.str()};
+        memo.bySource[function->graph()] =
+            TransposeMemo::Entry{built.graph, built.graph->id(), table, walked + op.str()};
     }
     return value;
 }

@@ -100,7 +100,7 @@ ReinterpWalk::ReinterpWalk(
     WalkState &state, WalkHost &host, const rt::GCGraph &source, GraphId member,
     FunctionType *signature, const ::Tuple *captured, const rt::Program *program, bool capturePorts)
     : state_(state), host_(host), source_(source), member_(member), signature_(signature),
-      captured_(captured), program_(program != nullptr ? program : state.program),
+      captured_(captured), program_(program != nullptr ? program : state.program()),
       capturePorts_(capturePorts) {}
 
 void ReinterpWalk::stopAt(

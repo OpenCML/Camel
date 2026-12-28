@@ -62,7 +62,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 276
+**Semantic — errors** (`SemanticDiag`) — 277
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -129,6 +129,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `OperatorOverloadInvalid` | This overload of operator '{0}' is not valid: {1}. |
 | `OperatorOverloadConflict` | Operator '{0}' is already defined for ({1}){2}. |
 | `AmbiguousCall` | The call to '{0}' with ({1}) fits more than one overload. |
+| `ModuleCacheBodyMissing` | Module '{0}' was declared from the facts in its cache record, and its body could not be read from the cache. |
 | `DeclaredTypeMismatch` | This value has type '{0}', which is not the declared type '{1}'. |
 | `ModuleTypeCycle` | The type '{0}' is part of a cycle of types: {1}. |
 | `InvalidAnnotation` | The annotation '@{0}' is not accepted: {1}. |
