@@ -2055,3 +2055,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T04:03+08:00 批 8 落 0ab82b0df0；批 9 起（974 + 候 1050/1096/1082/1086）
 - 批 8（1079①+1095）落 **0ab82b0df0010b29b0b46f69a9f1941d2ae91109**（04:02:57，EXIT=0；base bda3c3e7d4；1079① 合入 91958b86e506、1095=尖；builds 1、106.6 s；total 390.3 s；7 文件 +11/−524；moved-entries 8985→8984 removed 1）。关 1095（test-tidy 结线）；1079 卡余 ②③ 仍开。
 - **批 9 起（04:04 点名 seat-1）**：**974@f056383e7a**（点名绿 77/75/0；9 笔原样）；1050/1096/1082/1086 交回到再补（最多 4 枝）。**晋级 384 排队（钉 0ab82b0df0）**，383 在跑（钉 572c49a50a）。
+
+## 2026-12-29T04:05+08:00 批 9 起（974 单枝；batchAO-974.log）；批 8 落点核过
+- **批 8 落点 0ab82b0df0**（04:02:57）：父 91958b86e506（1079 合并，父 bda3c3e7d4 + cd4b748c220b）+ 98f25ad025（1095 pin）；树 bae0521f2e71；diff bda3c3e7d4..落点 7 文件 +11/−524；builds 1、106.6 s（BUILD_SECONDS 46.5、ccache 0/3、compile 1 of 7 reach build=module_source.cpp）；regenerate 138.7 s；guards 300/300、83915/85000；traces 4 commits 2 read 2 merge 0 traces；moved-entries 8985→8984 removed 1（choices.readback）；1079 枝已删、1095 枝保留（worktree fn-values-r2 持有）。
+- **批 9 已起（04:05:0x）**：974 单枝 `lane/C-1216-974-b-value-graph-ref@f056383e7af8697336bb5b0c9639f8ca1fab5b5c`（1050/1096/1082 起前无交回 sha 未加；日志 `batchAO-974.log`）；起前：枝尖==pin、对 0ab82b0df001 merge-base 单 7d5ccafd06、merge-tree rc=0 树 a858c2c57576 diff 42、revertRisks 0 RISK、seat 切尖干净。落点出即报。
+- docs 本地批未推（试推 3 次被拒因尖已动 0ab82b0df0；批 9 在编中不能推 → **等批 9 落点后带 fetch 重推**；含：批 8 落点/关 1095/test-tidy 结线、1113、1047 关、1106 进度、批 9 起）。
