@@ -11,7 +11,7 @@ done = "候选仅由签名+when 定；体错报体错不换候选；声明处 wh
 
 [[card]]
 id = "C-1216-1089"
-do = "D-1229-51 落法：数字数组 + - * / % ^、一元负、比较语言自带（不 import tensor）：prelude 每运算符三条带类型参数声明（aa/as/sa，条件收住元素型），tensor.cml 同声明删只留一处；原生内核仍在 tensor 库、用时加载，空程序不多加载库；42 条 error 消失；八宽度；四后端+转 C+++ONNX；求导只浮点；写 Selected。"
+do = "数字数组 + - * / % ^ 一元负、比较语言自带（不 import tensor）：走原则 7.7 命名类型运算符随类型走——数字数组运算符所在模块=tensor，按正常 import 路用时装；tensor 依赖环核查；空程序不快；原则 7.7 与 arrays.cn.md 6.1 各补一句；八宽度/除零/回绕/^ 照做；typesCanAgree 修正单独一笔"
 done = "整数数组 + - * / % ^ 一元负与比较写 Selected 且 i8/i16/u* 等八宽度过四后端/转 C++/ONNX 例（含除零、回绕）；不混不升浮点；只求浮点导；1063 的 24 条随之转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
