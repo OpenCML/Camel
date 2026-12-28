@@ -1963,6 +1963,113 @@ inline bool endedWithRepetition(
     return true;
 }
 
+/// The tape a collecting loop keeps in the collection slot `c` of its value tuple (the loop's
+/// value, in `stateSlot`).
+CAMEL_ALWAYS_INLINE ::Array *
+lastOnlyTapeOf(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t c) {
+    auto *value = camel::core::rtdata::fromSlot<::Tuple *>(frame.get<slot_t>(loop.stateSlot));
+    ASSERT(value != nullptr, "A collecting loop keeps its value tuple.");
+    return camel::core::rtdata::fromSlot<::Array *>(
+        value->get<slot_t>(loop.layout.collectionValueIndex(c)));
+}
+
+/// The entry the tape of collection slot `c` holds after the last round, made from the state the
+/// loop keeps when it leaves: the state component `lastOnlyEntryField[c]` itself when the round's
+/// collected value is that component (kind 1), or the tuple of the first `lastOnlyEntryField[c]`
+/// components when it is the state tuple the head declares (kind 2). A tuple is made here with the
+/// reference the tape's entry needs; the state component's own reference is the state slot's.
+CAMEL_ALWAYS_INLINE slot_t lastOnlyEntryOf(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t c) {
+    const uint8_t kind   = loop.lastOnlyEntryKind[c];
+    const uint8_t fields = loop.lastOnlyEntryField[c];
+    if (kind == 1) {
+        return frame.get<slot_t>(loop.stateSlots[fields]);
+    }
+    ASSERT(loop.valueType != nullptr, "A collecting loop's value names the tape's array type.");
+    const auto *arrayType =
+        loop.valueType == nullptr || loop.stateCount + c >= loop.valueType->size()
+            ? nullptr
+            : static_cast<const camel::core::type::ArrayType *>(
+                  loop.valueType->typeAt(loop.stateCount + c));
+    ASSERT(arrayType != nullptr, "A collecting loop's value holds an array for each collection.");
+    if (arrayType == nullptr) {
+        return NullSlot;
+    }
+    const auto *entryType =
+        static_cast<const camel::core::type::TupleType *>(arrayType->elemType());
+    ::Tuple *entry = ::Tuple::create(fields, camel::core::mm::autoSpace());
+    entry->setType(entryType);
+    for (size_t f = 0; f < fields && f < loop.stateCount; ++f) {
+        entry->set(f, frame.get<slot_t>(loop.stateSlots[f]));
+    }
+    return camel::core::rtdata::toSlot(entry);
+}
+
+/// A round of a collecting loop whose state is its components (`stateComponents`) takes no round
+/// result: the state is already in its slots. The tape's one cell of a last-only collection is
+/// filled here, with the state this round left, and made again when the loop leaves
+/// (`lastOnlyEntryOf`); the first round appends it, and a loop that runs no round hands out an
+/// empty tape, as every last-only tape is until a round fills its cell.
+CAMEL_ALWAYS_INLINE void
+seedLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    for (size_t c = 0;
+         c < loop.collectionCount && c < camel::runtime::LoopLayout::kMarkedCollections;
+         ++c) {
+        const uint8_t kind = loop.lastOnlyEntryKind[c];
+        if (kind == 0) {
+            continue;
+        }
+        ::Array *tape = lastOnlyTapeOf(frame, loop, c);
+        if (tape == nullptr || tape->size() != 0) {
+            continue;
+        }
+        const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
+            loop.valueType->typeAt(loop.stateCount + c));
+        const slot_t entry = lastOnlyEntryOf(frame, loop, c);
+        if (entry == NullSlot) {
+            continue;
+        }
+        tape->append(entry, arrayType);
+        // The tape holds its own reference to the entry; the tuple's own one is this round's and
+        // goes back here. A state component's tape reference is the tape's, not a copy it owns.
+        if (kind != 1) {
+            camel::core::rtdata::giveBackTracedCount(
+                camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(entry));
+        }
+    }
+}
+
+/// The loop has left its rounds: the last round's entry of each deferred last-only collection is
+/// made again from the state the exit wrote into the loop's value tuple, and the cell's previous
+/// value goes back. A tape nothing filled (a loop with no round) keeps its empty cell and stays
+/// empty: the state the loop leaves is its initial state, which no round collected.
+CAMEL_ALWAYS_INLINE void
+writeLastOnlyEntries(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    for (size_t c = 0;
+         c < loop.collectionCount && c < camel::runtime::LoopLayout::kMarkedCollections;
+         ++c) {
+        const uint8_t kind = loop.lastOnlyEntryKind[c];
+        if (kind == 0) {
+            continue;
+        }
+        ::Array *tape = lastOnlyTapeOf(frame, loop, c);
+        if (tape == nullptr || tape->size() == 0) {
+            continue;
+        }
+        const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
+            loop.valueType->typeAt(loop.stateCount + c));
+        const slot_t entry = lastOnlyEntryOf(frame, loop, c);
+        if (entry == NullSlot) {
+            continue;
+        }
+        tape->set(0, entry, arrayType);
+        if (kind != 1) {
+            camel::core::rtdata::giveBackTracedCount(
+                camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(entry));
+        }
+    }
+}
+
 /// `parallelChains` is the executor's answer to the fork-shared question
 /// (`applyRefEntriesAtPosition`): the rows this runs at the loop's leave and at a round's end hold
 /// a fork-shared value only when this run's chains are on other threads. The back ends whose chains
@@ -2051,6 +2158,11 @@ inline bool loopEnd(
             for (size_t j = 0; j < loop.stateCount; ++j) {
                 value->set(j, frame.get<slot_t>(loop.stateSlots[j]), shape.valueType);
             }
+            // The tape's one cell of a last-only collection is the last round's entry made from
+            // this state: the last round's own value the loop leaves with (the entry tuple the
+            // round would have made is elided with the round result, exec_plan.cpp
+            // `planStateComponents`). A tape no round filled stays empty.
+            writeLastOnlyEntries(frame, loop);
         }
         // The plan's count is applied at the position of the node that ran; the LOOP node's own
         // position is the one position that runs every round and that no operator covers, and this
@@ -2146,6 +2258,12 @@ inline bool loopEnd(
         } else {
             takeLoopRound(detail::loopShapeOf(loop), host, frame.get<slot_t>(loop.bodyResultSlot));
         }
+    } else {
+        // A collecting loop whose state is its components: the state is where the round left it,
+        // so only the tape's one cell of a last-only collection is filled, with that state. The
+        // cell is made again when the loop leaves (`writeLastOnlyEntries`), from the state the exit
+        // writes into the loop's value tuple.
+        seedLastOnlyEntries(frame, loop);
     }
     if (streamStateHandover) {
         detail::ownStreamStateAtHandover(frame, loop, oldState);

@@ -49,7 +49,7 @@
 `loop`、`each` 在图里是区域形式的节点：条件区域、可选的 `if` 过滤区域、体区域与节点本身是计划里连续的一段（原则 4.2、4.3）。`ExecLoop` 的语义分量：
 
 - 位置 `begin`、`testAt`、`condEnd`、`position`，条件区域是 `[begin, condEnd)`，体是 `[condEnd, position)`；`loopEventsAt(i)` 列出位置上要先做的事件（外层在前）：`Begin`、`Test`、`Filter`、`End`。
-- 状态与收集：`stateCount`、`collectionCount`、`LoopLayout`（分量的下标从记录取，不自己加偏移）。体末尾是只有 `LOOP` 读的元组构造且各分量都是体自己算的值时，状态按分量保存，那个构造标成不执行（`elidedAt`）；`handedStates` 的某位表示该状态初值就是这一轮要覆写的值，原地更新。
+- 状态与收集：`stateCount`、`collectionCount`、`LoopLayout`（分量的下标从记录取，不自己加偏移）。体末尾是只有 `LOOP` 读的元组构造且各分量都是体自己算的值时，状态按分量保存，那个构造标成不执行（`elidedAt`）。只留最后一轮收集值的循环（`lastOnlyCollections`）在各格都是状态分量本身或头声明的那几个分量组成的元组时也按分量保存（`lastOnlyEntryKind`、`lastOnlyEntryField`）：轮的值元组与那个元组构造都不执行，那一格在轮结束时写入这轮的状态、离开时按最后的状态重写，所以没有一轮的循环交出空数组。`handedStates` 的某位表示该状态初值就是这一轮要覆写的值，原地更新。
 - 迭代空间：数组按轮号取；整数区间取 `from + 轮号`，从不造出区间的数组；流空间用 `cursorSlot`，是这次消费在帧的活动表里的下标，不是帧槽也不是指针；几条序列并排时每个流分量各有一次消费，任一条结束就结束。
 - 交付：`delivers`（值类型是流）时走法只写出配方，轮次由消费者执行；`handsOutARun` 时一轮的值留在 `roundValueSlot`、不收集，由活动逐个交出；`terminalRecord` 表示值是 `(终值, 已交出的轮数)`。
 - `EACH` 去掉状态、加汇合方式：`Position`、`Keep`（条件成立的轮按原序保留）、`Arrived`（按完成顺序保留）；带 `if` 的有一条只为测试"还有没有下一轮"的守卫记录。

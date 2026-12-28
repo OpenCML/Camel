@@ -518,6 +518,16 @@ struct ExecLoop {
     bool stateComponents            = false;
     uint32_t stateSlotsOffset       = 0;
     const gc_data_idx_t *stateSlots = nullptr; // k slots, by component (stateComponents only)
+    /// A last-only collecting loop whose state is its components (stateComponents) fills its tape
+    /// when it leaves, not a round: the components the exit writes into the loop's value tuple are
+    /// the last round's state, so the cell is written from those fields there (loop_frame.h,
+    /// `lastOnlyEntryOf`). Per collection slot c: 0 = the tape is written a round as every
+    /// last-only tape is; 1 = the entry is the state component `lastOnlyEntryField[c]` (the value
+    /// of its field in the loop's value); 2 = the entry is the tuple of the first
+    /// `lastOnlyEntryField[c]` state components, the round's own value tuple, whose construction
+    /// the plan elides with the round result (exec_plan.cpp, `planStateComponents`).
+    uint8_t lastOnlyEntryKind[LoopLayout::kMarkedCollections]  = {};
+    uint8_t lastOnlyEntryField[LoopLayout::kMarkedCollections] = {};
     /// The frame slots of a collecting loop's collection arrays (s of them), each the slot of the
     /// access node that reads that component (k + c) of the loop's value: the arrays are kept
     /// where the program reads them instead of inside the state tuple. 0 when the graph has no
