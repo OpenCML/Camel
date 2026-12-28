@@ -379,18 +379,16 @@ class Builder {
     /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
     /// numbers). The bodies of the hit units the roots reach are loaded into `program` before
     /// anything is encoded, so a declaration graph a cache hit left a placeholder is never
-    /// encoded from its empty draft; `table` is the environment table the encode names direct
-    /// callees by (a rule instance's sides pass the entry program's table, a program of its own
-    /// passes none); `encoded` receives the runtime graph of each root in `roots` order. False,
-    /// with `why` (and the unit whose body was refused, when one is named), when a reached unit's
-    /// body cannot be loaded; nothing is encoded then. A placeholder the encode reaches outside
-    /// the preloaded bodies is the compiler's own error. When `deferred` is given, the encode
-    /// leaves the static function values for the caller to make after the program's tables are
-    /// attached, with `materializeDeferredFunctionValues`.
+    /// encoded from its empty draft; `encoded` receives the runtime graph of each root in `roots`
+    /// order. False, with `why` (and the unit whose body was refused, when one is named), when a
+    /// reached unit's body cannot be loaded; nothing is encoded then. A placeholder the encode
+    /// reaches outside the preloaded bodies is the compiler's own error. When `deferred` is given,
+    /// the encode leaves the static function values for the caller to make after the program's
+    /// tables are attached, with `materializeDeferredFunctionValues`.
     bool encodeOwnProgramRoots(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
-        const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
-        std::string &why, std::string *failedUnit = nullptr,
+        std::vector<camel::runtime::GCGraph *> &encoded, std::string &why,
+        std::string *failedUnit                                                      = nullptr,
         std::unique_ptr<DeferredFunctionValues> *deferred                            = nullptr,
         std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *loaderDeferred = nullptr);
 
@@ -2889,6 +2887,9 @@ class Builder {
         /// the attempt as one that did not come about keeps this as its reason, and `why_not` is
         /// where a reader gets it (nothing is reported where the body said it).
         std::string reason() const;
+        /// Keeps the reason a body gave when it failed the first time, for a later ask at the same
+        /// types that its template answers from the failure memo without building the body again.
+        void noteFailedMemo(const std::string &why);
         /// The sink the user reads: the outermost sink this scope replaced. A verdict about the
         /// program itself is reported here even while a scope is open, so that holding what one
         /// attempt at one type tuple said cannot swallow it.
@@ -2900,6 +2901,7 @@ class Builder {
         SpeculativeInstantiation *previous_ = nullptr;
         camel::core::error::diagnostics_ptr_t outer_;
         camel::core::error::diagnostics_ptr_t inner_;
+        std::string memoFailure_;
         bool settled_ = false;
     };
     /// The function value of the generic function `node` names, instantiated for the type

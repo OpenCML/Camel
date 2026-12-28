@@ -233,7 +233,8 @@ std::string typeTextOf(const std::vector<camel::core::type::Type *> &types) {
 } // namespace
 
 RuleChoice chooseRuleAmong(
-    camel::core::context::Context &context, const std::vector<camel::core::RuleMatch> &candidates,
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::vector<camel::core::RuleMatch> &candidates,
     const std::vector<camel::core::type::Type *> &instanceTypes,
     const std::vector<camel::core::type::Type *> &operandTypes, size_t dataOperandCount,
     const RuleChoiceWords &words, const std::vector<bool> *answered,
@@ -278,13 +279,14 @@ RuleChoice chooseRuleAmong(
             continue;
         }
         const size_t at =
-            camel::compile::gir::genericRuleInstance(context, ruleId, instanceTypes, {});
-        const auto *entry = camel::compile::gir::genericRuleEntry(context, ruleId);
-        if (entry == nullptr || at >= entry->instances.size()) {
+            camel::compile::gir::genericRuleInstance(context, program, ruleId, instanceTypes, {});
+        const auto *found =
+            camel::compile::gir::genericRuleInstanceAt(context, program, ruleId, at);
+        if (found == nullptr) {
             lastWhy = "no instance of the rule at " + typeTextOf(instanceTypes);
             continue;
         }
-        const auto &instance = entry->instances[at];
+        const auto &instance = *found;
         if (!instance.made || instance.program == nullptr || instance.rhs == nullptr) {
             lastWhy = instance.why.empty()
                           ? "no instance of the rule at " + typeTextOf(instanceTypes)
@@ -1676,16 +1678,26 @@ gc_node_ref_t expandRuleByName(
         types = operandTypes;
     }
     const camel::compile::gir::GenericRuleInstance *instance =
-        types.empty()
-            ? nullptr
-            : camel::compile::gir::genericRuleInstanceByName(context, ruleName, types, {}, why);
+        types.empty() ? nullptr
+                      : camel::compile::gir::genericRuleInstanceByName(
+                            context,
+                            group.program(),
+                            ruleName,
+                            types,
+                            {},
+                            why);
     if (instance == nullptr) {
         // What the mixed instantiation said, kept: a second attempt that overwrote it would report
         // the fallback's complaint instead of the reason the law could not be built at these types.
         std::string firstWhy = why;
         types                = std::vector<Type *>{Type::Float64()};
-        instance =
-            camel::compile::gir::genericRuleInstanceByName(context, ruleName, types, {}, why);
+        instance             = camel::compile::gir::genericRuleInstanceByName(
+            context,
+            group.program(),
+            ruleName,
+            types,
+            {},
+            why);
         why = firstWhy;
     }
     if (instance == nullptr) {

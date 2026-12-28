@@ -33,8 +33,9 @@ namespace camel::transforms {
 /// The type a law's right side takes its cotangent at, or nullptr when the law has no instance at
 /// `instanceTypes` or its right side is not a function of the tangents.
 camel::core::type::Type *cotangentPortOf(
-    camel::core::context::Context &context, const std::string &rule,
-    const std::vector<camel::core::type::Type *> &instanceTypes, size_t position);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::string &rule, const std::vector<camel::core::type::Type *> &instanceTypes,
+    size_t position);
 
 /// The transpose law that answers an operator here, chosen by the operands' own types and by the
 /// `<>` value the node carries at each of its context ports, or the refusal when the declaration
@@ -47,9 +48,9 @@ camel::core::type::Type *cotangentPortOf(
 /// asking the question at all: every law that spells its configuration on its own left side was
 /// refused, the node's own configuration never read.
 RuleChoice chooseTransposedRule(
-    camel::core::context::Context &context, const camel::core::RuleFamily &family,
-    std::string_view uri, std::span<const camel::runtime::gc_node_ref_t> inputs,
-    size_t dataOperandCount,
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const camel::core::RuleFamily &family, std::string_view uri,
+    std::span<const camel::runtime::gc_node_ref_t> inputs, size_t dataOperandCount,
     const std::function<const camel::core::type::Type *(camel::runtime::gc_node_ref_t)> &typeOf,
     const camel::core::type::Type *cotangentType, const std::vector<bool> *answered,
     const std::vector<camel::core::type::Type *> *offeredOperands                      = nullptr,
@@ -72,13 +73,13 @@ std::optional<std::string> statedShapeDisagreement(
 
 /// The type tuple a law has an instance at, from the types its ports are handed.
 std::vector<camel::core::type::Type *> lawInstanceTypes(
-    camel::core::context::Context &context, const std::string &ruleName,
-    const std::vector<camel::core::type::Type *> &portTypes);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::string &ruleName, const std::vector<camel::core::type::Type *> &portTypes);
 
 /// Whether the rule named `ruleName` describes a node whose ports are `operandTypes`.
 bool ruleTakesOperands(
-    camel::core::context::Context &context, const std::string &ruleName,
-    const std::vector<camel::core::type::Type *> &operandTypes, const std::vector<bool> &answered,
-    std::string &why);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::string &ruleName, const std::vector<camel::core::type::Type *> &operandTypes,
+    const std::vector<bool> &answered, std::string &why);
 
 } // namespace camel::transforms

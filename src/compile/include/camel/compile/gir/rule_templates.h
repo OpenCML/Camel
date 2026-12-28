@@ -165,24 +165,26 @@ using StaticBindingProvider = std::function<StaticBindingAnswer(const StaticBind
 /// rule's `const` parameters (the names `ruleStaticBindings` answers), each with the value the
 /// left side matched.
 size_t genericRuleInstanceBound(
-    camel::core::context::Context &context, uint64_t ruleId,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindings &bindings);
 
 const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
-    camel::core::context::Context &context, std::string_view name,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    const StaticBindings &bindings, std::string &why);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, const StaticBindings &bindings, std::string &why);
 
 /// The bound instance of `ruleId` at `types` and `with`, with each `const` value the rule's right
 /// side reads answered by `provider`. This is the same instance the bindings overload makes and
 /// the same assembly: the shared code finds the left side's parameter, asks the site, converts the
-/// slot to a compile-time datum, and makes or refuses the instance. `lookup` says which of those
-/// came about (`Found`, no constant at the application, or a build failure); `why` says why an
-/// instance was not made; `instanceIndex`, when asked for, is the place of the instance in its
-/// entry. An application that knows its matched values supplies only the provider's answer.
+/// slot to a compile-time datum, and makes or refuses the instance. `program` is the program that
+/// will run the instance, whose own table its function values take; null asks for the unexecuted
+/// instance a check reads. `lookup` says which of those came about (`Found`, no constant at the
+/// application, or a build failure); `why` says why an instance was not made; `instanceIndex`, when
+/// asked for, is the place of the instance in this program's instances of the rule. An application
+/// that knows its matched values supplies only the provider's answer.
 const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBound(
-    camel::core::context::Context &context, uint64_t ruleId,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup = nullptr,
     size_t *instanceIndex = nullptr);
@@ -192,9 +194,10 @@ const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBound(
 /// a value the build cannot convert, and an instance that was not made are answered by `lookup`
 /// and `why`; a made instance without a right side is not an instance here.
 const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
-    camel::core::context::Context &context, std::string_view name,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup = nullptr);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, const StaticBindingProvider &provider, std::string &why,
+    StaticBindingLookup *lookup = nullptr);
 
 /// The names of a rule's `const` parameters whose values its right side reads at build time: what
 /// the rule engine must bind (and hand to `genericRuleInstanceBound`) for a match. In the order
@@ -233,17 +236,15 @@ struct GenericRuleHead {
     std::vector<std::string> operatorUris;
 };
 
-/// The templates of one generic rule, and one entry per type tuple tried on it.
+/// The templates of one rule: the declaration a program instantiates. The instances a program
+/// makes from them, and their compiled rules, belong to that program and are kept beside the rule
+/// table, not on this entry.
 struct GenericRuleEntry {
     /// The rule's name, as the declaration writes it.
     std::string name;
-    /// The module that declares the rule, as the program's table set keys it: the home table of
-    /// the function values an instance of the rule makes.
+    /// The module that declares the rule, as the program's table set keys it: the module whose
+    /// table each program takes for an instance of the rule.
     std::string moduleKey;
-    /// The table of the program that built this rule's sides, recorded when that program took in
-    /// its tables: the home table an instance's function values resolve names in. Null only before
-    /// that program has built them.
-    const camel::runtime::EnvTable *homeTable = nullptr;
     /// The head the declaration wrote and the program resolved, or the empty head when the program
     /// that builds the module did not record one. A generic rule's engine instance is filed at the
     /// match site by this head, so a reader that needs a root bucket or a call root needs it known.
@@ -301,11 +302,6 @@ struct GenericRuleEntry {
     /// Whether a result-type refusal was already reported for this rule at an instance
     /// (`RuleSidesResultTypeMismatch`); one report for the rule, not one per tuple tried.
     mutable bool resultTypeReported = false;
-    /// Every tuple tried, in the order it was asked for (`genericRuleInstance` appends and
-    /// answers the place of one; the vector grows, so no caller keeps a reference into it).
-    std::vector<GenericRuleInstance> instances;
-    /// The engine's compiled rules, one per instance that was made, owned by the engine.
-    std::shared_ptr<void> compiled;
 };
 
 /// What a rule's condition says about one type tuple at compile time.
@@ -349,12 +345,24 @@ genericRuleTable(camel::core::context::Context &context);
 /// rule's value keeps 0, so no rule is ever registered under it.
 GenericRuleEntry *genericRuleEntry(camel::core::context::Context &context, uint64_t ruleId);
 
-/// Gives the instances `entry` published before its program had tables their program's tables,
-/// then makes their function values: each value takes the table of the graph that holds its graph,
-/// and the instance's deferred set is released. `entry.homeTable` must be the program's table for
-/// the rule's module.
+/// Gives the rule instances `program` published before it had tables their program's tables, then
+/// makes their function values: each value takes the table of the graph that holds its graph, and
+/// the instance's deferred set is released. `program` must have attached its tables.
 void materializeDeferredRuleInstances(
-    camel::core::context::Context &context, GenericRuleEntry &entry);
+    camel::core::context::Context &context, const camel::runtime::Program &program);
+
+/// The instance of `ruleId` that `program` made at the place `index`, or null when that program has
+/// no such instance. An instance is the using program's own: a second program that asks the same
+/// rule gets an instance with its own table, never the first program's.
+const GenericRuleInstance *genericRuleInstanceAt(
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
+    size_t index);
+
+/// The engine's compiled rules for the instances `program` made of `ruleId`, owned by the engine.
+/// One state per program and rule: the instances it compiles are that program's own.
+std::shared_ptr<void> &genericRuleCompiledState(
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    uint64_t ruleId);
 
 /// The types a rule declaration compiled to, read off the sides the compiler registered for it:
 /// `parameterTypes` is the type of each of the rule's parameters, in the order the declaration
@@ -484,16 +492,20 @@ uint64_t registerMonomorphicRule(
     const std::shared_ptr<void> &when, std::string moduleKey = {},
     const GenericRuleHead *head = nullptr);
 
-/// The place, in its rule's `instances`, of the instance of `ruleId` at `types` with the `with`
-/// values `with`: the pair is instantiated once and kept, and asking twice answers the same place.
-/// The attempt never reports a diagnostic — read the entry's instance for whether it was made and
-/// why not — so a type the rule cannot be written for costs nothing but the attempt. The entry's
-/// vector may grow during the call: read it from `genericRuleEntry` again.
+/// The place, in `program`'s `instances` of the rule, of the instance of `ruleId` at `types` with
+/// the `with` values `with`: the pair is instantiated once per program and kept, and asking twice
+/// for the same program answers the same place. Another program gets its own instance with its
+/// own table. `program` may be null for a check, whose instance is not executed; such an instance
+/// must not be handed to an engine. The attempt never reports a diagnostic — read the instance
+/// with `genericRuleInstanceAt` for whether it was made and why not — so a type the rule cannot be
+/// written for costs nothing but the attempt. The program's instances may grow during the call:
+/// read the place from `genericRuleInstanceAt` again.
 size_t genericRuleInstance(
-    camel::core::context::Context &context, uint64_t ruleId,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with);
 
-/// The instance of the rule *named* `name`, at `types` and with the `with` values `with`.
+/// The instance of the rule *named* `name`, at `types` and with the `with` values `with`, for
+/// `program`.
 ///
 /// A transform that reaches a rule through the index has the rule's name, never the id the context
 /// files it under: a family answers a name (`camel/core/forward.h#RuleFamily`), because a name is
@@ -507,10 +519,10 @@ size_t genericRuleInstance(
 ///
 /// Answers null when the name names no rule of this context (the index can name a rule the loaded
 /// modules never declared) or when the instance did not come about (the rule is not written for the
-/// tuple); `why` says which, and the entry's instance says why it could not be made.
+/// tuple); `why` says which, and the instance says why it could not be made.
 const GenericRuleInstance *genericRuleInstanceByName(
-    camel::core::context::Context &context, std::string_view name,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    std::string &why);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, std::string &why);
 
 } // namespace camel::compile::gir

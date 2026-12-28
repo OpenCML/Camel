@@ -216,6 +216,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 bool lawFits            = false;
                 const RuleChoice chosen = chooseTransposedRule(
                     *state.context,
+                    state.program,
                     state.family,
                     "tensor:pick_at",
                     positional,
@@ -400,6 +401,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     };
     RuleChoice choice = chooseTransposedRule(
         *state.context,
+        state.program,
         state.family,
         uri,
         inputs,
@@ -437,6 +439,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             bool widenedFits       = false;
             RuleChoice withExtents = chooseTransposedRule(
                 *state.context,
+                state.program,
                 state.family,
                 uri,
                 inputs,
@@ -545,7 +548,13 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // that names the extents does not fit by construction -- asking it again would
         // refuse the law for naming the port it was written for.
         if (!offeredExtents && state.context != nullptr &&
-            !ruleTakesOperands(*state.context, chosenRule, operandTypes, answered, whyNot)) {
+            !ruleTakesOperands(
+                *state.context,
+                state.program,
+                chosenRule,
+                operandTypes,
+                answered,
+                whyNot)) {
             refuse(TransposeRefusalCause::RuleShape);
             state.refusal.node  = ref;
             state.refusal.uri   = uri;

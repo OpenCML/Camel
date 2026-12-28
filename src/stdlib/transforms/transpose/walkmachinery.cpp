@@ -795,7 +795,8 @@ gc_node_ref_t ruleCotangentOf(
     // edge invariants. Handing it the step's own element type is what keeps the right side in the
     // width the cotangent is in. A law with no instance at either tuple is expanded at the ports'
     // own types, and the expansion says what it could not build in its own words.
-    const std::vector<Type *> at = lawInstanceTypes(*ctx.state.context, ruleName, operandTypes);
+    const std::vector<Type *> at =
+        lawInstanceTypes(*ctx.state.context, ctx.state.program, ruleName, operandTypes);
     // A cotangent with no shape is a value an open-rank port takes (design principles 5.4: `T[..]`
     // includes rank 0, a rank-zero array being the element itself), and that is not a statement
     // about the type alone: the slot of a `T[..]` position holds the rank-zero array that *is* the
@@ -818,9 +819,13 @@ gc_node_ref_t ruleCotangentOf(
     // so the numbers are the same either way -- what changes is which operation the graph says it
     // made.
     gc_node_ref_t handed = ct;
-    Type *port = ctType != nullptr
-                     ? cotangentPortOf(*ctx.state.context, ruleName, operandTypes, position)
-                     : nullptr;
+    Type *port           = ctType != nullptr ? cotangentPortOf(
+                                                   *ctx.state.context,
+                                                   ctx.state.program,
+                                                   ruleName,
+                                                   operandTypes,
+                                                   position)
+                                             : nullptr;
     if (ctType != nullptr && ctType->code() != camel::core::type::TypeCode::Array) {
         const auto *arrayPort =
             port != nullptr && port->code() == camel::core::type::TypeCode::Array
