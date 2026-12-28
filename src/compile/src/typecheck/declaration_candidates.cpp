@@ -14,10 +14,8 @@
 
 namespace camel::compile::typecheck {
 
-DeclarationCandidates::DeclarationCandidates(
-    const camel::core::context::Context &context, const camel::compile::name::NameTable &names,
-    const camel::core::module::ProgramExports &exports)
-    : context_(context), names_(names), exports_(exports) {}
+DeclarationCandidates::DeclarationCandidates(const camel::compile::name::NameTable &names)
+    : names_(names) {}
 
 const camel::compile::name::Declaration *DeclarationCandidates::declarationOf(
     const camel::compile::Template &tmpl, const camel::core::module::Module *owner) const {
@@ -82,7 +80,6 @@ void DeclarationCandidates::appendTemplates(
         candidate.layer           = layer;
         if (tmpl->funcType != nullptr) {
             candidate.restParams    = tmpl->funcType->hasRest();
-            candidate.constasParams = tmpl->funcType->hasConstas();
             candidate.withRest      = tmpl->funcType->hasWithRest();
         }
         camel::utils::phase::count("typecheck.candidates.generic.from_declaration", 1);

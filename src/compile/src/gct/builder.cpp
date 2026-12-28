@@ -1186,7 +1186,10 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
             .commit(tag.ident);
     }
     tag.name = tag.module.empty() ? tag.ident : tag.module + "::" + tag.ident;
-    tag.on   = static_cast<camel::core::tag::Positions>(decl->on());
+    // The registry files the tag under its module's identity and its name, so two modules of
+    // one name each keep their own tag; the display name above is what a reader sees.
+    tag.machineKey = camel::core::tag::machineKey(*module_, tag.ident);
+    tag.on         = static_cast<camel::core::tag::Positions>(decl->on());
     for (const auto &param : decl->params()) {
         tag.params.push_back({param.name, param.type});
     }

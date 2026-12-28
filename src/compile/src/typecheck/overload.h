@@ -184,7 +184,6 @@ struct Candidate {
     /// The written signature (template head parameters, parameter types, exit type).
     const camel::core::type::FunctionType *signature = nullptr;
     /// Native entity / operator group / rule the candidate names (opaque to the checker).
-    const void *nativeEntity                     = nullptr;
     const void *nativeRule                       = nullptr;
     const OperatorGroup *operGroup               = nullptr;
     const gct::Tree::WhenClause *when            = nullptr;
@@ -202,7 +201,6 @@ struct Candidate {
     bool decorated       = false;
     bool native          = false;
     bool restParams      = false;
-    bool constasParams   = false;
     bool withRest        = false;
     std::vector<std::string> headParams;
 
