@@ -765,3 +765,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-29T00:53+08:00 1085 半页（lane-stream-s3-fuse 四族）：一条规则收；准写
 - **半页**：packed 89 / branch-result 10 / join-inputs 5 / join-terminal 6（291 里约 110 图）：缺的是同一条「一份值在哪里满」——只照 §2/§3 动作（装进持有者/从容器读成员/段末移交）算，不照「值＝节点」算，槽表与 join 捕获问同一张表。四族：packed 成员读一视同仁成值（去掉 slot_rows 把 part 的 carried/further/incomingCarried 折成 place 的那份）；branch-result 汇合按值装每臂交出（counted>1 不是拒收理由）；join-terminal 段 k 末由 join 把终端从流终值读进端口槽（段末移交来源）；join-inputs 非计数值无份不捕获（定位器不再先要求 counted）。**不写十六特例**。**准从届尖起写 `lane/C-1216-1085-*`**，sweep 报四族 uncovered→0、failed 0、-ChangedBase 明写；772/757 等 850 后重测。
+
+## 2026-12-29T01:05+08:00 1085 半页准写（lane-stream-s3-fuse 四族）；从 47f00d71de 起枝
+- 四族（packed 89/branch-result 10/join-inputs 5/join-terminal 6，≈110 图）收于一条规则：值在哪里满只照 §2/§3 动作（装进持有者/从容器读成员/段末移交）；槽表与 join 捕获问同一张表。packed/join-inputs 系「成员读成自有值＋捕获只问同一表」，join-terminal 补段末写端口来源，branch-result 汇合按值装每臂交出（counted>1 不拒）；不写十六特例。**准从 47f00d71de（AF 落点+文档批）起 `lane/C-1216-1085-*`**；sweep 四族 uncovered→0、failed 0、-ChangedBase 明写；lane-graph-fuse 只收 loop-*/each-* 各族，交回写共享处避免相撞。
