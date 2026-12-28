@@ -11857,19 +11857,14 @@ struct TypeChecker::Impl {
         recordJoinType(node, place);
     }
 
-    /// The id of the tag `written` names, read in `from`'s tags: a local declaration, a
-    /// qualified name through the module registry, or a core tag.
+    /// The id of the tag `written` names, read in `from`'s tags: a local declaration, a core tag
+    /// of an unqualified name, or the tag an import brings. This is the one resolution the graph
+    /// builder also reads (`resolveTagUse`): a qualified tag is found through the import that
+    /// names its module, so two modules of one name each answer with their own tag, and the
+    /// display-name registry is not asked for a program tag.
     std::optional<camel::core::tag::TagId>
     writtenTagId(const camel::core::module::Module &from, const std::string &written) const {
-        if (const auto local = from.declaredTag(written); local.has_value()) {
-            return *local;
-        }
-        if (const size_t sep = written.rfind("::"); sep != std::string::npos) {
-            return camel::core::tag::find(
-                std::string_view(written).substr(0, sep),
-                std::string_view(written).substr(sep + 2));
-        }
-        return camel::core::tag::find(written);
+        return camel::compile::gir::resolveTagUse(from, from.context()->programExports(), written);
     }
 
     /// Whether a type's declaration carries the tag `written` names as this module writes it. A

@@ -1,0 +1,81 @@
+id = "compile.tag_same_name_module"
+tier = "fast"
+tags = ["feat", "compile", "module-cache", "tags"]
+desc = "Two directories hold a module named `lib`, each declaring a tag named `t` with its own parameters: one parameter in `a`, two in `b`. Each `one` unit writes `#lib::t` through the `lib` beside it with the arguments that module's tag declares. A tag a module declares is registered under the module's identity and the name alone, so the two tags get two TagIds, each `#lib::t` resolves through the import to the tag of that module, and the visible name stays `lib::t`; `a.one_bad` writes two arguments to the `t` of the module beside it, which takes one, and is refused while `b`'s tag takes two. Cold, warm and cache-off runs print the same lines and the same tag listing, and the warm run takes both `lib` units from the cache."
+
+build = ["release"]
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000
+
+# The fixture is `test/cases/compile/tag_same_name_module/`. Two modules named `lib` declare a tag
+# `t` with their own parameters (one in `a`, two in `b`); each `one` unit writes `#lib::t` through
+# the `lib` beside it. The two tags are two declarations, both shown as `lib::t`.
+
+[[tests]]
+name = "same_name_tags.run"
+desc = "Each `one` unit writes `#lib::t` with the arguments its own `lib`'s tag declares and answers with that module's `mark`: the program prints `100` and `200`."
+kind = "behavior"
+case = "../../../cases/compile/tag_same_name_module/main.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const lines = out.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+assert(lines.length === 2 && lines[0] === '100' && lines[1] === '200', out)
+}
+"""
+
+[[tests]]
+name = "same_name_tags.inspect"
+desc = "`camel inspect --tags` lists each `lib` module's own declaration of `t` under its `tags of lib:` section: both named `lib::t`, one with `x: int` and one with `x: int, y: int`."
+kind = "behavior"
+case = "../../../cases/compile/tag_same_name_module/main.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+let inLib = false
+const decls = []
+for (const line of lines) {
+  if (line.startsWith('tags of ')) {
+    inLib = line === 'tags of lib:'
+    continue
+  }
+  if (inLib && line.includes('lib::t on func')) decls.push(line)
+}
+assert(lines.filter((line) => line === 'tags of lib:').length === 2, lines.join(' | '))
+assert(decls.length === 2, decls.join(' | '))
+assert(decls.includes('  lib::t on func<x: int>'), decls.join(' | '))
+assert(decls.includes('  lib::t on func<x: int, y: int>'), decls.join(' | '))
+}
+"""
+
+[[tests]]
+name = "same_name_tags.bad_arity"
+desc = "`a.one_bad` writes two arguments to the `t` of the `lib` beside it, which takes one; the use is refused naming `lib::t` with one parameter, while the other `lib`'s tag (two parameters) is loaded by the same program."
+kind = "negative"
+case = "../../../cases/compile/tag_same_name_module/bad.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_output_contains = ["The tag 'lib::t' takes 1 parameter(s), but 2 argument(s) are written."]
+
+# The case is `test/tools/tag-same-name-module.test.mjs`; it copies the fixture to a scratch
+# directory and runs the program and `camel inspect --tags` cold, warm and with the cache off,
+# checking the two `lib` tags stay two declarations and the warm run takes both `lib` units from
+# the cache.
+
+[[tests]]
+name = "same_name_tags.cold_and_warm"
+desc = "the two `lib` modules' tags are two declarations cold, warm and with the cache off, and the warm run takes both `lib` units from the cache"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/tag-same-name-module.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "tag-same-name-module: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

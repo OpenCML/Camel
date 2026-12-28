@@ -2647,6 +2647,13 @@ a13eaa5e735cad65 ok test/cases/compile/surface/name_as_value_bound_operator.cml
 d560b141a8c74f61 ok test/cases/compile/surface/name_as_value_user_overloads.cml
 2480741b1ed332ca ok test/cases/compile/surface/reserved_function_name.cml
 5e8e150964857868 ok test/cases/compile/surface/self_import.cml
+263bc30c0478f0d9 ok test/cases/compile/tag_same_name_module/bad.cml
+c33ea722da131f05 ok test/cases/compile/tag_same_name_module/main.cml
+283a791bedc238b7 ok test/cases/compile/tag_same_name_module/a/lib.cml
+a964f1f36da43a70 ok test/cases/compile/tag_same_name_module/a/one.cml
+3c5e2d3b928fb57e ok test/cases/compile/tag_same_name_module/a/one_bad.cml
+ea8581183562880e ok test/cases/compile/tag_same_name_module/b/lib.cml
+60ef7a9ce674f43e ok test/cases/compile/tag_same_name_module/b/one.cml
 581e3c5fe2ba30e2 ok test/cases/compile/tagged/combined.cml
 125f647850a1195e ok test/cases/compile/tagged/entering_operator.cml
 fc486f7b4fb47493 ok test/cases/compile/tagged/err_argument.cml

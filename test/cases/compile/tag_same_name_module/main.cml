@@ -1,0 +1,13 @@
+/**
+ * Two directories hold a module named `lib`, each declaring a tag named `t` with its own
+ * parameters: the one in `a` has one parameter and the one in `b` two. Each `one` unit writes
+ * `#lib::t` through the `lib` beside it (`a.one` with one argument, `b.one` with two), so each
+ * unit's use reads the declaration of its own module. The program prints `100` and `200`.
+ */
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    println(one_a::go())
+    println(one_b::go())
+}
