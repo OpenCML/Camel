@@ -2519,6 +2519,7 @@ a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6b765b1a5ff8cac2 ok test/cases/compile/stream/resource_join_arms.cml
 937c23cf01fc52f2 ok test/cases/compile/stream/shared_detach.cml
 88a7477a50d104a4 ok test/cases/compile/stream/shared_map_pair.cml
+d303c93ec4708ccc ok test/cases/compile/stream/spread_literal_followed_by.cml
 c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
 5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml

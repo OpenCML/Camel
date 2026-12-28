@@ -2332,27 +2332,25 @@ loop_start: {
             }
         }
         // A JOIN is one construct: its segments are run by the consumption a pull opens, not by
-        // this
-        // walk. What the walk hands on at its first segment is the recipe, written into the node's
-        // own slot; the join is skipped from there to the node that ends it.
+        // this walk. What the walk hands on at its first segment is the recipe, written into the
+        // node's own slot; the join is skipped from there to the node that ends it. A segment walk
+        // runs inside one JOIN's segment: the JOIN whose range begins there is the one being run,
+        // not a recipe to write, and one whose node stands inside the segment is a nested join
+        // delivered like any other. The join handed on is the outermost whose node the walk's range
+        // holds: the join being run ends at or after the segment's end, and a nested join that
+        // begins where its segment or the whole join begins is still inside the range.
         if (!currPlan->joins.empty()) [[unlikely]] {
             if (const camel::runtime::ExecJoin *join =
-                    camel::execute::deliveringJoinAt(*currPlan, i)) {
-                // A segment walk runs inside one JOIN's segment: the JOIN whose range begins
-                // there is the one being run, not a recipe to write. A JOIN whose node stands
-                // inside the segment is a nested one and is delivered like any other.
-                const bool segmentWalk = walk.stopPosition != NodeWalk::kNoPosition;
-                if (!segmentWalk || join->position < walk.stopPosition) {
-                    camel::execute::writeJoinRecipe(
-                        *currFrame,
-                        *currPlan,
-                        *join,
-                        currProgram,
-                        currRuntimeGraph,
-                        false);
-                    tillPos = static_cast<size_t>(join->position) + 1;
-                    continue;
-                }
+                    camel::execute::deliveringJoinAt(*currPlan, i, walk.stopPosition)) {
+                camel::execute::writeJoinRecipe(
+                    *currFrame,
+                    *currPlan,
+                    *join,
+                    currProgram,
+                    currRuntimeGraph,
+                    false);
+                tillPos = static_cast<size_t>(join->position) + 1;
+                continue;
             }
         }
         // A loop of the graph starts, tests its round, or ends one here. These come before the
