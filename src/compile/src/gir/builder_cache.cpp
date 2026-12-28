@@ -1094,8 +1094,24 @@ void Builder::freezeStoredTypes() {
         if (found != program_->cacheUnits_.end() && found->second.hit) {
             continue;
         }
-        for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
+        // Every graph the build made for the unit is frozen, the graphs written inside its
+        // declared functions included: a lambda's body graph is not a root subgraph, and a lambda
+        // written inside it records the inner function's open signature in its own slot list,
+        // which the type table can hold only as the closed signature.
+        std::vector<const DraftGraphBuilder *> pending = ownedGraphs(*unit);
+        std::unordered_set<const DraftGraphBuilder *> seen;
+        while (!pending.empty()) {
+            const DraftGraphBuilder *graph = pending.back();
+            pending.pop_back();
+            if (graph == nullptr || !seen.insert(graph).second) {
+                continue;
+            }
             freezeSlotTypes(const_cast<DraftGraphBuilder *>(graph)->edit());
+            for (const auto &sub : graph->subGraphs()) {
+                if (sub != nullptr) {
+                    pending.push_back(sub.get());
+                }
+            }
         }
     }
 }

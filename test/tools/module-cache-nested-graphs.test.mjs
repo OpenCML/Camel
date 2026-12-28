@@ -18,8 +18,9 @@
  * Two fixtures hold the shape. `add_to` writes a lambda over its parameter `k`; a cached body
  * carries the lambda and a warm run hits with the same answer as the run with the cache off. The
  * second writes a lambda inside a lambda that captures nothing: its static area holds the inner
- * lambda's function value, whose open function type the block's type table cannot name, so the
- * unit is refused for that reason and compiled from source with the right answer on every run.
+ * lambda's function value, whose open signature the unit's freeze closes with the outer graph's, so
+ * the body carries both graphs, the unit is written, and every run prints the same bytes cold,
+ * warm and with the cache off.
  * A third fixture has two units call the same `prelude::fold` instance: the unit that asked first
  * owns the instance, the other unit's graph names it by the environment-table entry, and its body
  * carries that instance graph and the instances the instance calls; a program that imports only
@@ -200,8 +201,8 @@ func main() sync {
 }
 `
 // Two levels of lambda with no capture: the static area holds the inner lambda's function value,
-// whose type is an open function type the block's type table cannot name; the unit is refused and
-// compiled from source every run, and the answer is right.
+// whose open signature the unit's freeze closes with the outer graph's; the unit is written with
+// the nested graph and hits warm, its answer the same as a run with the cache off.
 {
     const dir = path.join(work, 'nested-nocap')
     writeFiles(dir, { lib: APPLY_LIB, main: APPLY_MAIN })
@@ -209,15 +210,37 @@ func main() sync {
     const cold = runIn(dir, args)
     const warm = runIn(dir, args)
     check(
-        'lambda 里再写不捕值的 lambda：体要描述的开放函数类型暂不能进类型表，单位不写入、从源编，冷热答案都对（9）',
+        'lambda 里再写不捕值的 lambda：单位把内层函数值随体写入、暖运行命中、不再开 gir 行，冷热答案都对（9）',
         cold.status === 0 &&
             warm.status === 0 &&
             cold.stdout === '9\n' &&
             warm.stdout === '9\n' &&
-            containersOf(dir, 'lib').length === 0 &&
+            containersOf(dir, 'lib').length === 1 &&
             rowsOf(cold.stderr, 'lib').some((row) => row.name === 'cache.miss') &&
-            rowsOf(warm.stderr, 'lib').some((row) => row.name === 'cache.miss'),
+            rowsOf(warm.stderr, 'lib').some((row) => row.name === 'cache.hit') &&
+            rowsOf(warm.stderr, 'lib').every((row) => row.name === 'cache.hit') &&
+            !built(warm.stderr, 'lib'),
         `exit ${cold.status}/${warm.status}, stdout ${JSON.stringify(cold.stdout)}/${JSON.stringify(warm.stdout)}, containers ${containersOf(dir, 'lib').length}, rows ${describe(rowsOf(warm.stderr, 'lib'))}`
+    )
+}
+{
+    const dir = path.join(work, 'nested-nocap-bytes')
+    writeFiles(dir, { lib: APPLY_LIB, main: APPLY_MAIN })
+    const plainArgs = ['--cache-root-only', '--cache-dir', path.join(dir, 'cmc')]
+    const cold = runIn(dir, plainArgs)
+    const warm = runIn(dir, plainArgs)
+    const off = runIn(dir, ['--no-cache'])
+    check(
+        '两层不捕值 lambda（lib::run）：冷、热、关缓存三趟的输出与诊断逐字节同',
+        cold.status === 0 &&
+            warm.status === 0 &&
+            off.status === 0 &&
+            cold.stdout === '9\n' &&
+            cold.stdout === warm.stdout &&
+            warm.stdout === off.stdout &&
+            cold.stderr === warm.stderr &&
+            warm.stderr === off.stderr,
+        `exit ${cold.status}/${warm.status}/${off.status}, stdout ${JSON.stringify(cold.stdout)}/${JSON.stringify(warm.stdout)}/${JSON.stringify(off.stdout)}, stderr ${JSON.stringify(cold.stderr)}/${JSON.stringify(warm.stderr)}/${JSON.stringify(off.stderr)}`
     )
 }
 

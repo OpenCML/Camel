@@ -1,13 +1,13 @@
 id = "compile.module_cache_nested_graphs"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "The module cache's nested graphs, as a run shows it: a unit whose declared function graph holds a nested graph (a lambda or closure written inside the function) is written with the nested graph carried inside its owner, the warm run reads it back and hits, and the answer is the same cold, warm and with the cache off. A nested graph that captures values keeps its capture ports, which the BIND that holds the graph supplies in capture-port order; a body resolves no nested capture by name. A body carries the generic instance graph its by-name callee names when another unit asked for that instance, and the instances that instance calls, so a program that imports only that unit hits. `optim`, `re` and `statistics` are written and hit with their nested graphs; `analysis`, `fs`, `perf`, `rulesets.transpose` and `rulesets.vmap` still miss for reasons that are not the nested graph, and each warm row names its reason without saying nested graph. A lambda written inside a lambda whose static area holds an open function type the block's type table cannot name is refused and compiled from source with the right answer."
+desc = "The module cache's nested graphs, as a run shows it: a unit whose declared function graph holds a nested graph (a lambda or closure written inside the function) is written with the nested graph carried inside its owner, the warm run reads it back and hits, and the answer is the same cold, warm and with the cache off. A nested graph that captures values keeps its capture ports, which the BIND that holds the graph supplies in capture-port order; a body resolves no nested capture by name. A body carries the generic instance graph its by-name callee names when another unit asked for that instance, and the instances that instance calls, so a program that imports only that unit hits. `optim`, `re` and `statistics` are written and hit with their nested graphs; `analysis`, `fs`, `perf`, `rulesets.transpose` and `rulesets.vmap` still miss for reasons that are not the nested graph, and each warm row names its reason without saying nested graph. A lambda written inside a lambda whose static area holds the inner function's open signature is written with its nested graph and hits warm, its bytes the same with the cache off."
 build = ["release"]
 
 # The cases are `test/tools/module-cache-nested-graphs.test.mjs`. The fixtures hold the shape: a
 # function that writes a lambda over its parameter is written with the lambda and hit warm with the
 # same bytes cold, warm and with the cache off; a lambda inside a lambda that captures nothing is
-# refused for a type the block type table cannot name and answers right from source; two units that
+# written with its inner function value and hits warm with the same bytes; two units that
 # call one prelude::fold instance have the instance carried by the unit that did not build it, so a
 # program importing only that unit hits. The eight
 # standard-library units that write lambdas are each imported by a small entry program and read off
@@ -17,7 +17,7 @@ build = ["release"]
 
 [[tests]]
 name = "nested.carried"
-desc = "a unit whose function writes a lambda is written with the lambda carried inside its owner and hits warm with the same answer as a run with the cache off; a lambda inside a lambda that captures nothing is refused for a type the block type table cannot name and answers right from source; optim, re and statistics are written and hit, and analysis, fs, perf, rulesets.transpose and rulesets.vmap still miss for reasons that are not the nested graph"
+desc = "a unit whose function writes a lambda is written with the lambda carried inside its owner and hits warm with the same answer as a run with the cache off; a lambda inside a lambda that captures nothing is written with its inner function value and hits warm with the same bytes as a run with the cache off; optim, re and statistics are written and hit, and analysis, fs, perf, rulesets.transpose and rulesets.vmap still miss for reasons that are not the nested graph"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-nested-graphs.test.mjs"
