@@ -370,7 +370,10 @@ class Builder {
     bool loadHitUnitBodiesForProgram(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
-        std::string &why, std::string *failedUnit = nullptr);
+        std::string &why, std::string *failedUnit = nullptr,
+        const camel::runtime::EnvTable *functionTable = nullptr,
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
+            nullptr);
 
     /// Encodes `roots` into `program`, a program of its own: one the context reserved for a rule
     /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
@@ -388,7 +391,8 @@ class Builder {
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
         std::string &why, std::string *failedUnit = nullptr,
-        std::unique_ptr<DeferredFunctionValues> *deferred = nullptr);
+        std::unique_ptr<DeferredFunctionValues> *deferred                            = nullptr,
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *loaderDeferred = nullptr);
 
     /// True when `graph` is one of this builder's program's graphs: the root or a root subgraph
     /// of the module units it declared. The builder that declares a graph is the one whose cache
@@ -588,7 +592,13 @@ class Builder {
     void fileRulesOfCachedUnit(ModuleUnit &unit);
     /// Loads the accepted cache bodies at the graph numbers their units already have, after the
     /// program is encoded. Every graph removed here was an empty placeholder the encode made.
-    void loadCachedUnitBodies(camel::runtime::Program &program);
+    /// The function values of the loaded blocks wait for the program's tables: when
+    /// `deferredFunctionValues` is given it receives them, to be filled with
+    /// `fillGraphBlockFunctionValues` once the tables are built.
+    void loadCachedUnitBodies(
+        camel::runtime::Program &program,
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
+            nullptr);
     /// Writes the bodies of the units that were built from source, once the encoded graphs exist:
     /// the body is the runtime graph blocks of the unit, its interface and its record.
     void writeUnitsToCache(const camel::runtime::Program &program);

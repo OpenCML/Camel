@@ -63,19 +63,31 @@
  * is an empty slot; tag 1 a string (its length and bytes); tag 2 a complex number (two IEEE
  * doubles); tags 3 and 4 an array (its rank, its extents, then for 3 the byte count and the compact
  * element bytes, for 4 one value per element); tag 5 a tuple or tag 6 a struct (one value per
- * member, read by the member type). A value of an object type nested in another is written the
- * same way, by its member's or element's type.
+ * member, read by the member type); tag 7 a function value (version 3.3): the index of the graph's
+ * reference entry that holds the graph the value names, then the local type index of the value's
+ * closure tuple (0 for no closure); a non-zero closure index is followed by one value per closure
+ * member, read by the member type, and version 3.3 writes no non-empty closure (its encoder does
+ * not carry the captured values). A value of an object type nested in another is written the same
+ * way, by its member's or element's type. The target of a function value is the graph of the
+ * reference entry: a graph the encoder named by value, never by name and never outside the unit,
+ * because a value's graph has to be bound when the value is built and the names of a unit's
+ * references are resolved only after its bodies are loaded.
  *
  * What encoding refuses, instead of dropping it: the unit root graph itself (a graph with no
  * owner), a graph in the non-executable state (one that has writings), an object constant of a
  * type this format does not encode (anything outside scalars, strings, complex numbers, arrays,
- * tuples and structs), and a graph-scoped reference outside the unit and its root. A type with no
- * stable description refuses the unit before its static area is reached, like any other type the
- * block's type table cannot name; the static slot of a function value is one, because its type is
- * the open signature of the graph the value names and the table names a function type by its
- * closed, interned form. Loading refuses the same non-executable state, an object constant of a
- * type the format does not encode, an external reference, and a missing local reference. The
- * slice that loads a unit's function graphs does not link the unit root.
+ * tuples, structs and function values), a graph-scoped reference outside the unit and its root, and
+ * a function value that captures values, names a graph by name, names a graph outside this program
+ * (a native function value, or one of another program's graphs), or names a graph the graph does
+ * not reference by value. A type with no stable description refuses the unit before its static
+ * area is reached, like any other type the block's type table cannot name; an open function type
+ * is one, because the table names a function type by its closed, interned form. Loading refuses
+ * the same non-executable state, an object constant of a type the format does not encode, an
+ * external reference, a missing local reference, and a function value whose target is not bound
+ * yet and whose loader offers no deferral. A load that offers a deferral (`deferFunctionTarget`)
+ * stops before it binds anything and answers `deferred` when a function value names a target the
+ * target program does not hold yet, so the caller can load the block again once more graphs are
+ * bound. The slice that loads a unit's function graphs does not link the unit root.
  */
 
 #pragma once
@@ -89,6 +101,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace camel::core::type {
 class StableTypeTableWriter;
@@ -101,15 +114,17 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.2 is the frozen current-column block
+/// The block format this build writes and reads. Version 3.3 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.1 wrote the static area as scalar slots only and
-/// refused every object constant; version 3.0 wrote captures as process-local symbol ids, version
-/// 2 wrote the tangent-argument mask, and version 1 wrote raw process TypeIds.
+/// the process-local operator id. Version 3.3 adds the function constant (tag 7) to the static
+/// area; version 3.2 wrote the static area without function values, version 3.1 wrote the static
+/// area as scalar slots only and refused every object constant, version 3.0 wrote captures as
+/// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
+/// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 2;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 3;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.
@@ -133,6 +148,16 @@ struct GraphBlockEncodeContext {
     /// When empty, the block stores the operator id itself; when set, the block stores the index
     /// and an operator the assignment refuses makes the encoding fail.
     std::function<std::optional<std::uint32_t>(std::uint32_t)> operatorIndex;
+    /// What a function-typed static slot holds: the graph a function value names and the closure
+    /// tuple it was made with, or a reason the value cannot be written. The block encoder looks
+    /// the target graph up among the graph's reference entries; the value must name a graph the
+    /// graph references by value, and a closure with members refuses the encoding (version 3.3
+    /// writes no capture values). Empty, or false for a value, refuses every non-null function
+    /// constant of the static area; a slot with no value stays an empty slot.
+    std::function<bool(
+        camel::core::rtdata::Object *value, const camel::core::type::Type *type,
+        const GCGraph *&target, const camel::core::type::TupleType *&closure, std::string &detail)>
+        functionConstant;
 };
 
 /// A block, or the reason one cannot be written.
@@ -190,14 +215,55 @@ struct GraphBlockLoadContext {
     std::span<const std::uint32_t> originIds;
     std::span<const std::uint32_t> nodeOrigins;
     std::span<const std::uint32_t> regionOrigins;
+    /// Called when a function constant names a reference whose target graph is not bound in the
+    /// target program yet. The load then parses and checks the rest of the block, binds nothing
+    /// and answers `deferred`, so the caller can load the block again once more graphs exist.
+    /// Empty: an unbound target refuses the load.
+    std::function<void()> deferFunctionTarget;
+    /// The table a function value of this block carries when the target program maps neither the
+    /// value's graph nor the slot-holding graph to one. Every function value is born carrying the
+    /// table of the graph that holds it; a protocol that loads a block into a program with no
+    /// tables yet (a unit body is loaded before its program's tables are built) leaves the
+    /// function constants of the block to be made later: it leaves `functionTable` null, the
+    /// load answers `deferredFunctionValues` and the caller fills them once the program holds its
+    /// tables (see `fillGraphBlockFunctionValues`). A caller whose program has one table for all
+    /// its graphs (a bare block in a test) passes it here and the values are made at once.
+    const EnvTable *functionTable = nullptr;
+};
+
+/// A function value of a loaded block that waits for the program's tables. The slot keeps
+/// `NullSlot` until `fill` is called; `fill` takes the table to use when the program maps neither
+/// the value's graph nor its slot-holding graph to a table (only a program with a root table can
+/// need one), and returns false with `detail` when no table can be chosen.
+struct GraphBlockDeferredFunctionValue {
+    GCGraph *graph     = nullptr;
+    std::uint32_t slot = 0;
+    std::function<bool(const EnvTable *fallback, std::string &detail)> fill;
 };
 
 /// A graph bound into the target program, or the reason none was bound.
 struct GraphBlockLoad {
     bool loaded = false;
+    /// The block names a function value whose target graph is not bound in the target program
+    /// yet (see `GraphBlockLoadContext::deferFunctionTarget`). Nothing was bound or created.
+    bool deferred = false;
     std::string detail;
     GCGraph *graph = nullptr;
+    /// The function values of this block that wait for the target program's tables, in the order
+    /// of their slots: a load with no `functionTable` leaves each top-level static slot that
+    /// holds a function value empty and records how to fill it
+    /// (`fillGraphBlockFunctionValues`). Empty when every slot was built by the load.
+    std::vector<GraphBlockDeferredFunctionValue> deferredFunctionValues;
 };
+
+/// Fills the deferred function values of a loaded block once the program holds its tables, with
+/// `fallback` (the program's root table when null) for a value neither graph maps to a table, and
+/// runs the call validation on every graph whose slot was filled. Empty answer: every slot is
+/// filled. A non-empty answer is the reason the first value could not be made; the slots after
+/// it stay empty.
+std::string fillGraphBlockFunctionValues(
+    const Program &program, std::span<const GraphBlockDeferredFunctionValue> values,
+    const EnvTable *fallback = nullptr);
 
 /// Decodes and binds one graph into `context.program`. The caller validates the bound graph once
 /// every graph its checks may name is bound; this function binds before it returns and does not run

@@ -322,6 +322,47 @@ function readU32At(text, at) {
     )
 }
 
+/**
+ * Skips one graph record of a unit body -- the record as version 14 writes it, with a nested owner
+ * word in every callee entry, the graphs the record lists at its end and the nested graph records
+ * after that list, recursively -- and returns the offset of the next word.
+ */
+function skipBodyGraph(text, at) {
+    const readString = () => {
+        const length = readU32At(text, at)
+        at += 4 + length
+    }
+    at += 8 // local id, segment
+    readString() // instance key
+    readString() // template name
+    const templateNamespace = readU32At(text, at)
+    at += 4
+    for (let k = 0; k < templateNamespace; k++) readString()
+    readString() // instance name
+    readString() // qualified name
+    readString() // signature
+    readString() // closed signature
+    readString() // block
+    const calleeCount = readU32At(text, at)
+    at += 4
+    for (let j = 0; j < calleeCount; j++) {
+        at += 16 // external, segment, local id, nested owner
+        readString() // module key
+        readString() // name
+    }
+    const nodeOrigins = readU32At(text, at)
+    at += 4 + nodeOrigins * 4
+    const regionOrigins = readU32At(text, at)
+    at += 4 + regionOrigins * 4
+    at += 4 // graph origin
+    const subGraphCount = readU32At(text, at)
+    at += 4 + subGraphCount * 12 // kind, segment, local id of each listed graph
+    const nestedCount = readU32At(text, at)
+    at += 4
+    for (let n = 0; n < nestedCount; n++) at = skipBodyGraph(text, at)
+    return at
+}
+
 /** Where the unit body starts in a container, and where its first type-table entry starts. */
 function bodyLayoutOf(text) {
     const start = text.indexOf('CAMELCMB')
@@ -388,29 +429,7 @@ function operatorTableOf(text) {
     }
     const graphCount = readU32At(text, start + 16)
     for (let i = 0; i < graphCount; i++) {
-        at += 4 + 4 // local id, segment
-        readString() // instance key
-        readString() // template name
-        const templateNamespace = readU32At(text, at)
-        at += 4
-        for (let k = 0; k < templateNamespace; k++) readString()
-        readString() // instance name
-        readString() // qualified name
-        readString() // signature
-        readString() // closed signature
-        readString() // block
-        const calleeCount = readU32At(text, at)
-        at += 4
-        for (let j = 0; j < calleeCount; j++) {
-            at += 4 + 4 + 4 // external, segment, local id
-            readString() // module key
-            readString() // name
-        }
-        const nodeOrigins = readU32At(text, at)
-        at += 4 + nodeOrigins * 4
-        const regionOrigins = readU32At(text, at)
-        at += 4 + regionOrigins * 4
-        at += 4 // graph origin
+        at = skipBodyGraph(text, at)
     }
     const countAt = at
     const count = readU32At(text, at)
@@ -494,15 +513,22 @@ function bodyGraphsOf(text) {
             at += 4
             const calleeLocalId = readU32At(text, at)
             at += 4
+            const nestedOwner = readU32At(text, at)
+            at += 4
             const moduleKey = readString()
             const name = readString()
-            callees.push({ external, segment: calleeSegment, localId: calleeLocalId, moduleKey, name })
+            callees.push({ external, segment: calleeSegment, localId: calleeLocalId, nestedOwner, moduleKey, name })
         }
         const nodeOrigins = readU32At(text, at)
         at += 4 + nodeOrigins * 4
         const regionOrigins = readU32At(text, at)
         at += 4 + regionOrigins * 4
         at += 4 // graph origin
+        const subGraphCount = readU32At(text, at)
+        at += 4 + subGraphCount * 12 // kind, segment, local id of each listed graph
+        const nestedCount = readU32At(text, at)
+        at += 4
+        for (let n = 0; n < nestedCount; n++) at = skipBodyGraph(text, at)
         graphs.push({ localId, segment, calleeCount, firstCalleeAt, callees })
     }
     return graphs
@@ -523,10 +549,10 @@ function withFirstCalleeCallingItsOwnGraph(text) {
     }
     const at = graph.firstCalleeAt
     const name = graph.callees[0].name
-    // The entry is external 0, the callee's segment and local id, an empty module key and a name.
-    // An entry that names its callee is replaced by an internal by-value entry for the graph
-    // itself and the body is shortened by the name's length; an entry that already is internal
-    // keeps its length and only takes the graph's own segment and local id.
+    // The entry is external 0, the callee's segment and local id, a nested owner word, an empty
+    // module key and a name. An entry that names its callee is replaced by an internal by-value
+    // entry for the graph itself and the body is shortened by the name's length; an entry that
+    // already is internal keeps its length and only takes the graph's own segment and local id.
     const u32 = (value) =>
         String.fromCharCode(
             value & 0xff,
@@ -538,11 +564,11 @@ function withFirstCalleeCallingItsOwnGraph(text) {
     if (name === '') {
         return text.slice(0, at + 4) + own + text.slice(at + 12)
     }
-    const moduleLength = readU32At(text, at + 12)
-    const nameLengthAt = at + 16 + moduleLength
+    const moduleLength = readU32At(text, at + 16)
+    const nameLengthAt = at + 20 + moduleLength
     const nameLength = readU32At(text, nameLengthAt)
     const entryEnd = nameLengthAt + 4 + nameLength
-    const replacement = u32(0) + own + u32(0) + u32(0)
+    const replacement = u32(0) + own + u32(0) + u32(0) + u32(0)
     const shortened =
         text.slice(0, at) + replacement + text.slice(entryEnd)
     const split = shortened.indexOf('\n\n')

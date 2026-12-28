@@ -13,9 +13,11 @@
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <functional>
 #include <limits>
 #include <span>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace camel::compile::cache {
@@ -34,6 +36,8 @@ UnitBodyLoadResult refuse(std::string detail) {
     return result;
 }
 
+constexpr std::size_t kNoOwner = static_cast<std::size_t>(-1);
+
 } // namespace
 
 UnitBodyLoadResult loadUnitBodyIntoProgram(
@@ -41,20 +45,67 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees,
     const camel::core::type::StableTypeContext *typeContext,
     std::span<const std::uint32_t> originIds, bool requireUnitRootInProgram,
-    std::span<const UnitBodyInstancePlacement> instancePlacements) {
+    std::span<const UnitBodyInstancePlacement> instancePlacements,
+    std::span<const std::uint32_t> nestedGraphNumbers,
+    const camel::runtime::EnvTable *functionTable) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
-    if (!body.graphs.empty() && !resolvedCallees.empty() &&
-        resolvedCallees.size() != body.graphs.size()) {
+    if (body.graphs.empty()) {
+        return refuse("the body holds no graphs");
+    }
+    // The graphs in unit-local order: the top-level graphs first (declared then instance), then
+    // the nested graphs in pre-order. A nested graph lives in its owner's `nested` list; its flat
+    // number is what its block references, a callee's (owner, ordinal) pair and the caller's
+    // nested number list all agree on.
+    const std::size_t topCount = body.graphs.size();
+    std::vector<const UnitBodyGraph *> flat;
+    std::vector<std::size_t> flatOwner;
+    std::vector<std::uint32_t> flatOrdinal;
+    std::vector<std::vector<std::size_t>> nestedFlatIds;
+    flat.reserve(topCount);
+    flatOwner.reserve(topCount);
+    flatOrdinal.reserve(topCount);
+    nestedFlatIds.reserve(topCount);
+    for (const UnitBodyGraph &graph : body.graphs) {
+        flat.push_back(&graph);
+        flatOwner.push_back(kNoOwner);
+        flatOrdinal.push_back(0);
+        nestedFlatIds.emplace_back();
+    }
+    {
+        std::function<bool(const UnitBodyGraph &, std::size_t, std::size_t)> addNested =
+            [&](const UnitBodyGraph &owner, std::size_t ownerFlat, std::size_t depth) -> bool {
+            if (depth > camel::compile::cache::kBodyNestingDepth) {
+                return false;
+            }
+            for (std::size_t ordinal = 0; ordinal < owner.nested.size(); ++ordinal) {
+                const std::size_t self = flat.size();
+                flat.push_back(&owner.nested[ordinal]);
+                flatOwner.push_back(ownerFlat);
+                flatOrdinal.push_back(static_cast<std::uint32_t>(ordinal));
+                nestedFlatIds.emplace_back();
+                nestedFlatIds[ownerFlat].push_back(self);
+                if (!addNested(owner.nested[ordinal], self, depth + 1)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        for (std::size_t i = 0; i < topCount; ++i) {
+            if (!addNested(body.graphs[i], i, 1)) {
+                return refuse("the body nests graphs deeper than this format carries");
+            }
+        }
+    }
+    const std::size_t totalCount  = flat.size();
+    const std::size_t nestedCount = totalCount - topCount;
+    if (!resolvedCallees.empty() && resolvedCallees.size() != totalCount) {
         return refuse(
             std::format(
                 "the body holds {} graph(s) and the caller resolved {} callee table(s)",
-                body.graphs.size(),
+                totalCount,
                 resolvedCallees.size()));
-    }
-    if (body.graphs.empty()) {
-        return refuse("the body holds no graphs");
     }
     if (requireUnitRootInProgram && camel::runtime::isValid(unitRoot) &&
         program.graph(unitRoot) == nullptr) {
@@ -63,8 +114,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                 "the unit root {} is not a graph of the target program",
                 camel::runtime::toValue(unitRoot)));
     }
-    const std::size_t count = body.graphs.size();
-    if (count > std::numeric_limits<std::uint32_t>::max()) {
+    if (totalCount > std::numeric_limits<std::uint32_t>::max()) {
         return refuse("the body holds more graphs than a program number can name");
     }
     const std::uint64_t first = camel::runtime::toValue(firstGraphId);
@@ -73,10 +123,10 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     // numbered from 0 without gaps. What segment a graph is in decides its program number: a
     // declared graph lands at the unit's base plus its ordinal, an instance graph at the number its
     // placement names -- the instance table gives an instance one number in a program, shared by
-    // every unit that asks for it.
+    // every unit that asks for it. A nested graph is neither: the caller places it.
     std::size_t declaredCount = 0;
     std::size_t instanceCount = 0;
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < topCount; ++i) {
         const UnitBodyGraph &graph = body.graphs[i];
         if (graph.segment >= body.segmentCount) {
             return refuse(
@@ -137,14 +187,24 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                 instanceCount,
                 instancePlacements.size()));
     }
+    if (nestedGraphNumbers.size() != nestedCount) {
+        return refuse(
+            std::format(
+                "the body holds {} nested graph(s) and the caller gave {} number(s)",
+                nestedCount,
+                nestedGraphNumbers.size()));
+    }
 
     // The program number each graph takes. No two graphs of the body take one number: the declared
-    // graphs are one stretch from the base, and an instance's number is its own even when another
-    // unit's copy of the same instance already holds it.
-    std::vector<GraphId> numbers(count, kInvalidGraphId);
+    // graphs are one stretch from the base, an instance's number is its own even when another
+    // unit's copy of the same instance already holds it, and a nested graph takes the number the
+    // caller placed it at. A nested graph under an instance the program already holds is not
+    // loaded: the held graph keeps the graphs written inside it, and the body's copies are skipped.
+    std::vector<GraphId> numbers(totalCount, kInvalidGraphId);
+    std::vector<bool> skipped(totalCount, false);
     {
         std::unordered_set<std::uint32_t> taken;
-        for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t i = 0; i < topCount; ++i) {
             const UnitBodyGraph &graph = body.graphs[i];
             std::uint32_t number       = 0;
             if (graph.segment == 0) {
@@ -167,12 +227,43 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
             }
             numbers[i] = static_cast<GraphId>(number);
         }
+        for (std::size_t i = topCount; i < totalCount; ++i) {
+            const std::size_t owner = flatOwner[i];
+            bool underHeld          = false;
+            if (owner < topCount) {
+                underHeld = body.graphs[owner].segment == 1 &&
+                            instancePlacements[body.graphs[owner].localId].held;
+            } else {
+                underHeld = skipped[owner];
+            }
+            if (underHeld) {
+                skipped[i] = true;
+                continue;
+            }
+            const std::uint32_t number = nestedGraphNumbers[i - topCount];
+            if (number == 0) {
+                return refuse(
+                    std::format(
+                        "the body's nested graph {} of graph {} has no program number",
+                        flatOrdinal[i],
+                        owner));
+            }
+            if (!taken.insert(number).second) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} and another of its graphs take program number {}",
+                        i,
+                        number));
+            }
+            numbers[i] = static_cast<GraphId>(number);
+        }
     }
     // A declared graph's number must be free: it is the slot the unit's declarations reserved. An
     // instance's number is free when the body's graph is bound there, and held when the same
     // instance is already the program's: the copy the program holds is the instance, so the body's
-    // graph is not bound a second time.
-    for (std::size_t i = 0; i < count; ++i) {
+    // graph is not bound a second time. A nested graph takes a number the caller allocated, so the
+    // program must not hold a graph there.
+    for (std::size_t i = 0; i < topCount; ++i) {
         const UnitBodyGraph &graph = body.graphs[i];
         const GraphId number       = numbers[i];
         if (graph.segment == 0) {
@@ -203,9 +294,25 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                     graph.localId));
         }
     }
+    for (std::size_t i = topCount; i < totalCount; ++i) {
+        if (skipped[i]) {
+            continue;
+        }
+        const GraphId number = numbers[i];
+        if (program.graph(number) != nullptr) {
+            return refuse(
+                std::format(
+                    "the target program already holds graph {}, and the body's nested graph {} of "
+                    "graph {} was not placed on it",
+                    camel::runtime::toValue(number),
+                    flatOrdinal[i],
+                    flatOwner[i]));
+        }
+    }
 
     // The program number a callee of the body's own unit lands on: a declared graph at the base
-    // plus its ordinal, an instance graph at the number its placement gave it.
+    // plus its ordinal, an instance graph at the number its placement gave it, a nested graph at
+    // the number its owner's placement gave it.
     const auto ownNumber = [&](const UnitBodyCallee &callee) -> GraphId {
         if (callee.segment == 0) {
             return callee.localId < declaredCount ? static_cast<GraphId>(first + callee.localId)
@@ -214,10 +321,32 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         if (callee.segment == 1 && callee.localId < instanceCount) {
             return static_cast<GraphId>(instancePlacements[callee.localId].programGraphNumber);
         }
+        if (callee.segment == 2) {
+            if (callee.nestedOwner >= totalCount ||
+                callee.localId >= flat[callee.nestedOwner]->nested.size()) {
+                return kInvalidGraphId;
+            }
+            for (std::size_t i = topCount; i < totalCount; ++i) {
+                if (flatOwner[i] == callee.nestedOwner && flatOrdinal[i] == callee.localId) {
+                    return numbers[i];
+                }
+            }
+        }
         return kInvalidGraphId;
     };
-    for (std::size_t i = 0; i < count; ++i) {
-        const UnitBodyGraph &graph = body.graphs[i];
+    for (std::size_t i = 0; i < totalCount; ++i) {
+        if (skipped[i]) {
+            continue;
+        }
+        // An instance graph the program already holds is the program's own: its callee rows
+        // describe the graph it was built with, and a nested graph written inside it takes no
+        // number here, so no row of this body names a graph of this load. Those rows are not
+        // checked or bound; the held graph keeps the callees it was built with.
+        if (i < topCount && body.graphs[i].segment == 1 &&
+            instancePlacements[body.graphs[i].localId].held) {
+            continue;
+        }
+        const UnitBodyGraph &graph = *flat[i];
         if (!resolvedCallees.empty() && resolvedCallees[i].size() != graph.callees.size()) {
             return refuse(
                 std::format(
@@ -309,13 +438,13 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         }
     }
 
-    std::vector<std::vector<GraphId>> refs(count);
-    std::vector<std::vector<camel::core::SymId>> refNames(count);
-    for (std::size_t i = 0; i < count; ++i) {
-        refs[i].reserve(body.graphs[i].callees.size());
-        refNames[i].reserve(body.graphs[i].callees.size());
-        for (std::size_t j = 0; j < body.graphs[i].callees.size(); ++j) {
-            const UnitBodyCallee &callee = body.graphs[i].callees[j];
+    std::vector<std::vector<GraphId>> refs(totalCount);
+    std::vector<std::vector<camel::core::SymId>> refNames(totalCount);
+    for (std::size_t i = 0; i < totalCount; ++i) {
+        refs[i].reserve(flat[i]->callees.size());
+        refNames[i].reserve(flat[i]->callees.size());
+        for (std::size_t j = 0; j < flat[i]->callees.size(); ++j) {
+            const UnitBodyCallee &callee = flat[i]->callees[j];
             if (!callee.name.empty()) {
                 refs[i].push_back(kInvalidGraphId);
                 refNames[i].push_back(camel::core::internSymbol(callee.name));
@@ -330,7 +459,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     }
 
     // A block names a graph of its own unit by its unit-local id, the index in the body's graph
-    // list: segment 0 first, then segment 1. That is the same order `numbers` is in.
+    // list: segment 0 first, then segment 1, then the nested graphs in pre-order. That is the same
+    // order `numbers` is in.
     auto resolveLocal = [&numbers](std::uint32_t localId) -> GraphId {
         if (localId >= numbers.size()) {
             return kInvalidGraphId;
@@ -376,44 +506,93 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     }
 
     UnitBodyLoadResult result;
-    result.graphs.resize(count, nullptr);
-    for (std::size_t i = 0; i < count; ++i) {
+    result.graphs.resize(totalCount, nullptr);
+    std::vector<bool> loadedAlready(totalCount, false);
+    for (std::size_t i = 0; i < topCount; ++i) {
         if (body.graphs[i].segment == 1 && instancePlacements[body.graphs[i].localId].held) {
             // The program already holds the instance's graph: the body's copy is the same instance,
             // so the graph the program holds is what this body's graph is.
             result.graphs[i] = program.graph(numbers[i]);
-            continue;
+            loadedAlready[i] = true;
         }
-        GraphBlockLoadContext context;
-        context.program             = &program;
-        context.id                  = numbers[i];
-        context.refs                = std::span<const GraphId>(refs[i].data(), refs[i].size());
-        context.refNames =
-            std::span<const camel::core::SymId>(refNames[i].data(), refNames[i].size());
-        context.resolveLocal        = resolveLocal;
-        context.unitRoot            = unitRoot;
-        context.typeTable =
-            std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
-        context.operatorTable =
-            std::span<const std::uint32_t>(operatorIds.data(), operatorIds.size());
-        // A unit body's blocks name operators by their local indices in the body's operator table,
-        // and the loader reads them that way whatever the table holds. An empty table holds no
-        // operator, so a block that names an operator node is refused: the writer always writes the
-        // table beside the blocks that use it. A bare block, whose ids are its writer's own, is
-        // loaded by the entry that owns them and leaves `operatorsFromBody` false.
-        context.operatorsFromBody = true;
-        // A body with an origin table carries origin maps for its graphs; a body written before
-        // the table existed has none and keeps the graph format's origin-free load. A caller that
-        // passes ids for a body with no origins still binds the empty maps.
-        context.originsFromBody     = !body.origins.empty() || !originIds.empty();
-        context.originIds           = originIds;
-        context.nodeOrigins         = body.graphs[i].nodeOrigins;
-        context.regionOrigins       = body.graphs[i].regionOrigins;
-        const GraphBlockLoad loaded = camel::runtime::loadGraphBlock(body.graphs[i].block, context);
-        if (!loaded.loaded) {
+    }
+    // A function value in a graph's static area names a graph the target program has to hold when
+    // the block is decoded. A block whose target is not bound yet answers `deferred` instead of a
+    // refusal; the graphs are tried again once the rest of the body is bound, so a graph may name
+    // a later graph of its unit. A pass that binds nothing leaves a cycle of function values, and
+    // the body is refused with the reason the last pass reported. A nested graph is tried in the
+    // same passes as the top-level graphs, so an owner may name a graph written inside it and a
+    // nested graph may name its owner.
+    std::size_t pending = 0;
+    for (std::size_t i = 0; i < totalCount; ++i) {
+        pending += loadedAlready[i] || skipped[i] ? 0u : 1u;
+    }
+    while (pending > 0) {
+        std::size_t progress = 0;
+        std::string cycle;
+        for (std::size_t i = 0; i < totalCount; ++i) {
+            if (loadedAlready[i] || skipped[i]) {
+                continue;
+            }
+            GraphBlockLoadContext context;
+            context.program = &program;
+            context.id      = numbers[i];
+            context.refs    = std::span<const GraphId>(refs[i].data(), refs[i].size());
+            context.refNames =
+                std::span<const camel::core::SymId>(refNames[i].data(), refNames[i].size());
+            context.resolveLocal = resolveLocal;
+            context.unitRoot     = unitRoot;
+            context.typeTable =
+                std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
+            context.operatorTable =
+                std::span<const std::uint32_t>(operatorIds.data(), operatorIds.size());
+            // A unit body's blocks name operators by their local indices in the body's operator
+            // table, and the loader reads them that way whatever the table holds. An empty table
+            // holds no operator, so a block that names an operator node is refused: the writer
+            // always writes the table beside the blocks that use it. A bare block, whose ids are
+            // its writer's own, is loaded by the entry that owns them and leaves
+            // `operatorsFromBody` false.
+            context.operatorsFromBody = true;
+            // A body with an origin table carries origin maps for its graphs; a body written
+            // before the table existed has none and keeps the graph format's origin-free load. A
+            // caller that passes ids for a body with no origins still binds the empty maps.
+            context.originsFromBody     = !body.origins.empty() || !originIds.empty();
+            context.originIds           = originIds;
+            context.nodeOrigins         = flat[i]->nodeOrigins;
+            context.regionOrigins       = flat[i]->regionOrigins;
+            context.deferFunctionTarget = []() {};
+            context.functionTable       = functionTable;
+            GraphBlockLoad loaded       = camel::runtime::loadGraphBlock(flat[i]->block, context);
+            if (loaded.loaded) {
+                result.graphs[i] = loaded.graph;
+                for (camel::runtime::GraphBlockDeferredFunctionValue &pending :
+                     loaded.deferredFunctionValues) {
+                    result.deferredFunctionValues.push_back(std::move(pending));
+                }
+                loadedAlready[i] = true;
+                ++progress;
+                continue;
+            }
+            if (loaded.deferred) {
+                if (cycle.empty()) {
+                    cycle = std::format("the body's graph {}: {}", i, loaded.detail);
+                }
+                continue;
+            }
             return refuse(std::format("the body's graph {}: {}", i, loaded.detail));
         }
-        result.graphs[i] = loaded.graph;
+        if (progress == 0) {
+            return refuse(
+                std::format(
+                    "{} (no graph of the unit that is still unbound can supply it: the body's "
+                    "function values name a graph this load has not bound, or name each other in a "
+                    "cycle)",
+                    cycle.empty() ? std::string("the body's graphs defer each other") : cycle));
+        }
+        pending = 0;
+        for (std::size_t i = 0; i < totalCount; ++i) {
+            pending += loadedAlready[i] || skipped[i] ? 0u : 1u;
+        }
     }
 
     // A by-value entry of a graph's reference table holds the target graph, and a target the
@@ -422,9 +601,14 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     // them -- from the target program's table, which holds the unit's graphs and the ones the
     // caller resolved from other units. A by-name entry holds no graph and stays as it is. A held
     // instance's graph is the program's already: its references were resolved when it was loaded or
-    // built, and this body's copy of its callee list does not name them.
-    for (std::size_t i = 0; i < count; ++i) {
-        if (body.graphs[i].segment == 1 && instancePlacements[body.graphs[i].localId].held) {
+    // built, and this body's copy of its callee list does not name them. A nested graph under a
+    // held instance is not loaded and has no references to bind.
+    for (std::size_t i = 0; i < totalCount; ++i) {
+        if (skipped[i]) {
+            continue;
+        }
+        if (i < topCount && body.graphs[i].segment == 1 &&
+            instancePlacements[body.graphs[i].localId].held) {
             continue;
         }
         for (std::size_t j = 0; j < refs[i].size(); ++j) {
@@ -438,9 +622,59 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         }
     }
 
+    // The body's `subGraphs` list records, for each graph, the graphs it writes inside itself in
+    // the order the source built them. The block carries the reference roles, and the block loader
+    // sets the graph's cold `subGraphs` list from its role-0 references, which is the answer a
+    // graph built from source gives; so the load only checks the record's list against the graphs
+    // it placed. A held instance's graph keeps its own list, and a nested graph under a held
+    // instance is not loaded.
+    for (std::size_t i = 0; i < totalCount; ++i) {
+        if (skipped[i]) {
+            continue;
+        }
+        if (i < topCount && body.graphs[i].segment == 1 &&
+            instancePlacements[body.graphs[i].localId].held) {
+            continue;
+        }
+        for (const UnitBodySubGraph &sub : flat[i]->subGraphs) {
+            if (sub.kind == 0) {
+                const std::size_t flatId =
+                    sub.segment == 0 ? sub.localId : declaredCount + sub.localId;
+                if (flatId >= totalCount || !camel::runtime::isValid(numbers[flatId])) {
+                    return refuse(
+                        std::format(
+                            "the body's graph {} lists top-level graph {} of segment {}, which the "
+                            "load placed nowhere",
+                            i,
+                            sub.localId,
+                            sub.segment));
+                }
+                continue;
+            }
+            if (sub.localId >= nestedFlatIds[i].size()) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} lists nested graph {}, which it does not hold",
+                        i,
+                        sub.localId));
+            }
+            const std::size_t flatId = nestedFlatIds[i][sub.localId];
+            if (!camel::runtime::isValid(numbers[flatId])) {
+                return refuse(
+                    std::format(
+                        "the body's graph {} lists nested graph {}, which the load placed nowhere",
+                        i,
+                        sub.localId));
+            }
+        }
+    }
+
     // The call and edge checks read the callees, so they run after every graph of the unit is
     // bound. A failure here names the graph the validator reported.
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < totalCount; ++i) {
+        if (skipped[i]) {
+            continue;
+        }
         GCGraph *graph = result.graphs[i];
         try {
             camel::runtime::validateRuntimeGraphPayload(program, graph);
