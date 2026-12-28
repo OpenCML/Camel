@@ -109,6 +109,41 @@ func main() sync {
     println(use(4))
 }
 `
+// A unit whose function body holds a capturing lambda that holds another: the inner function
+// value is a static slot of the outer lambda's graph, a graph nested in the unit's declared
+// function, and its signature is open while the body is built.
+const NESTED_LIB = `let base: int = 2
+
+export func use(x: int) => int {
+    let outer = func (a: int) => int {
+        let inner = func (b: int) => int { return b + base }
+        return inner(a)
+    }
+    return outer(x)
+}
+`
+const NESTED_MAIN = `import { use } from nested_lib
+
+func main() sync {
+    println(use(5))
+}
+`
+// The same two levels with a lambda that captures nothing: its value is a static function in the
+// outer lambda's body graph, so the open signature sits in that graph's static data type.
+const NESTED_STATIC_LIB = `export func use(x: int) => int {
+    let outer = func (a: int) => int {
+        let inner = func (b: int) => int { return b + 1 }
+        return inner(a)
+    }
+    return outer(x)
+}
+`
+const NESTED_STATIC_MAIN = `import { use } from nested_static_lib
+
+func main() sync {
+    println(use(5))
+}
+`
 // A unit whose function body calls a generic function: the body carries its declared graphs and
 // the instance graph it built, the instance in a segment of its own under its instance key. A
 // second unit calls the same generic with the same type argument: its body only names the
@@ -197,6 +232,10 @@ function writeCase() {
     fs.writeFileSync(path.join(work, 'value_main.cml'), VALUE_MAIN)
     fs.writeFileSync(path.join(work, 'lambda_lib.cml'), LAMBDA_LIB)
     fs.writeFileSync(path.join(work, 'lambda_main.cml'), LAMBDA_MAIN)
+    fs.writeFileSync(path.join(work, 'nested_lib.cml'), NESTED_LIB)
+    fs.writeFileSync(path.join(work, 'nested_main.cml'), NESTED_MAIN)
+    fs.writeFileSync(path.join(work, 'nested_static_lib.cml'), NESTED_STATIC_LIB)
+    fs.writeFileSync(path.join(work, 'nested_static_main.cml'), NESTED_STATIC_MAIN)
     fs.writeFileSync(path.join(work, 'instance_lib.cml'), INSTANCE_LIB)
     fs.writeFileSync(path.join(work, 'instance_main.cml'), INSTANCE_MAIN)
     fs.writeFileSync(path.join(work, 'shared_first.cml'), SHARED_FIRST)
@@ -858,6 +897,51 @@ check(
             (row) => row.name === 'cache.hit' && row.detail.startsWith('lambda_lib')
         ),
     `exit ${lambdaWarm.status}, stdout ${JSON.stringify(lambdaWarm.stdout)}, rows ${describe(cacheRows(lambdaWarm.stderr))}`
+)
+// --- a capturing lambda inside a capturing lambda: the nested graph's static slot is frozen ---
+
+clearCache()
+const nestedOff = run(['--no-cache'], 'nested_main.cml')
+const nestedCold = run(['--time-phases'], 'nested_main.cml')
+check(
+    'a unit whose nested lambda holds a function value runs cold and writes its container',
+    nestedCold.status === 0 &&
+        nestedCold.stdout === '7\n' &&
+        fs.existsSync(cacheFile('nested_lib')),
+    `exit ${nestedCold.status}, stdout ${JSON.stringify(nestedCold.stdout)}, cache ${fs.existsSync(cacheFile('nested_lib'))}, rows ${describe(cacheRows(nestedCold.stderr))}`
+)
+const nestedWarm = run(['--time-phases'], 'nested_main.cml')
+check(
+    'the warm run reads that container back and prints the same bytes as --no-cache',
+    nestedWarm.status === 0 &&
+        nestedWarm.stdout === '7\n' &&
+        nestedOff.status === 0 &&
+        nestedOff.stdout === nestedWarm.stdout &&
+        cacheRows(nestedWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('nested_lib')
+        ),
+    `warm exit ${nestedWarm.status}, stdout ${JSON.stringify(nestedWarm.stdout)}, off ${JSON.stringify(nestedOff.stdout)}, rows ${describe(cacheRows(nestedWarm.stderr))}`
+)
+const staticOff = run(['--no-cache'], 'nested_static_main.cml')
+const staticCold = run(['--time-phases'], 'nested_static_main.cml')
+check(
+    'a unit whose nested lambda value is a static function runs cold and writes its container',
+    staticCold.status === 0 &&
+        staticCold.stdout === '6\n' &&
+        fs.existsSync(cacheFile('nested_static_lib')),
+    `exit ${staticCold.status}, stdout ${JSON.stringify(staticCold.stdout)}, cache ${fs.existsSync(cacheFile('nested_static_lib'))}, rows ${describe(cacheRows(staticCold.stderr))}`
+)
+const staticWarm = run(['--time-phases'], 'nested_static_main.cml')
+check(
+    'the warm run reads that container back and prints the same bytes as --no-cache',
+    staticWarm.status === 0 &&
+        staticWarm.stdout === '6\n' &&
+        staticOff.status === 0 &&
+        staticOff.stdout === staticWarm.stdout &&
+        cacheRows(staticWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('nested_static_lib')
+        ),
+    `warm exit ${staticWarm.status}, stdout ${JSON.stringify(staticWarm.stdout)}, off ${JSON.stringify(staticOff.stdout)}, rows ${describe(cacheRows(staticWarm.stderr))}`
 )
 clearCache()
 

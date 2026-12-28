@@ -52,7 +52,7 @@ assert(
 
 [[tests]]
 name = "reader.container_readback"
-desc = "Container read and write sides: function-only and top-level-value units are written cold and hit warm with the same bytes as `--no-cache`; a top-level value holding a lambda is not written; a body of another version, a redirected callee or an emptied operator table is a miss; a refusal is only a `cache.keymismatch` row and a `log WARN`; a hand-written or key-mutated container changes nothing."
+desc = "Container read and write sides: function-only and top-level-value units are written cold and hit warm with the same bytes as `--no-cache`; a top-level value holding a lambda is not written; a lambda inside a lambda holds its inner function in a frame slot (capturing) or a static slot (not capturing) of a nested graph and is written cold and read warm; a body of another version, a redirected callee or an emptied operator table is a miss; a refusal is only a `cache.keymismatch` row and a `log WARN`; a hand-written or key-mutated container changes nothing."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"
