@@ -767,3 +767,13 @@
 ## 2026-12-29T02:12+08:00 D-1229-37：1091 卡移 defects；1086 普通函数也拒；383 仍 measure（02:19 前后判词）
 - D-1229-37（defects）：1091 移卡与修法（并集、原则 7.2、报告诊断共用小函数、TypeId/指针次序审计）；1086 普通函数带默认 with 同位置拒绝（探针原文已报）；等负责人答复再动。
 - 974 预核 rc=0（083f5e0da4 → 尖 9fab98e364，树 d84adc99、revertRisks 0）；等 lane-graph-fuse 交回 r6 读数与两问后放行。1092：首趟无 Release 安装 exit 1，链 retained 安装重跑、等 test 槽。1091 车道先 fetch 再建枝（从届尖）。
+
+## 2026-12-29T02:18+08:00 批 5 起头：1059 先（pin 35e491c93d）；974 等 r6；383 gpu 锁排队
+- 1059 交回（见 red-tests）：pin 35e491c93d，令 seat-1 单枝起批（不等 974）；974 交回 r6 后另发「974 放行」+ pin。1058（rule-engine-b，3904c709d5）先 rebase 到 35e491c93d 复测，落点后换底到落点复读。
+- **383**：gpu-plans 静默是排 `/tmp/camel-gpu-case.lock`（holder gpu.range_metadata pid 3555648；等锁 30 个；宿主另有 tangent-tuple/prl-584b/refcount-base run）；383 树早于 fsh 排序修复、进程活；照规则 28 继续读不 cancel；~02:35 仍无进展再报决策者。
+
+## 2026-12-29T02:26+08:00 383 发布收尾（develop eb866255e7c3）；记录枝并入尖 6fef4170ea；1059 批在编
+- seat-2 报：`publish --job 20261228-174412-eb866255` exit=0（02:20:48，工具版本 55ec83ee34；cardsAtPublish 重读尖卡表）：`[verdict] published eb866255e7c3 to origin/develop (promotion 380)`；核 `ls-remote develop = eb866255e7c3`、`record/promotion-380-eb866255e7c3 = 823f8592e430`、`refs/tags/promotion/380 = eb866255e7c3`。原因：383 pin 树（eb866255e7）无那两行卡，publish 重读尖（9a401bead5）卡表 47 条通过（2 of 2 new reds owned by card）→ 自动 publish 没走，seat-2 手动 `publish --job`。382 不再动。
+- 尖 02:20:32 = `6fef4170ea`（"Merge record/promotion-380-eb866255e7c3 into integration"，第二父 1b5c78c0e299）；1059 尚未落入（ancestor rc=1）；同时 1176..6fef 无 src 改动（只 test/plans 455 份 + internal）。
+- **1059 批**在编（02:19:5x 起，单枝，pin 35e491c93d；02:25:45 在 host 重生成 docs 阶段）。
+- **1064**（test-tidy 只读盘点）派给 lane-frontend-typing（1059 收工空出，绑 test-tidy/dev/C-1216-1064）。
