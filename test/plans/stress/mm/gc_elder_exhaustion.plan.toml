@@ -61,34 +61,11 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_elder_exhaustion.nested_map_nvm"
 tier = "slow"
-desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::nvm."
+desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: `std::nvm`, `std::fvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_nested_map.cml"
-args = ["${case}", "--arg", "reps=200", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_map total=17472000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_map_fvm"
-tier = "slow"
-desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_map.cml"
-args = ["${case}", "--arg", "reps=200", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_map total=17472000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_map_jit"
-tier = "slow"
-desc = "A table built by a map inside a map element, 200 times over, across several elder-space collections. Pipeline: std::jit."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_map.cml"
-args = ["${case}", "--arg", "reps=200", "${run_jit}"]
+args = ["${case}", "--arg", "reps=200", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_map total=17472000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -107,32 +84,11 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc_elder_exhaustion.nested_filter_nvm"
-desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::nvm."
+desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: `std::nvm`, `std::fvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_nested_filter.cml"
-args = ["${case}", "--arg", "reps=100", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_filter total=5638400"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_filter_fvm"
-desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_filter.cml"
-args = ["${case}", "--arg", "reps=100", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_filter total=5638400"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_filter_jit"
-desc = "filter nested with map both ways, the element functions building rows, 100 times over, across several elder-space collections. Pipeline: std::jit."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_filter.cml"
-args = ["${case}", "--arg", "reps=100", "${run_jit}"]
+args = ["${case}", "--arg", "reps=100", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_filter total=5638400"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -151,32 +107,11 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc_elder_exhaustion.nested_fold_nvm"
-desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::nvm."
+desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: `std::nvm`, `std::fvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_nested_fold.cml"
-args = ["${case}", "--arg", "reps=300", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_fold total=2418259200"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_fold_fvm"
-desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_fold.cml"
-args = ["${case}", "--arg", "reps=300", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_fold total=2418259200"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_fold_jit"
-desc = "fold nested with map both ways, one accumulator being an array rebuilt at every step, 300 times over, across several elder-space collections. Pipeline: std::jit."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_fold.cml"
-args = ["${case}", "--arg", "reps=300", "${run_jit}"]
+args = ["${case}", "--arg", "reps=300", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_fold total=2418259200"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -184,32 +119,11 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc_elder_exhaustion.nested_foreach_nvm"
-desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: std::nvm."
+desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: `std::nvm`, `std::fvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_nested_foreach.cml"
-args = ["${case}", "--arg", "reps=200", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_foreach total=32396800"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_foreach_fvm"
-desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_foreach.cml"
-args = ["${case}", "--arg", "reps=200", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_nested_foreach total=32396800"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc_elder_exhaustion.nested_foreach_jit"
-desc = "foreach nested with map both ways, the bodies building rows and appending to captured variables, 200 times over, across several elder-space collections. Pipeline: std::jit."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_nested_foreach.cml"
-args = ["${case}", "--arg", "reps=200", "${run_jit}"]
+args = ["${case}", "--arg", "reps=200", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 expect_stdout_contains = ["gc_nested_foreach total=32396800"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -354,22 +268,11 @@ cores = 4
 [[tests]]
 name = "gc_elder_exhaustion.live_table_fvm"
 tier = "slow"
-desc = "A table of 56,000 rows that stays alive, built by one map whose element function also drops a temporary array per row: the elder space fills with live rows alternating with dead temporaries, and the sweep has 56,000 scattered blocks to free. Freeing them took one walk of the free list from its head per block (over 100 s for this program); it is one pass now. The program takes about a second; the timeout is the only bound, set two orders of magnitude below the old cost. Pipeline: std::fvm."
+desc = "A table of 56,000 rows that stays alive, built by one map whose element function also drops a temporary array per row: the elder space fills with live rows alternating with dead temporaries, and the sweep has 56,000 scattered blocks to free. Freeing them took one walk of the free list from its head per block (over 100 s for this program); it is one pass now. The program takes about a second; the timeout is the only bound, set two orders of magnitude below the old cost. Pipeline: `std::nvm` and `std::fvm`."
 kind = "behavior"
 case = "../../../cases/mm/gc/gc_live_table.cml"
-args = ["${case}", "--arg", "rows=56000", "--arg", "reps=2", "${run_fvm}"]
-expect_exit = 0
-expect_stdout_contains = ["gc_live_table total=11231"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "gc_elder_exhaustion.live_table_nvm"
-tier = "slow"
-desc = "A table of 56,000 rows that stays alive, built by one map whose element function also drops a temporary array per row: the elder space fills with live rows alternating with dead temporaries, and the sweep has 56,000 scattered blocks to free. Freeing them took one walk of the free list from its head per block (over 100 s for this program); it is one pass now. The program takes about a second; the timeout is the only bound, set two orders of magnitude below the old cost. Pipeline: std::nvm."
-kind = "behavior"
-case = "../../../cases/mm/gc/gc_live_table.cml"
-args = ["${case}", "--arg", "rows=56000", "--arg", "reps=2", "${run_nvm}"]
+args = ["${case}", "--arg", "rows=56000", "--arg", "reps=2", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["gc_live_table total=11231"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

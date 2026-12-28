@@ -185,11 +185,12 @@ timeout_ms = 300000
 
 [[tests]]
 name = "capacity.growth_fvm_gc_stress"
-desc = "The three spaces grow by segments while the program is compiled and run: with a first segment of 32 KB (`--spaces segment_kb=`, a test control; since types are interned, the permanent space of 500 functions no longer fills three segments of 64 KB) 500 functions of all shapes need several segments of each space. The program prints the sum the generator computed and the statistics line shows at least 3 segments per space. Pipeline: std::fvm, with a verified major collection at every safepoint."
+desc = "The three spaces grow by segments while the program is compiled and run: with a first segment of 32 KB (`--spaces segment_kb=`, a test control; since types are interned, the permanent space of 500 functions no longer fills three segments of 64 KB) 500 functions of all shapes need several segments of each space. The program prints the sum the generator computed and the statistics line shows at least 3 segments per space. Pipeline: `std::fvm` and `std::prl`, with a verified major collection at every safepoint the scheduler polls on `std::prl`: workers allocate while the collector asks the spaces which objects are theirs."
 kind = "behavior"
 tool = "python"
 case = "../../../tools/scale/scale.py"
-args = ["${case}","run","mixed","500","std::profile gc_stats=1 report=false hints=false","std::fvm", "--camel-options", "--gc-stress safepoint=1 --gc-check verify=both --spaces segment_kb=32"]
+args = ["${case}","run","mixed","500","std::profile gc_stats=1 report=false hints=false","${backend}", "--camel-options", "--gc-stress safepoint=1 --gc-check verify=both --spaces segment_kb=32"]
+backends = ["fvm", "prl"]
 expect_exit = 0
 expect_stdout_contains = ["OK mixed n=500"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -216,29 +217,6 @@ kind = "behavior"
 tool = "python"
 case = "../../../tools/scale/scale.py"
 args = ["${case}","run","mixed","500","std::profile gc_stats=1 report=false hints=false","std::jit", "--camel-options", "--spaces segment_kb=32"]
-expect_exit = 0
-expect_stdout_contains = ["OK mixed n=500"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-for (const space of ["graph", "perm", "meta"]) {
-  const m = new RegExp(space + "_segments=([0-9]+)").exec(out)
-  assert(m !== null, `no segment count of the ${space} space in: ${out}`)
-  assert(Number(m[1]) >= 3, `the ${space} space has ${m[1]} segment(s), expected it to have grown to at least 3`)
-}
-}
-"""
-timeout_ms = 300000
-
-[[tests]]
-name = "capacity.growth_tf_gc_stress"
-tier = "slow"
-desc = "The three spaces grow by segments while the program is compiled and run: with a first segment of 32 KB (`--spaces segment_kb=`, a test control; since types are interned, the permanent space of 500 functions no longer fills three segments of 64 KB) 500 functions of all shapes need several segments of each space. The program prints the sum the generator computed and the statistics line shows at least 3 segments per space. Pipeline: std::prl, with a verified major collection at every safepoint the scheduler polls: workers allocate while the collector asks the spaces which objects are theirs."
-kind = "behavior"
-tool = "python"
-case = "../../../tools/scale/scale.py"
-args = ["${case}","run","mixed","500","std::profile gc_stats=1 report=false hints=false","std::prl", "--camel-options", "--gc-stress safepoint=1 --gc-check verify=both --spaces segment_kb=32"]
 expect_exit = 0
 expect_stdout_contains = ["OK mixed n=500"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

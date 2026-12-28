@@ -35,13 +35,6 @@ expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'json:e
 
 [[tests]]
 name = "bytecode_map"
-backends = ["fvm", "jit"]
-args = ["--arg", "mode=2", "${case}", "${backend}"]
-expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'each'", "CUDA device 7"]
-
-[[tests]]
-name = "marked_map"
-backends = ["nvm", "prl"]
 args = ["--arg", "mode=2", "${case}", "${backend}"]
 expect_stderr_contains = ["RuntimeDiag::HostArrayAccess", "Host operator 'each'", "CUDA device 7"]
 

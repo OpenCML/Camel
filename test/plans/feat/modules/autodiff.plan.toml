@@ -708,22 +708,11 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_inline.simplify.fvm"
 tier = "slow"
-desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: std::opt on FastVM."
+desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: `std::opt` on `std::fvm` and on `std::jit`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
-args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
-timeout_ms = 6000
-
-[[tests]]
-name = "grad_unexpanded_inline.opt.jit"
-tier = "slow"
-desc = "grad of a branchy function, of a recursive one and of a function that arrives as a parameter, with the same functions also called directly. Under: std::opt on the JIT."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/grad_unexpanded_inline.cml"
-args = ["${case}", "std::opt", "std::jit"]
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "before grad\ngrad_unexpanded_inline a=6.0 b=80.0 c=12.0 d=49.0\n"
@@ -816,24 +805,11 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_unexpanded_specialize.opt"
 tier = "slow"
-desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index, under `std::opt`: prints `before grad` and `grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0`."
+desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru), under `std::opt`: prints `before grad` and `grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0` on `std::nvm`, `std::fvm` and `std::jit`."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
 args = ["${case}", "std::opt", "${backend}"]
-backends = ["nvm", "fvm"]
-envs = ["STEPS=3"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "before grad\ngrad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0\n"
-timeout_ms = 6000
-
-[[tests]]
-name = "grad_unexpanded_specialize.simplify.jit"
-tier = "slow"
-desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt on the JIT."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
-args = ["${case}", "std::opt", "std::jit"]
+backends = ["nvm", "fvm", "jit"]
 envs = ["STEPS=3"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1109,21 +1085,11 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_iterable"
-desc = "A loop that iterates over an array built from the differentiated parameter differentiates: the reverse of a read by index is a scatter-add, so each round's element gradient goes back into the array's gradient at that round's index (design principles 12.1). f(w) = sum([w, 2w, 3w]) = 12 at w = 2, gradient 6."
+desc = "A loop that iterates over an array built from the differentiated parameter differentiates: the reverse of a read by index is a scatter-add, so each round's element gradient goes back into the array's gradient at that round's index (design principles 12.1). f(w) = sum([w, 2w, 3w]) = 12 at w = 2, gradient 6. When `std::fvm` runs grad, the reverse loop the transformation builds is scheduled by the back end like any other loop and gives the same gradient."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_exact = "loop_grad_iterable v=12.0 d=6.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "loop_grad_iterable.fvm"
-desc = "The same iterated-array gradient when std::fvm runs grad: the reverse loop the transformation builds is scheduled by the back end like any other loop."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/loop_grad_iterable.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "loop_grad_iterable v=12.0 d=6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1142,21 +1108,11 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_iterable_tensors"
-desc = "A loop over an array of records that own tensors differentiates, and its gradient is bit for bit the gradient of the same model written as a tuple and walked by `static loop`: the element type has no structural tangent, so its zero and its sums go through the derivative registry to `tensor:zeros_like` and `tensor:add`. The loss gap and the gradient gap both print exactly 0."
+desc = "A loop over an array of records that own tensors differentiates, and its gradient is bit for bit the gradient of the same model written as a tuple and walked by `static loop`: the element type has no structural tangent, so its zero and its sums go through the derivative registry to `tensor:zeros_like` and `tensor:add`. The loss gap and the gradient gap both print exactly 0. `std::fvm` gives the same bit-identical gradient."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable_tensors.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-expect_output_contains = ["loss_gap=0.000000000", "grad_gap=0.000000000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
-
-[[tests]]
-name = "loop_grad_iterable_tensors.fvm"
-desc = "The same tuple-against-array bit-identical gradient when std::fvm runs grad."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/loop_grad_iterable_tensors.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_output_contains = ["loss_gap=0.000000000", "grad_gap=0.000000000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1164,22 +1120,11 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loop_grad_record_tensor_fd"
-desc = "A loop over an array of records that own tensors, its gradient checked against a finite difference of the loss: d=94.840000 fd=94.828963 gap=0.011036873, and the analytic value is the hand-computed one (sum(h0 @ d0 @ (I + 2 d1 s)) + sum(h1 @ 2 d1) at s = 0.25)."
+desc = "A loop over an array of records that own tensors, its gradient checked against a finite difference of the loss: d=94.840000 fd=94.828963 gap=0.011036873, and the analytic value is the hand-computed one (sum(h0 @ d0 @ (I + 2 d1 s)) + sum(h1 @ 2 d1) at s = 0.25). `std::fvm` gives the same reading."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_record_tensor_fd.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
-expect_stdout_exact = """loop_grad_record_tensor_fd d=94.840000 fd=94.833374 gap=0.006626129
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
-
-[[tests]]
-name = "loop_grad_record_tensor_fd.fvm"
-desc = "The same finite-difference check of a record array's loop gradient when std::fvm runs grad."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/loop_grad_record_tensor_fd.cml"
-args = ["${case}", "${run_fvm}"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = """loop_grad_record_tensor_fd d=94.840000 fd=94.833374 gap=0.006626129
 """

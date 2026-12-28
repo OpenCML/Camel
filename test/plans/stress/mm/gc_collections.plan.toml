@@ -104,14 +104,9 @@ timeout_ms = 60000
 [[tests]]
 name = "gc.collections_major_stable_nvm"
 tier = "slow"
-desc = "Maps and sets on std::nvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${run_nvm}"]
-
-[[tests]]
-name = "gc.collections_major_stable_fvm"
-tier = "slow"
-desc = "Maps and sets on std::fvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${run_fvm}"]
+desc = "Maps and sets on `std::nvm` and `std::fvm` with the non-moving collector, stress mode major, heap verification before and after every collection."
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm"]
 
 [[tests]]
 name = "gc.collections_major_stable_prl"
@@ -125,25 +120,10 @@ cores = 4
 [[tests]]
 name = "gc.collection_constants_nvm"
 tier = "slow"
-desc = "Maps and sets stored in the static area of a graph by std::macro, with string, array, map and function values, on std::nvm under heap verification and a collection at every allocation (the non-moving collector): what the constants hold is carried over with them and stays alive."
+desc = "Maps and sets stored in the static area of a graph by `std::macro`, with string, array, map and function values, on `std::nvm`, `std::fvm` and `std::prl` under heap verification and a collection at every allocation (the non-moving collector): what the constants hold is carried over with them and stays alive."
 case = "../../../cases/compile/collections/macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "std::gc::verify", "${run_nvm}"]
-expect_stdout_contains = ["\"ok\":true", "{1: one, 2: two, 4: more} two 3", "{alpha, beta, gamma} true false", "{1: one, 2: two, 4: more, 9: nine} {1: one, 2: two, 4: more}", "{outer: {xs: [1, 2, 3]}} 3", "42 -21 21 [double, negate]"]
-
-[[tests]]
-name = "gc.collection_constants_fvm"
-tier = "slow"
-desc = "Maps and sets stored in the static area of a graph by std::macro, with string, array, map and function values, on std::fvm under heap verification and a collection at every allocation (the non-moving collector): what the constants hold is carried over with them and stays alive."
-case = "../../../cases/compile/collections/macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "std::gc::verify", "${run_fvm}"]
-expect_stdout_contains = ["\"ok\":true", "{1: one, 2: two, 4: more} two 3", "{alpha, beta, gamma} true false", "{1: one, 2: two, 4: more, 9: nine} {1: one, 2: two, 4: more}", "{outer: {xs: [1, 2, 3]}} 3", "42 -21 21 [double, negate]"]
-
-[[tests]]
-name = "gc.collection_constants_prl"
-tier = "slow"
-desc = "Maps and sets stored in the static area of a graph by std::macro, with string, array, map and function values, on std::prl under heap verification and a collection at every allocation (the non-moving collector): what the constants hold is carried over with them and stays alive."
-case = "../../../cases/compile/collections/macro_constants.cml"
-args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "std::gc::verify", "${run_prl}"]
+args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 expect_stdout_contains = ["\"ok\":true", "{1: one, 2: two, 4: more} two 3", "{alpha, beta, gamma} true false", "{1: one, 2: two, 4: more, 9: nine} {1: one, 2: two, 4: more}", "{outer: {xs: [1, 2, 3]}} 3", "42 -21 21 [double, negate]"]
 
 # ---- Trees of tables (docs/internals/values-memory.cn.md, section 4) ----
@@ -157,14 +137,9 @@ expect_stdout_contains = ["\"ok\":true", "{1: one, 2: two, 4: more} two 3", "{al
 [[tests]]
 name = "gc.collections_tiny_major_stable_nvm"
 tier = "slow"
-desc = "Maps and sets as trees of tiny tables on std::nvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
-
-[[tests]]
-name = "gc.collections_tiny_major_stable_fvm"
-tier = "slow"
-desc = "Maps and sets as trees of tiny tables on std::fvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
+desc = "Maps and sets as trees of tiny tables on `std::nvm` and `std::fvm` with the non-moving collector, stress mode major, heap verification before and after every collection."
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm"]
 
 [[tests]]
 name = "gc.collections_tiny_major_stable_prl"
@@ -177,17 +152,10 @@ cores = 4
 
 [[tests]]
 name = "gc.collection_trees_tree_major_stable_nvm"
-desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::nvm with the non-moving collector, stress mode major, heap verification before and after every collection."
+desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on `std::nvm` and `std::fvm` with the non-moving collector, stress mode major, heap verification before and after every collection."
 case = "../../../cases/mm/gc/gc_collection_trees.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
-expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-timeout_ms = 120000
-
-[[tests]]
-name = "gc.collection_trees_tree_major_stable_fvm"
-desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under the default widths on std::fvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/mm/gc/gc_collection_trees.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 120000
 
@@ -204,17 +172,10 @@ cores = 4
 
 [[tests]]
 name = "gc.collection_trees_tiny_major_stable_nvm"
-desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::nvm with the non-moving collector, stress mode major, heap verification before and after every collection."
+desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on `std::nvm` and `std::fvm` with the non-moving collector, stress mode major, heap verification before and after every collection."
 case = "../../../cases/mm/gc/gc_collection_trees.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
-expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-timeout_ms = 300000
-
-[[tests]]
-name = "gc.collection_trees_tiny_major_stable_fvm"
-desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array and `T?` values, built and cut down entry by entry while the earlier versions are kept, under tiny tables on std::fvm with the non-moving collector, stress mode major, heap verification before and after every collection."
-case = "../../../cases/mm/gc/gc_collection_trees.cml"
-args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
+args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
 timeout_ms = 300000
 
@@ -231,25 +192,10 @@ cores = 4
 
 [[tests]]
 name = "gc.collection_constant_trees_nvm"
-desc = "Collection constants large enough to be trees, stored in the static area of a graph by std::macro, on std::nvm under heap verification and a collection every seventh allocation and fortieth safepoint (the non-moving collector; the program makes some ten thousand allocations): every table of the constant, and what the tables hold, is carried over and stays alive, and the tables built from the constant at run time share its unchanged ones."
+desc = "Collection constants large enough to be trees, stored in the static area of a graph by `std::macro`, on `std::nvm`, `std::fvm` and `std::prl` under heap verification and a collection every seventh allocation and fortieth safepoint (the non-moving collector; the program makes some ten thousand allocations): every table of the constant, and what the tables hold, is carried over and stays alive, and the tables built from the constant at run time share its unchanged ones."
 case = "../../../cases/compile/collections/macro_constant_trees.cml"
-args = ["--gc-stress", "alloc=7,safepoint=40", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::macro", "std::gc::verify", "${run_nvm}"]
-timeout_ms = 180000
-expect_stdout_contains = ["\"ok\":true", "400 305471 v1 v399 v144", "400 576520 last ? 400 305471 v0", "true false true", "600 true false 600 false 599 1 {w0}", "300 42 22 22 -21", "301 441"]
-
-[[tests]]
-name = "gc.collection_constant_trees_fvm"
-desc = "Collection constants large enough to be trees, stored in the static area of a graph by std::macro, on std::fvm under heap verification and a collection every seventh allocation and fortieth safepoint (the non-moving collector; the program makes some ten thousand allocations): every table of the constant, and what the tables hold, is carried over and stays alive, and the tables built from the constant at run time share its unchanged ones."
-case = "../../../cases/compile/collections/macro_constant_trees.cml"
-args = ["--gc-stress", "alloc=7,safepoint=40", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::macro", "std::gc::verify", "${run_fvm}"]
-timeout_ms = 180000
-expect_stdout_contains = ["\"ok\":true", "400 305471 v1 v399 v144", "400 576520 last ? 400 305471 v0", "true false true", "600 true false 600 false 599 1 {w0}", "300 42 22 22 -21", "301 441"]
-
-[[tests]]
-name = "gc.collection_constant_trees_prl"
-desc = "Collection constants large enough to be trees, stored in the static area of a graph by std::macro, on std::prl under heap verification and a collection every seventh allocation and fortieth safepoint (the non-moving collector; the program makes some ten thousand allocations): every table of the constant, and what the tables hold, is carried over and stays alive, and the tables built from the constant at run time share its unchanged ones."
-case = "../../../cases/compile/collections/macro_constant_trees.cml"
-args = ["--gc-stress", "alloc=7,safepoint=40", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::macro", "std::gc::verify", "${run_prl}"]
+args = ["--gc-stress", "alloc=7,safepoint=40", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::macro", "std::gc::verify", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 timeout_ms = 180000
 expect_stdout_contains = ["\"ok\":true", "400 305471 v1 v399 v144", "400 576520 last ? 400 305471 v0", "true false true", "600 true false 600 false 599 1 {w0}", "300 42 22 22 -21", "301 441"]
 

@@ -224,18 +224,10 @@ timeout_ms = 30000
 
 [[tests]]
 name = "each.forms"
-desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, and with a block body. It lowers to one EACH."
+desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, and with a block body. It lowers to one EACH; `std::nvm` and `std::fvm` print the same output."
 case = "../../../cases/consistency/comprehension/each_forms.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/each_forms.txt"
-
-[[tests]]
-name = "each.forms.fvm"
-desc = "The same program with the bytecode back end running it: the output is the one of nvm."
-case = "../../../cases/consistency/comprehension/each_forms.cml"
-args = ["${case}", "std::fvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 golden = "golden/each_forms.txt"
 
 [[tests]]
@@ -303,21 +295,11 @@ expect_stdout_exact = "[a, b]\n2\n[a, b, c]\n[ax, by]\n[]\n0\n[h, €]\n"
 
 [[tests]]
 name = "each.find_gives_one_or_none"
-desc = "An `each` over a stream with `->first` answers the first kept round's element, and null when no round's condition holds."
+desc = "An `each` over a stream with `->first` answers the first kept round's element, and null when no round's condition holds; `std::nvm` and `std::fvm` answer the same."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
-expect_output_contains = ["9", "null"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-
-[[tests]]
-name = "each.find_gives_one_or_none.fvm"
-desc = "The same first-kept `each` with the bytecode back end running it: the round it answers and the null of the one it does not are the ones nvm answers."
-kind = "behavior"
-case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
-args = ["${case}", "std::fvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_output_contains = ["9", "null"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
@@ -333,23 +315,11 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.race_reports_a_fault_before_the_winner"
-desc = "An arrived `each` read by `->first` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. An arrived `each` takes the first round to finish (design principles 4.2); a round that faults before the winner appears ends the read with that fault, and which fault is reported when several are seen at once is not specified (docs/design/evaluation/concurrency.cn.md section 7)."
+desc = "An arrived `each` read by `->first` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. An arrived `each` takes the first round to finish (design principles 4.2); a round that faults before the winner appears ends the read with that fault, and which fault is reported when several are seen at once is not specified (docs/design/evaluation/concurrency.cn.md section 7). `std::fvm` reports the same fault."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
-expect_exit = 1
-expect_output_contains = ["a round before the winner"]
-expect_output_not_contains = ["a round after the winner", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-
-[[tests]]
-name = "each.race_reports_a_fault_before_the_winner.fvm"
-desc = "The same arrived `each` with the bytecode back end running it: the report is round 0's fault, as it is on nvm -- a fault that arrived before the answering round, not the one that arrives after it."
-kind = "negative"
-case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
-args = ["${case}", "std::fvm"]
-backends = ["nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_output_contains = ["a round before the winner"]
 expect_output_not_contains = ["a round after the winner", "Segmentation fault", "dumped core"]
