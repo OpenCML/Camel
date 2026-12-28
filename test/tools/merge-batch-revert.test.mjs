@@ -13,7 +13,7 @@
  *
  * The fixture is one bare remote, a maker and a seat. Both lanes change `internal/work/` records only,
  * so the batch needs neither a build nor a plan run (a stub build is passed all the same, and must not
- * be reached). Two lanes, both branched from the same base:
+ * be reached). The first two lanes branched from the same base:
  *
  * The behind lane: its version of the page is then superseded on the tip -- the tip takes the lane's line
  *   *and* changes the page's footer, so the tip's version contains the lane's and a true merge keeps the
@@ -100,6 +100,7 @@ execFileSync('git', ['init', '--quiet', '--initial-branch=integration', maker]);
 identity(maker);
 git(maker, ['remote', 'add', 'origin', remote]);
 write(maker, 'internal/work/page.md', page('old', 'footer'));
+write(maker, 'internal/work/wide.md', page('wide', 'footer'));
 const root0 = commit(maker, 'the integration tip the lanes branched from');
 git(maker, ['push', '--quiet', 'origin', 'integration']);
 
@@ -124,9 +125,29 @@ write(maker, 'internal/work/entry.md', 'entry\n');
 commit(maker, 'records: add the entry');
 git(maker, ['push', '--quiet', 'origin', 'lane/same']);
 
+// The crossed lane: it merged the wide branch into the tip on its own, and so did the tip, which then
+// changed the wide branch's page again. The two have two common ancestors, and the page the lane holds
+// is the wide branch's, not a writing of the lane.
+git(maker, ['checkout', '--quiet', '-b', 'wide', root0]);
+write(maker, 'internal/work/wide.md', page('wide, rewritten', 'footer'));
+// Older than the other common ancestor, so a reading that takes one ancestor alone takes the other.
+process.env.GIT_COMMITTER_DATE = '2020-01-01T00:00:00Z';
+commit(maker, 'records: rewrite the wide page');
+delete process.env.GIT_COMMITTER_DATE;
+git(maker, ['checkout', '--quiet', '-b', 'lane/crossed', 'integration']);
+git(maker, ['merge', '--quiet', '--no-ff', '-m', 'the wide branch, merged by the lane', 'wide']);
+write(maker, 'internal/work/crossed.md', 'crossed\n');
+commit(maker, 'records: add the crossed record');
+git(maker, ['push', '--quiet', 'origin', 'lane/crossed']);
+git(maker, ['checkout', '--quiet', 'integration']);
+git(maker, ['merge', '--quiet', '--no-ff', '-m', 'the wide branch, merged by the tip', 'wide']);
+write(maker, 'internal/work/wide.md', page('wide, rewritten', 'footer changed later'));
+commit(maker, 'records: change the wide page again');
+git(maker, ['push', '--quiet', 'origin', 'integration']);
+
 execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat]);
 identity(seat);
-for (const name of ['lane/behind', 'lane/same']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+for (const name of ['lane/behind', 'lane/same', 'lane/crossed']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
 
 const lanesFile = path.join(root, 'lanes.json');
 fs.writeFileSync(
@@ -228,6 +249,14 @@ check(
     'the warning line is printed even when the lane is allowed through',
     allowed.out.split('\n').some((one) => one.startsWith('merge-batch: would revert: internal/work/page.md')),
     allowed.out.slice(0, 4000),
+);
+fs.writeFileSync(lanesFile, JSON.stringify([{ branch: 'lane/crossed' }]));
+const crossed = run([]);
+check('the crossed lane has two common ancestors with the tip', git(seat, ['merge-base', '--all', 'origin/integration', 'lane/crossed']).split('\n').length === 2);
+check(
+    'a page both sides took from the same branch is not a revert, and the lane lands with the tip\'s later version',
+    (crossed.result?.merged ?? []).length === 1 && !crossed.out.includes('would revert:') && git(seat, ['show', 'HEAD:internal/work/wide.md']).includes('footer changed later'),
+    crossed.out.slice(0, 4000),
 );
 check('the allowed run still pushes nothing without --push', remoteTip() === tipBefore, `${tipBefore} -> ${remoteTip()}`);
 
