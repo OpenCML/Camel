@@ -900,26 +900,13 @@ bool memberCallSiteOf(
     if (carried.empty()) {
         return false;
     }
-    return liftedMemberCallSiteOf(graph, program, carried.front(), site);
-}
-
-/// The lifted answer a call through a function member of a lifted answer reads `answer` from, when
-/// the member's lifted code is not readable where the call stands: the callee is a member read off
-/// the answer of a call through a lifted function value, and `memberCallSiteOf` finds no code for
-/// it there (the member is read off a lifted closure the cut does not hold, a `Lift<F>` capture
-/// port or an answer the program carries no code for). The backward half cannot take the tangent of
-/// such a call: the value half answers that member as the un-lifted function, closed over its value
-/// captures, and the direction a capture moves in is not in that value.
-bool unreadableMemberAnswerOf(
-    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call, gc_node_ref_t &answer,
-    size_t &place) {
-    if (program == nullptr) {
-        return false;
+    if (liftedMemberCallSiteOf(graph, program, carried.front(), site)) {
+        return true;
     }
-    const std::span<const gc_node_ref_t> carried = graph.withInputsOf(call);
-    if (carried.empty()) {
-        return false;
-    }
+    // The member's lifted code is not readable where the call stands: its callee is a member read
+    // off the answer of a call through a lifted function value. The site still names the answer
+    // and the member's place, with no lifted code, so the backward half can remake the lifted
+    // answer and split the member's lifted closure off it.
     const std::optional<MemberRead> read = memberReadOf(graph, carried.front());
     if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex) {
         return false;
@@ -927,12 +914,9 @@ bool unreadableMemberAnswerOf(
     if (!answersAPairAt(graph, program, read->value)) {
         return false;
     }
-    LiftedMemberCallSite site;
-    if (memberCallSiteOf(graph, program, call, site) && site.code != nullptr) {
-        return false;
-    }
-    answer = read->value;
-    place  = read->place;
+    site        = LiftedMemberCallSite{};
+    site.answer = read->value;
+    site.place  = read->place;
     return true;
 }
 
@@ -1322,7 +1306,7 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
     // tangents and then the directions of the captures it closes on -- the answer call's tangents,
     // in the answer's order.
     LiftedMemberCallSite memberSite;
-    if (memberCallSiteOf(graph, program, ref, memberSite) &&
+    if (memberCallSiteOf(graph, program, ref, memberSite) && memberSite.code != nullptr &&
         memberSite.answer != rt::kInvalidNodeRef) {
         for (gc_node_ref_t argument : tangentArgumentsOf(graph, program, memberSite.answer)) {
             tangents.push_back(argument);
@@ -2603,28 +2587,74 @@ static std::vector<Residual> residualsOfWithContext(
                 // cross as residuals, so the walk visits the leaves of each direction's
                 // computation.
                 if (LiftedMemberCallSite memberSite;
-                    memberCallSiteOf(lifted, program, call, memberSite) &&
-                    memberSite.code != nullptr) {
-                    const size_t valueCaptures = memberSite.code->closureNodes().size() / 2;
-                    std::vector<gc_node_ref_t> captures;
-                    std::string unused;
-                    if (memberCallCaptures(
-                            lifted,
-                            program,
-                            memberSite.answer,
-                            memberSite,
-                            captures,
-                            unused)) {
-                        for (size_t i = valueCaptures; i < captures.size(); ++i) {
-                            for (gc_node_ref_t leaf : memberCallCaptureLeaves(
-                                     lifted,
-                                     memberSite.answer,
-                                     memberSite,
-                                     captures[i])) {
-                                if (leaf < nodeCount && visited[leaf] == 0 &&
-                                    std::find(later.begin(), later.end(), leaf) == later.end()) {
-                                    later.push_back(leaf);
+                    memberCallSiteOf(lifted, program, call, memberSite)) {
+                    if (memberSite.code != nullptr) {
+                        const size_t valueCaptures = memberSite.code->closureNodes().size() / 2;
+                        std::vector<gc_node_ref_t> captures;
+                        std::string unused;
+                        if (memberCallCaptures(
+                                lifted,
+                                program,
+                                memberSite.answer,
+                                memberSite,
+                                captures,
+                                unused)) {
+                            for (size_t i = valueCaptures; i < captures.size(); ++i) {
+                                for (gc_node_ref_t leaf : memberCallCaptureLeaves(
+                                         lifted,
+                                         memberSite.answer,
+                                         memberSite,
+                                         captures[i])) {
+                                    if (leaf < nodeCount && visited[leaf] == 0 &&
+                                        std::find(later.begin(), later.end(), leaf) ==
+                                            later.end()) {
+                                        later.push_back(leaf);
+                                    }
                                 }
+                            }
+                        }
+                    } else {
+                        // The member's lifted code is not readable where the call stands: the
+                        // backward half remakes the lifted answer -- the answer call's callee value
+                        // and value arguments -- to reach the member's lifted closure and split it,
+                        // so the callee and the value arguments cross as residuals. The answer
+                        // call's tangents are the backward half's own.
+                        std::vector<gc_node_ref_t> crosses;
+                        const std::span<const gc_node_ref_t> carried =
+                            lifted.withInputsOf(memberSite.answer);
+                        if (!carried.empty()) {
+                            crosses.push_back(carried.front());
+                        }
+                        const std::vector<gc_node_ref_t> answerArguments =
+                            dataInputsOf(lifted.view(), memberSite.answer);
+                        const size_t answerCarries =
+                            callCarriesOf(lifted, memberSite.answer).size();
+                        const size_t answerOrdinary = answerArguments.size() > answerCarries
+                                                          ? answerArguments.size() - answerCarries
+                                                          : 0;
+                        const camel::core::type::FunctionType *answerCalleeType =
+                            callValueSignatureOf(lifted.view(), memberSite.answer);
+                        if (isLiftedCalleeType(answerCalleeType)) {
+                            const auto answerLayout =
+                                liftedCallLayoutOf(answerCalleeType, answerOrdinary);
+                            if (!answerLayout.has_value()) {
+                                if (why != nullptr) {
+                                    *why = "the answer call's arguments do not state the value "
+                                           "segment of the lifted signature it goes through";
+                                }
+                                return {};
+                            }
+                            for (size_t port = 0;
+                                 port < answerLayout->valueCount && port < answerOrdinary;
+                                 ++port) {
+                                crosses.push_back(answerArguments[port]);
+                            }
+                        }
+                        for (gc_node_ref_t input : crosses) {
+                            if (input < nodeCount && visited[input] == 0 &&
+                                std::find(found.begin(), found.end(), input) == found.end()) {
+                                found.push_back(input);
+                                visited[input] = 1;
                             }
                         }
                     }
