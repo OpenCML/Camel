@@ -2495,9 +2495,9 @@ bool FastVMSchedPass::callsAcrossFaultBoundary(const camel::runtime::GCGraph *gr
     if (!graph->hasNodePayload()) {
         return false;
     }
+    const camel::runtime::EnvTable *table = program.enclosingTable(*graph);
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        const camel::runtime::GCGraph *callee =
-            program.calleeOf(program.enclosingTable(*graph), *graph, it.ref());
+        const camel::runtime::GCGraph *callee = program.calleeOf(table, *graph, it.ref());
         if (callee != nullptr &&
             callee->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
             return true;

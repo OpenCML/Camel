@@ -77,9 +77,9 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *r
 const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph) {
     // A graph's table is derived from the program's table set and the graphs: the table that owns
     // the graph as an entry, else the table of the graph that holds it through its outer chain,
-    // and the program's root table for the root and for a graph no table names. No
-    // graph-to-table index is kept on the program; the tables and the root table's value are the
-    // record.
+    // and the program's root table for the root and for a graph no table names. The program keeps
+    // no graph-to-table record of its own: the set's entries and the root table's value are the
+    // record, and the set indexes its entry graphs' tables when it is built.
     return program.enclosingTable(graph);
 }
 
